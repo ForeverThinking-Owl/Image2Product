@@ -1,17 +1,7 @@
-# 设计决定
+# Design decisions
 
-Image2Project 采用宿主视觉能力 + 确定性工具的组合。早期 DSH 插件选择在已经登录的会话中完成视觉识别和人工交互，避免另启一个独立模型 API。0.13.0 将这个原则推广到其他 Agent：宿主负责视觉、问题和用户原话，内核负责证据、任务和产物。
+Host vision and reasoning are separated from deterministic industrial execution. One shared registry serves DSH, CLI and MCP. Existing Python/Blender and Three.js implementations remain compatible while new math prefers C/C++. No extra general-purpose vision API is required by default.
 
-同一工具注册器适配 DSH、独立 CLI 与 MCP。Python/Blender 仍是本机子进程；three.js 随包分发。没有新增 npm 运行时依赖，也不强制安装 DSH。CLI/MCP 状态默认存放于 ~/.image2project；DSH 原有工作区存储保留。详见 ARCHITECTURE.md 与 PLATFORMS.md。
+Original image, recognition, constraints and accepted model have hash-bound provenance. Product IR adds immutable engineering revisions and distinct job records. Changes invalidate affected deliverables. Approval records capture actual user decisions; they do not prove manufacturing. Paid generation requires separate explicit approval and an unknown-outcome journal. A candidate must be reviewed before locking. Template-based sewing is a separate designed pattern workflow, not arbitrary mesh unwrapping.
 
-## 证据和审批
-
-原始图、识别记录、提示词和锁定模型通过 SHA256 绑定。修改识别或选择使派生产物过期；换模型使旧交付失效。状态报告核对文件与摘要，生成成功不等于物理验证。对用户尚未要求的交付不宣称已完成。
-
-| 关口 | 要求 |
-|---|---|
-| 识别与主体、模式确认 | 用户选择及实际原话 |
-| 付费生成 | 单独的明确当轮同意、任务防重复和不明结果日志 |
-| 模型锁定 | 当前候选来源、视图摘要和用户实际原话 |
-
-模板式纸样与网格展开是两条不同路线；纸样引擎依据明确设计的裁片和缝线运行，几何检查不能证明真实布料制成后的效果。
+See AGENTS.md, PROJECT-STRUCTURE.md and FIVE-STAGE-WORKFLOW.md for current policies.

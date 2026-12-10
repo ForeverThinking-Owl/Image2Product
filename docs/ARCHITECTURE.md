@@ -2,7 +2,7 @@
 
 The product-level architectural direction is defined in [INDUSTRIAL-PLUGIN-ARCHITECTURE.md](INDUSTRIAL-PLUGIN-ARCHITECTURE.md). This document describes the existing portable runtime, not a claim that industrial providers are fully integrated.
 
-The original DSH tool registry is the single business implementation. The new runtime registers it into an in-memory host interface, validates JSON arguments, provides a stable data root and serializes writes to a run across portable processes. DSH still calls the same registry.
+The shared composition root registers industrial and legacy tool modules into one registry. The new runtime registers it into an in-memory host interface, validates JSON arguments, provides a stable data root and serializes writes to a run across portable processes. DSH still calls the same registry.
 
 Portable entry points:
 - skills/image2project/scripts/image2project.mjs: command-line JSON, version, discovery, environment check, MCP config, MCP stdio.
