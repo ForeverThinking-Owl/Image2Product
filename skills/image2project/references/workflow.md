@@ -1,6 +1,6 @@
-# Image2Project 工具流程（30 个启用工具）
+# Image2Project 工具流程（31 个启用工具）
 
-五阶段主流程：识别产品 → 数学模型先算、最少参数确认、反复求解直至名义几何通过 → 专业软件 → 三项交付 → 可选硬件连接。板式家具：i2p_create_project → 宿主看图/i2p_save_recognition → i2p_calculate（furniture.open_cabinet_preflight，输入部分 parameters）→ i2p_furniture_parameters（含求解快照的离线 HTML）→ 用户 JSON → i2p_furniture_save（再次求解、版本确认；如冲突保留已填参数并回到表单）→ i2p_provider_probe（cadquery.assembly）→ i2p_provider_execute（geometry.assembly）→ i2p_provider_result → i2p_hardware_check（可选设备配置检查，非实际连接）。使用 i2p_product_get 获取当前版本和来源摘要。三项数字交付共用 Product IR，生产资料仍为工程草案；不做自动机床控制。以下旧图生 3D 路线仍适用于其他现有能力。
+五阶段主流程：识别产品 → 数学模型先算、最少参数确认、反复求解直至名义几何通过 → 专业软件 → 三项交付 → 可选硬件连接。板式家具：i2p_create_project → 宿主看图/i2p_save_recognition → i2p_furniture_reference（有实际图像坐标时的数学拟合）→ i2p_calculate（furniture.open_cabinet_preflight，输入部分 parameters）→ i2p_furniture_parameters（含求解快照、可选 reference_sha256 图片标注及比例建议的离线 HTML）→ 用户 JSON → i2p_furniture_save（再次求解、版本确认；如冲突保留已填参数并回到表单）→ i2p_provider_probe（cadquery.assembly）→ i2p_provider_execute（geometry.assembly）→ i2p_provider_result → i2p_hardware_check（可选设备配置检查，非实际连接）。使用 i2p_product_get 获取当前版本和来源摘要。三项数字交付共用 Product IR，生产资料仍为工程草案；不做自动机床控制。以下旧图生 3D 路线仍适用于其他现有能力。
 
 新增：i2p_algorithms（数学函数目录），i2p_calculate（受控确定性计算），i2p_hardware_catalog（硬件配置类别），i2p_hardware_check（明确来源的硬件配置与尺寸能力检查）。先查函数库再计算；未注册返回 ALGORITHM_NOT_REGISTERED，不由 Agent 即兴搜索和编造方法。柜体计算 ID：furniture.open_cabinet。
 

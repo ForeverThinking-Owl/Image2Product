@@ -32,7 +32,7 @@
     "test:math": "node test/furniture.test.mjs && node test/industrial-math.test.mjs",
     "test:cabinet": "node --test test/cabinet-gateway.test.mjs",
     "test:solve": "node --test test/furniture-solve.test.mjs",
-    "test:reference": "node --test test/furniture-reference.test.mjs"
+    "test:reference": "node --test test/furniture-reference.test.mjs test/furniture-reference-store.test.mjs"
   },
   "files": [
     "plugin.json",

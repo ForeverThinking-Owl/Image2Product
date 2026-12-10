@@ -318,16 +318,32 @@ export function registerTools(ctx, config) {
   async function productStore(args,exec){return openProductStore({...await resolveEnv(exec),runId:args.run_id})}
   const runIdSchema={type:'string',description:'Existing run id'};
   const safeResult=async fn=>{try{return await fn()}catch(e){return {ok:false,error:String(e.message||e)}}};
+  const cabinetNumeric={width_mm:{type:['number','null']},height_mm:{type:['number','null']},depth_mm:{type:['number','null']},panel_mm:{type:['number','null']},back_mm:{type:['number','null']},shelf_count:{type:['integer','null']}};
+  const pixelPoint={type:'array',minItems:2,maxItems:2,items:{type:'number'}};
+  const quadPixels={type:'array',minItems:4,maxItems:4,items:pixelPoint};
+  const edgePixels={type:'array',minItems:2,maxItems:2,items:pixelPoint};
+  register({
+    name:'i2p_furniture_reference',
+    description:'After recognizing the actual archived image and target subject, annotate front corners TL/TR/BR/BL in original raster pixels, visible structural features and optional coplanar inner/shelf edges. Fit only the registered open rectangular cabinet profile. Optional verified camera calibration/front-parallel evidence and a supplied nominal width or height enable metric proposals; ordinary perspective gives only within-plane fractions. No image detection, no guessing hidden parameters or absolute scale. Save content-addressed reference evidence and return missing parameters; pass reference_sha256 to i2p_furniture_parameters.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','subject_id','observation'],properties:{run_id:runIdSchema,subject_id:{type:'string'},known_parameters:{type:'object',additionalProperties:false,properties:cabinetNumeric},observation:{type:'object',additionalProperties:false,required:['front_quad_px','features'],properties:{
+      front_quad_px:quadPixels,right_quad_px:quadPixels,
+      camera:{type:'object',additionalProperties:false,required:['mode'],properties:{mode:{type:'string',enum:['unknown','front_parallel','calibrated']},reference:{type:'string'},undistorted:{type:'boolean'},square_pixels:{type:'boolean'},fx:{type:'number'},fy:{type:'number'},cx:{type:'number'},cy:{type:'number'}}},
+      features:{type:'object',additionalProperties:false,properties:{...Object.fromEntries(['open_front','rectangular','full_height_sides','inset_horizontal_panels','doors','drawers','vertical_dividers','all_shelves_visible','coplanar_front_edges'].map(k=>[k,{type:['boolean','null']}])) ,back:{type:'string',enum:['present','absent','unknown']}}},
+      inner_edges:{type:'object',additionalProperties:false,properties:{left:edgePixels,right:edgePixels,top:edgePixels,bottom:edgePixels}},
+      shelves:{type:'array',maxItems:50,items:{type:'object',additionalProperties:false,required:['top'],properties:{top:edgePixels,bottom:edgePixels}}}
+    }}}},
+    output:industrialOutput,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)).analyzeReference(args))},
+  })
   register({
     name:'i2p_furniture_parameters',
-    description:'Generate an offline HTML form and mathematical preflight for the six independent open-cabinet variables. Compute partial derived values, show missing/conflicting fields, preserve supplied values. User exports JSON for i2p_furniture_save; repeat only when unresolved.',
-    parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,suggestions:{type:'object',additionalProperties:true},intent:{type:'string',enum:['replicate','redesign','new_design','concept']}}},
+    description:'Generate an offline HTML form and mathematical preflight for the six independent open-cabinet variables. Optional reference_sha256 embeds archived image annotation overlay and a fixed math function to fill missing scale-based suggestions without overwriting supplied inputs. Compute partial derived values, show missing/conflicting fields, preserve supplied values. User exports JSON for i2p_furniture_save; repeat only when unresolved.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,reference_sha256:{type:'string'},suggestions:{type:'object',additionalProperties:true},intent:{type:'string',enum:['replicate','redesign','new_design','concept']}}},
     output:industrialOutput,async execute(args,exec){return safeResult(async()=>parameterForm(await productStore(args,exec),args))},
   })
   register({
     name:'i2p_furniture_save',
     description:'Recheck the nominal cabinet math and save a confirmed Product IR only if solved. Replicate/redesign requires image-bound recognition. On conflict return preflight without advancing HEAD; preserve entered parameters and repeat. Use actual user confirmation; no production release.',
-    parameters:{type:'object',additionalProperties:false,required:['run_id','expected_revision','source_binding_sha256','parameters','intent','approval'],properties:{run_id:runIdSchema,expected_revision:{type:['string','null']},source_binding_sha256:{type:'string'},parameters:{type:'object',additionalProperties:false,properties:{width_mm:{type:['number','null']},height_mm:{type:['number','null']},depth_mm:{type:['number','null']},panel_mm:{type:['number','null']},back_mm:{type:['number','null']},shelf_count:{type:['integer','null']}}},intent:{type:'string',enum:['replicate','redesign','new_design','concept']},approval:{type:'object',additionalProperties:false,required:['confirmed','user_answer'],properties:{confirmed:{type:'boolean'},user_answer:{type:'string'}}}}},
+    parameters:{type:'object',additionalProperties:false,required:['run_id','expected_revision','source_binding_sha256','parameters','intent','approval'],properties:{run_id:runIdSchema,expected_revision:{type:['string','null']},source_binding_sha256:{type:'string'},parameters:{type:'object',additionalProperties:false,properties:cabinetNumeric},reference_sha256:{type:'string'},intent:{type:'string',enum:['replicate','redesign','new_design','concept']},approval:{type:'object',additionalProperties:false,required:['confirmed','user_answer'],properties:{confirmed:{type:'boolean'},user_answer:{type:'string'}}}}},
     output:industrialOutput,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)).save(args))},
   })
   register({
@@ -560,6 +576,7 @@ export function registerTools(ctx, config) {
           description: 'Observed content: object_category (string[]), subject_scope {description,bbox_normalized[4],confidence}, subjects[] {id,name,category,must_keep,is_manmade,bbox_normalized,components[{id,name,type,must_keep,note}]}, spatial_relations[{from,relation,to}], key_structures[], visible_colors_textures[], simplifiable[], background_to_ignore[], unknown_or_invisible[], optional feature_evidence[{feature,evidence_status,importance}]',
         },
         observation: { type: 'string', description: 'Your own short account of what the photo shows and what stayed uncertain. Stored as the recognition evidence file; not parsed.' },
+        vision_model: { type: 'string', description: 'Optional actual host model label, if known; never guess it.' },
       },
     },
     output: {
@@ -584,7 +601,8 @@ export function registerTools(ctx, config) {
       let current = null
       try { current = await loadCurrentRecognition(runsRoot, repoRoot, runId, manifest) } catch { current = null }
 
-      const { record } = assembleRecognition(args.recognition, { runId, input: manifest.input, observation: null })
+      const visionModel=typeof args.vision_model==='string'&&args.vision_model.trim()?args.vision_model.trim().slice(0,200):undefined
+      const { record } = assembleRecognition(args.recognition, { runId, input: manifest.input, observation: null, visionModel })
       const errors = validateRecognition(record, runId)
       if (errors.length > 0) {
         return { ok: false, errors, hint: 'fix these fields and call i2p_save_recognition again; nothing was written.' }
@@ -640,7 +658,7 @@ export function registerTools(ctx, config) {
         vision_raw: record.provenance.vision_raw_file,
         subject_count: record.subject_count,
         object_category: record.object_category,
-        authored_by: 'deepseek-flash@dsh-session',
+        authored_by: record.provenance.vision_model,
       }
       manifest.object_scope = {
         status: scope.status,

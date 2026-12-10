@@ -14,6 +14,10 @@
 
 ## 外部资料的用途
 
+## 图片数学反求已接入
+
+[参考图片数学拟合](../skills/image2project/references/furniture-reference.md)：四点透视矫正、标定/确认正视条件下的宽高比、标定右侧深高比、可见层板和板厚建议、非等距结构拒绝。Agent 提供真实像素标注，尚未实现自动检测；参考报告绑定原图、识别及选择。用户可在网页查看原图叠加并输入基准后补齐建议。
+
 ## 第一条可执行柜体草案路线
 
 运行 i2p_furniture_parameters，给出有限、有来源的图片建议或留空，让用户在离线 HTML 确认六个名义变量；将导出 JSON 交给 i2p_furniture_save。i2p_product_get 可获取当前修订。i2p_provider_probe 查询 cadquery.assembly，本地需 CadQuery + trimesh，I2P_CAD_PYTHON 指向专用 Python 环境。i2p_provider_execute 以 geometry.assembly 和当前 revision_sha256 生成 Web GLB/HTML、缩比 STL 及工程 STEP 装配/零件、板件表和三向名义尺寸投影 SVG。i2p_provider_result 检查回执与文件摘要、当前来源和版本。没有自动零件识别拟合、完整 TechDraw 图纸、真实五金/材料/承载、公差或生产放行。打印默认 1:10，仅形态样件；设备匹配与切片另做。测试 fixture 是 800×1200×350 mm、18 mm 板厚、5 mm 背板、3 块层板，八块板、764 mm 净宽、277.5 mm 净层高。
