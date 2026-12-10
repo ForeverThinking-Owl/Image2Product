@@ -44,25 +44,52 @@ def find(x):
         x = parent[x]
     return x
 
-steps, remaining = [], list(seams)
-while len({find(u) for u in instances}) > 1 and remaining:
-    best = None
-    for s in remaining:
-        ra, rb = find(s["a"]), find(s["b"])
-        if ra == rb:
-            continue
-        size = len(units[ra]) + len(units[rb])
-        if best is None or size < best[0]:
-            best = (size, s, ra, rb)
-    if best is None:
-        break
-    _, s, ra, rb = best
-    steps.append({"left": sorted(units[ra]), "right": sorted(units[rb]),
-                  "seam": "%s.%s  <->  %s.%s" % (s["a"].split("#")[0], s["edge_a"],
-                                                 s["b"].split("#")[0], s["edge_b"])})
-    parent[rb] = ra
-    units[ra] = units[ra] | units[rb]
-    del units[rb]
+family = {}
+for p in tpl["pieces"]:
+    # a piece that sews to itself is part of one ring of pieces (gores, ear halves),
+    # so all its copies share a family. A piece that sews to a different piece is
+    # paired by number, so copy 1 belongs with copy 1 and nobody else.
+    self_paired = any(s["pair"].split(".")[0] == p["id"] for s in p.get("seams", []))
+    for i in range(int(p.get("qty", 1))):
+        key = p.get("subassembly", p["id"])
+        family["%s#%d" % (p["id"], i + 1)] = key if self_paired else "%s#%d" % (key, i + 1)
+
+def merge_pass(remaining, same_family_only):
+    """A subassembly is finished before it is joined to anything else.
+
+    Merging purely by size interleaves two legs with one pad, which is not how
+    anyone works. Phase one only merges inside a subassembly; phase two does the
+    final joins.
+    """
+    done = []
+    while len({find(u) for u in instances}) > 1 and remaining:
+        best = None
+        for s in remaining:
+            ra, rb = find(s["a"]), find(s["b"])
+            if ra == rb:
+                continue
+            fams = {family[u] for u in units[ra]} | {family[u] for u in units[rb]}
+            if same_family_only and len(fams) > 1:
+                continue
+            size = len(units[ra]) + len(units[rb])
+            if best is None or size < best[0]:
+                best = (size, s, ra, rb)
+        if best is None:
+            break
+        _, s, ra, rb = best
+        done.append({"left": sorted(units[ra]), "right": sorted(units[rb]),
+                     "phase": 1 if same_family_only else 2,
+                     "seam": "%s.%s  <->  %s.%s" % (s["a"].split("#")[0], s["edge_a"],
+                                                    s["b"].split("#")[0], s["edge_b"])})
+        parent[rb] = ra
+        units[ra] = units[ra] | units[rb]
+        del units[rb]
+        remaining.remove(s)
+    return done
+
+steps = []
+steps += merge_pass(list(seams), True)     # inside each subassembly
+steps += merge_pass(list(seams), False)    # then join them into the bear
 
 lines = []
 lines.append("# 缝制工序单 — %s" % tpl.get("title", tpl.get("id")))
