@@ -12,7 +12,7 @@
 
 1. 识别产品、行业和结构。
 2. 先求解内置数学模型，提取独立参数；Agent 主动补全合理名义设计候选，不编造测量事实；网页集中确认建议、缺失项与冲突项；重新计算直至名义几何约束通过，并保存经用户确认的 Product IR。
-3. 经 Provider Gateway 调用对应专业软件。
+3. 经已注册路由协同执行专业 AI 模型（Tripo 等）、工程软件（CadQuery、Blender 等）及数据服务；逐步统一到 Provider Gateway。
 4. 三项交付：Web 成品预览、3D 打印样件、工程资料。
 5. 可选硬件连接与制造对接；实际设备操作另行授权。硬件配置可提前作为数学/工艺约束。
 
@@ -20,7 +20,7 @@
 
 ## 数学优先的分层架构
 
-详见 [项目分层与算法治理](docs/LAYERS-AND-ALGORITHMS.md)。数学函数按几何、制造、结构及行业模块分离，软件连接与硬件配置独立。调用 `image2project call i2p_algorithms` 获取已实现函数；`i2p_calculate` 只执行封闭注册表中的函数。找不到方法时明确阻断，不允许生产会话自行搜索/编造算法。设备配置与 fit 检查不代表机器已连接。
+详见 [项目分层与算法治理](docs/LAYERS-AND-ALGORITHMS.md)。数学函数按几何、制造、结构及行业模块分离，专业模型、工程软件、数据服务、硬件连接独立；`i2p_capabilities` 支持按 `provider_kind` 筛选，并返回实际 `execution_route` 和 `tool_names`。Tripo 已有独立模型工具，统一 Gateway 当前支持开放柜体 CadQuery adapter。调用 `image2project call i2p_algorithms` 获取已实现函数；`i2p_calculate` 只执行封闭注册表中的函数。找不到方法时明确阻断，不允许生产会话自行搜索/编造算法。设备配置与 fit 检查不代表机器已连接。
 
 ## 首个工业方向：板式家具
 

@@ -12,7 +12,7 @@ Image2Project 是中间层的垂直工业领域插件。它掌握产品工程语
 
 ## 主工作流
 
-统一采用 [五阶段工作流](FIVE-STAGE-WORKFLOW.md)：识别 → 数学建模与少参数迭代求解 → 专业软件 → 固定三项交付 → 可选实际硬件连接。工作流顺序与架构依赖层次是两个维度；设备配置可以提前输入，实际连接和动作在下游。
+统一采用 [五阶段工作流](FIVE-STAGE-WORKFLOW.md)：识别 → 数学建模与少参数迭代求解 → 专业模型与工程软件协同执行 → 固定三项交付 → 可选实际硬件连接。工作流顺序与架构依赖层次是两个维度；设备配置可以提前输入，实际连接和动作在下游。
 
 ## 2. 依赖层级和权威
 
@@ -30,7 +30,7 @@ Tripo/Meshy 的网格是外观候选，真实标定的多视图/点云才可在�
 
 ## 3. 能力目录与适配器边界
 
-机器可读目录位于 packages/dsh-image2project/src/industrial/catalog.json。实际工具 i2p_capabilities 支持 capability、group、binding、details 查询。每条 capability 声明角色、输出类型、权威级别、优先级和 providers。三种绑定状态：existing_adapter（仓库中已有有限适配）、host_managed（宿主负责，按实际可见能力判断）、planned（候选接口，未实现）。全部目录条目 availability=not_probed。它不安装软件、不探测网络、不执行外部服务器、不读取密钥。
+机器可读目录位于 packages/dsh-image2project/src/industrial/catalog.json。实际工具 i2p_capabilities 支持 capability、group、binding、provider_kind、details 查询。provider_kind 区分 ai_model、engineering_software、data_service；和能力 group（例如视觉）、传输协议、工作流阶段互相独立。execution_route 区分 gateway、legacy_tools、internal_legacy、host、not_connected，tool_names 标明真实相关工具。模型连接位于 connections/models/，工程软件在 connections/software/，数据服务在 connections/data/（预留），硬件在 connections/hardware/。当前 cadquery.assembly 已进入统一 Gateway，Tripo 仍使用现有独立工具。每条 capability 声明角色、输出类型、权威级别、优先级和 providers。三种绑定状态：existing_adapter（仓库中已有有限适配）、host_managed（宿主负责，按实际可见能力判断）、planned（候选接口，未实现）。全部目录条目 availability=not_probed。它不安装软件、不探测网络、不执行外部服务器、不读取密钥。
 
 例如 Tripo 官方提供 API、CLI/MCP；仓库现有实现是单图 REST 路线。Meshy 有官方本地/远程 MCP，Rhino 官方有 Rhino MCP；两者尚未绑定本插件。CadQuery 是 Python 库，Blender 有命令行 Python，Fusion 有原生 API；没有必要强制在每个 SDK 前再加一层 MCP。其他候选厂商必须核实版本、接口、许可证、自动化权限及操作范围。
 
