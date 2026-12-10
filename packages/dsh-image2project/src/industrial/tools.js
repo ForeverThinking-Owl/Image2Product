@@ -39,10 +39,14 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   const industrialOutput = { schema: { type:'object', additionalProperties:true, properties:{ok:{type:'boolean'}} }, render:(_args,value)=>TEXT(JSON.stringify(value,null,2)) }
   register({
     name:'i2p_algorithms',
-    description:'List implemented deterministic math/geometry/manufacturing algorithms, required input names, assumptions, formulas and versions. Use before computing. No web research or code generation.',
-    parameters:{type:'object',additionalProperties:false,properties:{group:{type:'string'}}},
+    description:'List deterministic algorithms and separately classified mathematical knowledge, assumptions, versions and display precision. Optional knowledge_kind filters knowledge entries, not executable algorithms. No web research or code generation.',
+    parameters:{type:'object',additionalProperties:false,properties:{group:{type:'string'},knowledge_kind:{type:'string',enum:["theorem","mathematical_formula","mathematical_constant","exact_conversion","empirical_formula","engineering_model","numerical_algorithm","heuristic","numerical_tolerance"]}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
-    async execute(args){return {ok:true,algorithms:algorithmCatalog(args.group)}},
+    async execute(args){
+      const catalog=await readJson(new URL('./math/knowledge/catalog.json',import.meta.url));
+      const algorithms=algorithmCatalog(args.group).map(a=>({...a,knowledge_ids:catalog.entries.filter(e=>e.algorithms.includes(a.id)).map(e=>e.id)}));
+      return {ok:true,algorithms,knowledge:{...catalog,entries:catalog.entries.filter(e=>!args.knowledge_kind||e.kind===args.knowledge_kind)}};
+    },
   })
   register({
     name:'i2p_calculate',
