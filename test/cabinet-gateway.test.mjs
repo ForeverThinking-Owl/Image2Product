@@ -48,6 +48,12 @@ test('versioned cabinet parameters, restricted provider, optional CAD three-chan
   assert.ok(result.receipt.outputs.some(x=>x.path.endsWith('web/index.html')));
   assert.ok(result.receipt.outputs.some(x=>x.path.endsWith('print/prototype.stl')));
   assert.ok(result.receipt.outputs.some(x=>x.path.endsWith('engineering/assembly.step')));
+  assert.ok(result.receipt.outputs.some(x=>x.path.endsWith('scripts/cadquery_cabinet.py')));
+  assert.ok(result.receipt.outputs.some(x=>x.path.endsWith('reports/geometry-report.json')));
+  assert.ok(result.receipt.inputs.some(x=>x.path.endsWith('inputs/product-ir.json')));
+  const index=JSON.parse(await fs.readFile(build.delivery_index,'utf8'));
+  assert.equal(index.revision_sha256,saved.revision_sha256);
+  assert.ok(index.categories.web.length&&index.categories.print.length&&index.categories.engineering.length&&index.categories.scripts.length);
   const row=result.receipt.outputs.find(x=>x.path.endsWith('panel-schedule.csv'));await fs.appendFile(path.join(root,row.path),'tampered');
   assert.equal((await providerResult(store,build.receipt.job_id)).integrity_ok,false);
  }else t.diagnostic('CAD optional dependencies unavailable; geometry integration not run');

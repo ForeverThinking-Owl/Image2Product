@@ -29,9 +29,20 @@ const vector=(a,b)=>Array.isArray(a)&&a.length===b.length&&a.every((x,i)=>close(
 export async function execute({jobDir,request,rev,configuration,signal,environment,printScale}){
  const ir=rev.doc.product_ir,m=ir.nominal_geometry,n=m.nominal_inputs;
  const native=await checkNativeCabinet(m,signal);
- const {stdout}=await exec(environment.python,[script,request],{...options(signal),cwd:jobDir});
+ for(const folder of ['scripts','reports','logs'])await fs.mkdir(path.join(jobDir,folder));
+ const snapshot=path.join(jobDir,'scripts','cadquery_cabinet.py');
+ await fs.copyFile(script,snapshot,fs.constants.COPYFILE_EXCL);
+ const scriptSha=sha(await readRegular(jobDir,snapshot));
+ let stdout,stderr;
+ try{({stdout,stderr}=await exec(environment.python,[snapshot,request],{...options(signal),cwd:jobDir}));}
+ catch(e){
+  await fs.writeFile(path.join(jobDir,'logs','execution-status.json'),JSON.stringify({status:'FAILED_OR_INTERRUPTED',exit_code:typeof e.code==='number'?e.code:null,signal:e.signal??null,script_sha256:scriptSha},null,2)+'\n',{flag:'wx'});
+  throw e;
+ }
  const r=JSON.parse(stdout.trim().split('\n').pop());
- const stored=JSON.parse(await readRegular(jobDir,path.join(jobDir,'engineering','geometry-report.json')));
+ if(sha(await readRegular(jobDir,snapshot))!==scriptSha)throw Error('execution script changed');
+ await fs.writeFile(path.join(jobDir,'logs','execution-status.json'),JSON.stringify({status:'RETURNED',script_sha256:scriptSha,provider_version:environment.version,mesh_validator:environment.mesh_validator,stdout_sha256:sha(Buffer.from(stdout)),stderr_sha256:sha(Buffer.from(stderr||''))},null,2)+'\n',{flag:'wx'});
+ const stored=JSON.parse(await readRegular(jobDir,path.join(jobDir,'reports','geometry-report.json')));
  const check=(report)=>{
   const b=report.step_roundtrip,p=report.prototype;
   if(report.ok!==true||report.version!==environment.version||report.mesh_validator!==environment.mesh_validator||report.revision_sha256!==rev.revision||report.geometry_units!=='mm'||report.glb_units!=='m'||b?.solids!==m.parts.length||b.valid!==true||!vector(b.min_mm,[0,0,0])||!vector(b.bbox_mm,[n.width_mm,n.depth_mm,n.height_mm])||!close(b.volume_mm3,m.derived.solid_volume_mm3))throw Error('assembly CAD check failed');
@@ -48,17 +59,15 @@ export async function execute({jobDir,request,rev,configuration,signal,environme
  const assets=await loadViewerAssets(assetsDir);
  const html=buildWebPage({assets,model:{inline:true,base64:model.toString('base64')},sheet:null,materials:[],meta:{title:ir.product.name,runId:rev.doc.run_id,variant:rev.revision.slice(0,12),viewer:assets.version,sha256:sha(model),file:'model.glb',bytes:model.length,mode:'CAD 名义外观预览',lockedAt:rev.review.reviewed_at,acceptance:rev.review.user_answer,note:'当前为柜体名义形态，颜色示意；并未批准制造或验收实物。'}}).replace('锁定时间','参数确认时间').replace('验收原话','参数确认原话');
  await fs.writeFile(path.join(jobDir,'web','index.html'),html,{flag:'wx'});
- await fs.copyFile(rev.file,path.join(jobDir,'engineering','product-ir.json'),fs.constants.COPYFILE_EXCL);
- await fs.copyFile(script,path.join(jobDir,'engineering','cadquery_cabinet.py'),fs.constants.COPYFILE_EXCL);
- await fs.writeFile(path.join(jobDir,'engineering','native-kernel-check.json'),JSON.stringify(native,null,2)+'\n',{flag:'wx'});
+ await fs.writeFile(path.join(jobDir,'reports','native-kernel-check.json'),JSON.stringify(native,null,2)+'\n',{flag:'wx'});
  return {files:[
   ['web/model.glb','GLB','CONCEPT'],['web/index.html','web_preview','CONCEPT'],
   ['print/prototype.stl','STL','VERIFIED_DIGITAL_ARTIFACT'],['print/prototype.json','print_report','ENGINEERING_DRAFT'],
   ['engineering/assembly.step','STEP_ASSEMBLY','VERIFIED_DIGITAL_ARTIFACT'],
   ...m.parts.map(p=>['engineering/parts/'+p.id+'.step','STEP_PART','VERIFIED_DIGITAL_ARTIFACT']),
   ['engineering/panel-schedule.csv','nominal_panel_schedule','ENGINEERING_DRAFT'],['engineering/cabinet-views.svg','nominal_projected_bounds','ENGINEERING_DRAFT'],
-  ['engineering/geometry-report.json','geometry_report','VERIFIED_DIGITAL_ARTIFACT'],['engineering/product-ir.json','product_ir','ENGINEERING_DRAFT'],
-  ['engineering/cadquery_cabinet.py','rebuild_adapter','ENGINEERING_DRAFT'],['engineering/native-kernel-check.json','native_kernel_check','ENGINEERING_DRAFT']
+  ['reports/geometry-report.json','geometry_report','VERIFIED_DIGITAL_ARTIFACT'],
+  ['scripts/cadquery_cabinet.py','rebuild_adapter','ENGINEERING_DRAFT'],['reports/native-kernel-check.json','native_kernel_check','ENGINEERING_DRAFT'],['logs/execution-status.json','execution_log','ENGINEERING_DRAFT']
  ],checks:[
   {id:'native_kernel_parity',status:native.status==='PASS'?'PASS':'NOT_RUN',method:native.kernel_version??'compatibility JS path',scope:native.scope??native.reason},
   {id:'step_roundtrip',status:'PASS',method:'CadQuery B-Rep validity and readback; independently calculated dimensions and volume',scope:'assembly and each rectangular panel'},
