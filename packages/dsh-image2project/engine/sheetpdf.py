@@ -62,6 +62,17 @@ for pc in raw:
     cursor_x += pc["w"] + 6.0
     shelf_h = max(shelf_h, pc["h"])
 
+def grain_axis(points):
+    """Long axis of the piece, by principal direction. That is the grain line."""
+    n = len(points)
+    mx = sum(p[0] for p in points) / n
+    my = sum(p[1] for p in points) / n
+    cxx = sum((p[0] - mx) ** 2 for p in points) / n
+    cyy = sum((p[1] - my) ** 2 for p in points) / n
+    cxy = sum((p[0] - mx) * (p[1] - my) for p in points) / n
+    theta = 0.5 * math.atan2(2 * cxy, cxx - cyy)
+    return (math.cos(theta), math.sin(theta)), (mx, my)
+
 from PIL import Image, ImageDraw, ImageFont
 def load_font(px):
     for name in ("arial.ttf", "segoeui.ttf", "calibri.ttf"):
@@ -90,6 +101,37 @@ for index, page in enumerate(pages):
             X, Y = T(mx+ox, my+oy)
             d.line([X-8, Y, X+8, Y], fill=(20,20,130), width=3)
             d.line([X, Y-8, X, Y+8], fill=(20,20,130), width=3)
+        # grain line. shape only speaks when it is clearly elongated; a round piece
+        # has no long axis to follow, so the default is vertical and the designer decides.
+        aspect = max(pc["w"], pc["h"]) / max(1e-6, min(pc["w"], pc["h"]))
+        if aspect < 1.3:
+            vec = (0.0, 1.0)
+            centre = (pc["w"] / 2.0, pc["h"] / 2.0)
+        else:
+            vec, centre = grain_axis(pc["net"])
+        span = 0.34 * max(pc["w"], pc["h"])
+        ax, ay = centre[0] + ox, centre[1] + oy
+        p0 = T(ax - vec[0]*span, ay - vec[1]*span)
+        p1 = T(ax + vec[0]*span, ay + vec[1]*span)
+        d.line([p0, p1], fill=(30,30,30), width=2)
+        for tip, back in ((p0, p1), (p1, p0)):
+            ux, uy = tip[0]-back[0], tip[1]-back[1]
+            ln = math.hypot(ux, uy) or 1.0
+            ux, uy = ux/ln, uy/ln
+            d.line([tip, (tip[0]-ux*18 - uy*9, tip[1]-uy*18 + ux*9)], fill=(30,30,30), width=2)
+            d.line([tip, (tip[0]-ux*18 + uy*9, tip[1]-uy*18 - ux*9)], fill=(30,30,30), width=2)
+        d.text((p0[0]+6, p0[1]+4), "nap", fill=(30,30,30), font=F_SMALL)
+        # the stretch axis is across the piece: knits give sideways, and a head or a
+        # limb only rounds out if the give runs around it, not along it
+        perp = (-vec[1], vec[0])
+        sspan = 0.18 * min(pc["w"], pc["h"])
+        q0 = T(ax - perp[0]*sspan, ay - perp[1]*sspan)
+        q1 = T(ax + perp[0]*sspan, ay + perp[1]*sspan)
+        for i in range(0, 9, 2):
+            a = (q0[0] + (q1[0]-q0[0])*i/8, q0[1] + (q1[1]-q0[1])*i/8)
+            b = (q0[0] + (q1[0]-q0[0])*(i+1)/8, q0[1] + (q1[1]-q0[1])*(i+1)/8)
+            d.line([a, b], fill=(160,90,30), width=3)
+        d.text((q1[0]+5, q1[1]-4), "stretch", fill=(160,90,30), font=F_SMALL)
     if index == 0:
         # the square has to sit on bare paper: a control you cannot measure is no control
         boxes = [(ox, oy, ox + pc["w"], oy + pc["h"]) for pc, ox, oy in page]
@@ -110,7 +152,10 @@ for index, page in enumerate(pages):
             spare.append(index)
     d.text((MARGIN*PX, 10), "%s  |  seam %s mm  |  1:1, do not scale  |  page %d/%d"
            % (template.get("id"), seam_mm, index + 1, len(pages)), fill=(40,40,40), font=F_MID)
-    d.text((MARGIN*PX, 48), "solid = cut   orange = seam   + = align mark", fill=(110,110,110), font=F_SMALL)
+    d.text((MARGIN*PX, 46), "solid = cut   orange = seam   + = align mark   black arrow = nap   dashed = stretch",
+           fill=(110,110,110), font=F_SMALL)
+    d.text((MARGIN*PX, 74), "cut every piece with the pile running the same way, or the fur will read as blocks",
+           fill=(150,60,60), font=F_SMALL)
     images.append(img)
 
 os.makedirs(out_dir, exist_ok=True)
