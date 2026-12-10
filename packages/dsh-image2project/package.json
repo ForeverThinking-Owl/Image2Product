@@ -1,0 +1,22 @@
+{
+  "name": "dsh-image2project",
+  "version": "0.1.0",
+  "description": "Image2Project for DeepSeek Harness: photo -> object recognition -> reconstruction constraints -> Tripo model -> Web/print/engineering deliverables. No external model API: the session model does the looking.",
+  "type": "module",
+  "main": "index.js",
+  "private": true,
+  "files": [
+    "index.js",
+    "src/",
+    "skill/",
+    "cordis.patch.yml"
+  ],
+  "engines": {
+    "dsh": ">=0.2.0 <0.4.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
