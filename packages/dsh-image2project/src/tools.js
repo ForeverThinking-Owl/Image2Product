@@ -42,6 +42,7 @@ import { parameterForm } from './industrial/product/parameter-form.js'
 import { probeProvider, executeProvider, providerResult } from './industrial/gateway/index.js'
 import { recordIterationFeedback } from './industrial/workflow/feedback.js'
 import { iterationKinds, iterationStages } from './industrial/workflow/iteration-policy.js'
+import { traceToolCall, tracedStage, projectHistory } from './industrial/workflow/journal.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -169,6 +170,10 @@ export function registerTools(ctx, config) {
         try { return await execute(args, exec) }
         finally { await lock.close(); await fs.rm(file, { force: true }) }
       }
+    }
+    if (tracedStage(definition.name)) {
+      const execute=definition.execute;
+      definition.execute=(args,exec)=>traceToolCall({name:definition.name,args,exec,resolveEnv,execute});
     }
     ctx.tools.register(definition)
   }
@@ -298,7 +303,7 @@ export function registerTools(ctx, config) {
   register({
     name:'i2p_calculate',
     description:'Execute exactly one registered math algorithm with explicit inputs. Never invent a formula or execute arbitrary code. Results are calculations/drafts, not production release.',
-    parameters:{type:'object',additionalProperties:false,required:['algorithm_id','inputs'],properties:{algorithm_id:{type:'string'},inputs:{type:'object',additionalProperties:true}}},
+    parameters:{type:'object',additionalProperties:false,required:['algorithm_id','inputs'],properties:{run_id:{type:'string',description:'Project id for calculation trace; omit only for standalone calculations'},algorithm_id:{type:'string'},inputs:{type:'object',additionalProperties:true}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
     async execute(args){return executeAlgorithm(args.algorithm_id,args.inputs)},
   })
@@ -312,7 +317,7 @@ export function registerTools(ctx, config) {
   register({
     name:'i2p_hardware_check',
     description:'Validate an explicit sourced hardware profile, optionally check printer or panel-saw fit against declared limits. No machine control or claims of connectivity.',
-    parameters:{type:'object',additionalProperties:false,required:['profile'],properties:{profile:{type:'object',additionalProperties:true},job:{type:'object',additionalProperties:true}}},
+    parameters:{type:'object',additionalProperties:false,required:['profile'],properties:{run_id:{type:'string'},profile:{type:'object',additionalProperties:true},job:{type:'object',additionalProperties:true}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
     async execute(args){try{return args.job===undefined?inspectHardwareProfile(args.profile):checkHardwareFit({profile:args.profile,job:args.job})}catch(e){return {ok:false,error:String(e.message||e)}}},
   })
@@ -360,7 +365,7 @@ export function registerTools(ctx, config) {
   register({
     name:'i2p_provider_probe',
     description:'Probe a registered local software adapter. Current industrial adapter: cadquery.assembly; requires CadQuery and trimesh. No software installation or external service.',
-    parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{provider_id:{type:'string'}}},
+    parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'}}},
     output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:120000,async execute(args,exec){return safeResult(()=>probeProvider(args.provider_id,config,exec?.signal))},
   })
   register({
@@ -381,6 +386,13 @@ export function registerTools(ctx, config) {
     description:'Record actual user or engineering feedback on a specific Product IR revision (optionally a provider job). Route to recognition, mathematical solve, professional execution, delivery or hardware as appropriate. Does not change HEAD, authorize any action, approve a candidate or release production. For delivery feedback identify web/print/engineering; use needs_triage when impact is unclear.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','source_stage','feedback_kind','detail'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},job_id:{type:'string'},source_stage:{type:'string',enum:iterationStages()},feedback_kind:{type:'string',enum:iterationKinds()},channel:{type:'string',enum:['web','print','engineering']},detail:{type:'string'}}},
     output:industrialOutput,async execute(args,exec){return safeResult(async()=>recordIterationFeedback(await productStore(args,exec),args))},
+  })
+
+  register({
+    name:'i2p_project_history',
+    description:'Read project pipeline events, linked Product IR revisions and categorized directories. UNKNOWN means interrupted; old revisions and draft outputs are not production approvals.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,limit:{type:'integer',minimum:1,maximum:250}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>projectHistory((await resolveEnv(exec)).runsRoot,args.run_id,{limit:args.limit??50}))},
   })
 
   // ---------------------------------------------------------------- doctor

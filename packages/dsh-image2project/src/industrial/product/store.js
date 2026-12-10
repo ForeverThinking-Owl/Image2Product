@@ -138,10 +138,11 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(recomputed.algorithm_id!==doc.algorithm_id||recomputed.algorithm_version!==doc.algorithm_version||canonical(recomputed.analysis)!==canonical(doc.analysis))throw Error('reference calculation changed; regenerate with the current registered algorithm');
   return {...doc,reference_sha256:id,file};
  }
- async function head(){
-  try{const h=JSON.parse(await readRegular(root,path.join(dir,'HEAD.json')));if(!digest(h.revision_sha256))throw Error('invalid Product IR HEAD');return h.revision_sha256}
+ async function headRecord(){
+  try{const h=JSON.parse(await readRegular(root,path.join(dir,'HEAD.json')));if(!digest(h.revision_sha256)||h.transition_sha256!==undefined&&!digest(h.transition_sha256))throw Error('invalid Product IR HEAD');return h}
   catch(e){if(e.code==='ENOENT')return null;throw e}
  }
+ async function head(){return (await headRecord())?.revision_sha256??null}
  async function locked(fn){
   await safeDir(root,dir);
   const file=path.join(dir,'.product.lock');let lock;
@@ -159,7 +160,15 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   return {doc,file,revision:rev};
  }
  async function review(rev){
-  const file=path.join(reviews,rev+'.json'),r=JSON.parse(await readRegular(root,file));
+  const h=await headRecord();
+  let r;
+  if(h?.revision_sha256===rev&&h.transition_sha256){
+   const data=await readRegular(root,path.join(dir,'history',h.transition_sha256+'.json'));
+   if(sha(data)!==h.transition_sha256)throw Error('revision transition hash mismatch');
+   const transition=JSON.parse(data);
+   if(transition.run_id!==runId||transition.to_revision!==rev)throw Error('revision transition identity mismatch');
+   r=transition.review;
+  }else r=JSON.parse(await readRegular(root,path.join(reviews,rev+'.json')));
   if(r.run_id!==runId||r.revision_sha256!==rev||r.confirmed!==true||typeof r.user_answer!=='string'||!r.user_answer.trim()||r.scope!=='NOMINAL_DESIGN_ONLY')throw Error('invalid user review');
   return r;
  }
@@ -175,7 +184,8 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   return locked(async()=>{
    const {expected_revision,source_binding_sha256,parameters,intent,approval,reference_sha256,design_proposals={}}=args;
    if(expected_revision!==null&&!digest(expected_revision))throw Error('expected_revision must be null or SHA256');
-   if(await head()!==expected_revision)throw Error('HEAD changed; regenerate parameter form');
+   const previous=await headRecord();
+   if((previous?.revision_sha256??null)!==expected_revision)throw Error('HEAD changed; regenerate parameter form');
    const binding=await source();
    if(sha(bytes(binding))!==source_binding_sha256)throw Error('source changed; regenerate parameter form');
    if(approval?.confirmed!==true||typeof approval.user_answer!=='string'||!approval.user_answer.trim()||approval.user_answer.length>4000)throw Error('explicit user confirmation of nominal targets required');
@@ -195,13 +205,18 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    const payload=bytes(doc),revision=sha(payload),file=path.join(revisions,revision+'.json');
    await safeDir(root,revisions);await safeDir(root,reviews);
    try{await fs.writeFile(file,payload,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,file))!==revision)throw Error('revision file changed')}
-   await atomic(path.join(reviews,revision+'.json'),bytes({run_id:runId,revision_sha256:revision,confirmed:true,user_answer:approval.user_answer,reviewed_at:new Date().toISOString(),scope:'NOMINAL_DESIGN_ONLY'}));
-   await atomic(path.join(dir,'HEAD.json'),bytes({revision_sha256:revision}));
-   return {ok:true,revision_sha256:revision,product_ir:ir,reference_binding:referenceBinding,file,production_release:'NONE'};
+   const reviewed={run_id:runId,revision_sha256:revision,confirmed:true,user_answer:approval.user_answer,reviewed_at:new Date().toISOString(),scope:'NOMINAL_DESIGN_ONLY'};
+   const history=await safeDir(root,path.join(dir,'history'));
+   const transition={schema_version:'i2p-revision-transition/1.0',run_id:runId,from_revision:previous?.revision_sha256??null,to_revision:revision,previous_transition_sha256:previous?.transition_sha256??null,review:reviewed};
+   const transitionBytes=bytes(transition),transitionSha=sha(transitionBytes),transitionFile=path.join(history,transitionSha+'.json');
+   try{await fs.writeFile(transitionFile,transitionBytes,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,transitionFile))!==transitionSha)throw Error('history record changed')}
+   await atomic(path.join(reviews,revision+'.json'),bytes(reviewed));
+   await atomic(path.join(dir,'HEAD.json'),bytes({revision_sha256:revision,transition_sha256:transitionSha}));
+   return {ok:true,revision_sha256:revision,parent_revision_sha256:previous?.revision_sha256??null,transition_sha256:transitionSha,product_ir:ir,reference_binding:referenceBinding,file,production_release:'NONE'};
   });
  }
  async function get(){
-  const binding=await source(),rev=await head(),base={ok:true,run_id:runId,head_revision:rev,source_binding:binding,source_binding_sha256:sha(bytes(binding))};
+  const binding=await source(),headState=await headRecord(),rev=headState?.revision_sha256??null,base={ok:true,run_id:runId,head_revision:rev,head_transition_sha256:headState?.transition_sha256??null,source_binding:binding,source_binding_sha256:sha(bytes(binding))};
   if(!rev)return {...base,status:'EMPTY'};
   const loaded=await load(rev),matches=canonical(binding)===canonical(loaded.doc.source_binding);
   const needsRecognition=['replicate','redesign'].includes(loaded.doc.product_ir.product.intent)&&!binding.recognition_sha256;
