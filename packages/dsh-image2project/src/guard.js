@@ -47,6 +47,9 @@ export async function currentContext(runsRoot, repoRoot, runId, opts = {}) {
     throw new Error('请先由用户确认当前识别版本（识别状态：' + (record.review_status ?? 'unknown') + '）。')
   }
 
+  if (!manifest.object_selection?.subject_ids?.length || !String(manifest.object_selection?.user_answer ?? '').trim()) {
+    throw new Error('当前识别缺少明确的人工主体选择，请重新确认。')
+  }
   const selection = selectedSubjectIds(manifest, recognition)
   const scope = classify(recognition, selection)
   if (scope.status !== 'ACCEPT' && scope.status !== 'ACCEPT_WITH_CROP') {
@@ -87,6 +90,14 @@ export async function lockedSource(runsRoot, repoRoot, runId, override) {
   const model = manifest.model
   if (!model?.file) throw new Error('还没有锁定模型；先完成模型检查并由用户接受。')
   if (model.stale) throw new Error('锁定模型与当前输入/目标不一致，请重新核对并锁定。')
+  const context = await currentContext(runsRoot, repoRoot, runId)
+  if (model.source_input_sha256 !== context.inputSha ||
+      model.source_recognition_sha256 !== context.recognitionSha ||
+      model.mode !== context.mode ||
+      selectionDigest(model.selected_subject_ids ?? []) !== selectionDigest(context.selection) ||
+      model.prompt_sha256 !== context.manifest.prompt.text_sha256) {
+    throw new Error('锁定模型与当前识别或提示词的来源不一致，请重新生成并审核。')
+  }
   const abs = await resolveRunArtifact(runsRoot, repoRoot, runId, model.file)
   if (override) {
     const other = await resolveRunArtifact(runsRoot, repoRoot, runId, override)

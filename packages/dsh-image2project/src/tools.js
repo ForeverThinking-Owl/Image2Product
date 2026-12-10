@@ -910,8 +910,10 @@ export function registerTools(ctx, config) {
           : kind === 'pattern' ? [[record.pdf, record.pdf_sha256], [record.assembly, record.assembly_sha256], [record.report, record.report_sha256]]
           : [[record.file, record.sha256]]
         const valid = (await Promise.all(files.map(([file, sha]) => verifies(file, sha)))).every(Boolean)
-        const modelMatches = kind === 'pattern' || (!manifest.model?.stale && record.model_sha256 === manifest.model?.sha256)
-        if (!valid || !modelMatches) { push(kind, 'stale', 'artifact hash or source model does not match'); continue }
+        const externalModelValid = kind !== 'web' || record.model_inline !== false ||
+          (await verifies(path.join(path.dirname(record.file), 'model.glb'), record.model_sha256))
+        const modelMatches = kind === 'pattern' || (!!manifest.model?.sha256 && !manifest.model.stale && record.model_sha256 === manifest.model.sha256)
+        if (!valid || !modelMatches || !externalModelValid) { push(kind, 'stale', 'artifact hash or source model does not match'); continue }
         push(kind, kind === 'pattern' && !record.cuttable ? 'pending' : 'ok', describeAll[kind]?.(record) ?? (record.status ?? 'generated'))
       }
 
@@ -2636,17 +2638,23 @@ export function registerTools(ctx, config) {
 
       let templatePath = wanted
       if (!path.isAbsolute(wanted)) {
+        if (!/^[A-Za-z0-9_-]+(?:\.json)?$/.test(wanted)) return { ok: false, error: 'Use a template id or an absolute JSON path' }
         templatePath = path.join(HERE, '..', 'templates', wanted.endsWith('.json') ? wanted : wanted + '.json')
       }
       const template = await readJson(templatePath).catch(() => null)
-      if (!template || !Array.isArray(template.pieces)) {
-        return { ok: false, error: 'no template at ' + templatePath + '; call i2p_pattern_templates first' }
+      if (!template || !Array.isArray(template.pieces) || !template.pieces.length || !/^[A-Za-z0-9_-]{1,128}$/.test(String(template.id ?? ''))) {
+        return { ok: false, error: 'invalid template at ' + templatePath + '; call i2p_pattern_templates first' }
       }
-
       const runId = args.run_id ? String(args.run_id) : null
+      if (runId) await loadManifest(runsRoot, runId)
+      if (args.out_dir && !path.isAbsolute(String(args.out_dir))) return { ok: false, error: 'out_dir must be an absolute path' }
       const outDir = args.out_dir
-        ? String(args.out_dir)
+        ? path.resolve(String(args.out_dir))
         : path.join(runId ? runDirOf(runsRoot, runId) : runsRoot, 'patterns', String(template.id))
+      if (runId) {
+        const rel = path.relative(runDirOf(runsRoot, runId), outDir)
+        if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return { ok: false, error: 'A pattern recorded against a run must stay in its run directory' }
+      }
 
       const python = await resolvePython({ configured: config.pythonPath, engineScript: CARD_SCRIPT, signal: exec.signal })
       if (!python.python) return { ok: false, error: 'the pattern engine needs Python 3; install it or set pythonPath' }

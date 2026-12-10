@@ -144,6 +144,12 @@ const twice = await call('i2p_tripo_submit', {
 })
 check('a second submit is refused', twice.ok === false && String(twice.error).includes('already has a Tripo task'), JSON.stringify(twice))
 check('no second upload happened', state.uploads === 1 && state.creates === 1)
+const other = await call('i2p_tripo_submit', {
+  run_id: created.run_id, crop: 'full', variant: 'B', reroll: true,
+  approval: { confirmed: true, user_answer: 'test new variant' },
+})
+check('active task blocks another variant', other.ok === false && String(other.error).includes('Another variant'))
+check('other variant did not submit', state.creates === 1)
 
 // 5. poll
 const status = await call('i2p_tripo_status', { run_id: created.run_id, wait_seconds: 20 })
@@ -166,8 +172,17 @@ function runsDirOf() { return path.join(runsRoot, created.run_id) }
 check('manifest records the candidate model', manifest.models?.A?.sha256 === status.model_sha256, JSON.stringify(manifest.models?.A?.sha256))
 check('manifest records the spend', manifest.cost?.paid_credits === 30, JSON.stringify(manifest.cost))
 check('manifest does not lock the model', manifest.model === null || manifest.model === undefined, JSON.stringify(manifest.model))
-check('submission records the user words', JSON.parse(await fs.readFile(path.join(runsDirOf(), 'submissions', 'a.json'), 'utf8')).approval.user_answer === '可以，提交吧')
+check('submission records the user words', JSON.parse(await fs.readFile(path.join(runsDirOf(), 'submissions', 'A.json'), 'utf8')).approval.user_answer === '可以，提交吧')
 
+const uncertain = path.join(runsDirOf(), 'submissions', 'B.json')
+await fs.writeFile(uncertain, JSON.stringify({ variant: 'B', status: 'submission_outcome_unknown' }))
+const blocked = await call('i2p_tripo_submit', {
+  run_id: created.run_id, crop: 'full', variant: 'C', reroll: true,
+  approval: { confirmed: true, user_answer: 'test uncertainty gate' },
+})
+check('unknown outcome blocks all paid variants', blocked.ok === false && String(blocked.error).includes('unknown'))
+check('uncertain task did not cause a second charge', state.creates === 1)
+await fs.rm(uncertain)
 console.log('\n' + (failures === 0 ? 'ALL TRIPO CHECKS PASSED' : failures + ' TRIPO CHECK FAILURE(S)'))
 server.close()
 await fs.rm(tmp, { recursive: true, force: true })
