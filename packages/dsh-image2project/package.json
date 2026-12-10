@@ -1,6 +1,6 @@
 {
   "name": "dsh-image2project",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Image2Project for DeepSeek Harness: photo -> object recognition -> reconstruction constraints -> Tripo model -> Web/print/engineering deliverables. No external model API: the session model does the looking.",
   "type": "module",
   "main": "index.js",
