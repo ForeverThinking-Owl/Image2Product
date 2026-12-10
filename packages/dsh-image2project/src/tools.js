@@ -134,6 +134,16 @@ async function tryExec(file, args, timeoutMs) {
 
 /** Environment fact-finding. Nothing here changes the machine. */
 export function registerTools(ctx, config) {
+  // Retired on purpose. The ellipsoid "parts model" was never a believable object,
+  // and unfolding an arbitrary mesh is not a sewing pattern: the cut lines are a
+  // design decision, not a geometric result. Both come back only through the
+  // template-driven pattern pipeline, never as mesh unfolding.
+  const RETIRED = new Set(['i2p_save_parts', 'i2p_build_parts', 'i2p_patterns'])
+  const register = (definition) => {
+    if (RETIRED.has(definition.name)) return
+    ctx.tools.register(definition)
+  }
+
   const workingDirectory = ctx.get('workingDirectory')
 
   async function resolveEnv(exec) {
@@ -220,7 +230,7 @@ export function registerTools(ctx, config) {
   }
 
   // ---------------------------------------------------------------- doctor
-  ctx.tools.register({
+  register({
     name: 'i2p_doctor',
     description: 'Report what this machine can actually do for Image2Project: runs root, Python+Pillow for the prompt card, Blender for renders/STL, three.js for the Web bundle, and whether a Tripo key is reachable. Read-only, no network, never prints a key.',
     parameters: { type: 'object', additionalProperties: false, properties: {} },
@@ -333,7 +343,7 @@ export function registerTools(ctx, config) {
   })
 
   // -------------------------------------------------------- create project
-  ctx.tools.register({
+  register({
     name: 'i2p_create_project',
     description: 'Start an Image2Project run: archive one photo read-only, record its real format/pixels/sha256, and create the run directory. Call this before looking at the image with read_image.',
     parameters: {
@@ -409,7 +419,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------------ save recognition
-  ctx.tools.register({
+  register({
     name: 'i2p_save_recognition',
     description: 'Store what you actually saw in the photo as a structured recognition record. The tool owns identity fields (run id, image sha256, pixels, provenance) so you only supply the observed content. Returns validation errors instead of saving when the record is incomplete.',
     parameters: {
@@ -537,7 +547,7 @@ export function registerTools(ctx, config) {
   })
 
   // --------------------------------------------------------------- confirm
-  ctx.tools.register({
+  register({
     name: 'i2p_confirm',
     description: 'Record the human decision that unlocks reconstruction: which subjects are the target and whether this run is STRUCTURE- or TEXTURE-first. Requires the user\'s own words; the agent may not invent them. Re-run it whenever the choice changes.',
     parameters: {
@@ -660,7 +670,7 @@ export function registerTools(ctx, config) {
   })
 
   // ---------------------------------------------------------- build prompt
-  ctx.tools.register({
+  register({
     name: 'i2p_build_prompt',
     description: 'Generate the reviewable reconstruction-constraint prompt from the approved recognition record and the confirmed subject/mode choice. Deterministic: identical inputs reproduce the same text and sha256, and an unchanged prompt keeps its version.',
     parameters: {
@@ -753,7 +763,7 @@ export function registerTools(ctx, config) {
   })
 
   // ---------------------------------------------------------------- status
-  ctx.tools.register({
+  register({
     name: 'i2p_status',
     description: 'Truthful run status derived from files and hashes (never from a stored "done" flag), or a list of recent runs. Use it before claiming any stage is finished.',
     parameters: {
@@ -855,10 +865,8 @@ export function registerTools(ctx, config) {
         web: (record) => (record.model_inline ? 'single file, opens offline' : 'model.glb beside it, needs a server'),
         print: (record) => (record.watertight ? 'closed shell' : 'open shell') + ' · ' + (record.target_mm ?? '?') + ' mm',
         engineering: (record) => (record.width_mm ?? '?') + ' × ' + (record.depth_mm ?? '?') + ' × ' + (record.height_mm ?? '?') + ' mm',
-        patterns: (record) => (record.pieces ?? '?') + ' pieces · ' + (record.target_mm ?? '?') + ' mm · seam '
-          + (record.seam_mm ?? '?') + ' mm',
       }
-      for (const kind of ['web', 'print', 'engineering', 'patterns']) {
+      for (const kind of ['web', 'print', 'engineering']) {
         const record = manifest.deliverables?.[kind]
         if (!record) { push(kind, 'missing', 'not generated'); continue }
         if (record.stale) { push(kind, 'stale', record.stale_reason ?? 'the declared size changed'); continue }
@@ -876,8 +884,7 @@ export function registerTools(ctx, config) {
                     ? 'review the downloaded candidate, then lock it'
                     : 'generate with Tripo, check the model, then lock it')
                     : firstGap.stage === 'web' ? 'build the web deliverable with i2p_web_deliverable'
-                      : firstGap.stage === 'patterns' ? 'flatten the parts into cutting patterns with i2p_patterns'
-                        : 'regenerate the stale deliverable'
+                      : 'regenerate the stale deliverable'
 
       return {
         listed: false,
@@ -891,7 +898,7 @@ export function registerTools(ctx, config) {
   })
 
   // ----------------------------------------------------------- prompt card
-  ctx.tools.register({
+  register({
     name: 'i2p_prompt_card',
     description: 'Render the current constraint prompt as a reviewable Prompt Card PNG (a text card, not a picture of the object). Renders the full prompt text with pixel-accurate wrapping, records text and card sha256, and is deterministic: the same prompt always produces the same PNG bytes. Call read_image on the returned path to show it.',
     parameters: {
@@ -1006,7 +1013,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------------------ tripo: balance
-  ctx.tools.register({
+  register({
     name: 'i2p_tripo_balance',
     description: 'Read the Tripo credit balance and work out which site (.ai or .com) this API key belongs to. Read-only, costs nothing. Use it before proposing a paid generation.',
     parameters: { type: 'object', additionalProperties: false, properties: {} },
@@ -1041,7 +1048,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------------------- tripo: submit
-  ctx.tools.register({
+  register({
     name: 'i2p_tripo_submit',
     description: 'Submit one paid Tripo image-to-model task from the archived photo. Refuses to run without an explicit approval object carrying the user\'s own words, refuses when a task is already active, and refuses when the balance is known to be zero. Shows nothing here: ask the user first, then pass their answer.',
     parameters: {
@@ -1265,7 +1272,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------------------- tripo: status
-  ctx.tools.register({
+  register({
     name: 'i2p_tripo_status',
     description: 'Poll the Tripo task for this run, waiting up to wait_seconds. On success it downloads the GLB, verifies it is a GLB v2, records its sha256 and the credit delta. Safe to call repeatedly: a downloaded task is returned from disk without re-downloading.',
     parameters: {
@@ -1431,7 +1438,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------------------ model: views
-  ctx.tools.register({
+  register({
     name: 'i2p_render_views',
     description: 'Render six orthographic views of the downloaded model with Blender and compose a labelled contact sheet. Refuses if the model file no longer matches its recorded sha256. View names describe camera positions, not the object\'s own front: compare with the original photo before calling one of them the front.',
     parameters: {
@@ -1563,7 +1570,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------------------- model: lock
-  ctx.tools.register({
+  register({
     name: 'i2p_lock_model',
     description: 'Lock the reviewed model as the deliverable for this run. Requires a downloaded model whose sha256 still matches, six rendered views that still match their digests, and the user\'s own acceptance words. Locking never claims the model is print-ready or high quality: it records that a human accepted these bytes.',
     parameters: {
@@ -1679,7 +1686,7 @@ export function registerTools(ctx, config) {
   })
 
   // -------------------------------------------------------- web deliverable
-  ctx.tools.register({
+  register({
     name: 'i2p_web_deliverable',
     description: 'Build one self-contained HTML page that shows the locked model in 3D with the six views and a record panel. The page opens straight from disk with no server. Refuses unless a model is locked and its bytes still match, so nothing can be published that nobody accepted.',
     parameters: {
@@ -1809,7 +1816,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------------ print deliverable
-  ctx.tools.register({
+  register({
     name: 'i2p_print_deliverable',
     description: 'Export a binary STL at a size the user declares, and report what the mesh really is: triangle count, boundary edges, non-manifold edges, loose vertices, and the millimetres that follow from the declared size. Never claims print readiness: an open shell is reported as an open shell.',
     parameters: {
@@ -1922,7 +1929,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------ engineering deliverable
-  ctx.tools.register({
+  register({
     name: 'i2p_engineering_deliverable',
     description: 'Compose an A3 landscape drawing sheet (PNG + PDF) from the rendered views, with dimension lines and a record block. Dimensions come from the size the user declares, because the model carries no units; the sheet says so in its notes and never presents them as measurements.',
     parameters: {
@@ -2081,7 +2088,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------------ declared real size
-  ctx.tools.register({
+  register({
     name: 'i2p_set_size',
     description: 'Record the single size the user declared for this run: the largest edge in millimetres. Every other dimension is derived from it by proportion, so it is asked once and reused by print and engineering. Changing it marks existing print and drawing records stale, because their numbers came from the old value.',
     parameters: {
@@ -2159,7 +2166,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------------ fallback modelling
-  ctx.tools.register({
+  register({
     name: 'i2p_fallback_model',
     description: 'Build a model without Tripo when Tripo is unavailable: cut the subject out of the photo, extrude its silhouette into a closed relief with Blender, and store it where Tripo would put a model. It reproduces the outline you can see and invents nothing behind it. Say that plainly when you hand it over.',
     parameters: {
@@ -2286,7 +2293,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------------------- parts plan
-  ctx.tools.register({
+  register({
     name: 'i2p_save_parts',
     description: 'Record the parts plan: what the object is made of, as data. Each part is a primitive with a position, a size and a material, so the model can be rebuilt, edited and taken apart. Validates every field and returns exact field paths on error. This is what makes a model disassemblable — parts exist before the mesh, not after.',
     parameters: {
@@ -2353,7 +2360,7 @@ export function registerTools(ctx, config) {
   })
 
   // ------------------------------------------------------------ parts build
-  ctx.tools.register({
+  register({
     name: 'i2p_build_parts',
     description: 'Build the mesh from the recorded parts plan, one named node per part, with optional photo projection on the fur. Refuses if the plan is missing or the model would be unbuildable. The result feeds the same review, lock and delivery tools as a Tripo download.',
     parameters: {
@@ -2473,7 +2480,7 @@ export function registerTools(ctx, config) {
   })
 
   // ---------------------------------------------------------- cut patterns
-  ctx.tools.register({
+  register({
     name: 'i2p_patterns',
     description: 'Flatten every part into 2D cutting patterns: DXF for cutting software and SVG for people, in millimetres derived from the size the user declared. The unwrap is automatic, so the pieces are geometrically correct but not seam-planned — say that when handing them over.',
     parameters: {

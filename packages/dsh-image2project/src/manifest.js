@@ -60,7 +60,7 @@ export async function saveManifest(runsRoot, runId, data) {
 export function invalidateDeliverablesForSize(manifest, reason) {
   const stamp = { stale: true, stale_reason: reason, stale_at: nowIso() }
   let touched = 0
-  for (const kind of ['print', 'engineering', 'patterns']) {
+  for (const kind of ['print', 'engineering']) {
     const record = manifest.deliverables?.[kind]
     if (record && typeof record === 'object') {
       Object.assign(record, stamp)

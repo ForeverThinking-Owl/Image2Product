@@ -18,8 +18,9 @@
 | Prompt Card PNG（文字卡，确定性） | ✅ |
 | Tripo 余额 / 提交 / 轮询 / 下载 | ✅ 需当场批准；默认只提交用户选中的主体 |
 | 兜底建模（无 Tripo 时的轮廓浮雕） | ✅ 水密、可打印，明确标注不是等价物 |
-| 部件模型（计划→建件→可拆） | ✅ 独立命名节点，查看器可拆解 |
-| 纸样展平（DXF 两层 + SVG，毫米） | ✅ 缝合线 / 裁剪线（含缝份） |
+| 部件模型（椭球拼装） | ❌ 已下线：外观输给 Tripo，展平也缝不出来 |
+| 网格式纸样展平（DXF/SVG） | ❌ 已下线：网格展开 ≠ 版师认的纸样 |
+| 模板式纸样（裁片 / 缝份 / 剪口 / 1:1 PDF） | 🚧 开发中，**未交付前不要承诺** |
 | 六视图渲染 + 带标注拼版图（Blender） | ✅ |
 | 模型锁定（绑定用户验收原话） | ✅ |
 | Web 交付（单文件 HTML：7 视角 / 自动旋转 / 材质列表 / 坐标轴） | ✅ 双击即开 |
@@ -60,7 +61,7 @@ dsh plugin --profile <profile> add ./packages/dsh-image2project
 它：   i2p_confirm（记下你的原话）→ i2p_build_prompt（约束文本）
        i2p_prompt_card（渲染审核卡片，read_image 给你看）
 你：   可以，提交吧（打 15 厘米高）
-它：   i2p_set_size（记下这一个数）→ i2p_tripo_submit 或 i2p_build_parts
+它：   i2p_set_size（记下这一个数）→ i2p_tripo_submit
 它：   i2p_tripo_balance → 说明输入与预估 → i2p_tripo_submit（带你的原话）
        i2p_tripo_status（轮询、下载、记花费）→ i2p_status
 ```
@@ -129,7 +130,7 @@ packages/dsh-image2project/
     tripo.js             Tripo v3 客户端（上传/建任务/轮询/下载）
     blender.js           Blender 桥（查找、headless 运行、读 I2P_RESULT）
     web.js               单文件交付页（把 three.js 与模型内联成 blob 模块）
-    parts.js             部件计划契约与校验
+    parts.js             部件计划契约与校验（工具已下线，代码暂留）
     tools.js             二十个模型可见工具
   assets/three/          three.js v0.187.0（MIT，原样收录）
   engine/
