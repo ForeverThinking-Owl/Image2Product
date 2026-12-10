@@ -46,6 +46,8 @@ knows the order of operations. You can also drive it explicitly.
 | Six views | `i2p_render_views` | Blender renders 6 orthographic views + a labelled contact sheet |
 | Lock | `i2p_lock_model` | Requires valid model bytes, 6 intact views, and the user's own words |
 | Web deliverable | `i2p_web_deliverable` | One self-contained HTML that opens straight from disk |
+| STL | `i2p_print_deliverable` | Exports at a size you declare; reports watertightness honestly |
+| Drawing sheet | `i2p_engineering_deliverable` | A3 PNG + PDF, dimensions derived from your declared size |
 
 ## Configuration
 
@@ -104,8 +106,10 @@ The file holds a single line, the key itself.
   The card is **not** a reconstruction input.
 - Locking records that a human accepted these bytes (`quality_status: USER_ACCEPTED`).
   It is not a quality score and not a print-readiness claim.
-- Print and engineering deliverables are not implemented yet. No G-code, no
-  engineering drawings, and nothing claims to be print-ready.
+- No G-code and no slicer profiles. The STL is exported at the size you declare and
+  the report says whether the mesh is a closed shell; an open shell is labelled as one.
+- Drawing dimensions are *derived* from your declared size, never measured. The sheet
+  says so; it is not a manufacturing document.
 - The web page inlines three.js (MIT) and, up to 18 MB, the model itself, so it opens
   offline. Above that the model sits next to it and the page needs a local server —
   it says so on screen.

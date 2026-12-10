@@ -31,7 +31,7 @@ import {
   baseUrlFor, downloadModel, getTask, imageToModel, modelUrlFromOutput, resolveDomain, TERMINAL_STATES,
   tryBalance, uploadFile,
 } from './tripo.js'
-import { findBlender, renderViews } from './blender.js'
+import { findBlender, renderViews, runBlenderScript } from './blender.js'
 import { buildWebPage, INLINE_MODEL_LIMIT, loadViewerAssets } from './web.js'
 
 const execFileAsync = promisify(execFile)
@@ -42,6 +42,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CARD_SCRIPT = path.join(HERE, '..', 'engine', 'card.py')
 const SHEET_SCRIPT = path.join(HERE, '..', 'engine', 'sheet.py')
 const VIEWS_SCRIPT = path.join(HERE, '..', 'engine', 'render_views.py')
+const STL_SCRIPT = path.join(HERE, '..', 'engine', 'export_stl.py')
+const DRAWING_SCRIPT = path.join(HERE, '..', 'engine', 'drawing.py')
 const VIEWER_ASSET_DIR = path.join(HERE, '..', 'assets', 'three')
 const VIEW_ORDER = ['front', 'right', 'top', 'back', 'left', 'axon']
 const VIEW_HINT = {
@@ -790,7 +792,7 @@ export function registerTools(ctx, config) {
       }
 
       // deliverables: print and engineering join this list when they exist
-      for (const kind of ['web']) {
+      for (const kind of ['web', 'print', 'engineering']) {
         const record = manifest.deliverables?.[kind]
         if (!record) { push(kind, 'missing', 'not generated'); continue }
         const status = record.stale ? 'stale' : (record.status ?? 'generated')
@@ -1657,6 +1659,266 @@ export function registerTools(ctx, config) {
         model_sha256: modelSha,
         includes_sheet: Boolean(sheet),
         viewer: assets.version,
+      }
+    },
+  })
+
+  // ------------------------------------------------------ print deliverable
+  ctx.tools.register({
+    name: 'i2p_print_deliverable',
+    description: 'Export a binary STL at a size the user declares, and report what the mesh really is: triangle count, boundary edges, non-manifold edges, loose vertices, and the millimetres that follow from the declared size. Never claims print readiness: an open shell is reported as an open shell.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['run_id', 'target_mm'],
+      properties: {
+        run_id: { type: 'string' },
+        target_mm: { type: 'number', description: 'Largest edge of the printed model in millimetres. Ask the user; never guess.' },
+        axis: { type: 'string', enum: ['z', 'y', 'x'], description: 'Which edge target_mm applies to; defaults to z (height).' },
+        variant: { type: 'string' },
+      },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(value.ok
+        ? summarize([
+          'STL -> ' + value.file,
+          value.bbox_mm.width + ' x ' + value.bbox_mm.depth + ' x ' + value.bbox_mm.height + ' mm | '
+            + value.mesh.triangles + ' triangles | ' + value.bytes + ' bytes',
+          'watertight: ' + (value.watertight ? 'yes' : 'NO — ' + value.mesh.boundary_edges + ' boundary edges, '
+            + value.mesh.non_manifold_edges + ' non-manifold edges'),
+          value.note,
+        ])
+        : 'no STL: ' + value.error),
+    },
+    timeoutMs: 420000,
+    async execute(args, exec) {
+      const { repoRoot, runsRoot } = await resolveEnv(exec)
+      const runId = String(args.run_id)
+      const variant = String(args.variant || 'A')
+      const targetMm = Number(args.target_mm)
+      if (!Number.isFinite(targetMm) || targetMm <= 0) {
+        return { ok: false, error: 'target_mm must be a positive number. Ask the user how large the print should be.' }
+      }
+      const manifest = await loadManifest(runsRoot, runId)
+      const lock = manifest.model
+      if (!lock?.file) {
+        return { ok: false, error: 'no locked model; lock the model before exporting print files' }
+      }
+      const modelAbs = await resolveRunArtifact(runsRoot, repoRoot, runId, lock.file)
+      const modelSha = await sha256File(modelAbs)
+      if (modelSha !== lock.sha256) {
+        return { ok: false, error: 'the locked model no longer matches its sha256; re-lock it first' }
+      }
+      const blender = await findBlender({ configured: config.blenderPath, signal: exec.signal })
+      if (!blender) {
+        return { ok: false, error: 'Blender not found; the STL export needs it. Set blenderPath or install Blender 4.x/5.x.' }
+      }
+
+      const runDir = runDirOf(runsRoot, runId)
+      const outDir = path.join(runDir, 'deliverables', 'print')
+      await fs.mkdir(outDir, { recursive: true })
+      const stlPath = path.join(outDir, 'model.stl')
+      const result = await runBlenderScript({
+        blender: blender.path,
+        script: STL_SCRIPT,
+        args: ['--glb', modelAbs, '--stl', stlPath, '--target-mm', String(targetMm), '--axis', String(args.axis || 'z')],
+        timeoutMs: 300000,
+        signal: exec.signal,
+      })
+
+      const stlSha = await sha256File(stlPath)
+      const at = nowIso()
+      const record = {
+        status: 'exported',
+        file: toStoredPath(repoRoot, stlPath),
+        sha256: stlSha,
+        bytes: result.bytes,
+        model_sha256: modelSha,
+        variant,
+        target_mm: targetMm,
+        declared_axis: result.declared_axis,
+        scale_units_to_mm: result.scale,
+        bbox_mm: result.bbox_mm,
+        mesh: result.mesh,
+        watertight: result.watertight,
+        readiness: result.watertight ? 'closed shell' : 'open shell — needs repair before slicing',
+        built_at: at,
+        stale: false,
+        note: '尺寸由声明的 ' + targetMm + ' mm 换算，不是实测值；不是打印就绪证明。',
+      }
+      await writeJson(path.join(outDir, 'print-report.json'), { run_id: runId, ...record })
+      const latest = await loadManifest(runsRoot, runId)
+      latest.deliverables = { ...(latest.deliverables ?? {}), print: record }
+      await saveManifest(runsRoot, runId, latest)
+
+      return {
+        ok: true,
+        run_id: runId,
+        variant,
+        file: record.file,
+        sha256: stlSha,
+        bytes: record.bytes,
+        bbox_mm: result.bbox_mm,
+        mesh: result.mesh,
+        watertight: result.watertight,
+        readiness: record.readiness,
+        note: result.watertight
+          ? 'closed shell; the size still comes from your declared value, not from a measurement.'
+          : 'this mesh is an open shell: ' + result.mesh.boundary_edges + ' boundary edges. A slicer will either refuse it or fill it in ways you did not choose. Say this plainly.',
+      }
+    },
+  })
+
+  // ------------------------------------------------ engineering deliverable
+  ctx.tools.register({
+    name: 'i2p_engineering_deliverable',
+    description: 'Compose an A3 landscape drawing sheet (PNG + PDF) from the rendered views, with dimension lines and a record block. Dimensions come from the size the user declares, because the model carries no units; the sheet says so in its notes and never presents them as measurements.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['run_id', 'target_mm'],
+      properties: {
+        run_id: { type: 'string' },
+        target_mm: { type: 'number', description: 'Largest edge in millimetres; the same number used for print. Ask the user.' },
+        axis: { type: 'string', enum: ['z', 'y', 'x'], description: 'Which edge target_mm applies to; defaults to z.' },
+      },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(value.ok
+        ? summarize([
+          'engineering sheet -> ' + value.png,
+          'pdf -> ' + value.pdf,
+          value.width_mm + ' x ' + value.depth_mm + ' x ' + value.height_mm + ' mm (from the declared ' + value.target_mm + ' mm)',
+          '',
+          'open the PNG or send the PDF; the notes say the dimensions are derived, not measured.',
+        ])
+        : 'no drawing: ' + value.error),
+    },
+    timeoutMs: 180000,
+    async execute(args, exec) {
+      const { repoRoot, runsRoot } = await resolveEnv(exec)
+      const runId = String(args.run_id)
+      const targetMm = Number(args.target_mm)
+      if (!Number.isFinite(targetMm) || targetMm <= 0) {
+        return { ok: false, error: 'target_mm must be a positive number. Ask the user how large the object should be.' }
+      }
+      const manifest = await loadManifest(runsRoot, runId)
+      const lock = manifest.model
+      if (!lock?.file) return { ok: false, error: 'no locked model; lock it before drawing the sheet' }
+      const views = lock.views?.files
+      if (!views || views.length < 4) {
+        return { ok: false, error: 'no rendered views for this model; call i2p_render_views first, the sheet is drawn from them' }
+      }
+      const modelAbs = await resolveRunArtifact(runsRoot, repoRoot, runId, lock.file)
+      const modelSha = await sha256File(modelAbs)
+      if (modelSha !== lock.sha256) {
+        return { ok: false, error: 'the locked model no longer matches its sha256; re-lock it' }
+      }
+      const bounds = manifest.models?.[lock.variant || 'A']?.views?.bounds
+      if (!bounds?.extent) {
+        return { ok: false, error: 'the model bounds were not recorded; re-run i2p_render_views to capture them' }
+      }
+
+      const axis = String(args.axis || 'z')
+      const index = axis === 'x' ? 0 : axis === 'y' ? 1 : 2
+      const unitExtent = Number(bounds.extent[index])
+      if (!(unitExtent > 0)) return { ok: false, error: 'the recorded bounds are degenerate; re-run i2p_render_views' }
+      const scale = targetMm / unitExtent
+      const widthMm = Math.round(Number(bounds.extent[0]) * scale * 10) / 10
+      const depthMm = Math.round(Number(bounds.extent[1]) * scale * 10) / 10
+      const heightMm = Math.round(Number(bounds.extent[2]) * scale * 10) / 10
+
+      const byName = Object.fromEntries(views.map((entry) => [entry.view, entry]))
+      const need = ['front', 'top', 'right', 'axon']
+      const missing = need.filter((name) => !byName[name])
+      if (missing.length > 0) return { ok: false, error: 'the sheet needs these views: ' + missing.join(', ') }
+      const paths = {}
+      for (const name of need) {
+        const entry = byName[name]
+        const abs = await resolveRunArtifact(runsRoot, repoRoot, runId, entry.file)
+        const sha = await sha256File(abs).catch(() => null)
+        if (sha !== entry.sha256) return { ok: false, error: 'view ' + name + ' no longer matches its digest; re-render the views' }
+        paths[name] = abs
+      }
+
+      const runDir = runDirOf(runsRoot, runId)
+      const outDir = path.join(runDir, 'deliverables', 'engineering')
+      await fs.mkdir(outDir, { recursive: true })
+      const pngPath = path.join(outDir, 'sheet.png')
+      const pdfPath = path.join(outDir, 'sheet.pdf')
+
+      const python = await resolvePython({ configured: config.pythonPath, engineScript: CARD_SCRIPT, signal: exec.signal })
+      if (!python.python) {
+        return { ok: false, error: 'the drawing sheet needs Python 3 with Pillow; install it or set pythonPath' }
+      }
+      const mm = (value) => value.toFixed(1) + ' mm'
+      const spec = {
+        title: (manifest.title || runId) + ' · 工程视图',
+        subtitle: runId + ' · variant ' + (lock.variant || 'A') + ' · ' + (lock.mode || '') + ' · 正交三视图 + 轴测',
+        views: [
+          { path: paths.front, label: '正面 front', h_label: mm(widthMm), v_label: mm(heightMm) },
+          { path: paths.top, label: '顶部 top', h_label: mm(widthMm), v_label: mm(depthMm) },
+          { path: paths.right, label: '右侧 right', h_label: mm(depthMm), v_label: mm(heightMm) },
+          { path: paths.axon, label: '轴测 axon' },
+        ],
+        fields: [
+          ['运行', runId],
+          ['模型 sha256', String(modelSha).slice(0, 16)],
+          ['变体 / 模式', (lock.variant || 'A') + ' / ' + (lock.mode || '-')],
+          ['尺寸依据', '声明最大边 ' + targetMm + ' mm'],
+          ['换算比例', (Math.round(scale * 10000) / 10000) + ' 单位 → mm'],
+          ['日期', nowIso().slice(0, 10)],
+        ],
+        notes: [
+          '尺寸由声明的最大边换算得出，不是实测值。',
+          '视图为正交渲染，轮廓即几何外轮廓；视图名表示相机位置而非物体正面。',
+          '本图纸不是制造依据；打印前请自行检查壁厚与封闭性。',
+        ],
+      }
+      const rendered = await runEngine(python.python, DRAWING_SCRIPT, {
+        args: ['--png', pngPath, '--pdf', pdfPath],
+        input: spec,
+        timeoutMs: 120000,
+        signal: exec.signal,
+      })
+
+      const at = nowIso()
+      const record = {
+        status: 'drawn',
+        png: toStoredPath(repoRoot, pngPath),
+        png_sha256: await sha256File(pngPath),
+        png_bytes: rendered.bytes,
+        pdf: toStoredPath(repoRoot, pdfPath),
+        pdf_sha256: await sha256File(pdfPath),
+        pdf_bytes: rendered.pdf_bytes ?? null,
+        model_sha256: modelSha,
+        target_mm: targetMm,
+        declared_axis: axis,
+        scale_units_to_mm: scale,
+        width_mm: widthMm,
+        depth_mm: depthMm,
+        height_mm: heightMm,
+        built_at: at,
+        stale: false,
+        note: '尺寸由声明值换算，不是实测；本图纸不是制造依据。',
+      }
+      await writeJson(path.join(outDir, 'drawing.json'), { run_id: runId, ...record })
+      const latest = await loadManifest(runsRoot, runId)
+      latest.deliverables = { ...(latest.deliverables ?? {}), engineering: record }
+      await saveManifest(runsRoot, runId, latest)
+
+      return {
+        ok: true,
+        run_id: runId,
+        png: record.png,
+        pdf: record.pdf,
+        png_sha256: record.png_sha256,
+        target_mm: targetMm,
+        width_mm: widthMm,
+        depth_mm: depthMm,
+        height_mm: heightMm,
       }
     },
   })
