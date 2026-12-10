@@ -23,14 +23,15 @@
     ]
   },
   "scripts": {
-    "test": "node scripts/sync-dsh-skill.mjs --check && node --test test/portable.test.mjs && npm run test:math && npm run test:cabinet",
+    "test": "node scripts/sync-dsh-skill.mjs --check && node --test test/portable.test.mjs && npm run test:math && npm run test:cabinet && npm run test:solve",
     "test:core": "node packages/dsh-image2project/test/smoke.mjs && node packages/dsh-image2project/test/tools.mjs && node packages/dsh-image2project/test/tripo.mjs",
     "test:model": "node packages/dsh-image2project/test/model.mjs",
     "build:packages": "node scripts/package.mjs",
     "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
     "test:furniture": "node test/furniture.test.mjs",
     "test:math": "node test/furniture.test.mjs && node test/industrial-math.test.mjs",
-    "test:cabinet": "node --test test/cabinet-gateway.test.mjs"
+    "test:cabinet": "node --test test/cabinet-gateway.test.mjs",
+    "test:solve": "node --test test/furniture-solve.test.mjs"
   },
   "files": [
     "plugin.json",

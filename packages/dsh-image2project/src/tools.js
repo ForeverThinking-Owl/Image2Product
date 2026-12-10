@@ -320,13 +320,13 @@ export function registerTools(ctx, config) {
   const safeResult=async fn=>{try{return await fn()}catch(e){return {ok:false,error:String(e.message||e)}}};
   register({
     name:'i2p_furniture_parameters',
-    description:'Generate an offline HTML form for six independent open-cabinet dimensions. Existing values or suggested image estimates are labeled; unknowns are blank. The user exports JSON for i2p_furniture_save.',
+    description:'Generate an offline HTML form and mathematical preflight for the six independent open-cabinet variables. Compute partial derived values, show missing/conflicting fields, preserve supplied values. User exports JSON for i2p_furniture_save; repeat only when unresolved.',
     parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,suggestions:{type:'object',additionalProperties:true},intent:{type:'string',enum:['replicate','redesign','new_design','concept']}}},
     output:industrialOutput,async execute(args,exec){return safeResult(async()=>parameterForm(await productStore(args,exec),args))},
   })
   register({
     name:'i2p_furniture_save',
-    description:'Save a confirmed nominal cabinet design to Product IR. Use the actual user-exported form response or explicit current user words; never fabricate confirmation. Does not authorize production.',
+    description:'Recheck the nominal cabinet math and save a confirmed Product IR only if solved. Replicate/redesign requires image-bound recognition. On conflict return preflight without advancing HEAD; preserve entered parameters and repeat. Use actual user confirmation; no production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','expected_revision','source_binding_sha256','parameters','intent','approval'],properties:{run_id:runIdSchema,expected_revision:{type:['string','null']},source_binding_sha256:{type:'string'},parameters:{type:'object',additionalProperties:false,required:['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count'],properties:{width_mm:{type:'number'},height_mm:{type:'number'},depth_mm:{type:'number'},panel_mm:{type:'number'},back_mm:{type:'number'},shelf_count:{type:'integer'}}},intent:{type:'string',enum:['replicate','redesign','new_design','concept']},approval:{type:'object',additionalProperties:false,required:['confirmed','user_answer'],properties:{confirmed:{type:'boolean'},user_answer:{type:'string'}}}}},
     output:industrialOutput,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)).save(args))},
   })

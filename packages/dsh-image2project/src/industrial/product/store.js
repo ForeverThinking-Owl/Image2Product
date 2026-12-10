@@ -4,6 +4,7 @@ import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {runDirOf} from '../../paths.js';
 import {executeAlgorithm} from '../math/registry.js';
+import {solveOpenCabinet} from '../industries/furniture/parameter-solver.js';
 
 export const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
@@ -62,7 +63,15 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    if(sha(await readRegular(root,file))!==record.sha256)throw Error('source hash mismatch '+field);
    return record.sha256;
   }
-  return {image_sha256:await verify(m.input,'archived_path'),recognition_sha256:m.recognition?.file?await verify(m.recognition,'file'):null,selection_sha256:sha(bytes({selection:m.object_selection??null,mode:m.mode_choice??null})),title:String(m.title??runId)};
+  const imageSha=await verify(m.input,'archived_path');
+  let recognitionSha=null;
+  if(m.recognition?.file){
+   recognitionSha=await verify(m.recognition,'file');
+   const recFile=path.isAbsolute(m.recognition.file)?m.recognition.file:path.resolve(repoRoot,m.recognition.file);
+   const recBytes=await readRegular(root,recFile),rec=JSON.parse(recBytes);
+   if(sha(recBytes)!==recognitionSha||rec.run_id!==runId||rec.source?.sha256!==imageSha)throw Error('recognition identity or image binding mismatch');
+  }
+  return {image_sha256:imageSha,recognition_sha256:recognitionSha,selection_sha256:sha(bytes({selection:m.object_selection??null,mode:m.mode_choice??null})),title:String(m.title??runId)};
  }
  async function head(){
   try{const h=JSON.parse(await readRegular(root,path.join(dir,'HEAD.json')));if(!digest(h.revision_sha256))throw Error('invalid Product IR HEAD');return h.revision_sha256}
@@ -93,6 +102,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(await head()!==rev)throw Error('Product IR revision is not current');
   const loaded=await load(rev),binding=await source();
   if(canonical(binding)!==canonical(loaded.doc.source_binding))throw Error('source changed; review a new Product IR revision');
+  if(['replicate','redesign'].includes(loaded.doc.product_ir.product.intent)&&!binding.recognition_sha256)throw Error('RECOGNITION_REQUIRED: archive and recognize the reference product before software execution');
   return {...loaded,review:await review(rev)};
  }
  async function save(args){
@@ -103,6 +113,9 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    const binding=await source();
    if(sha(bytes(binding))!==source_binding_sha256)throw Error('source changed; regenerate parameter form');
    if(approval?.confirmed!==true||typeof approval.user_answer!=='string'||!approval.user_answer.trim()||approval.user_answer.length>4000)throw Error('explicit user confirmation of nominal targets required');
+   if(['replicate','redesign'].includes(intent)&&!binding.recognition_sha256)return {ok:false,error:'RECOGNITION_REQUIRED',next_action:'RECOGNIZE_REFERENCE_PRODUCT',expected_revision,source_binding_sha256};
+   const preflight=solveOpenCabinet(parameters);
+   if(preflight.state!=='MATH_SOLVED')return {ok:false,error:'CABINET_PARAMETERS_NOT_SOLVED',preflight,expected_revision,source_binding_sha256,parameters,production_release:'NONE'};
    const ir=buildCabinetIR(parameters,binding.title,intent);
    const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir};
    const payload=bytes(doc),revision=sha(payload),file=path.join(revisions,revision+'.json');
@@ -117,7 +130,8 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   const binding=await source(),rev=await head(),base={ok:true,run_id:runId,head_revision:rev,source_binding:binding,source_binding_sha256:sha(bytes(binding))};
   if(!rev)return {...base,status:'EMPTY'};
   const loaded=await load(rev),matches=canonical(binding)===canonical(loaded.doc.source_binding);
-  return {...base,status:matches?'CURRENT':'STALE_SOURCE',product_ir:loaded.doc.product_ir,review:await review(rev),file:loaded.file,production_release:'NONE'};
+  const needsRecognition=['replicate','redesign'].includes(loaded.doc.product_ir.product.intent)&&!binding.recognition_sha256;
+  return {...base,status:!matches?'STALE_SOURCE':needsRecognition?'NEEDS_RECOGNITION':'CURRENT',product_ir:loaded.doc.product_ir,review:await review(rev),file:loaded.file,production_release:'NONE'};
  }
  return {root,dir,runId,source,head,locked,load,current,save,get};
 }

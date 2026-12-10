@@ -7,6 +7,7 @@ import {panelMetrics} from './manufacturing/panel-metrics.js';
 import {guillotinePlan,verifyGuillotine} from './manufacturing/guillotine.js';
 import {simplySupportedShelf} from './structures/beam.js';
 import {deriveCabinet} from '../industries/furniture/cabinet.js';
+import {solveOpenCabinet} from '../industries/furniture/parameter-solver.js';
 const registry=new Map();
 function add(id,group,keys,description,formula,assumptions,fn,source=null){
  if(registry.has(id))throw Error('duplicate algorithm '+id);
@@ -23,6 +24,7 @@ add('engineering.shelf_beam','structures',['span_mm','depth_mm','thickness_mm','
 add('manufacturing.guillotine_plan','manufacturing',['stock','pieces'],'同材同厚矩形板直通切割规划','recursive full-length splits with kerf; greedy best-fit free leaf',['explicit trim/kerf/orientation','one material/thickness per job','no optimality or machine-execution claim'],guillotinePlan,'https://github.com/fontanf/packingsolver');
 add('manufacturing.guillotine_verify','validation',['stock','pieces','sheets'],'独立核对切割树、数量、尺寸和面积守恒','Ausable=Aparts+Akerf+Afree',['rectangular stock and full-length cut tree','not machine safety validation'],verifyGuillotine);
 add('furniture.open_cabinet','furniture',['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count'],'无门等距层板柜体分解','inner=W-2t; body=D-b; clear=(H-(n+2)t)/(n+1)',['full-height sides','inset top/bottom/fixed shelves','optional applied back','nominal geometry only'],deriveCabinet);
+add('furniture.open_cabinet_preflight','furniture',['parameters'],'柜体部分参数求解、缺失项和冲突诊断','same open-cabinet constraints and registered full geometry; derive only known values',['unknown values absent or null','nominal targets only','geometry solved is not user approval or manufacturing verification'],a=>solveOpenCabinet(a.parameters));
 export function algorithmCatalog(group){return [...registry.values()].filter(x=>!group||x.group===group).map(({fn,...meta})=>meta)}
 export function executeAlgorithm(id,inputs){
  const entry=registry.get(id);
