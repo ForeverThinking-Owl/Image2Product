@@ -34,6 +34,7 @@ import {
 import { findBlender, renderViews, runBlenderScript } from './blender.js'
 import { buildWebPage, INLINE_MODEL_LIMIT, loadViewerAssets, VIEWER_ASSETS } from './web.js'
 import { normalizeParts, PARTS_SCHEMA_VERSION, validateParts } from './parts.js'
+import { listIndustrialCapabilities } from './industrial/capabilities.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -255,6 +256,27 @@ export function registerTools(ctx, config) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(variant)) throw new Error('invalid model variant')
     return variant
   }
+
+  // ---------------------------------------------------------------- industrial capability catalog
+  register({
+    name: 'i2p_capabilities',
+    description: 'Discover Image2Project industrial design capability families, provider roles, output boundaries and binding status. Read-only offline inventory, not a live availability check. Planned providers cannot be executed through this tool. Use doctor for the existing local runtime.',
+    parameters: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        capability: { type: 'string', description: 'Exact capability id, for example geometry.solid' },
+        group: { type: 'string', description: 'Filter by group, e.g. models, geometry, manufacturing, validation' },
+        binding: { type: 'string', enum: ['existing_adapter','host_managed','planned'] },
+        details: { type: 'boolean', description: 'Include outputs, prerequisites, notes and references' },
+      },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(JSON.stringify(value, null, 2)),
+    },
+    isConcurrencySafe: () => true,
+    async execute(args) { return await listIndustrialCapabilities(args) },
+  })
 
   // ---------------------------------------------------------------- doctor
   register({
