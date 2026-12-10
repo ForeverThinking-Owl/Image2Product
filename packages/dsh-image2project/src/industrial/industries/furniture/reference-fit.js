@@ -113,7 +113,7 @@ function fitCabinetReference({image_width_px:w,image_height_px:h,observation,kno
   }catch(e){completeEdges=false;warnings.push('Front edge evidence rejected: '+e.message);}
  }
  let gaps=null;
- if(completeEdges&&f.all_shelves_visible===true&&uv.top!==undefined&&uv.bottom!==undefined&&shelfRows.every(s=>s.bottom!==null)){
+ if(completeEdges&&Array.isArray(observation.shelves)&&f.all_shelves_visible===true&&uv.top!==undefined&&uv.bottom!==undefined&&shelfRows.every(s=>s.bottom!==null)){
   gaps=[];let prev=uv.top;
   for(const s of shelfRows){gaps.push(s.top-prev);prev=s.bottom}
   gaps.push(uv.bottom-prev);
@@ -121,7 +121,7 @@ function fitCabinetReference({image_width_px:w,image_height_px:h,observation,kno
   if(mean<=0||gaps.some(g=>g<=0))blockers.push('Invalid or nonpositive opening.');
   else if(gaps.some(g=>Math.abs(g-mean)>Math.max(.015,mean*.12)))blockers.push('Observed openings are inconsistent with the equal-clearance shelf profile.');
  }else assumptions.push('Equal clear shelf openings not established by complete coplanar edge annotations.');
- const geometry={width_height_ratio:metric.aspect,depth_height_ratio:depthRatio,thickness_fractions:completeEdges?bands:[],shelf_count:completeEdges&&f.all_shelves_visible===true?shelfRows.length:null,back_absent_observed:f.back==='absent'};
+ const geometry={width_height_ratio:metric.aspect,depth_height_ratio:depthRatio,thickness_fractions:completeEdges?bands:[],shelf_count:completeEdges&&Array.isArray(observation.shelves)&&f.all_shelves_visible===true?shelfRows.length:null,back_absent_observed:f.back==='absent'};
  const status=blockers.length?'UNSUPPORTED_PROFILE':f.open_front!==true||f.rectangular!==true?'NEED_PROFILE_EVIDENCE':'CANDIDATE_NEEDS_CONFIRMATION';
  const estimate=status==='CANDIDATE_NEEDS_CONFIRMATION'?suggestFromReference(geometry,known_parameters):{suggestions:{},provenance:{},warnings:[],candidate_parameters:{...known_parameters}};
  const unknown=paramIds.filter(k=>estimate.candidate_parameters[k]===undefined||estimate.candidate_parameters[k]===null);

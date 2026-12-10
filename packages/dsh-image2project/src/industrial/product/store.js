@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {runDirOf} from '../../paths.js';
+import {sniffImage,MAX_IMAGE_BYTES} from '../../image.js';
+import {classify} from '../../scope.js';
 import {executeAlgorithm} from '../math/registry.js';
 import {solveOpenCabinet} from '../industries/furniture/parameter-solver.js';
 
@@ -52,7 +54,7 @@ export function buildCabinetIR(parameters,name,intent){
 export async function openProductStore({runsRoot,repoRoot,runId}){
  const declared=runDirOf(runsRoot,runId),root=await fs.realpath(declared),runs=await fs.realpath(runsRoot);
  if(path.dirname(root)!==runs||(await fs.lstat(declared)).isSymbolicLink())throw Error('invalid run root');
- const dir=path.join(root,'industrial'),revisions=path.join(dir,'revisions'),reviews=path.join(dir,'reviews');
+ const dir=path.join(root,'industrial'),revisions=path.join(dir,'revisions'),reviews=path.join(dir,'reviews'),references=path.join(dir,'references');
  async function manifest(){return JSON.parse(await readRegular(root,path.join(root,'manifest.json')))}
  async function source(){
   const m=await manifest();
@@ -72,6 +74,67 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    if(sha(recBytes)!==recognitionSha||rec.run_id!==runId||rec.source?.sha256!==imageSha)throw Error('recognition identity or image binding mismatch');
   }
   return {image_sha256:imageSha,recognition_sha256:recognitionSha,selection_sha256:sha(bytes({selection:m.object_selection??null,mode:m.mode_choice??null})),title:String(m.title??runId)};
+ }
+ async function referenceImage(binding){
+  const m=await manifest(),record=m.input;
+  if(!record||typeof record.archived_path!=='string')throw Error('missing archived image');
+  const file=path.isAbsolute(record.archived_path)?record.archived_path:path.resolve(repoRoot,record.archived_path);
+  const data=await readRegular(root,file,MAX_IMAGE_BYTES);
+  if(sha(data)!==binding.image_sha256)throw Error('reference image hash mismatch');
+  const info=sniffImage(data);
+  if(!info||!Number.isInteger(info.width)||!Number.isInteger(info.height)||info.width<16||info.height<16)throw Error('unsupported or too small reference raster');
+  return {data,info};
+ }
+ async function referenceSubject(binding,subjectId){
+  if(!binding.recognition_sha256)throw Error('RECOGNITION_REQUIRED: recognize the archived reference first');
+  if(typeof subjectId!=='string'||!subjectId.trim()||subjectId.length>128)throw Error('explicit recognized subject_id required');
+  const m=await manifest(),recFile=m.recognition?.file;
+  if(typeof recFile!=='string')throw Error('recognition missing');
+  const file=path.isAbsolute(recFile)?recFile:path.resolve(repoRoot,recFile),data=await readRegular(root,file);
+  if(sha(data)!==binding.recognition_sha256)throw Error('recognition hash mismatch');
+  const doc=JSON.parse(data);
+  if(doc.run_id!==runId||doc.source?.sha256!==binding.image_sha256)throw Error('recognition identity mismatch');
+  const subjects=doc.subjects??[];
+  if(!Array.isArray(subjects)||subjects.filter(s=>String(s.id)===subjectId).length!==1)throw Error('subject_id not found uniquely in recognition');
+  const selection=m.object_selection?.subject_ids??[];
+  if(selection.length){if(selection.length!==1||String(selection[0])!==subjectId)throw Error('reference subject differs from selected target')}
+  else if(subjects.length!==1)throw Error('multiple recognized subjects: first obtain user selection and record it with i2p_confirm');
+  const scope=classify(doc,[subjectId]);
+  if(!['ACCEPT','ACCEPT_WITH_CROP'].includes(scope.status))throw Error('recognized subject is outside admitted artificial objects: '+scope.reason);
+  return subjects.find(s=>String(s.id)===subjectId);
+ }
+ function calculateReference(input){
+  const r=executeAlgorithm('furniture.open_cabinet_reference_fit',input);
+  if(!r.ok)throw Error(r.error);
+  return {algorithm_id:r.algorithm_id,algorithm_version:r.algorithm_version,analysis:r.result};
+ }
+ async function analyzeReference({subject_id,observation,known_parameters={}}){
+  return locked(async()=>{
+   const binding=await source(),subject=await referenceSubject(binding,subject_id);
+   const {info}=await referenceImage(binding);
+   const input={image_width_px:info.width,image_height_px:info.height,observation,known_parameters};
+   const calculation=calculateReference(input);
+   const doc={schema_version:'i2p-reference-analysis/1.0',run_id:runId,subject_id,source_binding:binding,input,...calculation,annotation_authority:'HOST_OR_USER_ANNOTATIONS_NOT_AUTOMATIC_DETECTION'};
+   const payload=bytes(doc),id=sha(payload);
+   await safeDir(root,references);
+   const file=path.join(references,id+'.json');
+   try{await fs.writeFile(file,payload,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,file))!==id)throw Error('reference evidence file changed')}
+   const preflight=calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?solveOpenCabinet(calculation.analysis.candidate_parameters):null;
+   return {ok:true,run_id:runId,reference_sha256:id,source_binding_sha256:sha(bytes(binding)),subject:{id:subject_id,name:subject.name??null,category:subject.category??null},analysis:calculation.analysis,preflight,file,next_action:calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?'REVIEW_REFERENCE_AND_SOLVE_PARAMETERS':'OBTAIN_PROFILE_EVIDENCE_OR_REPORT_UNSUPPORTED',production_release:'NONE'};
+  });
+ }
+ async function loadReference(id,binding){
+  if(!digest(id))throw Error('invalid reference_sha256');
+  const file=path.join(references,id+'.json'),payload=await readRegular(root,file);
+  if(sha(payload)!==id)throw Error('reference analysis hash mismatch');
+  const doc=JSON.parse(payload);
+  if(doc.schema_version!=='i2p-reference-analysis/1.0'||doc.run_id!==runId||canonical(doc.source_binding)!==canonical(binding))throw Error('reference analysis does not belong to current image/recognition/selection');
+  await referenceSubject(binding,doc.subject_id);
+  const {info}=await referenceImage(binding);
+  if(doc.input.image_width_px!==info.width||doc.input.image_height_px!==info.height)throw Error('reference raster dimensions changed');
+  const recomputed=calculateReference(doc.input);
+  if(recomputed.algorithm_id!==doc.algorithm_id||recomputed.algorithm_version!==doc.algorithm_version||canonical(recomputed.analysis)!==canonical(doc.analysis))throw Error('reference calculation changed; regenerate with the current registered algorithm');
+  return {...doc,reference_sha256:id,file};
  }
  async function head(){
   try{const h=JSON.parse(await readRegular(root,path.join(dir,'HEAD.json')));if(!digest(h.revision_sha256))throw Error('invalid Product IR HEAD');return h.revision_sha256}
@@ -103,11 +166,12 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   const loaded=await load(rev),binding=await source();
   if(canonical(binding)!==canonical(loaded.doc.source_binding))throw Error('source changed; review a new Product IR revision');
   if(['replicate','redesign'].includes(loaded.doc.product_ir.product.intent)&&!binding.recognition_sha256)throw Error('RECOGNITION_REQUIRED: archive and recognize the reference product before software execution');
+  if(loaded.doc.reference_binding)await loadReference(loaded.doc.reference_binding.reference_sha256,binding);
   return {...loaded,review:await review(rev)};
  }
  async function save(args){
   return locked(async()=>{
-   const {expected_revision,source_binding_sha256,parameters,intent,approval}=args;
+   const {expected_revision,source_binding_sha256,parameters,intent,approval,reference_sha256}=args;
    if(expected_revision!==null&&!digest(expected_revision))throw Error('expected_revision must be null or SHA256');
    if(await head()!==expected_revision)throw Error('HEAD changed; regenerate parameter form');
    const binding=await source();
@@ -116,14 +180,22 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    if(['replicate','redesign'].includes(intent)&&!binding.recognition_sha256)return {ok:false,error:'RECOGNITION_REQUIRED',next_action:'RECOGNIZE_REFERENCE_PRODUCT',expected_revision,source_binding_sha256};
    const preflight=solveOpenCabinet(parameters);
    if(preflight.state!=='MATH_SOLVED')return {ok:false,error:'CABINET_PARAMETERS_NOT_SOLVED',preflight,expected_revision,source_binding_sha256,parameters,production_release:'NONE'};
+   let referenceBinding=null;
+   if(reference_sha256!==undefined&&reference_sha256!==null){
+    const ref=await loadReference(reference_sha256,binding);
+    if(ref.analysis.status!=='CANDIDATE_NEEDS_CONFIRMATION')return {ok:false,error:'CABINET_REFERENCE_NOT_MATCHED',reference_sha256,analysis:ref.analysis,production_release:'NONE'};
+    const suggested=ref.analysis.suggestions;
+    referenceBinding={reference_sha256,subject_id:ref.subject_id,algorithm_id:ref.algorithm_id,algorithm_version:ref.algorithm_version,scope:'PHOTO_REFERENCE_NOT_MEASUREMENT',
+     parameters:Object.keys(parameters).sort().map(id=>({id,authority:'USER_CONFIRMED_NOMINAL_TARGET',initial_reference_suggestion:Object.hasOwn(suggested,id)?suggested[id]:null,initial_suggestion_adopted:Object.hasOwn(suggested,id)&&parameters[id]===suggested[id]}))};
+   }
    const ir=buildCabinetIR(parameters,binding.title,intent);
-   const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir};
+   const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,...(referenceBinding?{reference_binding:referenceBinding}:{})};
    const payload=bytes(doc),revision=sha(payload),file=path.join(revisions,revision+'.json');
    await safeDir(root,revisions);await safeDir(root,reviews);
    try{await fs.writeFile(file,payload,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,file))!==revision)throw Error('revision file changed')}
    await atomic(path.join(reviews,revision+'.json'),bytes({run_id:runId,revision_sha256:revision,confirmed:true,user_answer:approval.user_answer,reviewed_at:new Date().toISOString(),scope:'NOMINAL_DESIGN_ONLY'}));
    await atomic(path.join(dir,'HEAD.json'),bytes({revision_sha256:revision}));
-   return {ok:true,revision_sha256:revision,product_ir:ir,file,production_release:'NONE'};
+   return {ok:true,revision_sha256:revision,product_ir:ir,reference_binding:referenceBinding,file,production_release:'NONE'};
   });
  }
  async function get(){
@@ -131,7 +203,8 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(!rev)return {...base,status:'EMPTY'};
   const loaded=await load(rev),matches=canonical(binding)===canonical(loaded.doc.source_binding);
   const needsRecognition=['replicate','redesign'].includes(loaded.doc.product_ir.product.intent)&&!binding.recognition_sha256;
-  return {...base,status:!matches?'STALE_SOURCE':needsRecognition?'NEEDS_RECOGNITION':'CURRENT',product_ir:loaded.doc.product_ir,review:await review(rev),file:loaded.file,production_release:'NONE'};
+  if(matches&&loaded.doc.reference_binding)await loadReference(loaded.doc.reference_binding.reference_sha256,binding);
+  return {...base,status:!matches?'STALE_SOURCE':needsRecognition?'NEEDS_RECOGNITION':'CURRENT',product_ir:loaded.doc.product_ir,reference_binding:loaded.doc.reference_binding??null,review:await review(rev),file:loaded.file,production_release:'NONE'};
  }
- return {root,dir,runId,source,head,locked,load,current,save,get};
+ return {root,dir,runId,source,head,locked,load,current,save,get,analyzeReference,loadReference,referenceImage};
 }
