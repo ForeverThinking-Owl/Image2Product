@@ -1,0 +1,40 @@
+[
+  {
+    "id": "theorem.similarity",
+    "kind": "theorem",
+    "version": "1.0.0",
+    "title": "Euclidean similarity",
+    "statement": "Corresponding lengths of similar figures have a common ratio.",
+    "assumptions": [
+      "Same plane and uniform metric scale; perspective corrected where appropriate."
+    ],
+    "algorithms": [
+      "geometry.planar_ratio"
+    ]
+  },
+  {
+    "id": "theorem.pythagoras",
+    "kind": "theorem",
+    "version": "1.0.0",
+    "title": "Pythagorean theorem",
+    "statement": "a^2+b^2=c^2 for a Euclidean right triangle.",
+    "assumptions": [
+      "Euclidean metric; a and b are perpendicular legs."
+    ],
+    "algorithms": []
+  },
+  {
+    "id": "theorem.area_additivity",
+    "kind": "theorem",
+    "version": "1.0.0",
+    "title": "Area additivity",
+    "statement": "Areas of a finite partition with disjoint interiors add to the total area.",
+    "assumptions": [
+      "Boundaries have zero area; account for kerf and trim separately."
+    ],
+    "algorithms": [
+      "manufacturing.guillotine_verify",
+      "manufacturing.guillotine_plan"
+    ]
+  }
+]

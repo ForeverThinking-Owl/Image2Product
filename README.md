@@ -32,7 +32,7 @@ npm run build:native
 npm run test:native
 ~~~
 
-Use I2P_NATIVE_KERNEL with the absolute path to the compiled executable to enable native cabinet parity checks. Existing JavaScript calculations remain a compatibility implementation. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. See [native kernel](packages/dsh-image2project/native/README.md).
+The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables the C++-preferred dispatcher. Eight migrated algorithms prefer C++, two new algorithms require it, and six remain JavaScript-only. Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Native cabinet output preserves the existing geometry contract; actual backend provenance is recorded. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in requirements/. See [native kernel](packages/dsh-image2project/native/README.md).
 
 ## Host adapters
 

@@ -1,0 +1,80 @@
+{
+  "schema_version": "i2p-math-knowledge/1.0",
+  "catalog_version": "1.1.0",
+  "kinds": {
+    "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
+    "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
+    "mathematical_constant": "Universal mathematical value with symbolic definition and display approximation.",
+    "exact_conversion": "Exact definition or unit conversion; never round an exact factor to zero.",
+    "empirical_formula": "Experimentally fitted relationship; requires dataset/source, units, valid range, coefficients and uncertainty; never a universal law.",
+    "engineering_model": "Idealized physical or design model with explicit assumptions and verification scope.",
+    "numerical_algorithm": "Reproducible computational method with domain, error checks and tests.",
+    "heuristic": "Practical search or acceptance rule without a universal correctness/optimality claim.",
+    "numerical_tolerance": "Versioned computational threshold; not a manufacturing tolerance."
+  },
+  "precision": {
+    "version": "1.0.0",
+    "max_decimal_places": 8,
+    "rounding": "round_to_nearest_for_display",
+    "trailing_zeros": "trim",
+    "scientific_notation": "Use when a nonzero value would round to zero or abs(value) >= 1e21; mantissa has at most eight fractional digits.",
+    "internal_calculation": "double/full floating-point precision; do not round intermediate calculations, exact factors, residual tests or machine interchange",
+    "storage": "Preserve original supplied evidence, exact symbolic/rational values, machine geometry and existing content-addressed revisions.",
+    "measurement_precision": "Use fewer digits when evidence or process tolerances justify fewer; decimal display is not measurement accuracy."
+  },
+  "empirical_formula_policy": {
+    "status": "NO_VALIDATED_ENTRIES",
+    "required_evidence": [
+      "experimental or published dataset reference",
+      "units and variable definitions",
+      "coefficient values with source",
+      "validated applicability range",
+      "fit method and uncertainty/error",
+      "version and regression tests"
+    ],
+    "note": "Do not relabel an idealized beam equation or a heuristic as empirical calibration."
+  },
+  "engineering_data_policy": "Material properties, equipment settings, process tolerances and manufacturer specifications are sourced parameters, not universal mathematical constants.",
+  "entry_order": [
+    "constant.pi",
+    "constant.e",
+    "constant.sqrt2",
+    "constant.golden_ratio",
+    "conversion.mm3_to_m3",
+    "theorem.similarity",
+    "theorem.pythagoras",
+    "theorem.area_additivity",
+    "formula.planar_ratio",
+    "formula.equal_opening",
+    "formula.centered_row",
+    "formula.projected_box",
+    "formula.interval_overlap",
+    "formula.edging",
+    "formula.rectangular_panel",
+    "formula.projective_mapping",
+    "model.shelf_beam",
+    "model.open_cabinet",
+    "algorithm.normalized_homography",
+    "algorithm.cabinet_preflight",
+    "algorithm.guillotine_check",
+    "heuristic.guillotine_best_fit",
+    "heuristic.reference_fit",
+    "tolerance.contact_mm",
+    "tolerance.guillotine",
+    "tolerance.projective",
+    "formula.vector_metrics",
+    "algorithm.scaled_dense_solve",
+    "tolerance.dense_solve"
+  ],
+  "category_files": {
+    "theorem": "theorems/entries.json",
+    "mathematical_formula": "formulas/entries.json",
+    "mathematical_constant": "constants/entries.json",
+    "exact_conversion": "conversions/entries.json",
+    "empirical_formula": "empirical/entries.json",
+    "engineering_model": "engineering_models/entries.json",
+    "numerical_algorithm": "numerical_algorithms/entries.json",
+    "heuristic": "heuristics/entries.json",
+    "numerical_tolerance": "tolerances/entries.json"
+  }
+}
