@@ -43,6 +43,8 @@ knows the order of operations. You can also drive it explicitly.
 | Balance | `i2p_tripo_balance` | Read-only; finds which Tripo site the key belongs to |
 | Generate | `i2p_tripo_submit` | Refuses without approval, refuses while a task is active |
 | Wait + download | `i2p_tripo_status` | Verifies GLB v2, records sha256 and the credit delta |
+| Six views | `i2p_render_views` | Blender renders 6 orthographic views + a labelled contact sheet |
+| Lock | `i2p_lock_model` | Requires valid model bytes, 6 intact views, and the user's own words |
 
 ## Configuration
 
@@ -60,6 +62,7 @@ overridden; everything else uses the default:
 |---|---|---|
 | `runsRoot` | `<workspace>/i2p-runs` | Where run directories are created |
 | `pythonPath` | auto-detected | Python 3 used to render the Prompt Card |
+| `blenderPath` | auto-detected | Blender 4.x/5.x used to render the six views |
 | `tripoApiKeyEnv` | `TRIPO_API_KEY` | Environment variable that holds the key |
 | `tripoApiKey` | empty | Key inline (less safe than the other two) |
 | `tripoBaseUrl` | empty | Override the API base (proxy/testing); pins the site |
@@ -94,8 +97,12 @@ The file holds a single line, the key itself.
 ## Limitations
 
 - One photo, one object. Multi-view reconstruction is not implemented.
+- View names are camera positions (`front` = camera at -Y), not the object's own front.
+  Tripo does not guarantee which way a model faces, so check the sheet against the photo.
 - The constraint prompt never reaches Tripo's image API; it is a review artifact.
   The card is **not** a reconstruction input.
+- Locking records that a human accepted these bytes (`quality_status: USER_ACCEPTED`).
+  It is not a quality score and not a print-readiness claim.
 - Web / print / engineering deliverables are not implemented yet. No G-code, no
   engineering drawings, and nothing claims to be print-ready.
 - Prompt Card needs Python 3 with Pillow. Without it, everything except the card works.
@@ -104,7 +111,8 @@ The file holds a single line, the key itself.
 
 - DeepSeek Harness `>=0.2.0 <0.4.0` (declared in `engines.dsh`)
 - Node 20+ (the host provides it)
-- Python 3 + Pillow — only for the Prompt Card
+- Python 3 + Pillow — only for the Prompt Card and the contact sheet
+- Blender 4.x/5.x — only for the six views (the tool refuses instead of skipping)
 - A Tripo account with credits — only for generation
 
 ## License

@@ -24,6 +24,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULTS = {
   runsRoot: '',
   pythonPath: '',
+  blenderPath: '',
   tripoApiKeyEnv: 'TRIPO_API_KEY',
   tripoDomain: 'ai',
   tripoModel: 'v3.1-20260211',
@@ -37,6 +38,7 @@ function normalize(raw) {
   return {
     runsRoot: asString(value.runsRoot, DEFAULTS.runsRoot),
     pythonPath: asString(value.pythonPath, DEFAULTS.pythonPath),
+    blenderPath: asString(value.blenderPath, DEFAULTS.blenderPath),
     tripoApiKeyEnv: asString(value.tripoApiKeyEnv, DEFAULTS.tripoApiKeyEnv) || DEFAULTS.tripoApiKeyEnv,
     tripoDomain: value.tripoDomain === 'com' ? 'com' : 'ai',
     tripoModel: asString(value.tripoModel, DEFAULTS.tripoModel) || DEFAULTS.tripoModel,

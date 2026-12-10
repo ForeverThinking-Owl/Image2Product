@@ -17,7 +17,9 @@
 | 约束提示词（确定性，同输入同 sha256） | ✅ |
 | Prompt Card PNG（文字卡，确定性） | ✅ |
 | Tripo 余额 / 提交 / 轮询 / 下载 | ✅ 需当场批准，防重复付费 |
-| 六视图渲染、模型锁定、Web / 打印 / 工程交付 | ⏳ 计划中 |
+| 六视图渲染 + 带标注拼版图（Blender） | ✅ |
+| 模型锁定（绑定用户验收原话） | ✅ |
+| Web / 打印 / 工程交付 | ⏳ 计划中 |
 
 ## 安装
 
@@ -72,6 +74,7 @@ dsh plugin --profile <profile> add ./packages/dsh-image2project
 |---|---|---|
 | `runsRoot` | `<工作区>/i2p-runs` | 运行产物根目录 |
 | `pythonPath` | 自动探测 | 渲染 Prompt Card 用的 Python 3 |
+| `blenderPath` | 自动探测 | 六视图渲染用的 Blender 4.x/5.x |
 | `tripoApiKeyEnv` | `TRIPO_API_KEY` | 从哪个环境变量读 key |
 | `tripoApiKey` | 空 | 直接写 key（不如另外两种安全） |
 | `tripoBaseUrl` | 空 | 覆盖 API 地址（代理/自测），设了就固定站点 |
@@ -118,8 +121,12 @@ packages/dsh-image2project/
     card.js              Prompt Card 规格与路径
     engine.js            Python 子进程桥（stdin/stdout 各一个 JSON）
     tripo.js             Tripo v3 客户端（上传/建任务/轮询/下载）
-    tools.js             十个模型可见工具
-  engine/card.py         Prompt Card 渲染（Pillow）
+    blender.js           Blender 桥（查找、headless 运行、读 I2P_RESULT）
+    tools.js             十二个模型可见工具
+  engine/
+    card.py              Prompt Card 渲染（Pillow）
+    render_views.py      六视图渲染（Blender Workbench）
+    sheet.py             拼版图合成（Pillow）
   skill/image2project.md 给模型的作业指导
   test/                  离线测试（mock Tripo，不联网、不花钱）
 ```
@@ -132,6 +139,7 @@ packages/dsh-image2project/
 |---|---|
 | 识别 / 提示词 / 状态 | 只要 DSH |
 | Prompt Card | Python 3 + Pillow（缺失时仅这一项不可用） |
+| 六视图 + 拼版图 | Blender 4.x/5.x（缺了会明确拒绝，不会跳过） |
 | Tripo 生成 | Tripo 账号与积分 |
 
 ## 测试
@@ -147,7 +155,7 @@ node packages/dsh-image2project/test/parity.mjs  # 提示词与历史记录字�
 
 1. ~~Prompt Card~~（完成）
 2. ~~Tripo 提交 / 轮询 / 下载~~（完成，待一次真实提交验收）
-3. 六视图渲染 + 模型锁定
+3. ~~六视图渲染 + 模型锁定~~（完成）
 4. Web / 打印 / 工程三项交付
 5. 能力开关与安装器（Blender、pip 一键补齐）
 
