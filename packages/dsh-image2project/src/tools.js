@@ -850,11 +850,18 @@ export function registerTools(ctx, config) {
       }
 
       // deliverables: print and engineering join this list when they exist
-      for (const kind of ['web', 'print', 'engineering']) {
+      const describe = {
+        web: (record) => (record.model_inline ? 'single file, opens offline' : 'model.glb beside it, needs a server'),
+        print: (record) => (record.watertight ? 'closed shell' : 'open shell') + ' · ' + (record.target_mm ?? '?') + ' mm',
+        engineering: (record) => (record.width_mm ?? '?') + ' × ' + (record.depth_mm ?? '?') + ' × ' + (record.height_mm ?? '?') + ' mm',
+        patterns: (record) => (record.pieces ?? '?') + ' pieces · ' + (record.target_mm ?? '?') + ' mm · seam '
+          + (record.seam_mm ?? '?') + ' mm',
+      }
+      for (const kind of ['web', 'print', 'engineering', 'patterns']) {
         const record = manifest.deliverables?.[kind]
         if (!record) { push(kind, 'missing', 'not generated'); continue }
-        const status = record.stale ? 'stale' : (record.status ?? 'generated')
-        push(kind, record.stale ? 'stale' : 'ok', status + (record.quality ? ' / ' + record.quality : ''))
+        if (record.stale) { push(kind, 'stale', record.stale_reason ?? 'the declared size changed'); continue }
+        push(kind, 'ok', describe[kind]?.(record) ?? (record.status ?? 'generated'))
       }
 
       const firstGap = stages.find((s) => s.status !== 'ok')
@@ -868,7 +875,8 @@ export function registerTools(ctx, config) {
                     ? 'review the downloaded candidate, then lock it'
                     : 'generate with Tripo, check the model, then lock it')
                     : firstGap.stage === 'web' ? 'build the web deliverable with i2p_web_deliverable'
-                      : 'regenerate the stale deliverable'
+                      : firstGap.stage === 'patterns' ? 'flatten the parts into cutting patterns with i2p_patterns'
+                        : 'regenerate the stale deliverable'
 
       return {
         listed: false,
