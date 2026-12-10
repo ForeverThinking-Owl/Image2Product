@@ -1,21 +1,14 @@
-"""Lay the pattern onto A4 pages at 1:1 and draw the marks a sewer needs."""
+"""Pack the pieces onto A4 pages. A piece is never cut by a page edge."""
 from __future__ import annotations
-
-import importlib.util
-import json
-import math
-import os
-import sys
+import importlib.util, json, math, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("pat", os.path.join(HERE, "pattern.py"))
-pat = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(pat)
+pat = importlib.util.module_from_spec(spec); spec.loader.exec_module(pat)
 
-DPI = 300
-PX = DPI / 25.4            # pixels per millimetre
-A4 = (210.0, 297.0)
-MARGIN = 8.0
+DPI = 300; PX = DPI / 25.4
+A4 = (210.0, 297.0); MARGIN = 8.0
+USABLE = (A4[0] - 2*MARGIN, A4[1] - 2*MARGIN)
 
 argv = sys.argv[1:]
 tpl_path = argv[argv.index("--template") + 1]
@@ -25,105 +18,105 @@ seam_mm = float(argv[argv.index("--seam") + 1]) if "--seam" in argv else 8.0
 template = json.load(open(tpl_path, encoding="utf-8"))
 scale = float(template.get("scale", 1.0))
 
-pieces = []
+raw = []
 for piece in template["pieces"]:
-    net = [(p[0] * scale, p[1] * scale) for p in piece["outline"]]
+    net = [(p[0]*scale, p[1]*scale) for p in piece["outline"]]
     cut = pat.offset_outline(net, seam_mm)
-    pieces.append({"id": piece["id"], "qty": piece.get("qty", 1), "net": net, "cut": cut})
-pieces = pat.layout(pieces)
-
-# alignment marks: the two ends of every named seam edge, pulled 5 mm inward
-marks = []
-for piece in template["pieces"]:
-    target = next(p for p in pieces if p["id"] == piece["id"])
+    marks = []
     for name, pts in (piece.get("seam_edges") or {}).items():
-        if len(pts) < 2:
-            continue
-        for p in (pts[0], pts[-1]):
-            marks.append((target["id"], p[0] * scale, p[1] * scale))
+        if len(pts) >= 2:
+            marks.append((pts[0][0]*scale, pts[0][1]*scale))
+            marks.append((pts[-1][0]*scale, pts[-1][1]*scale))
+    minx = min(p[0] for p in cut); miny = min(p[1] for p in cut)
+    net = [(p[0]-minx, p[1]-miny) for p in net]
+    cut = [(p[0]-minx, p[1]-miny) for p in cut]
+    marks = [(m[0]-minx, m[1]-miny) for m in marks]
+    w = max(p[0] for p in cut); h = max(p[1] for p in cut)
+    rotated = False
+    if w > USABLE[0] and h <= USABLE[0]:
+        # a long narrow strip: turning it is the difference between usable and not
+        net = [(p[1], p[0]) for p in net]
+        cut = [(p[1], p[0]) for p in cut]
+        marks = [(m[1], m[0]) for m in marks]
+        w, h = h, w
+        rotated = True
+    raw.append({"id": piece["id"], "qty": piece.get("qty", 1), "net": net, "cut": cut, "marks": marks,
+                "w": w, "h": h, "rotated": rotated,
+                "fits": w <= USABLE[0] and h <= USABLE[1]})
 
-minx = min(min(p[0] for p in pc["cut"]) for pc in pieces)
-miny = min(min(p[1] for p in pc["cut"]) for pc in pieces)
-maxx = max(max(p[0] for p in pc["cut"]) for pc in pieces)
-maxy = max(max(p[1] for p in pc["cut"]) for pc in pieces)
-# keep the laid-out x offsets, shift to the origin for tiling
-for pc in pieces:
-    pc["net"] = [(p[0] - minx, p[1] - miny) for p in pc["net"]]
-    pc["cut"] = [(p[0] - minx, p[1] - miny) for p in pc["cut"]]
-Sheet = (maxx - minx, maxy - miny)
+too_big = [p["id"] for p in raw if not p["fits"]]
+
+# shelf packer: tallest first, new shelf when the row is full, new page when the shelf is
+raw.sort(key=lambda p: (-p["h"], -p["w"]))
+pages, shelf_y, shelf_h, cursor_x = [], 0.0, 0.0, 0.0
+for pc in raw:
+    if pc["w"] > USABLE[0] or pc["h"] > USABLE[1]:
+        continue                                   # cannot be placed; reported below
+    if cursor_x + pc["w"] > USABLE[0]:
+        shelf_y += shelf_h + 6.0; cursor_x = 0.0; shelf_h = 0.0
+    if shelf_y + pc["h"] > USABLE[1]:
+        pages.append([]); shelf_y = 0.0; cursor_x = 0.0; shelf_h = 0.0
+    if not pages:
+        pages.append([])
+    pages[-1].append((pc, cursor_x, shelf_y))
+    cursor_x += pc["w"] + 6.0
+    shelf_h = max(shelf_h, pc["h"])
 
 from PIL import Image, ImageDraw, ImageFont
-
-def load_font(size_px):
-    for name in ("arial.ttf", "segoeui.ttf", "calibri.ttf", "DejaVuSans.ttf"):
-        for root in (r"C:\Windows\Fonts", "/usr/share/fonts/truetype/dejavu"):
-            p = os.path.join(root, name)
-            if os.path.exists(p):
-                try:
-                    return ImageFont.truetype(p, size_px)
-                except Exception:
-                    pass
+def load_font(px):
+    for name in ("arial.ttf", "segoeui.ttf", "calibri.ttf"):
+        p = os.path.join(r"C:\Windows\Fonts", name)
+        if os.path.exists(p):
+            try: return ImageFont.truetype(p, px)
+            except Exception: pass
     return ImageFont.load_default()
+F_BIG, F_MID, F_SMALL = load_font(58), load_font(34), load_font(26)
 
-F_BIG = load_font(64)
-F_MID = load_font(38)
-F_SMALL = load_font(28)
-
-usable_w = A4[0] - 2 * MARGIN
-usable_h = A4[1] - 2 * MARGIN
-tiles_x = max(1, math.ceil(Sheet[0] / usable_w))
-tiles_y = max(1, math.ceil(Sheet[1] / usable_h))
-
-pages = []
-for ty in range(tiles_y):
-    for tx in range(tiles_x):
-        img = Image.new("RGB", (int(A4[0] * PX), int(A4[1] * PX)), (255, 255, 255))
-        d = ImageDraw.Draw(img)
-        ox = MARGIN - tx * usable_w
-        oy = MARGIN - ty * usable_h
-
-        def T(p):
-            return ((p[0] + ox) * PX, (p[1] + oy) * PX)
-
-        # tile border: where a piece continues onto the next page
-        d.rectangle([0, 0, img.width - 1, img.height - 1], outline=(210, 210, 210))
-        for pc in pieces:
-            cut = [T(p) for p in pc["cut"]]
-            net = [T(p) for p in pc["net"]]
-            d.polygon(cut, outline=(20, 20, 20), fill=(253, 248, 240))
-            d.line(net + [net[0]], fill=(180, 83, 9), width=1)
-            cx = sum(p[0] for p in net) / len(net)
-            cy = sum(p[1] for p in net) / len(net)
-            d.text((cx - 40, cy - 40), pc["id"], fill=(20, 20, 20), font=F_BIG)
-            d.text((cx - 40, cy + 30), "x%s" % pc["qty"], fill=(90, 90, 90), font=F_MID)
-        for pid, mx, my in marks:
-            if pid not in [p["id"] for p in pieces]:
-                continue
-            X, Y = T((mx, my))
-            d.line([X - 9, Y, X + 9, Y], fill=(20, 20, 130), width=3)
-            d.line([X, Y - 9, X, Y + 9], fill=(20, 20, 130), width=3)
-        # calibration square goes in the free space below the pieces
-        if tx == 0 and ty == 0:
-            sx = MARGIN + 2
-            sy = MARGIN + Sheet[1] + 12
-            X0, Y0 = sx * PX, sy * PX
-            d.rectangle([X0, Y0, X0 + 100 * PX, Y0 + 100 * PX], outline=(120, 120, 120), width=2)
-            d.text((X0 + 4, Y0 + 4), "100 mm - measure this", fill=(120, 120, 120), font=F_SMALL)
-        d.text((MARGIN * PX, 12), "%s  |  seam allowance %s mm  |  1:1, do not scale" % (template.get("id"), seam_mm), fill=(40, 40, 40), font=F_MID)
-        d.text((MARGIN * PX, 12 + 46), "solid = cut line   orange = seam line   + = align mark", fill=(110, 110, 110), font=F_SMALL)
-        pages.append(img)
+spare = []
+images = []
+for index, page in enumerate(pages):
+    img = Image.new("RGB", (int(A4[0]*PX), int(A4[1]*PX)), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    def T(x, y): return ((x + MARGIN) * PX, (y + MARGIN) * PX)
+    for pc, ox, oy in page:
+        cut = [T(p[0]+ox, p[1]+oy) for p in pc["cut"]]
+        net = [T(p[0]+ox, p[1]+oy) for p in pc["net"]]
+        d.polygon(cut, outline=(20,20,20), fill=(253,248,240))
+        d.line(net + [net[0]], fill=(180,83,9), width=1)
+        cx = sum(p[0] for p in net)/len(net); cy = sum(p[1] for p in net)/len(net)
+        d.text((cx-40, cy-38), pc["id"], fill=(20,20,20), font=F_BIG)
+        d.text((cx-40, cy+26), "x%s%s" % (pc["qty"], "  (rotated)" if pc.get("rotated") else ""), fill=(90,90,90), font=F_MID)
+        for mx, my in pc["marks"]:
+            X, Y = T(mx+ox, my+oy)
+            d.line([X-8, Y, X+8, Y], fill=(20,20,130), width=3)
+            d.line([X, Y-8, X, Y+8], fill=(20,20,130), width=3)
+    if index == 0:
+        # the square has to sit on bare paper: a control you cannot measure is no control
+        boxes = [(ox, oy, ox + pc["w"], oy + pc["h"]) for pc, ox, oy in page]
+        def free(x, y):
+            return all(x + 104 <= b[0] or b[2] <= x or y + 104 <= b[1] or b[3] <= y for b in boxes)
+        spot = None
+        for cx, cy in ((0, USABLE[1] - 104), (USABLE[0] - 104, USABLE[1] - 104),
+                       (USABLE[0] - 104, 60), (0, 60)):
+            if cx >= 0 and cy >= 0 and free(cx, cy):
+                spot = (cx, cy)
+                break
+        if spot:
+            X0, Y0 = T(*spot)
+            d.rectangle([X0, Y0, X0 + 100*PX, Y0 + 100*PX], outline=(120,120,120), width=2)
+            d.text((X0 + 4, Y0 + 4), "100 mm - measure this", fill=(120,120,120), font=F_SMALL)
+        else:
+            d.text((MARGIN*PX, 86), "calibration square on the next page", fill=(150,150,150), font=F_SMALL)
+            spare.append(index)
+    d.text((MARGIN*PX, 10), "%s  |  seam %s mm  |  1:1, do not scale  |  page %d/%d"
+           % (template.get("id"), seam_mm, index + 1, len(pages)), fill=(40,40,40), font=F_MID)
+    d.text((MARGIN*PX, 48), "solid = cut   orange = seam   + = align mark", fill=(110,110,110), font=F_SMALL)
+    images.append(img)
 
 os.makedirs(out_dir, exist_ok=True)
-pdf_path = os.path.join(out_dir, "%s-1to1.pdf" % template.get("id", "pattern"))
-pages[0].save(pdf_path, "PDF", resolution=DPI, save_all=True, append_images=pages[1:])
-pages[0].save(os.path.join(out_dir, "page1.png"))
-
-print(json.dumps({
-    "ok": True,
-    "sheet_mm": [round(Sheet[0], 1), round(Sheet[1], 1)],
-    "a4_tiles": [tiles_x, tiles_y],
-    "pages": len(pages),
-    "pdf": os.path.basename(pdf_path),
-    "marks": len(marks),
-    "fits_one_a4": tiles_x * tiles_y == 1,
-}, ensure_ascii=False))
+pdf = os.path.join(out_dir, "%s-1to1.pdf" % template.get("id", "pattern"))
+images[0].save(pdf, "PDF", resolution=DPI, save_all=True, append_images=images[1:])
+for i, im in enumerate(images):
+    im.save(os.path.join(out_dir, "page%d.png" % (i + 1)))
+print(json.dumps({"ok": True, "pages": len(images), "pdf": os.path.basename(pdf),
+                  "too_big_for_a4": too_big, "placed": sum(len(p) for p in pages)}, ensure_ascii=False))
