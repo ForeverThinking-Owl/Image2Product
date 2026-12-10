@@ -16,12 +16,12 @@ test('versioned cabinet parameters, restricted provider, optional CAD three-chan
  const proposal={depth_mm:{value:350,reason:'Nominal design suggestion'},panel_mm:{value:25,reason:'Should not overwrite known thickness'}};
  const proposedForm=await parameterForm(store,{intent:'new_design',suggestions:{width_mm:800,panel_mm:18},design_proposals:proposal});
  assert.deepEqual(proposedForm.design_filled_fields,['depth_mm']);
- assert.match(await fs.readFile(proposedForm.file,'utf8'),/Agent 设计补全/);
+ assert.match(await fs.readFile(proposedForm.file,'utf8'),/Agent design proposals/);
  assert.equal(proposedForm.preflight.known_parameters.panel_mm,18);
  const form=await parameterForm(store,{suggestions:{width_mm:800,panel_mm:18}});
  assert.equal(form.preflight.state,'NEED_PARAMETERS');
  assert.equal(form.preflight.derived.internal_width_mm,764);
- assert.match(await fs.readFile(form.file,'utf8'),/导出确认参数 JSON/);
+ assert.match(await fs.readFile(form.file,'utf8'),/Export confirmed parameters JSON/);
  const args={expected_revision:null,source_binding_sha256:state.source_binding_sha256,parameters,intent:'new_design',approval:{confirmed:true,user_answer:'Synthetic test fixture nominal targets'}};
  await assert.rejects(store.save({...args,approval:{confirmed:false,user_answer:''}}),/confirmation/);
  const needsRecognition=await store.save({...args,intent:'replicate'});

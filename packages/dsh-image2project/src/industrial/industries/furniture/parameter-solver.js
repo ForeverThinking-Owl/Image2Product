@@ -4,42 +4,42 @@ import {deriveCabinet} from './cabinet.js';
 const fields=[
   [
     "width_mm",
-    "总宽",
+    "Overall width",
     "mm",
     0.000001,
     100000
   ],
   [
     "height_mm",
-    "总高",
+    "Overall height",
     "mm",
     0.000001,
     100000
   ],
   [
     "depth_mm",
-    "总深（含背板）",
+    "Overall depth (including back)",
     "mm",
     0.000001,
     100000
   ],
   [
     "panel_mm",
-    "统一板厚",
+    "Common panel thickness",
     "mm",
     0.000001,
     100000
   ],
   [
     "back_mm",
-    "外贴背板厚度（0 为无）",
+    "Applied back thickness (0 means none)",
     "mm",
     0,
     100000
   ],
   [
     "shelf_count",
-    "等距固定层板数",
+    "Fixed equally spaced shelves",
     "count",
     0,
     50
@@ -55,7 +55,7 @@ function inspectCabinetParameters(parameters){
   const v=parameters[id];
   if(!Object.hasOwn(parameters,id)||v===null||v===undefined){missing.push({id,label,unit});continue}
   if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max||(unit==='count'&&!Number.isInteger(v))){
-   conflicts.push({code:'INVALID_PARAMETER',fields:[id],message:label+'需要'+(unit==='count'?'整数':'有限数值')+'，范围 '+min+'–'+max+' '+unit});continue;
+   conflicts.push({code:'INVALID_PARAMETER',fields:[id],message:label+' requires '+(unit==='count'?'an integer':'a finite number')+', range '+min+'–'+max+' '+unit});continue;
   }
   known[id]=v;
  }
@@ -63,20 +63,20 @@ function inspectCabinetParameters(parameters){
  const conflict=(code,ids,message)=>conflicts.push({code,fields:ids,message});
  if(has('width_mm','panel_mm')){
   const value=known.width_mm-2*known.panel_mm;
-  if(value<=0)conflict('NO_INTERNAL_WIDTH',['width_mm','panel_mm'],'总宽必须大于两块侧板厚度之和。');
+  if(value<=0)conflict('NO_INTERNAL_WIDTH',['width_mm','panel_mm'],'Width must exceed twice the panel thickness.');
   else derived.internal_width_mm=value;
  }
  if(has('depth_mm','back_mm')){
   const value=known.depth_mm-known.back_mm;
-  if(value<=0)conflict('NO_BODY_DEPTH',['depth_mm','back_mm'],'总深必须大于外贴背板厚度。');
+  if(value<=0)conflict('NO_BODY_DEPTH',['depth_mm','back_mm'],'Depth must exceed the applied back thickness.');
   else derived.body_depth_mm=value;
  }
  if(has('height_mm','panel_mm')){
   const span=known.height_mm-2*known.panel_mm;
-  if(span<0.000001)conflict('NO_INTERNAL_HEIGHT',['height_mm','panel_mm'],'总高不足以容纳顶板、底板及有效净空。');
+  if(span<0.000001)conflict('NO_INTERNAL_HEIGHT',['height_mm','panel_mm'],'Height must accommodate top, bottom and positive interior clearance.');
   else if(has('shelf_count')){
    try{derived.clear_opening_mm=evenOpenings(span,known.panel_mm,known.shelf_count)}
-   catch{conflict('NO_SHELF_CLEARANCE',['height_mm','panel_mm','shelf_count'],'总高必须容纳顶底板、层板及正的层间净空。')}
+   catch{conflict('NO_SHELF_CLEARANCE',['height_mm','panel_mm','shelf_count'],'Height must accommodate top, bottom, shelves and positive openings.')}
   }
  }
  if(has('shelf_count'))derived.opening_count=known.shelf_count+1;
