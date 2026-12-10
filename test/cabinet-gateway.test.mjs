@@ -13,6 +13,11 @@ test('versioned cabinet parameters, restricted provider, optional CAD three-chan
  await fs.writeFile(path.join(root,'manifest.json'),JSON.stringify({run_id:'cabinet',title:'Cabinet software fixture',input:{archived_path:photo,sha256:sha(image)}}));
  const store=await openProductStore({runsRoot:home,repoRoot:home,runId:'cabinet'});
  const state=await store.get();assert.equal(state.head_revision,null);
+ const proposal={depth_mm:{value:350,reason:'Nominal design suggestion'},panel_mm:{value:25,reason:'Should not overwrite known thickness'}};
+ const proposedForm=await parameterForm(store,{intent:'new_design',suggestions:{width_mm:800,panel_mm:18},design_proposals:proposal});
+ assert.deepEqual(proposedForm.design_filled_fields,['depth_mm']);
+ assert.match(await fs.readFile(proposedForm.file,'utf8'),/Agent 设计补全/);
+ assert.equal(proposedForm.preflight.known_parameters.panel_mm,18);
  const form=await parameterForm(store,{suggestions:{width_mm:800,panel_mm:18}});
  assert.equal(form.preflight.state,'NEED_PARAMETERS');
  assert.equal(form.preflight.derived.internal_width_mm,764);
@@ -28,7 +33,10 @@ test('versioned cabinet parameters, restricted provider, optional CAD three-chan
  const missing=await store.save({...args,parameters:{width_mm:800}});
  assert.equal(missing.preflight.state,'NEED_PARAMETERS');
  assert.equal(await store.head(),null);
- const saved=await store.save(args);assert.equal(saved.product_ir.nominal_geometry.parts.length,8);
+ const saved=await store.save({...args,design_proposals:proposal});assert.equal(saved.product_ir.nominal_geometry.parts.length,8);
+ assert.equal(saved.product_ir.design_completion.decisions.find(x=>x.id==='depth_mm').matches_proposed_value,true);
+ assert.equal(saved.product_ir.design_completion.decisions.find(x=>x.id==='panel_mm').matches_proposed_value,false);
+ assert.equal((await store.get()).product_ir.design_completion.authority,'AGENT_PROPOSAL_NOT_MEASUREMENT');
  await assert.rejects(store.save(args),/HEAD changed/);
  const job={revision_sha256:saved.revision_sha256,provider_id:'cadquery.assembly',capability_id:'geometry.assembly',print_scale:.1};
  assert.equal((await executeProvider(store,{...job,provider_id:'unregistered'})).error,'PROVIDER_NOT_IMPLEMENTED');

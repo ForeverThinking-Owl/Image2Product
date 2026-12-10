@@ -19,3 +19,7 @@ i2p_furniture_reference 接收已建档 run 和真实识别 subject_id；不直�
 将 reference_sha256 传入 i2p_furniture_parameters；离线网页含真实归档照片、标注叠加、缺失项、已算值。输入一个可靠基准尺寸后按比例补齐按钮；同一固定 suggestion 函数在浏览器与核心使用，不覆盖已有值。手工改动后需要重新确认。提交 JSON 到 i2p_furniture_save，核心复核数学约束与图片/识别/选择/分析内容摘要；不会把建议升级为实测。已有产品 revision 可保留 reference_binding；旧参考源变化时必须重新分析。图片里未确定的背板厚度、隐蔽连接、材料、公差、负载和工艺仍待确认。
 
 本功能没有 SAM/OpenCV 自动像素特征检测器，不声称识别自动化已完成。已增加合成透视几何测试与文件绑定测试；实际照片/相机鲁棒性、更多家具模型、实时网页回传、生产放行仍需后续开发。
+
+## 主动设计补全
+
+数学拟合不猜测隐蔽原物尺寸；Agent 可以在拟合后通过 i2p_furniture_parameters.design_proposals 提出缺失的名义设计值，每项含 value 和 reason。只填空白，既有值及数学建议优先。网页单列理由，用户修改或确认，JSON 保留 proposals，Product IR 的 design_completion 记录建议和最终值是否一致。相同值并不证明实测或唯一来源。

@@ -3,7 +3,7 @@
 产品：Image2Project 垂直工业设计插件。上层通用 Agent 为 DeepSeek/DSH、Pi、Claude Code、Codex、WorkBuddy、千问办公、豆包。三项交付固定：Web 外观、3D 打印样件、工程生产资料。
 
 ## 分层和依赖方向
-- 宿主 adapter：Skill/MCP/CLI/DSH；只理解、选择、询问和展示。
+- 宿主 adapter：Skill/MCP/CLI/DSH；识别、理解、主动提出设计补全和候选方案、选择、最少交互与展示。不能发明工程计算方法或伪造证据。
 - 数学内核：math/contracts.js、units.js、geometry/、manufacturing/、structures/、registry.js；纯函数，不读取文件、不联网、不执行生成代码、不依赖任何宿主或设备。
 - 行业规则：industries/furniture/cabinet.js 等，只调用数学库，产生名义工程结构。
 - 产品版本：product/（首个柜体 IR、来源、版本和表单已实现；其他行业待扩展）；数学结果通过统一证据和版本进入产品数据。
