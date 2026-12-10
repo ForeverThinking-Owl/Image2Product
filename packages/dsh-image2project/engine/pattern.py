@@ -247,6 +247,10 @@ def main():
             if not pair:
                 continue
             other_id, other_edge = pair.split(".")
+            copies = 1
+            if "*" in other_edge:
+                other_edge, n = other_edge.split("*")
+                copies = int(n)
             other = by_id.get(other_id)
             if not other:
                 seam_report.append({"seam": piece["id"] + "." + seam["edge"], "status": "MISMATCH", "error": "paired piece missing"})
@@ -254,10 +258,10 @@ def main():
             def edge_points(doc, name):
                 return [(p[0] * scale, p[1] * scale) for p in doc.get("seam_edges", {}).get(name, [])]
             la = polyline_length(edge_points(piece, seam["edge"]))
-            lb = polyline_length(edge_points(other, other_edge))
+            lb = polyline_length(edge_points(other, other_edge)) * copies
             diff = abs(la - lb) / max(la, lb, 1e-9) * 100
             seam_report.append({
-                "seam": piece["id"] + "." + seam["edge"] + " <-> " + pair,
+                "seam": piece["id"] + "." + seam["edge"] + " <-> " + pair + ("  (one edge to %d)" % copies if copies > 1 else ""),
                 "length_mm": round(la, 2), "pair_length_mm": round(lb, 2),
                 "difference_pct": round(diff, 2),
                 "status": "ok" if diff <= 1.5 else "MISMATCH",
