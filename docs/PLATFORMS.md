@@ -56,7 +56,9 @@ codex mcp add image2project -- node /absolute/path/Image2Project/skills/image2pr
 
 参考 https://open.doubao.com/document/plugin-docs-center/getting-started/what-is-plugin 。CLI 连接器字段参照公开的 siyuan-note/siyuan-doubao-plugin 安装清单：https://github.com/siyuan-note/siyuan-doubao-plugin/blob/main/com.doubao/cli.json 。
 
-### DSH
+### DeepSeek（DeepSeek Harness / DSH）
+
+DeepSeek 是与其他通用 Agent 宿主并列的正式接入目标。这里接入具备插件运行能力的 DSH，普通 DeepSeek 网页或手机聊天端的本机执行能力不能据此推定。
 原方式保留，在根目录运行：
 ~~~sh
 dsh plugin --profile desktop add ./packages/dsh-image2project
