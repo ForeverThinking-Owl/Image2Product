@@ -24,6 +24,12 @@ For industrial calculations, discover i2p_algorithms and call i2p_calculate with
 
 For the first furniture route, use furniture.open_cabinet to derive nominal parts and dimensions from six confirmed fields, then geometry.face_contacts, projection/board calculations and, when explicit stock and piece details exist, manufacturing.guillotine_plan and manufacturing.guillotine_verify. Do not treat the cabinet example as a universal furniture grammar. The hardware catalog and i2p_hardware_check expose sourced device profiles and declared fit checks only; no machine control. The software capability catalog is separate from hardware profiles. Do not claim any connection or shop readiness from a profile.
 
+## First industry: panel furniture
+
+Do not route an open rectangular cabinet through Tripo by default. Archive the reference image, inspect it, record visible evidence. Call i2p_furniture_parameters with only supported suggested fields (width_mm, height_mm, depth_mm, panel_mm, back_mm, shelf_count); do not guess absolute dimensions or hidden construction. Show the generated local HTML to the user. Import the user's actual exported JSON into i2p_furniture_save. For a direct verbal confirmation, get current source_binding_sha256 and head_revision from i2p_product_get and pass the actual confirmed values/words once. A revision uses user-defined nominal targets, never inferred measurements.
+
+Then probe cadquery.assembly via i2p_provider_probe. If available, i2p_provider_execute with capability_id geometry.assembly and the reviewed revision generates three channels from deterministic math. Default 1:10 STL scale is explicitly a shape preview; inform the user, optionally change it with their preference. Use i2p_provider_result to verify source, revision and file hashes before presenting paths. The output includes Web, a digitally checked STL, STEP assembly and individual panels, nominal dimensioned projected bounds and panel schedule. These are engineering drafts, not production cut lists or released drawings. Do not fill in unverified material, hardware, drilling, joint strength, load or machine limits. Actual hardware connections and machine execution are not implemented. For unsupported shapes or production features, report the missing algorithm/provider and follow the separate research process; do not invent code or pretend the tool handled it.
+
 ## Human decisions and external transfer
 
 1. Archive the photo and record structured observations, then obtain the user's actual selection and STRUCTURE or TEXTURE preference.
@@ -40,7 +46,9 @@ When a tool fails, show the precise blocker and do not fabricate an artifact. Re
 
 ---
 
-# Image2Project 工具流程（24 个启用工具）
+# Image2Project 工具流程（30 个启用工具）
+
+板式家具（首个柜体闭环）：i2p_create_project → 宿主看图/识别记录 → i2p_furniture_parameters（离线 HTML）→ 用户导出的 JSON → i2p_furniture_save（名义目标、来源与版本绑定）→ i2p_provider_probe（cadquery.assembly）→ i2p_provider_execute（geometry.assembly）→ i2p_provider_result。使用 i2p_product_get 获取当前版本和来源摘要。三项数字交付共用 Product IR，生产资料仍为工程草案；不做自动机床控制。以下旧图生 3D 路线仍适用于其他现有能力。
 
 新增：i2p_algorithms（数学函数目录），i2p_calculate（受控确定性计算），i2p_hardware_catalog（硬件配置类别），i2p_hardware_check（明确来源的硬件配置与尺寸能力检查）。先查函数库再计算；未注册返回 ALGORITHM_NOT_REGISTERED，不由 Agent 即兴搜索和编造方法。柜体计算 ID：furniture.open_cabinet。
 

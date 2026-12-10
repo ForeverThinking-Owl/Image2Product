@@ -25,6 +25,12 @@ For industrial calculations, discover i2p_algorithms and call i2p_calculate with
 
 For the first furniture route, use furniture.open_cabinet to derive nominal parts and dimensions from six confirmed fields, then geometry.face_contacts, projection/board calculations and, when explicit stock and piece details exist, manufacturing.guillotine_plan and manufacturing.guillotine_verify. Do not treat the cabinet example as a universal furniture grammar. The hardware catalog and i2p_hardware_check expose sourced device profiles and declared fit checks only; no machine control. The software capability catalog is separate from hardware profiles. Do not claim any connection or shop readiness from a profile.
 
+## First industry: panel furniture
+
+Do not route an open rectangular cabinet through Tripo by default. Archive the reference image, inspect it, record visible evidence. Call i2p_furniture_parameters with only supported suggested fields (width_mm, height_mm, depth_mm, panel_mm, back_mm, shelf_count); do not guess absolute dimensions or hidden construction. Show the generated local HTML to the user. Import the user's actual exported JSON into i2p_furniture_save. For a direct verbal confirmation, get current source_binding_sha256 and head_revision from i2p_product_get and pass the actual confirmed values/words once. A revision uses user-defined nominal targets, never inferred measurements.
+
+Then probe cadquery.assembly via i2p_provider_probe. If available, i2p_provider_execute with capability_id geometry.assembly and the reviewed revision generates three channels from deterministic math. Default 1:10 STL scale is explicitly a shape preview; inform the user, optionally change it with their preference. Use i2p_provider_result to verify source, revision and file hashes before presenting paths. The output includes Web, a digitally checked STL, STEP assembly and individual panels, nominal dimensioned projected bounds and panel schedule. These are engineering drafts, not production cut lists or released drawings. Do not fill in unverified material, hardware, drilling, joint strength, load or machine limits. Actual hardware connections and machine execution are not implemented. For unsupported shapes or production features, report the missing algorithm/provider and follow the separate research process; do not invent code or pretend the tool handled it.
+
 ## Human decisions and external transfer
 
 1. Archive the photo and record structured observations, then obtain the user's actual selection and STRUCTURE or TEXTURE preference.
