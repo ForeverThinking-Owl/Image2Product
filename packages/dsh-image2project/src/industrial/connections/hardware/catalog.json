@@ -4,7 +4,7 @@
   "devices": [
     {
       "type": "camera",
-      "role": "原始实拍与标定输入",
+      "role": "Original photographic and calibration inputs",
       "interface_candidates": [
         "file import",
         "camera SDK"
@@ -13,7 +13,7 @@
     },
     {
       "type": "scanner",
-      "role": "点云/测量参考",
+      "role": "Point cloud and measurement references",
       "interface_candidates": [
         "point-cloud files",
         "vendor SDK"
@@ -22,7 +22,7 @@
     },
     {
       "type": "measuring_tool",
-      "role": "实测关键尺寸",
+      "role": "Measured critical dimensions",
       "interface_candidates": [
         "manual entry with evidence",
         "vendor export"
@@ -31,7 +31,7 @@
     },
     {
       "type": "compute",
-      "role": "本机 GPU/CPU、内存与引擎运行资源",
+      "role": "Local GPU/CPU, memory and engine resources",
       "interface_candidates": [
         "OS inventory",
         "vendor runtime"
@@ -40,7 +40,7 @@
     },
     {
       "type": "printer",
-      "role": "实体样件设备",
+      "role": "Physical prototype equipment",
       "interface_candidates": [
         "verified slicer profile",
         "vendor status API"
@@ -50,7 +50,7 @@
     },
     {
       "type": "panel_saw",
-      "role": "板材开料能力、锯缝及最小件",
+      "role": "Sheet cutting envelope, kerf and minimum part",
       "interface_candidates": [
         "manufacturer profile",
         "approved CAM file exchange"
@@ -60,7 +60,7 @@
     },
     {
       "type": "cnc_router",
-      "role": "加工范围与刀具约束",
+      "role": "Machining envelope and tool constraints",
       "interface_candidates": [
         "machine profile",
         "approved CAM postprocessor"
@@ -69,7 +69,7 @@
     },
     {
       "type": "edge_bander",
-      "role": "封边材料和板厚范围",
+      "role": "Edge-band and panel-thickness limits",
       "interface_candidates": [
         "machine profile",
         "file exchange"
@@ -78,7 +78,7 @@
     },
     {
       "type": "drilling_machine",
-      "role": "排钻/孔加工能力",
+      "role": "Drilling capability",
       "interface_candidates": [
         "machine profile",
         "approved CAM file exchange"
