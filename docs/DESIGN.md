@@ -31,4 +31,4 @@
 ## 命名
 
 产品：Image2Project。包名 `dsh-image2project`，插件 id `image2project`，工具前缀 `i2p_`，skill 名 `image2project`。
-历史产物（旧仓库的 run）通过读取时兼容 `i2a-*` 版本号继续可用。
+所有对外标识、清单版本号（`i2p-run/1.0`、`i2p-recognition/1.0`）与提示词标题都使用同一套命名，不留旧名。

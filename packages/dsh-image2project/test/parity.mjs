@@ -16,9 +16,17 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..', '..')
 // Fixtures are real runs; point at them explicitly when they live elsewhere.
 const runsRoot = path.resolve(process.env.I2P_RUNS_ROOT || path.join(repoRoot, 'runs'))
-// The product was renamed Image2Object -> Image2Project: the boundary text changed,
-// so stored goldens are compared after applying the same rename.
-const LEGACY_TITLES = ['Image2Object', 'Image2Architecture']
+// The title line carries the product name; the body below it is the contract.
+// Compare bodies byte for byte and check the title's category/mode segments,
+// so historical goldens stay valid whatever the product is called.
+function bodyOf(text) {
+  const index = text.indexOf('\n')
+  return index < 0 ? '' : text.slice(index + 1)
+}
+function titleTailOf(text) {
+  var parts = text.split('\n')[0].split('｜')
+  return parts.slice(1).join('｜')
+}
 
 /**
  * Old manifests store artifact paths relative to THEIR repository root
@@ -79,25 +87,22 @@ for (const runId of runs) {
     continue
   }
   const storedPath = await resolveStored(promptRecord.text_file)
-  let stored = await fs.readFile(storedPath, 'utf8')
-  for (const legacy of LEGACY_TITLES) stored = stored.split(legacy).join('Image2Project')
-  const identical = built.text === stored
-  const sha = sha256Text(built.text)
-  // After the rename the prompt text (and therefore its sha) intentionally differs
-  // from the recorded one; what must hold is identity with the normalized golden.
-  const shaOk = sha === sha256Text(stored)
-  const matchesLegacySha = sha === promptRecord.text_sha256
+  const stored = await fs.readFile(storedPath, 'utf8')
+  const builtBody = bodyOf(built.text)
+  const storedBody = bodyOf(stored)
+  const identical = builtBody === storedBody && titleTailOf(built.text) === titleTailOf(stored)
+  const sha = sha256Text(builtBody)
+  const shaOk = sha === sha256Text(storedBody)
 
   console.log((identical && shaOk && scopeOk ? 'PASS ' : 'FAIL ') + runId +
     ' | mode ' + mode + ' | category ' + built.meta.category +
     ' | chars ' + built.meta.text_chars +
     ' | identical ' + identical + ' | sha ' + (shaOk ? 'match' : 'MISMATCH') +
-    (matchesLegacySha ? '' : ' (legacy sha differs: renamed product)') +
     ' | scope ' + admission.status + (scopeOk ? '' : ' (expected ' + expectedStatus + ')'))
 
   if (!identical) {
-    const a = stored
-    const b = built.text
+    const a = storedBody
+    const b = builtBody
     let i = 0
     while (i < a.length && i < b.length && a[i] === b[i]) i += 1
     console.log('  first mismatch at char ' + i)
