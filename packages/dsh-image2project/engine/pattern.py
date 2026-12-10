@@ -117,7 +117,9 @@ def offset_outline(points, seam_mm):
         prev_end = prev_edge[1]
         cur_start = cur_edge[0]
         gap = dist(prev_end, cur_start)
-        if gap <= seam_mm * 1.2:
+        # shrinking (a hole) always uses the corner itself: beveling inward puts the
+        # two points in the wrong order and loops the outline at every vertex
+        if seam_mm < 0 or gap <= seam_mm * 1.2:
             out.append(((prev_end[0] + cur_start[0]) / 2.0, (prev_end[1] + cur_start[1]) / 2.0))
         else:
             out.append(prev_end)
@@ -156,6 +158,12 @@ def svg_sheet(template, pieces, seam_mm, out_path):
         cut = " ".join("%.2f,%.2f" % (p[0], p[1]) for p in pc["cut"])
         net = " ".join("%.2f,%.2f" % (p[0], p[1]) for p in pc["net"])
         body.append('<polygon points="%s" fill="#fdf6ec" stroke="#111" stroke-width="0.8"/>' % cut)
+        for hc in pc.get("cut_holes", []):
+            body.append('<polygon points="%s" fill="#ffffff" stroke="#111" stroke-width="0.8"/>'
+                        % " ".join("%.2f,%.2f" % (p[0], p[1]) for p in hc))
+        for hn in pc.get("net_holes", []):
+            body.append('<polygon points="%s" fill="none" stroke="#b45309" stroke-width="0.5" stroke-dasharray="3 2"/>'
+                        % " ".join("%.2f,%.2f" % (p[0], p[1]) for p in hn))
         body.append('<polygon points="%s" fill="none" stroke="#b45309" stroke-width="0.5" stroke-dasharray="3 2"/>' % net)
         cx = sum(p[0] for p in pc["net"]) / len(pc["net"])
         cy = sum(p[1] for p in pc["net"]) / len(pc["net"])
@@ -189,6 +197,8 @@ def png_preview(template, pieces, out_path):
         cut = [((p[0] - minx) * s, (p[1] - miny) * s) for p in pc["cut"]]
         net = [((p[0] - minx) * s, (p[1] - miny) * s) for p in pc["net"]]
         d.polygon(cut, fill=(255, 253, 247), outline=(25, 25, 25))
+        for hc in pc.get("cut_holes", []):
+            d.polygon([((p[0]-minx)*s, (p[1]-miny)*s) for p in hc], fill=(250, 246, 238), outline=(25, 25, 25))
         d.line(net + [net[0]], fill=(180, 83, 9), width=1)
         cx = sum(p[0] for p in net) / len(net)
         cy = sum(p[1] for p in net) / len(net)
@@ -234,11 +244,23 @@ def main():
                     cut.append((b[0] + nx * seam_mm, b[1] + ny * seam_mm))
         else:
             cut = offset_outline(net, seam_mm)
+        # a hole is the other way round: its cut line is smaller than its seam line,
+        # because the allowance has to live in the material around the opening
+        net_holes, cut_holes = [], []
+        for hole in piece.get("holes", []):
+            hpts = [(p[0] * scale, p[1] * scale) for p in hole]
+            net_holes.append(hpts)
+            cut_holes.append(offset_outline(hpts, -seam_mm))
         net_x = count_self_intersections(net)
         cut_x = count_self_intersections(cut)
+        for hpts in net_holes:
+            net_x += count_self_intersections(hpts)
+        for hpts in cut_holes:
+            cut_x += count_self_intersections(hpts)
         if net_x or cut_x:
             broken.append({"piece": piece["id"], "net_crossings": net_x, "cut_crossings": cut_x})
-        pieces.append({"label": piece["id"], "qty_note": "x%s" % piece.get("qty", 1), "net": net, "cut": cut})
+        pieces.append({"label": piece["id"], "qty_note": "x%s" % piece.get("qty", 1),
+                       "net": net, "cut": cut, "net_holes": net_holes, "cut_holes": cut_holes})
 
     pieces = layout(pieces)
 
