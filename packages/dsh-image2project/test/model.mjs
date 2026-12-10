@@ -131,7 +131,7 @@ await call('i2p_save_recognition', {
 })
 await call('i2p_confirm', { run_id: created.run_id, subject_ids: ['S1'], mode: 'STRUCTURE', user_answer: '结构优先' })
 await call('i2p_build_prompt', { run_id: created.run_id })
-await call('i2p_tripo_submit', { run_id: created.run_id, approval: { confirmed: true, user_answer: '提交吧' } })
+await call('i2p_tripo_submit', { run_id: created.run_id, crop: 'full', approval: { confirmed: true, user_answer: '提交吧' } })
 const downloaded = await call('i2p_tripo_status', { run_id: created.run_id, wait_seconds: 20 })
 check('model downloaded from the mock', downloaded.status === 'downloaded', JSON.stringify(downloaded))
 

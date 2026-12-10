@@ -22,7 +22,7 @@ const expected = [
   'i2p_prompt_card', 'i2p_status', 'i2p_tripo_balance', 'i2p_tripo_submit', 'i2p_tripo_status',
   'i2p_render_views', 'i2p_lock_model', 'i2p_web_deliverable', 'i2p_print_deliverable',
   'i2p_engineering_deliverable', 'i2p_set_size', 'i2p_fallback_model',
-  'i2p_save_parts', 'i2p_build_parts', 'i2p_patterns',
+  'i2p_pattern_templates', 'i2p_build_pattern',
 ]
 
 const problems = []
@@ -30,6 +30,10 @@ if (plugin.name !== 'image2project') problems.push('unexpected plugin name: ' + 
 for (const name of expected) {
   if (!tools.includes(name)) problems.push('missing tool: ' + name)
 }
+for (const name of ['i2p_save_parts', 'i2p_build_parts', 'i2p_patterns']) {
+  if (tools.includes(name)) problems.push('retired tool registered: ' + name)
+}
+if (tools.length !== expected.length) problems.push('unexpected number of tools: ' + tools.length)
 if (!skills.includes('skill:image2project')) problems.push('missing skill: image2project')
 if (!plugin.Config || !plugin.Config['~standard']) problems.push('Config is not a Standard Schema')
 
