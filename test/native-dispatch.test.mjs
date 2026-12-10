@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import {executeAlgorithm} from '../packages/dsh-image2project/src/industrial/math/registry.js';
 import {executePreferredAlgorithm,resolveNativeKernel} from '../packages/dsh-image2project/src/industrial/math/native-execution.js';
 const examples=[
+ ['vision.rectify_plane',{image_width_px:1000,image_height_px:1000,quad_px:[[100,100],[900,100],[900,900],[100,900]],points_px:[[300,700]]}],
+ ['vision.rectify_plane',{image_width_px:1000,image_height_px:1000,quad_px:[[102,98],[921,157],[786,902],[141,840]],points_px:[[300,700],[500,500]]}],
+ ['furniture.open_cabinet_preflight',{parameters:{width_mm:800,panel_mm:18}}],
+ ['furniture.open_cabinet_preflight',{parameters:{width_mm:800,height_mm:1200,depth_mm:350,panel_mm:18,back_mm:5,shelf_count:3}}],
+ ['furniture.open_cabinet_preflight',{parameters:{width_mm:36,height_mm:80,depth_mm:5,panel_mm:18,back_mm:5,shelf_count:3}}],
+ ['furniture.open_cabinet_preflight',{parameters:{width_mm:'800',panel_mm:18,back_mm:0,shelf_count:0}}],
  ['geometry.face_contacts',{parts:[
  {id:'lower',origin_mm:{x:0,y:0,z:0},size_mm:{x:100,y:20,z:18}},
  {id:'upper',origin_mm:{x:0,y:0,z:18},size_mm:{x:100,y:20,z:10}}]}],
@@ -44,4 +50,13 @@ test('face contact rejects overlap and duplicate identifiers',async()=>{
  const p={id:'a',origin_mm:{x:0,y:0,z:0},size_mm:{x:10,y:10,z:10}};
  assert.equal((await executePreferredAlgorithm('geometry.face_contacts',{parts:[p,{...p,id:'b'}]})).ok,false);
  assert.equal((await executePreferredAlgorithm('geometry.face_contacts',{parts:[p,p]})).ok,false);
+});
+
+test('rectification rejects degenerate and out-of-image points',async()=>{
+ const good={image_width_px:1000,image_height_px:1000,quad_px:[[100,100],[900,100],[900,900],[100,900]],points_px:[]};
+ for(const invalid of [{...good,quad_px:[[1,1],[3,3],[5,5],[6,6]]},{...good,points_px:[[1000,0]]},{...good,image_width_px:1000.5}]){
+  assert.equal((await executePreferredAlgorithm('vision.rectify_plane',invalid)).ok,false);
+ }
+ const many=await executePreferredAlgorithm('vision.rectify_plane',{...good,points_px:Array.from({length:1024},()=>[500,500])});
+ assert.equal(many.ok,true,JSON.stringify(many).slice(0,300));assert.equal(many.result.rectified_uv.length,1024);
 });

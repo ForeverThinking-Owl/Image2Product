@@ -7,7 +7,7 @@ import {sniffImage,MAX_IMAGE_BYTES} from '../../image.js';
 import {classify} from '../../scope.js';
 import {executeAlgorithm} from '../math/registry.js';
 import {executePreferredAlgorithm} from '../math/native-execution.js';
-import {solveOpenCabinet} from '../industries/furniture/parameter-solver.js';
+
 import {designCompletionRecord} from './design-completion.js';
 import {parameterSourceRecord} from './parameter-sources.js';
 
@@ -40,13 +40,13 @@ export async function atomic(file,data){
  try{await fs.writeFile(tmp,data,{flag:'wx'});await fs.rename(tmp,file)}finally{await fs.rm(tmp,{force:true})}
 }
 export const intents=['replicate','redesign','new_design','concept'];
-export function buildCabinetIR(parameters,name,intent,designProposals={},parameterSources={},computed=null){
+export function buildCabinetIR(parameters,name,intent,designProposals={},parameterSources={},computed=null,computedContacts=null){
  if(typeof name!=='string'||!name.trim()||name.length>500||!intents.includes(intent))throw Error('invalid product title/intent');
  const solved=computed??executeAlgorithm('furniture.open_cabinet',parameters);
  if(!solved.ok)throw Error(solved.error);
  const completion=designCompletionRecord(parameters,designProposals);
  const sourceRecord=parameterSourceRecord(parameters,parameterSources);
- const contacts=executeAlgorithm('geometry.face_contacts',{parts:solved.result.parts});
+ const contacts=computedContacts??executeAlgorithm('geometry.face_contacts',{parts:solved.result.parts});
  if(!contacts.ok)throw Error(contacts.error);
  return {schema_version:'i2p-product/1.0',profile_id:solved.result.profile_id,
   product:{name,category:'panel_furniture',intent},
@@ -113,7 +113,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(!r.ok)throw Error(r.error);
   return {algorithm_id:r.algorithm_id,algorithm_version:r.algorithm_version,analysis:r.result};
  }
- async function analyzeReference({subject_id,observation,known_parameters={}}){
+ async function analyzeReference({subject_id,observation,known_parameters={}},{signal}={}){
   return locked(async()=>{
    const binding=await source(),subject=await referenceSubject(binding,subject_id);
    const {info}=await referenceImage(binding);
@@ -124,8 +124,10 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    await safeDir(root,references);
    const file=path.join(references,id+'.json');
    try{await fs.writeFile(file,payload,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,file))!==id)throw Error('reference evidence file changed')}
-   const preflight=calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?solveOpenCabinet(calculation.analysis.candidate_parameters):null;
-   return {ok:true,run_id:runId,reference_sha256:id,source_binding_sha256:sha(bytes(binding)),subject:{id:subject_id,name:subject.name??null,category:subject.category??null},analysis:calculation.analysis,preflight,file,next_action:calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?'REVIEW_REFERENCE_AND_SOLVE_PARAMETERS':'OBTAIN_PROFILE_EVIDENCE_OR_REPORT_UNSUPPORTED',production_release:'NONE'};
+   const check=calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?await executePreferredAlgorithm('furniture.open_cabinet_preflight',{parameters:calculation.analysis.candidate_parameters},{signal}):null;
+   if(check&&!check.ok)return {ok:false,error:'CABINET_PREFLIGHT_BLOCKED',detail:check.error,reference_sha256:id,production_release:'NONE'};
+   const preflight=check?.result??null;
+   return {ok:true,run_id:runId,reference_sha256:id,source_binding_sha256:sha(bytes(binding)),subject:{id:subject_id,name:subject.name??null,category:subject.category??null},analysis:calculation.analysis,preflight,preflight_backend:check?.execution_backend??null,file,next_action:calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?'REVIEW_REFERENCE_AND_SOLVE_PARAMETERS':'OBTAIN_PROFILE_EVIDENCE_OR_REPORT_UNSUPPORTED',production_release:'NONE'};
   });
  }
  async function loadReference(id,binding){
@@ -183,7 +185,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(loaded.doc.reference_binding)await loadReference(loaded.doc.reference_binding.reference_sha256,binding);
   return {...loaded,review:await review(rev)};
  }
- async function save(args){
+ async function save(args,{signal}={}){
   return locked(async()=>{
    const {expected_revision,source_binding_sha256,parameters,intent,approval,reference_sha256,design_proposals={},parameter_sources={}}=args;
    if(expected_revision!==null&&!digest(expected_revision))throw Error('expected_revision must be null or SHA256');
@@ -193,7 +195,9 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    if(sha(bytes(binding))!==source_binding_sha256)throw Error('source changed; regenerate parameter form');
    if(approval?.confirmed!==true||typeof approval.user_answer!=='string'||!approval.user_answer.trim()||approval.user_answer.length>4000)throw Error('explicit user confirmation of nominal targets required');
    if(['replicate','redesign'].includes(intent)&&!binding.recognition_sha256)return {ok:false,error:'RECOGNITION_REQUIRED',next_action:'RECOGNIZE_REFERENCE_PRODUCT',expected_revision,source_binding_sha256};
-   const preflight=solveOpenCabinet(parameters);
+   const check=await executePreferredAlgorithm('furniture.open_cabinet_preflight',{parameters},{signal});
+   if(!check.ok)return {ok:false,error:'CABINET_PREFLIGHT_BLOCKED',detail:check.error,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
+   const preflight=check.result;
    if(preflight.state!=='MATH_SOLVED')return {ok:false,error:'CABINET_PARAMETERS_NOT_SOLVED',preflight,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
    let referenceBinding=null;
    if(reference_sha256!==undefined&&reference_sha256!==null){
@@ -203,10 +207,13 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
     referenceBinding={reference_sha256,subject_id:ref.subject_id,algorithm_id:ref.algorithm_id,algorithm_version:ref.algorithm_version,scope:'PHOTO_REFERENCE_NOT_MEASUREMENT',
      parameters:Object.keys(parameters).sort().map(id=>({id,authority:'USER_CONFIRMED_NOMINAL_TARGET',initial_reference_suggestion:Object.hasOwn(suggested,id)?suggested[id]:null,initial_suggestion_adopted:Object.hasOwn(suggested,id)&&parameters[id]===suggested[id]}))};
    }
-   const computed=await executePreferredAlgorithm('furniture.open_cabinet',parameters);
+   const computed=await executePreferredAlgorithm('furniture.open_cabinet',parameters,{signal});
    if(!computed.ok)return {ok:false,error:'CABINET_COMPUTE_BLOCKED',detail:computed.error,preflight,expected_revision,source_binding_sha256,parameters,production_release:'NONE'};
-   const ir=buildCabinetIR(parameters,binding.title,intent,design_proposals,parameter_sources,computed);
-   const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,calculation_backend:computed.execution_backend,...(referenceBinding?{reference_binding:referenceBinding}:{})};
+   const contacts=await executePreferredAlgorithm('geometry.face_contacts',{parts:computed.result.parts},{signal});
+   if(!contacts.ok)return {ok:false,error:'CABINET_CONTACT_CHECK_BLOCKED',detail:contacts.error,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
+   const ir=buildCabinetIR(parameters,binding.title,intent,design_proposals,parameter_sources,computed,contacts);
+   const calculation_backends={preflight:check.execution_backend,geometry:computed.execution_backend,contacts:contacts.execution_backend};
+   const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,calculation_backend:computed.execution_backend,calculation_backends,...(referenceBinding?{reference_binding:referenceBinding}:{})};
    const payload=bytes(doc),revision=sha(payload),file=path.join(revisions,revision+'.json');
    await safeDir(root,revisions);await safeDir(root,reviews);
    try{await fs.writeFile(file,payload,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,file))!==revision)throw Error('revision file changed')}
@@ -217,7 +224,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    try{await fs.writeFile(transitionFile,transitionBytes,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,transitionFile))!==transitionSha)throw Error('history record changed')}
    await atomic(path.join(reviews,revision+'.json'),bytes(reviewed));
    await atomic(path.join(dir,'HEAD.json'),bytes({revision_sha256:revision,transition_sha256:transitionSha}));
-   return {ok:true,revision_sha256:revision,parent_revision_sha256:previous?.revision_sha256??null,transition_sha256:transitionSha,product_ir:ir,calculation_backend:computed.execution_backend,reference_binding:referenceBinding,file,production_release:'NONE'};
+   return {ok:true,revision_sha256:revision,parent_revision_sha256:previous?.revision_sha256??null,transition_sha256:transitionSha,product_ir:ir,calculation_backend:computed.execution_backend,calculation_backends,reference_binding:referenceBinding,file,production_release:'NONE'};
   });
  }
  async function get(){
@@ -226,7 +233,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   const loaded=await load(rev),matches=canonical(binding)===canonical(loaded.doc.source_binding);
   const needsRecognition=['replicate','redesign'].includes(loaded.doc.product_ir.product.intent)&&!binding.recognition_sha256;
   if(matches&&loaded.doc.reference_binding)await loadReference(loaded.doc.reference_binding.reference_sha256,binding);
-  return {...base,status:!matches?'STALE_SOURCE':needsRecognition?'NEEDS_RECOGNITION':'CURRENT',product_ir:loaded.doc.product_ir,reference_binding:loaded.doc.reference_binding??null,review:await review(rev),file:loaded.file,production_release:'NONE'};
+  return {...base,status:!matches?'STALE_SOURCE':needsRecognition?'NEEDS_RECOGNITION':'CURRENT',product_ir:loaded.doc.product_ir,calculation_backend:loaded.doc.calculation_backend??null,calculation_backends:loaded.doc.calculation_backends??null,reference_binding:loaded.doc.reference_binding??null,review:await review(rev),file:loaded.file,production_release:'NONE'};
  }
  return {root,dir,runId,source,head,locked,load,current,save,get,analyzeReference,loadReference,referenceImage};
 }

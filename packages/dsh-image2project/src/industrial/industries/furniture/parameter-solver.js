@@ -46,11 +46,11 @@ const fields=[
   ]
 ];
 
-function inspectCabinetParameters(parameters){
+function collectCabinetParameters(parameters){
  if(!parameters||typeof parameters!=='object'||Array.isArray(parameters))throw Error('parameters must be an object');
  const allowed=new Set(fields.map(f=>f[0]));
  for(const key of Object.keys(parameters))if(!allowed.has(key))throw Error('unknown cabinet parameter: '+key);
- const known={},missing=[],conflicts=[],derived={};
+ const known={},missing=[],conflicts=[];
  for(const [id,label,unit,min,max] of fields){
   const v=parameters[id];
   if(!Object.hasOwn(parameters,id)||v===null||v===undefined){missing.push({id,label,unit});continue}
@@ -59,6 +59,10 @@ function inspectCabinetParameters(parameters){
   }
   known[id]=v;
  }
+ return {known,missing,conflicts};
+}
+function inspectCabinetParameters(parameters){
+ const {known,missing,conflicts}=collectCabinetParameters(parameters),derived={};
  const has=(...ids)=>ids.every(id=>Object.hasOwn(known,id));
  const conflict=(code,ids,message)=>conflicts.push({code,fields:ids,message});
  if(has('width_mm','panel_mm')){
@@ -81,6 +85,9 @@ function inspectCabinetParameters(parameters){
  }
  if(has('shelf_count'))derived.opening_count=known.shelf_count+1;
  if(has('shelf_count','back_mm'))derived.part_count=4+known.shelf_count+(known.back_mm>0?1:0);
+ return assemblePreflight(known,missing,conflicts,derived);
+}
+function assemblePreflight(known,missing,conflicts,derived){
  const state=conflicts.length?'CONFLICT':missing.length?'NEED_PARAMETERS':'READY_FOR_GEOMETRY_CHECK';
  return {schema_version:'i2p-cabinet-solve/1.0',state,known_parameters:known,missing_parameters:missing,conflicts,derived,
   request_fields:[...new Set([...missing.map(x=>x.id),...conflicts.flatMap(x=>x.fields)])],
@@ -97,6 +104,33 @@ function solveOpenCabinet(parameters){
  }catch(e){
   return {...preflight,state:'CONFLICT',conflicts:[{code:'GEOMETRY_CHECK_FAILED',fields:[],message:String(e.message||e)}],next_action:'REVIEW_GEOMETRY_ERROR_DO_NOT_GUESS'};
  }
+}
+
+const nativeConflictDetails={
+ NO_INTERNAL_WIDTH:[['width_mm','panel_mm'],'Width must exceed twice the panel thickness.'],
+ NO_BODY_DEPTH:[['depth_mm','back_mm'],'Depth must exceed the applied back thickness.'],
+ NO_INTERNAL_HEIGHT:[['height_mm','panel_mm'],'Height must accommodate top, bottom and positive interior clearance.'],
+ NO_SHELF_CLEARANCE:[['height_mm','panel_mm','shelf_count'],'Height must accommodate top, bottom, shelves and positive openings.']
+};
+const blockers=['material grade and thickness tolerance','joining and fastening method, hardware, drilling and assembly','edge finish and machine-specific blank/cut plan','required loads, racking and stability/anchoring','dimension and manufacturing tolerances','CAD, drawing and process output verification'];
+export function nativePreflightInput(parameters){
+ const {known}=collectCabinetParameters(parameters),ids=fields.map(f=>f[0]);
+ return [ids.reduce((mask,id,i)=>mask+(Object.hasOwn(known,id)?1<<i:0),0),...ids.map(id=>known[id]??0)];
+}
+export function nativePreflightResult(parameters,native){
+ const {known,missing,conflicts}=collectCabinetParameters(parameters);
+ if(!Array.isArray(native.conflicts)||!native.derived||typeof native.derived!=='object'||Array.isArray(native.derived)||typeof native.solved!=='boolean'||typeof native.geometry_failed!=='boolean')throw Error('invalid native preflight response');
+ const derivedKeys=new Set(['internal_width_mm','body_depth_mm','clear_opening_mm','opening_count','part_count','solid_volume_mm3']);
+ for(const [k,v] of Object.entries(native.derived))if(!derivedKeys.has(k)||typeof v!=='number'||!Number.isFinite(v)||v<=0)throw Error('invalid native derived value');
+ for(const code of native.conflicts){
+  const spec=nativeConflictDetails[code];if(!spec)throw Error('unknown native preflight conflict');
+  conflicts.push({code,fields:spec[0],message:spec[1]});
+ }
+ const preflight=assemblePreflight(known,missing,conflicts,native.derived);
+ if(preflight.state!=='READY_FOR_GEOMETRY_CHECK')return preflight;
+ if(native.solved===true&&!native.geometry_failed)return {...preflight,state:'MATH_SOLVED',geometry_checks:['registered cabinet envelope and panel geometry','positive clearances','nominal panel non-overlap','part inventory'],engineering_blockers:blockers,next_action:'REVIEW_AND_CONFIRM_NOMINAL_TARGETS'};
+ if(!native.geometry_failed)throw Error('invalid native preflight result');
+ return {...preflight,state:'CONFLICT',conflicts:[{code:'GEOMETRY_CHECK_FAILED',fields:[],message:'Native cabinet geometry check failed'}],next_action:'REVIEW_GEOMETRY_ERROR_DO_NOT_GUESS'};
 }
 
 export const cabinetParameterFields=()=>fields.map(f=>[...f]);

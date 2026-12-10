@@ -4,6 +4,8 @@
 #include "math/structures.hpp"
 #include "math/linear_algebra.hpp"
 #include "math/contacts.hpp"
+#include "math/projective.hpp"
+#include "math/cabinet_preflight.hpp"
 #include <iomanip>
 #include <iostream>
 #include <locale>
@@ -33,7 +35,7 @@ int main(int argc,char** argv){
   try {
     if(argc<2)throw std::invalid_argument("missing operation");
     const std::string_view op=argv[1];
-    if(argc==2&&op=="--version"){std::cout<<"i2p-native/0.3.0\n";return 0;}
+    if(argc==2&&op=="--version"){std::cout<<"i2p-native/0.4.0\n";return 0;}
     if(argc==2&&op=="face-contacts"){
       const int n=read_count(1,512);std::vector<i2p::geometry::Box> boxes(n);
       for(auto& b:boxes){for(double& v:b.origin)v=read_number();for(double& v:b.size)v=read_number();}
@@ -46,6 +48,29 @@ int main(int argc,char** argv){
         std::cout<<']';
       }
       std::cout<<"]}\n";return 0;
+    }
+    if(argc==2&&op=="rectify-plane"){
+      const int w=read_count(16,100000),h=read_count(16,100000);
+      i2p::projective::Quad q{};for(auto& p:q)for(double& v:p)v=read_number();
+      std::vector<i2p::projective::Point> points(read_count(0,1024));
+      for(auto& p:points)for(double& v:p)v=read_number();end_input();
+      const auto r=i2p::projective::rectify(w,h,q,points);
+      std::cout<<"{\"rectified_uv\":[";bool first=true;for(const auto& p:r.uv){if(!first)std::cout<<',';first=false;array(p);}
+      std::cout<<"],\"unit_to_image_matrix\":";array(r.unit_to_image);
+      std::cout<<",\"corner_mapping_error_px\":"<<r.corner_error_px<<"}\n";return 0;
+    }
+    if(argc==9&&op=="cabinet-preflight"){
+      std::array<double,6> v{};for(int i=0;i<6;++i)v[i]=number(argv[3+i]);
+      const auto r=i2p::furniture::preflight(count(argv[2],0,63),v);
+      std::cout<<"{\"derived\":{";bool first=true;
+      const auto field=[&](const char* key,const auto& value){
+        if(value){if(!first)std::cout<<',';first=false;std::cout<<'"'<<key<<"\":"<<*value;}
+      };
+      field("internal_width_mm",r.inner);field("body_depth_mm",r.body);field("clear_opening_mm",r.clear);
+      field("opening_count",r.opening_count);field("part_count",r.part_count);field("solid_volume_mm3",r.volume);
+      std::cout<<"},\"conflicts\":[";first=true;
+      for(const auto& code:r.conflicts){if(!first)std::cout<<',';first=false;std::cout<<'"'<<code<<'"';}
+      std::cout<<"],\"solved\":"<<(r.solved?"true":"false")<<",\"geometry_failed\":"<<(r.geometry_failed?"true":"false")<<"}\n";return 0;
     }
     if(argc==5&&op=="planar-ratio"){std::cout<<"{\"value_mm\":"<<i2p::geometry::planar_ratio(number(argv[2]),number(argv[3]),number(argv[4]))<<"}\n";return 0;}
     if(argc==5&&op=="even-openings"){std::cout<<"{\"value_mm\":"<<i2p::openings(number(argv[2]),number(argv[3]),count(argv[4]))<<"}\n";return 0;}
@@ -81,7 +106,7 @@ int main(int argc,char** argv){
     }
     if(argc!=8||op!="open-cabinet")throw std::invalid_argument("unknown operation or invalid argument count");
     const auto r=i2p::cabinet({number(argv[2]),number(argv[3]),number(argv[4]),number(argv[5]),number(argv[6]),count(argv[7])});
-    std::cout<<"{\"kernel_version\":\"0.3.0\",\"internal_width_mm\":"<<r.inner<<",\"body_depth_mm\":"<<r.body<<",\"clear_opening_mm\":"<<r.gap<<",\"solid_volume_mm3\":"<<r.volume<<",\"parts\":[";
+    std::cout<<"{\"kernel_version\":\"0.4.0\",\"internal_width_mm\":"<<r.inner<<",\"body_depth_mm\":"<<r.body<<",\"clear_opening_mm\":"<<r.gap<<",\"solid_volume_mm3\":"<<r.volume<<",\"parts\":[";
     bool first=true;for(const auto& p:r.panels){if(!first)std::cout<<',';first=false;
       std::cout<<"{\"id\":\""<<p.id<<"\",\"origin_mm\":{\"x\":"<<p.x<<",\"y\":"<<p.y<<",\"z\":"<<p.z<<"},\"size_mm\":{\"x\":"<<p.sx<<",\"y\":"<<p.sy<<",\"z\":"<<p.sz<<"},\"volume_mm3\":"<<p.sx*p.sy*p.sz<<"}";}
     std::cout<<"]}\n";return 0;

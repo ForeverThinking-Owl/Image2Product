@@ -28,4 +28,23 @@ assert len(knowledge["kinds"]) == release["math_knowledge"]["kinds"]
 assert len(knowledge["entries"]) == release["math_knowledge"]["entries"]
 assert sum(e["kind"] == "empirical_formula" for e in knowledge["entries"]) == release["math_knowledge"]["empirical_formulas"]
 assert knowledge["precision"]["max_decimal_places"] == release["math_knowledge"]["max_display_decimal_places"] == 8
-print(f"Release metadata consistent: {version}, {len(active)} tools")
+native = release["native_kernel"]
+dispatch_source = (core / "industrial/math/native-execution.js").read_text()
+assert f"NATIVE_VERSION='i2p-native/{native}'" in dispatch_source
+native_build = (ROOT / "packages/dsh-image2project/native/CMakeLists.txt").read_text()
+assert f"VERSION {native}" in native_build
+native_main = (ROOT / "packages/dsh-image2project/native/main.cpp").read_text()
+assert f"i2p-native/{native}" in native_main
+lock = json.loads((core / "industrial/connections/lock.json").read_text())
+assert f'"native_kernel": "{native}"' in json.dumps(lock)
+native_ids = re.findall(r"^\s*\['([^']+)',\{op:", dispatch_source, re.M)
+assert len(native_ids) == len(set(native_ids))
+native_only = re.search(r"const nativeOnly=new Set\(\[(.*?)\]\)", dispatch_source)
+required_ids = re.findall(r"'([^']+)'", native_only.group(1))
+assert set(required_ids) <= set(native_ids)
+assert release["native_dispatch"] == {
+    "preferred": len(native_ids) - len(required_ids),
+    "required": len(required_ids),
+    "compatibility_only": release["algorithms"] - len(native_ids),
+}
+print(f"Release metadata consistent: {version}, {len(active)} tools, native {native}")
