@@ -1,0 +1,154 @@
+// Industrial plugin tool definitions; no host-specific runtime and no legacy tool dependencies.
+import { listIndustrialCapabilities } from './connections/software/capabilities.js'
+import { algorithmCatalog, executeAlgorithm } from './math/registry.js'
+import { inspectHardwareProfile, checkHardwareFit } from './connections/hardware/profiles.js'
+import { openProductStore } from './product/store.js'
+import { parameterForm } from './product/parameter-form.js'
+import { probeProvider, executeProvider, providerResult } from './gateway/index.js'
+import { recordIterationFeedback } from './workflow/feedback.js'
+import { iterationKinds, iterationStages } from './workflow/iteration-policy.js'
+import { refreshConnection, saveConnectionSnapshot } from './connections/refresh.js'
+import { projectHistory } from './workflow/journal.js'
+import { readJson } from '../paths.js'
+const TEXT = value => [{ type:'text', text:value }]
+
+export function registerIndustrialTools({register,resolveEnv,config}) {
+  // ---------------------------------------------------------------- industrial capability catalog
+  register({
+    name: 'i2p_capabilities',
+    description: 'Discover Image2Project industrial design capability families, AI model / engineering software / data service provider types, output boundaries, actual execution routes and binding status. Read-only offline inventory, not a live availability check. Planned providers cannot be executed through this tool. Use doctor for the existing local runtime.',
+    parameters: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        capability: { type: 'string', description: 'Exact capability id, for example geometry.solid' },
+        group: { type: 'string', description: 'Filter by group, e.g. models, geometry, manufacturing, validation' },
+        binding: { type: 'string', enum: ['existing_adapter','host_managed','planned'] },
+        provider_kind: { type: 'string', enum: ['ai_model','engineering_software','data_service'], description: 'Filter provider type independently of capability group and transport' },
+        details: { type: 'boolean', description: 'Include outputs, prerequisites, notes and references' },
+      },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(JSON.stringify(value, null, 2)),
+    },
+    isConcurrencySafe: () => true,
+    async execute(args) { return await listIndustrialCapabilities(args) },
+  })
+
+  // ---------------------------------------------------------- deterministic math and hardware
+  const industrialOutput = { schema: { type:'object', additionalProperties:true, properties:{ok:{type:'boolean'}} }, render:(_args,value)=>TEXT(JSON.stringify(value,null,2)) }
+  register({
+    name:'i2p_algorithms',
+    description:'List implemented deterministic math/geometry/manufacturing algorithms, required input names, assumptions, formulas and versions. Use before computing. No web research or code generation.',
+    parameters:{type:'object',additionalProperties:false,properties:{group:{type:'string'}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,
+    async execute(args){return {ok:true,algorithms:algorithmCatalog(args.group)}},
+  })
+  register({
+    name:'i2p_calculate',
+    description:'Execute exactly one registered math algorithm with explicit inputs. Never invent a formula or execute arbitrary code. Results are calculations/drafts, not production release.',
+    parameters:{type:'object',additionalProperties:false,required:['algorithm_id','inputs'],properties:{run_id:{type:'string',description:'Project id for calculation trace; omit only for standalone calculations'},algorithm_id:{type:'string'},inputs:{type:'object',additionalProperties:true}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,
+    async execute(args){return executeAlgorithm(args.algorithm_id,args.inputs)},
+  })
+  register({
+    name:'i2p_hardware_catalog',
+    description:'List hardware profile classes and connector status. No live device probe, remote control or automatic machine commands.',
+    parameters:{type:'object',additionalProperties:false,properties:{}},
+    output:industrialOutput,isConcurrencySafe:()=>true,
+    async execute(){return {ok:true,...await readJson(new URL('./connections/hardware/catalog.json',import.meta.url))}},
+  })
+  register({
+    name:'i2p_hardware_check',
+    description:'Validate an explicit sourced hardware profile, optionally check printer or panel-saw fit against declared limits. No machine control or claims of connectivity.',
+    parameters:{type:'object',additionalProperties:false,required:['profile'],properties:{run_id:{type:'string'},profile:{type:'object',additionalProperties:true},job:{type:'object',additionalProperties:true}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,
+    async execute(args){try{return args.job===undefined?inspectHardwareProfile(args.profile):checkHardwareFit({profile:args.profile,job:args.job})}catch(e){return {ok:false,error:String(e.message||e)}}},
+  })
+
+  // ---------------------------------------------------------- first industrial workflow
+  async function productStore(args,exec){return openProductStore({...await resolveEnv(exec),runId:args.run_id})}
+  const runIdSchema={type:'string',description:'Existing run id'};
+  const proposalEntry={type:'object',additionalProperties:false,required:['value','reason'],properties:{value:{type:'number'},reason:{type:'string',description:'Design rationale, not measured evidence'}}};
+  const sourceEntry={type:'object',additionalProperties:false,required:['value','unit','kind','url','title','publisher','locator','accessed_on','applicability'],properties:{value:{type:'number'},unit:{type:'string',enum:['mm','count']},kind:{type:'string',enum:['EXACT_MODEL_SPEC','REFERENCE_PRODUCT_SPEC','MATERIAL_OR_COMPONENT_SPEC','ENGINEERING_REFERENCE']},url:{type:'string'},title:{type:'string'},publisher:{type:'string'},locator:{type:'string'},accessed_on:{type:'string'},applicability:{type:'string',description:'Exact model/variant match evidence or limitations for a design reference; not measured data'}}};
+  const cabinetParameterSources={type:'object',additionalProperties:false,properties:Object.fromEntries(['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count'].map(id=>[id,sourceEntry]))};
+  const cabinetDesignProposals={type:'object',additionalProperties:false,properties:Object.fromEntries(['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count'].map(id=>[id,proposalEntry]))};
+  const safeResult=async fn=>{try{return await fn()}catch(e){return {ok:false,error:String(e.message||e)}}};
+  const cabinetNumeric={width_mm:{type:['number','null']},height_mm:{type:['number','null']},depth_mm:{type:['number','null']},panel_mm:{type:['number','null']},back_mm:{type:['number','null']},shelf_count:{type:['integer','null']}};
+  const pixelPoint={type:'array',minItems:2,maxItems:2,items:{type:'number'}};
+  const quadPixels={type:'array',minItems:4,maxItems:4,items:pixelPoint};
+  const edgePixels={type:'array',minItems:2,maxItems:2,items:pixelPoint};
+  register({
+    name:'i2p_furniture_reference',
+    description:'After recognizing the actual archived image and target subject, annotate front corners TL/TR/BR/BL in original raster pixels, visible structural features and optional coplanar inner/shelf edges. Fit only the registered open rectangular cabinet profile. Optional verified camera calibration/front-parallel evidence and a supplied nominal width or height enable metric proposals; ordinary perspective gives only within-plane fractions. No image detection, no guessing hidden parameters or absolute scale. Save content-addressed reference evidence and return missing parameters; pass reference_sha256 to i2p_furniture_parameters.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','subject_id','observation'],properties:{run_id:runIdSchema,subject_id:{type:'string'},known_parameters:{type:'object',additionalProperties:false,properties:cabinetNumeric},observation:{type:'object',additionalProperties:false,required:['front_quad_px','features'],properties:{
+      front_quad_px:quadPixels,right_quad_px:quadPixels,
+      camera:{type:'object',additionalProperties:false,required:['mode'],properties:{mode:{type:'string',enum:['unknown','front_parallel','calibrated']},reference:{type:'string'},undistorted:{type:'boolean'},square_pixels:{type:'boolean'},fx:{type:'number'},fy:{type:'number'},cx:{type:'number'},cy:{type:'number'}}},
+      features:{type:'object',additionalProperties:false,properties:{...Object.fromEntries(['open_front','rectangular','full_height_sides','inset_horizontal_panels','doors','drawers','vertical_dividers','all_shelves_visible','coplanar_front_edges'].map(k=>[k,{type:['boolean','null']}])) ,back:{type:'string',enum:['present','absent','unknown']}}},
+      inner_edges:{type:'object',additionalProperties:false,properties:{left:edgePixels,right:edgePixels,top:edgePixels,bottom:edgePixels}},
+      shelves:{type:'array',maxItems:50,items:{type:'object',additionalProperties:false,required:['top'],properties:{top:edgePixels,bottom:edgePixels}}}
+    }}}},
+    output:industrialOutput,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)).analyzeReference(args))},
+  })
+  register({
+    name:'i2p_furniture_parameters',
+    description:'Generate an offline HTML form and mathematical preflight for the six independent open-cabinet variables. Optional reference_sha256 embeds archived image annotation overlay and a fixed math function to fill missing scale-based suggestions without overwriting supplied inputs. Compute partial derived values, show missing/conflicting fields, preserve supplied values. Optional parameter_sources imports actual host-retrieved public specification references with URL, unit, locator and applicability; fills gaps without overriding existing or image-derived inputs. Optional design_proposals supplies plausible nominal values and rationales for missing fields only, after existing and reference-derived values. User exports JSON for i2p_furniture_save; repeat only when unresolved.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,reference_sha256:{type:'string'},suggestions:{type:'object',additionalProperties:true},design_proposals:cabinetDesignProposals,parameter_sources:cabinetParameterSources,intent:{type:'string',enum:['replicate','redesign','new_design','concept']}}},
+    output:industrialOutput,async execute(args,exec){return safeResult(async()=>parameterForm(await productStore(args,exec),args))},
+  })
+  register({
+    name:'i2p_furniture_save',
+    description:'Recheck the nominal cabinet math and save a confirmed Product IR only if solved. Replicate/redesign requires image-bound recognition. On conflict return preflight without advancing HEAD; preserve entered parameters and repeat. Preserve parameter_sources and design_proposals from the returned form; record referenced/proposed versus confirmed values. Sources are not independently verified measurements. Use actual user confirmation; no production release.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','expected_revision','source_binding_sha256','parameters','intent','approval'],properties:{run_id:runIdSchema,expected_revision:{type:['string','null']},source_binding_sha256:{type:'string'},parameters:{type:'object',additionalProperties:false,properties:cabinetNumeric},reference_sha256:{type:'string'},design_proposals:cabinetDesignProposals,parameter_sources:cabinetParameterSources,intent:{type:'string',enum:['replicate','redesign','new_design','concept']},approval:{type:'object',additionalProperties:false,required:['confirmed','user_answer'],properties:{confirmed:{type:'boolean'},user_answer:{type:'string'}}}}},
+    output:industrialOutput,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)).save(args))},
+  })
+  register({
+    name:'i2p_product_get',
+    description:'Read current nominal Product IR, source binding and HEAD revision; stale source requires renewed review. Only open-cabinet profile is implemented.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema}},
+    output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)).get())},
+  })
+  register({
+    name:'i2p_provider_probe',
+    description:'Probe a registered local software adapter. Current industrial adapter: cadquery.assembly; requires CadQuery and trimesh. No software installation or external service.',
+    parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:120000,async execute(args,exec){return safeResult(()=>probeProvider(args.provider_id,config,exec?.signal))},
+  })
+  register({
+    name:'i2p_provider_execute',
+    description:'Generate three local draft deliveries from a current reviewed Product IR. Supported provider cadquery.assembly, capability geometry.assembly, open cabinet only. Default print scale 0.1; this is a digital prototype, no machine commands or production release.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},print_scale:{type:'number',minimum:0.01,maximum:1}}},
+    output:industrialOutput,timeoutMs:420000,async execute(args,exec){return safeResult(async()=>executeProvider(await productStore(args,exec),args,config,exec?.signal))},
+  })
+  register({
+    name:'i2p_provider_result',
+    description:'Read an industrial provider receipt and recheck all artifact hashes, current product revision and source. usable_as_draft is not production release.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','job_id'],properties:{run_id:runIdSchema,job_id:{type:'string'}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id))},
+  })
+
+  register({
+    name:'i2p_iteration_feedback',
+    description:'Record actual user or engineering feedback on a specific Product IR revision (optionally a provider job). Route to recognition, mathematical solve, professional execution, delivery or hardware as appropriate. Does not change HEAD, authorize any action, approve a candidate or release production. For delivery feedback identify web/print/engineering; use needs_triage when impact is unclear.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','source_stage','feedback_kind','detail'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},job_id:{type:'string'},source_stage:{type:'string',enum:iterationStages()},feedback_kind:{type:'string',enum:iterationKinds()},channel:{type:'string',enum:['web','print','engineering']},detail:{type:'string'}}},
+    output:industrialOutput,async execute(args,exec){return safeResult(async()=>recordIterationFeedback(await productStore(args,exec),args))},
+  })
+
+  register({
+    name:'i2p_project_history',
+    description:'Read project pipeline events, linked Product IR revisions and categorized directories. UNKNOWN means interrupted; old revisions and draft outputs are not production approvals.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,limit:{type:'integer',minimum:1,maximum:250}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>projectHistory((await resolveEnv(exec)).runsRoot,args.run_id,{limit:args.limit??50}))},
+  })
+
+  register({
+    name:'i2p_connections_refresh',
+    description:'Pre-use capability discovery from fixed public documentation/upstream commits and actual CadQuery dependency probe. No credentials, uploads, costs, installs or auto-upgrades. Pass run_id to save a snapshot. Planned candidates cannot execute.',
+    parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'},online:{type:'boolean'}}},
+    output:industrialOutput,timeoutMs:120000,async execute(args,exec){return safeResult(async()=>{
+      const result=await refreshConnection(args.provider_id,{online:args.online!==false,signal:exec?.signal,probe:args.provider_id==='cadquery.assembly'?()=>probeProvider(args.provider_id,config,exec?.signal):null});
+      return args.run_id?saveConnectionSnapshot(await productStore(args,exec),result):result;
+    })},
+  })
+
+}
