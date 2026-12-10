@@ -12,11 +12,11 @@ export async function checkNativeCabinet(model,signal){
  if(!path.isAbsolute(executable)||!(await fs.stat(executable)).isFile())throw Error('I2P_NATIVE_KERNEL must be an operator-selected absolute executable path');
  const hash=await sha256File(executable),opts={signal,timeout:10000,maxBuffer:512*1024,windowsHide:true};
  const version=(await exec(executable,['--version'],opts)).stdout.trim();
- if(version!=='i2p-native/0.1.0')throw Error('native kernel version mismatch; review the new implementation before use');
+ if(version!=='i2p-native/0.2.0')throw Error('native kernel version mismatch; review the new implementation before use');
  const p=model.nominal_inputs;
  const {stdout}=await exec(executable,['open-cabinet',...['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count'].map(k=>String(p[k]))],opts);
  const actual=JSON.parse(stdout);
- if(actual.kernel_version!=='0.1.0'||!Array.isArray(actual.parts)||actual.parts.length!==model.parts.length)throw Error('native cabinet inventory mismatch');
+ if(actual.kernel_version!=='0.2.0'||!Array.isArray(actual.parts)||actual.parts.length!==model.parts.length)throw Error('native cabinet inventory mismatch');
  for(const k of ['internal_width_mm','body_depth_mm','clear_opening_mm','solid_volume_mm3'])if(!near(actual[k],model.derived[k]))throw Error('native derived value differs: '+k);
  for(let i=0;i<model.parts.length;i++){
   const a=actual.parts[i],b=model.parts[i];

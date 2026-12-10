@@ -1,8 +1,11 @@
 #include "kernel.hpp"
+#include "math/geometry.hpp"
+#include "math/manufacturing.hpp"
+#include "math/structures.hpp"
+#include "math/linear_algebra.hpp"
 #include <iomanip>
 #include <iostream>
 #include <locale>
-#include <cstdlib>
 #include <limits>
 #include <string_view>
 namespace {
@@ -11,22 +14,54 @@ double number(const char* s) {
   if(n!=std::string_view(s).size()||!std::isfinite(v)) throw std::invalid_argument("invalid numeric input");
   return v;
 }
-int count(const char* s) {
-  const double v=number(s); if(v<0||v>50||std::floor(v)!=v) throw std::invalid_argument("invalid count"); return static_cast<int>(v);
+int count(const char* s,int lo=0,int hi=50) {
+  const double v=number(s); if(v<lo||v>hi||std::floor(v)!=v) throw std::invalid_argument("invalid count"); return static_cast<int>(v);
 }
+template<class V> void array(const V& v){std::cout<<'[';bool first=true;for(double x:v){if(!first)std::cout<<',';first=false;std::cout<<x;}std::cout<<']';}
 }
 int main(int argc,char** argv){
-  std::cout.imbue(std::locale::classic()); std::cout<<std::setprecision(std::numeric_limits<double>::max_digits10);
+  std::cout.imbue(std::locale::classic());std::cout<<std::setprecision(std::numeric_limits<double>::max_digits10);
   try {
-    if(argc==2&&std::string_view(argv[1])=="--version"){std::cout<<"i2p-native/0.1.0\n";return 0;}
-    if(argc==5&&std::string_view(argv[1])=="even-openings"){
-      std::cout<<"{\"value_mm\":"<<i2p::openings(number(argv[2]),number(argv[3]),count(argv[4]))<<"}\n";return 0;
+    if(argc<2)throw std::invalid_argument("missing operation");
+    const std::string_view op=argv[1];
+    if(argc==2&&op=="--version"){std::cout<<"i2p-native/0.2.0\n";return 0;}
+    if(argc==5&&op=="planar-ratio"){std::cout<<"{\"value_mm\":"<<i2p::geometry::planar_ratio(number(argv[2]),number(argv[3]),number(argv[4]))<<"}\n";return 0;}
+    if(argc==5&&op=="even-openings"){std::cout<<"{\"value_mm\":"<<i2p::openings(number(argv[2]),number(argv[3]),count(argv[4]))<<"}\n";return 0;}
+    if(argc==5&&op=="centered-row"){const auto r=i2p::geometry::centered_row(number(argv[2]),number(argv[3]),count(argv[4],1,1000));std::cout<<"{\"positions_mm\":";array(r);std::cout<<"}\n";return 0;}
+    if(argc==8&&op=="box-projections"){
+      const auto r=i2p::geometry::box_projections({number(argv[2]),number(argv[3]),number(argv[4])},{number(argv[5]),number(argv[6]),number(argv[7])});
+      const char* keys[]={"front","right","top"};std::cout<<'{';
+      for(int i=0;i<3;++i){if(i)std::cout<<',';const auto& p=r[i];std::cout<<'"'<<keys[i]<<"\":{\"u_mm\":"<<p.u<<",\"v_mm\":"<<p.v<<",\"width_mm\":"<<p.width<<",\"height_mm\":"<<p.height<<'}';}
+      std::cout<<"}\n";return 0;
     }
-    if(argc!=8||std::string_view(argv[1])!="open-cabinet") throw std::invalid_argument("expected open-cabinet W H D t back shelf_count");
+    if(argc==8&&op=="panel-blank"){
+      const auto r=i2p::manufacturing::panel_blank(number(argv[2]),number(argv[3]),number(argv[4]),number(argv[5]),number(argv[6]),number(argv[7]));
+      std::cout<<"{\"blank_u_mm\":"<<r.u<<",\"blank_v_mm\":"<<r.v<<"}\n";return 0;
+    }
+    if(argc==6&&op=="panel-metrics"){
+      const auto r=i2p::manufacturing::panel_metrics(number(argv[2]),number(argv[3]),number(argv[4]),number(argv[5]));
+      std::cout<<"{\"face_area_mm2\":"<<r.area<<",\"perimeter_mm\":"<<r.perimeter<<",\"volume_mm3\":"<<r.volume<<",\"mass_kg\":"<<r.mass<<"}\n";return 0;
+    }
+    if(argc==7&&op=="shelf-beam"){
+      const auto r=i2p::structures::simply_supported(number(argv[2]),number(argv[3]),number(argv[4]),number(argv[5]),number(argv[6]));
+      std::cout<<"{\"second_moment_mm4\":"<<r.second_moment<<",\"uniform_load_N_per_mm\":"<<r.uniform_load<<",\"max_deflection_mm\":"<<r.deflection<<",\"max_bending_stress_MPa\":"<<r.stress<<"}\n";return 0;
+    }
+    if(argc==8&&op=="vector3-metrics"){
+      const auto r=i2p::geometry::vector_metrics({number(argv[2]),number(argv[3]),number(argv[4])},{number(argv[5]),number(argv[6]),number(argv[7])});
+      std::cout<<"{\"dot_product\":"<<r.dot_product<<",\"norm_a\":"<<r.norm_a<<",\"norm_b\":"<<r.norm_b<<",\"distance\":"<<r.distance<<",\"cross_product\":";array(r.cross_product);std::cout<<"}\n";return 0;
+    }
+    if(op=="solve-dense"&&argc>=5){
+      const int n=count(argv[2],1,16);
+      if(argc!=3+n*n+n)throw std::invalid_argument("matrix/RHS size mismatch");
+      std::vector<std::vector<double>> a(n,std::vector<double>(n));std::vector<double> b(n);
+      int k=3;for(auto& row:a)for(double& x:row)x=number(argv[k++]);for(double& x:b)x=number(argv[k++]);
+      const auto r=i2p::linear::solve_dense(a,b);std::cout<<"{\"solution\":";array(r.x);std::cout<<",\"relative_backward_error\":"<<r.relative_backward_error<<"}\n";return 0;
+    }
+    if(argc!=8||op!="open-cabinet")throw std::invalid_argument("unknown operation or invalid argument count");
     const auto r=i2p::cabinet({number(argv[2]),number(argv[3]),number(argv[4]),number(argv[5]),number(argv[6]),count(argv[7])});
-    std::cout<<"{\"kernel_version\":\"0.1.0\",\"internal_width_mm\":"<<r.inner<<",\"body_depth_mm\":"<<r.body<<",\"clear_opening_mm\":"<<r.gap<<",\"solid_volume_mm3\":"<<r.volume<<",\"parts\":[";
+    std::cout<<"{\"kernel_version\":\"0.2.0\",\"internal_width_mm\":"<<r.inner<<",\"body_depth_mm\":"<<r.body<<",\"clear_opening_mm\":"<<r.gap<<",\"solid_volume_mm3\":"<<r.volume<<",\"parts\":[";
     bool first=true;for(const auto& p:r.panels){if(!first)std::cout<<',';first=false;
-      std::cout<<"{\"id\":\""<<p.id<<"\",\"origin_mm\":{\"x\":"<<p.x<<",\"y\":"<<p.y<<",\"z\":"<<p.z<<"},\"size_mm\":{\"x\":"<<p.sx<<",\"y\":"<<p.sy<<",\"z\":"<<p.sz<<"}}";}
+      std::cout<<"{\"id\":\""<<p.id<<"\",\"origin_mm\":{\"x\":"<<p.x<<",\"y\":"<<p.y<<",\"z\":"<<p.z<<"},\"size_mm\":{\"x\":"<<p.sx<<",\"y\":"<<p.sy<<",\"z\":"<<p.sz<<"},\"volume_mm3\":"<<p.sx*p.sy*p.sz<<"}";}
     std::cout<<"]}\n";return 0;
   } catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 2;}
 }
