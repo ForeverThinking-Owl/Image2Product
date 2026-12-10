@@ -31,14 +31,10 @@ const DEFAULTS = {
   tripoModel: 'v3.1-20260211',
   tripoApiKey: '',
   tripoBaseUrl: '',
-  features: { previewReal: false, print: false, geopdf: false },
-  autoInstall: false,
-  maxUploadBytes: 20 * 1024 * 1024,
 }
 
 function normalize(raw) {
   const value = raw && typeof raw === 'object' ? raw : {}
-  const features = value.features && typeof value.features === 'object' ? value.features : {}
   const asString = (input, fallback) => (typeof input === 'string' ? input : fallback)
   return {
     runsRoot: asString(value.runsRoot, DEFAULTS.runsRoot),
@@ -50,13 +46,6 @@ function normalize(raw) {
     tripoModel: asString(value.tripoModel, DEFAULTS.tripoModel) || DEFAULTS.tripoModel,
     tripoApiKey: asString(value.tripoApiKey, DEFAULTS.tripoApiKey),
     tripoBaseUrl: asString(value.tripoBaseUrl, DEFAULTS.tripoBaseUrl),
-    features: {
-      previewReal: features.previewReal === true,
-      print: features.print === true,
-      geopdf: features.geopdf === true,
-    },
-    autoInstall: value.autoInstall === true,
-    maxUploadBytes: Number.isFinite(value.maxUploadBytes) ? Number(value.maxUploadBytes) : DEFAULTS.maxUploadBytes,
   }
 }
 
