@@ -1,6 +1,8 @@
 # Image2Project
 
-**产品定位：通用 Agent 的工业设计与制造插件。** 上层为 Pi、Claude Code、Codex、WorkBuddy、千问办公、豆包等 Agent；下层目标为按工艺生成可审查并经适用放行的生产工程资料。Image2Project 不替代宿主 Agent、CAD、CAM、CAE、EDA 或供应链系统，而是统一工程数据、能力编排、验证与交付。详见 [工业插件总架构](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md)。
+**产品定位：通用 Agent 的工业设计与制造插件。** 上层为 DeepSeek（DeepSeek Harness / DSH）、Pi、Claude Code、Codex、WorkBuddy、千问办公、豆包等通用 Agent 宿主；下层目标为按工艺生成可审查并经适用放行的生产工程资料。Image2Project 不替代宿主 Agent、CAD、CAM、CAE、EDA 或供应链系统，而是统一工程数据、能力编排、验证与交付。详见 [工业插件总架构](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md)。
+
+**三项固定交付：Web（数字成品预览）、3D 打印（实体样件预览）、工程资料（面向实际生产）。** 参数网页是 Web 辅助交互，不增加第四项交付。三项共享 Product IR 的版本及证据，但可使用不同几何表示；不能把展示或样件通过视为生产放行。详见 [三项交付与少参数设计](docs/DELIVERY-CONTRACT.md)。
 
 当前可执行能力仍为一张人工实物照片 → 可审核重建约束 → 3D 候选模型 → 人工确认 → Web / STL / 示意工程视图；另有独立模板式纸样。完整工业 CAD/CAM/CAE 路线是后续实施目标。
 
@@ -30,7 +32,7 @@ npm 全局安装需要本机权限；无需安装也可用 node skills/image2pro
 | 腾讯 WorkBuddy | 导入 Skill ZIP + 自定义连接器 | 桌面端本地执行 |
 | 千问办公 QwenWork | 导入 Skill ZIP + 自定义连接器 | 桌面端本地执行 |
 | 豆包 | 专用 plugin.json + com.doubao/cli.json | 电脑版 CLI 连接器，私有安装/平台审核 |
-| DeepSeek Harness | 原 packages/dsh-image2project | DSH >=0.2.0 <0.4.0 |
+| DeepSeek（DeepSeek Harness / DSH） | 原 packages/dsh-image2project | DSH >=0.2.0 <0.4.0 |
 
 详细步骤、构建包和平台限制见 [跨平台安装指南](docs/PLATFORMS.md)。客户端是否具备真实视觉、文件访问、执行权限和对应依赖，需要实际安装后检查；本机适配不等于移动端或云端可运行。
 
