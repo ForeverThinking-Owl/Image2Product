@@ -19,6 +19,12 @@ Use a process-specific engineering route; do not funnel every request through Tr
 - Use the host's image-reading, user-question and file-delivery tools. If the environment cannot read an image, run local commands or access the same file system as the engine, explain the missing capability and stop at the supported boundary. Do not pretend the engine ran.
 - Run i2p_doctor before a new workflow. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
 
+## Deterministic engineering is mandatory
+
+For industrial calculations, discover i2p_algorithms and call i2p_calculate with the exact registered inputs. Do not compute hidden dimensions, invent formulas, execute agent-generated code or search the internet for a one-off manufacturing method during a production run. Reuse validated library functions first. Record algorithm IDs, versions, inputs, outputs and evidence. If ALGORITHM_NOT_REGISTERED or a domain constraint fails, report the missing function or evidence; research and implementation belong to a separate developer workflow with sources, license review, domain assumptions and reproducible tests. A formula in a paper is not automatically an executable or production-validated algorithm.
+
+For the first furniture route, use furniture.open_cabinet to derive nominal parts and dimensions from six confirmed fields, then geometry.face_contacts, projection/board calculations and, when explicit stock and piece details exist, manufacturing.guillotine_plan and manufacturing.guillotine_verify. Do not treat the cabinet example as a universal furniture grammar. The hardware catalog and i2p_hardware_check expose sourced device profiles and declared fit checks only; no machine control. The software capability catalog is separate from hardware profiles. Do not claim any connection or shop readiness from a profile.
+
 ## Human decisions and external transfer
 
 1. Archive the photo and record structured observations, then obtain the user's actual selection and STRUCTURE or TEXTURE preference.

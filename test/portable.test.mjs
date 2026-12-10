@@ -9,12 +9,17 @@ import { createInterface } from 'node:readline'
 import { createRuntime } from '../skills/image2project/scripts/runtime.mjs'
 
 const cli = fileURLToPath(new URL('../skills/image2project/scripts/image2project.mjs',import.meta.url))
-const names = ['i2p_doctor','i2p_create_project','i2p_save_recognition','i2p_confirm','i2p_build_prompt','i2p_status','i2p_prompt_card','i2p_tripo_balance','i2p_tripo_submit','i2p_tripo_status','i2p_render_views','i2p_lock_model','i2p_web_deliverable','i2p_print_deliverable','i2p_engineering_deliverable','i2p_set_size','i2p_fallback_model','i2p_pattern_templates','i2p_build_pattern','i2p_capabilities']
+const names = ['i2p_doctor','i2p_create_project','i2p_save_recognition','i2p_confirm','i2p_build_prompt','i2p_status','i2p_prompt_card','i2p_tripo_balance','i2p_tripo_submit','i2p_tripo_status','i2p_render_views','i2p_lock_model','i2p_web_deliverable','i2p_print_deliverable','i2p_engineering_deliverable','i2p_set_size','i2p_fallback_model','i2p_pattern_templates','i2p_build_pattern','i2p_capabilities','i2p_algorithms','i2p_calculate','i2p_hardware_catalog','i2p_hardware_check']
 
-test('one registry exposes 20 active tools and no retired tool', async () => {
+test('one registry exposes 24 active tools and no retired tool', async () => {
   const rt = await createRuntime()
   assert.deepEqual(rt.list().map(t=>t.name).sort(),names.sort())
   assert.equal(rt.version,'0.13.0')
+  const math=await rt.call('i2p_algorithms')
+  assert.ok(math.algorithms.length>=11)
+  assert.equal((await rt.call('i2p_calculate',{algorithm_id:'geometry.even_openings',inputs:{span_mm:100,thickness_mm:10,divider_count:2}})).result.value_mm,80/3)
+  assert.equal((await rt.call('i2p_calculate',{algorithm_id:'arbitrary_code',inputs:{}})).error,'ALGORITHM_NOT_REGISTERED')
+  assert.ok((await rt.call('i2p_hardware_catalog')).devices.some(x=>x.type==='panel_saw'&&x.state==='profile_only'))
   const catalog = await rt.call('i2p_capabilities')
   assert.equal(catalog.ok, true)
   assert.ok(catalog.count >= 20)
@@ -73,7 +78,7 @@ test('MCP initialize, list, call and errors over stdio', async t => {
   }
   assert.equal((await req('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}})).result.serverInfo.name,'image2project')
   child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n')
-  assert.equal((await req('tools/list')).result.tools.length,20)
+  assert.equal((await req('tools/list')).result.tools.length,24)
   const caps = (await req('tools/call', { name: 'i2p_capabilities', arguments: { group: 'manufacturing' } })).result
   assert.ok(JSON.parse(caps.content[0].text).capabilities.some(c => c.id === 'manufacturing.cnc'))
   const result=(await req('tools/call',{name:'i2p_pattern_templates',arguments:{}})).result

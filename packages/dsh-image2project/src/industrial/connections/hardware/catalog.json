@@ -1,0 +1,89 @@
+{
+  "schema_version": "i2p-hardware-catalog/1.0",
+  "policy": "Device profiles and read-only import/probe targets. No automatic machine operation. No live connector implemented.",
+  "devices": [
+    {
+      "type": "camera",
+      "role": "原始实拍与标定输入",
+      "interface_candidates": [
+        "file import",
+        "camera SDK"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "scanner",
+      "role": "点云/测量参考",
+      "interface_candidates": [
+        "point-cloud files",
+        "vendor SDK"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "measuring_tool",
+      "role": "实测关键尺寸",
+      "interface_candidates": [
+        "manual entry with evidence",
+        "vendor export"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "compute",
+      "role": "本机 GPU/CPU、内存与引擎运行资源",
+      "interface_candidates": [
+        "OS inventory",
+        "vendor runtime"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "printer",
+      "role": "实体样件设备",
+      "interface_candidates": [
+        "verified slicer profile",
+        "vendor status API"
+      ],
+      "state": "profile_only",
+      "fit_checker": true
+    },
+    {
+      "type": "panel_saw",
+      "role": "板材开料能力、锯缝及最小件",
+      "interface_candidates": [
+        "manufacturer profile",
+        "approved CAM file exchange"
+      ],
+      "state": "profile_only",
+      "fit_checker": true
+    },
+    {
+      "type": "cnc_router",
+      "role": "加工范围与刀具约束",
+      "interface_candidates": [
+        "machine profile",
+        "approved CAM postprocessor"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "edge_bander",
+      "role": "封边材料和板厚范围",
+      "interface_candidates": [
+        "machine profile",
+        "file exchange"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "drilling_machine",
+      "role": "排钻/孔加工能力",
+      "interface_candidates": [
+        "machine profile",
+        "approved CAM file exchange"
+      ],
+      "state": "profile_only"
+    }
+  ]
+}

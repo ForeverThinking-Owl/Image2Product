@@ -34,7 +34,9 @@ import {
 import { findBlender, renderViews, runBlenderScript } from './blender.js'
 import { buildWebPage, INLINE_MODEL_LIMIT, loadViewerAssets, VIEWER_ASSETS } from './web.js'
 import { normalizeParts, PARTS_SCHEMA_VERSION, validateParts } from './parts.js'
-import { listIndustrialCapabilities } from './industrial/capabilities.js'
+import { listIndustrialCapabilities } from './industrial/connections/software/capabilities.js'
+import { algorithmCatalog, executeAlgorithm } from './industrial/math/registry.js'
+import { inspectHardwareProfile, checkHardwareFit } from './industrial/connections/hardware/profiles.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -276,6 +278,37 @@ export function registerTools(ctx, config) {
     },
     isConcurrencySafe: () => true,
     async execute(args) { return await listIndustrialCapabilities(args) },
+  })
+
+  // ---------------------------------------------------------- deterministic math and hardware
+  const industrialOutput = { schema: { type:'object', additionalProperties:true, properties:{ok:{type:'boolean'}} }, render:(_args,value)=>TEXT(JSON.stringify(value,null,2)) }
+  register({
+    name:'i2p_algorithms',
+    description:'List implemented deterministic math/geometry/manufacturing algorithms, required input names, assumptions, formulas and versions. Use before computing. No web research or code generation.',
+    parameters:{type:'object',additionalProperties:false,properties:{group:{type:'string'}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,
+    async execute(args){return {ok:true,algorithms:algorithmCatalog(args.group)}},
+  })
+  register({
+    name:'i2p_calculate',
+    description:'Execute exactly one registered math algorithm with explicit inputs. Never invent a formula or execute arbitrary code. Results are calculations/drafts, not production release.',
+    parameters:{type:'object',additionalProperties:false,required:['algorithm_id','inputs'],properties:{algorithm_id:{type:'string'},inputs:{type:'object',additionalProperties:true}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,
+    async execute(args){return executeAlgorithm(args.algorithm_id,args.inputs)},
+  })
+  register({
+    name:'i2p_hardware_catalog',
+    description:'List hardware profile classes and connector status. No live device probe, remote control or automatic machine commands.',
+    parameters:{type:'object',additionalProperties:false,properties:{}},
+    output:industrialOutput,isConcurrencySafe:()=>true,
+    async execute(){return {ok:true,...await readJson(path.join(HERE,'industrial','connections','hardware','catalog.json'))}},
+  })
+  register({
+    name:'i2p_hardware_check',
+    description:'Validate an explicit sourced hardware profile, optionally check printer or panel-saw fit against declared limits. No machine control or claims of connectivity.',
+    parameters:{type:'object',additionalProperties:false,required:['profile'],properties:{profile:{type:'object',additionalProperties:true},job:{type:'object',additionalProperties:true}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,
+    async execute(args){try{return args.job===undefined?inspectHardwareProfile(args.profile):checkHardwareFit({profile:args.profile,job:args.job})}catch(e){return {ok:false,error:String(e.message||e)}}},
   })
 
   // ---------------------------------------------------------------- doctor
