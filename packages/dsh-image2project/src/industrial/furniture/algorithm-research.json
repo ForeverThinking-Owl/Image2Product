@@ -298,6 +298,33 @@
         "partnet",
         "sketchgraphs"
       ]
+    },
+    {
+      "id": "vision.planar_homography",
+      "state": "implemented_annotated_points",
+      "method": "Normalized 4-point homography and inverse to a unit plane; convexity, horizon and coordinate checks; no direct physical scale.",
+      "sources": [
+        "opencv",
+        "single-view-metrology"
+      ]
+    },
+    {
+      "id": "geometry.calibrated_rectangle_aspect",
+      "state": "implemented_synthetic_tests",
+      "method": "Known camera intrinsics, K^-1 H column norm ratio, orthogonality; right face only with shared edge and orthogonal calibrated axes. Front-parallel assertion needs square pixels and geometric consistency.",
+      "sources": [
+        "opencv",
+        "single-view-metrology"
+      ]
+    },
+    {
+      "id": "furniture.reference_fit",
+      "state": "implemented_annotated_features",
+      "method": "Check profile evidence and rectified opening uniformity, infer only supported nominal suggestions; no automatic image detector.",
+      "sources": [
+        "single-view-metrology",
+        "single-image-furniture"
+      ]
     }
   ],
   "policy": "Research links do not imply integrated providers. Do not copy code or proprietary tables without checking license and terms. Implement documented math with tests. No automatic production release."
