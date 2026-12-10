@@ -87,6 +87,16 @@ def merge_pass(remaining, same_family_only):
         remaining.remove(s)
     return done
 
+seen, dupes = set(), []
+for s in seams:
+    key = tuple(sorted([s["a"], s["b"], s["edge_a"], s["edge_b"]]))
+    if key in seen:
+        dupes.append(key)
+    seen.add(key)
+if dupes:
+    print("REFUSING: a seam was derived twice: %s" % (dupes,))
+    raise SystemExit(1)
+
 steps = []
 steps += merge_pass(list(seams), True)     # inside each subassembly
 steps += merge_pass(list(seams), False)    # then join them into the bear
