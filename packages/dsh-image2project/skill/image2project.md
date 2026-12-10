@@ -86,6 +86,8 @@ i2p_prompt_card({ run_id })
 如果你两次拿到的 `card_sha256` 不一样，那是缺陷，应当报告而不是忽略。
 
 ### 8. 生成模型（需要用户当场批准）
+0. **先确认"只做选中的那个"**：`i2p_tripo_submit` 默认按用户选的主体裁剪照片再上传，
+   背景里的家具、摆件不会被建模。要整张图才加 `crop: 'full'`——那是显式选择，不是默认。
 1. `i2p_tripo_balance` —— 看余额、看这个 key 属于 .ai 还是 .com。
 2. 把**将要提交的输入**（文件名、sha256 前 12 位、像素）、模型版本、当前余额告诉用户，然后 `ask_user_question` 问一次。
 3. 用户同意后：`i2p_tripo_submit({ run_id, approval: { confirmed: true, user_answer: <用户原话> } })`。

@@ -46,6 +46,7 @@ const VIEWS_SCRIPT = path.join(HERE, '..', 'engine', 'render_views.py')
 const STL_SCRIPT = path.join(HERE, '..', 'engine', 'export_stl.py')
 const DRAWING_SCRIPT = path.join(HERE, '..', 'engine', 'drawing.py')
 const MASK_SCRIPT = path.join(HERE, '..', 'engine', 'mask.py')
+const CROP_SCRIPT = path.join(HERE, '..', 'engine', 'crop.py')
 const BUILD_PARTS_SCRIPT = path.join(HERE, '..', 'engine', 'build_parts.py')
 const PATTERNS_SCRIPT = path.join(HERE, '..', 'engine', 'patterns.py')
 const RELIEF_SCRIPT = path.join(HERE, '..', 'engine', 'relief.py')
@@ -1059,6 +1060,11 @@ export function registerTools(ctx, config) {
           },
         },
         model: { type: 'string', description: 'Tripo model id; defaults to the plugin config.' },
+        crop: {
+          type: 'string',
+          enum: ['subject', 'full'],
+          description: 'subject (default) sends only the confirmed subject so background objects are not modelled; full sends the whole photo.',
+        },
       },
     },
     output: {
@@ -1105,8 +1111,33 @@ export function registerTools(ctx, config) {
         return { ok: false, error: 'Tripo balance is ' + String(balance.balance) + '; top up before submitting. Nothing was submitted.' }
       }
 
-      const inputAbs = context.original
       const inputSha = context.inputSha
+      let inputAbs = context.original
+      let cropRecord = null
+      if (String(args.crop || 'subject') === 'subject') {
+        const boxes = (manifest.recognition?.subjects ?? [])
+          .filter((subject) => context.selection.includes(subject.id) && Array.isArray(subject.bbox_normalized))
+          .map((subject) => subject.bbox_normalized)
+        const fallback = manifest.recognition?.subject_scope?.bbox_normalized
+        const usable = boxes.length > 0 ? boxes : (Array.isArray(fallback) ? [fallback] : [])
+        if (usable.length > 0) {
+          const union = usable.reduce((acc, box) => [
+            Math.min(acc[0], box[0]), Math.min(acc[1], box[1]),
+            Math.max(acc[2], box[2]), Math.max(acc[3], box[3]),
+          ], [1, 1, 0, 0])
+          const python = await resolvePython({ configured: config.pythonPath, engineScript: CARD_SCRIPT, signal: exec.signal })
+          if (!python.python) return { ok: false, error: 'cropping the input needs Python 3 with Pillow; install it or set pythonPath' }
+          const cropPath = path.join(runDir, 'input', 'tripo-input-' + inputSha.slice(0, 8) + '.png')
+          cropRecord = await runEngine(python.python, CROP_SCRIPT, {
+            args: ['--photo', context.original, '--out', cropPath],
+            input: { bbox: union, margin: 0.08 },
+            timeoutMs: 60000,
+            signal: exec.signal,
+          })
+          cropRecord.file = toStoredPath(repoRoot, cropPath)
+          inputAbs = cropPath
+        }
+      }
       const stat = await fs.stat(inputAbs)
       const model = String(args.model || config.tripoModel)
 
@@ -1154,6 +1185,7 @@ export function registerTools(ctx, config) {
         input_file: toStoredPath(repoRoot, inputAbs),
         input_sha256: inputSha,
         input_bytes: stat.size,
+        input_crop: cropRecord,
         approval: { confirmed: true, user_answer: userAnswer, recorded_at: submittedAt },
         balance_before: balance.ok ? balance.balance : null,
         balance_currency: balance.ok ? balance.currency : null,
@@ -2294,7 +2326,10 @@ export function registerTools(ctx, config) {
       type: 'object',
       additionalProperties: false,
       required: ['run_id'],
-      properties: { run_id: { type: 'string' } },
+      properties: {
+        run_id: { type: 'string' },
+        variant: { type: 'string', description: 'Variant key; defaults to "parts" so a Tripo download keeps its own slot.' },
+      },
     },
     output: {
       schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
@@ -2317,6 +2352,7 @@ export function registerTools(ctx, config) {
       if (!manifest.parts?.file) {
         return { ok: false, error: 'no parts plan yet; call i2p_save_parts first' }
       }
+      const variant = String(args.variant || 'parts')
       if (manifest.model?.file) {
         return { ok: false, error: 'a model is already locked for this run; start a new run to rebuild' }
       }
@@ -2363,7 +2399,7 @@ export function registerTools(ctx, config) {
       const sha = await sha256File(glbPath)
       const at = nowIso()
       const record = {
-        variant: 'A',
+        variant,
         mode: manifest.mode_choice?.mode ?? null,
         file: toStoredPath(repoRoot, glbPath),
         sha256: sha,
@@ -2385,11 +2421,12 @@ export function registerTools(ctx, config) {
       }
       await writeJson(path.join(outDir, 'parts-model.json'), { run_id: runId, ...record })
       const latest = await loadManifest(runsRoot, runId)
-      latest.models = { ...(latest.models ?? {}), A: record }
+      latest.models = { ...(latest.models ?? {}), [variant]: record }
       await saveManifest(runsRoot, runId, latest)
       return {
         ok: true,
         run_id: runId,
+        variant,
         file: record.file,
         sha256: sha,
         bytes: result.bytes,
@@ -2433,7 +2470,8 @@ export function registerTools(ctx, config) {
       const runId = String(args.run_id)
       const manifest = await loadManifest(runsRoot, runId)
       if (!manifest.parts?.file) return { ok: false, error: 'no parts plan; patterns come from parts' }
-      const candidate = manifest.models?.A
+      const variant = String(args.variant || (manifest.models?.parts ? 'parts' : 'A'))
+      const candidate = manifest.models?.[variant]
       if (!candidate?.file) return { ok: false, error: 'no parts model built; call i2p_build_parts first' }
       const declared = resolveDeclaredSize(manifest, args)
       if (declared?.error) return { ok: false, error: declared.error }
