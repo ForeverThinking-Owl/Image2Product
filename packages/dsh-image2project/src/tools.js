@@ -1665,10 +1665,16 @@ export function registerTools(ctx, config) {
       const outDir = path.join(runDir, 'deliverables', 'web')
       await fs.mkdir(outDir, { recursive: true })
 
+      const appearances = Array.isArray(manifest.recognition?.visible_colors_textures)
+        ? manifest.recognition.visible_colors_textures.map((entry) => (typeof entry === 'string'
+          ? { name: entry }
+          : { name: entry?.name ?? '', color: entry?.color ?? '', where: entry?.where ?? '', texture: entry?.texture ?? '' }))
+        : []
       const html = buildWebPage({
         assets,
         model,
         sheet,
+        materials: appearances,
         meta: {
           title: manifest.title || runId,
           runId,

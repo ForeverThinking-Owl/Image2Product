@@ -180,6 +180,8 @@ if (views.ok === false && String(views.error).includes('Blender not found')) {
   check('page embeds the model bytes', web.model_inline === true && html.length > 2_000_000, String(html.length))
   check('page records the acceptance', html.includes('这个可以，就它了'))
   check('page states print readiness is unevaluated', html.includes('未评估'), 'missing disclaimer')
+  check('page offers seven viewing angles', ['正面', '右侧', '背面', '左侧', '顶部', '底部', '轴测'].every((label) => html.includes('"label":"' + label + '"')), 'missing a view')
+  check('page has a material panel', html.includes('id="materials"'))
 
   const webManifest = JSON.parse(await fs.readFile(path.join(runsRoot, created.run_id, 'manifest.json'), 'utf8'))
   check('manifest records the deliverable', webManifest.deliverables?.web?.model_sha256 === downloaded.model_sha256)
