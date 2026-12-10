@@ -267,6 +267,31 @@ def main():
                 "status": "ok" if diff <= 1.5 else "MISMATCH",
             })
 
+    # a neck is not one edge against one edge: it is a loop of edges against a loop
+    ring_report = []
+    for ring in template.get("rings", []):
+        def total(side):
+            acc = 0.0
+            for ref in ring.get(side, []):
+                doc = by_id.get(ref["piece"])
+                if not doc:
+                    return None
+                pts = [(p[0] * scale, p[1] * scale) for p in doc.get("seam_edges", {}).get(ref["edge"], [])]
+                acc += polyline_length(pts) * int(ref.get("copies", 1))
+            return acc
+        a, b = total("a"), total("b")
+        if a is None or b is None:
+            ring_report.append({"ring": ring.get("id"), "status": "MISMATCH", "error": "piece not found"})
+            continue
+        diff = abs(a - b) / max(a, b, 1e-9) * 100
+        ring_report.append({
+            "ring": ring.get("id"),
+            "a_mm": round(a, 2), "b_mm": round(b, 2),
+            "difference_pct": round(diff, 2),
+            "status": "ok" if diff <= 1.5 else "MISMATCH",
+            "note": ring.get("note"),
+        })
+
     svg = svg_sheet(template, pieces, seam_mm, os.path.join(out_dir, "pattern-1to1.svg"))
     png = png_preview(template, pieces, os.path.join(out_dir, "pattern-preview.png"))
     meta = {
@@ -277,9 +302,13 @@ def main():
         "piece_list": [{"id": p["label"], "qty": p["qty_note"], "net_area_mm2": round(abs(signed_area(p["net"])), 1)} for p in pieces],
         "seam_mm": seam_mm,
         "seams": seam_report,
-        "mismatches": sum(1 for s in seam_report if s.get("status") == "MISMATCH"),
+        "rings": ring_report,
+        "mismatches": (sum(1 for s in seam_report if s.get("status") == "MISMATCH")
+                       + sum(1 for r in ring_report if r.get("status") == "MISMATCH")),
         "self_intersections": broken,
-        "cuttable": not broken and not any(s.get("status") == "MISMATCH" for s in seam_report),
+        "cuttable": (not broken
+                     and not any(s.get("status") == "MISMATCH" for s in seam_report)
+                     and not any(r.get("status") == "MISMATCH" for r in ring_report)),
         "sheet": svg,
         "preview": png,
         "notes": [

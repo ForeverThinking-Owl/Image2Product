@@ -114,7 +114,7 @@ for ty in range(tiles_y):
         pages.append(img)
 
 os.makedirs(out_dir, exist_ok=True)
-pdf_path = os.path.join(out_dir, "head-1to1.pdf")
+pdf_path = os.path.join(out_dir, "%s-1to1.pdf" % template.get("id", "pattern"))
 pages[0].save(pdf_path, "PDF", resolution=DPI, save_all=True, append_images=pages[1:])
 pages[0].save(os.path.join(out_dir, "page1.png"))
 
