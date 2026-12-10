@@ -429,7 +429,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         ? summarize([
           'recognition ' + value.version + ' saved (' + value.sha256.slice(0, 12) + ')',
           'scope ' + value.scope.status + ': ' + value.scope.reason,
-          value.subjects.map((s) => '  [' + s.id + '] ' + s.name + ' | ' + s.category + ' | must_keep ' + s.must_keep + (s.components.length ? ' | parts: ' + s.components.join('、') : '')).join('\n'),
+          value.subjects.map((s) => '  [' + s.id + '] ' + s.name + ' | ' + s.category + ' | must_keep ' + s.must_keep + (s.components.length ? ' | parts: ' + s.components.join(', ') : '')).join('\n'),
           '',
           value.next_step,
         ])
@@ -579,7 +579,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         throw new Error('unknown subject ids: ' + unknown.join(', ') + ' (known: ' + [...known].join(', ') + ')')
       }
       const scope = classify(recognition, ids)
-      if (scope.status !== 'ACCEPT') throw new Error('对象准入未通过：' + scope.reason + '（' + scope.status + '）')
+      if (scope.status !== 'ACCEPT') throw new Error('Object admission failed:' + scope.reason + ' (' + scope.status + ')')
 
       const at = nowIso()
       recognition.provenance = recognition.provenance ?? {}
@@ -990,7 +990,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         font: rendered.font,
         renderer_version: CARD_RENDERER_VERSION,
         rendered_at: nowIso(),
-        note: '文字卡片；正文按原提示词逐行排版，像素宽度换行，未删减字符；仅作审核副本，不进入重建输入。',
+        note: 'Text-only review card with pixel-width wrapping and no omitted characters; not reconstruction input.',
       }
       await writeJson(paths.json, { run_id: runId, ...record })
 
@@ -1823,8 +1823,8 @@ export function registerLegacyTools({register,resolveEnv,config}) {
           lockedAt: lock.locked_at ?? null,
           acceptance: lock.acceptance?.user_answer ?? '',
           viewer: assets.version,
-          note: '审核副本 · ' + (lock.task_id ? '模型由 Tripo 生成' : '轮廓浮雕兜底模型，并非三维重建') + ' · quality_status ' + (lock.quality_status ?? 'unknown')
-            + ' · 打印就绪性未评估（' + (lock.checks?.print_readiness ?? 'not evaluated') + '）',
+          note: 'Review copy - ' + (lock.task_id ? 'Tripo-generated model' : 'Silhouette-relief fallback, not full reconstruction') + ' · quality_status ' + (lock.quality_status ?? 'unknown')
+            + ' · Print readiness not evaluated (' + (lock.checks?.print_readiness ?? 'not evaluated') + ')',
         },
       })
       const indexPath = path.join(outDir, 'index.html')
@@ -1955,7 +1955,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         readiness: result.watertight ? 'closed shell' : 'open shell — needs repair before slicing',
         built_at: at,
         stale: false,
-        note: '尺寸由声明的 ' + targetMm + ' mm 换算，不是实测值；不是打印就绪证明。',
+        note: 'Dimensions derived from declared ' + targetMm + ' mm, not measured or evidence of print readiness.',
       }
       await writeJson(path.join(outDir, 'print-report.json'), { run_id: runId, ...record })
       const latest = await loadManifest(runsRoot, runId)
@@ -2071,26 +2071,26 @@ export function registerLegacyTools({register,resolveEnv,config}) {
       }
       const mm = (value) => value.toFixed(1) + ' mm'
       const spec = {
-        title: (manifest.title || runId) + ' · 工程视图',
-        subtitle: runId + ' · variant ' + (lock.variant || 'A') + ' · ' + (lock.mode || '') + ' · 正交三视图 + 轴测',
+        title: (manifest.title || runId) + ' · Engineering views',
+        subtitle: runId + ' · variant ' + (lock.variant || 'A') + ' · ' + (lock.mode || '') + ' · Orthographic views and axonometric',
         views: [
-          { path: paths.front, label: '正面 front', h_label: mm(widthMm), v_label: mm(heightMm) },
-          { path: paths.top, label: '顶部 top', h_label: mm(widthMm), v_label: mm(depthMm) },
-          { path: paths.right, label: '右侧 right', h_label: mm(depthMm), v_label: mm(heightMm) },
-          { path: paths.axon, label: '轴测 axon' },
+          { path: paths.front, label: 'Front', h_label: mm(widthMm), v_label: mm(heightMm) },
+          { path: paths.top, label: 'Top', h_label: mm(widthMm), v_label: mm(depthMm) },
+          { path: paths.right, label: 'Right', h_label: mm(depthMm), v_label: mm(heightMm) },
+          { path: paths.axon, label: 'Axonometric' },
         ],
         fields: [
-          ['运行', runId],
-          ['模型 sha256', String(modelSha).slice(0, 16)],
-          ['变体 / 模式', (lock.variant || 'A') + ' / ' + (lock.mode || '-')],
-          ['尺寸依据', '声明最大边 ' + targetMm + ' mm'],
-          ['换算比例', (Math.round(scale * 10000) / 10000) + ' 单位 → mm'],
-          ['日期', nowIso().slice(0, 10)],
+          ['Run', runId],
+          ['Model SHA256', String(modelSha).slice(0, 16)],
+          ['Variant / mode', (lock.variant || 'A') + ' / ' + (lock.mode || '-')],
+          ['Dimension basis', 'Declared largest dimension ' + targetMm + ' mm'],
+          ['Scale factor', (Math.round(scale * 10000) / 10000) + ' units to mm'],
+          ['Date', nowIso().slice(0, 10)],
         ],
         notes: [
-          '尺寸由声明的最大边换算得出，不是实测值。',
-          '视图为正交渲染，轮廓即几何外轮廓；视图名表示相机位置而非物体正面。',
-          '本图纸不是制造依据；打印前请自行检查壁厚与封闭性。',
+          'Dimensions derive from the declared largest dimension, not measurements.',
+          'Orthographic outlines; labels identify camera positions, not verified object orientation.',
+          'Not a production drawing; check wall thickness and closure before printing.',
         ],
       }
       const rendered = await runEngine(python.python, DRAWING_SCRIPT, {
@@ -2119,7 +2119,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         height_mm: heightMm,
         built_at: at,
         stale: false,
-        note: '尺寸由声明值换算，不是实测；本图纸不是制造依据。',
+        note: 'Dimensions derived from declared values, not measured; not a production drawing.',
       }
       await writeJson(path.join(outDir, 'drawing.json'), { run_id: runId, ...record })
       const latest = await loadManifest(runsRoot, runId)
@@ -2323,7 +2323,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         created_at: at,
         checked_at: null,
         views: null,
-        note: '浮雕兜底：只有照片里可见的外轮廓被还原，背面与内部结构没有建模。它不是 Tripo 的等价物。',
+        note: 'Relief fallback reproduces visible silhouette only; back and interior are not modeled. Not equivalent to Tripo.',
       }
       await writeJson(path.join(workDir, 'fallback.json'), { run_id: runId, ...record })
       const latest = await loadManifest(runsRoot, runId)
@@ -2341,7 +2341,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         border_confidence: mask.border_confidence,
         subject_ratio: mask.subject_ratio,
         provenance: record.provenance,
-        note: '轮廓浮雕：只还原照片里能看到的外形，厚度是按比例给的，背面没有建模。接下来照常 i2p_render_views → 让用户看 → i2p_lock_model。',
+        note: 'Silhouette relief uses proportional thickness and no modeled back. Render views, obtain user review, then lock.',
       }
     },
   })
@@ -2512,7 +2512,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         created_at: at,
         checked_at: null,
         views: null,
-        note: '部件模型：每个部件是独立节点，可以单独拆出；外观为程序化重建，不是照片级复刻。',
+        note: 'Separate part nodes; procedural model, not photorealistic replication.',
       }
       await writeJson(path.join(outDir, 'parts-model.json'), { run_id: runId, ...record })
       const latest = await loadManifest(runsRoot, runId)
@@ -2759,7 +2759,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         model_sha256: modelSha,
         built_at: at,
         stale: false,
-        note: '自动展开：每片几何正确，已按 ' + seamMm + ' mm 加放缝份（每条边都加了，折边本不该加）。',
+        note: 'Legacy unfolding: calculated geometry with ' + seamMm + ' mm seam allowance on every edge, including fold edges where it is inappropriate.',
       }
       await writeJson(path.join(outDir, 'patterns.json'), { run_id: runId, items: result.items, ...record })
       const latest = await loadManifest(runsRoot, runId)
