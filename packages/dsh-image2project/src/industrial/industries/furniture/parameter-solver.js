@@ -99,4 +99,5 @@ function solveOpenCabinet(parameters){
  }
 }
 
+export const cabinetParameterFields=()=>fields.map(f=>[...f]);
 export {inspectCabinetParameters,solveOpenCabinet};
