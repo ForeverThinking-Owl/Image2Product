@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {planIteration} from '../packages/dsh-image2project/src/industrial/workflow/iteration-policy.js';
+import {recordIterationFeedback} from '../packages/dsh-image2project/src/industrial/workflow/feedback.js';
+import {openProductStore,sha} from '../packages/dsh-image2project/src/industrial/product/store.js';
+const feedback=(feedback_kind,source_stage='DELIVER',channel='web')=>({source_stage,feedback_kind,channel,detail:'Synthetic software fixture'});
+test('feedback returns to appropriate stage instead of restarting',()=>{
+ assert.equal(planIteration(feedback('design_change')).return_to,'SOLVE');
+ assert.deepEqual(planIteration(feedback('presentation_only')).recheck,['web']);
+ assert.equal(planIteration(feedback('prototype_scale_only','DELIVER','print')).return_to,'PROFESSIONAL_EXECUTION');
+ assert.equal(planIteration(feedback('manufacturing_constraint','CONNECT_HARDWARE','engineering')).return_to,'SOLVE');
+ assert.equal(planIteration(feedback('recognition_mismatch','PROFESSIONAL_EXECUTION',null)).return_to,'RECOGNIZE');
+ assert.equal(planIteration(feedback('needs_triage')).return_to,null);
+ assert.throws(()=>planIteration({...feedback('design_change'),channel:undefined}),/channel/);
+});
+test('revision-bound feedback preserves HEAD and historical feedback requires rebase',async t=>{
+ const home=await fs.mkdtemp(path.join(os.tmpdir(),'i2p-feedback-'));t.after(()=>fs.rm(home,{recursive:true,force:true}));
+ const root=path.join(home,'cabinet');await fs.mkdir(root);const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64'),photo=path.join(root,'reference.png');
+ await fs.writeFile(photo,image);await fs.writeFile(path.join(root,'manifest.json'),JSON.stringify({run_id:'cabinet',title:'Iteration fixture',input:{archived_path:photo,sha256:sha(image)}}));
+ const store=await openProductStore({runsRoot:home,repoRoot:home,runId:'cabinet'}),state=await store.get();
+ const params={width_mm:800,height_mm:1200,depth_mm:350,panel_mm:18,back_mm:5,shelf_count:3};
+ const args={expected_revision:null,source_binding_sha256:state.source_binding_sha256,parameters:params,intent:'new_design',approval:{confirmed:true,user_answer:'Synthetic test nominal targets'}};
+ const v1=await store.save(args);
+ const a=await recordIterationFeedback(store,{...feedback('design_change'),revision_sha256:v1.revision_sha256});
+ assert.equal(a.apply_status,'RECORDED_REVIEW_REQUIRED');
+ assert.equal(await store.head(),v1.revision_sha256);
+ assert.equal(sha(await fs.readFile(a.feedback_file)),a.feedback_sha256);
+ const v2=await store.save({...args,expected_revision:v1.revision_sha256,parameters:{...params,width_mm:900}});
+ const old=await recordIterationFeedback(store,{...feedback('presentation_only'),revision_sha256:v1.revision_sha256});
+ assert.equal(old.apply_status,'HISTORICAL_FEEDBACK_REBASE_REQUIRED');
+ assert.equal(await store.head(),v2.revision_sha256);
+ assert.equal(old.production_release,'NONE');
+});
