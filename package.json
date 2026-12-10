@@ -27,7 +27,8 @@
     "test:core": "node packages/dsh-image2project/test/smoke.mjs && node packages/dsh-image2project/test/tools.mjs && node packages/dsh-image2project/test/tripo.mjs",
     "test:model": "node packages/dsh-image2project/test/model.mjs",
     "build:packages": "node scripts/package.mjs",
-    "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs"
+    "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
+    "test:furniture": "node test/furniture.test.mjs"
   },
   "files": [
     "plugin.json",
