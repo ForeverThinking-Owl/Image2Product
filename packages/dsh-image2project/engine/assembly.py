@@ -101,6 +101,12 @@ steps = []
 steps += merge_pass(list(seams), True)     # inside each subassembly
 steps += merge_pass(list(seams), False)    # then join them into the bear
 
+roots = {}
+for u in instances:
+    roots.setdefault(find(u), set()).add(u)
+orphans = [sorted(v) for k, v in roots.items() if len(v) < len(instances)]
+orphans = [o for o in orphans if len(o) > 0]
+
 lines = []
 lines.append("# 缝制工序单 — %s" % tpl.get("title", tpl.get("id")))
 lines.append("")
@@ -137,6 +143,21 @@ if tpl.get("rings"):
             lines.append("    - %s" % r["note"])
     lines.append("")
     lines.append("环缝前先**四等分打对位点**，整圈均分，否则会拧。")
+    lines.append("")
+lines.append("## 3b. 工艺约束")
+lines.append("")
+turn = tpl.get("turning_opening")
+if turn:
+    lines.append("- **返口**：%s 的 %s 边留 %s mm 不缝，翻面从这里出去。" % (
+        turn.get("piece"), turn.get("edge"), turn.get("length_mm")))
+lines.append("- 上面所有机缝都在**翻面之前**完成；翻面、填棉、封返口在这之后。")
+lines.append("- 先少填棉再补，一次塞满会出硬块。")
+lines.append("")
+if orphans:
+    lines.append("## 3c. 没有接上的部件")
+    lines.append("")
+    for group in orphans:
+        lines.append("- **%s** — 缝线图里没有连到主体，必须人工决定怎么装（通常是翻面后手缝）。" % " + ".join(group))
     lines.append("")
 lines.append("## 4. 未定义的部分")
 lines.append("")

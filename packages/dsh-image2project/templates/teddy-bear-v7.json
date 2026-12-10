@@ -2805,7 +2805,8 @@
           "pair": "GORE.pole"
         }
       ],
-      "subassembly": "head"
+      "subassembly": "head",
+      "stage": "before_turning"
     },
     {
       "id": "EAR",
@@ -3019,7 +3020,8 @@
           "pair": "EAR.rim"
         }
       ],
-      "subassembly": "ear"
+      "subassembly": "ear",
+      "stage": "before_turning"
     },
     {
       "id": "BODY_A",
@@ -4808,7 +4810,8 @@
         }
       ],
       "subassembly": "body",
-      "same_geometry_as": null
+      "same_geometry_as": null,
+      "stage": "before_turning"
     },
     {
       "id": "GUSSET_A",
@@ -4870,7 +4873,8 @@
           "pair": "GUSSET_B.end_join"
         }
       ],
-      "subassembly": "body"
+      "subassembly": "body",
+      "stage": "before_turning"
     },
     {
       "id": "LEG_A",
@@ -6087,7 +6091,8 @@
         }
       ],
       "subassembly": "leg_A",
-      "same_geometry_as": "LEG"
+      "same_geometry_as": "LEG",
+      "stage": "before_turning"
     },
     {
       "id": "LEG_PAD_A",
@@ -6617,7 +6622,8 @@
       },
       "seams": [],
       "subassembly": "leg_A",
-      "same_geometry_as": "LEG_PAD"
+      "same_geometry_as": "LEG_PAD",
+      "stage": "before_turning"
     },
     {
       "id": "ARM_A",
@@ -7834,7 +7840,8 @@
         }
       ],
       "subassembly": "arm_A",
-      "same_geometry_as": "ARM"
+      "same_geometry_as": "ARM",
+      "stage": "before_turning"
     },
     {
       "id": "ARM_CAP_A",
@@ -8364,7 +8371,8 @@
       },
       "seams": [],
       "subassembly": "arm_A",
-      "same_geometry_as": "ARM_CAP"
+      "same_geometry_as": "ARM_CAP",
+      "stage": "before_turning"
     },
     {
       "id": "BODY_B",
@@ -10153,7 +10161,8 @@
         }
       ],
       "subassembly": "body",
-      "same_geometry_as": "BODY_A"
+      "same_geometry_as": "BODY_A",
+      "stage": "before_turning"
     },
     {
       "id": "GUSSET_B",
@@ -10210,7 +10219,8 @@
         ]
       },
       "seams": [],
-      "subassembly": "body"
+      "subassembly": "body",
+      "stage": "before_turning"
     },
     {
       "id": "LEG_B",
@@ -11427,7 +11437,8 @@
         }
       ],
       "subassembly": "leg_B",
-      "same_geometry_as": "LEG"
+      "same_geometry_as": "LEG",
+      "stage": "before_turning"
     },
     {
       "id": "LEG_PAD_B",
@@ -11957,7 +11968,8 @@
       },
       "seams": [],
       "subassembly": "leg_B",
-      "same_geometry_as": "LEG_PAD"
+      "same_geometry_as": "LEG_PAD",
+      "stage": "before_turning"
     },
     {
       "id": "ARM_B",
@@ -13174,7 +13186,8 @@
         }
       ],
       "subassembly": "arm_B",
-      "same_geometry_as": "ARM"
+      "same_geometry_as": "ARM",
+      "stage": "before_turning"
     },
     {
       "id": "ARM_CAP_B",
@@ -13704,7 +13717,8 @@
       },
       "seams": [],
       "subassembly": "arm_B",
-      "same_geometry_as": "ARM_CAP"
+      "same_geometry_as": "ARM_CAP",
+      "stage": "before_turning"
     }
   ],
   "rings": [
@@ -13777,5 +13791,11 @@
         "ARM_CAP"
       ]
     }
-  ]
+  ],
+  "turning_opening": {
+    "piece": "GUSSET_A",
+    "edge": "long",
+    "length_mm": 70,
+    "note": "leave this much of that seam open; every machine seam happens before turning"
+  }
 }
