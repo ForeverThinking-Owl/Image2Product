@@ -1,0 +1,45 @@
+{
+  "name": "image2project-agent",
+  "version": "0.13.0",
+  "private": true,
+  "type": "module",
+  "description": "Turn a photo of a man-made object into reviewable reconstruction constraints, 3D deliverables and template-based sewing patterns.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "pi-package",
+    "agent-skills",
+    "mcp",
+    "image-to-3d"
+  ],
+  "bin": {
+    "image2project": "skills/image2project/scripts/image2project.mjs"
+  },
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  },
+  "scripts": {
+    "test": "node --test test/portable.test.mjs",
+    "test:core": "node packages/dsh-image2project/test/smoke.mjs && node packages/dsh-image2project/test/tools.mjs && node packages/dsh-image2project/test/tripo.mjs",
+    "test:model": "node packages/dsh-image2project/test/model.mjs",
+    "build:packages": "node scripts/package.mjs"
+  },
+  "files": [
+    "plugin.json",
+    "mcp.json",
+    ".claude-plugin/",
+    ".codex-plugin/",
+    ".mcp.json",
+    "skills/",
+    "packages/dsh-image2project/",
+    "platforms/",
+    "scripts/",
+    "docs/",
+    "README.md",
+    "LICENSE"
+  ]
+}

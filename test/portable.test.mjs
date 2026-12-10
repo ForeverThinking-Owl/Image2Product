@@ -1,0 +1,72 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn, execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { createInterface } from 'node:readline'
+import { createRuntime } from '../skills/image2project/scripts/runtime.mjs'
+
+const cli = fileURLToPath(new URL('../skills/image2project/scripts/image2project.mjs',import.meta.url))
+const names = ['i2p_doctor','i2p_create_project','i2p_save_recognition','i2p_confirm','i2p_build_prompt','i2p_status','i2p_prompt_card','i2p_tripo_balance','i2p_tripo_submit','i2p_tripo_status','i2p_render_views','i2p_lock_model','i2p_web_deliverable','i2p_print_deliverable','i2p_engineering_deliverable','i2p_set_size','i2p_fallback_model','i2p_pattern_templates','i2p_build_pattern']
+
+test('one registry exposes 19 active tools and no retired tool', async () => {
+  const rt = await createRuntime()
+  assert.deepEqual(rt.list().map(t=>t.name).sort(),names.sort())
+  assert.equal(rt.version,'0.13.0')
+  const templates = await rt.call('i2p_pattern_templates')
+  assert.equal(templates.templates[0].id,'teddy-bear-v7')
+  await assert.rejects(rt.call('i2p_patterns'), /Unknown tool/)
+  await assert.rejects(rt.call('i2p_create_project',{}), /required/)
+  await assert.rejects(rt.call('i2p_create_project',{title:'test',image_path:'relative.png'}), /absolute/)
+})
+
+test('CLI archives and reads the same run across processes; no paid calls', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(),'i2p-portable-'))
+  t.after(()=>fs.rm(dir,{recursive:true,force:true}))
+  const env = {...process.env,I2P_HOME:dir,I2P_RUNS_ROOT:path.join(dir,'runs'),I2P_WORKSPACE:path.join(dir,'workspace')}
+  const call = (name,args={}) => JSON.parse(execFileSync(process.execPath,[cli,'call',name,'--json',JSON.stringify(args)],{encoding:'utf8',env}))
+  const photo = path.join(dir,'photo.png')
+  await fs.writeFile(photo,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64'))
+  const run = call('i2p_create_project',{title:'fixture',image_path:photo,run_id:'portable-test'})
+  assert.equal(run.ok,true)
+  const id = run.run_id
+  assert.equal(path.isAbsolute(run.image.archived_path),true)
+  assert.equal(call('i2p_status',{run_id:id}).stages.find(s=>s.stage==='input').status,'ok')
+  const rec = {object_category:['toy'],subject_scope:{description:'test toy',bbox_normalized:[0,0,1,1],confidence:'high'},subjects:[{id:'S1',name:'toy',category:'toy',is_manmade:true,must_keep:true,components:[]}],key_structures:['outer shape'],spatial_relations:[],visible_colors_textures:[],simplifiable:[],background_to_ignore:[],unknown_or_invisible:['back']}
+  assert.equal(call('i2p_save_recognition',{run_id:id,recognition:rec,observation:'synthetic test fixture'}).ok,true)
+  assert.equal(call('i2p_confirm',{run_id:id,subject_ids:['S1'],mode:'STRUCTURE',user_answer:'test fixture approval'}).ok,true)
+  const p = call('i2p_build_prompt',{run_id:id})
+  assert.equal(p.ok,true)
+  assert.equal(call('i2p_build_prompt',{run_id:id}).sha256,p.sha256)
+  const reject = spawn(process.execPath,[cli,'call','i2p_tripo_submit','--json',JSON.stringify({run_id:id,approval:{confirmed:false,user_answer:''}})],{env,stdio:['ignore','pipe','pipe']})
+  let out=''; reject.stdout.on('data',x=>out+=x)
+  const code=await new Promise(resolve=>reject.on('close',resolve))
+  assert.equal(code,1); assert.match(JSON.parse(out).error,/confirmed/)
+})
+
+test('MCP initialize, list, call and errors over stdio', async t => {
+  const child = spawn(process.execPath,[cli,'mcp'],{stdio:['pipe','pipe','pipe']})
+  t.after(()=>child.kill())
+  const rl=createInterface({input:child.stdout})
+  const iterator=rl[Symbol.asyncIterator]()
+  let id=0
+  async function req(method,params={}) {
+    const requestId=++id
+    child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:requestId,method,params})+'\n')
+    const next=await iterator.next()
+    assert.equal(next.done,false)
+    const response=JSON.parse(next.value)
+    assert.equal(response.id,requestId)
+    return response
+  }
+  assert.equal((await req('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}})).result.serverInfo.name,'image2project')
+  child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n')
+  assert.equal((await req('tools/list')).result.tools.length,19)
+  const result=(await req('tools/call',{name:'i2p_pattern_templates',arguments:{}})).result
+  assert.equal(JSON.parse(result.content[0].text).templates[0].id,'teddy-bear-v7')
+  assert.equal((await req('tools/call',{name:'missing'})).error.code,-32602)
+  child.stdin.end()
+  await new Promise(resolve=>child.on('close',resolve))
+})
