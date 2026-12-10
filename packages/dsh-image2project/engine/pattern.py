@@ -1,12 +1,11 @@
 """Turn a pattern template into a sewable sheet.
 
 A sewing pattern is not a mesh unfolded. It is a designed set of flat pieces:
-where the cuts go, which edge joins which, and where the seam allowance is
-allowed to exist (never on a fold). This engine takes such a template as data
-and emits the sheet, then checks the thing a sewer would check first: do the
-two edges of a seam actually measure the same?
+where the cuts go, which edge joins which, and where the seam allowance may
+exist (never on a fold). This engine takes such a template as data, emits the
+sheet, and then checks the things a sewer checks before cutting.
 
-Usage: python pattern.py --template <json> --out-dir <dir> [--seam 8]
+It refuses to call a piece cuttable when its own outline crosses itself.
 """
 from __future__ import annotations
 
@@ -30,32 +29,116 @@ def polyline_length(points):
     return sum(dist(points[i], points[i + 1]) for i in range(len(points) - 1))
 
 
-def offset_outline(points, seam_mm, closed=True):
-    """Push a closed outline outwards by seam_mm along each vertex bisector."""
+def signed_area(points):
+    total = 0.0
     n = len(points)
+    for i in range(n):
+        x1, y1 = points[i]
+        x2, y2 = points[(i + 1) % n]
+        total += x1 * y2 - x2 * y1
+    return total / 2.0
+
+
+def ccw(points):
+    return points if signed_area(points) > 0 else list(reversed(points))
+
+
+def _orientation(a, b, c):
+    v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    if abs(v) < 1e-9:
+        return 0
+    return 1 if v > 0 else -1
+
+
+def _on_segment(a, b, c):
+    return (min(a[0], b[0]) - 1e-9 <= c[0] <= max(a[0], b[0]) + 1e-9
+            and min(a[1], b[1]) - 1e-9 <= c[1] <= max(a[1], b[1]) + 1e-9)
+
+
+def segments_cross(p1, p2, p3, p4):
+    o1 = _orientation(p1, p2, p3)
+    o2 = _orientation(p1, p2, p4)
+    o3 = _orientation(p3, p4, p1)
+    o4 = _orientation(p3, p4, p2)
+    if o1 != o2 and o3 != o4:
+        return True
+    if o1 == 0 and _on_segment(p1, p2, p3):
+        return True
+    if o2 == 0 and _on_segment(p1, p2, p4):
+        return True
+    if o3 == 0 and _on_segment(p3, p4, p1):
+        return True
+    if o4 == 0 and _on_segment(p3, p4, p2):
+        return True
+    return False
+
+
+def count_self_intersections(points):
+    """How many non-adjacent segment pairs cross. Zero means the piece is cuttable."""
+    n = len(points)
+    hits = 0
+    for i in range(n):
+        a1, a2 = points[i], points[(i + 1) % n]
+        for j in range(i + 1, n):
+            if abs(i - j) <= 1 or (i == 0 and j == n - 1):
+                continue
+            b1, b2 = points[j], points[(j + 1) % n]
+            if segments_cross(a1, a2, b1, b2):
+                hits += 1
+    return hits
+
+
+def offset_outline(points, seam_mm):
+    """Outward offset with beveled corners.
+
+    A vertex bisector spikes on a sharp corner (the push is seam/sin(half)),
+    and a spike is a self-intersection. Where the miter would be long, this
+    bevels instead: two points, no crossing, still seam_mm of allowance.
+    """
+    pts = ccw(points)
+    n = len(pts)
+    edges = []
+    for i in range(n):
+        a, b = pts[i], pts[(i + 1) % n]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(dx, dy)
+        if ln < 1e-9:
+            edges.append(None)
+            continue
+        nx, ny = dy / ln, -dx / ln
+        edges.append(((a[0] + nx * seam_mm, a[1] + ny * seam_mm),
+                      (b[0] + nx * seam_mm, b[1] + ny * seam_mm)))
     out = []
     for i in range(n):
-        prev = points[(i - 1) % n]
-        cur = points[i]
-        nxt = points[(i + 1) % n]
-        v1 = (cur[0] - prev[0], cur[1] - prev[1])
-        v2 = (nxt[0] - cur[0], nxt[1] - cur[1])
-        l1 = math.hypot(*v1) or 1e-9
-        l2 = math.hypot(*v2) or 1e-9
-        v1 = (v1[0] / l1, v1[1] / l1)
-        v2 = (v2[0] / l2, v2[1] / l2)
-        # outward normal of this vertex: average of the two edge normals
-        n1 = (v1[1], -v1[0])
-        n2 = (v2[1], -v2[0])
-        nx, ny = n1[0] + n2[0], n1[1] + n2[1]
-        nl = math.hypot(nx, ny)
-        if nl < 1e-6:
-            nx, ny, nl = n1[0], n1[1], 1.0
-        nx, ny = nx / nl, ny / nl
-        cos_half = max(0.35, (nx * n1[0] + ny * n1[1]))
-        push = seam_mm / cos_half
-        out.append((cur[0] + nx * push, cur[1] + ny * push))
-    return out
+        prev_edge = edges[(i - 1) % n]
+        cur_edge = edges[i]
+        if prev_edge is None or cur_edge is None:
+            continue
+        prev_end = prev_edge[1]
+        cur_start = cur_edge[0]
+        gap = dist(prev_end, cur_start)
+        if gap <= seam_mm * 1.2:
+            out.append(((prev_end[0] + cur_start[0]) / 2.0, (prev_end[1] + cur_start[1]) / 2.0))
+        else:
+            out.append(prev_end)
+            out.append(cur_start)
+    clean = []
+    for p in out:
+        if not clean or dist(clean[-1], p) > 0.01:
+            clean.append(p)
+    if len(clean) > 2 and dist(clean[0], clean[-1]) < 0.01:
+        clean.pop()
+    return clean
+
+
+def layout(pieces, gap_mm=12.0):
+    cursor_x = 0.0
+    for pc in pieces:
+        minx = min(p[0] for p in pc["cut"])
+        for key in ("net", "cut"):
+            pc[key] = [(p[0] - minx + cursor_x, p[1]) for p in pc[key]]
+        cursor_x += max(p[0] for p in pc["cut"]) + gap_mm
+    return pieces
 
 
 def svg_sheet(template, pieces, seam_mm, out_path):
@@ -73,22 +156,17 @@ def svg_sheet(template, pieces, seam_mm, out_path):
         body.append('<polygon points="%s" fill="none" stroke="#b45309" stroke-width="0.5" stroke-dasharray="3 2"/>' % net)
         cx = sum(p[0] for p in pc["net"]) / len(pc["net"])
         cy = sum(p[1] for p in pc["net"]) / len(pc["net"])
-        body.append('<text x="%.2f" y="%.2f" font-size="7" text-anchor="middle" fill="#111">%s</text>'
-                    % (cx, cy - 2, pc["label"]))
-        body.append('<text x="%.2f" y="%.2f" font-size="4.5" text-anchor="middle" fill="#555">%s</text>'
-                    % (cx, cy + 5, pc["qty_note"]))
-    # 100 mm calibration square: print it, measure it, believe nothing else
+        body.append('<text x="%.2f" y="%.2f" font-size="7" text-anchor="middle" fill="#111">%s</text>' % (cx, cy - 2, pc["label"]))
+        body.append('<text x="%.2f" y="%.2f" font-size="4.5" text-anchor="middle" fill="#555">%s</text>' % (cx, cy + 5, pc["qty_note"]))
     body.append('<rect x="%.2f" y="%.2f" width="100" height="100" fill="none" stroke="#999" stroke-width="0.4"/>' % (minx + 10, miny + 10))
     body.append('<text x="%.2f" y="%.2f" font-size="6" fill="#999">100 mm</text>' % (minx + 10, miny + 8))
     svg = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '<svg xmlns="http://www.w3.org/2000/svg" width="%.2fmm" height="%.2fmm" viewBox="%.2f %.2f %.2f %.2f">\n'
            '<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="#ffffff"/>\n'
-           '<text x="%.2f" y="%.2f" font-size="8" fill="#111">%s — seam %s mm, 1:1, do not scale when printing</text>\n'
+           '<text x="%.2f" y="%.2f" font-size="8" fill="#111">%s - seam %s mm, 1:1, do not scale when printing</text>\n'
            '%s\n</svg>\n') % (
-        w, h, minx, miny, w, h,
-        minx, miny, w, h,
-        minx + 10, miny - 14, template.get("title", "pattern"), seam_mm,
-        "\n".join(body))
+        w, h, minx, miny, w, h, minx, miny, w, h,
+        minx + 10, miny - 14, template.get("title", "pattern"), seam_mm, "\n".join(body))
     with open(out_path, "w", encoding="utf-8") as fh:
         fh.write(svg)
     return {"file": os.path.basename(out_path), "width_mm": round(w, 2), "height_mm": round(h, 2)}
@@ -96,7 +174,7 @@ def svg_sheet(template, pieces, seam_mm, out_path):
 
 def png_preview(template, pieces, out_path):
     from PIL import Image, ImageDraw
-    s = 3  # px per mm
+    s = 3
     pad = 30
     minx = min(min(p[0] for p in pc["cut"]) for pc in pieces) - pad
     miny = min(min(p[1] for p in pc["cut"]) for pc in pieces) - pad
@@ -131,61 +209,52 @@ def main():
     with open(tpl_path, encoding="utf-8") as fh:
         template = json.load(fh)
     os.makedirs(out_dir, exist_ok=True)
-
     scale = float(template.get("scale", 1.0))
+
     pieces = []
+    broken = []
     for piece in template["pieces"]:
         net = [(p[0] * scale, p[1] * scale) for p in piece["outline"]]
-        fold = piece.get("fold_edge_segments", [])
-        cut = []
-        n = len(net)
-        for i in range(n):
-            a, b = net[i], net[(i + 1) % n]
-            if i in fold:
-                cut.append(a)  # fold edge: no allowance, the cut is on the fold line
-            else:
-                seg = [(b[0] - a[0], b[1] - a[1])]
-                ln = math.hypot(*seg[0]) or 1e-9
-                nx, ny = seg[0][1] / ln, -seg[0][0] / ln
-                cut.append((a[0] + nx * seam_mm, a[1] + ny * seam_mm))
-                cut.append((b[0] + nx * seam_mm, b[1] + ny * seam_mm))
-        # dedupe near-identical points, keeping order
-        clean = []
-        for p in cut:
-            if not clean or dist(clean[-1], p) > 0.01:
-                clean.append(p)
-        if len(clean) > 2 and dist(clean[0], clean[-1]) < 0.01:
-            clean.pop()
-        pieces.append({
-            "label": piece["id"], "qty_note": "x%s" % piece.get("qty", 1),
-            "net": net, "cut": clean,
-        })
+        fold = set(piece.get("fold_edge_segments", []))
+        if fold:
+            cut = []
+            n = len(net)
+            for i in range(n):
+                a, b = net[i], net[(i + 1) % n]
+                if i in fold:
+                    cut.append(a)
+                else:
+                    dx, dy = b[0] - a[0], b[1] - a[1]
+                    ln = math.hypot(dx, dy) or 1e-9
+                    nx, ny = dy / ln, -dx / ln
+                    cut.append((a[0] + nx * seam_mm, a[1] + ny * seam_mm))
+                    cut.append((b[0] + nx * seam_mm, b[1] + ny * seam_mm))
+        else:
+            cut = offset_outline(net, seam_mm)
+        net_x = count_self_intersections(net)
+        cut_x = count_self_intersections(cut)
+        if net_x or cut_x:
+            broken.append({"piece": piece["id"], "net_crossings": net_x, "cut_crossings": cut_x})
+        pieces.append({"label": piece["id"], "qty_note": "x%s" % piece.get("qty", 1), "net": net, "cut": cut})
 
-    # lay the pieces out side by side: a sheet whose pieces overlap cannot be cut
-    cursor_x = 0.0
-    for pc in pieces:
-        minx = min(p[0] for p in pc["cut"])
-        for key in ("net", "cut"):
-            pc[key] = [(p[0] - minx + cursor_x, p[1]) for p in pc[key]]
-        cursor_x += max(p[0] for p in pc["cut"]) + 12.0
+    pieces = layout(pieces)
 
-    # the check a sewer would make first: paired seam edges must match
     seam_report = []
-    piece_by_id = {pc["id"]: pc for pc in template["pieces"]}
+    by_id = {pc["id"]: pc for pc in template["pieces"]}
     for piece in template["pieces"]:
         for seam in piece.get("seams", []):
             pair = seam.get("pair")
             if not pair:
                 continue
             other_id, other_edge = pair.split(".")
-            a = piece_by_id.get(other_id)
-            if not a:
-                seam_report.append({"seam": piece["id"] + "." + seam["edge"], "error": "paired piece missing"})
+            other = by_id.get(other_id)
+            if not other:
+                seam_report.append({"seam": piece["id"] + "." + seam["edge"], "status": "MISMATCH", "error": "paired piece missing"})
                 continue
-            def edge_points(doc, edge_name):
-                return [(p[0] * scale, p[1] * scale) for p in doc.get("seam_edges", {}).get(edge_name, [])]
+            def edge_points(doc, name):
+                return [(p[0] * scale, p[1] * scale) for p in doc.get("seam_edges", {}).get(name, [])]
             la = polyline_length(edge_points(piece, seam["edge"]))
-            lb = polyline_length(edge_points(a, other_edge))
+            lb = polyline_length(edge_points(other, other_edge))
             diff = abs(la - lb) / max(la, lb, 1e-9) * 100
             seam_report.append({
                 "seam": piece["id"] + "." + seam["edge"] + " <-> " + pair,
@@ -201,18 +270,19 @@ def main():
         "template": template.get("id"),
         "title": template.get("title"),
         "pieces": len(pieces),
-        "piece_list": [{"id": p["label"], "qty": p["qty_note"], "net_area_mm2": round(abs(sum(
-            (p["net"][i][0] * p["net"][(i + 1) % len(p["net"])][1] - p["net"][(i + 1) % len(p["net"])][0] * p["net"][i][1])
-            for i in range(len(p["net"]))) / 2), 1)} for p in pieces],
+        "piece_list": [{"id": p["label"], "qty": p["qty_note"], "net_area_mm2": round(abs(signed_area(p["net"])), 1)} for p in pieces],
         "seam_mm": seam_mm,
         "seams": seam_report,
         "mismatches": sum(1 for s in seam_report if s.get("status") == "MISMATCH"),
+        "self_intersections": broken,
+        "cuttable": not broken and not any(s.get("status") == "MISMATCH" for s in seam_report),
         "sheet": svg,
         "preview": png,
         "notes": [
             "the dashed line is the seam line; the solid line is the cut line",
             "fold edges get no allowance: the cut sits on the fold",
             "differences under 1.5% are normal ease, not an error",
+            "a piece whose outline crosses itself is reported, not exported as good",
         ],
     }
     with open(os.path.join(out_dir, "pattern.json"), "w", encoding="utf-8") as fh:
