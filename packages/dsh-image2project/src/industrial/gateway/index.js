@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {PLUGIN_VERSION} from '../../manifest.js';
+import {refreshConnection} from '../connections/refresh.js';
 import {sha,bytes,digest,safeDir,readRegular,atomic} from '../product/store.js';
 import * as cadquery from '../connections/software/cadquery.js';
 const adapters=new Map([['cadquery.assembly',{capability:'geometry.assembly',transport:'cli',...cadquery}]]);
@@ -38,6 +39,8 @@ export async function executeProvider(store,args,config,signal){
   await save();
   try{
    const environment=await adapter.probe(config,signal);receipt.provider.version=environment.version;
+   const capabilitySnapshot=await refreshConnection(args.provider_id,{online:false,signal,probe:async()=>environment});
+   if(capabilitySnapshot.ok){const file=path.join(inputs,'provider-capability.json');await fs.writeFile(file,bytes(capabilitySnapshot.snapshot),{flag:'wx'});receipt.inputs.push(await artifact(store.root,file,'inputs/provider-capability.json','capability_snapshot','EXTERNAL_REFERENCE'));}
    if(!environment.available){receipt.status='BLOCKED';receipt.warnings=[environment.reason]}
    else {
     const result=await adapter.execute({jobDir,request,rev,configuration:config,signal,environment,printScale});

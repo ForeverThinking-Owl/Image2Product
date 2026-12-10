@@ -38,7 +38,9 @@
     "build:native": "cmake -S packages/dsh-image2project/native -B build/native && cmake --build build/native --config Release",
     "test:native": "ctest --test-dir build/native -C Release --output-on-failure",
     "test:history": "node --test test/project-history.test.mjs",
-    "test:sources": "node --test test/parameter-sources.test.mjs"
+    "test:sources": "node --test test/parameter-sources.test.mjs",
+    "vendor:mcp": "node scripts/vendor-mcp.mjs",
+    "mcp:software": "node skills/image2project/scripts/software-mcp.mjs"
   },
   "files": [
     "plugin.json",
@@ -52,6 +54,7 @@
     "scripts/",
     "docs/",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "mcp/"
   ]
 }

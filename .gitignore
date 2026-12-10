@@ -21,3 +21,5 @@ secrets/
 tripo_api_key.txt
 /build/
 **/native/build/
+/third_party/mcp/
+/.mcp.local.json
