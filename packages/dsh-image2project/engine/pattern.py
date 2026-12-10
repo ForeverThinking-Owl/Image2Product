@@ -88,6 +88,28 @@ def count_self_intersections(points):
     return hits
 
 
+def point_segment_distance(p, a, b):
+    ax, ay = a
+    bx, by = b
+    px, py = p
+    dx, dy = bx - ax, by - ay
+    if dx == 0 and dy == 0:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def ring_clearance(a, b):
+    """Smallest distance between two closed rings."""
+    best = float("inf")
+    for ring_a, ring_b in ((a, b), (b, a)):
+        for i in range(len(ring_a)):
+            p = ring_a[i]
+            for j in range(len(ring_b)):
+                best = min(best, point_segment_distance(p, ring_b[j], ring_b[(j + 1) % len(ring_b)]))
+    return best
+
+
 def offset_outline(points, seam_mm):
     """Outward offset with beveled corners.
 
@@ -262,6 +284,20 @@ def main():
             cut_x += count_self_intersections(hpts)
         if net_x or cut_x:
             broken.append({"piece": piece["id"], "net_crossings": net_x, "cut_crossings": cut_x})
+        # holes must not touch each other or the outline, and the strip of cloth
+        # between them has to be wide enough to turn a seam: two holes that merely
+        # do not cross still produce a piece nobody can sew
+        tight = []
+        for i in range(len(net_holes)):
+            gap = ring_clearance(net_holes[i], net)
+            if gap < 12.0:
+                tight.append({"pair": "hole %d seam <-> outline seam" % i, "clearance_mm": round(gap, 2)})
+            for j in range(i + 1, len(net_holes)):
+                gap = ring_clearance(net_holes[i], net_holes[j])
+                if gap < 12.0:
+                    tight.append({"pair": "hole %d seam <-> hole %d seam" % (i, j), "clearance_mm": round(gap, 2)})
+        if tight:
+            broken.append({"piece": piece["id"], "tight_clearance": tight})
         pieces.append({"label": piece["id"], "qty_note": "x%s" % piece.get("qty", 1),
                        "net": net, "cut": cut, "net_holes": net_holes, "cut_holes": cut_holes})
 
@@ -334,6 +370,7 @@ def main():
         "mismatches": (sum(1 for s in seam_report if s.get("status") == "MISMATCH")
                        + sum(1 for r in ring_report if r.get("status") == "MISMATCH")),
         "self_intersections": broken,
+        "clearance_rule": "hole seams at least 12 mm apart, so the two allowances do not fight",
         "cuttable": (not broken
                      and not any(s.get("status") == "MISMATCH" for s in seam_report)
                      and not any(r.get("status") == "MISMATCH" for r in ring_report)),
