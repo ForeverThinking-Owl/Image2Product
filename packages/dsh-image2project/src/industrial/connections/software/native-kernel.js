@@ -9,7 +9,7 @@ export async function checkNativeCabinet(model,signal){
   return {status:'COMPATIBILITY_JS_ONLY',reason:'Native kernel not installed; native parity not checked.'};
  }
  const actual=native.result;
- if(actual.kernel_version!=='0.3.0'||!Array.isArray(actual.parts)||actual.parts.length!==model.parts.length)throw Error('native cabinet inventory mismatch');
+ if(actual.kernel_version!=='0.4.0'||!Array.isArray(actual.parts)||actual.parts.length!==model.parts.length)throw Error('native cabinet inventory mismatch');
  for(const k of ['internal_width_mm','body_depth_mm','clear_opening_mm','solid_volume_mm3'])if(!near(actual[k],model.derived[k]))throw Error('native derived value differs: '+k);
  for(let i=0;i<model.parts.length;i++){
   const a=actual.parts[i],b=model.parts[i];

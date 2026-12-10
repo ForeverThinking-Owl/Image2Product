@@ -7,10 +7,11 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {sha256File} from '../../paths.js';
 import {exact,identifier} from './contracts.js';
+import {nativePreflightInput,nativePreflightResult} from '../industries/furniture/parameter-solver.js';
 import {algorithmCatalog,executeAlgorithm} from './registry.js';
 import {cabinetFromNative} from '../industries/furniture/cabinet.js';
 const exec=promisify(execFile);
-export const NATIVE_VERSION='i2p-native/0.3.0';
+export const NATIVE_VERSION='i2p-native/0.4.0';
 const num=v=>{if(typeof v!=='number'||!Number.isFinite(v))throw Error('finite number required');return v};
 const tuple=(v,n)=>{if(!Array.isArray(v)||v.length!==n)throw Error('invalid numeric array');return v.map(num)};
 const xyz=v=>{exact(v,['x','y','z'],'Cartesian coordinates');return [v.x,v.y,v.z].map(num)};
@@ -31,8 +32,18 @@ function contactOutput(r,a){
   return {from:a.parts[i].id,to:a.parts[j].id,normal_axis:axes[axis],coordinate_mm,area_mm2,face_bounds:[{axis:axes[u],min_mm:ulo,max_mm:uhi},{axis:axes[v],min_mm:vlo,max_mm:vhi}]};
  }),authority:'CALCULATED',note:'Nominal contact surfaces only. No fastener design, physical contact or load rating is established.'};
 }
-const bulkOperations=new Set(['face-contacts']);
+function rectificationInput(a){
+ if(!Array.isArray(a.quad_px)||a.quad_px.length!==4||!Array.isArray(a.points_px)||a.points_px.length>1024)throw Error('invalid quadrilateral or point array');
+ return [num(a.image_width_px),num(a.image_height_px),...a.quad_px.flatMap(p=>tuple(p,2)),a.points_px.length,...a.points_px.flatMap(p=>tuple(p,2))];
+}
+function rectificationOutput(r,a){
+ if(!Array.isArray(r.rectified_uv)||r.rectified_uv.length!==a.points_px.length||!r.rectified_uv.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))||!Array.isArray(r.unit_to_image_matrix)||r.unit_to_image_matrix.length!==9||!r.unit_to_image_matrix.every(Number.isFinite)||!Number.isFinite(r.corner_mapping_error_px)||r.corner_mapping_error_px<0)throw Error('invalid native rectification response');
+ return {...r,authority:'PROJECTIVE_COORDINATES_ONLY',note:'Maps an annotated plane to unit coordinates. Four-corner residual is a numerical check, not measurement accuracy. No metric aspect or physical scale is implied.'};
+}
+const bulkOperations=new Set(['face-contacts','rectify-plane']);
 const commands=new Map([
+ ['vision.rectify_plane',{op:'rectify-plane',args:rectificationInput,decode:rectificationOutput}],
+ ['furniture.open_cabinet_preflight',{op:'cabinet-preflight',args:a=>nativePreflightInput(a.parameters),decode:(r,a)=>nativePreflightResult(a.parameters,r)}],
  ['geometry.face_contacts',{op:'face-contacts',args:contactInput,decode:contactOutput}],
  ['geometry.planar_ratio',{op:'planar-ratio',args:a=>fields(a,['anchor_mm','observed_px','anchor_px']),decode:r=>({...r,authority:'INFERRED',assumptions:['same plane','perspective corrected','uniform scale'],release:'NONE'})}],
  ['geometry.even_openings',{op:'even-openings',args:a=>fields(a,['span_mm','thickness_mm','divider_count'])}],

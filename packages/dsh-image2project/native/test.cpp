@@ -5,6 +5,8 @@
 #include "math/structures.hpp"
 #include "math/linear_algebra.hpp"
 #include "math/contacts.hpp"
+#include "math/projective.hpp"
+#include "math/cabinet_preflight.hpp"
 #include <iostream>
 void check(bool ok){if(!ok)throw std::runtime_error("fixture assertion failed");}
 int main(){
@@ -33,6 +35,14 @@ int main(){
   const auto contacts=i2p::geometry::face_contacts({{{0,0,0},{100,20,18}},{{0,0,18},{100,20,10}}});
   check(contacts.size()==1&&contacts[0].axis==2&&contacts[0].area==2000);
   bool overlap=false;try{(void)i2p::geometry::face_contacts({{{0,0,0},{100,20,18}},{{0,0,10},{100,20,10}}});}catch(const std::invalid_argument&){overlap=true;}check(overlap);
+  const auto rect=i2p::projective::rectify(1000,1000,{{{100,100},{900,100},{900,900},{100,900}}},{{300,700}});
+  check(std::abs(rect.uv[0][0]-.25)<1e-12&&std::abs(rect.uv[0][1]-.75)<1e-12);
+  bool degenerate=false;try{(void)i2p::projective::rectify(1000,1000,{{{1,1},{3,3},{5,5},{6,6}}},{});}catch(const std::invalid_argument&){degenerate=true;}check(degenerate);
+  auto partial=i2p::furniture::preflight(9,{800,0,0,18,0,0});
+  check(partial.inner&&*partial.inner==764&&!partial.solved&&!partial.clear);
+  auto solved=i2p::furniture::preflight(63,{800,1200,350,18,5,3});
+  check(solved.solved&&*solved.part_count==8&&*solved.clear==277.5);
+  check(i2p::furniture::preflight(63,{36,80,5,18,5,3}).conflicts.size()==3);
   const auto x=i2p::cabinet({800,1200,350,18,5,3});
   check(x.inner==764&&x.body==345&&x.gap==277.5);
   check(x.panels.size()==8&&x.panels[4].z==295.5&&x.volume==43426200);
