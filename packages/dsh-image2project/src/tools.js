@@ -167,6 +167,10 @@ export function registerTools(ctx, config) {
     const envName = config.tripoApiKeyEnv || 'TRIPO_API_KEY'
     const fromEnv = process.env[envName]
     if (fromEnv && fromEnv.trim()) return { key: fromEnv.trim(), source: 'env:' + envName }
+    const dshHome = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
+    const owned = path.join(dshHome, 'i2p', 'tripo_api_key.txt')
+    const ownedText = await fs.readFile(owned, 'utf8').catch(() => null)
+    if (ownedText && ownedText.trim()) return { key: ownedText.trim(), source: 'dsh:i2p/tripo_api_key.txt' }
     const legacy = path.join(repoRoot, 'experiments', 'prompt-card', 'secrets', 'tripo_api_key.txt')
     const text = await fs.readFile(legacy, 'utf8').catch(() => null)
     if (text && text.trim()) return { key: text.trim(), source: 'legacy-secret-file' }

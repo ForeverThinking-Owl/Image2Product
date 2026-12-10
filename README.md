@@ -34,6 +34,44 @@ dsh plugin --profile desktop add <本仓库>/packages/dsh-image2project
 dsh plugin --profile desktop remove dsh-image2project
 `@
 
+## 配置
+
+配置写在 DSH profile 的 `cordis.patch.yml` 里（本机：`C:\Users\<你>\.dsh\profiles\desktop\cordis.patch.yml`）。
+按插件 id 覆盖任意字段，**没写的字段用默认值**：
+
+~~~~yaml
+- id: image2project
+  config:
+    tripoDomain: com              # 中国站
+    tripoModel: v3.1-20260211
+~~~~
+
+| 字段 | 默认 | 说明 |
+|---|---|---|
+| `runsRoot` | `<工作区>/runs`（若工作区里有 `experiments/prompt-card/runs` 则用它） | 运行产物根目录 |
+| `pythonPath` | 自动探测 | 渲染卡片用的 Python；默认用 DSH 自带运行时 |
+| `blenderPath` | 自动探测 | 渲染/STL 用；对应工具尚未实现，目前只用于 `i2p_doctor` 报告 |
+| `threeDir` | `<工作区>/projects/lakeside-pavilion/web/node_modules/three` | Web 交付用；工具尚未实现，目前只用于自检 |
+| `tripoApiKeyEnv` | `TRIPO_API_KEY` | 从哪个环境变量读 key |
+| `tripoApiKey` | 空 | 直接写 key（不建议；优先环境变量或 key 文件） |
+| `tripoBaseUrl` | 空 | 覆盖 API 地址（代理/自测用；设了就固定站点，不再自动探测） |
+| `tripoDomain` | `ai` | `ai` = 国际站，`com` = 中国站 |
+| `tripoModel` | `v3.1-20260211` | Tripo 模型版本，提交时原样传给 Tripo |
+
+环境变量（可选）：`I2P_PYTHON` 指定 Python，`I2P_FONT` 指定卡片字体。
+
+### Tripo Key 放在哪
+
+按顺序取第一个非空：
+
+1. 配置里的 `tripoApiKey`
+2. 环境变量 `tripoApiKeyEnv`（默认 `TRIPO_API_KEY`）
+3. `~/.dsh/i2p/tripo_api_key.txt` ← **推荐**
+4. `<工作区>/experiments/prompt-card/secrets/tripo_api_key.txt`（旧实验目录，兼容用）
+
+推荐第 3 种：不进 Git、不随工作区变化、不写进配置。文件里只放一行 key（`tsk_...`）。
+`i2p_doctor` 会显示当前 key 来自哪一处（只报来源和长度，不显示 key）。
+
 ## 会话里的标准流程
 
 `@
