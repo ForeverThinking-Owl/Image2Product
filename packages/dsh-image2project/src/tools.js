@@ -44,6 +44,8 @@ const SHEET_SCRIPT = path.join(HERE, '..', 'engine', 'sheet.py')
 const VIEWS_SCRIPT = path.join(HERE, '..', 'engine', 'render_views.py')
 const STL_SCRIPT = path.join(HERE, '..', 'engine', 'export_stl.py')
 const DRAWING_SCRIPT = path.join(HERE, '..', 'engine', 'drawing.py')
+const MASK_SCRIPT = path.join(HERE, '..', 'engine', 'mask.py')
+const RELIEF_SCRIPT = path.join(HERE, '..', 'engine', 'relief.py')
 const VIEWER_ASSET_DIR = path.join(HERE, '..', 'assets', 'three')
 const VIEW_ORDER = ['front', 'right', 'top', 'back', 'left', 'axon']
 const VIEW_HINT = {
@@ -2075,6 +2077,133 @@ export function registerTools(ctx, config) {
         height_mm: heightMm,
         derived_from: bounds?.extent ? 'recorded model bounds' : 'model bounds not rendered yet; dimensions will appear after i2p_render_views',
         stale_deliverables: staleCount,
+      }
+    },
+  })
+
+  // ------------------------------------------------------ fallback modelling
+  ctx.tools.register({
+    name: 'i2p_fallback_model',
+    description: 'Build a model without Tripo when Tripo is unavailable: cut the subject out of the photo, extrude its silhouette into a closed relief with Blender, and store it where Tripo would put a model. It reproduces the outline you can see and invents nothing behind it. Say that plainly when you hand it over.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['run_id'],
+      properties: {
+        run_id: { type: 'string' },
+        thickness: { type: 'number', description: 'Relief depth as a fraction of the longest side (default 0.22).' },
+        segments: { type: 'number', description: 'Grid resolution of the extrusion (default 320, max 640).' },
+        tolerance: { type: 'number', description: 'Background colour tolerance for the cut-out (default 26).' },
+      },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(value.ok
+        ? summarize([
+          'fallback model -> ' + value.file,
+          value.triangles + ' triangles | ' + value.bytes + ' bytes | watertight: ' + (value.watertight ? 'yes' : 'no'),
+          'cut-out confidence ' + value.border_confidence + ' | subject ' + Math.round(value.subject_ratio * 100) + '% of the photo',
+          '',
+          value.note,
+        ])
+        : 'fallback not built: ' + value.error),
+    },
+    timeoutMs: 420000,
+    async execute(args, exec) {
+      const { repoRoot, runsRoot } = await resolveEnv(exec)
+      const runId = String(args.run_id)
+      const manifest = await loadManifest(runsRoot, runId)
+      if (manifest.model?.file) {
+        return { ok: false, error: 'this run already has a locked model; unlock or start a new run before replacing it' }
+      }
+      const approved = manifest.object_selection?.user_answer
+      if (!approved && !manifest.object_selection) {
+        return { ok: false, error: 'no confirmed subject yet; call i2p_confirm first so the cut-out uses the subject the user chose' }
+      }
+      if (!manifest.input?.archived_path) return { ok: false, error: 'this run has no archived photo' }
+      const photo = await resolveRunArtifact(runsRoot, repoRoot, runId, manifest.input.archived_path).catch(() => null)
+      if (!photo) return { ok: false, error: 'the archived photo is missing from disk; re-create the run' }
+
+      const bounds = manifest.recognition?.subject_scope?.bbox_normalized
+      const thickness = Math.min(Math.max(Number(args.thickness || 0.22), 0.05), 0.6)
+      const segments = Math.min(Math.max(Number(args.segments || 320), 96), 640)
+      const tolerance = Math.min(Math.max(Number(args.tolerance || 26), 4), 90)
+
+      const runDir = runDirOf(runsRoot, runId)
+      const workDir = path.join(runDir, 'models', 'A')
+      await fs.mkdir(workDir, { recursive: true })
+      const maskPath = path.join(workDir, 'fallback-mask.png')
+
+      const python = await resolvePython({ configured: config.pythonPath, engineScript: CARD_SCRIPT, signal: exec.signal })
+      if (!python.python) return { ok: false, error: 'the cut-out needs Python 3 with Pillow; install it or set pythonPath' }
+      const mask = await runEngine(python.python, MASK_SCRIPT, {
+        args: ['--photo', photo, '--out', maskPath],
+        input: { bbox: Array.isArray(bounds) ? bounds : undefined, tolerance, max_side: segments },
+        timeoutMs: 120000,
+        signal: exec.signal,
+      })
+      if (mask.border_confidence < 0.6) {
+        return {
+          ok: false,
+          error: 'the subject touches the photo border (cut-out confidence ' + mask.border_confidence
+            + '); a relief from this outline would be a guess. Use a photo with a clean margin, or use Tripo.',
+        }
+      }
+
+      const blender = await findBlender({ configured: config.blenderPath, signal: exec.signal })
+      if (!blender) return { ok: false, error: 'Blender not found; the relief is built with it. Set blenderPath or install Blender 4.x/5.x.' }
+
+      const glbPath = path.join(workDir, 'fallback-relief.glb')
+      const colour = (mask.average_colour || [200, 200, 200]).join(',')
+      const relief = await runBlenderScript({
+        blender: blender.path,
+        script: RELIEF_SCRIPT,
+        args: ['--mask', maskPath, '--glb', glbPath, '--thickness', String(thickness), '--segments', String(segments), '--colour', colour],
+        timeoutMs: 300000,
+        signal: exec.signal,
+      })
+
+      const modelSha = await sha256File(glbPath)
+      const maskSha = await sha256File(maskPath)
+      const at = nowIso()
+      const record = {
+        variant: 'A',
+        mode: manifest.mode_choice?.mode ?? null,
+        file: toStoredPath(repoRoot, glbPath),
+        sha256: modelSha,
+        bytes: relief.bytes,
+        task_id: null,
+        provenance: 'fallback:silhouette-relief',
+        method: 'silhouette-relief',
+        source_input_sha256: manifest.input?.sha256 ?? null,
+        source_recognition_sha256: manifest.recognition?.content_sha256 ?? null,
+        selected_subject_ids: manifest.object_selection?.subject_ids ?? null,
+        thickness,
+        segments,
+        mask: { file: toStoredPath(repoRoot, maskPath), sha256: maskSha, border_confidence: mask.border_confidence, subject_ratio: mask.subject_ratio },
+        mesh: { triangles: relief.triangles, vertices: relief.vertices, watertight: relief.watertight },
+        created_at: at,
+        checked_at: null,
+        views: null,
+        note: '浮雕兜底：只有照片里可见的外轮廓被还原，背面与内部结构没有建模。它不是 Tripo 的等价物。',
+      }
+      await writeJson(path.join(workDir, 'fallback.json'), { run_id: runId, ...record })
+      const latest = await loadManifest(runsRoot, runId)
+      latest.models = { ...(latest.models ?? {}), A: record }
+      await saveManifest(runsRoot, runId, latest)
+
+      return {
+        ok: true,
+        run_id: runId,
+        file: record.file,
+        sha256: modelSha,
+        bytes: relief.bytes,
+        triangles: relief.triangles,
+        watertight: relief.watertight,
+        border_confidence: mask.border_confidence,
+        subject_ratio: mask.subject_ratio,
+        provenance: record.provenance,
+        note: '轮廓浮雕：只还原照片里能看到的外形，厚度是按比例给的，背面没有建模。接下来照常 i2p_render_views → 让用户看 → i2p_lock_model。',
       }
     },
   })
