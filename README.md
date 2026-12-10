@@ -19,6 +19,7 @@
 | Tripo 余额 / 提交 / 轮询 / 下载 | ✅ 需当场批准，防重复付费 |
 | 兜底建模（无 Tripo 时的轮廓浮雕） | ✅ 水密、可打印，明确标注不是等价物 |
 | 部件模型（计划→建件→可拆） | ✅ 独立命名节点，查看器可拆解 |
+| 纸样展平（DXF + SVG，毫米） | ✅ 自动展开，未加缝份 |
 | 六视图渲染 + 带标注拼版图（Blender） | ✅ |
 | 模型锁定（绑定用户验收原话） | ✅ |
 | Web 交付（单文件 HTML：7 视角 / 自动旋转 / 材质列表 / 坐标轴） | ✅ 双击即开 |
@@ -129,7 +130,7 @@ packages/dsh-image2project/
     blender.js           Blender 桥（查找、headless 运行、读 I2P_RESULT）
     web.js               单文件交付页（把 three.js 与模型内联成 blob 模块）
     parts.js             部件计划契约与校验
-    tools.js             十九个模型可见工具
+    tools.js             二十个模型可见工具
   assets/three/          three.js v0.187.0（MIT，原样收录）
   engine/
     card.py              Prompt Card 渲染（Pillow）
