@@ -1,0 +1,216 @@
+{
+  "schema_version": "i2p-algorithm-research/1.0",
+  "vertical": "panel_furniture",
+  "scope": "First: open rectangular cabinet, fixed equally spaced shelves, optional applied back. Nominal geometry, not automatic image measurement or production release.",
+  "as_of": "2026-12-10",
+  "sources": [
+    {
+      "id": "opencv",
+      "url": "https://docs.opencv.org/4.x/d7/dff/tutorial_feature_homography.html",
+      "role": "Plane registration and perspective correction; calibrate separately."
+    },
+    {
+      "id": "cadquery",
+      "url": "https://cadquery.readthedocs.io/en/stable/intro.html",
+      "role": "Parameterized B-Rep, solids and export."
+    },
+    {
+      "id": "cadquery-export",
+      "url": "https://cadquery.readthedocs.io/en/latest/importexport.html",
+      "role": "STEP assemblies and glTF/STL export; parametric source remains separately stored."
+    },
+    {
+      "id": "freecad-woodworking",
+      "url": "https://github.com/dprojects/Woodworking",
+      "role": "Study cabinet decomposition, joinery, drill patterns and cut-list workflows. Check compatible version and licensing."
+    },
+    {
+      "id": "freecad-woodworking-examples",
+      "url": "https://github.com/dprojects/Woodworking/blob/master/Examples/Parametric/README.md",
+      "role": "Reference cases for bookcases, cabinets, fronts, drawers and tables."
+    },
+    {
+      "id": "opencutlist",
+      "url": "https://docs.opencutlist.org/features/parts/parts-list/cutting-diagrams",
+      "role": "Study guillotine constraints, grain orientation, offcuts, deterministic packing."
+    },
+    {
+      "id": "packingsolver",
+      "url": "https://github.com/fontanf/packingsolver",
+      "role": "Candidate solver adapter; check license, version, machine constraints and independent result validation."
+    },
+    {
+      "id": "rectpack",
+      "url": "https://github.com/secnot/rectpack",
+      "role": "Candidate lightweight rectangle packing algorithms; generic layouts are not automatically machine-valid."
+    },
+    {
+      "id": "blum",
+      "url": "https://www.blum.com/my/en/services/planning-construction-product-selection/cabinet-configurator/",
+      "role": "Hardware-specific planning and CAD exchange; API availability and usage rights not established."
+    },
+    {
+      "id": "blum-technical",
+      "url": "https://publications.blum.com/2022/catalogue/en/177/",
+      "role": "Example hinge-specific drilling/gap/overlay data; verify exact part number and latest applicable revision; do not scrape all data."
+    },
+    {
+      "id": "wood-handbook",
+      "url": "https://research.fs.usda.gov/fpl/wood-handbook",
+      "role": "Wood and composite materials; Chapters 8,9,11,12 mechanical analysis and fastenings."
+    },
+    {
+      "id": "wood-handbook-ch9",
+      "url": "https://research.fs.usda.gov/treesearch/62251",
+      "role": "Beam and structural analysis references."
+    },
+    {
+      "id": "techdraw",
+      "url": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/TechDraw_Workbench.md",
+      "role": "CAD projection, section, dimensions, SVG/PDF/DXF."
+    }
+  ],
+  "algorithms": [
+    {
+      "id": "vision.planar_ratio",
+      "state": "pure_function",
+      "function": "scalePlanarRatio",
+      "inputs": [
+        "anchor_mm",
+        "observed_px",
+        "anchor_px"
+      ],
+      "authority": "inferred",
+      "sources": [
+        "opencv"
+      ]
+    },
+    {
+      "id": "vision.camera_calibrate",
+      "state": "research",
+      "method": "intrinsics/distortion, camera pose, vanishing directions, homography; multi-view triangulation when available",
+      "sources": [
+        "opencv"
+      ]
+    },
+    {
+      "id": "vision.panel_graph",
+      "state": "research",
+      "method": "segment masks, fit quadrilaterals, parallel/perpendicular constraints, classify panel faces and hypothesize occluded panels",
+      "sources": [
+        "opencv",
+        "freecad-woodworking-examples"
+      ]
+    },
+    {
+      "id": "geometry.even_openings",
+      "state": "pure_function",
+      "function": "evenOpenings",
+      "sources": []
+    },
+    {
+      "id": "geometry.cabinet_decomposition",
+      "state": "pure_function",
+      "function": "deriveCabinet",
+      "sources": [
+        "freecad-woodworking-examples"
+      ]
+    },
+    {
+      "id": "geometry.assembly_interference",
+      "state": "limited_AABB_in_cabinet",
+      "method": "axis-aligned box nonoverlap, future B-Rep intersection",
+      "sources": [
+        "cadquery"
+      ]
+    },
+    {
+      "id": "geometry.hole_row",
+      "state": "pure_function",
+      "function": "centeredRow",
+      "note": "No fastener pattern selected; does not establish edge clearance or safe connection.",
+      "sources": [
+        "blum-technical"
+      ]
+    },
+    {
+      "id": "geometry.front_overlay",
+      "state": "research",
+      "method": "manufacturer-specific hinge plate and cup bore, overlay/inset, opening clearance",
+      "sources": [
+        "blum-technical"
+      ]
+    },
+    {
+      "id": "geometry.drawer",
+      "state": "research",
+      "method": "runner-specific clearances, load classification, installation hole maps",
+      "sources": [
+        "blum"
+      ]
+    },
+    {
+      "id": "manufacturing.panel_blank",
+      "state": "pure_function",
+      "function": "panelBlank",
+      "note": "Four explicit additive bands; no trimming or process tolerance inferred.",
+      "sources": [
+        "opencutlist"
+      ]
+    },
+    {
+      "id": "manufacturing.cut_optimization",
+      "state": "research",
+      "method": "guillotine nesting with grain, defects, stock, saw kerf, trim, machine constraints",
+      "sources": [
+        "opencutlist",
+        "packingsolver",
+        "rectpack"
+      ]
+    },
+    {
+      "id": "engineering.shelf_deflection",
+      "state": "pure_function",
+      "function": "simplySupportedShelf",
+      "note": "Linear-elastic uniform-load beam estimate only. Effective modulus, creep, joinery and stability need actual design data.",
+      "sources": [
+        "wood-handbook-ch9"
+      ]
+    },
+    {
+      "id": "engineering.connection_stability",
+      "state": "research",
+      "method": "fastener strength, racking, overturning, anchorage, manufacturer and market-specific criteria",
+      "sources": [
+        "wood-handbook"
+      ]
+    },
+    {
+      "id": "documentation.projections",
+      "state": "research",
+      "method": "CAD orthographic projection, hidden line, sections and dimension references",
+      "sources": [
+        "techdraw"
+      ]
+    },
+    {
+      "id": "documentation.bom",
+      "state": "limited_finished_panel_schedule",
+      "method": "group identical role/dimensions, later add material SKU, hardware, banding and quantities",
+      "sources": [
+        "opencutlist",
+        "freecad-woodworking"
+      ]
+    },
+    {
+      "id": "delivery.three_channels",
+      "state": "research",
+      "method": "same IR revision; Web appearance, printable preview, engineering files; separate approval",
+      "sources": [
+        "cadquery-export",
+        "techdraw"
+      ]
+    }
+  ],
+  "policy": "Research links do not imply integrated providers. Do not copy code or proprietary tables without checking license and terms. Implement documented math with tests. No automatic production release."
+}
