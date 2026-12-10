@@ -22,7 +22,7 @@ const expected = [
   'i2p_prompt_card', 'i2p_status', 'i2p_tripo_balance', 'i2p_tripo_submit', 'i2p_tripo_status',
   'i2p_render_views', 'i2p_lock_model', 'i2p_web_deliverable', 'i2p_print_deliverable',
   'i2p_engineering_deliverable', 'i2p_set_size', 'i2p_fallback_model',
-  'i2p_pattern_templates', 'i2p_build_pattern', 'i2p_capabilities', 'i2p_algorithms', 'i2p_calculate', 'i2p_hardware_catalog', 'i2p_hardware_check', 'i2p_furniture_reference', 'i2p_furniture_parameters', 'i2p_furniture_save', 'i2p_product_get', 'i2p_provider_probe', 'i2p_provider_execute', 'i2p_provider_result',
+  'i2p_pattern_templates', 'i2p_build_pattern', 'i2p_capabilities', 'i2p_algorithms', 'i2p_calculate', 'i2p_hardware_catalog', 'i2p_hardware_check', 'i2p_furniture_reference', 'i2p_furniture_parameters', 'i2p_furniture_save', 'i2p_product_get', 'i2p_provider_probe', 'i2p_provider_execute', 'i2p_provider_result', 'i2p_iteration_feedback',
 ]
 
 const problems = []

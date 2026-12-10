@@ -40,6 +40,8 @@ import { inspectHardwareProfile, checkHardwareFit } from './industrial/connectio
 import { openProductStore } from './industrial/product/store.js'
 import { parameterForm } from './industrial/product/parameter-form.js'
 import { probeProvider, executeProvider, providerResult } from './industrial/gateway/index.js'
+import { recordIterationFeedback } from './industrial/workflow/feedback.js'
+import { iterationKinds, iterationStages } from './industrial/workflow/iteration-policy.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -372,6 +374,13 @@ export function registerTools(ctx, config) {
     description:'Read an industrial provider receipt and recheck all artifact hashes, current product revision and source. usable_as_draft is not production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','job_id'],properties:{run_id:runIdSchema,job_id:{type:'string'}}},
     output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id))},
+  })
+
+  register({
+    name:'i2p_iteration_feedback',
+    description:'Record actual user or engineering feedback on a specific Product IR revision (optionally a provider job). Route to recognition, mathematical solve, professional execution, delivery or hardware as appropriate. Does not change HEAD, authorize any action, approve a candidate or release production. For delivery feedback identify web/print/engineering; use needs_triage when impact is unclear.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','source_stage','feedback_kind','detail'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},job_id:{type:'string'},source_stage:{type:'string',enum:iterationStages()},feedback_kind:{type:'string',enum:iterationKinds()},channel:{type:'string',enum:['web','print','engineering']},detail:{type:'string'}}},
+    output:industrialOutput,async execute(args,exec){return safeResult(async()=>recordIterationFeedback(await productStore(args,exec),args))},
   })
 
   // ---------------------------------------------------------------- doctor
