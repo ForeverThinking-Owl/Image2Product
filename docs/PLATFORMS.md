@@ -27,7 +27,7 @@ claude --plugin-dir /absolute/path/Image2Project
 参考 https://code.claude.com/docs/en/plugins-reference 。
 
 ### Codex
-现代 Agent Plugins 格式：plugin.json + mcp.json，stdio 通过 PLUGIN_ROOT 指向脚本；使用 Codex 本地插件目录或本地 marketplace 安装构建后的 image2project-plugin 文件夹。旧版 Codex 兼容 Skill manifest，但 .mcp.json 是 Claude 专用，手动安装 MCP 更稳妥：
+现代 Agent Plugins 格式：plugin.json + mcp.json，stdio 通过 PLUGIN_ROOT 指向脚本。先在根目录运行 npm run build:packages，仓库的 .agents/plugins/marketplace.json 已指向 dist/image2project-plugin；运行 codex plugin marketplace add .，再从本地插件列表安装 Image2Project（必要时重启桌面客户端）。旧版 Codex 兼容 Skill manifest，但 .mcp.json 是 Claude 专用，手动安装 MCP 更稳妥：
 
 ~~~sh
 codex mcp add image2project -- node /absolute/path/Image2Project/skills/image2project/scripts/image2project.mjs mcp

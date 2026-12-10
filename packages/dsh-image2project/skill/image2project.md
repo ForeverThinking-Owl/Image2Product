@@ -1,214 +1,96 @@
-# Image2Project：一张照片 → 可审核约束 → 三维模型 → 交付
+# Image2Project (DSH)
 
-把**人工制造/建造的实物**照片，变成：可审核的重建约束 → 一个三维模型 → Web / 打印 / 工程资料。
-整条链路在本会话内完成；用户不需要打开别的程序，也不需要编辑 JSON。
+本文件由根目录标准 Skill 与 workflow.md 生成。DSH 使用原生 i2p_*、read_image 和 ask_user_question，不需要 CLI/MCP。维护时修改根目录 Skill，再运行 npm run sync:dsh-skill。
 
-## 何时使用
+# Image2Project
 
-用户给出一张实物照片并要求「建成模型 / 复刻 / 建模 / 生成 3D / 做成打印件 / 出工程图」，或用户提到 Image2Project、图生 3D、重建约束。
+This skill is independent of the host model. The agent looks at the image; the bundled deterministic tools handle files, hashes, rendering, API calls and pattern geometry. Never invent a visual observation or a user approval.
 
-**不适用**：真人、真实动物、植物、山川地貌、纯风景、以场景为主的照片。这类直接拒绝，并说明只处理人工实物。
+## Choose the tool transport
 
-## 五条铁律
+- If native i2p_* tools exist (DSH or the Image2Project MCP server), use those.
+- Otherwise use the installed command: image2project tools; image2project call TOOL --input /absolute/path/arguments.json.
+- If the command is not on PATH, find this SKILL.md's directory and invoke its own scripts/image2project.mjs with Node 20+ using the absolute script path. The generated skill bundle includes its runtime. Do not guess file paths or execute commands in a different environment.
+- Use the host's image-reading, user-question and file-delivery tools. If the environment cannot read an image, run local commands or access the same file system as the engine, explain the missing capability and stop at the supported boundary. Do not pretend the engine ran.
+- Run i2p_doctor before a new workflow. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
 
-1. **花钱必须当场批准。** 没有用户这一轮的明确同意，不得提交任何付费生成任务。
-2. **认可是用户的，不是你的。** 没有用户亲口说「接受这个模型」，不得锁定模型。也不得把你自己看图得出的结论写成「人工审核通过」。
-3. **文件存在 ≠ 验收通过。** 状态一律用 `i2p_status` 从文件与哈希重算，不要凭印象宣布完成。
-4. **看不见的就写看不见。** 不确定、被遮挡、画面外的内容写进 `unknown_or_invisible`，绝不当成已观察事实去描述。
-5. **不猜尺寸。** 用户没给真实测量值之前，任何"多少厘米"都不要说；模型单位与实测值必须分清。
+## Human decisions and external transfer
 
-## 标准流程
+1. Archive the photo and record structured observations, then obtain the user's actual selection and STRUCTURE or TEXTURE preference.
+2. Present the deterministic constraint text and the text-only card (when available). This is a review record, not a Tripo prompt.
+3. Before paid generation, explain that the chosen image will be sent to Tripo, state the model and available balance, and obtain explicit current approval in the user's own words. Never fabricate approval fields or perform an automatic paid retry. If submission is uncertain, stop and reconcile with the provider.
+4. Inspect rendered views and obtain explicit acceptance of the exact candidate before locking it.
+5. Ask for a real or desired size when needed. Label all inferred or derived measurements as such. Do not claim print readiness, dimensional accuracy, or verified manufacturability.
 
-### 0. 先自检
-调用 `i2p_doctor`。它告诉你这台机器能不能画卡片、能不能渲染、有没有 Tripo Key。
-缺什么就直接告诉用户缺什么，不要硬跑到一半才失败。
+## Deliverables
 
-### 1. 建项目
-```
-i2p_create_project({ title: "<项目名>", image_path: "<照片绝对路径>" })
-```
-- 用户贴图但没有路径时，**问他要绝对路径**，不要猜、不要遍历附件目录。
-- 这一步会归档原图并记录真实格式、像素、sha256。
+Web, STL and engineering views derive from the same locked model. A silhouette relief is a fallback, not an equivalent 3D reconstruction. For a pattern request, use i2p_pattern_templates and i2p_build_pattern; a template is designed seam data, not a recovered original factory pattern or a mesh unwrap. Report geometry and page validation separately from physical sewing, which is not required for this software workflow. Do not call an invalid or incomplete set ready to cut.
 
-### 2. 亲眼看图
-```
-read_image("<照片绝对路径>")
-```
-不要跳过这一步去套模板。识别质量决定后面全部产出。
+When a tool fails, show the precise blocker and do not fabricate an artifact. Return the actual output paths and call i2p_status for a run. Missing unrequested deliverables are not a reason to claim a requested deliverable failed.
 
-### 3. 写识别记录
-```
-i2p_save_recognition({ run_id, observation: "<你看到的与不确定的>", recognition: { ... } })
-```
-识别记录要覆盖：
+---
 
-| 字段 | 要求 |
-|---|---|
-| `object_category` | 英文小写类别词，如 `["cup"]`、`["toy"]`、`["building"]`、`["furniture"]` |
-| `subject_scope` | `{description, bbox_normalized:[x0,y0,x1,y1], confidence}`，bbox 是 0..1 且 x0<x1、y0<y1 |
-| `subjects[]` | 每个主体：`id,name,category,must_keep,components[]`；人工制品显式写 `is_manmade:true` |
-| `spatial_relations[]` | `{from,relation,to}`，用「穿过/连接/包围/位于…之上」这类明确关系 |
-| `key_structures[]` | 必须保留的可见几何，按重要性排序 |
-| `feature_evidence[]` | `evidence_status`: `VISIBLE` / `OCCLUDED` / `INFERRED` / `UNKNOWN`；只有 VISIBLE 会进入「必须保留」 |
-| `visible_colors_textures[]` | 颜色/材质/图案，注明位置 |
-| `simplifiable` / `background_to_ignore` | 可弱化的细节、不作为主体的背景 |
-| `unknown_or_invisible[]` | 看不见、被挡、拍不到的部分——诚实写，别猜 |
+# Image2Project 工具流程（19 个启用工具）
 
-工具会自动补 `schema_version`、`run_id`、`source`（文件名/哈希/像素）和 `provenance`，你不用写。
-校验失败时工具会返回**具体字段路径**，照着改再存一次即可。
+在任意宿主先确定工具通道：原生 i2p_*、MCP 或本机 CLI。CLI 每次调用使用 JSON 参数文件（UTF-8）；工具列表包含当前真实参数 schema，不需要手写猜测参数。
 
-### 4. 只问一个问题
-把识别摘要（主体、部件、未知项）给用户看，然后用一次 `ask_user_question` 问两件事：
-- 哪个主体是重建目标？（列出 id 与名称）
-- 结构优先（STRUCTURE：轮廓、比例、孔洞、内腔、连接）还是纹理优先（TEXTURE：在保住几何的前提下保留颜色与材质）？
+| 顺序 | 工具 | 要点 |
+|---|---|---|
+| 0 | i2p_doctor | 本机依赖、可写目录、Tripo Key 来源；不显示 Key |
+| 1 | i2p_create_project | title, image_path（真实绝对路径，PNG/JPEG/WebP，最大 20 MB） |
+| 2 | 宿主看图 | 亲眼读取原图，不能仅凭文件名 |
+| 3 | i2p_save_recognition | run_id, observation, recognition，按下方结构填写 |
+| 4 | i2p_confirm | run_id, subject_ids, mode, user_answer；真实用户原话 |
+| 5 | i2p_build_prompt | run_id；展示完整约束文本 |
+| 6 | i2p_prompt_card | run_id；打开返回的文字 PNG |
+| 7 | i2p_tripo_balance | 余额预检，不产生付费生成 |
+| 8 | i2p_tripo_submit | run_id, approval:{confirmed:true,user_answer:实际原话}；默认主体裁剪，显式同意才提交 |
+| 9 | i2p_tripo_status | run_id, variant, wait_seconds；轮询同一个任务 |
+| 10 | i2p_fallback_model | Tripo 不可用且用户同意时，用轮廓浮雕替代第 7–9 步 |
+| 11 | i2p_render_views | run_id, variant；打开拼版或逐张检查 |
+| 12 | i2p_lock_model | run_id, variant, acceptance:{user_answer:实际原话} |
+| 13 | i2p_set_size | run_id, target_mm, axis（x/y/z），只问一次，尺寸可由用户决定 |
+| 14 | i2p_web_deliverable | run_id, variant；大 GLB 需同时交付 model.glb |
+| 15 | i2p_print_deliverable | run_id；STL 和网格报告，水密不等于可制造 |
+| 16 | i2p_engineering_deliverable | run_id；A3 PNG/PDF，尺寸由声明值按比例推导 |
+| 17 | i2p_pattern_templates | 列举实际模板，不自动从照片推导 |
+| 18 | i2p_build_pattern | template, seam_mm（默认 8）, 可选 run_id；输出纸样和工序单 |
+| 任意 | i2p_status | 从记录和文件校验状态；缺失不等于通过 |
 
-**没有默认值**，必须由用户选。
+第 7–9 步与第 10 步是替代路径，不需要两条都走；第 14–18 步按用户实际需要选择。纸样可以独立运行，不要求先生成或锁定 3D 模型。当前仅内置 teddy-bear-v7（参考高度 200 mm），没有自动按照片或任意高度拟合的能力。自定义模板 JSON 由设计者提供。三项已退役工具 i2p_save_parts、i2p_build_parts、i2p_patterns 不可调用。
 
-### 5. 记录决定
-```
-i2p_confirm({ run_id, subject_ids: [...], mode: "STRUCTURE" | "TEXTURE", user_answer: "<用户原话>" })
-```
-`user_answer` 必须是用户说的原话；不要替他写。
+## recognition 字段
 
-### 6. 生成并展示约束提示词
-```
-i2p_build_prompt({ run_id })
-```
-把返回的 `text` **全文**给用户看（这是他审核的对象），说明这份提示词的作用与边界：
-Tripo 的图像接口只接收图片，不接收这段文字；这段提示词是**审核与档案**，不是供应商条件输入。
+填写下面结构，所有值必须来自实际观察；示例仅展示契约，不可当作图像事实。
 
-### 7. 渲染审核卡片（不花钱）
-```
-i2p_prompt_card({ run_id })
-```
-然后把 `card_file` 交给 `read_image` 打开给用户看。卡片是**文字卡**：全文排版、像素级换行、不删字；
-它只是审核副本，不是物体效果图，也不是重建输入。同样的提示词重复渲染必须得到同一个 sha256——
-如果你两次拿到的 `card_sha256` 不一样，那是缺陷，应当报告而不是忽略。
+~~~json
+{
+  "object_category": ["toy"],
+  "subject_scope": {"description": "主体描述", "bbox_normalized": [0.1,0.1,0.9,0.9], "confidence": "medium"},
+  "subjects": [{"id":"S1","name":"主体名称","category":"toy","is_manmade":true,"must_keep":true,"bbox_normalized":[0.1,0.1,0.9,0.9],"components":[{"id":"C1","name":"部件","type":"part","must_keep":true}]}],
+  "spatial_relations": [],
+  "key_structures": [],
+  "feature_evidence": [],
+  "visible_colors_textures": [],
+  "simplifiable": [],
+  "background_to_ignore": [],
+  "unknown_or_invisible": []
+}
+~~~
 
-### 8. 生成模型（需要用户当场批准）
-0. **先确认"只做选中的那个"**：`i2p_tripo_submit` 默认按用户选的主体裁剪照片再上传，
-   背景里的家具、摆件不会被建模。要整张图才加 `crop: 'full'`——那是显式选择，不是默认。
-1. `i2p_tripo_balance` —— 看余额、看这个 key 属于 .ai 还是 .com。
-2. 把**将要提交的输入**（文件名、sha256 前 12 位、像素）、模型版本、当前余额告诉用户，然后 `ask_user_question` 问一次。
-3. 用户同意后：`i2p_tripo_submit({ run_id, approval: { confirmed: true, user_answer: <用户原话> } })`。
-4. `i2p_tripo_status({ run_id, wait_seconds: 120 })` 轮询；没完成就再调一次（每次最多等 240 秒）。
-5. 完成时工具会自动下载 GLB、校验是 glTF v2、记录 sha256，并按余额差记录本次花费。
+- 主体和边界框归一化到 0..1，x0<x1、y0<y1。多个候选主体各自填写 bbox；真实装配对象明确记录 single_object_assembly。选择部分目标时，结构和纹理条目绑定 subject_id，避免混入其他物体。
+- feature_evidence 标明 VISIBLE、OCCLUDED、INFERRED、UNKNOWN 或 UNVERIFIED；不可见项进入未知列表。
+- provenance、run_id、像素、摘要和版本由引擎填写，不伪造。真人、真实动物、植物及纯场景不准入。
+- 结构/纹理模式是审阅约束；Tripo 当前使用图片输入，文字不会作为其原生生成条件。默认裁剪不是像素级主体分割；背景仍可能出现在裁剪内。
 
-**宁可慢，不可重复付费。** 同一 run 已有任务时提交会被直接拒绝；如果结果是"未知"，先去 Tripo 后台核对，不要盲目重试。
+## 本机 CLI 示例
 
-### 8b. Tripo 用不了的时候（兜底）
+~~~sh
+image2project tools
+image2project doctor
+image2project call i2p_pattern_templates
+image2project call i2p_build_pattern --input args.json
+image2project mcp-config
+~~~
 
-没有 key、没积分、或者 Tripo 报错时，**不要卡住，也不要假装成功**。先告诉用户"Tripo 这条路现在走不通"，再问他要不要用兜底：
-
-```
-i2p_fallback_model({ run_id })
-```
-
-它做的是**轮廓浮雕**：从照片里抠出主体的剪影，挤成一个闭合的实体（水密、可打印），厚度按最长边比例给。
-
-必须说清的三件事：
-- 只还原**照片里能看到的外轮廓**，背面和内部结构没有建模；
-- 它不是 Tripo 的等价物，不能拿它冒充生成模型；
-- 抠图靠背景色判断，主体贴边或背景杂乱时会直接拒绝——这是有意的。
-
-兜底之后照常走 `i2p_render_views` → 用户看 → `i2p_lock_model`，交付流程完全一样。
-
-### 8c. 部件模型（已下线）
-
-椭球拼装那一版**已经移除**，连同"部件计划 + 自动展开纸样"。原因不是做得不好，是方向错了：
-
-- 外观上永远输给 Tripo，它却在跟 Tripo 抢同一个位置；
-- 功能性上也没兑现——把 14 个椭球展平，得到的是"几何正确、缝纫没法用"的东西。真实毛绒版型是头 6 片 gore、耳两片对缝、身体前后加腹片、四肢管状加端盖,还有省道、缝份方向、对位剪口。自动展 UV 一样都给不了。
-
-**关键判断（有论文支撑）**：纸样的核心是**缝线画在哪**，这是设计决定，不是几何计算结果。Zhejiang 大学 [CAD&A 2023](https://doi.org/10.14733/cadaps.2023.28-43) 明确写道：缝线设计的知识"非标准、非公式化、非结构化，很难用计算优化方法解决"——他们的解法是**模板检索**，不是算出来。
-
-另有一件必须知道的事：**该论文全文没有出现 "seam allowance"（缝份）**。学界最强的自动毛绒纸样，止步于净样。缝份、剪口、缝边配对、排版，没人做。那正是我们要补的。
-
-新的纸样路线是"模板 + 比例"，还没交付。在那之前，**不要向用户承诺任何纸样能力**。
-
-### 8d. 纸样（模板路线，已上线）
-
-工具：
-- `i2p_pattern_templates()` —— 列出插件自带的版型模板（id、片数、参考高度）。只读，不跑引擎。
-- `i2p_build_pattern({ template, run_id?, seam_mm? })` —— 把一个模板变成可缝的一套：
-  1:1 分页 A4 纸样 + 每一条缝的长度校验 + 从缝线图推导的工序单。
-
-引擎会**拒绝**这几种情况，不要绕过：
-- 裁片轮廓自交（`cuttable: false`）
-- 两条配对缝的长度差 > 1.5%
-- 洞口缝线之间或与外轮廓不足 12mm（缝份会打架）
-- 同一条缝被声明两次
-
-必须对用户说清的边界：
-- **纸样的缝线来自模板里的设计，不是从模型算出来的。** 网格展开不是纸样。
-- **没有任何一版纸样被真布验证过。** 交付时说"这是可修改的初版数据"，不要说"能直接投产"。
-
-### 8e. 旧路线（已下线，不要提）
-
-Tripo 给的是整块网格，拆不开。要"拆解/单片查看"，必须**先有部件，再建网格**：
-
-1. `i2p_save_parts({ run_id, plan })` —— 写部件计划：每个部件的原型、位置、尺寸、材质。校验失败会给出字段路径，照改。
-2. `i2p_build_parts({ run_id })` —— Blender 按计划建出**独立命名节点**的模型。
-3. 之后照常 `i2p_render_views` → 用户看 → `i2p_lock_model`。
-
-计划是数据、网格是产物。改一只耳朵只需要改计划里的一行，然后重建。
-
-**外观边界**：这是风格化重建，不是照片级复刻。投影贴图只覆盖正面，背面是推断。
-
-### 8d. 纸样（工厂真正要的东西）
-
-`i2p_patterns` 已随部件模型一起下线。它的输出是网格展开的产物，不是版师认的纸样，留着只会让人误以为我们能出纸样。
-
-替代方案（开发中，未上线）：
-
-1. **模板库**：版师结构做成数据（部件、裁片、缝线配对、对折边）。
-2. **比例驱动**：Tripo 网格只用来量比例（头身比、耳高宽、四肢粗细），不参与拆解。
-3. **补齐论文没做的**：缝份（对折边 0）、对位剪口、缝边配对表、1:1 分页 PDF。
-
-在它真正缝出一只之前，**不要说"能出纸样"**。
-
-### 9. 六视图与锁定（不花钱，但要人点头）
-
-1. `i2p_render_views({ run_id })` —— Blender 渲染六视图并合成一张带标注的拼版图。
-2. 把 `sheet_file` 交给 `read_image` 给用户看，并逐条说出你看到的差异：耳朵形状、脚掌、配色、比例、有没有糊成一团。
-3. **视图名是相机位置，不是物体的正面。** 哪一张像正面，要拿原图和它对过再说，不要把侧视图叫成正面。
-4. 用户看过并认可后：`i2p_lock_model({ run_id, acceptance: { user_answer: <用户原话> } })`。
-5. 锁定只代表"这些字节有人验收过"：`quality_status` 恒为 `USER_ACCEPTED`，**不代表可打印、不代表质量分数**。不要替用户升级这个结论。
-
-### 10. Web 交付（只有锁定后才能做）
-
-```
-i2p_web_deliverable({ run_id })
-```
-
-产出一个**单文件 HTML**：把模型、three.js、六视图都内联在页面里，双击就能开，不需要服务器。
-把路径给用户，说明它是从**已锁定**的那份字节生成的（页面里也写着验收原话和 sha256）。
-
-模型超过 18MB 时会退化成"旁边放 model.glb"：这时页面需要本地服务器才能看，工具结果里会说清楚。别对用户含糊。
-
-### 11. 打印交付（只问一个数）
-
-1. 问用户**一个问题**：最大边打多大（毫米）。只问这一次，**不许自己猜一个数字**。
-2. `i2p_set_size({ run_id, target_mm: 150 })` —— 记住这个数；宽、深、高都由它按比例算出来，工具会直接把三个值回给你。
-3. `i2p_print_deliverable({ run_id })` —— **不用再传尺寸**。
-4. 报告：STL 路径、三角面数、边界边数、是否水密。
-4. **水密为否必须直说**：这是开放壳，切片软件要么拒绝，要么按它自己的规则补——补出来的东西不是你选的。
-5. "按你声明的 150mm 导出" 不等于 "实测 150mm"，也**不等于可打印**。
-
-### 12. 工程图纸（用同一个数）
-
-1. `i2p_engineering_deliverable({ run_id })` —— A3 横版，PNG + PDF，用的还是第 11 步那个尺寸，**不要再问一遍**。
-2. 如果用户改了尺寸：重新 `i2p_set_size`，已经出的打印件和图纸会被标成 stale，重新生成即可。
-2. 图上的尺寸是**按声明值换算**的，图纸说明里也这么写。对用户不要把换算值说成实测值。
-3. 视图名是相机位置；点明哪张是正面要拿原图对过。
-4. 本图纸不是制造依据。
-
-### 13. 交付说明
-每个交付分别说明它是「已生成」「已检查」还是「已验收」，不要把三者混为一谈。
-打印与工程资料**尚未实现**：用户问起就直接说没有，不要承诺、不要用手工步骤顶替。
-
-## 说话方式
-
-- 结论先行，给证据（哈希前 12 位、像素、文件路径）。
-- 说清楚"我看到的"与"我推断的"的区别。
-- 失败时给出下一步，而不是只说失败。
+args.json 的纸样例子：{"template":"teddy-bear-v7","seam_mm":8}。检查 cuttable、mismatches、分页完整性及 assembly；打印必须使用 100% 比例并实测校准方框。尚未实际缝制的模板是可修改初版，不是投产证明。遇到任何 unknown/submitting 状态，不得自动清除锁或重试付费任务。
