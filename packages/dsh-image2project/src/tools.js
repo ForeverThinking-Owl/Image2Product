@@ -43,6 +43,7 @@ import { probeProvider, executeProvider, providerResult } from './industrial/gat
 import { recordIterationFeedback } from './industrial/workflow/feedback.js'
 import { iterationKinds, iterationStages } from './industrial/workflow/iteration-policy.js'
 import { traceToolCall, tracedStage, projectHistory } from './industrial/workflow/journal.js'
+import { refreshConnection, saveConnectionSnapshot } from './industrial/connections/refresh.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -395,6 +396,16 @@ export function registerTools(ctx, config) {
     description:'Read project pipeline events, linked Product IR revisions and categorized directories. UNKNOWN means interrupted; old revisions and draft outputs are not production approvals.',
     parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,limit:{type:'integer',minimum:1,maximum:250}}},
     output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>projectHistory((await resolveEnv(exec)).runsRoot,args.run_id,{limit:args.limit??50}))},
+  })
+
+  register({
+    name:'i2p_connections_refresh',
+    description:'Pre-use capability discovery from fixed public documentation/upstream commits and actual CadQuery dependency probe. No credentials, uploads, costs, installs or auto-upgrades. Pass run_id to save a snapshot. Planned candidates cannot execute.',
+    parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'},online:{type:'boolean'}}},
+    output:industrialOutput,timeoutMs:120000,async execute(args,exec){return safeResult(async()=>{
+      const result=await refreshConnection(args.provider_id,{online:args.online!==false,signal:exec?.signal,probe:args.provider_id==='cadquery.assembly'?()=>probeProvider(args.provider_id,config,exec?.signal):null});
+      return args.run_id?saveConnectionSnapshot(await productStore(args,exec),result):result;
+    })},
   })
 
   // ---------------------------------------------------------------- doctor
