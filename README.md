@@ -1,8 +1,10 @@
 # Image2Project
 
-一张人工实物照片 → 可审核重建约束 → 3D 候选模型 → 人工确认 → Web / STL / 工程图；另有独立的模板式纸样引擎。
+**产品定位：通用 Agent 的工业设计与制造插件。** 上层为 Pi、Claude Code、Codex、WorkBuddy、千问办公、豆包等 Agent；下层目标为按工艺生成可审查并经适用放行的生产工程资料。Image2Project 不替代宿主 Agent、CAD、CAM、CAE、EDA 或供应链系统，而是统一工程数据、能力编排、验证与交付。详见 [工业插件总架构](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md)。
 
-0.13.0 将 DSH 插件的同一套 19 个工具开放给标准 Agent Skills、独立 CLI 和本机 MCP。宿主模型负责视觉识别和用户交互，Node/Python/Blender 引擎负责确定性执行。DSH 原有安装方式保留。没有复制六套业务逻辑。
+当前可执行能力仍为一张人工实物照片 → 可审核重建约束 → 3D 候选模型 → 人工确认 → Web / STL / 示意工程视图；另有独立模板式纸样。完整工业 CAD/CAM/CAE 路线是后续实施目标。
+
+0.13.0 开发分支将 DSH 插件的 19 个既有工具开放给标准 Agent Skills、独立 CLI 和本机 MCP，并增加只读的 i2p_capabilities 工业能力目录查询（共 20 个工具）。目录声明不代表外部软件已安装或已接入。宿主模型负责视觉识别和用户交互，Node/Python/Blender 引擎负责确定性执行。DSH 原有安装方式保留。没有复制六套业务逻辑。
 
 ## 快速开始（本机）
 
@@ -13,6 +15,7 @@ npm install -g .
 image2project --version
 image2project doctor
 image2project tools
+image2project call i2p_capabilities
 ~~~
 
 npm 全局安装需要本机权限；无需安装也可用 node skills/image2project/scripts/image2project.mjs doctor。本仓库为私有项目，根 npm 包设为 private，尚未发布到 npm 或任何平台商店。

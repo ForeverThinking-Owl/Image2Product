@@ -4,7 +4,11 @@
 
 # Image2Project
 
-This skill is independent of the host model. The agent looks at the image; the bundled deterministic tools handle files, hashes, rendering, API calls and pattern geometry. Never invent a visual observation or a user approval.
+Image2Project is an industrial-design and manufacturing domain plugin, not a general agent or a CAD/CAM replacement. The host owns conversation, planning and visual reasoning; the plugin owns engineering contracts, capability discovery, evidence, validation and deliverables. External models propose observations or candidates; engineering kernels produce geometry and process data. Never invent a visual observation, provider result or user approval.
+
+Start with i2p_capabilities to discover the provider catalog. It is read-only and offline: existing_adapter means a limited adapter exists, host_managed requires a real host tool, and planned means not callable through this plugin. Availability is not_probed. Call i2p_doctor for the existing runtime; never claim a planned CAD, CAM, simulation or MCP provider is ready. A host-installed MCP server is not automatically accessible from the plugin. Future adapters must bind explicitly configured provider tools and validate actual output artifacts.
+
+Use a process-specific engineering route; do not funnel every request through Tripo or a toy pattern. The current executable workflow below is legacy single-image/mesh and template-based functionality. For an unsupported production route, identify missing engineering inputs and the missing provider rather than generating fictional files. A GLB, mesh-derived drawing, or user acceptance is not a production release. Physical validation is a separate stage; engineering evidence and applicable release requirements must not be skipped.
 
 ## Choose the tool transport
 
@@ -30,13 +34,16 @@ When a tool fails, show the precise blocker and do not fabricate an artifact. Re
 
 ---
 
-# Image2Project 工具流程（19 个启用工具）
+# Image2Project 工具流程（20 个启用工具：19 个既有执行工具 + 1 个工业能力查询）
+
+工业设计任务先用 i2p_capabilities 检索能力与候选提供者。可选 capability、group、binding、details 参数，例如 capability=geometry.solid。现有工具不具备完整 CAD/CAM/CAE 工程交付，目录中的 planned 只是待接入清单。后面的流程属于现有图像/网格/模板工作流，不能把所有工业产品强制走这条路线。
 
 在任意宿主先确定工具通道：原生 i2p_*、MCP 或本机 CLI。CLI 每次调用使用 JSON 参数文件（UTF-8）；工具列表包含当前真实参数 schema，不需要手写猜测参数。
 
 | 顺序 | 工具 | 要点 |
 |---|---|---|
-| 0 | i2p_doctor | 本机依赖、可写目录、Tripo Key 来源；不显示 Key |
+| 0a | i2p_capabilities | 工业能力、模型/软件供应商、接口与证据等级；只读，不检测安装或授权 |
+| 0b | i2p_doctor | 本机依赖、可写目录、Tripo Key 来源；不显示 Key |
 | 1 | i2p_create_project | title, image_path（真实绝对路径，PNG/JPEG/WebP，最大 20 MB） |
 | 2 | 宿主看图 | 亲眼读取原图，不能仅凭文件名 |
 | 3 | i2p_save_recognition | run_id, observation, recognition，按下方结构填写 |

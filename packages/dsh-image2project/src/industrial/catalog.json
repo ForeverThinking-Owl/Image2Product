@@ -1,0 +1,1296 @@
+{
+  "schema_version": "i2p-capability-catalog/1.0",
+  "kind": "engineering_capability_inventory",
+  "as_of": "2026-12-10",
+  "policy": {
+    "bindings": {
+      "existing_adapter": "源码中已有范围有限的适配；运行状态未知",
+      "host_managed": "由宿主提供，必须实时确认",
+      "planned": "接入候选，未实现可调用适配"
+    },
+    "availability": "Catalog is a declaration, not a live probe; do not advertise planned providers as executable.",
+    "scope": "Catalog spans process families; not an assertion that every vendor is integrated.",
+    "provider_reference": "Public references document an interface or product. A null reference is an unverified candidate, not proof of API or MCP availability.",
+    "release": "No provider result alone authorizes production."
+  },
+  "capabilities": [
+    {
+      "id": "perception.semantic",
+      "group": "models",
+      "role": "识别产品、功能、组件、可见证据与未知项。上层通用 Agent 负责语义理解；插件接收结构化结果。",
+      "outputs": [
+        "recognition.json",
+        "evidence.json"
+      ],
+      "authority": "observations_and_hypotheses",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "host.vision",
+          "label": "宿主多模态模型",
+          "transport": "host_tool",
+          "binding": "host_managed",
+          "availability": "not_probed",
+          "requires": [
+            "host image access"
+          ],
+          "reference": null,
+          "notes": "优先复用宿主，不额外购买同类模型服务。"
+        },
+        {
+          "id": "external.vlm",
+          "label": "OpenAI / Claude / Gemini / Qwen-VL / 豆包视觉 / 本地 VLM",
+          "transport": "rest_api_or_local_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "provider chosen and authorized",
+            "model supports images"
+          ],
+          "reference": null,
+          "notes": "仅宿主不具备能力或专项复核时启用；不可假定所有模型可见图片。"
+        }
+      ]
+    },
+    {
+      "id": "perception.segment",
+      "group": "models",
+      "role": "提取主体与可见部件的掩膜、边界和实例，辅助隔离输入。",
+      "outputs": [
+        "mask.png",
+        "bbox.json"
+      ],
+      "authority": "observations_and_hypotheses",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "i2p.crop",
+          "label": "现有矩形裁剪/背景色掩膜",
+          "transport": "python_subprocess",
+          "binding": "existing_adapter",
+          "availability": "not_probed",
+          "requires": [
+            "Python",
+            "Pillow"
+          ],
+          "reference": null,
+          "notes": "当前是裁剪及简单背景色分割，不是通用部件语义分割。"
+        },
+        {
+          "id": "sam3",
+          "label": "SAM 3 系列",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "model weights",
+            "compatible GPU or service",
+            "license review"
+          ],
+          "reference": "https://github.com/facebookresearch/sam3",
+          "notes": ""
+        },
+        {
+          "id": "grounding-dino",
+          "label": "Grounding DINO",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "model weights",
+            "GPU or service"
+          ],
+          "reference": null,
+          "notes": "候选检测器，具体版本与许可证待选。"
+        }
+      ]
+    },
+    {
+      "id": "perception.metrology",
+      "group": "models",
+      "role": "OCR、轮廓检测、标定与尺寸证据提取；只有标定和适用测量方法才能形成实测依据。",
+      "outputs": [
+        "ocr.json",
+        "measurement_evidence.json"
+      ],
+      "authority": "calibrated_measurements_or_hypotheses",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "opencv",
+          "label": "OpenCV",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "camera calibration",
+            "reference length"
+          ],
+          "reference": null,
+          "notes": ""
+        },
+        {
+          "id": "paddleocr",
+          "label": "PaddleOCR",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "OCR model"
+          ],
+          "reference": null,
+          "notes": "候选 OCR。"
+        }
+      ]
+    },
+    {
+      "id": "perception.depth",
+      "group": "models",
+      "role": "单目深度估计、法向或多视图几何线索；相对深度不等于计量尺寸。",
+      "outputs": [
+        "depth_map",
+        "normal_map",
+        "uncertainty.json"
+      ],
+      "authority": "hypothesis",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "depth-anything",
+          "label": "Depth Anything 系列",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "weights",
+            "appropriate model and license"
+          ],
+          "reference": null,
+          "notes": "版本待选；未经标定不能作为公差依据。"
+        }
+      ]
+    },
+    {
+      "id": "reconstruction.scan",
+      "group": "models",
+      "role": "从真实重叠多视图或扫描点云重建并配准，使用标尺校准。",
+      "outputs": [
+        "point_cloud",
+        "calibrated_mesh",
+        "registration_report"
+      ],
+      "authority": "measured_reference_when_calibrated",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "colmap",
+          "label": "COLMAP / PyCOLMAP",
+          "transport": "cli_or_python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "overlapping real views",
+            "compute",
+            "calibration"
+          ],
+          "reference": "https://colmap.github.io/",
+          "notes": ""
+        },
+        {
+          "id": "open3d",
+          "label": "Open3D",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "point cloud",
+            "calibration"
+          ],
+          "reference": "https://www.open3d.org/",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "concept.image",
+      "group": "models",
+      "role": "生成概念图、配色、造型方案或补充设计视图；合成图片必须与实拍证据分开。",
+      "outputs": [
+        "concept_images",
+        "design_options"
+      ],
+      "authority": "concept_only",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "host.imagegen",
+          "label": "宿主图像生成工具",
+          "transport": "host_tool",
+          "binding": "host_managed",
+          "availability": "not_probed",
+          "requires": [
+            "host capability and consent"
+          ],
+          "reference": null,
+          "notes": ""
+        },
+        {
+          "id": "external.imagegen",
+          "label": "可选图像生成 API 或本地图像模型",
+          "transport": "rest_api_or_local_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "approved provider",
+            "compute or account"
+          ],
+          "reference": null,
+          "notes": "供应商、模型版本和商用条款待配置。"
+        }
+      ]
+    },
+    {
+      "id": "concept.mesh",
+      "group": "models",
+      "role": "生成或修改外观网格候选，用于设计沟通、逆向参考及适用的原型。",
+      "outputs": [
+        "GLB",
+        "OBJ",
+        "mesh_provenance.json"
+      ],
+      "authority": "appearance_candidate",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "tripo",
+          "label": "Tripo v3",
+          "transport": "rest_api",
+          "binding": "existing_adapter",
+          "availability": "not_probed",
+          "requires": [
+            "user consent",
+            "Tripo key",
+            "credits",
+            "network"
+          ],
+          "reference": "https://developers.tripo3d.ai/en/mcp",
+          "notes": "现有适配仅单图生成/轮询/下载；官方 CLI/MCP 及多图等为扩展接口，尚未绑定。"
+        },
+        {
+          "id": "tripo.mcp",
+          "label": "Tripo 官方 MCP / CLI",
+          "transport": "external_mcp_or_cli",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "user authorization",
+            "verified tool mapping"
+          ],
+          "reference": "https://developers.tripo3d.ai/en/mcp",
+          "notes": ""
+        },
+        {
+          "id": "meshy",
+          "label": "Meshy",
+          "transport": "external_mcp_or_rest_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "Meshy account",
+            "approval",
+            "network"
+          ],
+          "reference": "https://docs.meshy.ai/en/api/ai",
+          "notes": "已有官方本地和远程 MCP；本插件尚未接入。"
+        },
+        {
+          "id": "local.image-to-3d",
+          "label": "可选本地图生 3D 模型",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "GPU",
+            "model weights",
+            "license review"
+          ],
+          "reference": null,
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "design.synthesis",
+      "group": "models",
+      "role": "将需求、部件、约束转换成受限结构化设计特征和待验证方案；不允许直接把模型输出当作工程计算。",
+      "outputs": [
+        "product_ir",
+        "feature_plan",
+        "design_alternatives"
+      ],
+      "authority": "proposal_only",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "host.reasoning",
+          "label": "宿主推理模型",
+          "transport": "host_tool",
+          "binding": "host_managed",
+          "availability": "not_probed",
+          "requires": [
+            "structured output"
+          ],
+          "reference": null,
+          "notes": "由宿主提出方案，插件和工程软件负责校验。"
+        },
+        {
+          "id": "text-to-cad",
+          "label": "可选专业 Text-to-CAD / CAD 特征生成模型",
+          "transport": "local_sdk_or_rest_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "approved provider",
+            "validated feature schema"
+          ],
+          "reference": null,
+          "notes": "候选研究能力；不得无审查执行生成代码。"
+        }
+      ]
+    },
+    {
+      "id": "geometry.mesh",
+      "group": "geometry",
+      "role": "处理多边形网格、渲染、法线/水密检查和有限修复；不等价于参数化 CAD。",
+      "outputs": [
+        "GLB",
+        "STL",
+        "render_views",
+        "mesh_report"
+      ],
+      "authority": "mesh_reference_or_prototype",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "blender",
+          "label": "Blender",
+          "transport": "python_cli",
+          "binding": "existing_adapter",
+          "availability": "not_probed",
+          "requires": [
+            "Blender installed"
+          ],
+          "reference": "https://docs.blender.org/api/main/info_tips_and_tricks.html",
+          "notes": "现有视图、STL、浮雕；自动修复等新增操作未实现。"
+        },
+        {
+          "id": "trimesh",
+          "label": "trimesh / Open3D",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "libraries",
+            "geometry"
+          ],
+          "reference": null,
+          "notes": "候选独立网格复核。"
+        }
+      ]
+    },
+    {
+      "id": "geometry.solid",
+      "group": "geometry",
+      "role": "参数化机械实体、草图约束、布尔、圆角、孔与特征；输出可编辑工程几何。",
+      "outputs": [
+        "STEP",
+        "native_cad",
+        "feature_parameters",
+        "geometry_report"
+      ],
+      "authority": "engineering_geometry_after_checks",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "cadquery",
+          "label": "CadQuery / OCP / OpenCASCADE",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "isolated Python environment",
+            "verified dimensions and features"
+          ],
+          "reference": "https://cadquery.readthedocs.io/en/stable/intro.html",
+          "notes": ""
+        },
+        {
+          "id": "freecad",
+          "label": "FreeCAD Part/PartDesign",
+          "transport": "python_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "FreeCAD",
+            "approved feature plan"
+          ],
+          "reference": "https://www.freecad.org/api/",
+          "notes": ""
+        },
+        {
+          "id": "fusion",
+          "label": "Autodesk Fusion",
+          "transport": "native_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "licensed application",
+            "user connection"
+          ],
+          "reference": "https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/UserManualIndex_UM.htm",
+          "notes": ""
+        },
+        {
+          "id": "commercial.cad",
+          "label": "SOLIDWORKS / Onshape / NX / Creo / CATIA / 国产 CAD",
+          "transport": "vendor_sdk_or_rest_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "appropriate vendor license",
+            "version-specific adapter"
+          ],
+          "reference": null,
+          "notes": "企业扩展候选；逐厂商核对接口，不宣称存在通用 MCP。"
+        }
+      ]
+    },
+    {
+      "id": "geometry.surface",
+      "group": "geometry",
+      "role": "构建、编辑与评估自由曲面、NURBS、SubD；依据连续性及可制造约束输出工程曲面。",
+      "outputs": [
+        "STEP",
+        "IGES",
+        "3DM",
+        "surface_quality_report"
+      ],
+      "authority": "engineering_geometry_after_checks",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "rhino",
+          "label": "Rhino / Grasshopper",
+          "transport": "external_mcp_or_native_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "Rhino license",
+            "MCP or Compute setup",
+            "verified tool mapping"
+          ],
+          "reference": "https://developer.rhino3d.com/guides/ai/",
+          "notes": "官方 Rhino MCP 与 SDK 已有文档；待本插件适配。"
+        },
+        {
+          "id": "occt.surface",
+          "label": "OpenCASCADE / FreeCAD",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "CAD environment",
+            "surface design inputs"
+          ],
+          "reference": "https://cadquery.readthedocs.io/en/stable/",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "geometry.assembly",
+      "group": "geometry",
+      "role": "零件装配、坐标系、配合、标准件引用、干涉与间隙检查。",
+      "outputs": [
+        "assembly.step",
+        "native_assembly",
+        "interference_report",
+        "ebom"
+      ],
+      "authority": "engineering_geometry_after_checks",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "cadquery.assembly",
+          "label": "CadQuery Assembly / OCP",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "engineering parts",
+            "assembly constraints"
+          ],
+          "reference": "https://cadquery.readthedocs.io/en/stable/",
+          "notes": ""
+        },
+        {
+          "id": "freecad.assembly",
+          "label": "FreeCAD / 商业 CAD 装配",
+          "transport": "native_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "CAD installation",
+            "mating definitions"
+          ],
+          "reference": null,
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "engineering.drawing",
+      "group": "documentation",
+      "role": "根据权威 CAD 几何生成视图、剖面、标注、标题栏、材料及公差；区分示意图和生产图。",
+      "outputs": [
+        "PDF",
+        "DXF",
+        "drawing_source",
+        "dimension_trace"
+      ],
+      "authority": "engineering_document_after_checks",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "i2p.drawing",
+          "label": "现有 Pillow A3 工程视图",
+          "transport": "python_subprocess",
+          "binding": "existing_adapter",
+          "availability": "not_probed",
+          "requires": [
+            "Python",
+            "Pillow",
+            "Blender views"
+          ],
+          "reference": null,
+          "notes": "仅包围盒比例推导的示意视图，不属于生产工程图。"
+        },
+        {
+          "id": "freecad.techdraw",
+          "label": "FreeCAD TechDraw",
+          "transport": "python_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "native CAD",
+            "dimension/tolerance definition"
+          ],
+          "reference": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/TechDraw_Workbench.md",
+          "notes": ""
+        },
+        {
+          "id": "ezdxf",
+          "label": "ezdxf / QCAD",
+          "transport": "python_sdk_or_cli",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "2D geometry",
+            "drawing standards"
+          ],
+          "reference": null,
+          "notes": "二维图纸候选；按版本核对导出。"
+        }
+      ]
+    },
+    {
+      "id": "manufacturing.additive",
+      "group": "manufacturing",
+      "role": "按打印工艺、机器和材料选择切片，计算支撑、方向、壁厚，生成制造文件。",
+      "outputs": [
+        "3MF",
+        "STL",
+        "slicer_project",
+        "approved_machine_toolpath"
+      ],
+      "authority": "process_document_after_checks",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "i2p.stl",
+          "label": "现有 Blender STL 导出",
+          "transport": "python_cli",
+          "binding": "existing_adapter",
+          "availability": "not_probed",
+          "requires": [
+            "locked mesh",
+            "declared size",
+            "Blender"
+          ],
+          "reference": null,
+          "notes": "仅网格检查与 STL；没有切片或机器放行。"
+        },
+        {
+          "id": "prusaslicer",
+          "label": "PrusaSlicer",
+          "transport": "cli",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "printer/material profile",
+            "validated mesh"
+          ],
+          "reference": "https://github.com/prusa3d/PrusaSlicer",
+          "notes": ""
+        },
+        {
+          "id": "slicer.alternatives",
+          "label": "OrcaSlicer / CuraEngine",
+          "transport": "cli_or_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "version-specific interface",
+            "machine profile"
+          ],
+          "reference": null,
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "manufacturing.cnc",
+      "group": "manufacturing",
+      "role": "基于实体和加工特征制定装夹、刀具、工序与 CAM；机器专用程序必须经过对应后处理和仿真。",
+      "outputs": [
+        "STEP",
+        "setup_sheet",
+        "tool_list",
+        "CAM_project",
+        "validated_NC"
+      ],
+      "authority": "process_document_after_checks",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "freecad.cam",
+          "label": "FreeCAD CAM",
+          "transport": "native_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "validated CAD",
+            "machine",
+            "tools",
+            "stock",
+            "postprocessor"
+          ],
+          "reference": null,
+          "notes": ""
+        },
+        {
+          "id": "fusion.cam",
+          "label": "Autodesk Fusion Manufacturing",
+          "transport": "native_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "Fusion license",
+            "machine/tool setup"
+          ],
+          "reference": "https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/UserManualIndex_UM.htm",
+          "notes": ""
+        },
+        {
+          "id": "commercial.cam",
+          "label": "Mastercam / NX CAM / 商业 CAM",
+          "transport": "vendor_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "vendor license",
+            "approved postprocessor"
+          ],
+          "reference": null,
+          "notes": "候选，逐软件确认可自动化范围。"
+        }
+      ]
+    },
+    {
+      "id": "manufacturing.sheetmetal",
+      "group": "manufacturing",
+      "role": "等厚钣金、折弯补偿、展开、孔与切割线、折弯表。",
+      "outputs": [
+        "STEP",
+        "flat_DXF",
+        "bend_table",
+        "sheet_metal_drawing"
+      ],
+      "authority": "process_document_after_checks",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "freecad.sheetmetal",
+          "label": "FreeCAD SheetMetal 外部工作台",
+          "transport": "python_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "FreeCAD",
+            "pinned add-on",
+            "material-specific bend table"
+          ],
+          "reference": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/SheetMetal_Workbench.md",
+          "notes": ""
+        },
+        {
+          "id": "fusion.sheetmetal",
+          "label": "Fusion Sheet Metal",
+          "transport": "native_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "licensed application",
+            "sheet-metal rules"
+          ],
+          "reference": "https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/UserManualIndex_UM.htm",
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "manufacturing.flatcut",
+      "group": "manufacturing",
+      "role": "板材/木材/激光/水刀二维轮廓、工艺分层、刀缝补偿与排料。",
+      "outputs": [
+        "DXF",
+        "SVG",
+        "nesting_plan",
+        "cut_list"
+      ],
+      "authority": "process_document_after_checks",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "ezdxf.clipper",
+          "label": "ezdxf / Clipper2 / 排料算法",
+          "transport": "python_sdk_or_native_library",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "material size",
+            "kerf",
+            "grain direction"
+          ],
+          "reference": null,
+          "notes": ""
+        },
+        {
+          "id": "woodworking",
+          "label": "FreeCAD / SketchUp + OpenCutList",
+          "transport": "native_api_or_export",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "board specifications",
+            "joinery plan"
+          ],
+          "reference": null,
+          "notes": "木工候选，逐项确认自动化接口。"
+        }
+      ]
+    },
+    {
+      "id": "manufacturing.mold",
+      "group": "manufacturing",
+      "role": "注塑、压铸和成型模具的壁厚、拔模、分型、收缩、倒扣与充模分析；不是通用一键生成。",
+      "outputs": [
+        "part_STEP",
+        "mold_design",
+        "DFM_report",
+        "tooling_spec"
+      ],
+      "authority": "process_document_after_checks",
+      "priority": "P2",
+      "providers": [
+        {
+          "id": "cad.mold",
+          "label": "OpenCASCADE / FreeCAD / 商业模具 CAD",
+          "transport": "native_api_or_python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "material data",
+            "process profile",
+            "engineering geometry"
+          ],
+          "reference": null,
+          "notes": ""
+        },
+        {
+          "id": "moldflow",
+          "label": "Moldflow / Moldex3D",
+          "transport": "vendor_sdk_or_managed_job",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "license",
+            "material/process inputs",
+            "review"
+          ],
+          "reference": null,
+          "notes": "商业仿真候选；实际 API 和部署待核对。"
+        }
+      ]
+    },
+    {
+      "id": "manufacturing.cast_form",
+      "group": "manufacturing",
+      "role": "铸造、锻造、挤出、吹塑、热成型、陶瓷、玻璃与复材，按工艺定义模具、余量及缺陷检查。",
+      "outputs": [
+        "tooling_model",
+        "forming_spec",
+        "process_plan",
+        "DFM_report"
+      ],
+      "authority": "process_document_after_checks",
+      "priority": "P2",
+      "providers": [
+        {
+          "id": "cad.forming",
+          "label": "参数化 CAD / Rhino / 商业成形工具",
+          "transport": "native_api_or_python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "process profile",
+            "material models",
+            "machine constraints"
+          ],
+          "reference": null,
+          "notes": ""
+        },
+        {
+          "id": "forming.simulation",
+          "label": "专用成形/铸造仿真软件",
+          "transport": "vendor_sdk_or_managed_job",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "licensed solver",
+            "approved analysis setup"
+          ],
+          "reference": null,
+          "notes": "按具体工艺选择，不假定一套软件覆盖所有工艺。"
+        }
+      ]
+    },
+    {
+      "id": "manufacturing.textile",
+      "group": "manufacturing",
+      "role": "纺织、软包、箱包、玩偶、鞋服的设计裁片、缝线图、缝份、放码和排料。",
+      "outputs": [
+        "pattern_SVG",
+        "A4_PDF",
+        "seam_report",
+        "assembly_steps"
+      ],
+      "authority": "pattern_draft_after_geometry_checks",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "i2p.pattern",
+          "label": "Image2Project 模板式纸样",
+          "transport": "python_subprocess",
+          "binding": "existing_adapter",
+          "availability": "not_probed",
+          "requires": [
+            "template",
+            "Pillow",
+            "seam allowance"
+          ],
+          "reference": null,
+          "notes": "仅内置固定模板，未实现任意照片拟合、放码及布料制造验证。"
+        },
+        {
+          "id": "seamly",
+          "label": "Seamly2D / CLO / Marvelous Designer / Lectra",
+          "transport": "file_exchange_or_vendor_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "verified adapter",
+            "fabric properties",
+            "pattern design"
+          ],
+          "reference": null,
+          "notes": "候选专业版型与布料工具；接口和许可逐一核对。"
+        }
+      ]
+    },
+    {
+      "id": "manufacturing.packaging",
+      "group": "manufacturing",
+      "role": "纸盒、包装内托、刀模、压痕与折叠装配设计。",
+      "outputs": [
+        "dieline_DXF",
+        "SVG",
+        "PDF",
+        "folding_spec",
+        "material_spec"
+      ],
+      "authority": "process_document_after_checks",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "packaging.parametric",
+          "label": "参数化展开 + ezdxf",
+          "transport": "python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "board material",
+            "thickness",
+            "fold rules",
+            "closure geometry"
+          ],
+          "reference": null,
+          "notes": ""
+        },
+        {
+          "id": "artioscad",
+          "label": "Esko ArtiosCAD",
+          "transport": "vendor_sdk_or_file_exchange",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "licensed packaging CAD",
+            "vendor interface"
+          ],
+          "reference": null,
+          "notes": "商业包装设计候选。"
+        }
+      ]
+    },
+    {
+      "id": "engineering.simulation",
+      "group": "validation",
+      "role": "静力/热/流体/运动、必要时疲劳/冲击等；需要明确工况和边界，结果保留求解器及收敛记录。",
+      "outputs": [
+        "mesh",
+        "solver_input",
+        "simulation_report"
+      ],
+      "authority": "engineering_analysis_under_stated_assumptions",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "gmsh",
+          "label": "Gmsh",
+          "transport": "cli_or_python_sdk",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "engineering geometry",
+            "mesh settings"
+          ],
+          "reference": "https://gmsh.info/doc/texinfo/gmsh.html",
+          "notes": "网格生成，不独立承担全部求解。"
+        },
+        {
+          "id": "calculix",
+          "label": "CalculiX / Elmer",
+          "transport": "cli",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "material data",
+            "loads",
+            "constraints",
+            "mesh"
+          ],
+          "reference": null,
+          "notes": ""
+        },
+        {
+          "id": "openfoam",
+          "label": "OpenFOAM",
+          "transport": "cli",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "fluid domain",
+            "boundary conditions",
+            "solver case"
+          ],
+          "reference": null,
+          "notes": ""
+        },
+        {
+          "id": "commercial.cae",
+          "label": "ANSYS / Abaqus / COMSOL",
+          "transport": "vendor_sdk_or_managed_job",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "license",
+            "approved engineering setup"
+          ],
+          "reference": null,
+          "notes": "企业候选，实际接口待核对。"
+        }
+      ]
+    },
+    {
+      "id": "electronics.ecad",
+      "group": "engineering",
+      "role": "电路、PCB、机电协同；按功能和器件数据重新设计，不从外壳照片猜原电路。",
+      "outputs": [
+        "schematic",
+        "PCB_source",
+        "Gerber",
+        "drill",
+        "BOM",
+        "pick_place",
+        "ERC_DRC"
+      ],
+      "authority": "electrical_document_after_checks",
+      "priority": "P1",
+      "providers": [
+        {
+          "id": "kicad",
+          "label": "KiCad CLI / 原生板图接口",
+          "transport": "cli_or_native_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "schematic and board design",
+            "component libraries",
+            "electrical constraints"
+          ],
+          "reference": "https://docs.kicad.org/master/zh/cli/cli.html",
+          "notes": "可自动导出及检查；CLI 不等于自动电路设计。"
+        },
+        {
+          "id": "altium",
+          "label": "Altium / Fusion Electronics",
+          "transport": "vendor_sdk_or_native_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "licensed tool",
+            "design input"
+          ],
+          "reference": null,
+          "notes": "候选企业接入。"
+        }
+      ]
+    },
+    {
+      "id": "engineering.specialty",
+      "group": "engineering",
+      "role": "光学、电机、声学、流体、建筑/结构等专项设计分支，必要时转专业工程师。",
+      "outputs": [
+        "domain_model",
+        "domain_report",
+        "specialty_spec"
+      ],
+      "authority": "specialty_document_after_checks",
+      "priority": "P2",
+      "providers": [
+        {
+          "id": "specialty.engines",
+          "label": "OpticStudio / 电机仿真 / OpenModelica / IFC-BIM / 专项 CAD-CAE",
+          "transport": "vendor_sdk_or_file_exchange",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "chosen domain",
+            "applicable standards",
+            "qualified review"
+          ],
+          "reference": null,
+          "notes": "非全自动通用求解器，按产品启用专项工作流。"
+        }
+      ]
+    },
+    {
+      "id": "knowledge.materials",
+      "group": "knowledge",
+      "role": "材料牌号、性能、工艺能力、标准件、法规与标准查询；需要版本、来源和授权。",
+      "outputs": [
+        "material_records",
+        "part_datasheet",
+        "standard_reference"
+      ],
+      "authority": "sourced_reference",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "knowledge.mcp",
+          "label": "授权的材料库/标准库/企业知识库 MCP",
+          "transport": "external_mcp",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "read-only access",
+            "data licensing",
+            "source provenance"
+          ],
+          "reference": null,
+          "notes": ""
+        },
+        {
+          "id": "supplier.parts",
+          "label": "厂家/标准件/电子元器件供应商 API",
+          "transport": "rest_api_or_external_mcp",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "supplier access",
+            "part revision"
+          ],
+          "reference": null,
+          "notes": "候选 MISUMI、TraceParts、元器件数据等；未核验具体 API/条款。"
+        }
+      ]
+    },
+    {
+      "id": "validation.dfm",
+      "group": "validation",
+      "role": "按材料、工艺、机器能力和产品风险做 DFM/尺寸/装配/文件一致性检查。",
+      "outputs": [
+        "DFM_report",
+        "inspection_plan",
+        "blocking_findings"
+      ],
+      "authority": "deterministic_check_not_certification",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "i2p.provenance",
+          "label": "现有 SHA256、模型/纸样校验",
+          "transport": "native_js_and_python",
+          "binding": "existing_adapter",
+          "availability": "not_probed",
+          "requires": [
+            "run artifacts"
+          ],
+          "reference": null,
+          "notes": "当前检查覆盖有限；不是全工艺 DFM。"
+        },
+        {
+          "id": "i2p.dfm",
+          "label": "待实现规则库 + 几何内核校验",
+          "transport": "native_js_and_python",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "approved process profiles",
+            "CAD geometry",
+            "quality rules"
+          ],
+          "reference": null,
+          "notes": ""
+        }
+      ]
+    },
+    {
+      "id": "documentation.bom",
+      "group": "documentation",
+      "role": "从 Product IR、采购件和装配生成 EBOM/MBOM、图纸索引、工艺和检验文件。",
+      "outputs": [
+        "BOM.csv",
+        "BOM.xlsx",
+        "process_plan.json",
+        "PDF",
+        "release_manifest"
+      ],
+      "authority": "engineering_document_after_checks",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "i2p.documents",
+          "label": "结构化数据导出 + openpyxl / ReportLab",
+          "transport": "native_js_and_python",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "versioned Product IR",
+            "verified quantities",
+            "approved templates"
+          ],
+          "reference": null,
+          "notes": ""
+        },
+        {
+          "id": "office.mcp",
+          "label": "用户授权的文档/表格 MCP",
+          "transport": "external_mcp",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "workspace consent"
+          ],
+          "reference": null,
+          "notes": "用于协作或输出；不做工程权威数据源。"
+        }
+      ]
+    },
+    {
+      "id": "enterprise.plm",
+      "group": "enterprise",
+      "role": "PDM/PLM 版本发布与变更，ERP/MES 工单及询价、采购数据交换；本项目默认只出文档/草案。",
+      "outputs": [
+        "release_record",
+        "RFQ_package",
+        "BOM_exchange",
+        "draft_work_order"
+      ],
+      "authority": "external_records_after_approval",
+      "priority": "P2",
+      "providers": [
+        {
+          "id": "enterprise.mcp",
+          "label": "授权的 PLM / ERP / MES / 供应商 MCP 或 API",
+          "transport": "external_mcp_or_rest_api",
+          "binding": "planned",
+          "availability": "not_probed",
+          "requires": [
+            "enterprise credentials",
+            "scoped permissions",
+            "separate write approval"
+          ],
+          "reference": null,
+          "notes": "候选 Teamcenter、Windchill、Odoo、企业自有系统；不自动下单、投产或控制设备。"
+        }
+      ]
+    },
+    {
+      "id": "delivery.viewer",
+      "group": "documentation",
+      "role": "本地交互展示、审阅、可下载的项目文件。",
+      "outputs": [
+        "HTML",
+        "GLB",
+        "review_sheet"
+      ],
+      "authority": "presentation_only",
+      "priority": "P0",
+      "providers": [
+        {
+          "id": "threejs",
+          "label": "现有 Three.js 查看器",
+          "transport": "bundled_js",
+          "binding": "existing_adapter",
+          "availability": "not_probed",
+          "requires": [
+            "reviewed model"
+          ],
+          "reference": null,
+          "notes": "展示不是工程几何或生产放行。"
+        }
+      ]
+    }
+  ]
+}

@@ -1,11 +1,15 @@
 ---
 name: image2project
-description: Convert one photo of a manufactured object into a reviewed reconstruction brief, 3D GLB, STL, orthographic drawings, interactive HTML, or template-based sewing patterns. 用实物照片复刻、图生3D、建模、3D打印、工程图、毛绒玩具纸样时使用。
+description: Industrial design and manufacturing capability plugin for general-purpose agents: understand product images, discover engineering tool providers, build reviewed geometry and production document packages as implemented capabilities allow. 用于工业产品识别、复刻、重新设计、工程CAD、制造工艺、生产资料及当前已支持的3D和纸样工作流。
 ---
 
 # Image2Project
 
-This skill is independent of the host model. The agent looks at the image; the bundled deterministic tools handle files, hashes, rendering, API calls and pattern geometry. Never invent a visual observation or a user approval.
+Image2Project is an industrial-design and manufacturing domain plugin, not a general agent or a CAD/CAM replacement. The host owns conversation, planning and visual reasoning; the plugin owns engineering contracts, capability discovery, evidence, validation and deliverables. External models propose observations or candidates; engineering kernels produce geometry and process data. Never invent a visual observation, provider result or user approval.
+
+Start with i2p_capabilities to discover the provider catalog. It is read-only and offline: existing_adapter means a limited adapter exists, host_managed requires a real host tool, and planned means not callable through this plugin. Availability is not_probed. Call i2p_doctor for the existing runtime; never claim a planned CAD, CAM, simulation or MCP provider is ready. A host-installed MCP server is not automatically accessible from the plugin. Future adapters must bind explicitly configured provider tools and validate actual output artifacts.
+
+Use a process-specific engineering route; do not funnel every request through Tripo or a toy pattern. The current executable workflow below is legacy single-image/mesh and template-based functionality. For an unsupported production route, identify missing engineering inputs and the missing provider rather than generating fictional files. A GLB, mesh-derived drawing, or user acceptance is not a production release. Physical validation is a separate stage; engineering evidence and applicable release requirements must not be skipped.
 
 ## Choose the tool transport
 
