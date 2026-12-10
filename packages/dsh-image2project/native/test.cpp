@@ -4,6 +4,7 @@
 #include "math/manufacturing.hpp"
 #include "math/structures.hpp"
 #include "math/linear_algebra.hpp"
+#include "math/contacts.hpp"
 #include <iostream>
 void check(bool ok){if(!ok)throw std::runtime_error("fixture assertion failed");}
 int main(){
@@ -29,6 +30,9 @@ int main(){
   const auto sol=i2p::linear::solve_dense({{0,2},{1,3}},{4,7});
   check(std::abs(sol.x[0]-1)<1e-12&&std::abs(sol.x[1]-2)<1e-12&&sol.relative_backward_error<1e-12);
   bool singular=false;try{(void)i2p::linear::solve_dense({{1,2},{2,4}},{3,6});}catch(const std::invalid_argument&){singular=true;}check(singular);
+  const auto contacts=i2p::geometry::face_contacts({{{0,0,0},{100,20,18}},{{0,0,18},{100,20,10}}});
+  check(contacts.size()==1&&contacts[0].axis==2&&contacts[0].area==2000);
+  bool overlap=false;try{(void)i2p::geometry::face_contacts({{{0,0,0},{100,20,18}},{{0,0,10},{100,20,10}}});}catch(const std::invalid_argument&){overlap=true;}check(overlap);
   const auto x=i2p::cabinet({800,1200,350,18,5,3});
   check(x.inner==764&&x.body==345&&x.gap==277.5);
   check(x.panels.size()==8&&x.panels[4].z==295.5&&x.volume==43426200);
