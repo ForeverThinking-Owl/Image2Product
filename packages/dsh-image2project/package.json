@@ -9,7 +9,8 @@
     "index.js",
     "src/",
     "skill/",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "engine/"
   ],
   "engines": {
     "dsh": ">=0.2.0 <0.4.0"

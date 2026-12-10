@@ -105,10 +105,30 @@ check('prompt carries unknown boundaries', prompt.text.includes('未知/不可�
 const prompt2 = await call('i2p_build_prompt', { run_id: created.run_id })
 check('rebuild reuses the same version', prompt2.version === prompt.version && prompt2.reused === true, prompt2.version + ' vs ' + prompt.version)
 
+// 5c. prompt card (needs Python + Pillow + a CJK font)
+const card = await call('i2p_prompt_card', { run_id: created.run_id })
+if (card.ok === false) {
+  console.log('SKIP prompt card :: ' + String(card.error).split('\n')[0].slice(0, 160))
+} else {
+  check('prompt_card renders a png', /prompt-card-(structure|texture)-v\d+\.png$/.test(card.card_file), card.card_file)
+  check('prompt_card has the expected canvas', card.width === 1600 && card.height >= 1400 && card.height <= 2400, card.width + 'x' + card.height)
+  check('prompt_card records both hashes', card.card_sha256?.length === 64 && card.prompt_sha256?.length === 64)
+  const again = await call('i2p_prompt_card', { run_id: created.run_id })
+  check('prompt_card is deterministic', again.card_sha256 === card.card_sha256 && again.bytes === card.bytes,
+    again.card_sha256 + ' vs ' + card.card_sha256)
+  const pngPath = path.join(tmp, card.card_file)
+  const head = await fs.readFile(pngPath).then((b) => b.subarray(0, 8))
+  check('prompt_card is really a png', head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47)
+}
+
 // 6. status
 const status = await call('i2p_status', { run_id: created.run_id })
 check('status reports prompt ok', status.stages.find((s) => s.stage === 'prompt').status === 'ok', JSON.stringify(status.stages))
 check('status does not claim a model', status.stages.find((s) => s.stage === 'model').status === 'missing')
+if (card.ok !== false) {
+  check('status reports the card as present', status.stages.find((s) => s.stage === 'prompt_card').status === 'ok',
+    JSON.stringify(status.stages.find((s) => s.stage === 'prompt_card')))
+}
 
 // 7. guard blocks a prompt whose recognition changed
 const manifestPath = path.join(runsRoot, created.run_id, 'manifest.json')
