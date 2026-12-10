@@ -37,6 +37,14 @@ for p in tpl["pieces"]:
                           "b": "%s#%d" % (target, j + 1),
                           "edge_a": s["edge"], "edge_b": edge})
 
+for ring in tpl.get("rings", []):
+    a_ref = ring["a"][0]
+    b_ref = ring["b"][0]
+    seams.append({"a": "%s#1" % a_ref["piece"], "b": "%s#1" % b_ref["piece"],
+                  "edge_a": a_ref["edge"], "edge_b": b_ref["edge"],
+                  "ring": ring.get("id", "ring"),
+                  "ring_note": ring.get("note")})
+
 parent = {u: u for u in instances}
 units = {u: {u} for u in instances}
 def find(x):
@@ -77,10 +85,13 @@ def merge_pass(remaining, same_family_only):
         if best is None:
             break
         _, s, ra, rb = best
+        if s.get("ring"):
+            label = "环缝 %s（整圈对整圈，先四等分打对位点）" % s["ring"]
+        else:
+            label = "%s.%s  <->  %s.%s" % (s["a"].split("#")[0], s["edge_a"],
+                                           s["b"].split("#")[0], s["edge_b"])
         done.append({"left": sorted(units[ra]), "right": sorted(units[rb]),
-                     "phase": 1 if same_family_only else 2,
-                     "seam": "%s.%s  <->  %s.%s" % (s["a"].split("#")[0], s["edge_a"],
-                                                    s["b"].split("#")[0], s["edge_b"])})
+                     "phase": 1 if same_family_only else 2, "seam": label})
         parent[rb] = ra
         units[ra] = units[ra] | units[rb]
         del units[rb]
@@ -104,8 +115,8 @@ steps += merge_pass(list(seams), False)    # then join them into the bear
 roots = {}
 for u in instances:
     roots.setdefault(find(u), set()).add(u)
-orphans = [sorted(v) for k, v in roots.items() if len(v) < len(instances)]
-orphans = [o for o in orphans if len(o) > 0]
+groups = sorted(roots.values(), key=len, reverse=True)
+orphans = [sorted(g) for g in groups[1:]] if len(groups) > 1 else []
 
 lines = []
 lines.append("# 缝制工序单 — %s" % tpl.get("title", tpl.get("id")))
@@ -161,9 +172,9 @@ if orphans:
     lines.append("")
 lines.append("## 4. 未定义的部分")
 lines.append("")
-lines.append("- **四肢与身体的连接方式尚未定义**：模板里没有四肢在身体上的开口，工序到此为止。")
 lines.append("- 翻面、填棉、封口不在缝线图里，需人工判断。")
-lines.append("- 耳朵、端盖建议最后手缝，机器缝容易歪。")
+lines.append("- 没有在 3c 里列出的件，都已经连到主体；3c 里列出的，必须人工决定。")
+lines.append("- 端盖、垫片这类小件建议最后手缝，机器缝容易歪。")
 lines.append("")
 lines.append("---")
 lines.append("")
