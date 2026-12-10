@@ -135,8 +135,9 @@ def layout(pieces, gap_mm=12.0):
     cursor_x = 0.0
     for pc in pieces:
         minx = min(p[0] for p in pc["cut"])
+        miny = min(p[1] for p in pc["cut"])
         for key in ("net", "cut"):
-            pc[key] = [(p[0] - minx + cursor_x, p[1]) for p in pc[key]]
+            pc[key] = [(p[0] - minx + cursor_x, p[1] - miny) for p in pc[key]]
         cursor_x += max(p[0] for p in pc["cut"]) + gap_mm
     return pieces
 
