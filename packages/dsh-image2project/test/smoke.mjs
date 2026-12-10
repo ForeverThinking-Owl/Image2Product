@@ -17,7 +17,10 @@ plugin.apply(ctx, {})
 
 const tools = registered.filter((name) => name.startsWith('i2p_'))
 const skills = registered.filter((name) => name.startsWith('skill:'))
-const expected = ['i2p_doctor', 'i2p_create_project', 'i2p_save_recognition', 'i2p_confirm', 'i2p_build_prompt', 'i2p_status']
+const expected = [
+  'i2p_doctor', 'i2p_create_project', 'i2p_save_recognition', 'i2p_confirm', 'i2p_build_prompt',
+  'i2p_prompt_card', 'i2p_status', 'i2p_tripo_balance', 'i2p_tripo_submit', 'i2p_tripo_status',
+]
 
 const problems = []
 if (plugin.name !== 'image2project') problems.push('unexpected plugin name: ' + plugin.name)

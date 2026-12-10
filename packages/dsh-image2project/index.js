@@ -29,6 +29,8 @@ const DEFAULTS = {
   tripoApiKeyEnv: 'TRIPO_API_KEY',
   tripoDomain: 'ai',
   tripoModel: 'v3.1-20260211',
+  tripoApiKey: '',
+  tripoBaseUrl: '',
   features: { previewReal: false, print: false, geopdf: false },
   autoInstall: false,
   maxUploadBytes: 20 * 1024 * 1024,
@@ -46,6 +48,8 @@ function normalize(raw) {
     tripoApiKeyEnv: asString(value.tripoApiKeyEnv, DEFAULTS.tripoApiKeyEnv) || DEFAULTS.tripoApiKeyEnv,
     tripoDomain: value.tripoDomain === 'com' ? 'com' : 'ai',
     tripoModel: asString(value.tripoModel, DEFAULTS.tripoModel) || DEFAULTS.tripoModel,
+    tripoApiKey: asString(value.tripoApiKey, DEFAULTS.tripoApiKey),
+    tripoBaseUrl: asString(value.tripoBaseUrl, DEFAULTS.tripoBaseUrl),
     features: {
       previewReal: features.previewReal === true,
       print: features.print === true,

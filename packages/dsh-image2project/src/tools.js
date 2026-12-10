@@ -27,6 +27,10 @@ import {
 import { MAX_IMAGE_BYTES, sniffImage } from './image.js'
 import { blocksFromPrompt, buildCardSpec, cardPaths, CARD_RENDERER_VERSION } from './card.js'
 import { resolvePython, runEngine } from './engine.js'
+import {
+  baseUrlFor, downloadModel, getTask, imageToModel, modelUrlFromOutput, resolveDomain, TERMINAL_STATES,
+  tryBalance, uploadFile,
+} from './tripo.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -37,6 +41,28 @@ const CARD_SCRIPT = path.join(HERE, '..', 'engine', 'card.py')
 
 function summarize(lines) {
   return lines.filter((line) => line !== undefined && line !== null && line !== '').join('\n')
+}
+
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      const error = new Error('aborted')
+      error.name = 'AbortError'
+      reject(error)
+      return
+    }
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      const error = new Error('aborted')
+      error.name = 'AbortError'
+      reject(error)
+    }
+    if (signal) signal.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 function safeBaseName(filename, ext) {
@@ -135,6 +161,9 @@ export function registerTools(ctx, config) {
   }
 
   async function tripoKey(repoRoot) {
+    if (typeof config.tripoApiKey === 'string' && config.tripoApiKey.trim()) {
+      return { key: config.tripoApiKey.trim(), source: 'plugin-config' }
+    }
     const envName = config.tripoApiKeyEnv || 'TRIPO_API_KEY'
     const fromEnv = process.env[envName]
     if (fromEnv && fromEnv.trim()) return { key: fromEnv.trim(), source: 'env:' + envName }
@@ -142,6 +171,37 @@ export function registerTools(ctx, config) {
     const text = await fs.readFile(legacy, 'utf8').catch(() => null)
     if (text && text.trim()) return { key: text.trim(), source: 'legacy-secret-file' }
     return null
+  }
+
+  /** Resolve key + base URL + balance in one step; never throws for a missing balance. */
+  async function tripoConnect(exec, repoRoot) {
+    const found = await tripoKey(repoRoot)
+    if (!found) {
+      throw new Error('no Tripo API key: set ' + (config.tripoApiKeyEnv || 'TRIPO_API_KEY') + ', or add tripoApiKey to the plugin config')
+    }
+    if (config.tripoBaseUrl) {
+      const balance = await tryBalance({ baseUrl: config.tripoBaseUrl, key: found.key, signal: exec.signal })
+      return { key: found.key, keySource: found.source, baseUrl: config.tripoBaseUrl, domain: config.tripoDomain, balance }
+    }
+    const resolved = await resolveDomain({ key: found.key, preferred: config.tripoDomain, signal: exec.signal })
+    if (!resolved.ok) {
+      return {
+        key: found.key,
+        keySource: found.source,
+        baseUrl: baseUrlFor(config.tripoDomain),
+        domain: config.tripoDomain,
+        balance: { ok: false, error: resolved.error },
+        tried: resolved.tried,
+      }
+    }
+    return {
+      key: found.key,
+      keySource: found.source,
+      baseUrl: resolved.baseUrl,
+      domain: resolved.domain,
+      balance: resolved.balance,
+      tried: resolved.tried,
+    }
   }
 
   // ---------------------------------------------------------------- doctor
@@ -730,8 +790,14 @@ export function registerTools(ctx, config) {
       push('prompt_card', manifest.prompt_card?.card_file ? 'ok' : 'missing', manifest.prompt_card?.card_file ? manifest.prompt_card.card_file : 'not rendered')
 
       // model
-      if (!manifest.model?.file) push('model', 'missing', 'no locked model')
-      else {
+      const candidate = manifest.models?.A
+      if (!manifest.model?.file) {
+        if (candidate?.sha256) {
+          push('model', 'pending', 'candidate downloaded (' + String(candidate.sha256).slice(0, 12) + '), not reviewed or locked')
+        } else {
+          push('model', 'missing', 'no locked model')
+        }
+      } else {
         const abs = path.isAbsolute(manifest.model.file) ? manifest.model.file : path.resolve(repoRoot, manifest.model.file)
         const digest = await sha256File(abs).catch(() => null)
         push('model', digest === manifest.model.sha256 && !manifest.model.stale ? 'ok' : 'stale',
@@ -753,7 +819,9 @@ export function registerTools(ctx, config) {
             : firstGap.stage === 'confirm' ? 'call i2p_confirm with the user\'s choice'
               : firstGap.stage === 'prompt' ? 'call i2p_build_prompt'
                 : firstGap.stage === 'prompt_card' ? 'render the prompt card'
-                  : firstGap.stage === 'model' ? 'generate with Tripo, check the model, then lock it'
+                  : firstGap.stage === 'model' ? (manifest.models?.A?.sha256
+                    ? 'review the downloaded candidate, then lock it'
+                    : 'generate with Tripo, check the model, then lock it')
                     : 'regenerate the stale deliverable'
 
       return { listed: false, ok: firstGap === undefined, run_id: runId, stages, next_action: nextAction }
@@ -871,6 +939,366 @@ export function registerTools(ctx, config) {
         body_font_px: rendered.body_font_px,
         font: path.basename(rendered.font),
         renderer_version: CARD_RENDERER_VERSION,
+      }
+    },
+  })
+
+  // ------------------------------------------------------------ tripo: balance
+  ctx.tools.register({
+    name: 'i2p_tripo_balance',
+    description: 'Read the Tripo credit balance and work out which site (.ai or .com) this API key belongs to. Read-only, costs nothing. Use it before proposing a paid generation.',
+    parameters: { type: 'object', additionalProperties: false, properties: {} },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(value.ok
+        ? summarize([
+          'Tripo ' + value.domain + ' | balance ' + String(value.balance) + (value.currency ? ' ' + value.currency : ''),
+          'key from ' + value.key_source,
+          value.note ?? '',
+        ])
+        : 'balance unavailable: ' + value.error),
+    },
+    isConcurrencySafe: () => true,
+    async execute(args, exec) {
+      const { repoRoot } = await resolveEnv(exec)
+      const conn = await tripoConnect(exec, repoRoot)
+      const balance = conn.balance ?? {}
+      return {
+        ok: balance.ok === true,
+        domain: conn.domain,
+        base_url: conn.baseUrl,
+        balance: balance.ok ? balance.balance : null,
+        currency: balance.ok ? balance.currency : null,
+        frozen: balance.ok ? balance.frozen : null,
+        key_source: conn.keySource,
+        tried: balance.attempts ?? conn.tried ?? null,
+        error: balance.ok ? null : (balance.error ?? 'balance unavailable'),
+        note: balance.ok ? null : 'the key may still work for generation; balance is only a preflight',
+      }
+    },
+  })
+
+  // ------------------------------------------------------------- tripo: submit
+  ctx.tools.register({
+    name: 'i2p_tripo_submit',
+    description: 'Submit one paid Tripo image-to-model task from the archived photo. Refuses to run without an explicit approval object carrying the user\'s own words, refuses when a task is already active, and refuses when the balance is known to be zero. Shows nothing here: ask the user first, then pass their answer.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['run_id', 'approval'],
+      properties: {
+        run_id: { type: 'string' },
+        approval: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['confirmed', 'user_answer'],
+          properties: {
+            confirmed: { type: 'boolean', description: 'Must be true. Only after the user agreed in this turn.' },
+            user_answer: { type: 'string', description: 'The user\'s own words approving the spend.' },
+          },
+        },
+        model: { type: 'string', description: 'Tripo model id; defaults to the plugin config.' },
+      },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(value.ok
+        ? summarize([
+          'submitted: task ' + value.task_id,
+          'site ' + value.domain + ' | model ' + value.model + ' | balance before ' + String(value.balance_before ?? 'unknown'),
+          'input ' + value.input.file + ' (' + value.input.sha256.slice(0, 12) + ', ' + value.input.bytes + ' bytes)',
+          '',
+          value.next_step,
+        ])
+        : 'not submitted: ' + value.error),
+    },
+    timeoutMs: 240000,
+    async execute(args, exec) {
+      const { repoRoot, runsRoot } = await resolveEnv(exec)
+      const runId = String(args.run_id)
+      const approval = args.approval ?? {}
+      if (approval.confirmed !== true) {
+        return { ok: false, error: 'approval.confirmed must be true. Ask the user in this turn and pass their answer; nothing was submitted.' }
+      }
+      const userAnswer = String(approval.user_answer ?? '').trim()
+      if (!userAnswer) {
+        return { ok: false, error: 'approval.user_answer is required: quote what the user actually said. Nothing was submitted.' }
+      }
+
+      const context = await currentContext(runsRoot, repoRoot, runId)
+      const manifest = context.manifest
+      const runDir = runDirOf(runsRoot, runId)
+      const submissionPathAbs = path.join(runDir, 'submissions', 'a.json')
+      const previous = await readJson(submissionPathAbs).catch(() => null)
+      if (previous && previous.task_id && !['failed', 'expired', 'cancelled', 'canceled'].includes(String(previous.status))) {
+        return {
+          ok: false,
+          error: 'this run already has a Tripo task (' + previous.task_id + ', status ' + previous.status + '). Poll it with i2p_tripo_status instead of paying twice.',
+          task_id: previous.task_id,
+        }
+      }
+
+      const conn = await tripoConnect(exec, repoRoot)
+      const balance = conn.balance ?? {}
+      if (balance.ok && Number(balance.balance) <= 0) {
+        return { ok: false, error: 'Tripo balance is ' + String(balance.balance) + '; top up before submitting. Nothing was submitted.' }
+      }
+
+      const inputAbs = context.original
+      const inputSha = context.inputSha
+      const stat = await fs.stat(inputAbs)
+      const model = String(args.model || config.tripoModel)
+
+      const uploaded = await uploadFile({ baseUrl: conn.baseUrl, key: conn.key, filePath: inputAbs, signal: exec.signal })
+      let created
+      try {
+        created = await imageToModel({ baseUrl: conn.baseUrl, key: conn.key, token: uploaded.token, model, signal: exec.signal })
+      } catch (error) {
+        // An ambiguous failure must never be auto-retried: it may have charged.
+        const ambiguous = !(error && error.code !== undefined)
+        const failedAt = nowIso()
+        await writeJson(submissionPathAbs, {
+          run_id: runId,
+          variant: 'A',
+          mode: context.mode,
+          domain: conn.domain,
+          api_base: conn.baseUrl,
+          model,
+          input_file: toStoredPath(repoRoot, inputAbs),
+          input_sha256: inputSha,
+          input_bytes: stat.size,
+          approval: { confirmed: true, user_answer: userAnswer, recorded_at: failedAt },
+          balance_before: balance.ok ? balance.balance : null,
+          upload_token: uploaded.token,
+          status: ambiguous ? 'submission_outcome_unknown' : 'failed',
+          error: error?.message ?? String(error),
+          failed_at: failedAt,
+        })
+        throw new Error('Tripo submission failed (' + (ambiguous ? 'outcome unknown, check the Tripo dashboard before retrying' : 'rejected') + '): ' + (error?.message ?? error))
+      }
+
+      const submittedAt = nowIso()
+      const record = {
+        run_id: runId,
+        variant: 'A',
+        mode: context.mode,
+        tool: 'Tripo v3 OpenAPI (image-to-model)',
+        domain: conn.domain,
+        api_base: conn.baseUrl,
+        model,
+        source_input_sha256: inputSha,
+        source_recognition_sha256: context.recognitionSha,
+        selected_subject_ids: context.selection,
+        prompt_sha256: manifest.prompt.text_sha256,
+        input_file: toStoredPath(repoRoot, inputAbs),
+        input_sha256: inputSha,
+        input_bytes: stat.size,
+        approval: { confirmed: true, user_answer: userAnswer, recorded_at: submittedAt },
+        balance_before: balance.ok ? balance.balance : null,
+        balance_currency: balance.ok ? balance.currency : null,
+        upload_token: uploaded.token,
+        request_body: created.requestBody,
+        task_id: created.taskId,
+        status: 'queued',
+        submitted_at: submittedAt,
+        last_poll: null,
+        model_output: null,
+        native_text_prompt_sent: false,
+      }
+      if (previous) {
+        const historyDir = path.join(runDir, 'submissions', 'history')
+        await fs.mkdir(historyDir, { recursive: true })
+        await writeJson(path.join(historyDir, 'a-' + stampLocal() + '.json'), previous)
+      }
+      await writeJson(submissionPathAbs, record)
+
+      const latest = await loadManifest(runsRoot, runId)
+      latest.submissions = [...(latest.submissions ?? []), {
+        variant: 'A',
+        task_id: created.taskId,
+        status: 'queued',
+        submitted_at: submittedAt,
+        input_sha256: inputSha,
+        domain: conn.domain,
+        model,
+      }]
+      await saveManifest(runsRoot, runId, latest)
+
+      return {
+        ok: true,
+        run_id: runId,
+        task_id: created.taskId,
+        status: 'queued',
+        domain: conn.domain,
+        model,
+        balance_before: record.balance_before,
+        input: { file: record.input_file, sha256: inputSha, bytes: stat.size },
+        submission_file: toStoredPath(repoRoot, submissionPathAbs),
+        next_step: 'call i2p_tripo_status to poll; generation usually takes 1-3 minutes.',
+      }
+    },
+  })
+
+  // ------------------------------------------------------------- tripo: status
+  ctx.tools.register({
+    name: 'i2p_tripo_status',
+    description: 'Poll the Tripo task for this run, waiting up to wait_seconds. On success it downloads the GLB, verifies it is a GLB v2, records its sha256 and the credit delta. Safe to call repeatedly: a downloaded task is returned from disk without re-downloading.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['run_id'],
+      properties: {
+        run_id: { type: 'string' },
+        wait_seconds: { type: 'number', description: 'How long to wait inside this call (default 60, max 240).' },
+      },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(value.ok
+        ? summarize([
+          'task ' + value.task_id + ' | ' + value.status + (value.progress !== undefined ? ' | ' + value.progress + '%' : ''),
+          value.model_file ? 'model -> ' + value.model_file : '',
+          value.model_sha256 ? 'sha256 ' + value.model_sha256 + ' | ' + value.bytes + ' bytes' : '',
+          value.paid_credits !== null && value.paid_credits !== undefined ? 'credits spent ' + value.paid_credits : '',
+          value.next_step ?? '',
+        ])
+        : 'status unavailable: ' + value.error),
+    },
+    timeoutMs: 300000,
+    async execute(args, exec) {
+      const { repoRoot, runsRoot } = await resolveEnv(exec)
+      const runId = String(args.run_id)
+      const runDir = runDirOf(runsRoot, runId)
+      const submissionPathAbs = path.join(runDir, 'submissions', 'a.json')
+      const submission = await readJson(submissionPathAbs).catch(() => null)
+      if (!submission?.task_id) {
+        throw new Error('this run has no Tripo task; call i2p_tripo_submit first (it needs the user\'s approval)')
+      }
+      if (submission.status === 'downloaded' && submission.model_file) {
+        const abs = path.isAbsolute(submission.model_file) ? submission.model_file : path.resolve(repoRoot, submission.model_file)
+        const exists = await fs.stat(abs).catch(() => null)
+        if (exists?.isFile()) {
+          return {
+            ok: true,
+            run_id: runId,
+            task_id: submission.task_id,
+            status: 'downloaded',
+            progress: 100,
+            model_file: submission.model_file,
+            model_sha256: submission.model_sha256,
+            bytes: submission.model_bytes,
+            paid_credits: submission.paid_credits ?? null,
+            cached: true,
+          }
+        }
+      }
+
+      const conn = await tripoConnect(exec, repoRoot)
+      const waitMs = Math.min(Math.max(Number(args.wait_seconds ?? 60), 0), 240) * 1000
+      const deadline = Date.now() + waitMs
+      let task = null
+      for (;;) {
+        task = await getTask({ baseUrl: conn.baseUrl, key: conn.key, taskId: submission.task_id, signal: exec.signal })
+        submission.last_poll = { at: nowIso(), status: task.status, progress: task.progress ?? null }
+        if (TERMINAL_STATES.has(String(task.status))) break
+        if (Date.now() + 3000 > deadline) break
+        await sleep(3000, exec.signal)
+      }
+
+      const status = String(task.status)
+      if (!TERMINAL_STATES.has(status)) {
+        await writeJson(submissionPathAbs, submission)
+        return {
+          ok: true,
+          run_id: runId,
+          task_id: submission.task_id,
+          status,
+          progress: task.progress ?? null,
+          model_file: null,
+          next_step: 'still running; call i2p_tripo_status again',
+        }
+      }
+
+      if (status !== 'success') {
+        submission.status = status
+        submission.error = 'task ended as ' + status
+        submission.finished_at = nowIso()
+        await writeJson(submissionPathAbs, submission)
+        return { ok: false, error: 'Tripo task ended as ' + status, task_id: submission.task_id, status }
+      }
+
+      const url = modelUrlFromOutput(task.output)
+      if (!url) {
+        submission.status = 'success_no_model_url'
+        submission.model_output = task.output
+        await writeJson(submissionPathAbs, submission)
+        return { ok: false, error: 'Tripo reported success but returned no model URL', task_id: submission.task_id, status }
+      }
+
+      const dest = path.join(runDir, 'models', 'A', 'tripo-' + submission.task_id + '.glb')
+      const downloaded = await downloadModel({ url, dest, signal: exec.signal })
+      const after = await tryBalance({ baseUrl: conn.baseUrl, key: conn.key, signal: exec.signal }).catch(() => null)
+      let paidCredits = null
+      if (after?.ok && typeof submission.balance_before === 'number' && typeof after.balance === 'number') {
+        const delta = Number(submission.balance_before) - Number(after.balance)
+        if (delta >= 0) paidCredits = delta
+      }
+
+      const at = nowIso()
+      Object.assign(submission, {
+        status: 'downloaded',
+        model_file: toStoredPath(repoRoot, downloaded.path),
+        model_sha256: downloaded.sha256,
+        model_bytes: downloaded.bytes,
+        model_output: task.output,
+        downloaded_at: at,
+        balance_after: after?.ok ? after.balance : null,
+        paid_credits: paidCredits,
+      })
+      await writeJson(submissionPathAbs, submission)
+
+      const manifest = await loadManifest(runsRoot, runId)
+      manifest.models = { ...(manifest.models ?? {}) }
+      manifest.models.A = {
+        variant: 'A',
+        file: submission.model_file,
+        model_file: submission.model_file,
+        sha256: downloaded.sha256,
+        model_sha256: downloaded.sha256,
+        bytes: downloaded.bytes,
+        model_bytes: downloaded.bytes,
+        task_id: submission.task_id,
+        downloaded_at: at,
+        mode: submission.mode,
+        source_input_sha256: submission.source_input_sha256,
+        source_recognition_sha256: submission.source_recognition_sha256,
+        selected_subject_ids: submission.selected_subject_ids,
+        checked_at: null,
+        acceptance: null,
+      }
+      if (paidCredits !== null) {
+        manifest.cost = {
+          paid_credits: (manifest.cost?.paid_credits ?? 0) + paidCredits,
+          currency: after?.currency ?? submission.balance_currency ?? null,
+          note: 'measured from the Tripo balance delta, not from a statement',
+          measured_at: at,
+          balance_before: submission.balance_before,
+          balance_after: after?.balance ?? null,
+        }
+      }
+      await saveManifest(runsRoot, runId, manifest)
+
+      return {
+        ok: true,
+        run_id: runId,
+        task_id: submission.task_id,
+        status: 'downloaded',
+        progress: 100,
+        model_file: submission.model_file,
+        model_sha256: downloaded.sha256,
+        bytes: downloaded.bytes,
+        paid_credits: paidCredits,
+        next_step: 'call i2p_status, then review the model before locking it',
       }
     },
   })
