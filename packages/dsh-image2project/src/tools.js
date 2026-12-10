@@ -47,6 +47,9 @@ const STL_SCRIPT = path.join(HERE, '..', 'engine', 'export_stl.py')
 const DRAWING_SCRIPT = path.join(HERE, '..', 'engine', 'drawing.py')
 const MASK_SCRIPT = path.join(HERE, '..', 'engine', 'mask.py')
 const CROP_SCRIPT = path.join(HERE, '..', 'engine', 'crop.py')
+const PATTERN_SCRIPT = path.join(HERE, '..', 'engine', 'pattern.py')
+const SHEET_PDF_SCRIPT = path.join(HERE, '..', 'engine', 'sheetpdf.py')
+const ASSEMBLY_SCRIPT = path.join(HERE, '..', 'engine', 'assembly.py')
 const BUILD_PARTS_SCRIPT = path.join(HERE, '..', 'engine', 'build_parts.py')
 const PATTERNS_SCRIPT = path.join(HERE, '..', 'engine', 'patterns.py')
 const RELIEF_SCRIPT = path.join(HERE, '..', 'engine', 'relief.py')
@@ -866,11 +869,14 @@ export function registerTools(ctx, config) {
         print: (record) => (record.watertight ? 'closed shell' : 'open shell') + ' · ' + (record.target_mm ?? '?') + ' mm',
         engineering: (record) => (record.width_mm ?? '?') + ' × ' + (record.depth_mm ?? '?') + ' × ' + (record.height_mm ?? '?') + ' mm',
       }
-      for (const kind of ['web', 'print', 'engineering']) {
+      const describePattern = (record) => (record.cuttable ? 'cuttable' : 'NOT cuttable')
+        + ' · ' + (record.pieces ?? '?') + ' pieces · ' + (record.pages ?? '?') + ' pages'
+      const describeAll = { ...describe, pattern: describePattern }
+      for (const kind of ['web', 'print', 'engineering', 'pattern']) {
         const record = manifest.deliverables?.[kind]
         if (!record) { push(kind, 'missing', 'not generated'); continue }
         if (record.stale) { push(kind, 'stale', record.stale_reason ?? 'the declared size changed'); continue }
-        push(kind, 'ok', describe[kind]?.(record) ?? (record.status ?? 'generated'))
+        push(kind, 'ok', describeAll[kind]?.(record) ?? (record.status ?? 'generated'))
       }
 
       const firstGap = stages.find((s) => s.status !== 'ok')
@@ -2476,6 +2482,142 @@ export function registerTools(ctx, config) {
         projection: Boolean(result.projection),
         names: result.names,
       }
+    },
+  })
+
+  // ---------------------------------------------------------- patterns
+  register({
+    name: 'i2p_pattern_templates',
+    description: 'List the sewing-pattern templates shipped with the plugin. Each one is designed seam data: pieces, which edge joins which, where the neck ring is. Read-only, no engine run.',
+    parameters: { type: 'object', additionalProperties: false, properties: {} },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(value.ok
+        ? summarize(value.templates.map((t) => t.id + ' — ' + t.title + ' (' + t.pieces + ' pieces)'))
+        : 'no templates: ' + value.error),
+    },
+    timeoutMs: 30000,
+    async execute() {
+      const dir = path.join(HERE, '..', 'templates')
+      const names = await fs.readdir(dir).catch(() => [])
+      const templates = []
+      for (const name of names.filter((n) => n.endsWith('.json')).sort()) {
+        const doc = await readJson(path.join(dir, name)).catch(() => null)
+        if (!doc || !Array.isArray(doc.pieces)) continue
+        templates.push({
+          id: doc.id, title: doc.title ?? doc.id, file: name,
+          pieces: doc.pieces.length, units: doc.units ?? 'mm',
+          reference_height_mm: doc.reference_height_mm ?? null,
+        })
+      }
+      return { ok: true, templates, count: templates.length }
+    },
+  })
+
+  register({
+    name: 'i2p_build_pattern',
+    description: 'Turn one pattern template into a sewable set: a 1:1 sheet packed onto A4 pages, a JSON record of every seam length check, and a step-by-step assembly sheet derived from the seam graph. Refuses to call a template good when a piece crosses itself, two seams disagree, an opening is too close to another, or a seam was declared twice.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['template'],
+      properties: {
+        template: { type: 'string', description: 'Template id from i2p_pattern_templates, or an absolute path to a template JSON.' },
+        run_id: { type: 'string', description: 'Optional run to record the result against.' },
+        seam_mm: { type: 'number', description: 'Seam allowance in millimetres, 0..40 (default 8).' },
+        out_dir: { type: 'string', description: 'Optional absolute output directory; defaults to <runs>/<run>/patterns/<template>.' },
+      },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(value.ok
+        ? summarize([
+          'template ' + value.template,
+          (value.cuttable ? 'CUTTABLE' : 'NOT CUTTABLE') + ' · ' + value.pieces + ' pieces · ' + value.pages + ' A4 pages',
+          'seams ' + value.seams_ok + '/' + value.seams_total + ' · rings ' + value.rings_ok + '/' + value.rings_total + ' · ' + value.mismatches + ' mismatches',
+          'sheet ' + value.pdf,
+          'assembly ' + value.assembly,
+          '',
+          value.cuttable ? 'say what it does not prove: no one has sewn it' : 'do not hand this over: ' + JSON.stringify(value.problems),
+        ])
+        : 'not built: ' + value.error),
+    },
+    timeoutMs: 300000,
+    async execute(args, exec) {
+      const { repoRoot, runsRoot } = await resolveEnv(exec)
+      const seam = Math.min(Math.max(Number(args.seam_mm ?? 8), 0), 40)
+      const wanted = String(args.template)
+
+      let templatePath = wanted
+      if (!path.isAbsolute(wanted)) {
+        templatePath = path.join(HERE, '..', 'templates', wanted.endsWith('.json') ? wanted : wanted + '.json')
+      }
+      const template = await readJson(templatePath).catch(() => null)
+      if (!template || !Array.isArray(template.pieces)) {
+        return { ok: false, error: 'no template at ' + templatePath + '; call i2p_pattern_templates first' }
+      }
+
+      const runId = args.run_id ? String(args.run_id) : null
+      const outDir = args.out_dir
+        ? String(args.out_dir)
+        : path.join(runId ? runDirOf(runsRoot, runId) : runsRoot, 'patterns', String(template.id))
+
+      const python = await resolvePython({ configured: config.pythonPath, engineScript: CARD_SCRIPT, signal: exec.signal })
+      if (!python.python) return { ok: false, error: 'the pattern engine needs Python 3; install it or set pythonPath' }
+      await fs.mkdir(outDir, { recursive: true })
+
+      const report = await runEngine(python.python, PATTERN_SCRIPT, {
+        args: ['--template', templatePath, '--out-dir', outDir, '--seam', String(seam)],
+        timeoutMs: 180000,
+        signal: exec.signal,
+      })
+      const pdf = await runEngine(python.python, SHEET_PDF_SCRIPT, {
+        args: ['--template', templatePath, '--out-dir', outDir, '--seam', String(seam)],
+        timeoutMs: 240000,
+        signal: exec.signal,
+      })
+      const assemblyPath = path.join(outDir, 'assembly.md')
+      const asm = await runEngine(python.python, ASSEMBLY_SCRIPT, {
+        args: ['--template', templatePath, '--out', assemblyPath],
+        timeoutMs: 120000,
+        signal: exec.signal,
+      })
+
+      const result = {
+        ok: true,
+        template: template.id,
+        title: template.title ?? template.id,
+        seam_mm: seam,
+        cuttable: Boolean(report.cuttable),
+        pieces: report.pieces,
+        pages: pdf.pages,
+        pdf: toStoredPath(repoRoot, path.join(outDir, String(pdf.pdf))),
+        assembly: toStoredPath(repoRoot, assemblyPath),
+        assembly_steps: asm.steps,
+        seams_ok: (report.seams ?? []).filter((s) => s.status === 'ok').length,
+        seams_total: (report.seams ?? []).length,
+        rings_ok: (report.rings ?? []).filter((r) => r.status === 'ok').length,
+        rings_total: (report.rings ?? []).length,
+        mismatches: report.mismatches,
+        problems: report.self_intersections ?? [],
+        notes: [
+          'a pattern that has never been sewn is a draft, not a product',
+          'the sheet is 1:1: print at 100% and measure the 100 mm square before cutting',
+        ],
+      }
+
+      if (runId) {
+        const manifest = await loadManifest(runsRoot, runId)
+        manifest.deliverables = { ...(manifest.deliverables ?? {}) }
+        manifest.deliverables.pattern = {
+          template: template.id, seam_mm: seam, cuttable: result.cuttable,
+          pieces: result.pieces, pages: result.pages, pdf: result.pdf,
+          assembly: result.assembly, mismatches: result.mismatches,
+          created_at: nowIso(),
+        }
+        await saveManifest(runsRoot, runId, manifest)
+      }
+      return result
     },
   })
 
