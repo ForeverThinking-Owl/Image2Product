@@ -68,6 +68,46 @@
       "id": "techdraw",
       "url": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/TechDraw_Workbench.md",
       "role": "CAD projection, section, dimensions, SVG/PDF/DXF."
+    },
+    {
+      "id": "single-view-metrology",
+      "url": "https://www.robots.ox.ac.uk/~vgg/publications/2000/Criminisi00a/",
+      "role": "Peer-reviewed single-perspective affine measurement using vanishing directions/reference plane, common scale and uncertainty propagation; not arbitrary absolute measurement."
+    },
+    {
+      "id": "scipy-least-squares",
+      "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.least_squares.html",
+      "role": "Bounded robust nonlinear fitting of projected feature points to parametric geometry. Report residuals, rank/identifiability and multiple plausible solutions."
+    },
+    {
+      "id": "single-image-furniture",
+      "url": "https://www.sciencedirect.com/science/article/pii/S0097849316300498",
+      "role": "Gao et al. 2016, Modeling interactive furniture from a single image, DOI 10.1016/j.cag.2016.05.006. Labeled part boxes, structure inference and interactive parts; abstract reviewed, full implementation unverified."
+    },
+    {
+      "id": "fabricatable-furniture",
+      "url": "https://doi.org/10.1145/2010324.1964980",
+      "role": "Lau et al. 2011, Converting 3D furniture models to fabricatable parts and connectors. Formal cabinet/table grammars, primitive/structural analysis and connectors; abstract reviewed, full implementation unverified."
+    },
+    {
+      "id": "shapeassembly",
+      "url": "https://rkjones4.github.io/shapeAssembly.html",
+      "role": "Jones et al. 2020, domain-specific language for hierarchical cuboid assemblies; shape synthesis reference, not a manufacturing validation system."
+    },
+    {
+      "id": "shape-programs",
+      "url": "https://shape2prog.csail.mit.edu/",
+      "role": "Tian et al. 2019, symbolic shape programs, symmetry, repetitions, optional image-to-shape integration; research candidate."
+    },
+    {
+      "id": "partnet",
+      "url": "https://cs.stanford.edu/~kaichun/partnet/",
+      "role": "Mo et al. 2019, hierarchical semantic/instance 3D-part annotations; potential recognition evaluation dataset subject to data access/license."
+    },
+    {
+      "id": "sketchgraphs",
+      "url": "https://princetonlips.github.io/SketchGraphs/",
+      "role": "CAD sketch constraint graph dataset; evaluate constraint inference after verifying license and provenance."
     }
   ],
   "algorithms": [
@@ -209,6 +249,53 @@
       "sources": [
         "cadquery-export",
         "techdraw"
+      ]
+    },
+    {
+      "id": "vision.single_view_metrology",
+      "state": "research",
+      "method": "Detect/verify vanishing directions and reference plane, rectify perspective, transfer a measured reference scale where mathematically justified; propagate uncertainty. Unknown depth/hidden geometry remains unresolved.",
+      "sources": [
+        "single-view-metrology",
+        "opencv"
+      ]
+    },
+    {
+      "id": "geometry.constraint_fit",
+      "state": "research",
+      "method": "Fit a bounded parameter vector to observed 2D corners/edges/masks using camera projection, robust least-squares residuals, constraints and identifiability analysis.",
+      "sources": [
+        "scipy-least-squares",
+        "single-view-metrology"
+      ]
+    },
+    {
+      "id": "geometry.inverse_procedural_model",
+      "state": "research",
+      "method": "Infer hierarchical cabinet graph, repetitions, reflection symmetry and part connectivity; generate constrained profile/feature plan, never arbitrary executable code.",
+      "sources": [
+        "single-image-furniture",
+        "shapeassembly",
+        "shape-programs"
+      ]
+    },
+    {
+      "id": "manufacturing.connector_grammar",
+      "state": "research",
+      "method": "Translate structural part roles and contacts to candidate joinery/connector grammar, then bind approved material and hardware specifications and verify drilling/assembly.",
+      "sources": [
+        "fabricatable-furniture",
+        "blum-technical",
+        "freecad-woodworking"
+      ]
+    },
+    {
+      "id": "validation.dataset_benchmark",
+      "state": "research",
+      "method": "Use licensed annotated furniture shapes and synthetic CAD renders from known dimensions to test part recognition, reprojection, scale error, assembly graph and geometry. Do not mistake a visual benchmark for manufacturing approval.",
+      "sources": [
+        "partnet",
+        "sketchgraphs"
       ]
     }
   ],
