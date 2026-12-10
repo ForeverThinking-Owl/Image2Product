@@ -18,6 +18,12 @@ Use a process-specific engineering route; do not funnel every request through Tr
 - Use the host's image-reading, user-question and file-delivery tools. If the environment cannot read an image, run local commands or access the same file system as the engine, explain the missing capability and stop at the supported boundary. Do not pretend the engine ran.
 - Run i2p_doctor before a new workflow. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
 
+## Deterministic engineering is mandatory
+
+For industrial calculations, discover i2p_algorithms and call i2p_calculate with the exact registered inputs. Do not compute hidden dimensions, invent formulas, execute agent-generated code or search the internet for a one-off manufacturing method during a production run. Reuse validated library functions first. Record algorithm IDs, versions, inputs, outputs and evidence. If ALGORITHM_NOT_REGISTERED or a domain constraint fails, report the missing function or evidence; research and implementation belong to a separate developer workflow with sources, license review, domain assumptions and reproducible tests. A formula in a paper is not automatically an executable or production-validated algorithm.
+
+For the first furniture route, use furniture.open_cabinet to derive nominal parts and dimensions from six confirmed fields, then geometry.face_contacts, projection/board calculations and, when explicit stock and piece details exist, manufacturing.guillotine_plan and manufacturing.guillotine_verify. Do not treat the cabinet example as a universal furniture grammar. The hardware catalog and i2p_hardware_check expose sourced device profiles and declared fit checks only; no machine control. The software capability catalog is separate from hardware profiles. Do not claim any connection or shop readiness from a profile.
+
 ## Human decisions and external transfer
 
 1. Archive the photo and record structured observations, then obtain the user's actual selection and STRUCTURE or TEXTURE preference.
@@ -34,7 +40,9 @@ When a tool fails, show the precise blocker and do not fabricate an artifact. Re
 
 ---
 
-# Image2Project 工具流程（20 个启用工具：19 个既有执行工具 + 1 个工业能力查询）
+# Image2Project 工具流程（24 个启用工具）
+
+新增：i2p_algorithms（数学函数目录），i2p_calculate（受控确定性计算），i2p_hardware_catalog（硬件配置类别），i2p_hardware_check（明确来源的硬件配置与尺寸能力检查）。先查函数库再计算；未注册返回 ALGORITHM_NOT_REGISTERED，不由 Agent 即兴搜索和编造方法。柜体计算 ID：furniture.open_cabinet。
 
 工业设计任务先用 i2p_capabilities 检索能力与候选提供者。可选 capability、group、binding、details 参数，例如 capability=geometry.solid。现有工具不具备完整 CAD/CAM/CAE 工程交付，目录中的 planned 只是待接入清单。后面的流程属于现有图像/网格/模板工作流，不能把所有工业产品强制走这条路线。
 

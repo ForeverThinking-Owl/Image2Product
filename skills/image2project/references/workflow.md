@@ -1,4 +1,6 @@
-# Image2Project 工具流程（20 个启用工具：19 个既有执行工具 + 1 个工业能力查询）
+# Image2Project 工具流程（24 个启用工具）
+
+新增：i2p_algorithms（数学函数目录），i2p_calculate（受控确定性计算），i2p_hardware_catalog（硬件配置类别），i2p_hardware_check（明确来源的硬件配置与尺寸能力检查）。先查函数库再计算；未注册返回 ALGORITHM_NOT_REGISTERED，不由 Agent 即兴搜索和编造方法。柜体计算 ID：furniture.open_cabinet。
 
 工业设计任务先用 i2p_capabilities 检索能力与候选提供者。可选 capability、group、binding、details 参数，例如 capability=geometry.solid。现有工具不具备完整 CAD/CAM/CAE 工程交付，目录中的 planned 只是待接入清单。后面的流程属于现有图像/网格/模板工作流，不能把所有工业产品强制走这条路线。
 

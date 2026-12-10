@@ -2,7 +2,7 @@
 
 ## 统一模型
 
-Image2Project 仅有一套 Node/Python/Blender 业务逻辑。不同平台复用 skills/image2project/SKILL.md 和 20 个 i2p_* 工具（含只读工业能力目录）。所有 CLI/MCP 操作默认保存到同一用户目录 ~/.image2project/runs；多个客户端必须指向同一 I2P_HOME / I2P_RUNS_ROOT / I2P_WORKSPACE。不要同时用 DSH 与便携宿主写同一旧 run。旧 DSH run 内可能使用相对于旧工作区的路径，迁移时需设置原 I2P_WORKSPACE 并核对哈希。
+Image2Project 仅有一套 Node/Python/Blender 业务逻辑。不同平台复用 skills/image2project/SKILL.md 和 24 个 i2p_* 工具（含工业能力目录、确定性数学、硬件配置查询与检查）。所有 CLI/MCP 操作默认保存到同一用户目录 ~/.image2project/runs；多个客户端必须指向同一 I2P_HOME / I2P_RUNS_ROOT / I2P_WORKSPACE。不要同时用 DSH 与便携宿主写同一旧 run。旧 DSH run 内可能使用相对于旧工作区的路径，迁移时需设置原 I2P_WORKSPACE 并核对哈希。
 
 先运行 image2project doctor。安装 Node 20+，需要卡片/裁剪/纸样时安装 Python 3、Pillow、中文字体，需要 3D 渲染/打印时安装 Blender。宿主必须能看图和访问引擎同一文件系统。Tripo Key 按 README 配置；没有 Key 可以做识别、约束、模板纸样和轮廓浮雕。所有付费提交前要求人工同意，不确定状态需人工核对，不能盲目重试。
 
