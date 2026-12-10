@@ -6,6 +6,7 @@
 #include "math/contacts.hpp"
 #include "math/projective.hpp"
 #include "math/cabinet_preflight.hpp"
+#include "math/guillotine_io.hpp"
 #include <iomanip>
 #include <iostream>
 #include <locale>
@@ -35,7 +36,10 @@ int main(int argc,char** argv){
   try {
     if(argc<2)throw std::invalid_argument("missing operation");
     const std::string_view op=argv[1];
-    if(argc==2&&op=="--version"){std::cout<<"i2p-native/0.4.0\n";return 0;}
+    if(argc==2&&op=="--version"){std::cout<<"i2p-native/0.5.0\n";return 0;}
+    if(argc==2&&(op=="guillotine-plan"||op=="guillotine-verify")){
+      i2p::nesting::io::run(op,std::cin,std::cout);return 0;
+    }
     if(argc==2&&op=="face-contacts"){
       const int n=read_count(1,512);std::vector<i2p::geometry::Box> boxes(n);
       for(auto& b:boxes){for(double& v:b.origin)v=read_number();for(double& v:b.size)v=read_number();}
@@ -106,7 +110,7 @@ int main(int argc,char** argv){
     }
     if(argc!=8||op!="open-cabinet")throw std::invalid_argument("unknown operation or invalid argument count");
     const auto r=i2p::cabinet({number(argv[2]),number(argv[3]),number(argv[4]),number(argv[5]),number(argv[6]),count(argv[7])});
-    std::cout<<"{\"kernel_version\":\"0.4.0\",\"internal_width_mm\":"<<r.inner<<",\"body_depth_mm\":"<<r.body<<",\"clear_opening_mm\":"<<r.gap<<",\"solid_volume_mm3\":"<<r.volume<<",\"parts\":[";
+    std::cout<<"{\"kernel_version\":\"0.5.0\",\"internal_width_mm\":"<<r.inner<<",\"body_depth_mm\":"<<r.body<<",\"clear_opening_mm\":"<<r.gap<<",\"solid_volume_mm3\":"<<r.volume<<",\"parts\":[";
     bool first=true;for(const auto& p:r.panels){if(!first)std::cout<<',';first=false;
       std::cout<<"{\"id\":\""<<p.id<<"\",\"origin_mm\":{\"x\":"<<p.x<<",\"y\":"<<p.y<<",\"z\":"<<p.z<<"},\"size_mm\":{\"x\":"<<p.sx<<",\"y\":"<<p.sy<<",\"z\":"<<p.sz<<"},\"volume_mm3\":"<<p.sx*p.sy*p.sz<<"}";}
     std::cout<<"]}\n";return 0;
