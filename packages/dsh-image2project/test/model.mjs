@@ -155,6 +155,10 @@ if (views.ok === false && String(views.error).includes('Blender not found')) {
   const sizes = await Promise.all(views.views.map((v) => fs.stat(path.join(tmp, v.file)).then((s) => s.size).catch(() => 0)))
   check('every view is a real png', sizes.every((size) => size > 1000), JSON.stringify(sizes))
 
+  // the web page needs a locked model, not just a candidate
+  const webBeforeLock = await call('i2p_web_deliverable', { run_id: created.run_id })
+  check('web deliverable needs a locked model', webBeforeLock.ok === false && String(webBeforeLock.error).includes('i2p_lock_model'), JSON.stringify(webBeforeLock))
+
   const locked = await call('i2p_lock_model', { run_id: created.run_id, acceptance: { user_answer: '这个可以，就它了' } })
   check('lock succeeds after review', locked.ok === true && locked.sha256 === downloaded.model_sha256, JSON.stringify(locked))
   check('lock records the user words', locked.acceptance === '这个可以，就它了')
@@ -167,6 +171,21 @@ if (views.ok === false && String(views.error).includes('Blender not found')) {
 
   const status = await call('i2p_status', { run_id: created.run_id })
   check('status reports model ok', status.stages.find((s) => s.stage === 'model').status === 'ok', JSON.stringify(status.stages.find((s) => s.stage === 'model')))
+
+  // the web deliverable
+  const web = await call('i2p_web_deliverable', { run_id: created.run_id })
+  check('web deliverable built', web.ok === true && web.file.endsWith('index.html'), JSON.stringify(web).slice(0, 300))
+  const html = await fs.readFile(path.join(tmp, web.file), 'utf8')
+  check('page is self contained', html.includes('<canvas id="view">') && html.includes('type="application/json"'))
+  check('page embeds the model bytes', web.model_inline === true && html.length > 2_000_000, String(html.length))
+  check('page records the acceptance', html.includes('这个可以，就它了'))
+  check('page states print readiness is unevaluated', html.includes('未评估'), 'missing disclaimer')
+
+  const webManifest = JSON.parse(await fs.readFile(path.join(runsRoot, created.run_id, 'manifest.json'), 'utf8'))
+  check('manifest records the deliverable', webManifest.deliverables?.web?.model_sha256 === downloaded.model_sha256)
+
+  const statusAfter = await call('i2p_status', { run_id: created.run_id })
+  check('status reports web ok', statusAfter.stages.find((s) => s.stage === 'web').status === 'ok', JSON.stringify(statusAfter.stages.find((s) => s.stage === 'web')))
 
   // tampering with a view must invalidate re-locking
   const target = path.join(tmp, views.views[2].file)

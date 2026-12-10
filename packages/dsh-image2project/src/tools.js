@@ -32,6 +32,7 @@ import {
   tryBalance, uploadFile,
 } from './tripo.js'
 import { findBlender, renderViews } from './blender.js'
+import { buildWebPage, INLINE_MODEL_LIMIT, loadViewerAssets } from './web.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -41,6 +42,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const CARD_SCRIPT = path.join(HERE, '..', 'engine', 'card.py')
 const SHEET_SCRIPT = path.join(HERE, '..', 'engine', 'sheet.py')
 const VIEWS_SCRIPT = path.join(HERE, '..', 'engine', 'render_views.py')
+const VIEWER_ASSET_DIR = path.join(HERE, '..', 'assets', 'three')
 const VIEW_ORDER = ['front', 'right', 'top', 'back', 'left', 'axon']
 const VIEW_HINT = {
   front: 'camera at -Y', right: 'camera at +X', top: 'camera at +Z',
@@ -787,8 +789,8 @@ export function registerTools(ctx, config) {
           'variant ' + (manifest.model.variant ?? '?') + ' | ' + (digest === manifest.model.sha256 ? 'hash ok' : 'hash mismatch') + ' | quality ' + (manifest.model.quality_status ?? 'unknown'))
       }
 
-      // deliverables
-      for (const kind of ['web', 'print', 'engineering']) {
+      // deliverables: print and engineering join this list when they exist
+      for (const kind of ['web']) {
         const record = manifest.deliverables?.[kind]
         if (!record) { push(kind, 'missing', 'not generated'); continue }
         const status = record.stale ? 'stale' : (record.status ?? 'generated')
@@ -805,7 +807,8 @@ export function registerTools(ctx, config) {
                   : firstGap.stage === 'model' ? (manifest.models?.A?.sha256
                     ? 'review the downloaded candidate, then lock it'
                     : 'generate with Tripo, check the model, then lock it')
-                    : 'regenerate the stale deliverable'
+                    : firstGap.stage === 'web' ? 'build the web deliverable with i2p_web_deliverable'
+                      : 'regenerate the stale deliverable'
 
       return { listed: false, ok: firstGap === undefined, run_id: runId, stages, next_action: nextAction }
     },
@@ -1530,6 +1533,130 @@ export function registerTools(ctx, config) {
         acceptance: userAnswer,
         replaced: Boolean(previous?.sha256 && previous.sha256 !== modelSha),
         locked_at: at,
+      }
+    },
+  })
+
+  // -------------------------------------------------------- web deliverable
+  ctx.tools.register({
+    name: 'i2p_web_deliverable',
+    description: 'Build one self-contained HTML page that shows the locked model in 3D with the six views and a record panel. The page opens straight from disk with no server. Refuses unless a model is locked and its bytes still match, so nothing can be published that nobody accepted.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['run_id'],
+      properties: {
+        run_id: { type: 'string' },
+        variant: { type: 'string', description: 'Model variant; defaults to A.' },
+      },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(value.ok
+        ? summarize([
+          'web deliverable -> ' + value.file,
+          value.bytes + ' bytes | model ' + (value.model_inline ? 'embedded (opens offline)' : 'external model.glb (needs a server)'),
+          'sha256 ' + value.sha256,
+          '',
+          'open it in a browser, or publish the folder as-is.',
+        ])
+        : 'web deliverable not built: ' + value.error),
+    },
+    timeoutMs: 180000,
+    async execute(args, exec) {
+      const { repoRoot, runsRoot } = await resolveEnv(exec)
+      const runId = String(args.run_id)
+      const variant = String(args.variant || 'A')
+      const manifest = await loadManifest(runsRoot, runId)
+      const lock = manifest.model
+      if (!lock?.file) {
+        return { ok: false, error: 'no locked model for this run; call i2p_lock_model first. The deliverable must show bytes a human accepted.' }
+      }
+      if (lock.variant && String(lock.variant) !== variant) {
+        return { ok: false, error: 'the locked model is variant ' + lock.variant + ', not ' + variant }
+      }
+      const modelAbs = await resolveRunArtifact(runsRoot, repoRoot, runId, lock.file)
+      const modelSha = await sha256File(modelAbs)
+      if (modelSha !== lock.sha256) {
+        return { ok: false, error: 'the locked model no longer matches its sha256; re-lock it before publishing' }
+      }
+      const stat = await fs.stat(modelAbs)
+
+      const assets = await loadViewerAssets(VIEWER_ASSET_DIR)
+      const inline = stat.size <= INLINE_MODEL_LIMIT
+      const model = inline
+        ? { inline: true, base64: (await fs.readFile(modelAbs)).toString('base64') }
+        : { inline: false, url: './model.glb' }
+
+      let sheet = null
+      if (lock.views?.sheet) {
+        const sheetAbs = await resolveRunArtifact(runsRoot, repoRoot, runId, lock.views.sheet).catch(() => null)
+        if (sheetAbs) {
+          const sheetStat = await fs.stat(sheetAbs).catch(() => null)
+          if (sheetStat?.isFile() && sheetStat.size <= 6 * 1024 * 1024) {
+            sheet = (await fs.readFile(sheetAbs)).toString('base64')
+          }
+        }
+      }
+
+      const runDir = runDirOf(runsRoot, runId)
+      const outDir = path.join(runDir, 'deliverables', 'web')
+      await fs.mkdir(outDir, { recursive: true })
+
+      const html = buildWebPage({
+        assets,
+        model,
+        sheet,
+        meta: {
+          title: manifest.title || runId,
+          runId,
+          variant,
+          sha256: modelSha,
+          file: lock.file,
+          bytes: stat.size,
+          mode: lock.mode ?? null,
+          lockedAt: lock.locked_at ?? null,
+          acceptance: lock.acceptance?.user_answer ?? '',
+          viewer: assets.version,
+          note: '审核副本 · 模型由 Tripo 生成 · quality_status ' + (lock.quality_status ?? 'unknown')
+            + ' · 打印就绪性未评估（' + (lock.checks?.print_readiness ?? 'not evaluated') + '）',
+        },
+      })
+      const indexPath = path.join(outDir, 'index.html')
+      await fs.writeFile(indexPath, html, 'utf8')
+      if (!inline) await fs.copyFile(modelAbs, path.join(outDir, 'model.glb'))
+
+      const htmlSha = await sha256File(indexPath)
+      const htmlBytes = (await fs.stat(indexPath)).size
+      const at = nowIso()
+      const record = {
+        status: 'built',
+        file: toStoredPath(repoRoot, indexPath),
+        sha256: htmlSha,
+        bytes: htmlBytes,
+        model_sha256: modelSha,
+        model_inline: inline,
+        includes_sheet: Boolean(sheet),
+        viewer: assets.version,
+        built_at: at,
+        stale: false,
+      }
+      await writeJson(path.join(outDir, 'web.json'), { run_id: runId, variant, ...record })
+      const latest = await loadManifest(runsRoot, runId)
+      latest.deliverables = { ...(latest.deliverables ?? {}), web: record }
+      await saveManifest(runsRoot, runId, latest)
+
+      return {
+        ok: true,
+        run_id: runId,
+        variant,
+        file: record.file,
+        sha256: htmlSha,
+        bytes: htmlBytes,
+        model_inline: inline,
+        model_sha256: modelSha,
+        includes_sheet: Boolean(sheet),
+        viewer: assets.version,
       }
     },
   })

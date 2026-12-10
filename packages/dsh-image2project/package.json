@@ -1,6 +1,6 @@
 {
   "name": "dsh-image2project",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Turn one photo of a real object into a reviewed reconstruction prompt, a Prompt Card and a Tripo 3D model — inside DeepSeek Harness. No separate vision API: the session model does the looking.",
   "type": "module",
   "main": "index.js",
@@ -14,7 +14,9 @@
     "image-to-3d",
     "tripo",
     "3d",
-    "photogrammetry"
+    "photogrammetry",
+    "threejs",
+    "web-viewer"
   ],
   "homepage": "https://github.com/ForeverThinking-Owl/Image2Project#readme",
   "repository": {
@@ -32,7 +34,8 @@
     "engine/",
     "cordis.patch.yml",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "assets/"
   ],
   "engines": {
     "dsh": ">=0.2.0 <0.4.0",
