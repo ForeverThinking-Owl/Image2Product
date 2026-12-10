@@ -9,7 +9,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { SCHEMA_VERSION, nowIso, readJson, runDirOf, sha256File, toStoredPath, writeJson } from './paths.js'
 
-export const PLUGIN_VERSION = '0.5.0'
+export const PLUGIN_VERSION = '0.6.0'
 
 export function defaultManifest(runId, title) {
   return {
@@ -30,6 +30,7 @@ export function defaultManifest(runId, title) {
     submissions: [],
     models: {},
     model: null,
+    size: null,
     deliverables: {},
     cost: { paid_credits: 0, currency: null, note: 'no paid call has been made yet' },
     logs: [],
@@ -49,6 +50,24 @@ export async function saveManifest(runsRoot, runId, data) {
   data.updated_at = nowIso()
   await writeJson(path.join(dir, 'manifest.json'), data)
   return data
+}
+
+/**
+ * One declared size drives every measurement in the run. Changing it changes
+ * what print and engineering mean, so their records become stale — the models
+ * themselves are untouched, they carry no units.
+ */
+export function invalidateDeliverablesForSize(manifest, reason) {
+  const stamp = { stale: true, stale_reason: reason, stale_at: nowIso() }
+  let touched = 0
+  for (const kind of ['print', 'engineering']) {
+    const record = manifest.deliverables?.[kind]
+    if (record && typeof record === 'object') {
+      Object.assign(record, stamp)
+      touched += 1
+    }
+  }
+  return touched
 }
 
 /** Mark every derived model/deliverable as stale; never delete source evidence. */

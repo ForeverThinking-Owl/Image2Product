@@ -20,8 +20,8 @@
 | 六视图渲染 + 带标注拼版图（Blender） | ✅ |
 | 模型锁定（绑定用户验收原话） | ✅ |
 | Web 交付（单文件 HTML，双击即开） | ✅ |
-| 打印交付（STL + 水密/网格报告） | ✅ 尺寸由用户声明 |
-| 工程视图（A3 PNG + PDF，带标注） | ✅ 尺寸由用户声明 |
+| 打印交付（STL + 水密/网格报告） | ✅ 只问一个尺寸，其余按比例算 |
+| 工程视图（A3 PNG + PDF，带标注） | ✅ 复用同一个尺寸 |
 
 ## 安装
 
@@ -56,7 +56,8 @@ dsh plugin --profile <profile> add ./packages/dsh-image2project
 你：   结构优先
 它：   i2p_confirm（记下你的原话）→ i2p_build_prompt（约束文本）
        i2p_prompt_card（渲染审核卡片，read_image 给你看）
-你：   可以，提交吧
+你：   可以，提交吧（打 15 厘米高）
+它：   i2p_set_size（记下这一个数）→ i2p_tripo_submit
 它：   i2p_tripo_balance → 说明输入与预估 → i2p_tripo_submit（带你的原话）
        i2p_tripo_status（轮询、下载、记花费）→ i2p_status
 ```
@@ -125,7 +126,7 @@ packages/dsh-image2project/
     tripo.js             Tripo v3 客户端（上传/建任务/轮询/下载）
     blender.js           Blender 桥（查找、headless 运行、读 I2P_RESULT）
     web.js               单文件交付页（把 three.js 与模型内联成 blob 模块）
-    tools.js             十五个模型可见工具
+    tools.js             十六个模型可见工具
   assets/three/          three.js v0.187.0（MIT，原样收录）
   engine/
     card.py              Prompt Card 渲染（Pillow）

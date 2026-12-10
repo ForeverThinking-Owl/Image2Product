@@ -187,14 +187,19 @@ if (views.ok === false && String(views.error).includes('Blender not found')) {
   const statusAfter = await call('i2p_status', { run_id: created.run_id })
   check('status reports web ok', statusAfter.stages.find((s) => s.stage === 'web').status === 'ok', JSON.stringify(statusAfter.stages.find((s) => s.stage === 'web')))
 
-  // print deliverable
-  const beforeLock = await call('i2p_print_deliverable', { run_id: created.run_id, target_mm: 120 })
-  check('print needs a locked model', beforeLock.ok === true, JSON.stringify(beforeLock).slice(0, 200))
+  // one declared size drives everything
+  const noSize = await call('i2p_print_deliverable', { run_id: created.run_id })
+  check('print refuses until a size is declared', noSize.ok === false && String(noSize.error).includes('i2p_set_size'), JSON.stringify(noSize))
+
+  const sized = await call('i2p_set_size', { run_id: created.run_id, target_mm: 120 })
+  check('one number is recorded', sized.ok === true && sized.target_mm === 120 && sized.axis === 'z', JSON.stringify(sized))
+  check('the other dimensions are derived', sized.width_mm === 120 && sized.height_mm === 120, JSON.stringify(sized))
 
   const zero = await call('i2p_print_deliverable', { run_id: created.run_id, target_mm: 0 })
-  check('a zero target is refused', zero.ok === false, JSON.stringify(zero))
+  check('an explicit zero is refused', zero.ok === false && String(zero.error).includes('positive'), JSON.stringify(zero))
 
-  const print = await call('i2p_print_deliverable', { run_id: created.run_id, target_mm: 120 })
+  const print = await call('i2p_print_deliverable', { run_id: created.run_id })
+  check('print uses the declared size', print.ok === true && print.target_mm === undefined, JSON.stringify(print).slice(0, 160))
   check('stl exported', print.ok === true && print.file.endsWith('model.stl'), JSON.stringify(print).slice(0, 300))
   const stlBytes = await fs.readFile(path.join(tmp, print.file))
   check('stl is binary (not ascii)', Buffer.isBuffer(stlBytes) && stlBytes.length > 84)
@@ -203,16 +208,23 @@ if (views.ok === false && String(views.error).includes('Blender not found')) {
   check('a closed cube is watertight', print.watertight === true, String(print.watertight))
 
   const axisX = await call('i2p_print_deliverable', { run_id: created.run_id, target_mm: 90, axis: 'x' })
-  check('the axis option is honoured', Math.abs(axisX.bbox_mm.width - 90) < 0.5, JSON.stringify(axisX.bbox_mm))
+  check('an explicit call still overrides', Math.abs(axisX.bbox_mm.width - 90) < 0.5, JSON.stringify(axisX.bbox_mm))
+
+  const resized = await call('i2p_set_size', { run_id: created.run_id, target_mm: 200 })
+  check('changing the size marks derived work stale', resized.stale_deliverables === 1, JSON.stringify(resized))
+  const staleStatus = await call('i2p_status', { run_id: created.run_id })
+  check('status shows the print record as stale', staleStatus.stages.find((s) => s.stage === 'print').status === 'stale', JSON.stringify(staleStatus.stages.find((s) => s.stage === 'print')))
+  const resizedPrint = await call('i2p_print_deliverable', { run_id: created.run_id })
+  check('the new size is used', Math.abs(resizedPrint.bbox_mm.height - 200) < 0.5, JSON.stringify(resizedPrint.bbox_mm))
 
   const printStatus = await call('i2p_status', { run_id: created.run_id })
   check('status reports print ok', printStatus.stages.find((s) => s.stage === 'print').status === 'ok', JSON.stringify(printStatus.stages.find((s) => s.stage === 'print')))
 
   // engineering deliverable
-  const eng = await call('i2p_engineering_deliverable', { run_id: created.run_id, target_mm: 120 })
+  const eng = await call('i2p_engineering_deliverable', { run_id: created.run_id })
   check('engineering sheet drawn', eng.ok === true && eng.png.endsWith('sheet.png'), JSON.stringify(eng).slice(0, 300))
   check('pdf produced', String(eng.pdf).endsWith('sheet.pdf'))
-  check('sheet dimensions follow the declared size', Math.abs(eng.height_mm - 120) < 0.2, JSON.stringify(eng))
+  check('sheet dimensions follow the declared size', Math.abs(eng.height_mm - 200) < 0.2, JSON.stringify(eng))
   const pdfBytes = await fs.readFile(path.join(tmp, eng.pdf))
   check('pdf really is a pdf', pdfBytes.subarray(0, 4).toString('ascii') === '%PDF')
   const sheetBytes = await fs.readFile(path.join(tmp, eng.png))
