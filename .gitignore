@@ -1,15 +1,15 @@
-# 运行产物不属于代码
+# Runtime artifacts are not source
 runs/
 *.tmp
 *.part
 
-# 依赖与本地环境
+# Dependencies and local environments
 node_modules/
 .venv/
 __pycache__/
 *.pyc
 
-# 本地密钥绝不入库
+# Never commit local credentials
 secrets/
 .env
 
@@ -23,3 +23,6 @@ tripo_api_key.txt
 **/native/build/
 /third_party/mcp/
 /.mcp.local.json
+
+/i2p-runs/
+/third_party/mcp/

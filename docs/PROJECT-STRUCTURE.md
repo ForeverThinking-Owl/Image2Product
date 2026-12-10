@@ -1,0 +1,69 @@
+# Repository and project layout
+
+Source of truth: VERSION and RELEASE.json. Keep the shared core in its existing package rather than creating parallel top-level implementations that break portable bundling.
+
+```text
+Image2Project/
+  AGENTS.md, VERSION, RELEASE.json, CHANGELOG.md, README.md
+  docs/                         architecture, workflow, delivery, installation
+  skills/image2project/          shared host instructions and CLI/MCP shims
+  platforms/                    host-specific manifests
+  mcp/                          local engineering MCP configuration
+  scripts/                      development, verification, packaging, vendoring
+  packages/dsh-image2project/
+    native/                     C++17 kernel and CMake tests
+    engine/                     fixed Python/professional software adapters
+    assets/                     viewer assets with upstream license
+    templates/                  versioned design templates
+    src/tools.js                composition root: registration, locks, trace
+    src/legacy/                 original mesh and template workflow
+    src/industrial/
+      tools.js                  industrial tool definitions
+      math/                     registered compatibility math
+      industries/furniture/     deterministic industry rules
+      product/                  Product IR, evidence and parameter review
+      workflow/                 feedback, event journal and revision transitions
+      gateway/                  provider routing and artifact receipts
+      connections/
+        models/                 AI model API adapters
+        software/               engineering software adapters
+        data/                   sourced data interfaces
+        hardware/               equipment profiles
+        lock.json               reviewed provider pins
+    test/                       legacy/core regression tests
+  test/                         portable and industrial integration tests
+  third_party/mcp/              optional pinned local checkout, ignored by Git
+  build/, dist/                 generated build/install artifacts, ignored
+```
+
+Runtime projects are outside source control. CLI/MCP defaults to ~/.image2project/runs; DSH retains its configured root. An existing run keeps its legacy paths.
+
+```text
+<runs>/<run_id>/
+  manifest.json
+  original/, recognition/, prompt/, prompt_card/
+  submissions/, models/, web/, print/, engineering/, reports/, logs/, work/
+  industrial/
+    HEAD.json
+    revisions/<sha256>.json
+    reviews/<sha256>.json
+    history/<transition-sha256>.json
+    references/<sha256>.json
+    forms/<uuid>.html
+    feedback/<sha256>.json
+    connections/snapshots/<sha256>.json
+    pipeline/events/<uuid>/{start.json,finish.json}
+    jobs/<uuid>/
+      inputs/                   Product IR, request, review, provider snapshot
+      scripts/                  actual fixed script used for execution
+      reports/                  digital checks and native parity
+      logs/                     execution status and output hashes
+      web/                      interactive appearance and GLB
+      print/                    scaled STL and prototype record
+      engineering/              STEP assembly/parts, nominal schedule, drawing
+      receipt.json, receipt.sha256, delivery-index.json
+```
+
+The project history tool reports recorded events and immutable transition links. Direct legacy files and earlier records are preserved; do not infer missing past events or claim full historical coverage. Every new CAD job is self-contained for inspection, with independent input/output hashes. A new design revision makes previous jobs historical. Re-execution of the same revision creates a new job; no automatic release or selective regeneration is implied.
+
+Version dimensions: plugin semantic version, schema versions, algorithm versions, C++ kernel version, provider/model version and public capability snapshot, Product IR content digest, transition digest and execution UUID. Never substitute one for another.

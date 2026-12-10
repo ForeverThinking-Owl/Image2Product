@@ -14,7 +14,7 @@ const names = ['i2p_doctor','i2p_create_project','i2p_save_recognition','i2p_con
 test('one registry exposes 34 active tools and no retired tool', async () => {
   const rt = await createRuntime()
   assert.deepEqual(rt.list().map(t=>t.name).sort(),names.sort())
-  assert.equal(rt.version,'0.13.0')
+  assert.equal(rt.version,'0.14.0-alpha.1')
   const math=await rt.call('i2p_algorithms')
   assert.ok(math.algorithms.length>=14)
   assert.equal((await rt.call('i2p_calculate',{algorithm_id:'furniture.open_cabinet_preflight',inputs:{parameters:{width_mm:800,panel_mm:18}}})).result.derived.internal_width_mm,764)

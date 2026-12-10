@@ -1,7 +1,7 @@
 {
   "name": "dsh-image2project",
-  "version": "0.13.0",
-  "description": "Turn one photo of a real object into a reviewed reconstruction prompt, a Prompt Card and a Tripo 3D model — inside DeepSeek Harness. No separate vision API: the session model does the looking.",
+  "version": "0.14.0-alpha.1",
+  "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
   "type": "module",
   "main": "index.js",
   "license": "MIT",

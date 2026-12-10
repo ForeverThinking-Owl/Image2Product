@@ -1,9 +1,9 @@
 {
   "name": "image2project-agent",
-  "version": "0.13.0",
+  "version": "0.14.0-alpha.1",
   "private": true,
   "type": "module",
-  "description": "Turn a photo of a man-made object into reviewable reconstruction constraints, 3D deliverables and template-based sewing patterns.",
+  "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
   "license": "MIT",
   "engines": {
     "node": ">=20"
@@ -23,7 +23,7 @@
     ]
   },
   "scripts": {
-    "test": "node scripts/sync-dsh-skill.mjs --check && node --test test/portable.test.mjs && npm run test:math && npm run test:cabinet && npm run test:solve && npm run test:reference && npm run test:design && npm run test:iteration && npm run test:history && npm run test:sources",
+    "test": "npm run check:release && node scripts/sync-dsh-skill.mjs --check && node --test test/portable.test.mjs && npm run test:math && npm run test:cabinet && npm run test:solve && npm run test:reference && npm run test:design && npm run test:iteration && npm run test:history && npm run test:sources",
     "test:core": "node packages/dsh-image2project/test/smoke.mjs && node packages/dsh-image2project/test/tools.mjs && node packages/dsh-image2project/test/tripo.mjs",
     "test:model": "node packages/dsh-image2project/test/model.mjs",
     "build:packages": "node scripts/package.mjs",
@@ -40,7 +40,8 @@
     "test:history": "node --test test/project-history.test.mjs",
     "test:sources": "node --test test/parameter-sources.test.mjs",
     "vendor:mcp": "node scripts/vendor-mcp.mjs",
-    "mcp:software": "node skills/image2project/scripts/software-mcp.mjs"
+    "mcp:software": "node skills/image2project/scripts/software-mcp.mjs",
+    "check:release": "python3 scripts/check-release.py"
   },
   "files": [
     "plugin.json",
@@ -55,6 +56,10 @@
     "docs/",
     "README.md",
     "LICENSE",
-    "mcp/"
+    "mcp/",
+    "AGENTS.md",
+    "VERSION",
+    "CHANGELOG.md",
+    "RELEASE.json"
   ]
 }
