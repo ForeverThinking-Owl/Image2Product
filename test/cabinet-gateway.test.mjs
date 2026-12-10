@@ -56,7 +56,7 @@ test('versioned cabinet parameters, restricted provider, optional CAD three-chan
   assert.ok(index.categories.web.length&&index.categories.print.length&&index.categories.engineering.length&&index.categories.scripts.length);
   const row=result.receipt.outputs.find(x=>x.path.endsWith('panel-schedule.csv'));await fs.appendFile(path.join(root,row.path),'tampered');
   assert.equal((await providerResult(store,build.receipt.job_id)).integrity_ok,false);
- }else t.diagnostic('CAD optional dependencies unavailable; geometry integration not run');
+ }else {assert.notEqual(process.env.I2P_REQUIRE_CAD,'1','Required CAD adapter unavailable');t.diagnostic('CAD optional dependencies unavailable; geometry integration not run');}
  const revised=await store.save({...args,expected_revision:saved.revision_sha256,parameters:{...parameters,width_mm:900}});
  assert.notEqual(revised.revision_sha256,saved.revision_sha256);
  await assert.rejects(executeProvider(store,job),/not current/);
