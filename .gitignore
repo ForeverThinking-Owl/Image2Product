@@ -19,3 +19,5 @@ secrets/
 *.tgz
 .env
 tripo_api_key.txt
+/build/
+**/native/build/

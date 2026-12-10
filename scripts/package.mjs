@@ -27,7 +27,7 @@ async function fresh(name) {
 }
 async function copyRuntime(target) {
   await fs.mkdir(target, { recursive: true })
-  for (const entry of ['src','engine','templates','assets','package.json','LICENSE']) {
+  for (const entry of ['src','engine','templates','assets','native','package.json','LICENSE']) {
     await fs.cp(path.join(core, entry), path.join(target, entry), { recursive: true })
   }
 }
