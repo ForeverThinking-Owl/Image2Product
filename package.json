@@ -23,7 +23,7 @@
     ]
   },
   "scripts": {
-    "test": "node scripts/sync-dsh-skill.mjs --check && node --test test/portable.test.mjs && npm run test:math && npm run test:cabinet && npm run test:solve && npm run test:reference && npm run test:design && npm run test:iteration && npm run test:history",
+    "test": "node scripts/sync-dsh-skill.mjs --check && node --test test/portable.test.mjs && npm run test:math && npm run test:cabinet && npm run test:solve && npm run test:reference && npm run test:design && npm run test:iteration && npm run test:history && npm run test:sources",
     "test:core": "node packages/dsh-image2project/test/smoke.mjs && node packages/dsh-image2project/test/tools.mjs && node packages/dsh-image2project/test/tripo.mjs",
     "test:model": "node packages/dsh-image2project/test/model.mjs",
     "build:packages": "node scripts/package.mjs",
@@ -37,7 +37,8 @@
     "test:iteration": "node --test test/iteration.test.mjs",
     "build:native": "cmake -S packages/dsh-image2project/native -B build/native && cmake --build build/native --config Release",
     "test:native": "ctest --test-dir build/native -C Release --output-on-failure",
-    "test:history": "node --test test/project-history.test.mjs"
+    "test:history": "node --test test/project-history.test.mjs",
+    "test:sources": "node --test test/parameter-sources.test.mjs"
   },
   "files": [
     "plugin.json",
