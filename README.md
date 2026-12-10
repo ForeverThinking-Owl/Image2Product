@@ -20,7 +20,8 @@
 | 六视图渲染 + 带标注拼版图（Blender） | ✅ |
 | 模型锁定（绑定用户验收原话） | ✅ |
 | Web 交付（单文件 HTML，双击即开） | ✅ |
-| 打印 / 工程交付 | ⏳ 计划中 |
+| 打印交付（STL + 水密/网格报告） | ✅ 尺寸由用户声明 |
+| 工程视图（A3 PNG + PDF，带标注） | ✅ 尺寸由用户声明 |
 
 ## 安装
 
@@ -124,11 +125,13 @@ packages/dsh-image2project/
     tripo.js             Tripo v3 客户端（上传/建任务/轮询/下载）
     blender.js           Blender 桥（查找、headless 运行、读 I2P_RESULT）
     web.js               单文件交付页（把 three.js 与模型内联成 blob 模块）
-    tools.js             十三个模型可见工具
+    tools.js             十五个模型可见工具
   assets/three/          three.js v0.187.0（MIT，原样收录）
   engine/
     card.py              Prompt Card 渲染（Pillow）
     render_views.py      六视图渲染（Blender Workbench）
+    export_stl.py        STL 导出 + 网格体检（Blender）
+    drawing.py           A3 工程图纸（Pillow，PNG + PDF）
     sheet.py             拼版图合成（Pillow）
   skill/image2project.md 给模型的作业指导
   test/                  离线测试（mock Tripo，不联网、不花钱）
@@ -142,7 +145,8 @@ packages/dsh-image2project/
 |---|---|
 | 识别 / 提示词 / 状态 | 只要 DSH |
 | Prompt Card | Python 3 + Pillow（缺失时仅这一项不可用） |
-| 六视图 + 拼版图 | Blender 4.x/5.x（缺了会明确拒绝，不会跳过） |
+| 六视图 / STL | Blender 4.x/5.x（缺了会明确拒绝，不会跳过） |
+| 工程图纸 | Python 3 + Pillow |
 | Tripo 生成 | Tripo 账号与积分 |
 
 ## 测试
@@ -159,7 +163,7 @@ node packages/dsh-image2project/test/parity.mjs  # 提示词与历史记录字�
 1. ~~Prompt Card~~（完成）
 2. ~~Tripo 提交 / 轮询 / 下载~~（完成，待一次真实提交验收）
 3. ~~六视图渲染 + 模型锁定~~（完成）
-4. ~~Web 交付~~（完成）；打印 / 工程交付待做
+4. ~~Web / 打印 / 工程三项交付~~（完成）
 5. 能力开关与安装器（Blender、pip 一键补齐）
 
 ## 许可

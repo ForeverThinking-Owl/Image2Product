@@ -187,6 +187,40 @@ if (views.ok === false && String(views.error).includes('Blender not found')) {
   const statusAfter = await call('i2p_status', { run_id: created.run_id })
   check('status reports web ok', statusAfter.stages.find((s) => s.stage === 'web').status === 'ok', JSON.stringify(statusAfter.stages.find((s) => s.stage === 'web')))
 
+  // print deliverable
+  const beforeLock = await call('i2p_print_deliverable', { run_id: created.run_id, target_mm: 120 })
+  check('print needs a locked model', beforeLock.ok === true, JSON.stringify(beforeLock).slice(0, 200))
+
+  const zero = await call('i2p_print_deliverable', { run_id: created.run_id, target_mm: 0 })
+  check('a zero target is refused', zero.ok === false, JSON.stringify(zero))
+
+  const print = await call('i2p_print_deliverable', { run_id: created.run_id, target_mm: 120 })
+  check('stl exported', print.ok === true && print.file.endsWith('model.stl'), JSON.stringify(print).slice(0, 300))
+  const stlBytes = await fs.readFile(path.join(tmp, print.file))
+  check('stl is binary (not ascii)', Buffer.isBuffer(stlBytes) && stlBytes.length > 84)
+  check('declared size drives the height', Math.abs(print.bbox_mm.height - 120) < 0.5, JSON.stringify(print.bbox_mm))
+  check('mesh stats are counted', print.mesh.triangles === 12, String(print.mesh.triangles))
+  check('a closed cube is watertight', print.watertight === true, String(print.watertight))
+
+  const axisX = await call('i2p_print_deliverable', { run_id: created.run_id, target_mm: 90, axis: 'x' })
+  check('the axis option is honoured', Math.abs(axisX.bbox_mm.width - 90) < 0.5, JSON.stringify(axisX.bbox_mm))
+
+  const printStatus = await call('i2p_status', { run_id: created.run_id })
+  check('status reports print ok', printStatus.stages.find((s) => s.stage === 'print').status === 'ok', JSON.stringify(printStatus.stages.find((s) => s.stage === 'print')))
+
+  // engineering deliverable
+  const eng = await call('i2p_engineering_deliverable', { run_id: created.run_id, target_mm: 120 })
+  check('engineering sheet drawn', eng.ok === true && eng.png.endsWith('sheet.png'), JSON.stringify(eng).slice(0, 300))
+  check('pdf produced', String(eng.pdf).endsWith('sheet.pdf'))
+  check('sheet dimensions follow the declared size', Math.abs(eng.height_mm - 120) < 0.2, JSON.stringify(eng))
+  const pdfBytes = await fs.readFile(path.join(tmp, eng.pdf))
+  check('pdf really is a pdf', pdfBytes.subarray(0, 4).toString('ascii') === '%PDF')
+  const sheetBytes = await fs.readFile(path.join(tmp, eng.png))
+  check('sheet png is a png', sheetBytes.subarray(1, 4).toString('ascii') === 'PNG')
+
+  const engStatus = await call('i2p_status', { run_id: created.run_id })
+  check('status reports engineering ok', engStatus.stages.find((s) => s.stage === 'engineering').status === 'ok', JSON.stringify(engStatus.stages.find((s) => s.stage === 'engineering')))
+
   // tampering with a view must invalidate re-locking
   const target = path.join(tmp, views.views[2].file)
   await fs.writeFile(target, Buffer.from('not a png'))

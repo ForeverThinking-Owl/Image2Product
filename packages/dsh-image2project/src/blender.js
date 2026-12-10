@@ -113,10 +113,9 @@ export function resetBlenderProbe() {
   probes.clear()
 }
 
-/** Run render_views.py and return its parsed result. */
-export async function renderViews({ blender, script, glb, outDir, size = 900, timeoutMs = 300000, signal }) {
-  const args = ['-b', '--factory-startup', '--python', script, '--', '--glb', glb, '--out-dir', outDir, '--size', String(size)]
-  const result = await run(blender, args, { timeoutMs, keepTail: true, signal })
+/** Run any engine script inside Blender and read its I2P_RESULT line. */
+export async function runBlenderScript({ blender, script, args = [], timeoutMs = 300000, signal }) {
+  const result = await run(blender, ['-b', '--factory-startup', '--python', script, '--', ...args], { timeoutMs, keepTail: true, signal })
   const line = result.stdout.split('\n').filter((entry) => entry.startsWith(RESULT_PREFIX)).pop()
   if (!line) {
     const tail = result.stderr.trim().split('\n').slice(-3).join(' | ') || 'no diagnostics'
@@ -135,4 +134,15 @@ export async function renderViews({ blender, script, glb, outDir, size = 900, ti
     throw error
   }
   return payload
+}
+
+/** Render the six views of one GLB. */
+export function renderViews({ blender, script, glb, outDir, size = 900, timeoutMs = 300000, signal }) {
+  return runBlenderScript({
+    blender,
+    script,
+    args: ['--glb', glb, '--out-dir', outDir, '--size', String(size)],
+    timeoutMs,
+    signal,
+  })
 }
