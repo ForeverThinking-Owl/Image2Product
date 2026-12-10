@@ -1065,6 +1065,14 @@ export function registerTools(ctx, config) {
           enum: ['subject', 'full'],
           description: 'subject (default) sends only the confirmed subject so background objects are not modelled; full sends the whole photo.',
         },
+        variant: {
+          type: 'string',
+          description: 'Which model slot this task fills; defaults to A. Use a new slot for a re-roll so the earlier model stays on disk.',
+        },
+        reroll: {
+          type: 'boolean',
+          description: 'Set true only when the user explicitly approved another paid generation for this run. The earlier attempt is archived, never overwritten.',
+        },
       },
     },
     output: {
@@ -1095,14 +1103,32 @@ export function registerTools(ctx, config) {
       const context = await currentContext(runsRoot, repoRoot, runId)
       const manifest = context.manifest
       const runDir = runDirOf(runsRoot, runId)
-      const submissionPathAbs = path.join(runDir, 'submissions', 'a.json')
+      const variant = String(args.variant || 'A')
+      const submissionPathAbs = path.join(runDir, 'submissions', variant + '.json')
       const previous = await readJson(submissionPathAbs).catch(() => null)
+      const reroll = args.reroll === true
       if (previous && previous.task_id && !['failed', 'expired', 'cancelled', 'canceled'].includes(String(previous.status))) {
-        return {
-          ok: false,
-          error: 'this run already has a Tripo task (' + previous.task_id + ', status ' + previous.status + '). Poll it with i2p_tripo_status instead of paying twice.',
-          task_id: previous.task_id,
+        if (!reroll) {
+          return {
+            ok: false,
+            error: 'this run already has a Tripo task (' + previous.task_id + ', status ' + previous.status + '). Poll it with i2p_tripo_status instead of paying twice. Pass reroll: true only when the user explicitly approved another paid generation.',
+            task_id: previous.task_id,
+          }
         }
+        // keep the earlier attempt instead of overwriting it
+        const archived = path.join(runDir, 'submissions', variant + '-' + String(previous.task_id).slice(0, 8) + '.json')
+        await writeJson(archived, previous)
+        const latest = await loadManifest(runsRoot, runId)
+        latest.tripo_history = [...(latest.tripo_history ?? []), {
+          task_id: previous.task_id,
+          status: previous.status,
+          model_file: previous.model_file ?? null,
+          model_sha256: previous.model_sha256 ?? null,
+          input_crop: previous.input_crop ?? null,
+          superseded_at: nowIso(),
+          superseded_by_variant: variant,
+        }]
+        await saveManifest(runsRoot, runId, latest)
       }
 
       const conn = await tripoConnect(exec)
@@ -1115,10 +1141,16 @@ export function registerTools(ctx, config) {
       let inputAbs = context.original
       let cropRecord = null
       if (String(args.crop || 'subject') === 'subject') {
-        const boxes = (manifest.recognition?.subjects ?? [])
-          .filter((subject) => context.selection.includes(subject.id) && Array.isArray(subject.bbox_normalized))
+        // manifest.recognition is a reference record; the subject boxes live in the file it points at
+        const recognitionFile = manifest.recognition?.file
+        const recognitionDoc = recognitionFile
+          ? await readJson(path.isAbsolute(recognitionFile) ? recognitionFile : path.resolve(repoRoot, recognitionFile)).catch(() => null)
+          : null
+        const chosen = (context.selection?.length ? context.selection : manifest.object_selection?.subject_ids) ?? []
+        const boxes = (recognitionDoc?.subjects ?? [])
+          .filter((subject) => chosen.includes(subject.id) && Array.isArray(subject.bbox_normalized))
           .map((subject) => subject.bbox_normalized)
-        const fallback = manifest.recognition?.subject_scope?.bbox_normalized
+        const fallback = recognitionDoc?.subject_scope?.bbox_normalized
         const usable = boxes.length > 0 ? boxes : (Array.isArray(fallback) ? [fallback] : [])
         if (usable.length > 0) {
           const union = usable.reduce((acc, box) => [
@@ -1243,6 +1275,7 @@ export function registerTools(ctx, config) {
       properties: {
         run_id: { type: 'string' },
         wait_seconds: { type: 'number', description: 'How long to wait inside this call (default 60, max 240).' },
+        variant: { type: 'string', description: 'Which model slot to poll; defaults to A. Match the variant the task was submitted into.' },
       },
     },
     output: {
@@ -1262,7 +1295,8 @@ export function registerTools(ctx, config) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const runId = String(args.run_id)
       const runDir = runDirOf(runsRoot, runId)
-      const submissionPathAbs = path.join(runDir, 'submissions', 'a.json')
+      const variant = String(args.variant || 'A')
+      const submissionPathAbs = path.join(runDir, 'submissions', variant + '.json')
       const submission = await readJson(submissionPathAbs).catch(() => null)
       if (!submission?.task_id) {
         throw new Error('this run has no Tripo task; call i2p_tripo_submit first (it needs the user\'s approval)')
@@ -1352,8 +1386,8 @@ export function registerTools(ctx, config) {
 
       const manifest = await loadManifest(runsRoot, runId)
       manifest.models = { ...(manifest.models ?? {}) }
-      manifest.models.A = {
-        variant: 'A',
+      manifest.models[variant] = {
+        variant,
         file: submission.model_file,
         model_file: submission.model_file,
         sha256: downloaded.sha256,
