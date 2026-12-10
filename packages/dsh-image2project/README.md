@@ -1,6 +1,6 @@
 # Image2Project for DeepSeek Harness
 
-The original DSH entry point for the shared Image2Project engine, version 0.13.0. For Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, use the repository-level portable package and the cross-platform guide.
+The original DSH entry point for the shared Image2Project engine, version 0.14.0-alpha.1. For Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, use the repository-level portable package and the cross-platform guide.
 
 Install from a local checkout:
 
@@ -8,7 +8,7 @@ Install from a local checkout:
 dsh plugin --profile desktop add ./packages/dsh-image2project
 ~~~
 
-Requires DSH >=0.2.0 <0.4.0, Node 20+, Python/Pillow and a CJK font for image operations and pattern sheets, Blender for 3D rendering and STL. The registry exposes 32 active tools (including deterministic mathematics, hardware profile checks, cabinet Product IR and local software gateway); the shared Skill describes their sequence. The retired parts/mesh-unwrapping tools are not registered. Template-based patterns are independent of mesh reconstruction.
+Requires DSH >=0.2.0 <0.4.0, Node 20+, Python/Pillow and a suitable font for image operations and pattern sheets, Blender for 3D rendering and STL. The registry exposes 34 active tools (including deterministic mathematics, hardware profile checks, cabinet Product IR and local software gateway); the shared Skill describes their sequence. The retired parts/mesh-unwrapping tools are not registered. Template-based patterns are independent of mesh reconstruction.
 
 DSH profile cordis.patch.yml:
 

@@ -1,48 +1,41 @@
-# Image2Project 五阶段主工作流
+# Five-stage iterative workflow
 
-2026-12-10。适用所有宿主与行业。Image2Project 是垂直工业设计插件，不是新通用 Agent。分层与接口见 LAYERS-AND-ALGORITHMS.md；三项交付见 DELIVERY-CONTRACT.md。
+The five stages describe responsibilities, not a one-way state machine. SOLVE ⇄ PROFESSIONAL_EXECUTION ⇄ DELIVER is the core loop; delivery can return directly to SOLVE, and hardware feedback or changed observations can return to any affected earlier stage.
 
-## 1. 识别产品（RECOGNIZE）
+| Feedback | Return stage | Version rule |
+|---|---|---|
+| Recognition mismatch | RECOGNIZE | Rebind source and review |
+| Dimension, function, CMF, material or structure change | SOLVE | Recompute and confirm changed design |
+| Model output mismatch or missing dependency | PROFESSIONAL_EXECUTION | New job if design unchanged |
+| Presentation or document export only | DELIVER | Do not re-enter valid dimensions |
+| Prototype scale only | PROFESSIONAL_EXECUTION | Do not change product dimensions |
+| Manufacturing constraint | SOLVE | Recheck design and process constraints |
+| Device connection problem | CONNECT_HARDWARE | Do not change unrelated design |
 
-归档原始图片，宿主读取实际视觉内容，识别产品、用途、行业、可见部件、结构关系和未知项。将识别证据绑定原图摘要和 run。选择适用的已注册数学 profile，不能把所有家具强行识别为开放式柜体。若不确定，先请求最少的识别确认；无适用 profile，明确不支持，不让 Agent 现场创造算法。明确的新设计可由用户直接选择行业模型，无需将没有观察到的内容伪装成识别结果。当前柜体复刻/改造保存及执行要求存在与 run、图片绑定的识别记录；语义是否符合开放柜体 profile 仍由宿主与用户确认，尚非自动分类器。
+Use i2p_iteration_feedback with the actual revision, feedback kind, observation and optional provider job. Use i2p_project_history for recorded events and transition history. Feedback does not edit HEAD or authorize an action. Current cabinet execution regenerates the three draft channels together; selective job reuse is a future capability.
 
-## 2. 数学模型与迭代（SOLVE）
+## 1. Recognize
 
-**先取参数，再询问。** 复用已有输入及数学反求；主动使用宿主可用网络检索/数据连接查询厂家尺寸图、具体型号、材料与标准件，parameter_sources 记录数值、单位、来源类型、URL、发布者、资料位置、查阅日期及适用性。资料只补空白，差异保留并提示，再进行数学推导及 Agent 设计补全。集中确认关键名义目标，不把网络规格或相似产品当成原物实测。插件尚未独立验证宿主查得的网页。缺失数学算法仍需单独研发与测试。
+Archive original image and its hash; inspect actual content. Identify category, visible parts, target subject, relationships and design intent. Record visible, inferred and unknown details separately. Select a registered industry profile; do not force a match. Replication/redesign requires image-bound recognition. Explicit new designs may select a profile directly. The host/user supplies the semantic classification; automatic feature detection is not implemented.
 
-核心任务。先检索已有、版本化数学库；由已知/可观察信息求解一切可确定的变量，保留未知值，不以图片估算冒充实测。区分独立输入、派生量、来源、单位、适用前提和验证范围。允许 Agent 主动提出合情合理的名义设计候选，包含隐藏结构、尺寸、材料、颜色、部件等；不编造原物观测或测量事实。当前柜体用 design_proposals 提出缺失尺寸和理由，数学反求及既有输入优先，网页集中确认或修改。只向用户请求无法合理提出候选的关键约束，优先预填已知值和候选、显示数学结果与冲突；用户填/改后调用同一数学函数重新计算。条件不足时保留当前已知值；不要重复询问或随意改变无冲突的已确认参数。
+## 2. Solve and complete the design
 
-当前开放式柜体的求解状态：
-- NEED_PARAMETERS：有缺失的独立变量；返回 missing_parameters、derived、request_fields。
-- CONFLICT：参数类型、范围、几何净空或结构约束不通过；返回 conflicts 和涉及的字段，保留用户已提供值。
-- MATH_SOLVED：注册柜体算法完成名义尺寸和结构计算、正净空、板件包围盒与不相交检查。仍需用户确认，材料、连接、强度、加工公差及工艺验证未完成。
+Use registered, versioned deterministic functions before asking questions. Reuse known inputs and observations, derive parameters mathematically, proactively search applicable manufacturer/model technical specifications and materials/standard parts, then propose reasonable missing nominal design choices. Parameter references include source URL, publisher, document locator, date, unit, match/applicability. Distinguish exact-model specifications, reference products, material/component data, and engineering references. References only fill missing fields; preserve differences. Treat host-reported retrieval as unverified until applicable evidence is checked. Design proposals fill remaining gaps with rationale. Never invent measurements, standards, approval or algorithms. Ask only essential unresolved decisions and consolidate review.
 
-求解算法 furniture.open_cabinet_preflight 接收 inputs.parameters 对象（可只给部分字段；省略/null 代表未知），不执行软件、不修改项目、不发起收费。i2p_furniture_parameters 生成包含本轮求解快照的离线表单；用户实际导出 JSON 后，i2p_furniture_save 在保存前重算，失败返回 CABINET_PARAMETERS_NOT_SOLVED 与 preflight，不推进 HEAD。将原输入带回表单并只针对 request_fields 补充/修正。成功且用户真实确认后生成不可变 Product IR 修订。用户修改设计需形成新修订。
+Cabinet preflight (furniture.open_cabinet_preflight) returns NEED_PARAMETERS, CONFLICT or MATH_SOLVED. Inputs may be partial; null means unknown. i2p_furniture_parameters produces an offline HTML review with known, referenced, inferred and proposed values, conflicts and derived dimensions. The user exports JSON or confirms equivalent explicit values; i2p_furniture_save recalculates and rejects unresolved geometry without moving HEAD. Save reference_sha256, parameter_sources, design_proposals and current revision/source binding as applicable. Recompute only when inputs or evidence change. Stop an unproductive loop and identify missing capabilities. MATH_SOLVED is nominal geometry, not measured accuracy or production validation.
 
-求解循环以真实新输入或可复核修正为条件。Agent 可对未确定设计提出新候选，不能覆盖明确约束或改写照片证据。相同输入不能无意义重算，不设“必须答出”的无限循环；缺少算法、关键证据无法获得、用户拒绝补充或无法消除矛盾时，阻断相关交付。算法研发是另一个工作流：工程手册/标准/厂家资料、开源专业实现、必要时论文研究、实现与测试、版本登记；生产会话不能临时编公式。
+## 3. Professional execution
 
-正确的含义分级：数学约束成立（本阶段）≠ 专业模型/工程软件执行成功（第三阶段）≠ 已验证交付（第四阶段）≠ 生产许可。用户确认的是本次设计目标和计算结果，不是所有隐藏尺寸、实测值或安全性能。
+Use selected registered providers against the reviewed Product IR. AI models generate or refine shape, appearance and texture candidates, and may assist earlier recognition. Engineering software generates precise geometry, validation, simulation, process calculations and native files. Data services supply sourced inputs. Models prefer API; software prefers trusted MCP, then API/SDK/CLI. Use i2p_capabilities and i2p_connections_refresh before use; inspect the actual route and dependency probe. Never automatically update pins or invoke arbitrary tools/code.
 
-## 3. 专业模型与工程软件协同执行（PROFESSIONAL_EXECUTION）
+For regular cabinets, choose deterministic geometry and CAD without requiring Tripo. For organic shapes, Tripo may provide a candidate that engineering software can refine; use mixed routes per part if supported. Cadquery.assembly is registered in the gateway. Tripo uses dedicated REST tools with separate paid approval. Meshy and other planned providers are not executable. Actual conflicts go back to solving; missing dependencies do not require new dimensions.
 
-以经确认的同一 Product IR、参考证据和设计目标为输入，由插件选择适用路线；目标是通过统一 Provider Gateway 调度，当前 Tripo 等原有能力仍走明确登记的独立工具，不能假装都已迁入 Gateway。
+## 4. Deliver and verify
 
-- 3A 专业 AI 模型（ai_model）：Tripo、Meshy 等生成外观网格、自由形态和纹理；视觉、分割、深度及设计模型提供识别线索和方案候选，也可服务第 1/2 阶段。模型结果是待核对的候选，不是实际测量、精确工程实体或生产许可。
-- 3B 专业工程软件（engineering_software）：CadQuery、FreeCAD、Rhino、Blender、CAD/CAE/CAM/EDA、OpenCV、切片、排料、文档等软件负责受控的几何、工程计算、检查及实际文件导出。OpenCV/COLMAP/Open3D 属于算法软件而非生成模型。按具体输出与检查确定权威性；专业软件名称本身不保证工程正确。
-- 专业数据服务（data_service）：材料、标准件、厂家技术资料、协作、PLM/ERP/MES 等接口，为各路线提供可溯源输入；当前为待接入候选。
+Web appearance, a physical-shape prototype file, and production-oriented engineering data are the only top-level delivery channels. All reference the current reviewed Product IR but may use different representations. Verify job receipt, artifact hashes, intended purpose and check scope using i2p_provider_result. Use the categorized delivery index and record user/engineering feedback. Preserve old job files and revision history. No complete production release state machine exists yet.
 
-三种路线：规则几何（例如开放柜体）优先确定性数学 + CAD，无需强制调用生成模型；复杂外形（例如毛绒玩具、雕塑）可使用模型得到参考外观，再由工程软件/行业算法构建或修正几何与制造结构；复杂工业品可按零部件混合两种路线。模型输入、结果、版本、费用与适用范围须可追溯。模型候选和工程软件输出都必须核对与已确认设计的关系，发现实质冲突回到第二阶段，不擅自修改参数。没有工程算法或验证时只能交付适用的外观/样件或工程草案，不能将 GLB 自动升级为生产工程模型。
+## 5. Optional hardware
 
-通过 i2p_capabilities 的 provider_kind、execution_route、tool_names 查询实际接入。现有 cadquery.assembly 已注册 Gateway，可通过 i2p_provider_probe/execute/result 生成柜体 STEP、GLB、STL、名义板件表、投影 SVG 和报告；Tripo 已有 i2p_tripo_balance/submit/status，调用仍须独立付费批准，尚未迁入统一 Gateway；Meshy 等 planned 候选不可直接调用。禁止任意命令、未经授权的外传或收费。缺少依赖只报告缺失，不要求用户重填有效参数。
+Known equipment profiles can constrain earlier design and process planning. Actual hardware connection, status/calibration and machine-specific preparation belong here. Actual device operation, external transfer, paid actions and production release require separate authorization and applicable engineering validation. Current profiles and printer/panel-saw fit checks do not connect, issue G-code, order or release production. A real physical result may trigger a new design iteration.
 
-## 4. 三项交付（DELIVER）
-
-Web：外观和结构预览；3D 打印：实体形态样件所需文件、比例与数字检查；工程资料：按实际工艺选择原生 CAD/STEP、零件图、装配、BOM、材料、公差、开料/加工/质检等。必须使用同一当前工程修订，允许不同几何表达。核对文件、摘要和适用验证范围，分别标记完成或阻塞。当前柜体工程文件为草案，不能标记正式生产放行。未请求的其他工艺不强制执行。
-
-## 5. 硬件连接（CONNECT_HARDWARE）
-
-在用户需要实体样件或实际制造时才连接设备。读取设备身份、实际能力、状态、校准、材料和工艺配置，进行文件/尺寸/设备匹配及必要的机器专用后处理验证；任何付费、外部传输、实际机器动作或正式生产发布均须分别授权并满足制造者要求。已知设备 profile 可以在第二/三阶段提前作为约束数据，不改变实际连接属于第五阶段的事实。必要时设备限制反馈第二阶段重新设计，重新交付对应版本。当前仅有硬件目录和 printer/panel_saw 的声明范围检查；没有实时设备连接、G-code 下发、自动投产或采购。
-
-## 验收与当前实现
-
-五阶段为产品级顺序，并非声称已完成全部通用状态机。当前已新增封闭的柜体部分参数预检算法、保存前求解门禁、识别来源绑定和表单预检快照，以及真实像素标注的透视数学反求、参考版本绑定和网页补齐建议。具体见 [图片拟合契约](../skills/image2project/references/furniture-reference.md)。专业 CAD 适配、版本化回执和数字草案输出复用现有实现。网页使用离线 HTML + JSON 往返，不是实时双向服务器。实际照片自动反求、全部工艺验证、硬件连接和生产放行尚待开发。
+See [project layout](PROJECT-STRUCTURE.md), [delivery contract](DELIVERY-CONTRACT.md) and [reference fitting](../skills/image2project/references/furniture-reference.md).

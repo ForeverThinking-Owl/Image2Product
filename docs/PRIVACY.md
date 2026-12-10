@@ -1,9 +1,7 @@
-# 隐私和数据边界
+# Privacy and data boundaries
 
-此版本运行于用户授权的本机环境，不开启网络服务。原图、识别、约束、日志及交付文件存放在本机配置的 run 目录。宿主视觉模型如何处理图片由对应宿主的隐私政策决定；Image2Project 不额外调用视觉服务。
+The current plugin runs in the authorized local user's environment; it exposes no network listener. Original images, recognition, parameters, logs and deliverables are stored in configured project folders. Host vision processing follows the host's privacy policy; the plugin does not call an additional vision service by default.
 
-如用户明确批准 Tripo 付费生成，插件向已配置的 Tripo API 上传主体裁剪图（或经用户同意的整张图），并发送模型配置、查询余额和任务、下载模型。外部服务的处理受其隐私政策和账户设置约束。原始图和提示词不作为 Tripo 文本条件发送，默认裁剪可能仍包含目标周围背景。
+Only with separate approval does the Tripo route upload the selected crop or explicitly approved whole image and request paid generation. It sends model configuration, queries balance/tasks and downloads the result; the provider's policy governs external processing. Crops can still include background. Public capability metadata refresh sends no customer image, project data or credential. Host parameter research must not disclose private data without permission.
 
-凭据优先从本机环境变量或用户指定的 Key 文件读取，不随插件包分发、不显示原文。默认的本机 CLI/MCP 使用当前用户文件系统权限，不可直接暴露给互联网。用户可自行管理、移动和删除本机运行资料；删除本机文件不表示已删除 Tripo 上的任务或文件。
-
-此文档是仓库内的隐私说明，不是已经上线的隐私政策网站。面向公开插件商店发布前须补齐平台要求的公开隐私政策 URL、开发者信息及审核流程。
+Credentials are read from authorized local configuration or environment, never packaged or printed. Keep project data out of source control. Local file deletion does not delete remote tasks. This is a repository privacy statement, not a published store privacy-policy site. Public distribution requires platform-specific privacy disclosures and review.

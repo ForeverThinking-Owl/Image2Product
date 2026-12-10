@@ -1,37 +1,15 @@
-# 首个行业：板式家具（柜体）
+# First industry: panel furniture
 
-产品不变：通用 Agent 的工业设计插件，固定交付 Web 数字预览、3D 打印样件、工程生产资料。算法库是核心资产，不依赖某一个 AI 模型。优先板式家具，因为其零件和装配多数可参数化，图纸可由工程几何推导，容易沉淀其他制造行业共用的算法。毛绒玩具保留为柔性材料分支，暂不作为主线。
+Start with an open rectangular cabinet: full-height sides, inset top/bottom and fixed equally spaced shelves, optional externally applied full back. Overall depth includes the back. No doors, drawers, dividers, toe kick, complex curvature or automatic joinery yet. Six independent nominal inputs: overall W/H/D, common panel thickness T, back thickness B (0 means none), shelf count N.
 
-## 第一条闭环
+Use i2p_furniture_reference for actual pixel annotations and supported camera geometry. It rectifies perspective and proposes proportional dimensions only where justified; unknown calibration cannot establish arbitrary metric scale. Use i2p_calculate (furniture.open_cabinet_preflight) with run_id for trace. Retrieve official specifications and applicable material/part references where available; preserve source. Fill other gaps with design proposals, then i2p_furniture_parameters for consolidated review. i2p_furniture_save recomputes and saves only a solved and confirmed nominal revision.
 
-开放式无门柜体，左右侧板贯通、顶底与固定等距层板夹在侧板之间，可选外贴全背板，深度包含背板。暂不支持门、抽屉、踢脚、复杂曲面或连接件自动设计。网页只要求核对整体宽/高/深、统一板厚、背板厚度（0 表示无背板）和层板数量；可从图片提出建议，不能假设真实深度或厚度。功能、材料、负载和连接方式等作为生产路径的必要确认项，优先预填用户已有信息，不重复询问。
+Key equations (mm): internal width W-2T; body depth D-B; equal opening (H-(N+2)T)/(N+1); shelf base i*(opening+T). Geometry derives each board, location, projected bounds, contacts, quantities and volume. The cut list is a nominal finished-panel schedule, not a final manufacturing blank list.
 
-从图片已知或用户已给出的参数开始，先用 `furniture.open_cabinet_preflight` 计算可得的派生值，列出缺失和冲突字段；网页保留已有值，用户修正后重新计算，直到 `MATH_SOLVED` 并确认名义设计目标，才保存 Product IR。未通过时不改变 HEAD。确定名义参数后，使用数学函数计算净宽 W-2T、柜体深度 D-B、等距净开口 (H-(N+2)T)/(N+1)、层板坐标 i(clear+T)、板件长宽厚、包围盒、部件数量及体积。尺寸均以 mm、局部坐标及统一工程版本保存。板件清单目前为成品名义尺寸，不是最终开料尺寸。封边、刀缝、修边、五金、孔位和工艺公差必须依据对应材料及设备配置。
+Call i2p_connections_refresh and i2p_provider_probe for cadquery.assembly; configure I2P_CAD_PYTHON with CadQuery and trimesh, optional I2P_NATIVE_KERNEL. i2p_provider_execute(capability_id=geometry.assembly) generates a GLB/HTML preview, scaled STL, STEP assembly and each panel, nominal schedule and projection SVG. i2p_provider_result verifies the receipt and hashes against current revision. Jobs are segregated by input, scripts, reports, logs and delivery type. Default print scale 1:10 is a shape preview, not a full-size prototype.
 
-## 算法资产的组织
+Test fixture: 800 × 1200 × 350 mm, 18 mm panels, 5 mm back and 3 shelves; eight panels, 764 mm internal width, 277.5 mm clear opening.
 
-每个工业函数应有唯一 ID、输入与单位、数学关系、适用前提、版本、来源、错误条件、测试和可追溯输出。分层：视觉几何 → 通用参数求解 → 行业零件与装配 → 工艺补偿/优化 → 工程校核 → 图纸和交付。不要把所有计算写成提示词，也不要把生成网格当作尺寸权威。
+Future work: automated landmark/feature extraction; multi-column cabinets, doors, drawers and actual hardware; material and tolerance model; edging, stock/grain/kerf/trim and saw-specific cut sequence; joinery and drilling, load/deflection/racking/stability, full drawings and quality records. The registered greedy guillotine algorithm and independent validator are a start, not optimized machine control. Production release remains blocked by applicable engineering data and validation.
 
-本提交新增纯函数模块 `src/industrial/furniture/panel-cabinet.js`：比例建议、均分净空、对称孔列、封边坯料换算、简支均布荷载梁的初步计算、柜体拆分和名义板件表；单独的 fixture 脚本覆盖边界条件和解析尺寸。目前已拆入统一数学内核，通过封闭算法注册表执行，并接入首个 Product IR、参数网页、CadQuery 软件 Gateway。硬件数据使用单独 profile。算法研究目录 `algorithm-research.json` 记录来源和后续待实现项。
-
-## 下一阶段
-
-1. 将图像轮廓/掩膜、平面矫正、可见板件关系接到参数建议，明确哪些深度、板厚和隐藏结构必须由用户选择；输出参数 Web 辅助面板。
-2. 将柜体函数转换为统一 Product IR 的零部件与装配，接入 CadQuery/OCP 输出 STEP 装配和单板；保留可重建参数源。独立校验 CAD 回读包围盒、体积与零件数量，验证三项交付绑定同一 revision。
-3. Web：材质、旋转、爆炸预览；样件：按指定比例输出 STL/3MF，记录必要的简化；工程：CAD 投影、尺寸、板件图、BOM、连接、装配说明与质量记录。
-4. 加入门/抽屉/隔断、多列柜体及五金目录；用厂家指定型号的技术数据建立装配约束和孔位模板。
-5. 加入板材规格、纹理方向、切缝与修边约束、直通切割排料；区分通用 MaxRects 和板锯可执行的 guillotine 切割序列。接入候选 PackingSolver 后必须独立检查数量、碰撞、余量、材料及切割可执行性。
-6. 按真实材料、荷载、连接、稳定和安装条件校核；未确定关键数据时，仍可交付概念/工程草案，禁止标记生产放行。软件开发不以实体打样为统一前置条件。
-
-## 外部资料的用途
-
-机器可读研究清单：`packages/dsh-image2project/src/industrial/furniture/algorithm-research.json`。重点参考 OpenCV 单应变换、FreeCAD Woodworking 的开源案例、CadQuery 实体/装配导出、OpenCutList 开料逻辑、PackingSolver、Blum 五金技术资料、USDA Wood Handbook 与 FreeCAD TechDraw。公开资料和开源软件用于学习、合规复用或受控适配；先检查版本、API、许可和商用条款，不宣称已接入。
-
-
-## 图片数学反求已接入
-
-[参考图片数学拟合](../skills/image2project/references/furniture-reference.md)：四点透视矫正、标定/确认正视条件下的宽高比、标定右侧深高比、可见层板和板厚建议、非等距结构拒绝。Agent 提供真实像素标注，尚未实现自动检测；参考报告绑定原图、识别及选择。用户可在网页查看原图叠加并输入基准后补齐建议。
-
-## 第一条可执行柜体草案路线
-
-运行 i2p_furniture_parameters，给出有限、有来源的图片建议或留空，让用户在离线 HTML 确认六个名义变量；将导出 JSON 交给 i2p_furniture_save。i2p_product_get 可获取当前修订。i2p_provider_probe 查询 cadquery.assembly，本地需 CadQuery + trimesh，I2P_CAD_PYTHON 指向专用 Python 环境。i2p_provider_execute 以 geometry.assembly 和当前 revision_sha256 生成 Web GLB/HTML、缩比 STL 及工程 STEP 装配/零件、板件表和三向名义尺寸投影 SVG。i2p_provider_result 检查回执与文件摘要、当前来源和版本。没有自动零件识别拟合、完整 TechDraw 图纸、真实五金/材料/承载、公差或生产放行。打印默认 1:10，仅形态样件；设备匹配与切片另做。测试 fixture 是 800×1200×350 mm、18 mm 板厚、5 mm 背板、3 块层板，八块板、764 mm 净宽、277.5 mm 净层高。
+Research inventory: packages/dsh-image2project/src/industrial/furniture/algorithm-research.json. References include OpenCV, CadQuery, FreeCAD Woodworking, OpenCutList, PackingSolver, Blum, USDA Wood Handbook and TechDraw. Verify versions and licenses before reuse. No runtime improvisation of engineering formulas.
