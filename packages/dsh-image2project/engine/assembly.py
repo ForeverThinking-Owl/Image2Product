@@ -1,0 +1,115 @@
+"""Derive the sewing order from the seam graph, not from memory.
+
+Two pieces joined by a seam are one unit afterwards. A sewer does not sew eight
+gores in a spiral; they sew pairs, then pairs of pairs. Merging the smallest
+adjacent units reproduces exactly that.
+"""
+from __future__ import annotations
+import json, os, sys
+
+argv = sys.argv[1:]
+tpl = json.load(open(argv[argv.index("--template") + 1], encoding="utf-8"))
+out_path = argv[argv.index("--out") + 1]
+
+pieces = {p["id"]: p for p in tpl["pieces"]}
+instances = []
+for p in tpl["pieces"]:
+    for i in range(int(p.get("qty", 1))):
+        instances.append("%s#%d" % (p["id"], i + 1))
+
+seams = []
+for p in tpl["pieces"]:
+    n = int(p.get("qty", 1))
+    for s in p.get("seams", []):
+        target, edge = s["pair"].split(".")
+        if "*" in edge:
+            edge, _ = edge.split("*")
+        m = int(pieces[target].get("qty", 1)) if target in pieces else n
+        # how instances pair is part of the design, not a detail:
+        #   self-pair  -> the rim of piece i meets piece i+1  (a cycle)
+        #   cross-piece -> piece i meets counterpart i        (index matched)
+        for i in range(n):
+            if target == p["id"]:
+                j = (i + 1) % m if m > 1 else 0
+            else:
+                j = min(i, m - 1)
+            seams.append({"a": "%s#%d" % (p["id"], i + 1),
+                          "b": "%s#%d" % (target, j + 1),
+                          "edge_a": s["edge"], "edge_b": edge})
+
+parent = {u: u for u in instances}
+units = {u: {u} for u in instances}
+def find(x):
+    while parent[x] != x:
+        x = parent[x]
+    return x
+
+steps, remaining = [], list(seams)
+while len({find(u) for u in instances}) > 1 and remaining:
+    best = None
+    for s in remaining:
+        ra, rb = find(s["a"]), find(s["b"])
+        if ra == rb:
+            continue
+        size = len(units[ra]) + len(units[rb])
+        if best is None or size < best[0]:
+            best = (size, s, ra, rb)
+    if best is None:
+        break
+    _, s, ra, rb = best
+    steps.append({"left": sorted(units[ra]), "right": sorted(units[rb]),
+                  "seam": "%s.%s  <->  %s.%s" % (s["a"].split("#")[0], s["edge_a"],
+                                                 s["b"].split("#")[0], s["edge_b"])})
+    parent[rb] = ra
+    units[ra] = units[ra] | units[rb]
+    del units[rb]
+
+lines = []
+lines.append("# 缝制工序单 — %s" % tpl.get("title", tpl.get("id")))
+lines.append("")
+lines.append("## 0. 裁片")
+lines.append("")
+lines.append("| 片 | 数量 | 缝法 |")
+lines.append("|---|---|---|")
+for p in tpl["pieces"]:
+    how = "手缝（翻面后）" if p["id"] in ("EAR", "ARM_CAP", "LEG_PAD") else "机缝"
+    lines.append("| %s | %d | %s |" % (p["id"], int(p.get("qty", 1)), how))
+lines.append("")
+lines.append("**全部裁片必须同向裁剪（顺毛一致）**，否则成品会出现颜色分块。")
+lines.append("")
+lines.append("## 1. 描线与标记")
+lines.append("")
+lines.append("- 橙色缝线描到布**反面**；")
+lines.append("- 蓝色 **+** 是对位点，布边剪 2–3 mm 小口；")
+lines.append("- 黑色箭头是顺毛方向，橙色虚线是拉伸方向。")
+lines.append("")
+lines.append("## 2. 缝合顺序（由缝线图推导）")
+lines.append("")
+for i, s in enumerate(steps, 1):
+    lines.append("%2d. **%s**  +  **%s**   —  %s" % (
+        i, "+".join(s["left"]), "+".join(s["right"]), s["seam"]))
+lines.append("")
+if tpl.get("rings"):
+    lines.append("## 3. 环缝（整圈对整圈）")
+    lines.append("")
+    for r in tpl["rings"]:
+        a = " + ".join("%s.%s x%s" % (x["piece"], x["edge"], x.get("copies", 1)) for x in r["a"])
+        b = " + ".join("%s.%s x%s" % (x["piece"], x["edge"], x.get("copies", 1)) for x in r["b"])
+        lines.append("- **%s**： A = %s ； B = %s" % (r.get("id", "ring"), a, b))
+        if r.get("note"):
+            lines.append("    - %s" % r["note"])
+    lines.append("")
+    lines.append("环缝前先**四等分打对位点**，整圈均分，否则会拧。")
+    lines.append("")
+lines.append("## 4. 未定义的部分")
+lines.append("")
+lines.append("- **四肢与身体的连接方式尚未定义**：模板里没有四肢在身体上的开口，工序到此为止。")
+lines.append("- 翻面、填棉、封口不在缝线图里，需人工判断。")
+lines.append("- 耳朵、端盖建议最后手缝，机器缝容易歪。")
+lines.append("")
+lines.append("---")
+lines.append("")
+lines.append("本单由 engine/assembly.py 从模板的缝线图推导，不是手写清单。")
+
+open(out_path, "w", encoding="utf-8").write("\n".join(lines))
+print(json.dumps({"ok": True, "steps": len(steps), "file": os.path.basename(out_path)}, ensure_ascii=False))
