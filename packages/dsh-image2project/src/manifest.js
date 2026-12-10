@@ -9,7 +9,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { SCHEMA_VERSION, nowIso, readJson, runDirOf, sha256File, toStoredPath, writeJson } from './paths.js'
 
-export const PLUGIN_VERSION = '0.10.0'
+export const PLUGIN_VERSION = '0.10.1'
 
 export function defaultManifest(runId, title) {
   return {
@@ -60,7 +60,7 @@ export async function saveManifest(runsRoot, runId, data) {
 export function invalidateDeliverablesForSize(manifest, reason) {
   const stamp = { stale: true, stale_reason: reason, stale_at: nowIso() }
   let touched = 0
-  for (const kind of ['print', 'engineering']) {
+  for (const kind of ['print', 'engineering', 'patterns']) {
     const record = manifest.deliverables?.[kind]
     if (record && typeof record === 'object') {
       Object.assign(record, stamp)

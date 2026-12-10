@@ -19,7 +19,7 @@
 | Tripo 余额 / 提交 / 轮询 / 下载 | ✅ 需当场批准，防重复付费 |
 | 兜底建模（无 Tripo 时的轮廓浮雕） | ✅ 水密、可打印，明确标注不是等价物 |
 | 部件模型（计划→建件→可拆） | ✅ 独立命名节点，查看器可拆解 |
-| 纸样展平（DXF + SVG，毫米） | ✅ 自动展开，未加缝份 |
+| 纸样展平（DXF 两层 + SVG，毫米） | ✅ 缝合线 / 裁剪线（含缝份） |
 | 六视图渲染 + 带标注拼版图（Blender） | ✅ |
 | 模型锁定（绑定用户验收原话） | ✅ |
 | Web 交付（单文件 HTML：7 视角 / 自动旋转 / 材质列表 / 坐标轴） | ✅ 双击即开 |
@@ -60,7 +60,7 @@ dsh plugin --profile <profile> add ./packages/dsh-image2project
 它：   i2p_confirm（记下你的原话）→ i2p_build_prompt（约束文本）
        i2p_prompt_card（渲染审核卡片，read_image 给你看）
 你：   可以，提交吧（打 15 厘米高）
-它：   i2p_set_size（记下这一个数）→ i2p_tripo_submit
+它：   i2p_set_size（记下这一个数）→ i2p_tripo_submit 或 i2p_build_parts
 它：   i2p_tripo_balance → 说明输入与预估 → i2p_tripo_submit（带你的原话）
        i2p_tripo_status（轮询、下载、记花费）→ i2p_status
 ```
