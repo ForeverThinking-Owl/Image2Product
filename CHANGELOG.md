@@ -6,6 +6,7 @@
 - Iterative Product IR design, source and parameter evidence, explicit design proposals, revision history, feedback routing and pipeline records.
 - Open cabinet reference fitting and nominal math; CadQuery assembly, three digital draft channels, segregated inputs, scripts, reports, logs and artifact index.
 - First C++17 cabinet kernel and configured native parity check; existing compatibility calculations remain in JavaScript.
+- Separately versioned mathematical knowledge taxonomy, symbolic/decimal constants and exact conversions; default eight-decimal presentation with scientific notation for small nonzero values. No changes to established calculation results or historical Product IR hashes.
 - Model API-first and engineering software MCP-first connection policy, local software MCP, pinned connection inventory and pre-use discovery snapshots. Third-party adapters remain limited.
 - Automated native, runtime, mock provider, package and CAD verification.
 - English-first repository governance and release metadata. Existing user-provided content is never translated or modified automatically.

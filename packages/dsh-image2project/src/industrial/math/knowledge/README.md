@@ -1,0 +1,3 @@
+# Mathematical knowledge registry
+
+The catalog is separate from executable math. Each entry has a stable ID, knowledge kind, version, assumptions and links to registered algorithms. Mathematical constants retain symbolic definitions and eight-decimal display approximations. Exact conversion factors and computational guards retain their values. Empirical formulas require reproducible empirical evidence and are not registered merely because a heuristic exists. The existing executable registry and its calculation results are unchanged by the metadata layer. See docs/MATH-KNOWLEDGE-AND-PRECISION.md.

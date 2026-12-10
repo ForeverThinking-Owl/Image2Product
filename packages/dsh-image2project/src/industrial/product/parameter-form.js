@@ -7,6 +7,7 @@ import {solveOpenCabinet,cabinetParameterFields} from '../industries/furniture/p
 import {suggestFromReference} from '../industries/furniture/reference-fit.js';
 import {normalizeDesignProposals,completeDesignParameters} from './design-completion.js';
 import {normalizeParameterSources,fillFromSources} from './parameter-sources.js';
+import {formatEngineeringNumber} from './display-number.js';
 const fields=cabinetParameterFields();
 const escape=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 export async function parameterForm(store,{suggestions={},intent='replicate',reference_sha256=null,design_proposals,parameter_sources}={}){
@@ -44,7 +45,7 @@ export async function parameterForm(store,{suggestions={},intent='replicate',ref
   const summary='<section><h2>本轮数学求解：'+escape(statusText)+'</h2>'+
    (preflight.missing_parameters.length?'<p>只需补充：'+preflight.missing_parameters.map(x=>escape(x.label)).join('、')+'</p>':'')+
    (preflight.conflicts.length?'<p>请修正：'+preflight.conflicts.map(x=>escape(x.message)).join('；')+'</p>':'')+
-   (Object.keys(preflight.derived).length?'<p>已算出：'+Object.entries(preflight.derived).map(([k,v])=>escape(dlabels[k]||k)+' = '+escape(Number(v.toPrecision(10)))).join('；')+'</p>':'')+
+   (Object.keys(preflight.derived).length?'<p>已算出：'+Object.entries(preflight.derived).map(([k,v])=>escape(dlabels[k]||k)+' = '+escape(formatEngineeringNumber(v))).join('；')+'</p>':'')+
    (['replicate','redesign'].includes(intent)&&!state.source_binding.recognition_sha256?'<p>图片复刻/改造尚缺识别记录，不能进入软件执行。</p>':'')+
    '<p><small>这是打开表单前的计算快照。修改并导出后，插件会使用同一数学库重新计算；未通过的结果不会保存为新工程版本。</small></p></section>';
   const rows=fields.map(([id,label,unit,min,max])=>{

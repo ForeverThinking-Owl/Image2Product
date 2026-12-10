@@ -22,4 +22,10 @@ assert len(active) == len(set(active)) == release["tools"]
 catalog = json.loads((core / "industrial/catalog.json").read_text())
 assert sum(len(c["providers"]) for c in catalog["capabilities"]) == release["provider_inventory"]
 assert len(re.findall(r"^add\('", (core / "industrial/math/registry.js").read_text(), re.M)) == release["algorithms"]
+knowledge = json.loads((core / "industrial/math/knowledge/catalog.json").read_text())
+assert knowledge["catalog_version"] == release["math_knowledge"]["catalog_version"]
+assert len(knowledge["kinds"]) == release["math_knowledge"]["kinds"]
+assert len(knowledge["entries"]) == release["math_knowledge"]["entries"]
+assert sum(e["kind"] == "empirical_formula" for e in knowledge["entries"]) == release["math_knowledge"]["empirical_formulas"]
+assert knowledge["precision"]["max_decimal_places"] == release["math_knowledge"]["max_display_decimal_places"] == 8
 print(f"Release metadata consistent: {version}, {len(active)} tools")
