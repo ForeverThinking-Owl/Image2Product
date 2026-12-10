@@ -1,6 +1,6 @@
 {
   "name": "dsh-image2project",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Turn one photo of a real object into a reviewed reconstruction prompt, a Prompt Card and a Tripo 3D model — inside DeepSeek Harness. No separate vision API: the session model does the looking.",
   "type": "module",
   "main": "index.js",

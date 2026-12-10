@@ -45,7 +45,7 @@ knows the order of operations. You can also drive it explicitly.
 | Wait + download | `i2p_tripo_status` | Verifies GLB v2, records sha256 and the credit delta |
 | Six views | `i2p_render_views` | Blender renders 6 orthographic views + a labelled contact sheet |
 | Lock | `i2p_lock_model` | Requires valid model bytes, 6 intact views, and the user's own words |
-| Web deliverable | `i2p_web_deliverable` | One self-contained HTML that opens straight from disk |
+| Web deliverable | `i2p_web_deliverable` | One self-contained HTML: 7 camera angles, auto-rotate, zoom, axis gizmo, material list, openable from disk |
 | STL | `i2p_print_deliverable` | Exports at a size you declare; reports watertightness honestly |
 | Drawing sheet | `i2p_engineering_deliverable` | A3 PNG + PDF, dimensions derived from your declared size |
 
