@@ -6,6 +6,7 @@ import {runDirOf} from '../../paths.js';
 import {sniffImage,MAX_IMAGE_BYTES} from '../../image.js';
 import {classify} from '../../scope.js';
 import {executeAlgorithm} from '../math/registry.js';
+import {executePreferredAlgorithm} from '../math/native-execution.js';
 import {solveOpenCabinet} from '../industries/furniture/parameter-solver.js';
 import {designCompletionRecord} from './design-completion.js';
 import {parameterSourceRecord} from './parameter-sources.js';
@@ -39,9 +40,9 @@ export async function atomic(file,data){
  try{await fs.writeFile(tmp,data,{flag:'wx'});await fs.rename(tmp,file)}finally{await fs.rm(tmp,{force:true})}
 }
 export const intents=['replicate','redesign','new_design','concept'];
-export function buildCabinetIR(parameters,name,intent,designProposals={},parameterSources={}){
+export function buildCabinetIR(parameters,name,intent,designProposals={},parameterSources={},computed=null){
  if(typeof name!=='string'||!name.trim()||name.length>500||!intents.includes(intent))throw Error('invalid product title/intent');
- const solved=executeAlgorithm('furniture.open_cabinet',parameters);
+ const solved=computed??executeAlgorithm('furniture.open_cabinet',parameters);
  if(!solved.ok)throw Error(solved.error);
  const completion=designCompletionRecord(parameters,designProposals);
  const sourceRecord=parameterSourceRecord(parameters,parameterSources);
@@ -202,8 +203,10 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
     referenceBinding={reference_sha256,subject_id:ref.subject_id,algorithm_id:ref.algorithm_id,algorithm_version:ref.algorithm_version,scope:'PHOTO_REFERENCE_NOT_MEASUREMENT',
      parameters:Object.keys(parameters).sort().map(id=>({id,authority:'USER_CONFIRMED_NOMINAL_TARGET',initial_reference_suggestion:Object.hasOwn(suggested,id)?suggested[id]:null,initial_suggestion_adopted:Object.hasOwn(suggested,id)&&parameters[id]===suggested[id]}))};
    }
-   const ir=buildCabinetIR(parameters,binding.title,intent,design_proposals,parameter_sources);
-   const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,...(referenceBinding?{reference_binding:referenceBinding}:{})};
+   const computed=await executePreferredAlgorithm('furniture.open_cabinet',parameters);
+   if(!computed.ok)return {ok:false,error:'CABINET_COMPUTE_BLOCKED',detail:computed.error,preflight,expected_revision,source_binding_sha256,parameters,production_release:'NONE'};
+   const ir=buildCabinetIR(parameters,binding.title,intent,design_proposals,parameter_sources,computed);
+   const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,calculation_backend:computed.execution_backend,...(referenceBinding?{reference_binding:referenceBinding}:{})};
    const payload=bytes(doc),revision=sha(payload),file=path.join(revisions,revision+'.json');
    await safeDir(root,revisions);await safeDir(root,reviews);
    try{await fs.writeFile(file,payload,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,file))!==revision)throw Error('revision file changed')}
@@ -214,7 +217,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    try{await fs.writeFile(transitionFile,transitionBytes,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,transitionFile))!==transitionSha)throw Error('history record changed')}
    await atomic(path.join(reviews,revision+'.json'),bytes(reviewed));
    await atomic(path.join(dir,'HEAD.json'),bytes({revision_sha256:revision,transition_sha256:transitionSha}));
-   return {ok:true,revision_sha256:revision,parent_revision_sha256:previous?.revision_sha256??null,transition_sha256:transitionSha,product_ir:ir,reference_binding:referenceBinding,file,production_release:'NONE'};
+   return {ok:true,revision_sha256:revision,parent_revision_sha256:previous?.revision_sha256??null,transition_sha256:transitionSha,product_ir:ir,calculation_backend:computed.execution_backend,reference_binding:referenceBinding,file,production_release:'NONE'};
   });
  }
  async function get(){

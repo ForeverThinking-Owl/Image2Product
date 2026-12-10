@@ -1,0 +1,90 @@
+// Native-first execution boundary; the closed registry owns public contracts.
+// Only fixed commands and finite typed numeric arguments reach the executable.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {sha256File} from '../../paths.js';
+import {exact} from './contracts.js';
+import {algorithmCatalog,executeAlgorithm} from './registry.js';
+import {cabinetFromNative} from '../industries/furniture/cabinet.js';
+const exec=promisify(execFile);
+export const NATIVE_VERSION='i2p-native/0.2.0';
+const num=v=>{if(typeof v!=='number'||!Number.isFinite(v))throw Error('finite number required');return v};
+const tuple=(v,n)=>{if(!Array.isArray(v)||v.length!==n)throw Error('invalid numeric array');return v.map(num)};
+const xyz=v=>{exact(v,['x','y','z'],'Cartesian coordinates');return [v.x,v.y,v.z].map(num)};
+const fields=(v,keys)=>keys.map(k=>num(v[k]));
+const nativeOnly=new Set(['linear.solve_dense','geometry.vector3_metrics']);
+const commands=new Map([
+ ['geometry.planar_ratio',{op:'planar-ratio',args:a=>fields(a,['anchor_mm','observed_px','anchor_px']),decode:r=>({...r,authority:'INFERRED',assumptions:['same plane','perspective corrected','uniform scale'],release:'NONE'})}],
+ ['geometry.even_openings',{op:'even-openings',args:a=>fields(a,['span_mm','thickness_mm','divider_count'])}],
+ ['geometry.centered_row',{op:'centered-row',args:a=>fields(a,['span_mm','pitch_mm','count'])}],
+ ['geometry.orthographic_box',{op:'box-projections',args:a=>[...xyz(a.origin_mm),...xyz(a.size_mm)],decode:r=>({...r,authority:'CALCULATED',note:'Axis-aligned orthographic projected bounds, not hidden-line removal or a released drawing.'})}],
+ ['manufacturing.panel_blank',{op:'panel-blank',args:a=>{exact(a.bands,['uMin','uMax','vMin','vMax'],'edge bands');return [...fields(a,['finished_u_mm','finished_v_mm']),...fields(a.bands,['uMin','uMax','vMin','vMax'])]},decode:r=>({...r,authority:'CALCULATED',assumption:'finished size includes additive bands, no trimming allowance; actual process profile required'})}],
+ ['manufacturing.panel_metrics',{op:'panel-metrics',args:a=>fields(a,['u_mm','v_mm','thickness_mm','density_kg_m3']),decode:r=>({...r,authority:'CALCULATED',note:'Homogeneous rectangular panel; density must be supplied for actual material. Excludes hardware, machining and edging.'})}],
+ ['engineering.shelf_beam',{op:'shelf-beam',args:a=>fields(a,['span_mm','depth_mm','thickness_mm','total_load_N','elastic_modulus_MPa']),decode:r=>({...r,authority:'ENGINEERING_ESTIMATE',assumptions:['simply supported','uniform total load including relevant self-weight','linear elastic beam bending','effective modulus along span','no creep/shear/joint failure'],release:'NONE'})}],
+ ['furniture.open_cabinet',{op:'open-cabinet',args:a=>fields(a,['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count']),decode:(r,a)=>cabinetFromNative(a,r)}],
+ ['geometry.vector3_metrics',{op:'vector3-metrics',args:a=>[...tuple(a.a,3),...tuple(a.b,3)],decode:r=>({...r,authority:'CALCULATED'})}],
+ ['linear.solve_dense',{op:'solve-dense',args:a=>{const n=a.matrix?.length;if(!Array.isArray(a.matrix)||!Number.isInteger(n)||n<1||n>16)throw Error('matrix order must be 1..16');return [n,...a.matrix.flatMap(row=>tuple(row,n)),...tuple(a.rhs,n)]},decode:r=>({...r,authority:'CALCULATED',note:'Backward residual checked; no condition-number or forward-error guarantee.'})}]
+]);
+export function backendPolicy(id){
+ return commands.has(id)?(nativeOnly.has(id)?'native_required':'native_preferred'):'js_compatibility';
+}
+export async function resolveNativeKernel(){
+ const explicit=process.env.I2P_NATIVE_KERNEL;
+ if(explicit){
+  if(!path.isAbsolute(explicit)||!(await fs.stat(explicit)).isFile())throw Error('I2P_NATIVE_KERNEL must be an operator-selected absolute executable path');
+  return explicit;
+ }
+ const bin=process.platform==='win32'?'i2p-native.exe':'i2p-native';
+ // A repository build or a packaged binary. Never select a command from the agent or PATH.
+ const candidates=[new URL('../../../native/bin/'+bin,import.meta.url),
+ new URL('../../../../../build/native/'+bin,import.meta.url),
+ new URL('../../../../../build/native/Release/'+bin,import.meta.url)];
+ for(const url of candidates){const file=fileURLToPath(url);if(await fs.stat(file).then(s=>s.isFile(),()=>false))return file;}
+ return null;
+}
+export async function runNative(op,args,signal){
+ const executable=await resolveNativeKernel();
+ if(!executable)return null;
+ const hash=await sha256File(executable);
+ const opts={signal,timeout:10000,maxBuffer:512*1024,windowsHide:true};
+ const version=(await exec(executable,['--version'],opts)).stdout.trim();
+ if(version!==NATIVE_VERSION)throw Error('native kernel version mismatch: expected '+NATIVE_VERSION);
+ const {stdout}=await exec(executable,[op,...args.map(v=>String(num(v)))],opts);
+ const result=JSON.parse(stdout);
+ if(!result||typeof result!=='object'||Array.isArray(result))throw Error('invalid native response');
+ if(await sha256File(executable)!==hash)throw Error('native kernel changed during execution');
+ return {result,execution_backend:{kind:'native_cpp',version,binary_sha256:hash}};
+}
+function finiteResult(value){
+ if(typeof value==='number'&&!Number.isFinite(value))throw Error('nonfinite native result');
+ if(value&&typeof value==='object')for(const x of Object.values(value))finiteResult(x);
+}
+export async function executePreferredAlgorithm(id,inputs,{signal}={}){
+ const entry=algorithmCatalog().find(a=>a.id===id),command=commands.get(id);
+ if(!entry)return executeAlgorithm(id,inputs);
+ const compat=()=>({...executeAlgorithm(id,inputs),execution_backend:{kind:'js_compatibility',reason:command?'native kernel not installed':'native port not implemented'}});
+ if(!command)return compat();
+ try{
+  exact(inputs,entry.input_fields,'algorithm inputs');
+  const values=command.args(inputs);
+  const native=await runNative(command.op,values,signal);
+  if(!native){
+   if(nativeOnly.has(id)||process.env.I2P_REQUIRE_NATIVE==='1')return {ok:false,error:'NATIVE_KERNEL_REQUIRED',algorithm_id:id,algorithm_version:entry.version};
+   return compat();
+  }
+  const result=command.decode?command.decode(native.result,inputs):native.result;
+  finiteResult(result);
+  // Old cabinet revision identity depends on identical values. Block divergence,
+  // never silently fall back to the JS result. Other supported ports have parity tests.
+  if(id==='furniture.open_cabinet'){
+   const expected=executeAlgorithm(id,inputs);
+   if(!expected.ok||JSON.stringify(result)!==JSON.stringify(expected.result))throw Error('native cabinet differs from existing revision contract');
+  }
+  return {ok:true,algorithm_id:id,algorithm_version:entry.version,inputs,result,execution_backend:native.execution_backend,authority:'CALCULATED_OR_INFERRED_AS_DECLARED',production_release:'NONE'};
+ }catch(e){
+  return {ok:false,error:String(e.message||e).slice(0,500),algorithm_id:id,algorithm_version:entry.version,execution_backend:{kind:'native_execution_blocked'}};
+ }
+}

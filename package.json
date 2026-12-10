@@ -23,7 +23,7 @@
     ]
   },
   "scripts": {
-    "test": "npm run check:english && npm run check:release && node scripts/sync-dsh-skill.mjs --check && node --test test/portable.test.mjs && npm run test:math && npm run test:cabinet && npm run test:solve && npm run test:reference && npm run test:design && npm run test:iteration && npm run test:history && npm run test:sources && npm run test:knowledge",
+    "test": "npm run check:english && npm run check:release && node scripts/sync-dsh-skill.mjs --check && node --test test/portable.test.mjs && npm run test:math && npm run test:cabinet && npm run test:solve && npm run test:reference && npm run test:design && npm run test:iteration && npm run test:history && npm run test:sources && npm run test:knowledge && npm run test:native-dispatch",
     "test:core": "node packages/dsh-image2project/test/smoke.mjs && node packages/dsh-image2project/test/tools.mjs && node packages/dsh-image2project/test/tripo.mjs",
     "test:model": "node packages/dsh-image2project/test/model.mjs",
     "build:packages": "node scripts/package.mjs",
@@ -43,7 +43,8 @@
     "mcp:software": "node skills/image2project/scripts/software-mcp.mjs",
     "check:release": "python3 scripts/check-release.py",
     "test:knowledge": "node --test test/math-knowledge.test.mjs",
-    "check:english": "python3 scripts/check-english.py"
+    "check:english": "python3 scripts/check-english.py",
+    "test:native-dispatch": "node --test test/native-dispatch.test.mjs"
   },
   "files": [
     "plugin.json",

@@ -4,7 +4,7 @@
   "channel": "alpha",
   "native_kernel": "0.2.0",
   "tools": 34,
-  "algorithms": 14,
+  "algorithms": 16,
   "provider_inventory": 64,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture.open_cabinet",
@@ -16,10 +16,15 @@
   },
   "test_policy": "CI result is authoritative for the exact commit; no claim of production readiness or platform-store publication.",
   "math_knowledge": {
-    "catalog_version": "1.0.0",
+    "catalog_version": "1.1.0",
     "kinds": 9,
-    "entries": 26,
+    "entries": 29,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
+  },
+  "native_dispatch": {
+    "preferred": 8,
+    "required": 2,
+    "compatibility_only": 6
   }
 }
