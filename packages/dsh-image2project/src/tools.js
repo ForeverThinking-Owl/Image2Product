@@ -317,6 +317,8 @@ export function registerTools(ctx, config) {
   // ---------------------------------------------------------- first industrial workflow
   async function productStore(args,exec){return openProductStore({...await resolveEnv(exec),runId:args.run_id})}
   const runIdSchema={type:'string',description:'Existing run id'};
+  const proposalEntry={type:'object',additionalProperties:false,required:['value','reason'],properties:{value:{type:'number'},reason:{type:'string',description:'Design rationale, not measured evidence'}}};
+  const cabinetDesignProposals={type:'object',additionalProperties:false,properties:Object.fromEntries(['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count'].map(id=>[id,proposalEntry]))};
   const safeResult=async fn=>{try{return await fn()}catch(e){return {ok:false,error:String(e.message||e)}}};
   const cabinetNumeric={width_mm:{type:['number','null']},height_mm:{type:['number','null']},depth_mm:{type:['number','null']},panel_mm:{type:['number','null']},back_mm:{type:['number','null']},shelf_count:{type:['integer','null']}};
   const pixelPoint={type:'array',minItems:2,maxItems:2,items:{type:'number'}};
@@ -336,14 +338,14 @@ export function registerTools(ctx, config) {
   })
   register({
     name:'i2p_furniture_parameters',
-    description:'Generate an offline HTML form and mathematical preflight for the six independent open-cabinet variables. Optional reference_sha256 embeds archived image annotation overlay and a fixed math function to fill missing scale-based suggestions without overwriting supplied inputs. Compute partial derived values, show missing/conflicting fields, preserve supplied values. User exports JSON for i2p_furniture_save; repeat only when unresolved.',
-    parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,reference_sha256:{type:'string'},suggestions:{type:'object',additionalProperties:true},intent:{type:'string',enum:['replicate','redesign','new_design','concept']}}},
+    description:'Generate an offline HTML form and mathematical preflight for the six independent open-cabinet variables. Optional reference_sha256 embeds archived image annotation overlay and a fixed math function to fill missing scale-based suggestions without overwriting supplied inputs. Compute partial derived values, show missing/conflicting fields, preserve supplied values. Optional design_proposals supplies plausible nominal values and rationales for missing fields only, after existing and reference-derived values. User exports JSON for i2p_furniture_save; repeat only when unresolved.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,reference_sha256:{type:'string'},suggestions:{type:'object',additionalProperties:true},design_proposals:cabinetDesignProposals,intent:{type:'string',enum:['replicate','redesign','new_design','concept']}}},
     output:industrialOutput,async execute(args,exec){return safeResult(async()=>parameterForm(await productStore(args,exec),args))},
   })
   register({
     name:'i2p_furniture_save',
-    description:'Recheck the nominal cabinet math and save a confirmed Product IR only if solved. Replicate/redesign requires image-bound recognition. On conflict return preflight without advancing HEAD; preserve entered parameters and repeat. Use actual user confirmation; no production release.',
-    parameters:{type:'object',additionalProperties:false,required:['run_id','expected_revision','source_binding_sha256','parameters','intent','approval'],properties:{run_id:runIdSchema,expected_revision:{type:['string','null']},source_binding_sha256:{type:'string'},parameters:{type:'object',additionalProperties:false,properties:cabinetNumeric},reference_sha256:{type:'string'},intent:{type:'string',enum:['replicate','redesign','new_design','concept']},approval:{type:'object',additionalProperties:false,required:['confirmed','user_answer'],properties:{confirmed:{type:'boolean'},user_answer:{type:'string'}}}}},
+    description:'Recheck the nominal cabinet math and save a confirmed Product IR only if solved. Replicate/redesign requires image-bound recognition. On conflict return preflight without advancing HEAD; preserve entered parameters and repeat. Preserve design_proposals from the returned form; record proposed versus confirmed values. Use actual user confirmation; no production release.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','expected_revision','source_binding_sha256','parameters','intent','approval'],properties:{run_id:runIdSchema,expected_revision:{type:['string','null']},source_binding_sha256:{type:'string'},parameters:{type:'object',additionalProperties:false,properties:cabinetNumeric},reference_sha256:{type:'string'},design_proposals:cabinetDesignProposals,intent:{type:'string',enum:['replicate','redesign','new_design','concept']},approval:{type:'object',additionalProperties:false,required:['confirmed','user_answer'],properties:{confirmed:{type:'boolean'},user_answer:{type:'string'}}}}},
     output:industrialOutput,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)).save(args))},
   })
   register({

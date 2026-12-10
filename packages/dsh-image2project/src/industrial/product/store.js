@@ -7,6 +7,7 @@ import {sniffImage,MAX_IMAGE_BYTES} from '../../image.js';
 import {classify} from '../../scope.js';
 import {executeAlgorithm} from '../math/registry.js';
 import {solveOpenCabinet} from '../industries/furniture/parameter-solver.js';
+import {designCompletionRecord} from './design-completion.js';
 
 export const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
@@ -37,10 +38,11 @@ export async function atomic(file,data){
  try{await fs.writeFile(tmp,data,{flag:'wx'});await fs.rename(tmp,file)}finally{await fs.rm(tmp,{force:true})}
 }
 export const intents=['replicate','redesign','new_design','concept'];
-export function buildCabinetIR(parameters,name,intent){
+export function buildCabinetIR(parameters,name,intent,designProposals={}){
  if(typeof name!=='string'||!name.trim()||name.length>500||!intents.includes(intent))throw Error('invalid product title/intent');
  const solved=executeAlgorithm('furniture.open_cabinet',parameters);
  if(!solved.ok)throw Error(solved.error);
+ const completion=designCompletionRecord(parameters,designProposals);
  const contacts=executeAlgorithm('geometry.face_contacts',{parts:solved.result.parts});
  if(!contacts.ok)throw Error(contacts.error);
  return {schema_version:'i2p-product/1.0',profile_id:solved.result.profile_id,
@@ -49,7 +51,7 @@ export function buildCabinetIR(parameters,name,intent){
   evidence:[{id:'user-nominal-targets',type:'USER_DEFINED',note:'Accepted design targets, not measurements inferred from a photo.'},{id:'derived',type:'ENGINEERED',note:'Deterministic registered geometry.'},{id:'unknown',type:'UNKNOWN',note:'Material, hardware, tolerances and production constraints are not yet established.'}],
   calculations:[{algorithm_id:solved.algorithm_id,version:solved.algorithm_version},{algorithm_id:contacts.algorithm_id,version:contacts.algorithm_version}],
   nominal_geometry:solved.result,assembly:contacts.result.contacts,
-  unresolved:solved.result.engineering_blockers,authority:'ENGINEERING_DRAFT',production_release:'NONE'};
+  unresolved:solved.result.engineering_blockers,...(completion?{design_completion:completion}:{}),authority:'ENGINEERING_DRAFT',production_release:'NONE'};
 }
 export async function openProductStore({runsRoot,repoRoot,runId}){
  const declared=runDirOf(runsRoot,runId),root=await fs.realpath(declared),runs=await fs.realpath(runsRoot);
@@ -152,7 +154,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(sha(data)!==rev)throw Error('Product IR hash mismatch');
   const doc=JSON.parse(data);
   if(doc.run_id!==runId||doc.schema_version!=='i2p-product-revision/1.0')throw Error('invalid revision identity');
-  const ir=doc.product_ir,rebuilt=buildCabinetIR(ir.nominal_geometry.nominal_inputs,ir.product.name,ir.product.intent);
+  const ir=doc.product_ir,rebuilt=buildCabinetIR(ir.nominal_geometry.nominal_inputs,ir.product.name,ir.product.intent,ir.design_completion?.proposals??{});
   if(canonical(ir)!==canonical(rebuilt))throw Error('Product IR geometry differs from current registered algorithms; regenerate revision');
   return {doc,file,revision:rev};
  }
@@ -171,7 +173,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
  }
  async function save(args){
   return locked(async()=>{
-   const {expected_revision,source_binding_sha256,parameters,intent,approval,reference_sha256}=args;
+   const {expected_revision,source_binding_sha256,parameters,intent,approval,reference_sha256,design_proposals={}}=args;
    if(expected_revision!==null&&!digest(expected_revision))throw Error('expected_revision must be null or SHA256');
    if(await head()!==expected_revision)throw Error('HEAD changed; regenerate parameter form');
    const binding=await source();
@@ -179,7 +181,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    if(approval?.confirmed!==true||typeof approval.user_answer!=='string'||!approval.user_answer.trim()||approval.user_answer.length>4000)throw Error('explicit user confirmation of nominal targets required');
    if(['replicate','redesign'].includes(intent)&&!binding.recognition_sha256)return {ok:false,error:'RECOGNITION_REQUIRED',next_action:'RECOGNIZE_REFERENCE_PRODUCT',expected_revision,source_binding_sha256};
    const preflight=solveOpenCabinet(parameters);
-   if(preflight.state!=='MATH_SOLVED')return {ok:false,error:'CABINET_PARAMETERS_NOT_SOLVED',preflight,expected_revision,source_binding_sha256,parameters,production_release:'NONE'};
+   if(preflight.state!=='MATH_SOLVED')return {ok:false,error:'CABINET_PARAMETERS_NOT_SOLVED',preflight,expected_revision,source_binding_sha256,parameters,design_proposals,reference_sha256:reference_sha256??null,production_release:'NONE'};
    let referenceBinding=null;
    if(reference_sha256!==undefined&&reference_sha256!==null){
     const ref=await loadReference(reference_sha256,binding);
@@ -188,7 +190,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
     referenceBinding={reference_sha256,subject_id:ref.subject_id,algorithm_id:ref.algorithm_id,algorithm_version:ref.algorithm_version,scope:'PHOTO_REFERENCE_NOT_MEASUREMENT',
      parameters:Object.keys(parameters).sort().map(id=>({id,authority:'USER_CONFIRMED_NOMINAL_TARGET',initial_reference_suggestion:Object.hasOwn(suggested,id)?suggested[id]:null,initial_suggestion_adopted:Object.hasOwn(suggested,id)&&parameters[id]===suggested[id]}))};
    }
-   const ir=buildCabinetIR(parameters,binding.title,intent);
+   const ir=buildCabinetIR(parameters,binding.title,intent,design_proposals);
    const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,...(referenceBinding?{reference_binding:referenceBinding}:{})};
    const payload=bytes(doc),revision=sha(payload),file=path.join(revisions,revision+'.json');
    await safeDir(root,revisions);await safeDir(root,reviews);
