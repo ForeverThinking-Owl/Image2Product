@@ -129,11 +129,48 @@ def main():
 
         os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
         mask.save(out, format="PNG")
+
+        crop_path = None
+        fur_path = None
+        for index, token in enumerate(argv):
+            if token == "--crop" and index + 1 < len(argv):
+                crop_path = argv[index + 1]
+            if token == "--fur-front" and index + 1 < len(argv):
+                fur_path = argv[index + 1]
+        if crop_path:
+            cropped = image.convert("RGBA")
+            cropped.putalpha(mask)
+            os.makedirs(os.path.dirname(os.path.abspath(crop_path)), exist_ok=True)
+            cropped.save(crop_path, format="PNG")
+
+        if fur_path:
+            # Bake a soft, opaque projection texture. Blurring is done on
+            # premultiplied colour so the background cannot wash the subject
+            # out; the transparent margin is filled with the fur colour so the
+            # file stays opaque and every renderer shows the same thing.
+            import numpy as np
+            from PIL import ImageFilter
+            base = spec.get("base_colour") or [0.72, 0.68, 0.83]
+            base_rgb = np.array([float(base[0]), float(base[1]), float(base[2])], dtype=np.float32)
+            rgba = np.asarray(image.convert("RGBA"), dtype=np.float32) / 255.0
+            colour = rgba[..., :3]
+            alpha = rgba[..., 3:4]
+            premultiplied = Image.fromarray((colour * alpha * 255.0).round().astype(np.uint8), "RGB").filter(ImageFilter.GaussianBlur(18))
+            weight = Image.fromarray((alpha[..., 0] * 255.0).round().astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(18))
+            p = np.asarray(premultiplied, dtype=np.float32) / 255.0
+            w = np.asarray(weight, dtype=np.float32)[..., None] / 255.0
+            flat = np.clip(p / np.maximum(w, 1e-3), 0.0, 1.0)
+            baked = np.clip(flat * w + base_rgb[None, None, :] * (1.0 - w), 0.0, 1.0)
+            os.makedirs(os.path.dirname(os.path.abspath(fur_path)), exist_ok=True)
+            Image.fromarray((baked * 255.0).round().astype(np.uint8), "RGB").save(fur_path, format="PNG")
+
         average = [round(sum_r / subject_pixels), round(sum_g / subject_pixels), round(sum_b / subject_pixels)] if subject_pixels else [200, 200, 200]
         emit({
             "ok": True,
             "average_colour": average,
             "mask": os.path.basename(out),
+            "crop": os.path.basename(crop_path) if crop_path else None,
+            "fur_front": os.path.basename(fur_path) if fur_path else None,
             "bytes": os.path.getsize(out),
             "width": width,
             "height": height,
