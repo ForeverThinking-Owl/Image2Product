@@ -31,6 +31,12 @@ for piece in template["pieces"]:
     net = [(p[0]-minx, p[1]-miny) for p in net]
     cut = [(p[0]-minx, p[1]-miny) for p in cut]
     marks = [(m[0]-minx, m[1]-miny) for m in marks]
+    holes_cut, holes_net = [], []
+    for hole in piece.get("holes", []):
+        hp = [(p[0]*scale, p[1]*scale) for p in hole]
+        holes_net.append([(p[0]-minx, p[1]-miny) for p in hp])
+        hp = pat.offset_outline(hp, -seam_mm)
+        holes_cut.append([(p[0]-minx, p[1]-miny) for p in hp])
     w = max(p[0] for p in cut); h = max(p[1] for p in cut)
     rotated = False
     if w > USABLE[0] and h <= USABLE[0]:
@@ -38,9 +44,11 @@ for piece in template["pieces"]:
         net = [(p[1], p[0]) for p in net]
         cut = [(p[1], p[0]) for p in cut]
         marks = [(m[1], m[0]) for m in marks]
+        holes_cut = [[(p[1], p[0]) for p in ring] for ring in holes_cut]
+        holes_net = [[(p[1], p[0]) for p in ring] for ring in holes_net]
         w, h = h, w
         rotated = True
-    raw.append({"id": piece["id"], "qty": piece.get("qty", 1), "net": net, "cut": cut, "marks": marks,
+    raw.append({"id": piece["id"], "qty": piece.get("qty", 1), "net": net, "cut": cut, "marks": marks, "holes": holes_cut, "holes_net": holes_net,
                 "w": w, "h": h, "rotated": rotated,
                 "fits": w <= USABLE[0] and h <= USABLE[1]})
 
@@ -93,6 +101,11 @@ for index, page in enumerate(pages):
         cut = [T(p[0]+ox, p[1]+oy) for p in pc["cut"]]
         net = [T(p[0]+ox, p[1]+oy) for p in pc["net"]]
         d.polygon(cut, outline=(20,20,20), fill=(253,248,240))
+        for ring in pc.get("holes", []):
+            d.polygon([T(p[0]+ox, p[1]+oy) for p in ring], outline=(20,20,20), fill=(255,255,255))
+        for ring in pc.get("holes_net", []):
+            pts = [T(p[0]+ox, p[1]+oy) for p in ring]
+            d.line(pts + [pts[0]], fill=(180,83,9), width=1)
         d.line(net + [net[0]], fill=(180,83,9), width=1)
         cx = sum(p[0] for p in net)/len(net); cy = sum(p[1] for p in net)/len(net)
         d.text((cx-40, cy-38), pc["id"], fill=(20,20,20), font=F_BIG)

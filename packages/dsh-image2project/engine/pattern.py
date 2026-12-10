@@ -142,6 +142,9 @@ def layout(pieces, gap_mm=12.0):
         width = max(p[0] for p in pc["cut"]) - minx
         for key in ("net", "cut"):
             pc[key] = [(p[0] - minx + cursor_x, p[1] - miny) for p in pc[key]]
+        for key in ("net_holes", "cut_holes"):
+            if key in pc:
+                pc[key] = [[(p[0] - minx + cursor_x, p[1] - miny) for p in ring] for ring in pc[key]]
         cursor_x += width + gap_mm
     return pieces
 
