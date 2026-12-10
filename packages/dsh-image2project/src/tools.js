@@ -32,7 +32,7 @@ import {
   tryBalance, uploadFile,
 } from './tripo.js'
 import { findBlender, renderViews, runBlenderScript } from './blender.js'
-import { buildWebPage, INLINE_MODEL_LIMIT, loadViewerAssets } from './web.js'
+import { buildWebPage, INLINE_MODEL_LIMIT, loadViewerAssets, VIEWER_ASSETS } from './web.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -233,9 +233,11 @@ export function registerTools(ctx, config) {
     },
     isConcurrencySafe: () => true,
     async execute(args, exec) {
-      const { runsRoot } = await resolveEnv(exec)
+      const { repoRoot, runsRoot } = await resolveEnv(exec)
       const checks = []
-      const capabilities = { recognize: true, prompt: true, card: false, generate: false }
+      const capabilities = {
+        recognize: true, prompt: true, card: false, generate: false, views: false, print: false, web: false,
+      }
 
       const probeFile = path.join(runsRoot, '.i2p-write-probe')
       let writable = true
@@ -269,6 +271,37 @@ export function registerTools(ctx, config) {
         })
       }
 
+      const blender = await findBlender({ configured: config.blenderPath, signal: exec.signal })
+      if (blender) {
+        checks.push({ id: 'blender', status: 'ok', detail: blender.path + ' | ' + blender.version })
+        capabilities.views = true
+        capabilities.print = true
+      } else {
+        checks.push({
+          id: 'blender',
+          status: 'warn',
+          detail: 'Blender not found. Six views, the STL export and the drawing sheet need it; '
+            + 'set blenderPath or put blender on PATH. Everything before the model still works.',
+        })
+      }
+
+      const missingAssets = []
+      for (const name of VIEWER_ASSETS) {
+        const stat = await fs.stat(path.join(VIEWER_ASSET_DIR, name)).catch(() => null)
+        if (!stat?.isFile()) missingAssets.push(name)
+      }
+      const viewerVersion = await fs.readFile(path.join(VIEWER_ASSET_DIR, 'VERSION'), 'utf8').catch(() => '')
+      if (missingAssets.length === 0) {
+        checks.push({ id: 'viewer', status: 'ok', detail: (viewerVersion.split('\n')[0].trim() || 'three.js') + ' | shipped with the plugin' })
+        capabilities.web = true
+      } else {
+        checks.push({
+          id: 'viewer',
+          status: 'fail',
+          detail: 'the bundled viewer is incomplete (missing ' + missingAssets.join(', ') + '); reinstall the plugin',
+        })
+      }
+
       const key = await tripoKey()
       if (key) {
         checks.push({ id: 'tripo', status: 'ok', detail: 'key present via ' + key.source + ' (' + key.key.length + ' chars, not shown)' })
@@ -283,7 +316,7 @@ export function registerTools(ctx, config) {
       }
 
       return {
-        ok: capabilities.generate,
+        ok: Object.values(capabilities).every(Boolean),
         runsRoot,
         repoRoot,
         capabilities,
