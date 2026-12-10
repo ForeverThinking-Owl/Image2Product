@@ -16,7 +16,7 @@
 | 用户确认主体与结构/纹理重点 | ✅ 已实现，必须留用户原话 |
 | 生成可审核的约束提示词 | ✅ 已实现，字节级确定性 |
 | 真实状态查询（从文件与哈希重算） | ✅ 已实现 |
-| Prompt Card PNG | ⏳ 下一步 |
+| Prompt Card PNG（文字卡，确定性） | ✅ 已实现 |
 | Tripo 图生 3D | ⏳ 下一步（要花积分，需当场批准） |
 | 六视图渲染 / 模型锁定 / Web / 打印 / 工程 | ⏳ 依赖上两项 |
 
@@ -43,6 +43,7 @@ dsh plugin --profile desktop remove dsh-image2project
        「识别到 1 个主体：…… 选结构优先还是纹理优先？」
 你：   结构优先
 它：   i2p_confirm（记下你的原话）→ i2p_build_prompt（950 字约束）
+       i2p_prompt_card（渲染审核卡片，read_image 给你看）
        i2p_status（哪些已完成、哪些过期、下一步做什么）
 `@
 
@@ -66,7 +67,9 @@ packages/dsh-image2project/
     prompt.js           约束提示词生成（与旧实现字节一致）
     recognition.js      识别记录契约与校验
     guard.js            全流程门禁
-    tools.js            六个模型可见工具
+    tools.js            七个模型可见工具
+  engine/
+    card.py             Prompt Card 渲染（Pillow，标准输入输出 UTF-8 JSON）
   skill/image2project.md 给模型的作业指导
   test/                 离线测试（无网络、无付费）
 `@
@@ -96,7 +99,7 @@ $env:I2P_RUNS_ROOT = "<历史 runs 目录>"; node packages/dsh-image2project/tes
 
 ## 路线图
 
-1. Prompt Card 渲染（不花钱）
+1. ~~Prompt Card 渲染~~（已完成）
 2. Tripo 提交 / 轮询 / 下载（需批准）
 3. 六视图渲染 + 模型锁定
 4. Web / 打印 / 工程三项交付
