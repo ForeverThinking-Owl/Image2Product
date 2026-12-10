@@ -7,8 +7,10 @@
 - 数学内核：math/contracts.js、units.js、geometry/、manufacturing/、structures/、registry.js；纯函数，不读取文件、不联网、不执行生成代码、不依赖任何宿主或设备。
 - 行业规则：industries/furniture/cabinet.js 等，只调用数学库，产生名义工程结构。
 - 产品版本：product/（首个柜体 IR、来源、版本和表单已实现；其他行业待扩展）；数学结果通过统一证据和版本进入产品数据。
-- Provider Gateway：gateway/，选择已注册的软件 adapter，验证参数、版本、输出，记录回执。首个 cadquery.assembly 已实现。
-- 软件连接：connections/software/，模型/API/MCP/CLI/SDK 及原生工程软件桥接。现有旧桥接使用兼容 facade。
+- Provider Gateway：gateway/，统一模型、工程软件与数据提供者的目标调度层；验证参数、版本、输出、回执。当前仅 cadquery.assembly 注册到统一 Gateway，Tripo 等仍保留独立工具。
+- 模型连接：connections/models/，专业 AI 模型；Tripo REST 客户端已迁入，保留旧导出兼容。模型产生观察/设计候选，不代替数学内核。
+- 工程软件连接：connections/software/，CAD/CAE/CAM/EDA、几何/图像计算、排料、文档和展示软件；按实际适配选择 MCP/API/CLI/SDK。
+- 数据连接：connections/data/，材料/标准件/供应链/企业与协作数据接口（预留）；真实来源与权限。
 - 硬件连接：connections/hardware/，设备类别、明确来源的 capability profile、只读探测（待开发）和已实现的局部 fit 检查。硬件不嵌进公式；算法接收材料、设备范围、kerf 等显式数据。
 - 交付：分别验证 Web、3D 打印、工程资料。旧交付暂留原实现；首个柜体交付已绑定 Product IR 修订。
 
@@ -16,7 +18,7 @@
 
 ## 五阶段工作流
 
-见 [FIVE-STAGE-WORKFLOW.md](FIVE-STAGE-WORKFLOW.md)。分层架构描述责任与依赖，五阶段描述一次真实用户任务的先后顺序；数学求解循环在软件执行之前，实际硬件连接在交付之后。设备 profile 可作为前期计算输入，不等于实机连接。
+见 [FIVE-STAGE-WORKFLOW.md](FIVE-STAGE-WORKFLOW.md)。分层架构描述责任与依赖，五阶段描述一次真实用户任务的先后顺序；数学求解循环在专业模型与工程软件执行之前，实际硬件连接在交付之后。设备 profile 可作为前期计算输入，不等于实机连接。
 
 ## 研究机制
 生产会话：已登记函数 -> 参数域与证据校验 -> 可复现计算 -> 工程软件交叉核对 -> 产物。缺失时暂停对应工艺，仍可交付适用的概念/草案。

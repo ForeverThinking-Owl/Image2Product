@@ -5,7 +5,7 @@
 ## 产品层级
 
 - 上层：DeepSeek（DSH）、Pi、Claude Code、Codex、WorkBuddy、千问办公、豆包等通用 Agent，负责视觉理解、对话、计划及用户确认。
-- 中间：Image2Project 工业设计插件。统一 Product IR、专业模型/软件/MCP 能力、参数图、公式库、工程任务路由与交付验证。不另造通用 Agent。
+- 中间：Image2Project 工业设计插件。统一 Product IR、专业 AI 模型、工程软件及数据服务能力、参数图、公式库、工程任务路由与交付验证。MCP/API/CLI/SDK 是连接方式，不是能力类型。不另造通用 Agent。
 - 下层：固定三类交付。每项必须标记项目、Product IR 修订、用途、来源、单位、比例、实际输出文件、验证范围与限制。版本更新后旧交付不得冒充当前版本。
 
 ## 01 Web — 数字成品预览
