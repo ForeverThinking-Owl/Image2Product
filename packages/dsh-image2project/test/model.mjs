@@ -123,20 +123,20 @@ await call('i2p_save_recognition', {
   observation: 'mock',
   recognition: {
     object_category: ['toy'],
-    subject_scope: { description: '一个玩具方块', bbox_normalized: [0.1, 0.1, 0.9, 0.9], confidence: 'high' },
-    subjects: [{ id: 'S1', name: '玩具', category: 'toy', must_keep: true, is_manmade: true, components: [] }],
-    spatial_relations: [], key_structures: ['六个面'],
-    visible_colors_textures: [], simplifiable: [], background_to_ignore: [], unknown_or_invisible: ['背面'],
+    subject_scope: { description: 'A toy cube', bbox_normalized: [0.1, 0.1, 0.9, 0.9], confidence: 'high' },
+    subjects: [{ id: 'S1', name: 'Toy', category: 'toy', must_keep: true, is_manmade: true, components: [] }],
+    spatial_relations: [], key_structures: ['Six faces'],
+    visible_colors_textures: [], simplifiable: [], background_to_ignore: [], unknown_or_invisible: ['Back'],
   },
 })
-await call('i2p_confirm', { run_id: created.run_id, subject_ids: ['S1'], mode: 'STRUCTURE', user_answer: '结构优先' })
+await call('i2p_confirm', { run_id: created.run_id, subject_ids: ['S1'], mode: 'STRUCTURE', user_answer: 'Structure priority' })
 await call('i2p_build_prompt', { run_id: created.run_id })
-await call('i2p_tripo_submit', { run_id: created.run_id, crop: 'full', approval: { confirmed: true, user_answer: '提交吧' } })
+await call('i2p_tripo_submit', { run_id: created.run_id, crop: 'full', approval: { confirmed: true, user_answer: 'Submit' } })
 const downloaded = await call('i2p_tripo_status', { run_id: created.run_id, wait_seconds: 20 })
 check('model downloaded from the mock', downloaded.status === 'downloaded', JSON.stringify(downloaded))
 
 // locking before any views must be refused
-const premature = await call('i2p_lock_model', { run_id: created.run_id, acceptance: { user_answer: '可以' } })
+const premature = await call('i2p_lock_model', { run_id: created.run_id, acceptance: { user_answer: 'Approved' } })
 check('lock before views is refused', premature.ok === false && String(premature.error).includes('i2p_render_views'), JSON.stringify(premature))
 
 // locking without the user's words must be refused
@@ -159,9 +159,9 @@ if (views.ok === false && String(views.error).includes('Blender not found')) {
   const webBeforeLock = await call('i2p_web_deliverable', { run_id: created.run_id })
   check('web deliverable needs a locked model', webBeforeLock.ok === false && String(webBeforeLock.error).includes('i2p_lock_model'), JSON.stringify(webBeforeLock))
 
-  const locked = await call('i2p_lock_model', { run_id: created.run_id, acceptance: { user_answer: '这个可以，就它了' } })
+  const locked = await call('i2p_lock_model', { run_id: created.run_id, acceptance: { user_answer: 'Approved, use this model' } })
   check('lock succeeds after review', locked.ok === true && locked.sha256 === downloaded.model_sha256, JSON.stringify(locked))
-  check('lock records the user words', locked.acceptance === '这个可以，就它了')
+  check('lock records the user words', locked.acceptance === 'Approved, use this model')
 
   const manifest = JSON.parse(await fs.readFile(path.join(runsRoot, created.run_id, 'manifest.json'), 'utf8'))
   check('manifest.model recorded', manifest.model?.sha256 === downloaded.model_sha256, JSON.stringify(manifest.model?.sha256))
@@ -178,9 +178,9 @@ if (views.ok === false && String(views.error).includes('Blender not found')) {
   const html = await fs.readFile(path.join(tmp, web.file), 'utf8')
   check('page is self contained', html.includes('<canvas id="view">') && html.includes('type="application/json"'))
   check('page embeds the model bytes', web.model_inline === true && html.length > 2_000_000, String(html.length))
-  check('page records the acceptance', html.includes('这个可以，就它了'))
-  check('page states print readiness is unevaluated', html.includes('未评估'), 'missing disclaimer')
-  check('page offers seven viewing angles', ['正面', '右侧', '背面', '左侧', '顶部', '底部', '轴测'].every((label) => html.includes('"label":"' + label + '"')), 'missing a view')
+  check('page records the acceptance', html.includes('Approved, use this model'))
+  check('page states print readiness is unevaluated', html.includes('not evaluated'), 'missing disclaimer')
+  check('page offers seven viewing angles', ['Front', 'Right', 'Back', 'Left', 'Top', 'Bottom', 'Axonometric'].every((label) => html.includes('"label":"' + label + '"')), 'missing a view')
   check('page has a material panel', html.includes('id="materials"'))
 
   const webManifest = JSON.parse(await fs.readFile(path.join(runsRoot, created.run_id, 'manifest.json'), 'utf8'))
@@ -238,7 +238,7 @@ if (views.ok === false && String(views.error).includes('Blender not found')) {
   // tampering with a view must invalidate re-locking
   const target = path.join(tmp, views.views[2].file)
   await fs.writeFile(target, Buffer.from('not a png'))
-  const tampered = await call('i2p_lock_model', { run_id: created.run_id, acceptance: { user_answer: '再锁一次' } })
+  const tampered = await call('i2p_lock_model', { run_id: created.run_id, acceptance: { user_answer: 'Lock again' } })
   check('tampered view blocks re-locking', tampered.ok === false && String(tampered.error).includes('no longer matches'), JSON.stringify(tampered))
 }
 

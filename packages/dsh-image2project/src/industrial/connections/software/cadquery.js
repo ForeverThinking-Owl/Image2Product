@@ -57,7 +57,7 @@ export async function execute({jobDir,request,rev,configuration,signal,environme
  const model=await readRegular(jobDir,path.join(jobDir,'web','model.glb'));
  if(model.length<20||model.toString('ascii',0,4)!=='glTF'||model.readUInt32LE(4)!==2||model.readUInt32LE(8)!==model.length||model.length>INLINE_MODEL_LIMIT)throw Error('GLB framing or size invalid');
  const assets=await loadViewerAssets(assetsDir);
- const html=buildWebPage({assets,model:{inline:true,base64:model.toString('base64')},sheet:null,materials:[],meta:{title:ir.product.name,runId:rev.doc.run_id,variant:rev.revision.slice(0,12),viewer:assets.version,sha256:sha(model),file:'model.glb',bytes:model.length,mode:'CAD 名义外观预览',lockedAt:rev.review.reviewed_at,acceptance:rev.review.user_answer,note:'当前为柜体名义形态，颜色示意；并未批准制造或验收实物。'}}).replace('锁定时间','参数确认时间').replace('验收原话','参数确认原话');
+ const html=buildWebPage({assets,model:{inline:true,base64:model.toString('base64')},sheet:null,materials:[],meta:{title:ir.product.name,runId:rev.doc.run_id,variant:rev.revision.slice(0,12),viewer:assets.version,sha256:sha(model),file:'model.glb',bytes:model.length,mode:'CAD nominal appearance preview',lockedAt:rev.review.reviewed_at,acceptance:rev.review.user_answer,note:'Nominal cabinet geometry and illustrative colors; no manufacturing or physical acceptance.'}}).replace('Lock time','Parameter review time').replace('Acceptance words','Review statement');
  await fs.writeFile(path.join(jobDir,'web','index.html'),html,{flag:'wx'});
  await fs.writeFile(path.join(jobDir,'reports','native-kernel-check.json'),JSON.stringify(native,null,2)+'\n',{flag:'wx'});
  return {files:[
