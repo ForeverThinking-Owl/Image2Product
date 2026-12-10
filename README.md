@@ -5,8 +5,6 @@
 
 这不是一个网页应用，而是一个 **DSH 插件**（`dsh-image2project`）。装好之后，你只需要跟它说话。
 
-> 名字说明：本仓库原名 Image2Architecture，插件改名 Image2Project。代码里所有旧名（Image2Object、Image2Architecture、`i2a_*`）已统一替换为 Image2Project / `i2p_*`。
-
 ## 现在能做什么
 
 | 能力 | 状态 |
