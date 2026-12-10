@@ -6,7 +6,7 @@
 
 当前可执行能力仍为一张人工实物照片 → 可审核重建约束 → 3D 候选模型 → 人工确认 → Web / STL / 示意工程视图；另有独立模板式纸样。完整工业 CAD/CAM/CAE 路线是后续实施目标。
 
-0.13.0 开发分支将 DSH 插件的 19 个既有工具开放给标准 Agent Skills、独立 CLI 和本机 MCP，并增加只读的 i2p_capabilities 工业能力目录查询（再增加 4 个数学与硬件查询/计算工具，共 31 个工具（增加首个柜体 Product IR、参数表单及软件 Gateway））。目录声明不代表外部软件已安装或已接入。宿主模型负责视觉识别和用户交互，Node/Python/Blender 引擎负责确定性执行。DSH 原有安装方式保留。没有复制六套业务逻辑。
+0.13.0 开发分支将 DSH 插件的 19 个既有工具开放给标准 Agent Skills、独立 CLI 和本机 MCP，并增加只读的 i2p_capabilities 工业能力目录查询（再增加 4 个数学与硬件查询/计算工具，共 32 个工具（增加首个柜体 Product IR、参数表单及软件 Gateway））。目录声明不代表外部软件已安装或已接入。宿主模型负责视觉识别和用户交互，Node/Python/Blender 引擎负责确定性执行。DSH 原有安装方式保留。没有复制六套业务逻辑。
 
 ## 五阶段主工作流
 
@@ -24,7 +24,7 @@
 
 ## 首个工业方向：板式家具
 
-先完成开放式柜体的图片 → 少量参数 → 零件拆分 → CAD → 图纸链路。数学函数已接入封闭注册表，首个开放式柜体已接入版本化 Product IR、离线参数网页及 CadQuery 软件适配器。新增 i2p_furniture_reference 对已标注的真实图片进行透视矫正、模型匹配和有依据的尺寸建议，网页支持查看原图标注与按基准补齐；尚无自动像素检测器。详见 [参考图片数学拟合](skills/image2project/references/furniture-reference.md)。可生成三项工程草案，材料、五金、工艺和生产放行仍待开发。见 [行业方案与算法路线](docs/FURNITURE-FIRST.md)，本地软件测试 `npm run test:furniture`。
+先完成开放式柜体的图片 → 少量参数 → 零件拆分 → CAD → 图纸链路。数学函数已接入封闭注册表，首个开放式柜体已接入版本化 Product IR、离线参数网页及 CadQuery 软件适配器。新增 i2p_furniture_reference 对已标注的真实图片进行透视矫正、模型匹配和有依据的尺寸建议，网页支持查看原图标注与按基准补齐；增加 i2p_furniture_detect_edges 可选 OpenCV 轮廓/边线候选提取；仍需宿主/用户核对语义。详见 [参考图片数学拟合](skills/image2project/references/furniture-reference.md)。可生成三项工程草案，材料、五金、工艺和生产放行仍待开发。见 [行业方案与算法路线](docs/FURNITURE-FIRST.md)，本地软件测试 `npm run test:furniture`。
 
 ## 快速开始（本机）
 

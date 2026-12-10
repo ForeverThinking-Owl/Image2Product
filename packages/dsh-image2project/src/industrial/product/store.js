@@ -208,5 +208,5 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(matches&&loaded.doc.reference_binding)await loadReference(loaded.doc.reference_binding.reference_sha256,binding);
   return {...base,status:!matches?'STALE_SOURCE':needsRecognition?'NEEDS_RECOGNITION':'CURRENT',product_ir:loaded.doc.product_ir,reference_binding:loaded.doc.reference_binding??null,review:await review(rev),file:loaded.file,production_release:'NONE'};
  }
- return {root,dir,runId,source,head,locked,load,current,save,get,analyzeReference,loadReference,referenceImage};
+ return {root,dir,runId,source,head,locked,load,current,save,get,analyzeReference,loadReference,referenceImage,referenceSubject};
 }

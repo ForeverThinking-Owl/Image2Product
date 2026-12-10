@@ -39,6 +39,7 @@ import { algorithmCatalog, executeAlgorithm } from './industrial/math/registry.j
 import { inspectHardwareProfile, checkHardwareFit } from './industrial/connections/hardware/profiles.js'
 import { openProductStore } from './industrial/product/store.js'
 import { parameterForm } from './industrial/product/parameter-form.js'
+import { detectReferenceEdges } from './industrial/connections/software/opencv-reference.js'
 import { probeProvider, executeProvider, providerResult } from './industrial/gateway/index.js'
 
 const execFileAsync = promisify(execFile)
@@ -324,6 +325,12 @@ export function registerTools(ctx, config) {
   const pixelPoint={type:'array',minItems:2,maxItems:2,items:{type:'number'}};
   const quadPixels={type:'array',minItems:4,maxItems:4,items:pixelPoint};
   const edgePixels={type:'array',minItems:2,maxItems:2,items:pixelPoint};
+  register({
+    name:'i2p_furniture_detect_edges',
+    description:'Optional OpenCV local pixel extraction for a recognized subject. First call without front_quad_px to propose contours; inspect actual image and choose the real front face, then call with that quad to propose rectified horizontal/vertical edges. No automatic semantic classification, shelf counting, measurement, calibration, or production release. Empty detections are not proof of absence.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','subject_id'],properties:{run_id:runIdSchema,subject_id:{type:'string'},bbox_normalized:{type:'array',minItems:4,maxItems:4,items:{type:'number'}},front_quad_px:quadPixels}},
+    output:industrialOutput,timeoutMs:150000,async execute(args,exec){return safeResult(async()=>detectReferenceEdges(await productStore(args,exec),args,config,exec?.signal))},
+  })
   register({
     name:'i2p_furniture_reference',
     description:'After recognizing the actual archived image and target subject, annotate front corners TL/TR/BR/BL in original raster pixels, visible structural features and optional coplanar inner/shelf edges. Fit only the registered open rectangular cabinet profile. Optional verified camera calibration/front-parallel evidence and a supplied nominal width or height enable metric proposals; ordinary perspective gives only within-plane fractions. No image detection, no guessing hidden parameters or absolute scale. Save content-addressed reference evidence and return missing parameters; pass reference_sha256 to i2p_furniture_parameters.',

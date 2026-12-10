@@ -119,15 +119,16 @@
         {
           "id": "opencv",
           "label": "OpenCV",
-          "transport": "python_sdk",
-          "binding": "planned",
+          "transport": "python_cli",
+          "binding": "existing_adapter",
           "availability": "not_probed",
           "requires": [
-            "camera calibration",
-            "reference length"
+            "OpenCV and NumPy in I2P_VISION_PYTHON",
+            "archived recognized image and subject ROI",
+            "reviewed front face for line candidates"
           ],
-          "reference": null,
-          "notes": ""
+          "reference": "https://docs.opencv.org/4.x/d9/db0/tutorial_hough_lines.html",
+          "notes": "Implemented limited local contour/line pixel candidates using Canny, approxPolyDP, perspective warp and HoughLinesP. No semantic segmentation, calibration recovery or metric measurement. Optional dependency."
         },
         {
           "id": "paddleocr",

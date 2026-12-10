@@ -108,6 +108,16 @@
       "id": "sketchgraphs",
       "url": "https://princetonlips.github.io/SketchGraphs/",
       "role": "CAD sketch constraint graph dataset; evaluate constraint inference after verifying license and provenance."
+    },
+    {
+      "id": "opencv-contours",
+      "url": "https://docs.opencv.org/4.x/dd/d49/tutorial_py_contour_features.html",
+      "role": "Contour approximation and convex quadrilateral candidates."
+    },
+    {
+      "id": "opencv-hough-lines",
+      "url": "https://docs.opencv.org/4.x/d9/db0/tutorial_hough_lines.html",
+      "role": "Canny and probabilistic Hough straight-line candidates."
     }
   ],
   "algorithms": [
@@ -324,6 +334,15 @@
       "sources": [
         "single-view-metrology",
         "single-image-furniture"
+      ]
+    },
+    {
+      "id": "vision.reference_edge_candidates",
+      "state": "implemented_optional_opencv",
+      "method": "Subject ROI Canny/morphology/convex contour candidates; selected front plane warp; bounded horizontal and vertical Hough segments. Host/user review; no semantic inference.",
+      "sources": [
+        "opencv-contours",
+        "opencv-hough-lines"
       ]
     }
   ],
