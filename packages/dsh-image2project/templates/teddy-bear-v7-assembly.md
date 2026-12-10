@@ -50,6 +50,7 @@
 19. **ARM_A#1+ARM_CAP_A#1**  +  **BODY_A#1+BODY_B#1+GUSSET_A#1+GUSSET_B#1+LEG_A#1+LEG_PAD_A#1**   —  ARM_A.big_rim  <->  BODY_A.arm_hole
 20. **LEG_B#1+LEG_PAD_B#1**  +  **ARM_A#1+ARM_CAP_A#1+BODY_A#1+BODY_B#1+GUSSET_A#1+GUSSET_B#1+LEG_A#1+LEG_PAD_A#1**   —  LEG_B.small_rim  <->  BODY_B.leg_hole
 21. **ARM_B#1+ARM_CAP_B#1**  +  **ARM_A#1+ARM_CAP_A#1+BODY_A#1+BODY_B#1+GUSSET_A#1+GUSSET_B#1+LEG_A#1+LEG_B#1+LEG_PAD_A#1+LEG_PAD_B#1**   —  ARM_B.big_rim  <->  BODY_B.arm_hole
+22. **ARM_A#1+ARM_B#1+ARM_CAP_A#1+ARM_CAP_B#1+BODY_A#1+BODY_B#1+GUSSET_A#1+GUSSET_B#1+LEG_A#1+LEG_B#1+LEG_PAD_A#1+LEG_PAD_B#1**  +  **GORE#1+GORE#2+GORE#3+GORE#4+GORE#5+GORE#6+GORE#7+GORE#8**   —  环缝 neck（整圈对整圈，先四等分打对位点）
 
 ## 3. 环缝（整圈对整圈）
 
@@ -66,15 +67,13 @@
 
 ## 3c. 没有接上的部件
 
-- **GORE#1 + GORE#2 + GORE#3 + GORE#4 + GORE#5 + GORE#6 + GORE#7 + GORE#8** — 缝线图里没有连到主体，必须人工决定怎么装（通常是翻面后手缝）。
 - **EAR#1 + EAR#2 + EAR#3 + EAR#4** — 缝线图里没有连到主体，必须人工决定怎么装（通常是翻面后手缝）。
-- **ARM_A#1 + ARM_B#1 + ARM_CAP_A#1 + ARM_CAP_B#1 + BODY_A#1 + BODY_B#1 + GUSSET_A#1 + GUSSET_B#1 + LEG_A#1 + LEG_B#1 + LEG_PAD_A#1 + LEG_PAD_B#1** — 缝线图里没有连到主体，必须人工决定怎么装（通常是翻面后手缝）。
 
 ## 4. 未定义的部分
 
-- **四肢与身体的连接方式尚未定义**：模板里没有四肢在身体上的开口，工序到此为止。
 - 翻面、填棉、封口不在缝线图里，需人工判断。
-- 耳朵、端盖建议最后手缝，机器缝容易歪。
+- 没有在 3c 里列出的件，都已经连到主体；3c 里列出的，必须人工决定。
+- 端盖、垫片这类小件建议最后手缝，机器缝容易歪。
 
 ---
 
