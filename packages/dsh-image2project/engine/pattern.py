@@ -134,11 +134,13 @@ def offset_outline(points, seam_mm):
 def layout(pieces, gap_mm=12.0):
     cursor_x = 0.0
     for pc in pieces:
+        # measure before moving: the width of a piece does not depend on where it sits
         minx = min(p[0] for p in pc["cut"])
         miny = min(p[1] for p in pc["cut"])
+        width = max(p[0] for p in pc["cut"]) - minx
         for key in ("net", "cut"):
             pc[key] = [(p[0] - minx + cursor_x, p[1] - miny) for p in pc[key]]
-        cursor_x += max(p[0] for p in pc["cut"]) + gap_mm
+        cursor_x += width + gap_mm
     return pieces
 
 
