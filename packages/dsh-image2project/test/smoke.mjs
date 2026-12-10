@@ -22,6 +22,7 @@ const expected = [
   'i2p_prompt_card', 'i2p_status', 'i2p_tripo_balance', 'i2p_tripo_submit', 'i2p_tripo_status',
   'i2p_render_views', 'i2p_lock_model', 'i2p_web_deliverable', 'i2p_print_deliverable',
   'i2p_engineering_deliverable', 'i2p_set_size', 'i2p_fallback_model',
+  'i2p_save_parts', 'i2p_build_parts',
 ]
 
 const problems = []

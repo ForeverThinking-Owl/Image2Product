@@ -43,6 +43,8 @@ knows the order of operations. You can also drive it explicitly.
 | Balance | `i2p_tripo_balance` | Read-only; finds which Tripo site the key belongs to |
 | Generate | `i2p_tripo_submit` | Refuses without approval, refuses while a task is active |
 | Wait + download | `i2p_tripo_status` | Verifies GLB v2, records sha256 and the credit delta |
+| Parts plan | `i2p_save_parts` | What the object is made of, as validated data |
+| Parts model | `i2p_build_parts` | One named node per part, so the viewer can take it apart |
 | Fallback model | `i2p_fallback_model` | No Tripo? Extrude the photo's silhouette into a closed relief, labelled as such |
 | Six views | `i2p_render_views` | Blender renders 6 orthographic views + a labelled contact sheet |
 | Lock | `i2p_lock_model` | Requires valid model bytes, 6 intact views, and the user's own words |
