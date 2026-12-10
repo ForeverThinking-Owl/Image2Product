@@ -1,0 +1,35 @@
+/**
+ * Smoke test: the plugin entry loads and registers its surface without DSH.
+ * Run: node test/smoke.mjs
+ */
+import * as plugin from '../index.js'
+
+const registered = []
+const ctx = {
+  tools: { register(def) { registered.push(def.name) } },
+  get(key) {
+    if (key === 'skills') return { register(skill) { registered.push('skill:' + skill.name) } }
+    return undefined
+  },
+}
+
+plugin.apply(ctx, {})
+
+const tools = registered.filter((name) => name.startsWith('i2p_'))
+const skills = registered.filter((name) => name.startsWith('skill:'))
+const expected = ['i2p_doctor', 'i2p_create_project', 'i2p_save_recognition', 'i2p_confirm', 'i2p_build_prompt', 'i2p_status']
+
+const problems = []
+if (plugin.name !== 'image2project') problems.push('unexpected plugin name: ' + plugin.name)
+for (const name of expected) {
+  if (!tools.includes(name)) problems.push('missing tool: ' + name)
+}
+if (!skills.includes('skill:image2project')) problems.push('missing skill: image2project')
+if (!plugin.Config || !plugin.Config['~standard']) problems.push('Config is not a Standard Schema')
+
+console.log('plugin   : ' + plugin.name)
+console.log('inject   : ' + JSON.stringify(plugin.inject))
+console.log('tools    : ' + tools.join(', '))
+console.log('skills   : ' + skills.join(', '))
+console.log(problems.length === 0 ? '\nSMOKE PASSED' : '\nSMOKE FAILED\n - ' + problems.join('\n - '))
+process.exit(problems.length === 0 ? 0 : 1)
