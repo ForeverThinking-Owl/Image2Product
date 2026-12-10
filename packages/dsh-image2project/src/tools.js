@@ -47,6 +47,7 @@ const STL_SCRIPT = path.join(HERE, '..', 'engine', 'export_stl.py')
 const DRAWING_SCRIPT = path.join(HERE, '..', 'engine', 'drawing.py')
 const MASK_SCRIPT = path.join(HERE, '..', 'engine', 'mask.py')
 const BUILD_PARTS_SCRIPT = path.join(HERE, '..', 'engine', 'build_parts.py')
+const PATTERNS_SCRIPT = path.join(HERE, '..', 'engine', 'patterns.py')
 const RELIEF_SCRIPT = path.join(HERE, '..', 'engine', 'relief.py')
 const VIEWER_ASSET_DIR = path.join(HERE, '..', 'assets', 'three')
 const VIEW_ORDER = ['front', 'right', 'top', 'back', 'left', 'axon']
@@ -2388,6 +2389,88 @@ export function registerTools(ctx, config) {
         triangles: result.triangles,
         projection: Boolean(result.projection),
         names: result.names,
+      }
+    },
+  })
+
+  // ---------------------------------------------------------- cut patterns
+  ctx.tools.register({
+    name: 'i2p_patterns',
+    description: 'Flatten every part into 2D cutting patterns: DXF for cutting software and SVG for people, in millimetres derived from the size the user declared. The unwrap is automatic, so the pieces are geometrically correct but not seam-planned — say that when handing them over.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['run_id'],
+      properties: { run_id: { type: 'string' } },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
+      render: (_args, value) => TEXT(value.ok
+        ? summarize([
+          'patterns -> ' + value.dir,
+          value.parts + ' parts / ' + value.pieces + ' pieces / ' + value.area_mm2 + ' mm2 of fabric',
+          'scale: ' + value.mm_per_unit + ' mm per unit (declared ' + value.target_mm + ' mm)',
+          '',
+          'DXF per part for cutting software, SVG per part to look at. Seam allowance is not applied.',
+        ])
+        : 'no patterns: ' + value.error),
+    },
+    timeoutMs: 420000,
+    async execute(args, exec) {
+      const { repoRoot, runsRoot } = await resolveEnv(exec)
+      const runId = String(args.run_id)
+      const manifest = await loadManifest(runsRoot, runId)
+      if (!manifest.parts?.file) return { ok: false, error: 'no parts plan; patterns come from parts' }
+      const candidate = manifest.models?.A
+      if (!candidate?.file) return { ok: false, error: 'no parts model built; call i2p_build_parts first' }
+      const declared = resolveDeclaredSize(manifest, args)
+      if (declared?.error) return { ok: false, error: declared.error }
+      if (!declared) {
+        return { ok: false, error: 'no size declared. Ask the user one number — the largest edge in millimetres — then call i2p_set_size.' }
+      }
+      const modelAbs = await resolveRunArtifact(runsRoot, repoRoot, runId, candidate.file)
+      const modelSha = await sha256File(modelAbs)
+      if (modelSha !== candidate.sha256) return { ok: false, error: 'the model no longer matches its sha256; rebuild it' }
+      const blender = await findBlender({ configured: config.blenderPath, signal: exec.signal })
+      if (!blender) return { ok: false, error: 'Blender not found; set blenderPath or install Blender 4.x/5.x' }
+
+      const outDir = path.join(runDirOf(runsRoot, runId), 'deliverables', 'patterns')
+      const result = await runBlenderScript({
+        blender: blender.path,
+        script: PATTERNS_SCRIPT,
+        args: ['--glb', modelAbs, '--out-dir', outDir, '--target-mm', String(declared.targetMm), '--axis', declared.axis],
+        timeoutMs: 300000,
+        signal: exec.signal,
+      })
+      const at = nowIso()
+      const record = {
+        status: 'cut',
+        dir: toStoredPath(repoRoot, outDir),
+        parts: result.parts,
+        pieces: result.pieces,
+        area_mm2: result.area_mm2,
+        mm_per_unit: result.mm_per_unit,
+        target_mm: declared.targetMm,
+        declared_axis: declared.axis,
+        declared_via: declared.source,
+        model_sha256: modelSha,
+        built_at: at,
+        stale: false,
+        note: '自动展开：每片几何正确，但没有排缝、没有加缝份。工厂用前需要人工合并与加放。',
+      }
+      await writeJson(path.join(outDir, 'patterns.json'), { run_id: runId, items: result.items, ...record })
+      const latest = await loadManifest(runsRoot, runId)
+      latest.deliverables = { ...(latest.deliverables ?? {}), patterns: record }
+      await saveManifest(runsRoot, runId, latest)
+      return {
+        ok: true,
+        run_id: runId,
+        dir: record.dir,
+        parts: record.parts,
+        pieces: record.pieces,
+        area_mm2: record.area_mm2,
+        mm_per_unit: record.mm_per_unit,
+        target_mm: declared.targetMm,
       }
     },
   })
