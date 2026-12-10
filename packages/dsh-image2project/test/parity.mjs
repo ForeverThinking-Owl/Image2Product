@@ -24,8 +24,8 @@ function bodyOf(text) {
   return index < 0 ? '' : text.slice(index + 1)
 }
 function titleTailOf(text) {
-  var parts = text.split('\n')[0].split('｜')
-  return parts.slice(1).join('｜')
+  var parts = text.split('\n')[0].split(' | ')
+  return parts.slice(1).join(' | ')
 }
 
 /**

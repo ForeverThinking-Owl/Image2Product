@@ -45,7 +45,7 @@ const check = (label, condition, extra) => {
 }
 
 // 1. create project
-const created = await call('i2p_create_project', { title: '星黛露测试', image_path: sample })
+const created = await call('i2p_create_project', { title: 'Purple rabbit fixture', image_path: sample })
 check('create_project returns run id', created.ok && /^run-/.test(created.run_id), JSON.stringify(created))
 check('create_project archived the photo', created.image?.sha256?.length === 64)
 check('create_project sniffed pixels', created.image.width === 1 && created.image.height === 1, JSON.stringify(created.image))
@@ -62,35 +62,35 @@ check('errors name the field path', bad.errors.some((e) => e.includes('subject_s
 // 3. good recognition
 const recognition = {
   object_category: ['toy'],
-  subject_scope: { description: '一只紫色兔子玩偶，主体完整可见', bbox_normalized: [0.12, 0.06, 0.86, 0.92], confidence: 'high' },
+  subject_scope: { description: 'A purple toy rabbit, fully visible', bbox_normalized: [0.12, 0.06, 0.86, 0.92], confidence: 'high' },
   subjects: [{
     id: 'S1',
-    name: '紫色兔子玩偶',
+    name: 'Purple toy rabbit',
     category: 'toy',
     must_keep: true,
     is_manmade: true,
     bbox_normalized: [0.12, 0.06, 0.86, 0.92],
     components: [
-      { id: 'C1', name: '头部', type: 'part', must_keep: true },
-      { id: 'C2', name: '长耳', type: 'part', must_keep: true },
-      { id: 'C3', name: '身体', type: 'part', must_keep: true },
+      { id: 'C1', name: 'Head', type: 'part', must_keep: true },
+      { id: 'C2', name: 'Long ears', type: 'part', must_keep: true },
+      { id: 'C3', name: 'Body', type: 'part', must_keep: true },
     ],
   }],
-  spatial_relations: [{ from: 'S1.C1', relation: '连接于', to: 'S1.C3' }],
-  key_structures: ['长耳轮廓与头部连接', '身体与头部比例', '四肢外轮廓'],
-  visible_colors_textures: [{ name: '主体', color: '浅紫色', where: '全身', texture: '绒面' }],
-  simplifiable: ['绒毛细节'],
-  background_to_ignore: ['纯色背景'],
-  unknown_or_invisible: ['背面细节', '内部填充结构'],
-  feature_evidence: [{ feature: '长耳轮廓与头部连接', evidence_status: 'VISIBLE', importance: 'CRITICAL' }],
+  spatial_relations: [{ from: 'S1.C1', relation: 'attached to', to: 'S1.C3' }],
+  key_structures: ['Long-ear silhouette and head connection', 'Body-to-head ratio', 'Limb silhouettes'],
+  visible_colors_textures: [{ name: 'Main subject', color: 'Light purple', where: 'Entire body', texture: 'Plush surface' }],
+  simplifiable: ['Fur detail'],
+  background_to_ignore: ['Plain background'],
+  unknown_or_invisible: ['Rear details', 'Internal stuffing'],
+  feature_evidence: [{ feature: 'Long-ear silhouette and head connection', evidence_status: 'VISIBLE', importance: 'CRITICAL' }],
 }
-const saved = await call('i2p_save_recognition', { run_id: created.run_id, recognition, observation: '紫色兔子玩偶，正面照，背景为纯白。' })
+const saved = await call('i2p_save_recognition', { run_id: created.run_id, recognition, observation: 'Purple toy rabbit, front view, white background.' })
 check('save_recognition ok', saved.ok === true, JSON.stringify(saved).slice(0, 400))
 check('save_recognition scope ACCEPT', saved.scope?.status === 'ACCEPT', JSON.stringify(saved.scope))
 
 // 4. confirm
 const confirmed = await call('i2p_confirm', {
-  run_id: created.run_id, subject_ids: ['S1'], mode: 'TEXTURE', user_answer: '选这个兔子，纹理优先',
+  run_id: created.run_id, subject_ids: ['S1'], mode: 'TEXTURE', user_answer: 'Select this rabbit, texture priority',
 })
 check('confirm ok', confirmed.ok === true, JSON.stringify(confirmed).slice(0, 300))
 
@@ -98,8 +98,8 @@ check('confirm ok', confirmed.ok === true, JSON.stringify(confirmed).slice(0, 30
 const prompt = await call('i2p_build_prompt', { run_id: created.run_id })
 check('build_prompt ok', prompt.ok === true, JSON.stringify(prompt).slice(0, 300))
 check('prompt is deterministic sha', typeof prompt.sha256 === 'string' && prompt.sha256.length === 64)
-check('prompt mentions category', prompt.text.includes('对象类别：toy'))
-check('prompt carries unknown boundaries', prompt.text.includes('未知/不可见'))
+check('prompt mentions category', prompt.text.includes('Object category: toy'))
+check('prompt carries unknown boundaries', prompt.text.includes('Unknown/not visible'))
 
 // 5b. rebuilding the same prompt reuses the version
 const prompt2 = await call('i2p_build_prompt', { run_id: created.run_id })
@@ -135,7 +135,7 @@ const manifestPath = path.join(runsRoot, created.run_id, 'manifest.json')
 const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
 const recPath = path.isAbsolute(manifest.recognition.file) ? manifest.recognition.file : path.join(tmp, manifest.recognition.file)
 const recJson = JSON.parse(await fs.readFile(recPath, 'utf8'))
-recJson.key_structures.push('被篡改的条目')
+recJson.key_structures.push('Tampered entry')
 await fs.writeFile(recPath, JSON.stringify(recJson, null, 2), 'utf8')
 let blocked = null
 try {

@@ -176,7 +176,7 @@ def main():
     draw.rectangle([bx, by, bx + block_w, by + block_h], outline=INK, width=3)
     rows = spec.get("fields") or []
     row_h = block_h / max(len(rows) + 1, 1)
-    draw.text((bx + 18, by + 12), "记录 / RECORD", font=f_head, fill=SUB)
+    draw.text((bx + 18, by + 12), "RECORD", font=f_head, fill=SUB)
     y = by + row_h
     for entry in rows:
         name = str(entry[0])
@@ -189,7 +189,7 @@ def main():
     # notes, bottom left
     notes = spec.get("notes") or []
     ny = by
-    draw.text((margin + 34, ny), "说明 / NOTES", font=f_head, fill=SUB)
+    draw.text((margin + 34, ny), "NOTES", font=f_head, fill=SUB)
     ny += 34
     for note in notes:
         draw.text((margin + 34, ny), "· " + str(note), font=f_small, fill=SUB)
