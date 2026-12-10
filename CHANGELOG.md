@@ -9,7 +9,7 @@
 - Separately versioned mathematical knowledge taxonomy, symbolic/decimal constants and exact conversions; default eight-decimal presentation with scientific notation for small nonzero values. No changes to established calculation results or historical Product IR hashes.
 - Model API-first and engineering software MCP-first connection policy, local software MCP, pinned connection inventory and pre-use discovery snapshots. Third-party adapters remain limited.
 - Automated native, runtime, mock provider, package and CAD verification.
-- English-first repository governance and release metadata. Existing user-provided content is never translated or modified automatically.
+- English repository governance, runtime interfaces, reconstruction prompt object-v4-en and generated defaults; automatic tracked-text audit. Version-pinned Linux/Python 3.12 CAD dependencies and required English Prompt Card CI. Historical artifacts and original customer evidence are preserved.
 
 This is an alpha development baseline, not a published release, certified manufacturing system, or complete migration to C++.
 

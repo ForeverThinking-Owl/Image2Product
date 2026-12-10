@@ -66,7 +66,7 @@ export async function execute({jobDir,request,rev,configuration,signal,environme
   ['engineering/assembly.step','STEP_ASSEMBLY','VERIFIED_DIGITAL_ARTIFACT'],
   ...m.parts.map(p=>['engineering/parts/'+p.id+'.step','STEP_PART','VERIFIED_DIGITAL_ARTIFACT']),
   ['engineering/panel-schedule.csv','nominal_panel_schedule','ENGINEERING_DRAFT'],['engineering/cabinet-views.svg','nominal_projected_bounds','ENGINEERING_DRAFT'],
-  ['reports/geometry-report.json','geometry_report','VERIFIED_DIGITAL_ARTIFACT'],
+  ['reports/geometry-report.json','geometry_report','VERIFIED_DIGITAL_ARTIFACT'],['reports/summary.md','human_readable_summary','ENGINEERING_DRAFT'],
   ['scripts/cadquery_cabinet.py','rebuild_adapter','ENGINEERING_DRAFT'],['reports/native-kernel-check.json','native_kernel_check','ENGINEERING_DRAFT'],['logs/execution-status.json','execution_log','ENGINEERING_DRAFT']
  ],checks:[
   {id:'native_kernel_parity',status:native.status==='PASS'?'PASS':'NOT_RUN',method:native.kernel_version??'compatibility JS path',scope:native.scope??native.reason},

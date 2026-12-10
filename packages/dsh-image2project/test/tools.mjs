@@ -108,6 +108,7 @@ check('rebuild reuses the same version', prompt2.version === prompt.version && p
 // 5c. prompt card (needs Python + Pillow + a CJK font)
 const card = await call('i2p_prompt_card', { run_id: created.run_id })
 if (card.ok === false) {
+  if(process.env.I2P_REQUIRE_CARD==='1')check('required prompt card renders',false,String(card.error));
   console.log('SKIP prompt card :: ' + String(card.error).split('\n')[0].slice(0, 160))
 } else {
   check('prompt_card renders a png', /prompt-card-(structure|texture)-v\d+\.png$/.test(card.card_file), card.card_file)

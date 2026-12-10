@@ -1,0 +1,2 @@
+# English render/test dependency; use an appropriate installed font for source text.
+pillow==13.0.0
