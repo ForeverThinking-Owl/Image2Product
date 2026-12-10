@@ -1,8 +1,8 @@
 /**
  * Provenance gates. Every upload, paid call and published file must pass here.
  *
- * Port of experiments/prompt-card/tools/pipeline_guard.py: identity is proven
- * from bytes on disk, never from a stored "done" flag.
+ * Every binding is proven from bytes on disk, never from a stored "done" flag:
+ * a file that no longer matches its recorded digest cannot unlock anything.
  */
 import path from 'node:path'
 import { loadCurrentRecognition, loadManifest } from './manifest.js'

@@ -1,19 +1,42 @@
 {
   "name": "dsh-image2project",
   "version": "0.2.0",
-  "description": "Image2Project for DeepSeek Harness: photo -> object recognition -> reconstruction constraints -> Tripo model -> Web/print/engineering deliverables. No external model API: the session model does the looking.",
+  "description": "Turn one photo of a real object into a reviewed reconstruction prompt, a Prompt Card and a Tripo 3D model — inside DeepSeek Harness. No separate vision API: the session model does the looking.",
   "type": "module",
   "main": "index.js",
-  "private": true,
+  "license": "MIT",
+  "author": "ForeverThinking-Owl",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek",
+    "deepseek-harness",
+    "image-to-3d",
+    "tripo",
+    "3d",
+    "photogrammetry"
+  ],
+  "homepage": "https://github.com/ForeverThinking-Owl/Image2Project#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ForeverThinking-Owl/Image2Project.git",
+    "directory": "packages/dsh-image2project"
+  },
+  "bugs": {
+    "url": "https://github.com/ForeverThinking-Owl/Image2Project/issues"
+  },
   "files": [
     "index.js",
     "src/",
     "skill/",
+    "engine/",
     "cordis.patch.yml",
-    "engine/"
+    "LICENSE",
+    "README.md"
   ],
   "engines": {
-    "dsh": ">=0.2.0 <0.4.0"
+    "dsh": ">=0.2.0 <0.4.0",
+    "node": ">=20"
   },
   "dsh": {
     "bundle": {

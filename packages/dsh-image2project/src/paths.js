@@ -30,15 +30,12 @@ export function repoRootFrom(start) {
 }
 
 /**
- * Where runs live. Kept compatible with the legacy experiment layout so that
- * existing runs are visible from the plugin without any migration.
+ * Where runs live. Defaults to <workspace>/i2p-runs: explicit, unlikely to
+ * collide with an existing directory, and easy to find or delete.
  */
 export function resolveRunsRoot(repoRoot, configured) {
   if (typeof configured === 'string' && configured.trim()) return path.resolve(configured.trim())
-  // The legacy workspace keeps its experiment tree; this repository owns <repo>/runs.
-  const legacy = path.join(repoRoot, 'experiments', 'prompt-card', 'runs')
-  if (existsSync(legacy)) return legacy
-  return path.join(repoRoot, 'runs')
+  return path.join(repoRoot, 'i2p-runs')
 }
 
 const RUN_ID_RE = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/
