@@ -19,7 +19,8 @@
 | Tripo 余额 / 提交 / 轮询 / 下载 | ✅ 需当场批准，防重复付费 |
 | 六视图渲染 + 带标注拼版图（Blender） | ✅ |
 | 模型锁定（绑定用户验收原话） | ✅ |
-| Web / 打印 / 工程交付 | ⏳ 计划中 |
+| Web 交付（单文件 HTML，双击即开） | ✅ |
+| 打印 / 工程交付 | ⏳ 计划中 |
 
 ## 安装
 
@@ -122,7 +123,9 @@ packages/dsh-image2project/
     engine.js            Python 子进程桥（stdin/stdout 各一个 JSON）
     tripo.js             Tripo v3 客户端（上传/建任务/轮询/下载）
     blender.js           Blender 桥（查找、headless 运行、读 I2P_RESULT）
-    tools.js             十二个模型可见工具
+    web.js               单文件交付页（把 three.js 与模型内联成 blob 模块）
+    tools.js             十三个模型可见工具
+  assets/three/          three.js v0.187.0（MIT，原样收录）
   engine/
     card.py              Prompt Card 渲染（Pillow）
     render_views.py      六视图渲染（Blender Workbench）
