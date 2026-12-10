@@ -8,6 +8,8 @@ import {guillotinePlan,verifyGuillotine} from './manufacturing/guillotine.js';
 import {simplySupportedShelf} from './structures/beam.js';
 import {deriveCabinet} from '../industries/furniture/cabinet.js';
 import {solveOpenCabinet} from '../industries/furniture/parameter-solver.js';
+import {rectifyPlane} from './geometry/projective.js';
+import {fitCabinetReference} from '../industries/furniture/reference-fit.js';
 const registry=new Map();
 function add(id,group,keys,description,formula,assumptions,fn,source=null){
  if(registry.has(id))throw Error('duplicate algorithm '+id);
@@ -25,6 +27,8 @@ add('manufacturing.guillotine_plan','manufacturing',['stock','pieces'],'同材�
 add('manufacturing.guillotine_verify','validation',['stock','pieces','sheets'],'独立核对切割树、数量、尺寸和面积守恒','Ausable=Aparts+Akerf+Afree',['rectangular stock and full-length cut tree','not machine safety validation'],verifyGuillotine);
 add('furniture.open_cabinet','furniture',['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count'],'无门等距层板柜体分解','inner=W-2t; body=D-b; clear=(H-(n+2)t)/(n+1)',['full-height sides','inset top/bottom/fixed shelves','optional applied back','nominal geometry only'],deriveCabinet);
 add('furniture.open_cabinet_preflight','furniture',['parameters'],'柜体部分参数求解、缺失项和冲突诊断','same open-cabinet constraints and registered full geometry; derive only known values',['unknown values absent or null','nominal targets only','geometry solved is not user approval or manufacturing verification'],a=>solveOpenCabinet(a.parameters));
+add('vision.rectify_plane','vision',['image_width_px','image_height_px','quad_px','points_px'],'四点平面透视矫正（单位平面）','p~H[u,v,1]; solve normalized linear constraints and invert H',['coplanar annotated points','convex ordered quadrilateral','unit coordinates are not metric aspect'],rectifyPlane,'https://docs.opencv.org/4.x/d9/dab/tutorial_homography.html');
+add('furniture.open_cabinet_reference_fit','furniture',['image_width_px','image_height_px','observation','known_parameters'],'开放柜体图像特征拟合与少参数建议','rectify front; calibrated K^-1H column norms yield aspect; check visible shelf gaps; anchor scale',['host annotations not segmentation','calibrated zero-skew undistorted image or verified front-parallel square pixels for aspect','explicit known anchor','nominal suggestions only'],fitCabinetReference,'https://www.robots.ox.ac.uk/~vgg/publications/2000/Criminisi00a/');
 export function algorithmCatalog(group){return [...registry.values()].filter(x=>!group||x.group===group).map(({fn,...meta})=>meta)}
 export function executeAlgorithm(id,inputs){
  const entry=registry.get(id);
