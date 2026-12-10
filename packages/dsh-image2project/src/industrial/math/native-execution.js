@@ -7,11 +7,12 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {sha256File} from '../../paths.js';
 import {exact,identifier} from './contracts.js';
+import {planInput,planOutput,verifyInput,verifyOutput} from './manufacturing/native-guillotine.js';
 import {nativePreflightInput,nativePreflightResult} from '../industries/furniture/parameter-solver.js';
 import {algorithmCatalog,executeAlgorithm} from './registry.js';
 import {cabinetFromNative} from '../industries/furniture/cabinet.js';
 const exec=promisify(execFile);
-export const NATIVE_VERSION='i2p-native/0.4.0';
+export const NATIVE_VERSION='i2p-native/0.5.0';
 const num=v=>{if(typeof v!=='number'||!Number.isFinite(v))throw Error('finite number required');return v};
 const tuple=(v,n)=>{if(!Array.isArray(v)||v.length!==n)throw Error('invalid numeric array');return v.map(num)};
 const xyz=v=>{exact(v,['x','y','z'],'Cartesian coordinates');return [v.x,v.y,v.z].map(num)};
@@ -40,8 +41,10 @@ function rectificationOutput(r,a){
  if(!Array.isArray(r.rectified_uv)||r.rectified_uv.length!==a.points_px.length||!r.rectified_uv.every(p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite))||!Array.isArray(r.unit_to_image_matrix)||r.unit_to_image_matrix.length!==9||!r.unit_to_image_matrix.every(Number.isFinite)||!Number.isFinite(r.corner_mapping_error_px)||r.corner_mapping_error_px<0)throw Error('invalid native rectification response');
  return {...r,authority:'PROJECTIVE_COORDINATES_ONLY',note:'Maps an annotated plane to unit coordinates. Four-corner residual is a numerical check, not measurement accuracy. No metric aspect or physical scale is implied.'};
 }
-const bulkOperations=new Set(['face-contacts','rectify-plane']);
+const bulkOperations=new Set(['face-contacts','rectify-plane','guillotine-plan','guillotine-verify']);
 const commands=new Map([
+ ['manufacturing.guillotine_plan',{op:'guillotine-plan',args:planInput,decode:planOutput}],
+ ['manufacturing.guillotine_verify',{op:'guillotine-verify',args:verifyInput,decode:verifyOutput}],
  ['vision.rectify_plane',{op:'rectify-plane',args:rectificationInput,decode:rectificationOutput}],
  ['furniture.open_cabinet_preflight',{op:'cabinet-preflight',args:a=>nativePreflightInput(a.parameters),decode:(r,a)=>nativePreflightResult(a.parameters,r)}],
  ['geometry.face_contacts',{op:'face-contacts',args:contactInput,decode:contactOutput}],

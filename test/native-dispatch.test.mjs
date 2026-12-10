@@ -60,3 +60,36 @@ test('rectification rejects degenerate and out-of-image points',async()=>{
  const many=await executePreferredAlgorithm('vision.rectify_plane',{...good,points_px:Array.from({length:1024},()=>[500,500])});
  assert.equal(many.ok,true,JSON.stringify(many).slice(0,300));assert.equal(many.result.rectified_uv.length,1024);
 });
+
+
+test('native guillotine planning, independent verification and legacy parity',async()=>{
+ const stock={material_id:'M18',thickness_mm:18,u_mm:1000,v_mm:600,kerf_mm:3,trim_mm:{uMin:5,uMax:5,vMin:5,vMax:5},max_sheets:5};
+ const pieces=[{id:'B',u_mm:400,v_mm:250},{id:'a',u_mm:400,v_mm:250},{id:'C',u_mm:500,v_mm:200,allow_rotate:true}].map(p=>({material_id:'M18',thickness_mm:18,allow_rotate:false,...p}));
+ const a={stock,pieces};
+ const r=await executePreferredAlgorithm('manufacturing.guillotine_plan',a);
+ assert.equal(r.ok,true,JSON.stringify(r).slice(0,500));
+ const native=await resolveNativeKernel();
+ assert.equal(r.execution_backend.kind,native?'native_cpp':'js_compatibility');
+ equal(r.result,executeAlgorithm('manufacturing.guillotine_plan',a).result);
+ equal((await executePreferredAlgorithm('manufacturing.guillotine_plan',a)).result,r.result);
+ const verify={...a,sheets:r.result.sheets};
+ const v=await executePreferredAlgorithm('manufacturing.guillotine_verify',verify);
+ assert.equal(v.ok,true,JSON.stringify(v).slice(0,500));
+ assert.equal(v.execution_backend.kind,native?'native_cpp':'js_compatibility');
+ equal(v.result,r.result.report);
+ equal(v.result,executeAlgorithm('manufacturing.guillotine_verify',verify).result);
+ const changed=structuredClone(verify);changed.sheets[0].tree.kerf_mm=0;
+ assert.equal((await executePreferredAlgorithm('manufacturing.guillotine_verify',changed)).ok,false);
+ const absent=structuredClone(verify);absent.pieces.push({...pieces[0],id:'missing'});
+ assert.equal((await executePreferredAlgorithm('manufacturing.guillotine_verify',absent)).ok,false);
+ assert.equal((await executePreferredAlgorithm('manufacturing.guillotine_plan',{stock,pieces:[{...pieces[0],material_id:'other'}]})).ok,false);
+ assert.equal((await executePreferredAlgorithm('manufacturing.guillotine_plan',{stock,pieces:[pieces[0],pieces[0]]})).ok,false);
+ const short={...stock,u_mm:100,v_mm:200,kerf_mm:0,trim_mm:{uMin:0,uMax:0,vMin:0,vMax:0},max_sheets:1};
+ const part={...pieces[0],u_mm:180,v_mm:90,allow_rotate:true};
+ const rotated=await executePreferredAlgorithm('manufacturing.guillotine_plan',{stock:short,pieces:[part]});
+ assert.equal(rotated.ok,true,JSON.stringify(rotated).slice(0,500));
+ assert.equal((await executePreferredAlgorithm('manufacturing.guillotine_verify',{stock:short,pieces:[{...part,allow_rotate:false}],sheets:rotated.result.sheets})).ok,false);
+ assert.equal((await executePreferredAlgorithm('manufacturing.guillotine_plan',{stock:short,pieces:[{...part,allow_rotate:false}]})).ok,false);
+ const full={...part,u_mm:100,v_mm:200};
+ assert.equal((await executePreferredAlgorithm('manufacturing.guillotine_plan',{stock:short,pieces:[full,{...full,id:'second'}]})).ok,false);
+});
