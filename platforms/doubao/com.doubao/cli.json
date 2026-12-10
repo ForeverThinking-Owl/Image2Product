@@ -1,0 +1,34 @@
+{
+  "connectors": {
+    "image2project": {
+      "install": {
+        "win32": [
+          "npm install -g __I2P_INSTALL_SPEC__"
+        ],
+        "darwin": [
+          "npm install -g __I2P_INSTALL_SPEC__"
+        ],
+        "linux": [
+          "npm install -g __I2P_INSTALL_SPEC__"
+        ],
+        "default": [
+          "npm install -g __I2P_INSTALL_SPEC__"
+        ]
+      },
+      "versionCheck": {
+        "win32": [
+          "image2project --version"
+        ],
+        "darwin": [
+          "image2project --version"
+        ],
+        "linux": [
+          "image2project --version"
+        ],
+        "default": [
+          "image2project --version"
+        ]
+      }
+    }
+  }
+}

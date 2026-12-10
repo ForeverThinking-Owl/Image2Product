@@ -1,0 +1,7 @@
+{
+  "name": "image2project",
+  "version": "0.13.0",
+  "description": "Turn a photo of a man-made object into reviewable reconstruction constraints, 3D deliverables and template-based sewing patterns.",
+  "skills": "./skills/",
+  "requires_local_executor": true
+}

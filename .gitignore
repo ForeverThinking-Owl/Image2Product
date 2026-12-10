@@ -12,3 +12,10 @@ __pycache__/
 # 本地密钥绝不入库
 secrets/
 .env
+
+# Portable local builds and credentials
+/dist/
+/node_modules/
+*.tgz
+.env
+tripo_api_key.txt

@@ -1,0 +1,30 @@
+---
+name: image2project
+description: Convert one photo of a manufactured object into a reviewed reconstruction brief, 3D GLB, STL, orthographic drawings, interactive HTML, or template-based sewing patterns. 用实物照片复刻、图生3D、建模、3D打印、工程图、毛绒玩具纸样时使用。
+---
+
+# Image2Project
+
+This skill is independent of the host model. The agent looks at the image; the bundled deterministic tools handle files, hashes, rendering, API calls and pattern geometry. Never invent a visual observation or a user approval.
+
+## Choose the tool transport
+
+- If native i2p_* tools exist (DSH or the Image2Project MCP server), use those.
+- Otherwise use the installed command: image2project tools; image2project call TOOL --input /absolute/path/arguments.json.
+- If the command is not on PATH, find this SKILL.md's directory and invoke its own scripts/image2project.mjs with Node 20+ using the absolute script path. The generated skill bundle includes its runtime. Do not guess file paths or execute commands in a different environment.
+- Use the host's image-reading, user-question and file-delivery tools. If the environment cannot read an image, run local commands or access the same file system as the engine, explain the missing capability and stop at the supported boundary. Do not pretend the engine ran.
+- Run i2p_doctor before a new workflow. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
+
+## Human decisions and external transfer
+
+1. Archive the photo and record structured observations, then obtain the user's actual selection and STRUCTURE or TEXTURE preference.
+2. Present the deterministic constraint text and the text-only card (when available). This is a review record, not a Tripo prompt.
+3. Before paid generation, explain that the chosen image will be sent to Tripo, state the model and available balance, and obtain explicit current approval in the user's own words. Never fabricate approval fields or perform an automatic paid retry. If submission is uncertain, stop and reconcile with the provider.
+4. Inspect rendered views and obtain explicit acceptance of the exact candidate before locking it.
+5. Ask for a real or desired size when needed. Label all inferred or derived measurements as such. Do not claim print readiness, dimensional accuracy, or verified manufacturability.
+
+## Deliverables
+
+Web, STL and engineering views derive from the same locked model. A silhouette relief is a fallback, not an equivalent 3D reconstruction. For a pattern request, use i2p_pattern_templates and i2p_build_pattern; a template is designed seam data, not a recovered original factory pattern or a mesh unwrap. Report geometry and page validation separately from physical sewing, which is not required for this software workflow. Do not call an invalid or incomplete set ready to cut.
+
+When a tool fails, show the precise blocker and do not fabricate an artifact. Return the actual output paths and call i2p_status for a run. Missing unrequested deliverables are not a reason to claim a requested deliverable failed.
