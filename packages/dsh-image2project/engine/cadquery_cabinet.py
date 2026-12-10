@@ -11,6 +11,20 @@ def emit(data):
     print(json.dumps(data, ensure_ascii=True, allow_nan=False))
 
 
+def display_number(value):
+    """Human-readable engineering number, without quantizing machine geometry."""
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError("nonfinite display value")
+    if value == 0:
+        return "0"
+    fixed = f"{value:.8f}".rstrip("0").rstrip(".")
+    if abs(value) >= 1e21 or fixed in ("0", "-0"):
+        mantissa, exponent = f"{value:.8e}".split("e")
+        return mantissa.rstrip("0").rstrip(".") + "e" + str(int(exponent))
+    return fixed
+
+
 def near(a, b):
     return math.isclose(float(a), float(b), rel_tol=2e-6, abs_tol=1e-5)
 
@@ -114,7 +128,7 @@ def main():
             svg.append(f'<rect x="{x:.4f}" y="{y:.4f}" width="{b[u]*s:.4f}" height="{b[v]*s:.4f}" fill="none" stroke="#253747" stroke-width="1"/>')
         x2=ox+dim_u*s;y2=oy+dim_v*s
         svg.append(f'<path d="M {ox} {y2+14} H {x2} M {ox} {y2+8} V {y2+20} M {x2} {y2+8} V {y2+20} M {ox-14} {oy} V {y2} M {ox-20} {oy} H {ox-8} M {ox-20} {y2} H {ox-8}" fill="none" stroke="#45617a"/>')
-        svg.append(f'<text x="{(ox+x2)/2}" y="{y2+34}" text-anchor="middle">{dim_u:g}</text><text x="{ox-22}" y="{(oy+y2)/2}" text-anchor="middle" transform="rotate(-90 {ox-22} {(oy+y2)/2})">{dim_v:g}</text>')
+        svg.append(f'<text x="{(ox+x2)/2}" y="{y2+34}" text-anchor="middle">{display_number(dim_u)}</text><text x="{ox-22}" y="{(oy+y2)/2}" text-anchor="middle" transform="rotate(-90 {ox-22} {(oy+y2)/2})">{display_number(dim_v)}</text>')
     svg.append('<text x="720" y="650" font-weight="bold">Unresolved engineering inputs</text>')
     for i,label in enumerate(['Material / grade and tolerances','Edge treatment and cut compensation','Hardware / joint design and drilling','Load, racking and anchoring','Machine/process profile and release']):
         svg.append(f'<text x="720" y="{680+i*28}">{html.escape(label)}</text>')
@@ -124,6 +138,24 @@ def main():
     reports = root / 'reports'
     reports.mkdir(exist_ok=True)
     write_json(reports/'geometry-report.json',report)
+    summary = [
+        "# Cabinet digital verification summary",
+        "",
+        "Revision: " + revision,
+        "Units: mm; nominal engineering draft; no production release.",
+        "",
+        "| Dimension | Value |",
+        "|---|---:|",
+        "| Overall width | " + display_number(model["nominal_inputs"]["width_mm"]) + " |",
+        "| Overall height | " + display_number(model["nominal_inputs"]["height_mm"]) + " |",
+        "| Overall depth | " + display_number(model["nominal_inputs"]["depth_mm"]) + " |",
+        "| Internal width | " + display_number(model["derived"]["internal_width_mm"]) + " |",
+        "| Clear opening | " + display_number(model["derived"]["clear_opening_mm"]) + " |",
+        "| Print scale | " + display_number(scale) + " |",
+        "",
+        "Machine-readable reports and CAD files retain full precision."
+    ]
+    (reports/'summary.md').write_text("\n".join(summary)+"\n",encoding="utf-8")
     emit(report)
 
 

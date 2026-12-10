@@ -30,5 +30,5 @@ Read VERSION, RELEASE.json, CHANGELOG.md, docs/PROJECT-STRUCTURE.md and the shar
 
 ## Maintenance and tests
 - One tool composition root, one shared Skill. Run npm run sync:dsh-skill after editing Skill or workflow. Avoid duplicate core implementations per host.
-- Run npm run check:release, npm run build:native, npm run test:native, npm test, npm run test:core, and required CAD tests with actual dependencies. Optional skipped tests must be reported separately. Use GitHub CI logs for the exact commit.
+- Run npm run check:english to enforce English authored text (Han-script audit, with multilingual compatibility data retained). Review the platform-specific dependency locks under requirements/. Run npm run check:release, npm run build:native, npm run test:native, npm test, npm run test:core, and required CAD tests with actual dependencies. Optional skipped tests must be reported separately. Use GitHub CI logs for the exact commit.
 - Update VERSION, RELEASE.json, all package/plugin manifests, changelog and compatibility tests together. Do not merge, publish or declare production readiness merely because an alpha CI run passes.

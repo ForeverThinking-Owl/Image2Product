@@ -33,6 +33,7 @@ import {
 } from '../tripo.js'
 import { findBlender, renderViews, runBlenderScript } from '../blender.js'
 import { buildWebPage, INLINE_MODEL_LIMIT, loadViewerAssets, VIEWER_ASSETS } from '../web.js'
+import { formatEngineeringNumber } from '../industrial/product/display-number.js'
 import { normalizeParts, PARTS_SCHEMA_VERSION, validateParts } from '../parts.js'
 
 const execFileAsync = promisify(execFile)
@@ -2084,7 +2085,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
           ['Model SHA256', String(modelSha).slice(0, 16)],
           ['Variant / mode', (lock.variant || 'A') + ' / ' + (lock.mode || '-')],
           ['Dimension basis', 'Declared largest dimension ' + targetMm + ' mm'],
-          ['Scale factor', (Math.round(scale * 10000) / 10000) + ' units to mm'],
+          ['Scale factor', formatEngineeringNumber(scale) + ' units to mm'],
           ['Date', nowIso().slice(0, 10)],
         ],
         notes: [
