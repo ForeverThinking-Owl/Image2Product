@@ -33,7 +33,7 @@ async function state(root){
 // Restrict duplicated data to engineering inputs and identifiers. No API keys,
 // raw provider payloads, signed download URLs, or full conversation transcripts.
 const inputKeys=['run_id','revision_sha256','expected_revision','reference_sha256','source_binding_sha256','algorithm_id','parameters','known_parameters','suggestions','design_proposals','intent','provider_id','capability_id','provider_kind','print_scale','job_id','source_stage','feedback_kind','channel','subject_id','subject_ids','mode','variant','target_mm','axis','seam_mm','online'];
-const outputKeys=['revision_sha256','parent_revision_sha256','transition_sha256','reference_sha256','feedback_sha256','algorithm_id','algorithm_version','state','status','preflight','current_revision','integrity_ok','usable_as_draft','available','version','provider_id','snapshot_sha256','production_release'];
+const outputKeys=['revision_sha256','parent_revision_sha256','transition_sha256','reference_sha256','feedback_sha256','algorithm_id','algorithm_version','state','status','preflight','current_revision','integrity_ok','usable_as_draft','available','version','provider_id','snapshot_sha256','delivery_index','production_release'];
 function inputSummary(name,args){
  const selected=Object.fromEntries(inputKeys.filter(k=>Object.hasOwn(args,k)).map(k=>[k,args[k]]));
  if(name==='i2p_calculate')selected.inputs=args.inputs;

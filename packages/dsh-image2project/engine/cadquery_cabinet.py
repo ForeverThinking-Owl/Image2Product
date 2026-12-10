@@ -28,7 +28,7 @@ def main():
     if req.name != 'request.json':
         raise ValueError('invalid request filename')
     data = json.loads(req.read_text(encoding='utf-8'))
-    root = req.parent
+    root = req.parent.parent if req.parent.name == 'inputs' else req.parent
     ir = data['product_ir']
     model = ir['nominal_geometry']
     revision = data['revision_sha256']
@@ -121,7 +121,9 @@ def main():
     svg.append('</g></svg>')
     (engineering/'cabinet-views.svg').write_text('\n'.join(svg),encoding='utf-8')
     report={'ok':True,'version':version,'mesh_validator':str(trimesh.__version__),'revision_sha256':revision,'geometry_units':'mm','glb_units':'m','step_roundtrip':after,'panel_roundtrip':panel_report,'glb_extent_m':[float(v) for v in ext],'prototype':print_record,'production_release':'NONE','warnings':model['engineering_blockers']}
-    write_json(engineering/'geometry-report.json',report)
+    reports = root / 'reports'
+    reports.mkdir(exist_ok=True)
+    write_json(reports/'geometry-report.json',report)
     emit(report)
 
 
