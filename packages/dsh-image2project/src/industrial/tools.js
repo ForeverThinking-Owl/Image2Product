@@ -1,6 +1,7 @@
 // Industrial plugin tool definitions; no host-specific runtime and no legacy tool dependencies.
 import { listIndustrialCapabilities } from './connections/software/capabilities.js'
-import { algorithmCatalog, executeAlgorithm } from './math/registry.js'
+import { algorithmCatalog } from './math/registry.js'
+import { backendPolicy, executePreferredAlgorithm } from './math/native-execution.js'
 import { inspectHardwareProfile, checkHardwareFit } from './connections/hardware/profiles.js'
 import { openProductStore } from './product/store.js'
 import { parameterForm } from './product/parameter-form.js'
@@ -44,7 +45,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     output:industrialOutput,isConcurrencySafe:()=>true,
     async execute(args){
       const catalog=await readJson(new URL('./math/knowledge/catalog.json',import.meta.url));
-      const algorithms=algorithmCatalog(args.group).map(a=>({...a,knowledge_ids:catalog.entries.filter(e=>e.algorithms.includes(a.id)).map(e=>e.id)}));
+      const algorithms=algorithmCatalog(args.group).map(a=>({...a,backend_policy:backendPolicy(a.id),knowledge_ids:catalog.entries.filter(e=>e.algorithms.includes(a.id)).map(e=>e.id)}));
       return {ok:true,algorithms,knowledge:{...catalog,entries:catalog.entries.filter(e=>!args.knowledge_kind||e.kind===args.knowledge_kind)}};
     },
   })
@@ -53,7 +54,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     description:'Execute exactly one registered math algorithm with explicit inputs. Never invent a formula or execute arbitrary code. Results are calculations/drafts, not production release.',
     parameters:{type:'object',additionalProperties:false,required:['algorithm_id','inputs'],properties:{run_id:{type:'string',description:'Project id for calculation trace; omit only for standalone calculations'},algorithm_id:{type:'string'},inputs:{type:'object',additionalProperties:true}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
-    async execute(args){return executeAlgorithm(args.algorithm_id,args.inputs)},
+    async execute(args,exec){return executePreferredAlgorithm(args.algorithm_id,args.inputs,{signal:exec?.signal})},
   })
   register({
     name:'i2p_hardware_catalog',

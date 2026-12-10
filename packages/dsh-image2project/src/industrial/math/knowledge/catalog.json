@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.0.0",
+  "catalog_version": "1.1.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -403,6 +403,46 @@
         "denominator": "1e-10",
         "corner_scale": "1e-5"
       }
+    },
+    {
+      "id": "formula.vector_metrics",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Cartesian vector metrics",
+      "statement": "a dot b = sum(a_i*b_i); cross product from determinant; norm = sqrt(sum(a_i^2)); distance = norm(a-b).",
+      "assumptions": [
+        "Cartesian coordinates and consistent units"
+      ],
+      "algorithms": [
+        "geometry.vector3_metrics"
+      ]
+    },
+    {
+      "id": "algorithm.scaled_dense_solve",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Row-scaled dense Gaussian elimination",
+      "statement": "Normalize nonzero rows, eliminate with partial pivoting, back substitute and calculate normalized infinity-norm backward residual.",
+      "assumptions": [
+        "Square finite system of order 1..16",
+        "Reject small scaled pivots and excessive residual; no forward-error guarantee"
+      ],
+      "algorithms": [
+        "linear.solve_dense"
+      ]
+    },
+    {
+      "id": "tolerance.dense_solve",
+      "kind": "numerical_tolerance",
+      "version": "1.0.0",
+      "title": "Dense solve numerical guards",
+      "statement": "Reject normalized pivots <= 1e-12 and relative backward residual > 1e-10.",
+      "assumptions": [
+        "Software numerical guards, not physical tolerance"
+      ],
+      "algorithms": [
+        "linear.solve_dense"
+      ]
     }
   ]
 }
