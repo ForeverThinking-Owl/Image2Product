@@ -2,7 +2,7 @@
 
 **Version: 0.14.0-alpha.1 — development baseline.** An industrial design and manufacturing plugin for general-purpose agents, not a new general-purpose agent or a CAD/CAM replacement.
 
-The central assets are the deterministic mathematical library, versioned Product IR and provider gateway. The host can interpret images, retrieve technical specifications and propose creative designs. The plugin computes, records and verifies engineering data and actual artifacts.
+The central assets are the deterministic mathematical library, classified mathematical knowledge catalog, versioned Product IR and provider gateway. See [mathematical knowledge and precision](docs/MATH-KNOWLEDGE-AND-PRECISION.md) for the nine knowledge kinds and eight-decimal presentation policy. The host can interpret images, retrieve technical specifications and propose creative designs. The plugin computes, records and verifies engineering data and actual artifacts.
 
 Exactly three delivery channels: **Web appearance preview, 3D-print prototype, and engineering documents.** The parameter-review page is an auxiliary interface, not a fourth delivery. A digital check is not manufacturing approval.
 
