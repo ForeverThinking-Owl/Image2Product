@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {executeAlgorithm} from '../packages/dsh-image2project/src/industrial/math/registry.js';
 import {executePreferredAlgorithm,resolveNativeKernel} from '../packages/dsh-image2project/src/industrial/math/native-execution.js';
 const examples=[
+ ['geometry.face_contacts',{parts:[
+ {id:'lower',origin_mm:{x:0,y:0,z:0},size_mm:{x:100,y:20,z:18}},
+ {id:'upper',origin_mm:{x:0,y:0,z:18},size_mm:{x:100,y:20,z:10}}]}],
  ['geometry.planar_ratio',{anchor_mm:500,observed_px:333,anchor_px:110}],
  ['geometry.even_openings',{span_mm:100,thickness_mm:10,divider_count:2}],
  ['geometry.centered_row',{span_mm:100,pitch_mm:20,count:3}],
@@ -35,4 +38,10 @@ test('native-only linear algebra and vector metrics',async()=>{
  const singular=await executePreferredAlgorithm('linear.solve_dense',{matrix:[[1,2],[2,4]],rhs:[3,6]});
  assert.equal(singular.ok,false);
  const v=await executePreferredAlgorithm('geometry.vector3_metrics',{a:[1,0,0],b:[0,1,0]});assert.equal(v.ok,true,JSON.stringify(v));equal(v.result.cross_product,[0,0,1]);equal(v.result.distance,Math.SQRT2);
+});
+
+test('face contact rejects overlap and duplicate identifiers',async()=>{
+ const p={id:'a',origin_mm:{x:0,y:0,z:0},size_mm:{x:10,y:10,z:10}};
+ assert.equal((await executePreferredAlgorithm('geometry.face_contacts',{parts:[p,{...p,id:'b'}]})).ok,false);
+ assert.equal((await executePreferredAlgorithm('geometry.face_contacts',{parts:[p,p]})).ok,false);
 });

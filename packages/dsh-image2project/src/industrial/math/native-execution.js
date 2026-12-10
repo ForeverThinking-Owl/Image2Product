@@ -6,17 +6,34 @@ import {fileURLToPath} from 'node:url';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {sha256File} from '../../paths.js';
-import {exact} from './contracts.js';
+import {exact,identifier} from './contracts.js';
 import {algorithmCatalog,executeAlgorithm} from './registry.js';
 import {cabinetFromNative} from '../industries/furniture/cabinet.js';
 const exec=promisify(execFile);
-export const NATIVE_VERSION='i2p-native/0.2.0';
+export const NATIVE_VERSION='i2p-native/0.3.0';
 const num=v=>{if(typeof v!=='number'||!Number.isFinite(v))throw Error('finite number required');return v};
 const tuple=(v,n)=>{if(!Array.isArray(v)||v.length!==n)throw Error('invalid numeric array');return v.map(num)};
 const xyz=v=>{exact(v,['x','y','z'],'Cartesian coordinates');return [v.x,v.y,v.z].map(num)};
 const fields=(v,keys)=>keys.map(k=>num(v[k]));
 const nativeOnly=new Set(['linear.solve_dense','geometry.vector3_metrics']);
+const axes=['x','y','z'];
+function contactInput(a){
+ if(!Array.isArray(a.parts)||a.parts.length<1||a.parts.length>512)throw Error('invalid part array');
+ const ids=new Set();
+ const values=a.parts.flatMap(p=>{identifier(p?.id,'part id');if(ids.has(p.id))throw Error('duplicate part id');ids.add(p.id);return [...xyz(p.origin_mm),...xyz(p.size_mm)]});
+ return [a.parts.length,...values];
+}
+function contactOutput(r,a){
+ return {contacts:r.contacts.map(row=>{
+  if(!Array.isArray(row)||row.length!==11||!row.every(Number.isFinite))throw Error('invalid native contact row');
+  const [i,j,axis,coordinate_mm,area_mm2,u,ulo,uhi,v,vlo,vhi]=row;
+  if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<=i||j>=a.parts.length||![axis,u,v].every(k=>Number.isInteger(k)&&k>=0&&k<3)||new Set([axis,u,v]).size!==3||area_mm2<=0)throw Error('invalid native contact indices');
+  return {from:a.parts[i].id,to:a.parts[j].id,normal_axis:axes[axis],coordinate_mm,area_mm2,face_bounds:[{axis:axes[u],min_mm:ulo,max_mm:uhi},{axis:axes[v],min_mm:vlo,max_mm:vhi}]};
+ }),authority:'CALCULATED',note:'Nominal contact surfaces only. No fastener design, physical contact or load rating is established.'};
+}
+const bulkOperations=new Set(['face-contacts']);
 const commands=new Map([
+ ['geometry.face_contacts',{op:'face-contacts',args:contactInput,decode:contactOutput}],
  ['geometry.planar_ratio',{op:'planar-ratio',args:a=>fields(a,['anchor_mm','observed_px','anchor_px']),decode:r=>({...r,authority:'INFERRED',assumptions:['same plane','perspective corrected','uniform scale'],release:'NONE'})}],
  ['geometry.even_openings',{op:'even-openings',args:a=>fields(a,['span_mm','thickness_mm','divider_count'])}],
  ['geometry.centered_row',{op:'centered-row',args:a=>fields(a,['span_mm','pitch_mm','count'])}],
@@ -49,10 +66,14 @@ export async function runNative(op,args,signal){
  const executable=await resolveNativeKernel();
  if(!executable)return null;
  const hash=await sha256File(executable);
- const opts={signal,timeout:10000,maxBuffer:512*1024,windowsHide:true};
+ const opts={signal,timeout:15000,maxBuffer:32*1024*1024,windowsHide:true};
  const version=(await exec(executable,['--version'],opts)).stdout.trim();
  if(version!==NATIVE_VERSION)throw Error('native kernel version mismatch: expected '+NATIVE_VERSION);
- const {stdout}=await exec(executable,[op,...args.map(v=>String(num(v)))],opts);
+ const values=args.map(v=>String(num(v)));
+ const bulk=bulkOperations.has(op);
+ const running=exec(executable,bulk?[op]:[op,...values],opts);
+ if(bulk){running.child.stdin.on('error',()=>{});running.child.stdin.end(values.join(' ')+'\n');}
+ const {stdout}=await running;
  const result=JSON.parse(stdout);
  if(!result||typeof result!=='object'||Array.isArray(result))throw Error('invalid native response');
  if(await sha256File(executable)!==hash)throw Error('native kernel changed during execution');
@@ -79,9 +100,9 @@ export async function executePreferredAlgorithm(id,inputs,{signal}={}){
   finiteResult(result);
   // Old cabinet revision identity depends on identical values. Block divergence,
   // never silently fall back to the JS result. Other supported ports have parity tests.
-  if(id==='furniture.open_cabinet'){
+  if(id==='furniture.open_cabinet'||id==='geometry.face_contacts'){
    const expected=executeAlgorithm(id,inputs);
-   if(!expected.ok||JSON.stringify(result)!==JSON.stringify(expected.result))throw Error('native cabinet differs from existing revision contract');
+   if(!expected.ok||JSON.stringify(result)!==JSON.stringify(expected.result))throw Error('native geometry differs from existing revision contract');
   }
   return {ok:true,algorithm_id:id,algorithm_version:entry.version,inputs,result,execution_backend:native.execution_backend,authority:'CALCULATED_OR_INFERRED_AS_DECLARED',production_release:'NONE'};
  }catch(e){

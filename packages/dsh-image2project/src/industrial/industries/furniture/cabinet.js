@@ -45,7 +45,7 @@ function assembleCabinet(input,parts,{inner,body,clear,volume}){
 // Build semantic metadata from already computed native geometry, not a second layout.
 function cabinetFromNative(input,layout){
   const expected=['side-L','side-R','bottom','top',...Array.from({length:input.shelf_count},(_,i)=>'shelf-'+(i+1)),...(input.back_mm>0?['back']:[])];
-  if(layout.kernel_version!=='0.2.0'||!Array.isArray(layout.parts)||layout.parts.length!==expected.length)throw Error('invalid native cabinet layout');
+  if(layout.kernel_version!=='0.3.0'||!Array.isArray(layout.parts)||layout.parts.length!==expected.length)throw Error('invalid native cabinet layout');
   const parts=layout.parts.map((p,i)=>{
     if(p.id!==expected[i])throw Error('native cabinet part identity mismatch');
     const {x,y,z}=p.size_mm,side=i<2,back=p.id==='back';
