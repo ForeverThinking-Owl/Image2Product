@@ -5,8 +5,8 @@
 - One portable tool registry for seven agent hosts; industrial and legacy registration modules separated without changing tool names.
 - Iterative Product IR design, source and parameter evidence, explicit design proposals, revision history, feedback routing and pipeline records.
 - Open cabinet reference fitting and nominal math; CadQuery assembly, three digital draft channels, segregated inputs, scripts, reports, logs and artifact index.
-- First C++17 cabinet kernel and configured native parity check; existing compatibility calculations remain in JavaScript.
-- Separately versioned mathematical knowledge taxonomy, symbolic/decimal constants and exact conversions; default eight-decimal presentation with scientific notation for small nonzero values. No changes to established calculation results or historical Product IR hashes.
+- C++17 kernel 0.2.0: native-preferred dispatch for eight migrated algorithms and native-only dense linear solving and vector metrics; explicit backend provenance and exact cabinet revision-contract checks. Six other algorithms remain compatibility-only.
+- Separately versioned mathematical knowledge taxonomy with nine physical category directories and a generated index, symbolic/decimal constants and exact conversions; default eight-decimal presentation with scientific notation for small nonzero values. No changes to established calculation results or historical Product IR hashes.
 - Model API-first and engineering software MCP-first connection policy, local software MCP, pinned connection inventory and pre-use discovery snapshots. Third-party adapters remain limited.
 - Automated native, runtime, mock provider, package and CAD verification.
 - English repository governance, runtime interfaces, reconstruction prompt object-v4-en and generated defaults; automatic tracked-text audit. Version-pinned Linux/Python 3.12 CAD dependencies and required English Prompt Card CI. Historical artifacts and original customer evidence are preserved.

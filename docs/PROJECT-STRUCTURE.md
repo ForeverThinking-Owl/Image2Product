@@ -19,7 +19,7 @@ Image2Project/
     src/legacy/                 original mesh and template workflow
     src/industrial/
       tools.js                  industrial tool definitions
-      math/                     registered compatibility math and knowledge/ catalog
+      math/                     closed registry, native dispatcher, compatibility math and categorized knowledge
       industries/furniture/     deterministic industry rules
       product/                  Product IR, evidence and parameter review
       workflow/                 feedback, event journal and revision transitions

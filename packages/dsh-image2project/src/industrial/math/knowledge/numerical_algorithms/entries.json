@@ -1,0 +1,56 @@
+[
+  {
+    "id": "algorithm.normalized_homography",
+    "kind": "numerical_algorithm",
+    "version": "1.0.0",
+    "title": "Normalized four-point homography",
+    "statement": "Normalize points, solve a linear system with partial pivoting, invert H and test the corner mapping.",
+    "assumptions": [
+      "Finite convex ordered points; reject degenerate and horizon-crossing configurations."
+    ],
+    "algorithms": [
+      "vision.rectify_plane",
+      "furniture.open_cabinet_reference_fit"
+    ]
+  },
+  {
+    "id": "algorithm.cabinet_preflight",
+    "kind": "numerical_algorithm",
+    "version": "1.0.0",
+    "title": "Cabinet partial-parameter preflight",
+    "statement": "Validate independent domains, derive resolvable values, then check nominal geometry when inputs are complete.",
+    "assumptions": [
+      "Unknowns remain unknown; no invented inputs."
+    ],
+    "algorithms": [
+      "furniture.open_cabinet_preflight"
+    ]
+  },
+  {
+    "id": "algorithm.guillotine_check",
+    "kind": "numerical_algorithm",
+    "version": "1.0.0",
+    "title": "Recursive guillotine validation",
+    "statement": "Verify recursive full-length splits, inventory, orientation, kerf and area balance independently.",
+    "assumptions": [
+      "Declared material, thickness, trim and kerf; not a machine safety proof."
+    ],
+    "algorithms": [
+      "manufacturing.guillotine_verify"
+    ]
+  },
+  {
+    "id": "algorithm.scaled_dense_solve",
+    "kind": "numerical_algorithm",
+    "version": "1.0.0",
+    "title": "Row-scaled dense Gaussian elimination",
+    "statement": "Normalize nonzero rows, eliminate with partial pivoting, back substitute and calculate normalized infinity-norm backward residual.",
+    "assumptions": [
+      "Square finite system of order 1..16",
+      "Reject small scaled pivots and excessive residual; no forward-error guarantee"
+    ],
+    "algorithms": [
+      "linear.solve_dense"
+    ]
+  }
+]
