@@ -1,5 +1,9 @@
 #include "kernel.hpp"
 #include "numeric_policy.hpp"
+#include "math/geometry.hpp"
+#include "math/manufacturing.hpp"
+#include "math/structures.hpp"
+#include "math/linear_algebra.hpp"
 #include <iostream>
 void check(bool ok){if(!ok)throw std::runtime_error("fixture assertion failed");}
 int main(){
@@ -11,6 +15,20 @@ int main(){
   check(format_number(mm3_to_m3)=="1e-9"&&format_number(-1e-10)=="-1e-10");
   check(format_number(-0.0)=="0"&&format_number(1e21)=="1e21");
   check(format_number(e_display)=="2.71828183"&&format_number(sqrt2_display)=="1.41421356"&&format_number(golden_ratio_display)=="1.61803399");
+  check(i2p::geometry::planar_ratio(800,1200,800)==1200);
+  check(i2p::geometry::centered_row(100,20,3)==std::vector<double>({30,50,70}));
+  const auto box=i2p::geometry::box_projections({1,2,3},{10,20,30});
+  check(box[0].width==10&&box[0].height==30&&box[1].width==20);
+  auto v=i2p::geometry::vector_metrics({1,0,0},{0,1,0});
+  check(v.dot_product==0&&v.cross_product[2]==1&&v.norm_a==1);
+  const auto blank=i2p::manufacturing::panel_blank(100,200,1,2,3,4);
+  check(blank.u==97&&blank.v==193);
+  check(std::abs(i2p::manufacturing::panel_metrics(100,200,18,700).mass-.252)<1e-12);
+  auto beam=i2p::structures::simply_supported(600,300,18,100,2500);
+  check(beam.deflection>0&&beam.stress>0);
+  const auto sol=i2p::linear::solve_dense({{0,2},{1,3}},{4,7});
+  check(std::abs(sol.x[0]-1)<1e-12&&std::abs(sol.x[1]-2)<1e-12&&sol.relative_backward_error<1e-12);
+  bool singular=false;try{(void)i2p::linear::solve_dense({{1,2},{2,4}},{3,6});}catch(const std::invalid_argument&){singular=true;}check(singular);
   const auto x=i2p::cabinet({800,1200,350,18,5,3});
   check(x.inner==764&&x.body==345&&x.gap==277.5);
   check(x.panels.size()==8&&x.panels[4].z==295.5&&x.volume==43426200);

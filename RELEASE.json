@@ -2,7 +2,7 @@
   "schema_version": "i2p-release/1.0",
   "version": "0.14.0-alpha.1",
   "channel": "alpha",
-  "native_kernel": "0.1.0",
+  "native_kernel": "0.2.0",
   "tools": 34,
   "algorithms": 14,
   "provider_inventory": 64,

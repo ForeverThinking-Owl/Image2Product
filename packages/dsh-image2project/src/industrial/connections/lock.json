@@ -84,7 +84,7 @@
       },
       "reviewed_versions": {
         "cadquery": "2.8.0",
-        "native_kernel": "0.1.0"
+        "native_kernel": "0.2.0"
       },
       "notes": "First-party local software MCP exposes adapter; internal engine uses SDK. Probe actual versions."
     },
