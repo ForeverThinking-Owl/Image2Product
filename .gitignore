@@ -1,0 +1,14 @@
+# 运行产物不属于代码
+runs/
+*.tmp
+*.part
+
+# 依赖与本地环境
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# 本地密钥绝不入库
+secrets/
+.env
