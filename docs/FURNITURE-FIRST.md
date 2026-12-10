@@ -12,7 +12,7 @@
 
 每个工业函数应有唯一 ID、输入与单位、数学关系、适用前提、版本、来源、错误条件、测试和可追溯输出。分层：视觉几何 → 通用参数求解 → 行业零件与装配 → 工艺补偿/优化 → 工程校核 → 图纸和交付。不要把所有计算写成提示词，也不要把生成网格当作尺寸权威。
 
-本提交新增纯函数模块 `src/industrial/furniture/panel-cabinet.js`：比例建议、均分净空、对称孔列、封边坯料换算、简支均布荷载梁的初步计算、柜体拆分和名义板件表；单独的 fixture 脚本覆盖边界条件和解析尺寸。暂未接入 Product IR/Provider Gateway 或注册为 Agent 工具。与正在开发的通用 Product IR 合并时，使用统一证据、版本和执行回执，而不是建立平行项目格式。算法研究目录 `algorithm-research.json` 记录来源和后续待实现项。
+本提交新增纯函数模块 `src/industrial/furniture/panel-cabinet.js`：比例建议、均分净空、对称孔列、封边坯料换算、简支均布荷载梁的初步计算、柜体拆分和名义板件表；单独的 fixture 脚本覆盖边界条件和解析尺寸。目前已拆入统一数学内核，通过封闭算法注册表执行，并接入首个 Product IR、参数网页、CadQuery 软件 Gateway。硬件数据使用单独 profile。算法研究目录 `algorithm-research.json` 记录来源和后续待实现项。
 
 ## 下一阶段
 
@@ -26,3 +26,8 @@
 ## 外部资料的用途
 
 机器可读研究清单：`packages/dsh-image2project/src/industrial/furniture/algorithm-research.json`。重点参考 OpenCV 单应变换、FreeCAD Woodworking 的开源案例、CadQuery 实体/装配导出、OpenCutList 开料逻辑、PackingSolver、Blum 五金技术资料、USDA Wood Handbook 与 FreeCAD TechDraw。公开资料和开源软件用于学习、合规复用或受控适配；先检查版本、API、许可和商用条款，不宣称已接入。
+
+
+## 第一条可执行柜体草案路线
+
+运行 i2p_furniture_parameters，给出有限、有来源的图片建议或留空，让用户在离线 HTML 确认六个名义变量；将导出 JSON 交给 i2p_furniture_save。i2p_product_get 可获取当前修订。i2p_provider_probe 查询 cadquery.assembly，本地需 CadQuery + trimesh，I2P_CAD_PYTHON 指向专用 Python 环境。i2p_provider_execute 以 geometry.assembly 和当前 revision_sha256 生成 Web GLB/HTML、缩比 STL 及工程 STEP 装配/零件、板件表和三向名义尺寸投影 SVG。i2p_provider_result 检查回执与文件摘要、当前来源和版本。没有自动零件识别拟合、完整 TechDraw 图纸、真实五金/材料/承载、公差或生产放行。打印默认 1:10，仅形态样件；设备匹配与切片另做。测试 fixture 是 800×1200×350 mm、18 mm 板厚、5 mm 背板、3 块层板，八块板、764 mm 净宽、277.5 mm 净层高。

@@ -37,6 +37,9 @@ import { normalizeParts, PARTS_SCHEMA_VERSION, validateParts } from './parts.js'
 import { listIndustrialCapabilities } from './industrial/connections/software/capabilities.js'
 import { algorithmCatalog, executeAlgorithm } from './industrial/math/registry.js'
 import { inspectHardwareProfile, checkHardwareFit } from './industrial/connections/hardware/profiles.js'
+import { openProductStore } from './industrial/product/store.js'
+import { parameterForm } from './industrial/product/parameter-form.js'
+import { probeProvider, executeProvider, providerResult } from './industrial/gateway/index.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -309,6 +312,47 @@ export function registerTools(ctx, config) {
     parameters:{type:'object',additionalProperties:false,required:['profile'],properties:{profile:{type:'object',additionalProperties:true},job:{type:'object',additionalProperties:true}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
     async execute(args){try{return args.job===undefined?inspectHardwareProfile(args.profile):checkHardwareFit({profile:args.profile,job:args.job})}catch(e){return {ok:false,error:String(e.message||e)}}},
+  })
+
+  // ---------------------------------------------------------- first industrial workflow
+  async function productStore(args,exec){return openProductStore({...await resolveEnv(exec),runId:args.run_id})}
+  const runIdSchema={type:'string',description:'Existing run id'};
+  const safeResult=async fn=>{try{return await fn()}catch(e){return {ok:false,error:String(e.message||e)}}};
+  register({
+    name:'i2p_furniture_parameters',
+    description:'Generate an offline HTML form for six independent open-cabinet dimensions. Existing values or suggested image estimates are labeled; unknowns are blank. The user exports JSON for i2p_furniture_save.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,suggestions:{type:'object',additionalProperties:true},intent:{type:'string',enum:['replicate','redesign','new_design','concept']}}},
+    output:industrialOutput,async execute(args,exec){return safeResult(async()=>parameterForm(await productStore(args,exec),args))},
+  })
+  register({
+    name:'i2p_furniture_save',
+    description:'Save a confirmed nominal cabinet design to Product IR. Use the actual user-exported form response or explicit current user words; never fabricate confirmation. Does not authorize production.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','expected_revision','source_binding_sha256','parameters','intent','approval'],properties:{run_id:runIdSchema,expected_revision:{type:['string','null']},source_binding_sha256:{type:'string'},parameters:{type:'object',additionalProperties:false,required:['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count'],properties:{width_mm:{type:'number'},height_mm:{type:'number'},depth_mm:{type:'number'},panel_mm:{type:'number'},back_mm:{type:'number'},shelf_count:{type:'integer'}}},intent:{type:'string',enum:['replicate','redesign','new_design','concept']},approval:{type:'object',additionalProperties:false,required:['confirmed','user_answer'],properties:{confirmed:{type:'boolean'},user_answer:{type:'string'}}}}},
+    output:industrialOutput,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)).save(args))},
+  })
+  register({
+    name:'i2p_product_get',
+    description:'Read current nominal Product IR, source binding and HEAD revision; stale source requires renewed review. Only open-cabinet profile is implemented.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema}},
+    output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)).get())},
+  })
+  register({
+    name:'i2p_provider_probe',
+    description:'Probe a registered local software adapter. Current industrial adapter: cadquery.assembly; requires CadQuery and trimesh. No software installation or external service.',
+    parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{provider_id:{type:'string'}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:120000,async execute(args,exec){return safeResult(()=>probeProvider(args.provider_id,config,exec?.signal))},
+  })
+  register({
+    name:'i2p_provider_execute',
+    description:'Generate three local draft deliveries from a current reviewed Product IR. Supported provider cadquery.assembly, capability geometry.assembly, open cabinet only. Default print scale 0.1; this is a digital prototype, no machine commands or production release.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},print_scale:{type:'number',minimum:0.01,maximum:1}}},
+    output:industrialOutput,timeoutMs:420000,async execute(args,exec){return safeResult(async()=>executeProvider(await productStore(args,exec),args,config,exec?.signal))},
+  })
+  register({
+    name:'i2p_provider_result',
+    description:'Read an industrial provider receipt and recheck all artifact hashes, current product revision and source. usable_as_draft is not production release.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','job_id'],properties:{run_id:runIdSchema,job_id:{type:'string'}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id))},
   })
 
   // ---------------------------------------------------------------- doctor

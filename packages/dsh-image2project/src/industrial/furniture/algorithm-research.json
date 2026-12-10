@@ -158,7 +158,7 @@
     },
     {
       "id": "geometry.assembly_interference",
-      "state": "limited_AABB_in_cabinet",
+      "state": "implemented_aabb_contacts_and_cad_roundtrip_for_open_cabinet",
       "method": "axis-aligned box nonoverlap, future B-Rep intersection",
       "sources": [
         "cadquery"
@@ -200,13 +200,14 @@
     },
     {
       "id": "manufacturing.cut_optimization",
-      "state": "research",
+      "state": "implemented_greedy_guillotine_and_verify",
       "method": "guillotine nesting with grain, defects, stock, saw kerf, trim, machine constraints",
       "sources": [
         "opencutlist",
         "packingsolver",
         "rectpack"
-      ]
+      ],
+      "note": "No optimality claim; stock/kerf/trim/rotation explicit; no machine safety validation."
     },
     {
       "id": "engineering.shelf_deflection",
@@ -227,7 +228,7 @@
     },
     {
       "id": "documentation.projections",
-      "state": "research",
+      "state": "implemented_nominal_projected_bounds_svg_not_hlr",
       "method": "CAD orthographic projection, hidden line, sections and dimension references",
       "sources": [
         "techdraw"
@@ -244,7 +245,7 @@
     },
     {
       "id": "delivery.three_channels",
-      "state": "research",
+      "state": "implemented_open_cabinet_draft_adapter",
       "method": "same IR revision; Web appearance, printable preview, engineering files; separate approval",
       "sources": [
         "cadquery-export",

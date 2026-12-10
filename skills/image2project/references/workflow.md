@@ -1,4 +1,6 @@
-# Image2Project 工具流程（24 个启用工具）
+# Image2Project 工具流程（30 个启用工具）
+
+板式家具（首个柜体闭环）：i2p_create_project → 宿主看图/识别记录 → i2p_furniture_parameters（离线 HTML）→ 用户导出的 JSON → i2p_furniture_save（名义目标、来源与版本绑定）→ i2p_provider_probe（cadquery.assembly）→ i2p_provider_execute（geometry.assembly）→ i2p_provider_result。使用 i2p_product_get 获取当前版本和来源摘要。三项数字交付共用 Product IR，生产资料仍为工程草案；不做自动机床控制。以下旧图生 3D 路线仍适用于其他现有能力。
 
 新增：i2p_algorithms（数学函数目录），i2p_calculate（受控确定性计算），i2p_hardware_catalog（硬件配置类别），i2p_hardware_check（明确来源的硬件配置与尺寸能力检查）。先查函数库再计算；未注册返回 ALGORITHM_NOT_REGISTERED，不由 Agent 即兴搜索和编造方法。柜体计算 ID：furniture.open_cabinet。
 

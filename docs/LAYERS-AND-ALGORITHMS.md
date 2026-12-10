@@ -6,11 +6,11 @@
 - 宿主 adapter：Skill/MCP/CLI/DSH；只理解、选择、询问和展示。
 - 数学内核：math/contracts.js、units.js、geometry/、manufacturing/、structures/、registry.js；纯函数，不读取文件、不联网、不执行生成代码、不依赖任何宿主或设备。
 - 行业规则：industries/furniture/cabinet.js 等，只调用数学库，产生名义工程结构。
-- 产品版本：product/（目标位置；通用 IR 和版本持久化尚待实际接入）；数学结果通过统一证据和版本进入产品数据。
-- Provider Gateway：gateway/（目标位置），选择已注册的软件 adapter，验证参数、版本、输出，记录回执。
+- 产品版本：product/（首个柜体 IR、来源、版本和表单已实现；其他行业待扩展）；数学结果通过统一证据和版本进入产品数据。
+- Provider Gateway：gateway/，选择已注册的软件 adapter，验证参数、版本、输出，记录回执。首个 cadquery.assembly 已实现。
 - 软件连接：connections/software/，模型/API/MCP/CLI/SDK 及原生工程软件桥接。现有旧桥接使用兼容 facade。
 - 硬件连接：connections/hardware/，设备类别、明确来源的 capability profile、只读探测（待开发）和已实现的局部 fit 检查。硬件不嵌进公式；算法接收材料、设备范围、kerf 等显式数据。
-- 交付：分别验证 Web、3D 打印、工程资料。旧交付暂留原实现；统一 Product IR 版本绑定待接入。
+- 交付：分别验证 Web、3D 打印、工程资料。旧交付暂留原实现；首个柜体交付已绑定 Product IR 修订。
 
 当前 math/registry.js 是封闭可执行注册表。11 项算法均显式登记名称、版本、输入、公式、假设、来源、职责；新增数学函数需先有测试和适用边界才能进入注册表。当前包括几何/比例、接触面、柜体拆分、板材面积质量、孔列、封边坯料、层板力学估算、guillotine 切割树及独立验证。没有适用算法时返回 ALGORITHM_NOT_REGISTERED，不得让 Agent 随机生成代码或现场找一个公式交付生产。
 
