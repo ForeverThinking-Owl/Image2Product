@@ -123,14 +123,14 @@ const balance = await call('i2p_tripo_balance', {})
 check('balance reads the mock site', balance.ok === true && balance.balance === 100, JSON.stringify(balance))
 
 // 2. submit without approval is refused
-const unapproved = await call('i2p_tripo_submit', { run_id: created.run_id, approval: { confirmed: false, user_answer: '' } })
+const unapproved = await call('i2p_tripo_submit', { run_id: created.run_id, crop: 'full', approval: { confirmed: false, user_answer: '' } })
 check('submit without approval is refused', unapproved.ok === false, JSON.stringify(unapproved))
 check('refusal explains what is missing', String(unapproved.error).includes('confirmed'), String(unapproved.error))
 check('refusal did not upload anything', state.uploads === 0 && state.creates === 0)
 
 // 3. submit with approval
 const submitted = await call('i2p_tripo_submit', {
-  run_id: created.run_id,
+  run_id: created.run_id, crop: 'full',
   approval: { confirmed: true, user_answer: '可以，提交吧' },
 })
 check('submit creates a task', submitted.ok === true && submitted.task_id === 'task_demo_1', JSON.stringify(submitted))
@@ -139,7 +139,7 @@ check('submit uploaded exactly once', state.uploads === 1 && state.creates === 1
 
 // 4. a second submit must not pay twice
 const twice = await call('i2p_tripo_submit', {
-  run_id: created.run_id,
+  run_id: created.run_id, crop: 'full',
   approval: { confirmed: true, user_answer: '再来一次' },
 })
 check('a second submit is refused', twice.ok === false && String(twice.error).includes('already has a Tripo task'), JSON.stringify(twice))

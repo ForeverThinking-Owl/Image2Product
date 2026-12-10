@@ -15,7 +15,7 @@ import { promisify } from 'node:util'
 import { classify } from './scope.js'
 import { buildPrompt, artifactVersion, PROMPT_VERSION } from './prompt.js'
 import { assembleRecognition, semanticKey, validateRecognition } from './recognition.js'
-import { currentContext, selectionDigest } from './guard.js'
+import { currentContext, lockedSource, selectionDigest } from './guard.js'
 import {
   ensureRunDirs, nowIso, readJson, repoRootFrom, resolveRunsRoot, resolveRunArtifact, runDirOf, sha256File,
   sha256Text, stampLocal, toStoredPath, writeJson, writeTextFile,
@@ -144,6 +144,24 @@ export function registerTools(ctx, config) {
   const RETIRED = new Set(['i2p_save_parts', 'i2p_build_parts', 'i2p_patterns'])
   const register = (definition) => {
     if (RETIRED.has(definition.name)) return
+    if (definition.name === 'i2p_tripo_submit') {
+      // Cross-process exclusion. A crash leaves a lock for manual reconciliation.
+      const execute = definition.execute
+      definition.execute = async (args, exec) => {
+        const { runsRoot } = await resolveEnv(exec)
+        const dir = runDirOf(runsRoot, String(args.run_id))
+        await loadManifest(runsRoot, String(args.run_id))
+        const file = path.join(dir, 'submissions', '.submit.lock')
+        await fs.mkdir(path.dirname(file), { recursive: true })
+        let lock
+        try { lock = await fs.open(file, 'wx') } catch (error) {
+          if (error.code === 'EEXIST') return { ok: false, error: 'Submission lock exists; check the running process and Tripo dashboard before clearing it.' }
+          throw error
+        }
+        try { return await execute(args, exec) }
+        finally { await lock.close(); await fs.rm(file, { force: true }) }
+      }
+    }
     ctx.tools.register(definition)
   }
 
@@ -154,7 +172,7 @@ export function registerTools(ctx, config) {
     if (workingDirectory && exec?.agent) {
       try { cwd = await workingDirectory.ensure(exec.agent, exec.signal) } catch { /* fall back to process cwd */ }
     }
-    const repoRoot = repoRootFrom(cwd)
+    const repoRoot = config.workspaceRoot ? path.resolve(config.workspaceRoot) : repoRootFrom(cwd)
     const runsRoot = resolveRunsRoot(repoRoot, config.runsRoot)
     return { cwd, repoRoot, runsRoot }
   }
@@ -230,6 +248,12 @@ export function registerTools(ctx, config) {
       balance: resolved.balance,
       tried: resolved.tried,
     }
+  }
+
+  function checkedVariant(value) {
+    const variant = String(value || 'A')
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(variant)) throw new Error('invalid model variant')
+    return variant
   }
 
   // ---------------------------------------------------------------- doctor
@@ -374,7 +398,7 @@ export function registerTools(ctx, config) {
     },
     async execute(args, exec) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
-      const imagePath = path.resolve(String(args.image_path || '').trim())
+      const imagePath = String(args.image_path || '').trim()
       if (!path.isAbsolute(imagePath)) throw new Error('image_path must be an absolute path')
       const stat = await fs.stat(imagePath).catch(() => null)
       if (!stat?.isFile()) throw new Error('image not found: ' + imagePath)
@@ -842,11 +866,17 @@ export function registerTools(ctx, config) {
           manifest.prompt.version + ' | ' + manifest.prompt.chars + ' chars | ' + (digest === manifest.prompt.text_sha256 ? 'hash ok' : 'hash mismatch'))
       }
 
-      // card
-      push('prompt_card', manifest.prompt_card?.card_file ? 'ok' : 'missing', manifest.prompt_card?.card_file ? manifest.prompt_card.card_file : 'not rendered')
+      async function verifies(file, sha) {
+        if (!file || !sha) return false
+        try { return await sha256File(await resolveRunArtifact(runsRoot, repoRoot, runId, file)) === sha }
+        catch { return false }
+      }
+      const card = manifest.prompt_card
+      if (!card?.card_file) push('prompt_card', 'missing', 'not rendered')
+      else push('prompt_card', await verifies(card.card_file, card.card_sha256) && card.prompt_sha256 === manifest.prompt?.text_sha256 ? 'ok' : 'stale', card.card_file)
 
       // model
-      const candidate = manifest.models?.A
+      const candidate = Object.values(manifest.models ?? {}).find(m => m?.sha256 && !m.stale)
       if (!manifest.model?.file) {
         if (candidate?.sha256) {
           const viewCount = candidate.views?.files?.length ?? 0
@@ -876,7 +906,13 @@ export function registerTools(ctx, config) {
         const record = manifest.deliverables?.[kind]
         if (!record) { push(kind, 'missing', 'not generated'); continue }
         if (record.stale) { push(kind, 'stale', record.stale_reason ?? 'the declared size changed'); continue }
-        push(kind, 'ok', describeAll[kind]?.(record) ?? (record.status ?? 'generated'))
+        const files = kind === 'engineering' ? [[record.png, record.png_sha256], [record.pdf, record.pdf_sha256]]
+          : kind === 'pattern' ? [[record.pdf, record.pdf_sha256], [record.assembly, record.assembly_sha256], [record.report, record.report_sha256]]
+          : [[record.file, record.sha256]]
+        const valid = (await Promise.all(files.map(([file, sha]) => verifies(file, sha)))).every(Boolean)
+        const modelMatches = kind === 'pattern' || (!manifest.model?.stale && record.model_sha256 === manifest.model?.sha256)
+        if (!valid || !modelMatches) { push(kind, 'stale', 'artifact hash or source model does not match'); continue }
+        push(kind, kind === 'pattern' && !record.cuttable ? 'pending' : 'ok', describeAll[kind]?.(record) ?? (record.status ?? 'generated'))
       }
 
       const firstGap = stages.find((s) => s.status !== 'ok')
@@ -886,7 +922,7 @@ export function registerTools(ctx, config) {
             : firstGap.stage === 'confirm' ? 'call i2p_confirm with the user\'s choice'
               : firstGap.stage === 'prompt' ? 'call i2p_build_prompt'
                 : firstGap.stage === 'prompt_card' ? 'render the prompt card'
-                  : firstGap.stage === 'model' ? (manifest.models?.A?.sha256
+                  : firstGap.stage === 'model' ? (candidate?.sha256
                     ? 'review the downloaded candidate, then lock it'
                     : 'generate with Tripo, check the model, then lock it')
                     : firstGap.stage === 'web' ? 'build the web deliverable with i2p_web_deliverable'
@@ -1116,12 +1152,28 @@ export function registerTools(ctx, config) {
       const context = await currentContext(runsRoot, repoRoot, runId)
       const manifest = context.manifest
       const runDir = runDirOf(runsRoot, runId)
-      const variant = String(args.variant || 'A')
+      const variant = checkedVariant(args.variant)
       const submissionPathAbs = path.join(runDir, 'submissions', variant + '.json')
       const previous = await readJson(submissionPathAbs).catch(() => null)
       const reroll = args.reroll === true
+      for (const entry of await fs.readdir(path.dirname(submissionPathAbs))) {
+        if (!entry.endsWith('.json')) continue
+        const active = await readJson(path.join(path.dirname(submissionPathAbs), entry))
+        if (['submitting', 'submission_outcome_unknown'].includes(active.status)) {
+          return { ok: false, error: 'A submission outcome is unknown. Reconcile it in Tripo before any further paid call.' }
+        }
+        // Archived attempts from older versions may be present here.
+        if (entry !== variant + '.json' && active.variant && entry !== active.variant + '.json') continue
+        if (entry !== variant + '.json' && active.task_id &&
+            !['downloaded', 'failed', 'expired', 'cancelled', 'canceled', 'banned'].includes(active.status)) {
+          return { ok: false, error: 'Another variant already has a task. Poll it before another submission.', task_id: active.task_id }
+        }
+        if (entry !== variant + '.json' && active.status === 'downloaded' && !reroll) {
+          return { ok: false, error: 'A new paid variant requires explicit reroll approval.' }
+        }
+      }
       if (previous && previous.task_id && !['failed', 'expired', 'cancelled', 'canceled'].includes(String(previous.status))) {
-        if (!reroll) {
+        if (!reroll || previous.status !== 'downloaded') {
           return {
             ok: false,
             error: 'this run already has a Tripo task (' + previous.task_id + ', status ' + previous.status + '). Poll it with i2p_tripo_status instead of paying twice. Pass reroll: true only when the user explicitly approved another paid generation.',
@@ -1129,7 +1181,7 @@ export function registerTools(ctx, config) {
           }
         }
         // keep the earlier attempt instead of overwriting it
-        const archived = path.join(runDir, 'submissions', variant + '-' + String(previous.task_id).slice(0, 8) + '.json')
+        const archived = path.join(runDir, 'submissions', 'history', variant + '-' + String(previous.task_id).slice(0, 8) + '.json')
         await writeJson(archived, previous)
         const latest = await loadManifest(runsRoot, runId)
         latest.tripo_history = [...(latest.tripo_history ?? []), {
@@ -1164,6 +1216,9 @@ export function registerTools(ctx, config) {
           .filter((subject) => chosen.includes(subject.id) && Array.isArray(subject.bbox_normalized))
           .map((subject) => subject.bbox_normalized)
         const fallback = recognitionDoc?.subject_scope?.bbox_normalized
+        if (!boxes.length && context.scope.requires_target_crop) {
+          return { ok: false, error: 'The selected subject needs its own bounding box; amend recognition and confirm again.' }
+        }
         const usable = boxes.length > 0 ? boxes : (Array.isArray(fallback) ? [fallback] : [])
         if (usable.length > 0) {
           const union = usable.reduce((acc, box) => [
@@ -1172,7 +1227,7 @@ export function registerTools(ctx, config) {
           ], [1, 1, 0, 0])
           const python = await resolvePython({ configured: config.pythonPath, engineScript: CARD_SCRIPT, signal: exec.signal })
           if (!python.python) return { ok: false, error: 'cropping the input needs Python 3 with Pillow; install it or set pythonPath' }
-          const cropPath = path.join(runDir, 'input', 'tripo-input-' + inputSha.slice(0, 8) + '.png')
+          const cropPath = path.join(runDir, 'input', 'tripo-input-' + inputSha.slice(0, 8) + '-' + selectionDigest(context.selection).slice(0, 8) + '-' + context.recognitionSha.slice(0, 8) + '.png')
           cropRecord = await runEngine(python.python, CROP_SCRIPT, {
             args: ['--photo', context.original, '--out', cropPath],
             input: { bbox: union, margin: 0.08 },
@@ -1184,25 +1239,35 @@ export function registerTools(ctx, config) {
         }
       }
       const stat = await fs.stat(inputAbs)
-      const model = String(args.model || config.tripoModel)
-
+      const uploadedSha = await sha256File(inputAbs)
+      const model = String(args.model || config.tripoModel || 'v3.1-20260211')
       const uploaded = await uploadFile({ baseUrl: conn.baseUrl, key: conn.key, filePath: inputAbs, signal: exec.signal })
+      // Journal intent before the paid POST; do not retry an uncertain outcome.
+      await writeJson(submissionPathAbs, {
+        run_id: runId, variant, mode: context.mode, status: 'submitting',
+        domain: conn.domain, api_base: conn.baseUrl, model,
+        source_input_sha256: inputSha, source_recognition_sha256: context.recognitionSha,
+        input_file: toStoredPath(repoRoot, inputAbs), input_sha256: uploadedSha,
+        input_bytes: stat.size, input_crop: cropRecord, upload_token: uploaded.token,
+        approval: { confirmed: true, user_answer: userAnswer, recorded_at: nowIso() },
+      })
       let created
       try {
         created = await imageToModel({ baseUrl: conn.baseUrl, key: conn.key, token: uploaded.token, model, signal: exec.signal })
       } catch (error) {
         // An ambiguous failure must never be auto-retried: it may have charged.
-        const ambiguous = !(error && error.code !== undefined)
+        const ambiguous = error?.code == null || error?.status >= 500 || error?.status === 408
         const failedAt = nowIso()
         await writeJson(submissionPathAbs, {
           run_id: runId,
-          variant: 'A',
+          variant,
           mode: context.mode,
           domain: conn.domain,
           api_base: conn.baseUrl,
           model,
           input_file: toStoredPath(repoRoot, inputAbs),
-          input_sha256: inputSha,
+          source_input_sha256: inputSha,
+          input_sha256: uploadedSha,
           input_bytes: stat.size,
           approval: { confirmed: true, user_answer: userAnswer, recorded_at: failedAt },
           balance_before: balance.ok ? balance.balance : null,
@@ -1217,7 +1282,7 @@ export function registerTools(ctx, config) {
       const submittedAt = nowIso()
       const record = {
         run_id: runId,
-        variant: 'A',
+        variant,
         mode: context.mode,
         tool: 'Tripo v3 OpenAPI (image-to-model)',
         domain: conn.domain,
@@ -1228,7 +1293,7 @@ export function registerTools(ctx, config) {
         selected_subject_ids: context.selection,
         prompt_sha256: manifest.prompt.text_sha256,
         input_file: toStoredPath(repoRoot, inputAbs),
-        input_sha256: inputSha,
+        input_sha256: uploadedSha,
         input_bytes: stat.size,
         input_crop: cropRecord,
         approval: { confirmed: true, user_answer: userAnswer, recorded_at: submittedAt },
@@ -1252,11 +1317,12 @@ export function registerTools(ctx, config) {
 
       const latest = await loadManifest(runsRoot, runId)
       latest.submissions = [...(latest.submissions ?? []), {
-        variant: 'A',
+        variant,
         task_id: created.taskId,
         status: 'queued',
         submitted_at: submittedAt,
-        input_sha256: inputSha,
+        input_sha256: uploadedSha,
+        source_input_sha256: inputSha,
         domain: conn.domain,
         model,
       }]
@@ -1270,7 +1336,7 @@ export function registerTools(ctx, config) {
         domain: conn.domain,
         model,
         balance_before: record.balance_before,
-        input: { file: record.input_file, sha256: inputSha, bytes: stat.size },
+        input: { file: record.input_file, sha256: uploadedSha, bytes: stat.size },
         submission_file: toStoredPath(repoRoot, submissionPathAbs),
         next_step: 'call i2p_tripo_status to poll; generation usually takes 1-3 minutes.',
       }
@@ -1308,7 +1374,7 @@ export function registerTools(ctx, config) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const runId = String(args.run_id)
       const runDir = runDirOf(runsRoot, runId)
-      const variant = String(args.variant || 'A')
+      const variant = checkedVariant(args.variant)
       const submissionPathAbs = path.join(runDir, 'submissions', variant + '.json')
       const submission = await readJson(submissionPathAbs).catch(() => null)
       if (!submission?.task_id) {
@@ -1317,7 +1383,7 @@ export function registerTools(ctx, config) {
       if (submission.status === 'downloaded' && submission.model_file) {
         const abs = path.isAbsolute(submission.model_file) ? submission.model_file : path.resolve(repoRoot, submission.model_file)
         const exists = await fs.stat(abs).catch(() => null)
-        if (exists?.isFile()) {
+        if (exists?.isFile() && await sha256File(abs) === submission.model_sha256) {
           return {
             ok: true,
             run_id: runId,
@@ -1375,7 +1441,7 @@ export function registerTools(ctx, config) {
         return { ok: false, error: 'Tripo reported success but returned no model URL', task_id: submission.task_id, status }
       }
 
-      const dest = path.join(runDir, 'models', 'A', 'tripo-' + submission.task_id + '.glb')
+      const dest = path.join(runDir, 'models', variant, 'tripo-' + submission.task_id + '.glb')
       const downloaded = await downloadModel({ url, dest, signal: exec.signal })
       const after = await tryBalance({ baseUrl: conn.baseUrl, key: conn.key, signal: exec.signal }).catch(() => null)
       let paidCredits = null
@@ -1413,6 +1479,7 @@ export function registerTools(ctx, config) {
         source_input_sha256: submission.source_input_sha256,
         source_recognition_sha256: submission.source_recognition_sha256,
         selected_subject_ids: submission.selected_subject_ids,
+        prompt_sha256: submission.prompt_sha256,
         checked_at: null,
         acceptance: null,
       }
@@ -1473,7 +1540,7 @@ export function registerTools(ctx, config) {
     async execute(args, exec) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const runId = String(args.run_id)
-      const variant = String(args.variant || 'A')
+      const variant = checkedVariant(args.variant)
       const size = Math.min(Math.max(Number(args.size || 900), 256), 2000)
       const manifest = await loadManifest(runsRoot, runId)
       const candidate = manifest.models?.[variant]
@@ -1495,8 +1562,8 @@ export function registerTools(ctx, config) {
       }
 
       const runDir = runDirOf(runsRoot, runId)
-      const viewsDir = path.join(runDir, 'models', 'qa', 'views')
-      const tmpDir = path.join(runDir, 'models', 'qa', 'views-tmp')
+      const viewsDir = path.join(runDir, 'models', variant, 'qa', 'views')
+      const tmpDir = path.join(runDir, 'models', variant, 'qa', 'views-tmp')
       await fs.rm(tmpDir, { recursive: true, force: true })
       const rendered = await renderViews({
         blender: blender.path, script: VIEWS_SCRIPT, glb: modelAbs, outDir: tmpDir, size, signal: exec.signal,
@@ -1610,7 +1677,7 @@ export function registerTools(ctx, config) {
     async execute(args, exec) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const runId = String(args.run_id)
-      const variant = String(args.variant || 'A')
+      const variant = checkedVariant(args.variant)
       const userAnswer = String(args.acceptance?.user_answer ?? '').trim()
       if (!userAnswer) {
         return { ok: false, error: 'acceptance.user_answer is required: locking records a human decision, and the plugin will not invent one.' }
@@ -1626,8 +1693,18 @@ export function registerTools(ctx, config) {
       if (!candidate.sha256 || modelSha !== candidate.sha256) {
         return { ok: false, error: 'the model file does not match its recorded sha256; re-download it before locking' }
       }
+      if (candidate.stale) return { ok: false, error: 'candidate is stale; generate a current model' }
+      const context = await currentContext(runsRoot, repoRoot, runId)
+      if (candidate.source_input_sha256 !== context.inputSha ||
+          candidate.source_recognition_sha256 !== context.recognitionSha ||
+          candidate.mode !== context.mode ||
+          selectionDigest(candidate.selected_subject_ids ?? []) !== selectionDigest(context.selection) ||
+          (candidate.prompt_sha256 && candidate.prompt_sha256 !== context.manifest.prompt.text_sha256)) {
+        return { ok: false, error: 'candidate does not belong to the current confirmed input; regenerate it' }
+      }
       const views = candidate.views
-      if (!views?.files || views.files.length < VIEW_ORDER.length) {
+      if (views?.model_sha256 !== modelSha || !views?.files ||
+          !VIEW_ORDER.every(name => views.files.some(entry => entry.view === name))) {
         return { ok: false, error: 'no complete view set for this model; call i2p_render_views first. Locking without looking is exactly what this gate prevents.' }
       }
       for (const entry of views.files) {
@@ -1669,6 +1746,9 @@ export function registerTools(ctx, config) {
       const latest = await loadManifest(runsRoot, runId)
       latest.model = lock
       if (previous?.sha256 && previous.sha256 !== modelSha) {
+        for (const kind of ['web', 'print', 'engineering']) {
+          if (latest.deliverables?.[kind]) Object.assign(latest.deliverables[kind], { stale: true, stale_reason: 'locked model changed', stale_at: at })
+        }
         const historyPath = path.join(runDirOf(runsRoot, runId), 'models', 'lock-history.json')
         const history = await readJson(historyPath).catch(() => [])
         history.push(previous)
@@ -1720,7 +1800,7 @@ export function registerTools(ctx, config) {
     async execute(args, exec) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const runId = String(args.run_id)
-      const variant = String(args.variant || 'A')
+      const variant = checkedVariant(args.variant)
       const manifest = await loadManifest(runsRoot, runId)
       const lock = manifest.model
       if (!lock?.file) {
@@ -1729,8 +1809,9 @@ export function registerTools(ctx, config) {
       if (lock.variant && String(lock.variant) !== variant) {
         return { ok: false, error: 'the locked model is variant ' + lock.variant + ', not ' + variant }
       }
-      const modelAbs = await resolveRunArtifact(runsRoot, repoRoot, runId, lock.file)
-      const modelSha = await sha256File(modelAbs)
+      const verified = await lockedSource(runsRoot, repoRoot, runId)
+      const modelAbs = verified.path
+      const modelSha = verified.sha256
       if (modelSha !== lock.sha256) {
         return { ok: false, error: 'the locked model no longer matches its sha256; re-lock it before publishing' }
       }
@@ -1757,8 +1838,9 @@ export function registerTools(ctx, config) {
       const outDir = path.join(runDir, 'deliverables', 'web')
       await fs.mkdir(outDir, { recursive: true })
 
-      const appearances = Array.isArray(manifest.recognition?.visible_colors_textures)
-        ? manifest.recognition.visible_colors_textures.map((entry) => (typeof entry === 'string'
+      const rec = await loadCurrentRecognition(runsRoot, repoRoot, runId, manifest)
+      const appearances = Array.isArray(rec?.data?.visible_colors_textures)
+        ? rec.data.visible_colors_textures.map((entry) => (typeof entry === 'string'
           ? { name: entry }
           : { name: entry?.name ?? '', color: entry?.color ?? '', where: entry?.where ?? '', texture: entry?.texture ?? '' }))
         : []
@@ -1778,7 +1860,7 @@ export function registerTools(ctx, config) {
           lockedAt: lock.locked_at ?? null,
           acceptance: lock.acceptance?.user_answer ?? '',
           viewer: assets.version,
-          note: '审核副本 · 模型由 Tripo 生成 · quality_status ' + (lock.quality_status ?? 'unknown')
+          note: '审核副本 · ' + (lock.task_id ? '模型由 Tripo 生成' : '轮廓浮雕兜底模型，并非三维重建') + ' · quality_status ' + (lock.quality_status ?? 'unknown')
             + ' · 打印就绪性未评估（' + (lock.checks?.print_readiness ?? 'not evaluated') + '）',
         },
       })
@@ -1853,7 +1935,7 @@ export function registerTools(ctx, config) {
     async execute(args, exec) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const runId = String(args.run_id)
-      const variant = String(args.variant || 'A')
+      const variant = checkedVariant(args.variant)
       const manifest = await loadManifest(runsRoot, runId)
       const declared = resolveDeclaredSize(manifest, args)
       if (declared?.error) return { ok: false, error: declared.error }
@@ -1868,8 +1950,9 @@ export function registerTools(ctx, config) {
       if (!lock?.file) {
         return { ok: false, error: 'no locked model; lock the model before exporting print files' }
       }
-      const modelAbs = await resolveRunArtifact(runsRoot, repoRoot, runId, lock.file)
-      const modelSha = await sha256File(modelAbs)
+      const verified = await lockedSource(runsRoot, repoRoot, runId)
+      const modelAbs = verified.path
+      const modelSha = verified.sha256
       if (modelSha !== lock.sha256) {
         return { ok: false, error: 'the locked model no longer matches its sha256; re-lock it first' }
       }
@@ -1980,8 +2063,9 @@ export function registerTools(ctx, config) {
       if (!views || views.length < 4) {
         return { ok: false, error: 'no rendered views for this model; call i2p_render_views first, the sheet is drawn from them' }
       }
-      const modelAbs = await resolveRunArtifact(runsRoot, repoRoot, runId, lock.file)
-      const modelSha = await sha256File(modelAbs)
+      const verified = await lockedSource(runsRoot, repoRoot, runId)
+      const modelAbs = verified.path
+      const modelSha = verified.sha256
       if (modelSha !== lock.sha256) {
         return { ok: false, error: 'the locked model no longer matches its sha256; re-lock it' }
       }
@@ -2141,7 +2225,7 @@ export function registerTools(ctx, config) {
         : 0
       await saveManifest(runsRoot, runId, manifest)
 
-      const bounds = manifest.models?.A?.views?.bounds
+      const bounds = manifest.models?.[manifest.model?.variant || 'A']?.views?.bounds
       let widthMm = null
       let depthMm = null
       let heightMm = null
@@ -2206,15 +2290,15 @@ export function registerTools(ctx, config) {
       if (manifest.model?.file) {
         return { ok: false, error: 'this run already has a locked model; unlock or start a new run before replacing it' }
       }
-      const approved = manifest.object_selection?.user_answer
-      if (!approved && !manifest.object_selection) {
-        return { ok: false, error: 'no confirmed subject yet; call i2p_confirm first so the cut-out uses the subject the user chose' }
+      const context = await currentContext(runsRoot, repoRoot, runId)
+      const photo = context.original
+      const boxes = (context.recognition.subjects ?? []).filter(s => context.selection.includes(s.id) && Array.isArray(s.bbox_normalized)).map(s => s.bbox_normalized)
+      if (!boxes.length && context.scope.requires_target_crop) {
+        return { ok: false, error: 'The selected subject needs its own bounding box; amend recognition and confirm again.' }
       }
-      if (!manifest.input?.archived_path) return { ok: false, error: 'this run has no archived photo' }
-      const photo = await resolveRunArtifact(runsRoot, repoRoot, runId, manifest.input.archived_path).catch(() => null)
-      if (!photo) return { ok: false, error: 'the archived photo is missing from disk; re-create the run' }
-
-      const bounds = manifest.recognition?.subject_scope?.bbox_normalized
+      const bounds = boxes.length
+        ? boxes.reduce((a,b) => [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[1,1,0,0])
+        : context.recognition.subject_scope?.bbox_normalized
       const thickness = Math.min(Math.max(Number(args.thickness || 0.22), 0.05), 0.6)
       const segments = Math.min(Math.max(Number(args.segments || 320), 96), 640)
       const tolerance = Math.min(Math.max(Number(args.tolerance || 26), 4), 90)
@@ -2266,8 +2350,9 @@ export function registerTools(ctx, config) {
         provenance: 'fallback:silhouette-relief',
         method: 'silhouette-relief',
         source_input_sha256: manifest.input?.sha256 ?? null,
-        source_recognition_sha256: manifest.recognition?.content_sha256 ?? null,
-        selected_subject_ids: manifest.object_selection?.subject_ids ?? null,
+        source_recognition_sha256: context.recognitionSha,
+        prompt_sha256: manifest.prompt.text_sha256,
+        selected_subject_ids: context.selection,
         thickness,
         segments,
         mask: { file: toStoredPath(repoRoot, maskPath), sha256: maskSha, border_confidence: mask.border_confidence, subject_ratio: mask.subject_ratio },
@@ -2545,7 +2630,8 @@ export function registerTools(ctx, config) {
     timeoutMs: 300000,
     async execute(args, exec) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
-      const seam = Math.min(Math.max(Number(args.seam_mm ?? 8), 0), 40)
+      const seam = Number(args.seam_mm ?? 8)
+      if (!Number.isFinite(seam) || seam < 0 || seam > 40) return { ok: false, error: 'seam_mm must be between 0 and 40' }
       const wanted = String(args.template)
 
       let templatePath = wanted
@@ -2576,6 +2662,9 @@ export function registerTools(ctx, config) {
         timeoutMs: 240000,
         signal: exec.signal,
       })
+      if (pdf.too_big_for_a4?.length || pdf.placed !== report.pieces) {
+        return { ok: false, error: 'A4 PDF omitted one or more pieces; do not deliver it', too_big_for_a4: pdf.too_big_for_a4, placed: pdf.placed, expected: report.pieces }
+      }
       const assemblyPath = path.join(outDir, 'assembly.md')
       const asm = await runEngine(python.python, ASSEMBLY_SCRIPT, {
         args: ['--template', templatePath, '--out', assemblyPath],
@@ -2613,6 +2702,11 @@ export function registerTools(ctx, config) {
           template: template.id, seam_mm: seam, cuttable: result.cuttable,
           pieces: result.pieces, pages: result.pages, pdf: result.pdf,
           assembly: result.assembly, mismatches: result.mismatches,
+          pdf_sha256: await sha256File(path.join(outDir, String(pdf.pdf))),
+          assembly_sha256: await sha256File(assemblyPath),
+          report: toStoredPath(repoRoot, path.join(outDir, 'pattern.json')),
+          report_sha256: await sha256File(path.join(outDir, 'pattern.json')),
+          template_sha256: await sha256File(templatePath),
           created_at: nowIso(),
         }
         await saveManifest(runsRoot, runId, manifest)
