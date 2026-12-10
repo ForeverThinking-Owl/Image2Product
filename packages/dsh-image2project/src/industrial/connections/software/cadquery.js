@@ -6,6 +6,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {loadViewerAssets,buildWebPage,INLINE_MODEL_LIMIT} from '../../../web.js';
 import {readRegular,sha} from '../../product/store.js';
+import {checkNativeCabinet} from './native-kernel.js';
 const exec=promisify(execFile);
 const script=fileURLToPath(new URL('../../../../engine/cadquery_cabinet.py',import.meta.url));
 const assetsDir=fileURLToPath(new URL('../../../../assets/three/',import.meta.url));
@@ -27,6 +28,7 @@ const close=(a,b)=>typeof a==='number'&&Number.isFinite(a)&&Math.abs(a-b)<=Math.
 const vector=(a,b)=>Array.isArray(a)&&a.length===b.length&&a.every((x,i)=>close(x,b[i]));
 export async function execute({jobDir,request,rev,configuration,signal,environment,printScale}){
  const ir=rev.doc.product_ir,m=ir.nominal_geometry,n=m.nominal_inputs;
+ const native=await checkNativeCabinet(m,signal);
  const {stdout}=await exec(environment.python,[script,request],{...options(signal),cwd:jobDir});
  const r=JSON.parse(stdout.trim().split('\n').pop());
  const stored=JSON.parse(await readRegular(jobDir,path.join(jobDir,'engineering','geometry-report.json')));
@@ -48,6 +50,7 @@ export async function execute({jobDir,request,rev,configuration,signal,environme
  await fs.writeFile(path.join(jobDir,'web','index.html'),html,{flag:'wx'});
  await fs.copyFile(rev.file,path.join(jobDir,'engineering','product-ir.json'),fs.constants.COPYFILE_EXCL);
  await fs.copyFile(script,path.join(jobDir,'engineering','cadquery_cabinet.py'),fs.constants.COPYFILE_EXCL);
+ await fs.writeFile(path.join(jobDir,'engineering','native-kernel-check.json'),JSON.stringify(native,null,2)+'\n',{flag:'wx'});
  return {files:[
   ['web/model.glb','GLB','CONCEPT'],['web/index.html','web_preview','CONCEPT'],
   ['print/prototype.stl','STL','VERIFIED_DIGITAL_ARTIFACT'],['print/prototype.json','print_report','ENGINEERING_DRAFT'],
@@ -55,8 +58,9 @@ export async function execute({jobDir,request,rev,configuration,signal,environme
   ...m.parts.map(p=>['engineering/parts/'+p.id+'.step','STEP_PART','VERIFIED_DIGITAL_ARTIFACT']),
   ['engineering/panel-schedule.csv','nominal_panel_schedule','ENGINEERING_DRAFT'],['engineering/cabinet-views.svg','nominal_projected_bounds','ENGINEERING_DRAFT'],
   ['engineering/geometry-report.json','geometry_report','VERIFIED_DIGITAL_ARTIFACT'],['engineering/product-ir.json','product_ir','ENGINEERING_DRAFT'],
-  ['engineering/cadquery_cabinet.py','rebuild_adapter','ENGINEERING_DRAFT']
+  ['engineering/cadquery_cabinet.py','rebuild_adapter','ENGINEERING_DRAFT'],['engineering/native-kernel-check.json','native_kernel_check','ENGINEERING_DRAFT']
  ],checks:[
+  {id:'native_kernel_parity',status:native.status==='PASS'?'PASS':'NOT_RUN',method:native.kernel_version??'compatibility JS path',scope:native.scope??native.reason},
   {id:'step_roundtrip',status:'PASS',method:'CadQuery B-Rep validity and readback; independently calculated dimensions and volume',scope:'assembly and each rectangular panel'},
   {id:'glb_bounds',status:'PASS',method:'trimesh scene bounds and expected axes/scale',scope:'digital appearance preview'},
   {id:'prototype_mesh',status:'PASS',method:'trimesh watertightness, winding, connectivity, bounds and volume',scope:'digital mesh only; no slicer or printer test'},

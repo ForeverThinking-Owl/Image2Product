@@ -34,7 +34,9 @@
     "test:solve": "node --test test/furniture-solve.test.mjs",
     "test:reference": "node --test test/furniture-reference.test.mjs test/furniture-reference-store.test.mjs",
     "test:design": "node --test test/design-completion.test.mjs",
-    "test:iteration": "node --test test/iteration.test.mjs"
+    "test:iteration": "node --test test/iteration.test.mjs",
+    "build:native": "cmake -S packages/dsh-image2project/native -B build/native && cmake --build build/native --config Release",
+    "test:native": "ctest --test-dir build/native -C Release --output-on-failure"
   },
   "files": [
     "plugin.json",
