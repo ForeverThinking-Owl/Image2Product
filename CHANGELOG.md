@@ -1,0 +1,17 @@
+# Changelog
+
+## 0.14.0-alpha.1 — development baseline
+
+- One portable tool registry for seven agent hosts; industrial and legacy registration modules separated without changing tool names.
+- Iterative Product IR design, source and parameter evidence, explicit design proposals, revision history, feedback routing and pipeline records.
+- Open cabinet reference fitting and nominal math; CadQuery assembly, three digital draft channels, segregated inputs, scripts, reports, logs and artifact index.
+- First C++17 cabinet kernel and configured native parity check; existing compatibility calculations remain in JavaScript.
+- Model API-first and engineering software MCP-first connection policy, local software MCP, pinned connection inventory and pre-use discovery snapshots. Third-party adapters remain limited.
+- Automated native, runtime, mock provider, package and CAD verification.
+- English-first repository governance and release metadata. Existing user-provided content is never translated or modified automatically.
+
+This is an alpha development baseline, not a published release, certified manufacturing system, or complete migration to C++.
+
+## 0.13.0 — previous portable baseline
+
+Shared DSH, CLI and MCP runtime; original photo/mesh workflows, paid-call safeguards, Web/STL/drawing outputs and template-based patterns. Subsequent development added industrial capability discovery and initial furniture engineering.

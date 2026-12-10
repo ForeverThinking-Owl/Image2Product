@@ -1,0 +1,18 @@
+{
+  "schema_version": "i2p-release/1.0",
+  "version": "0.14.0-alpha.1",
+  "channel": "alpha",
+  "native_kernel": "0.1.0",
+  "tools": 34,
+  "algorithms": 14,
+  "provider_inventory": 64,
+  "hardware_profiles": 9,
+  "active_industry": "panel_furniture.open_cabinet",
+  "production_release": false,
+  "schemas": {
+    "run": "i2p-run/1.0",
+    "product": "i2p-product/1.0",
+    "provider_result": "i2p-provider-result/1.0"
+  },
+  "test_policy": "CI result is authoritative for the exact commit; no claim of production readiness or platform-store publication."
+}

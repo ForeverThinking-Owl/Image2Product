@@ -1,0 +1,32 @@
+# Image2Project — repository instructions
+
+Read VERSION, RELEASE.json, CHANGELOG.md, docs/PROJECT-STRUCTURE.md and the shared skills/image2project/SKILL.md before modifying the project. Use English for all authored documentation, code comments, interfaces, test fixtures and generated default labels. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
+
+## Product boundaries
+- A domain plugin for DeepSeek Harness, Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, not a general-purpose agent.
+- Recognize; solve and complete the design; execute specialist models/software; deliver; optionally connect hardware. Solve, execute and deliver form a bidirectional loop. Revisit recognition or hardware when evidence requires it.
+- Exactly three delivery channels: Web appearance, 3D-print prototype and engineering documents. Digital checks do not constitute production release.
+- First supported industrial profile: open rectangular panel-furniture cabinet. Do not force unsupported products into this profile.
+
+## Mathematics and parameter acquisition
+- Use registered deterministic algorithms, with explicit units, domains, assumptions, versions and tests. New numerical/geometry algorithms prefer C/C++; use Python or native SDKs for software adapters. Keep JavaScript to the existing compatibility/host/UI layer; migrate only with parity tests.
+- Reuse user constraints, project history, observations and mathematical deductions. Proactively retrieve relevant official product/material/part specifications; retain source, variant, location, units, date and applicability. Similar-product references are not measurements.
+- Agents may propose creative nominal designs, hidden structures and missing values with rationale. Do not overwrite established constraints. Ask only essential unresolved choices, preferably one consolidated web review.
+- Missing algorithms enter a separate engineering research, implementation, verification and registration process. Never execute arbitrary generated code or invent formulas, source evidence or approvals.
+
+## Connections and verification
+- AI models: official API first, then MCP, then local SDK. Engineering software: trusted MCP first, then official API, native SDK or CLI. Data and hardware are distinct connection types.
+- Discover actual routes via i2p_capabilities. Refresh selected providers before use; inspect actual versions/tools and public upstream changes. No unreviewed automatic upgrades. Only enabled, validated adapters may execute.
+- Current Tripo REST tools remain separate from the unified gateway; CadQuery is the first gateway adapter. Local MCP lives in mcp/ and skills/image2project/scripts/. Third-party source checkout is explicit, pinned and disabled until reviewed.
+- Never expose secrets, automatically retry ambiguous paid tasks, upload confidential inputs without permission, or operate machinery without separate authorization.
+
+## Storage and revisions
+- Code and runtime projects are separate. Never commit customer photos, run data, keys, generated jobs or unreviewed dependencies.
+- One immutable content-addressed Product IR revision and review chain per project; HEAD is a pointer. Changes to design require a new reviewed revision; new executions receive independent job IDs. Use i2p_iteration_feedback and i2p_project_history.
+- Each new cabinet job stores inputs/, scripts/, reports/, logs/, web/, print/ and engineering/. Use receipt.json and delivery-index.json, verify current revision and hashes, never mix jobs. An interrupted pipeline event is unknown, not success.
+- Preserve existing paths for legacy runs; no destructive migration. Document any format migration and compatibility boundary.
+
+## Maintenance and tests
+- One tool composition root, one shared Skill. Run npm run sync:dsh-skill after editing Skill or workflow. Avoid duplicate core implementations per host.
+- Run npm run check:release, npm run build:native, npm run test:native, npm test, npm run test:core, and required CAD tests with actual dependencies. Optional skipped tests must be reported separately. Use GitHub CI logs for the exact commit.
+- Update VERSION, RELEASE.json, all package/plugin manifests, changelog and compatibility tests together. Do not merge, publish or declare production readiness merely because an alpha CI run passes.

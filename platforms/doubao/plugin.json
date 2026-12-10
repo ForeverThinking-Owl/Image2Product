@@ -1,17 +1,17 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "image2project",
-  "version": "0.13.0",
-  "description": "把人工实物照片转换成可审核的重建约束、三维模型、工程图和模板式纸样。",
+  "version": "0.14.0-alpha.1",
+  "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
   "extensions": {
     "com.doubao": {
       "displayName": {
-        "zh": "Image2Project 图生项目",
+        "zh": "Image2Project",
         "en": "Image2Project"
       },
       "displayDescription": {
-        "zh": "使用本机 CLI 创建可审核的 3D 交付与模板纸样；付费生成前确认。",
-        "en": "Turn a photo of a man-made object into reviewable reconstruction constraints, 3D deliverables and template-based sewing patterns."
+        "zh": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
+        "en": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables."
       }
     }
   }

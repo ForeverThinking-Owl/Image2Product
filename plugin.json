@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "image2project",
-  "version": "0.13.0",
-  "description": "Turn a photo of a man-made object into reviewable reconstruction constraints, 3D deliverables and template-based sewing patterns.",
+  "version": "0.14.0-alpha.1",
+  "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
   "extensions": {
     "com.openai": {
       "requires_local_executor": true

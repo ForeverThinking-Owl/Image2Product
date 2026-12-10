@@ -1,0 +1,25 @@
+"""Check synchronized release metadata without network access."""
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+version = (ROOT / "VERSION").read_text().strip()
+release = json.loads((ROOT / "RELEASE.json").read_text())
+assert release["version"] == version
+for path in ("package.json", "packages/dsh-image2project/package.json", "plugin.json",
+             ".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "platforms/doubao/plugin.json"):
+    assert json.loads((ROOT / path).read_text())["version"] == version, path
+manifest = (ROOT / "packages/dsh-image2project/src/manifest.js").read_text()
+assert f"PLUGIN_VERSION = '{version}'" in manifest
+assert f"## {version}" in (ROOT / "CHANGELOG.md").read_text()
+core = ROOT / "packages/dsh-image2project/src"
+import re
+registered = []
+for file in (core / "industrial/tools.js", core / "legacy/tools.js"):
+    registered.extend(re.findall(r"name:\s*['\"](i2p_[^'\"]+)['\"]", file.read_text()))
+active = [x for x in registered if x not in {"i2p_save_parts", "i2p_build_parts", "i2p_patterns"}]
+assert len(active) == len(set(active)) == release["tools"]
+catalog = json.loads((core / "industrial/catalog.json").read_text())
+assert sum(len(c["providers"]) for c in catalog["capabilities"]) == release["provider_inventory"]
+assert len(re.findall(r"^add\('", (core / "industrial/math/registry.js").read_text(), re.M)) == release["algorithms"]
+print(f"Release metadata consistent: {version}, {len(active)} tools")
