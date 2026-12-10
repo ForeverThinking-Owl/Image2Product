@@ -1,9 +1,10 @@
 /**
  * Reconstruction-constraint prompt builder.
  *
- * Port of experiments/prompt-card/tools/prompt_build.py, kept byte-identical
- * on purpose: the existing runs are the golden fixtures and an unchanged
- * prompt must keep the same prompt sha256 (see test/parity.mjs).
+ * The output is deterministic on purpose: identical recognition, selection and
+ * mode must reproduce the same text and the same sha256, so a reviewed prompt
+ * can never silently drift. test/parity.mjs checks that guarantee against real
+ * recordings.
  */
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -75,10 +76,10 @@ function featureLines(rec) {
     const name = String(f?.feature || f?.name || '').trim()
     classified.set(name, String(f?.evidence_status || 'UNVERIFIED').toUpperCase())
   }
-  const legacy = (rec?.key_structures ?? []).map((x) =>
+  const recorded = (rec?.key_structures ?? []).map((x) =>
     x && typeof x === 'object' ? String(x?.feature || x?.name || '').trim() : String(x).trim())
   const out = []
-  for (const x of legacy) {
+  for (const x of recorded) {
     if (!x) continue
     if (!classified.has(x) || classified.get(x) === 'VISIBLE') out.push(x)
   }

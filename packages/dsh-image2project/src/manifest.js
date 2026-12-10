@@ -1,10 +1,9 @@
 /**
  * The run manifest: one JSON file, one writer (this plugin).
  *
- * Section names are kept from the legacy implementation so old runs stay
- * readable and old tools keep working on new runs. What changes is that
- * "finished" is never stored as a claim: stages are re-derived from files
- * and hashes by status.js.
+ * Section names are stable, so a run written by an earlier version stays
+ * readable. What never changes is the rule that "finished" is not stored as a
+ * claim: stages are re-derived from files and hashes by the status tool.
  */
 import fs from 'node:fs/promises'
 import path from 'node:path'

@@ -131,36 +131,11 @@ export function registerTools(ctx, config) {
     return null
   }
 
-  async function findBlender() {
-    const candidates = []
-    if (config.blenderPath) candidates.push(config.blenderPath)
-    if (process.env.I2O_BLENDER) candidates.push(process.env.I2O_BLENDER)
-    if (process.platform === 'win32') {
-      const root = 'C:\\Program Files\\Blender Foundation'
-      const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => [])
-      const versions = entries
-        .filter((e) => e.isDirectory() && /^Blender\s+\d/i.test(e.name))
-        .map((e) => e.name)
-        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
-      for (const version of versions) candidates.push(path.join(root, version, 'blender.exe'))
-    }
-    candidates.push('blender')
-    for (const candidate of [...new Set(candidates.filter(Boolean))]) {
-      const probe = await tryExec(candidate, ['--version'], 30000)
-      if (probe.ok) {
-        const version = probe.stdout.split('\n')[0].trim()
-        return { path: candidate, version }
-      }
-    }
-    return null
-  }
-
-  function threeDirOf(repoRoot) {
-    if (config.threeDir) return path.resolve(config.threeDir)
-    return path.join(repoRoot, 'projects', 'lakeside-pavilion', 'web', 'node_modules', 'three')
-  }
-
-  async function tripoKey(repoRoot) {
+  /**
+   * Where the Tripo key comes from, in priority order. Nothing here depends on
+   * a particular workspace layout.
+   */
+  async function tripoKey() {
     if (typeof config.tripoApiKey === 'string' && config.tripoApiKey.trim()) {
       return { key: config.tripoApiKey.trim(), source: 'plugin-config' }
     }
@@ -170,18 +145,16 @@ export function registerTools(ctx, config) {
     const dshHome = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
     const owned = path.join(dshHome, 'i2p', 'tripo_api_key.txt')
     const ownedText = await fs.readFile(owned, 'utf8').catch(() => null)
-    if (ownedText && ownedText.trim()) return { key: ownedText.trim(), source: 'dsh:i2p/tripo_api_key.txt' }
-    const legacy = path.join(repoRoot, 'experiments', 'prompt-card', 'secrets', 'tripo_api_key.txt')
-    const text = await fs.readFile(legacy, 'utf8').catch(() => null)
-    if (text && text.trim()) return { key: text.trim(), source: 'legacy-secret-file' }
+    if (ownedText && ownedText.trim()) return { key: ownedText.trim(), source: 'file:' + owned }
     return null
   }
 
   /** Resolve key + base URL + balance in one step; never throws for a missing balance. */
-  async function tripoConnect(exec, repoRoot) {
-    const found = await tripoKey(repoRoot)
+  async function tripoConnect(exec) {
+    const found = await tripoKey()
     if (!found) {
-      throw new Error('no Tripo API key: set ' + (config.tripoApiKeyEnv || 'TRIPO_API_KEY') + ', or add tripoApiKey to the plugin config')
+      throw new Error('no Tripo API key. Set the ' + (config.tripoApiKeyEnv || 'TRIPO_API_KEY')
+        + ' environment variable, or add tripoApiKey to the plugin config, or write the key to ~/.dsh/i2p/tripo_api_key.txt')
     }
     if (config.tripoBaseUrl) {
       const balance = await tryBalance({ baseUrl: config.tripoBaseUrl, key: found.key, signal: exec.signal })
@@ -228,9 +201,9 @@ export function registerTools(ctx, config) {
     },
     isConcurrencySafe: () => true,
     async execute(args, exec) {
-      const { repoRoot, runsRoot } = await resolveEnv(exec)
+      const { runsRoot } = await resolveEnv(exec)
       const checks = []
-      const capabilities = { recognize: true, prompt: true, web: false, card: false, render: false, print: false, engineering: false, generate: false }
+      const capabilities = { recognize: true, prompt: true, card: false, generate: false }
 
       const probeFile = path.join(runsRoot, '.i2p-write-probe')
       let writable = true
@@ -249,41 +222,36 @@ export function registerTools(ctx, config) {
         checks.push({ id: 'python', status: 'ok', detail: python.path + ' | python ' + python.python + ' | Pillow ' + python.pillow })
         capabilities.card = true
       } else if (python) {
-        checks.push({ id: 'python', status: 'warn', detail: python.path + ' | python ' + python.python + ' | Pillow missing (prompt card unavailable)' })
+        checks.push({
+          id: 'python',
+          status: 'warn',
+          detail: python.path + ' | python ' + python.python + ' | Pillow missing. Install it (python -m pip install pillow) '
+            + 'or point pythonPath at a Python that has it; without it only the prompt card is unavailable.',
+        })
       } else {
-        checks.push({ id: 'python', status: 'warn', detail: 'no Python found; the prompt card is unavailable (everything else works)' })
+        checks.push({
+          id: 'python',
+          status: 'warn',
+          detail: 'no Python found. The prompt card needs Python 3 with Pillow; set pythonPath or install Python. '
+            + 'Everything else works without it.',
+        })
       }
 
-      const blender = await findBlender()
-      if (blender) {
-        checks.push({ id: 'blender', status: 'ok', detail: blender.path + ' | ' + blender.version })
-        capabilities.render = true
-        capabilities.print = true
-        capabilities.engineering = true
-      } else {
-        checks.push({ id: 'blender', status: 'warn', detail: 'Blender not found: photoreal renders, STL and engineering sheets unavailable' })
-      }
-
-      const threeDir = threeDirOf(repoRoot)
-      const threeOk = !!(await fs.stat(path.join(threeDir, 'build', 'three.module.js')).catch(() => null))
-      if (threeOk) {
-        const pkgJson = await readJson(path.join(threeDir, 'package.json')).catch(() => null)
-        checks.push({ id: 'three', status: 'ok', detail: threeDir + ' | v' + (pkgJson?.version ?? 'unknown') })
-        capabilities.web = true
-      } else {
-        checks.push({ id: 'three', status: 'warn', detail: 'three.js package not found at ' + threeDir + ' (Web deliverable unavailable)' })
-      }
-
-      const key = await tripoKey(repoRoot)
+      const key = await tripoKey()
       if (key) {
         checks.push({ id: 'tripo', status: 'ok', detail: 'key present via ' + key.source + ' (' + key.key.length + ' chars, not shown)' })
         capabilities.generate = true
       } else {
-        checks.push({ id: 'tripo', status: 'missing', detail: 'no Tripo key: set ' + (config.tripoApiKeyEnv || 'TRIPO_API_KEY') })
+        checks.push({
+          id: 'tripo',
+          status: 'missing',
+          detail: 'no Tripo key. Set ' + (config.tripoApiKeyEnv || 'TRIPO_API_KEY') + ' as an environment variable, '
+            + 'add tripoApiKey to the plugin config, or write the key to ~/.dsh/i2p/tripo_api_key.txt',
+        })
       }
 
       return {
-        ok: capabilities.web && capabilities.generate,
+        ok: capabilities.generate,
         runsRoot,
         repoRoot,
         capabilities,
@@ -965,7 +933,7 @@ export function registerTools(ctx, config) {
     isConcurrencySafe: () => true,
     async execute(args, exec) {
       const { repoRoot } = await resolveEnv(exec)
-      const conn = await tripoConnect(exec, repoRoot)
+      const conn = await tripoConnect(exec)
       const balance = conn.balance ?? {}
       return {
         ok: balance.ok === true,
@@ -1042,7 +1010,7 @@ export function registerTools(ctx, config) {
         }
       }
 
-      const conn = await tripoConnect(exec, repoRoot)
+      const conn = await tripoConnect(exec)
       const balance = conn.balance ?? {}
       if (balance.ok && Number(balance.balance) <= 0) {
         return { ok: false, error: 'Tripo balance is ' + String(balance.balance) + '; top up before submitting. Nothing was submitted.' }
@@ -1197,7 +1165,7 @@ export function registerTools(ctx, config) {
         }
       }
 
-      const conn = await tripoConnect(exec, repoRoot)
+      const conn = await tripoConnect(exec)
       const waitMs = Math.min(Math.max(Number(args.wait_seconds ?? 60), 0), 240) * 1000
       const deadline = Date.now() + waitMs
       let task = null

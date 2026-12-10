@@ -1,10 +1,9 @@
 /**
  * Object admission: is the selected subject a man-made physical object?
  *
- * Port of experiments/prompt-card/tools/object_scope.py. The rules matter:
- * a photo of a person holding a toy is still a person, while a toy shaped
- * like an animal is still a toy. Judgement uses the subject's own category
- * and name, never a scene-wide label, unless the subject has no category.
+ * The rules matter: a photo of a person holding a toy is still a person, while
+ * a toy shaped like an animal is still a toy. Judgement uses the subject's own
+ * category and name, never a scene-wide label, unless the subject has none.
  */
 const ALLOWED_TERMS = [
   'building', 'architecture', 'toy', 'doll', 'plush', 'figurine', 'furniture', 'chair', 'table', 'cabinet',
