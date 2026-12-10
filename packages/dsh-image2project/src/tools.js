@@ -2401,7 +2401,10 @@ export function registerTools(ctx, config) {
       type: 'object',
       additionalProperties: false,
       required: ['run_id'],
-      properties: { run_id: { type: 'string' } },
+      properties: {
+        run_id: { type: 'string' },
+        seam_mm: { type: 'number', description: 'Seam allowance in millimetres, 0..40 (default 8). Applied to every edge.' },
+      },
     },
     output: {
       schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
@@ -2409,9 +2412,10 @@ export function registerTools(ctx, config) {
         ? summarize([
           'patterns -> ' + value.dir,
           value.parts + ' parts / ' + value.pieces + ' pieces / ' + value.area_mm2 + ' mm2 of fabric',
-          'scale: ' + value.mm_per_unit + ' mm per unit (declared ' + value.target_mm + ' mm)',
+          'scale: ' + value.mm_per_unit + ' mm per unit (declared ' + value.target_mm + ' mm) | seam ' + value.seam_mm + ' mm',
           '',
-          'DXF per part for cutting software, SVG per part to look at. Seam allowance is not applied.',
+          'DXF has two layers: CUT (cut along this) and STITCH (sew along this).',
+          'Every edge got the allowance; fold edges would normally get none.',
         ])
         : 'no patterns: ' + value.error),
     },
@@ -2431,6 +2435,10 @@ export function registerTools(ctx, config) {
       const modelAbs = await resolveRunArtifact(runsRoot, repoRoot, runId, candidate.file)
       const modelSha = await sha256File(modelAbs)
       if (modelSha !== candidate.sha256) return { ok: false, error: 'the model no longer matches its sha256; rebuild it' }
+      const seamMm = Number(args.seam_mm === undefined ? 8 : args.seam_mm)
+      if (!Number.isFinite(seamMm) || seamMm < 0 || seamMm > 40) {
+        return { ok: false, error: 'seam_mm must be between 0 and 40 millimetres' }
+      }
       const blender = await findBlender({ configured: config.blenderPath, signal: exec.signal })
       if (!blender) return { ok: false, error: 'Blender not found; set blenderPath or install Blender 4.x/5.x' }
 
@@ -2438,7 +2446,8 @@ export function registerTools(ctx, config) {
       const result = await runBlenderScript({
         blender: blender.path,
         script: PATTERNS_SCRIPT,
-        args: ['--glb', modelAbs, '--out-dir', outDir, '--target-mm', String(declared.targetMm), '--axis', declared.axis],
+        args: ['--glb', modelAbs, '--out-dir', outDir, '--target-mm', String(declared.targetMm), '--axis', declared.axis,
+          '--seam-mm', String(seamMm)],
         timeoutMs: 300000,
         signal: exec.signal,
       })
@@ -2451,12 +2460,14 @@ export function registerTools(ctx, config) {
         area_mm2: result.area_mm2,
         mm_per_unit: result.mm_per_unit,
         target_mm: declared.targetMm,
+        seam_mm: seamMm,
+        layers: result.layers ?? ['STITCH', 'CUT'],
         declared_axis: declared.axis,
         declared_via: declared.source,
         model_sha256: modelSha,
         built_at: at,
         stale: false,
-        note: '自动展开：每片几何正确，但没有排缝、没有加缝份。工厂用前需要人工合并与加放。',
+        note: '自动展开：每片几何正确，已按 ' + seamMm + ' mm 加放缝份（每条边都加了，折边本不该加）。',
       }
       await writeJson(path.join(outDir, 'patterns.json'), { run_id: runId, items: result.items, ...record })
       const latest = await loadManifest(runsRoot, runId)
@@ -2471,6 +2482,8 @@ export function registerTools(ctx, config) {
         area_mm2: record.area_mm2,
         mm_per_unit: record.mm_per_unit,
         target_mm: declared.targetMm,
+        seam_mm: seamMm,
+        layers: record.layers,
       }
     },
   })

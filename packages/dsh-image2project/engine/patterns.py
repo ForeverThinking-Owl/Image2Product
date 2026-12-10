@@ -1,19 +1,23 @@
 """Flatten every part of a model into 2D cutting patterns.
 
-This is the factory deliverable: each part is unwrapped into flat pieces that
-can be cut. The unwrap is automatic (smart projection), so the pieces are
-geometrically correct but not seam-planned — a person merges islands and adds
-seam allowance in CAM. The summary says so; nothing here claims to be a
-production-ready pattern.
+A pattern has two lines, and this writes both:
 
-Each part is written twice: DXF R12 (lines, which cutting software reads) and
-SVG (which people read).
+  stitch line  the outline of the piece exactly as modelled — you sew here
+  cut line     the same outline pushed outward by the seam allowance — you cut here
+
+That is how a real pattern is drawn. Which edges are seams and which are
+folds is a workshop decision this tool cannot make, so every edge gets the
+allowance; the summary says so instead of pretending.
+
+Each part is written twice: DXF R12 (two layers, CUT and STITCH, which cutting
+software reads) and SVG (which people read).
 
 Run headless:
     blender -b --factory-startup --python patterns.py -- \
-        --glb <model.glb> --out-dir <dir> --target-mm 200 [--axis z]
+        --glb <model.glb> --out-dir <dir> --target-mm 200 [--axis z] [--seam-mm 8]
 """
 import json
+import math
 import os
 import sys
 
@@ -43,21 +47,71 @@ def emit(payload):
     sys.stdout.flush()
 
 
-def write_dxf(segments, path):
+def signed_area(points):
+    total = 0.0
+    for index in range(len(points)):
+        x1, y1 = points[index]
+        x2, y2 = points[(index + 1) % len(points)]
+        total += x1 * y2 - x2 * y1
+    return total * 0.5
+
+
+def offset_ring(points, distance):
+    """Push a closed ring outward by distance, with mitred corners.
+
+    The miter length is clamped so a sharp corner cannot shoot a spike across
+    the piece; on a rounded plush outline that never triggers.
+    """
+    count = len(points)
+    if count < 3 or abs(distance) < 1e-9:
+        return [tuple(point) for point in points]
+    orientation = 1.0 if signed_area(points) > 0 else -1.0
+    result = []
+    for index in range(count):
+        prev_point = points[(index - 1) % count]
+        point = points[index]
+        next_point = points[(index + 1) % count]
+
+        ax, ay = point[0] - prev_point[0], point[1] - prev_point[1]
+        bx, by = next_point[0] - point[0], next_point[1] - point[1]
+        la = math.hypot(ax, ay) or 1e-9
+        lb = math.hypot(bx, by) or 1e-9
+        ax, ay = ax / la, ay / la
+        bx, by = bx / lb, by / lb
+
+        n1x, n1y = -ay * orientation, ax * orientation
+        n2x, n2y = -by * orientation, bx * orientation
+        mx, my = n1x + n2x, n1y + n2y
+        length = math.hypot(mx, my)
+        if length < 1e-9:
+            mx, my = n1x, n1y
+            length = 1.0
+        mx, my = mx / length, my / length
+        cos_half = max(0.35, mx * n1x + my * n1y)
+        reach = abs(distance) / cos_half
+        result.append((point[0] + mx * reach, point[1] + my * reach))
+    return result
+
+
+def write_dxf(layers, dir_positive, path):
     with open(path, "w", encoding="ascii") as handle:
         handle.write("0\nSECTION\n2\nENTITIES\n")
-        for (x1, y1), (x2, y2) in segments:
-            handle.write("0\nLINE\n8\n0\n")
-            handle.write("10\n%.4f\n20\n%.4f\n30\n0.0\n" % (x1, y1))
-            handle.write("11\n%.4f\n21\n%.4f\n31\n0.0\n" % (x2, y2))
+        for name, rings in layers:
+            for ring in rings:
+                for index in range(len(ring)):
+                    (x1, y1) = ring[index]
+                    (x2, y2) = ring[(index + 1) % len(ring)]
+                    handle.write("0\nLINE\n8\n%s\n" % name)
+                    handle.write("10\n%.4f\n20\n%.4f\n30\n0.0\n" % (x1 if dir_positive else x1, y1))
+                    handle.write("11\n%.4f\n21\n%.4f\n31\n0.0\n" % (x2, y2))
         handle.write("0\nENDSEC\n0\nEOF\n")
 
 
-def write_svg(islands, path, title):
-    points = [point for island in islands for point in island]
+def write_svg(cut_rings, stitch_rings, path, title):
+    points = [point for ring in cut_rings + stitch_rings for point in ring]
     if not points:
         return
-    margin = 10.0
+    margin = 12.0
     minx = min(p[0] for p in points) - margin
     maxx = max(p[0] for p in points) + margin
     miny = min(p[1] for p in points) - margin
@@ -65,22 +119,29 @@ def write_svg(islands, path, title):
     width = maxx - minx
     height = maxy - miny
     flip = maxy + miny
-    paths = []
-    for island in islands:
-        if len(island) < 3:
-            continue
-        commands = ["M %.3f %.3f" % (island[0][0], flip - island[0][1])]
-        for point in island[1:]:
-            commands.append("L %.3f %.3f" % (point[0], flip - point[1]))
-        commands.append("Z")
-        paths.append('<path d="%s" fill="none" stroke="#b03a2e" stroke-width="0.5"/>' % " ".join(commands))
+
+    def path_of(rings):
+        out = []
+        for ring in rings:
+            if len(ring) < 3:
+                continue
+            commands = ["M %.3f %.3f" % (ring[0][0], flip - ring[0][1])]
+            for point in ring[1:]:
+                commands.append("L %.3f %.3f" % (point[0], flip - point[1]))
+            commands.append("Z")
+            out.append('<path d="%s"/>' % " ".join(commands))
+        return "".join(out)
+
     with open(path, "w", encoding="utf-8") as handle:
         handle.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="%.2f %.2f %.2f %.2f" width="%d" height="%d">\n'
-                     % (minx, miny, width, height, int(width), int(height)))
-        handle.write('<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="#f7f4ee"/>\n' % (minx, miny, width, height))
+                     % (minx, miny, width, height, int(width * 4), int(height * 4)))
+        handle.write('<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="#f7f4ee"/>\n'
+                     % (minx, miny, width, height))
         handle.write('<text x="%.2f" y="%.2f" font-family="sans-serif" font-size="%.2f" fill="#5f5c56">%s</text>\n'
-                     % (minx + 4, miny + 13, max(6.0, width * 0.02), title))
-        handle.write("\n".join(paths))
+                     % (minx + 4, miny + 14, max(7.0, width * 0.022), title))
+        handle.write('<g fill="none" stroke="#b03a2e" stroke-width="0.6">%s</g>\n' % path_of(cut_rings))
+        handle.write('<g fill="none" stroke="#8a8378" stroke-width="0.35" stroke-dasharray="2 2">%s</g>\n'
+                     % path_of(stitch_rings))
         handle.write("\n</svg>\n")
 
 
@@ -89,9 +150,13 @@ def main():
     glb = args.get("glb")
     out_dir = args.get("out-dir")
     target_mm = float(args.get("target-mm") or 0)
+    seam_mm = float(args.get("seam-mm") or 8.0)
     axis = (args.get("axis") or "z").lower()
     if not glb or not out_dir or target_mm <= 0:
         emit({"ok": False, "error": {"code": "BAD_ARGS", "message": "--glb, --out-dir and --target-mm are required"}})
+        return 2
+    if seam_mm < 0 or seam_mm > 40:
+        emit({"ok": False, "error": {"code": "BAD_SEAM", "message": "seam allowance must be 0..40 mm"}})
         return 2
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -133,14 +198,10 @@ def main():
         bpy.ops.object.mode_set(mode="OBJECT")
 
         mesh = obj.data
-        if not mesh.uv_layers:
+        if not mesh.uv_layers or not mesh.polygons:
             continue
         uvs = mesh.uv_layers[0].data
-        if not mesh.polygons:
-            continue
 
-        # group polygons into UV islands: two polygons belong together when they
-        # share an edge and the UVs agree on both ends of that edge
         key = lambda value: round(value, 5)
         parent = list(range(len(mesh.polygons)))
 
@@ -159,14 +220,10 @@ def main():
         for polygon in mesh.polygons:
             corners = []
             for loop_index in polygon.loop_indices:
-                vertex = mesh.loops[loop_index].vertex_index
-                uv = uvs[loop_index].uv
-                corners.append((vertex, key(uv[0]), key(uv[1])))
-            count = len(corners)
-            for index in range(count):
-                first = corners[index]
-                second = corners[(index + 1) % count]
-                edge_key = tuple(sorted([first, second]))
+                corners.append((mesh.loops[loop_index].vertex_index,
+                                key(uvs[loop_index].uv[0]), key(uvs[loop_index].uv[1])))
+            for index in range(len(corners)):
+                edge_key = tuple(sorted([corners[index], corners[(index + 1) % len(corners)]]))
                 edge_map.setdefault(edge_key, []).append(polygon.index)
 
         for owners in edge_map.values():
@@ -177,28 +234,22 @@ def main():
         for polygon in mesh.polygons:
             islands.setdefault(find(polygon.index), []).append(polygon.index)
 
-        loops = []
-        area_mm2 = 0.0
+        stitch_rings = []
         for faces in islands.values():
             face_set = set(faces)
             boundary = {}
-            signed = 0.0
             for face_index in faces:
                 polygon = mesh.polygons[face_index]
                 corners = []
                 for loop_index in polygon.loop_indices:
-                    corner = (mesh.loops[loop_index].vertex_index, key(uvs[loop_index].uv[0]), key(uvs[loop_index].uv[1]))
-                    corners.append(corner)
+                    corners.append((mesh.loops[loop_index].vertex_index,
+                                    key(uvs[loop_index].uv[0]), key(uvs[loop_index].uv[1])))
                 for index in range(len(corners)):
                     a = corners[index]
                     b = corners[(index + 1) % len(corners)]
-                    signed += (a[1] * b[2] - b[1] * a[2]) * 0.5
                     edge_key = tuple(sorted([a, b]))
-                    owners = [owner for owner in edge_map[edge_key] if owner in face_set]
-                    if len(owners) == 1:
+                    if len([owner for owner in edge_map[edge_key] if owner in face_set]) == 1:
                         boundary[a] = b
-            for face_index in faces:
-                area_mm2 += mesh.polygons[face_index].area * mm_per_unit * mm_per_unit
             if not boundary:
                 continue
             start_point = next(iter(boundary))
@@ -212,24 +263,26 @@ def main():
                     break
                 guard += 1
             if len(ring) >= 3:
-                loops.append([(point[1] * mm_per_unit, point[2] * mm_per_unit) for point in ring])
+                stitch_rings.append([(point[1] * mm_per_unit, point[2] * mm_per_unit) for point in ring])
+
+        cut_rings = [offset_ring(ring, seam_mm) for ring in stitch_rings]
 
         name = obj.name.replace(".", "_")
-        segments = []
-        for ring in loops:
-            for index in range(len(ring)):
-                segments.append((ring[index], ring[(index + 1) % len(ring)]))
-
         dxf_path = os.path.join(out_dir, name + ".dxf")
         svg_path = os.path.join(out_dir, name + ".svg")
-        write_dxf(segments, dxf_path)
-        write_svg(loops, svg_path, "%s  |  %d pieces" % (obj.name, len(loops)))
+        write_dxf([("STITCH", stitch_rings), ("CUT", cut_rings)], True, dxf_path)
+        write_svg(cut_rings, stitch_rings, svg_path,
+                  "%s  |  %d pieces  |  seam %g mm" % (obj.name, len(stitch_rings), seam_mm))
 
+        area_mm2 = 0.0
+        for face_index in range(len(mesh.polygons)):
+            if find(face_index) in islands:
+                area_mm2 += mesh.polygons[face_index].area * mm_per_unit * mm_per_unit
         total_area += area_mm2
-        total_pieces += len(loops)
+        total_pieces += len(stitch_rings)
         items.append({
             "part": obj.name,
-            "pieces": len(loops),
+            "pieces": len(stitch_rings),
             "area_mm2": round(area_mm2, 1),
             "dxf": os.path.basename(dxf_path),
             "svg": os.path.basename(svg_path),
@@ -240,6 +293,8 @@ def main():
         "parts": len(items),
         "pieces": total_pieces,
         "area_mm2": round(total_area, 1),
+        "seam_mm": seam_mm,
+        "layers": ["STITCH", "CUT"],
         "mm_per_unit": round(mm_per_unit, 4),
         "target_mm": target_mm,
         "axis": axis,
