@@ -265,13 +265,14 @@ export function registerTools(ctx, config) {
   // ---------------------------------------------------------------- industrial capability catalog
   register({
     name: 'i2p_capabilities',
-    description: 'Discover Image2Project industrial design capability families, provider roles, output boundaries and binding status. Read-only offline inventory, not a live availability check. Planned providers cannot be executed through this tool. Use doctor for the existing local runtime.',
+    description: 'Discover Image2Project industrial design capability families, AI model / engineering software / data service provider types, output boundaries, actual execution routes and binding status. Read-only offline inventory, not a live availability check. Planned providers cannot be executed through this tool. Use doctor for the existing local runtime.',
     parameters: {
       type: 'object', additionalProperties: false,
       properties: {
         capability: { type: 'string', description: 'Exact capability id, for example geometry.solid' },
         group: { type: 'string', description: 'Filter by group, e.g. models, geometry, manufacturing, validation' },
         binding: { type: 'string', enum: ['existing_adapter','host_managed','planned'] },
+        provider_kind: { type: 'string', enum: ['ai_model','engineering_software','data_service'], description: 'Filter provider type independently of capability group and transport' },
         details: { type: 'boolean', description: 'Include outputs, prerequisites, notes and references' },
       },
     },

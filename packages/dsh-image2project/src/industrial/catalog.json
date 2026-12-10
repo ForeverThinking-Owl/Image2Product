@@ -11,7 +11,20 @@
     "availability": "Catalog is a declaration, not a live probe; do not advertise planned providers as executable.",
     "scope": "Catalog spans process families; not an assertion that every vendor is integrated.",
     "provider_reference": "Public references document an interface or product. A null reference is an unverified candidate, not proof of API or MCP availability.",
-    "release": "No provider result alone authorizes production."
+    "release": "No provider result alone authorizes production.",
+    "provider_kinds": {
+      "ai_model": "推理、识别、生成及设计候选；模型产物不是工程真值",
+      "engineering_software": "受约束的视觉/几何/工程/制造/验证/展示软件；权威性由具体校验决定",
+      "data_service": "材料、标准件、企业及协作数据接口；数据有独立来源与权限"
+    },
+    "execution_routes": {
+      "gateway": "已经由统一 Provider Gateway 注册",
+      "legacy_tools": "已有独立调用工具，尚未迁入统一 Gateway",
+      "internal_legacy": "现有内部辅助能力，不是可独立调用的 provider",
+      "host": "依赖实际宿主能力",
+      "not_connected": "候选，尚未接入"
+    },
+    "stage_scope": "提供者类型与能力 group、transport、工作流阶段独立；模型和软件都可能服务第一至三阶段。专业模型生成候选，确定性数学库与工程验证负责可复核结果。"
   },
   "capabilities": [
     {
@@ -35,7 +48,10 @@
             "host image access"
           ],
           "reference": null,
-          "notes": "优先复用宿主，不额外购买同类模型服务。"
+          "notes": "优先复用宿主，不额外购买同类模型服务。",
+          "provider_kind": "ai_model",
+          "execution_route": "host",
+          "tool_names": []
         },
         {
           "id": "external.vlm",
@@ -48,7 +64,10 @@
             "model supports images"
           ],
           "reference": null,
-          "notes": "仅宿主不具备能力或专项复核时启用；不可假定所有模型可见图片。"
+          "notes": "仅宿主不具备能力或专项复核时启用；不可假定所有模型可见图片。",
+          "provider_kind": "ai_model",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -74,7 +93,13 @@
             "Pillow"
           ],
           "reference": null,
-          "notes": "当前是裁剪及简单背景色分割，不是通用部件语义分割。"
+          "notes": "当前是裁剪及简单背景色分割，不是通用部件语义分割。",
+          "provider_kind": "engineering_software",
+          "execution_route": "internal_legacy",
+          "tool_names": [
+            "i2p_tripo_submit",
+            "i2p_fallback_model"
+          ]
         },
         {
           "id": "sam3",
@@ -88,7 +113,10 @@
             "license review"
           ],
           "reference": "https://github.com/facebookresearch/sam3",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "ai_model",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "grounding-dino",
@@ -101,7 +129,10 @@
             "GPU or service"
           ],
           "reference": null,
-          "notes": "候选检测器，具体版本与许可证待选。"
+          "notes": "候选检测器，具体版本与许可证待选。",
+          "provider_kind": "ai_model",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -127,7 +158,10 @@
             "reference length"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "paddleocr",
@@ -139,7 +173,10 @@
             "OCR model"
           ],
           "reference": null,
-          "notes": "候选 OCR。"
+          "notes": "候选 OCR。",
+          "provider_kind": "ai_model",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -166,7 +203,10 @@
             "appropriate model and license"
           ],
           "reference": null,
-          "notes": "版本待选；未经标定不能作为公差依据。"
+          "notes": "版本待选；未经标定不能作为公差依据。",
+          "provider_kind": "ai_model",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -194,7 +234,10 @@
             "calibration"
           ],
           "reference": "https://colmap.github.io/",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "open3d",
@@ -207,7 +250,10 @@
             "calibration"
           ],
           "reference": "https://www.open3d.org/",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -232,7 +278,10 @@
             "host capability and consent"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "ai_model",
+          "execution_route": "host",
+          "tool_names": []
         },
         {
           "id": "external.imagegen",
@@ -245,7 +294,10 @@
             "compute or account"
           ],
           "reference": null,
-          "notes": "供应商、模型版本和商用条款待配置。"
+          "notes": "供应商、模型版本和商用条款待配置。",
+          "provider_kind": "ai_model",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -274,7 +326,14 @@
             "network"
           ],
           "reference": "https://developers.tripo3d.ai/en/mcp",
-          "notes": "现有适配仅单图生成/轮询/下载；官方 CLI/MCP 及多图等为扩展接口，尚未绑定。"
+          "notes": "现有适配仅单图生成/轮询/下载；官方 CLI/MCP 及多图等为扩展接口，尚未绑定。",
+          "provider_kind": "ai_model",
+          "execution_route": "legacy_tools",
+          "tool_names": [
+            "i2p_tripo_balance",
+            "i2p_tripo_submit",
+            "i2p_tripo_status"
+          ]
         },
         {
           "id": "tripo.mcp",
@@ -287,7 +346,10 @@
             "verified tool mapping"
           ],
           "reference": "https://developers.tripo3d.ai/en/mcp",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "ai_model",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "meshy",
@@ -301,7 +363,10 @@
             "network"
           ],
           "reference": "https://docs.meshy.ai/en/api/ai",
-          "notes": "已有官方本地和远程 MCP；本插件尚未接入。"
+          "notes": "已有官方本地和远程 MCP；本插件尚未接入。",
+          "provider_kind": "ai_model",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "local.image-to-3d",
@@ -315,7 +380,10 @@
             "license review"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "ai_model",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -341,7 +409,10 @@
             "structured output"
           ],
           "reference": null,
-          "notes": "由宿主提出方案，插件和工程软件负责校验。"
+          "notes": "由宿主提出方案，插件和工程软件负责校验。",
+          "provider_kind": "ai_model",
+          "execution_route": "host",
+          "tool_names": []
         },
         {
           "id": "text-to-cad",
@@ -354,7 +425,10 @@
             "validated feature schema"
           ],
           "reference": null,
-          "notes": "候选研究能力；不得无审查执行生成代码。"
+          "notes": "候选研究能力；不得无审查执行生成代码。",
+          "provider_kind": "ai_model",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -381,7 +455,13 @@
             "Blender installed"
           ],
           "reference": "https://docs.blender.org/api/main/info_tips_and_tricks.html",
-          "notes": "现有视图、STL、浮雕；自动修复等新增操作未实现。"
+          "notes": "现有视图、STL、浮雕；自动修复等新增操作未实现。",
+          "provider_kind": "engineering_software",
+          "execution_route": "legacy_tools",
+          "tool_names": [
+            "i2p_render_views",
+            "i2p_fallback_model"
+          ]
         },
         {
           "id": "trimesh",
@@ -394,7 +474,10 @@
             "geometry"
           ],
           "reference": null,
-          "notes": "候选独立网格复核。"
+          "notes": "候选独立网格复核。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -422,7 +505,10 @@
             "verified dimensions and features"
           ],
           "reference": "https://cadquery.readthedocs.io/en/stable/intro.html",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "freecad",
@@ -435,7 +521,10 @@
             "approved feature plan"
           ],
           "reference": "https://www.freecad.org/api/",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "fusion",
@@ -448,7 +537,10 @@
             "user connection"
           ],
           "reference": "https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/UserManualIndex_UM.htm",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "commercial.cad",
@@ -461,7 +553,10 @@
             "version-specific adapter"
           ],
           "reference": null,
-          "notes": "企业扩展候选；逐厂商核对接口，不宣称存在通用 MCP。"
+          "notes": "企业扩展候选；逐厂商核对接口，不宣称存在通用 MCP。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -490,7 +585,10 @@
             "verified tool mapping"
           ],
           "reference": "https://developer.rhino3d.com/guides/ai/",
-          "notes": "官方 Rhino MCP 与 SDK 已有文档；待本插件适配。"
+          "notes": "官方 Rhino MCP 与 SDK 已有文档；待本插件适配。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "occt.surface",
@@ -503,7 +601,10 @@
             "surface design inputs"
           ],
           "reference": "https://cadquery.readthedocs.io/en/stable/",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -531,7 +632,14 @@
             "reviewed open-cabinet Product IR"
           ],
           "reference": "https://cadquery.readthedocs.io/en/stable/",
-          "notes": "Implemented limited open rectangular cabinet adapter: STEP assembly/parts, GLB, fused scaled STL, nominal panel schedule and projected-bound SVG; no general mating solver or production release. Probe before use."
+          "notes": "Implemented limited open rectangular cabinet adapter: STEP assembly/parts, GLB, fused scaled STL, nominal panel schedule and projected-bound SVG; no general mating solver or production release. Probe before use.",
+          "provider_kind": "engineering_software",
+          "execution_route": "gateway",
+          "tool_names": [
+            "i2p_provider_probe",
+            "i2p_provider_execute",
+            "i2p_provider_result"
+          ]
         },
         {
           "id": "freecad.assembly",
@@ -544,7 +652,10 @@
             "mating definitions"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -573,7 +684,12 @@
             "Blender views"
           ],
           "reference": null,
-          "notes": "仅包围盒比例推导的示意视图，不属于生产工程图。"
+          "notes": "仅包围盒比例推导的示意视图，不属于生产工程图。",
+          "provider_kind": "engineering_software",
+          "execution_route": "legacy_tools",
+          "tool_names": [
+            "i2p_engineering_deliverable"
+          ]
         },
         {
           "id": "freecad.techdraw",
@@ -586,7 +702,10 @@
             "dimension/tolerance definition"
           ],
           "reference": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/TechDraw_Workbench.md",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "ezdxf",
@@ -599,7 +718,10 @@
             "drawing standards"
           ],
           "reference": null,
-          "notes": "二维图纸候选；按版本核对导出。"
+          "notes": "二维图纸候选；按版本核对导出。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -628,7 +750,12 @@
             "Blender"
           ],
           "reference": null,
-          "notes": "仅网格检查与 STL；没有切片或机器放行。"
+          "notes": "仅网格检查与 STL；没有切片或机器放行。",
+          "provider_kind": "engineering_software",
+          "execution_route": "legacy_tools",
+          "tool_names": [
+            "i2p_print_deliverable"
+          ]
         },
         {
           "id": "prusaslicer",
@@ -641,7 +768,10 @@
             "validated mesh"
           ],
           "reference": "https://github.com/prusa3d/PrusaSlicer",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "slicer.alternatives",
@@ -654,7 +784,10 @@
             "machine profile"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -686,7 +819,10 @@
             "postprocessor"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "fusion.cam",
@@ -699,7 +835,10 @@
             "machine/tool setup"
           ],
           "reference": "https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/UserManualIndex_UM.htm",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "commercial.cam",
@@ -712,7 +851,10 @@
             "approved postprocessor"
           ],
           "reference": null,
-          "notes": "候选，逐软件确认可自动化范围。"
+          "notes": "候选，逐软件确认可自动化范围。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -741,7 +883,10 @@
             "material-specific bend table"
           ],
           "reference": "https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/SheetMetal_Workbench.md",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "fusion.sheetmetal",
@@ -754,7 +899,10 @@
             "sheet-metal rules"
           ],
           "reference": "https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/UserManualIndex_UM.htm",
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -783,7 +931,10 @@
             "grain direction"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "woodworking",
@@ -796,7 +947,10 @@
             "joinery plan"
           ],
           "reference": null,
-          "notes": "木工候选，逐项确认自动化接口。"
+          "notes": "木工候选，逐项确认自动化接口。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -825,7 +979,10 @@
             "engineering geometry"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "moldflow",
@@ -839,7 +996,10 @@
             "review"
           ],
           "reference": null,
-          "notes": "商业仿真候选；实际 API 和部署待核对。"
+          "notes": "商业仿真候选；实际 API 和部署待核对。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -868,7 +1028,10 @@
             "machine constraints"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "forming.simulation",
@@ -881,7 +1044,10 @@
             "approved analysis setup"
           ],
           "reference": null,
-          "notes": "按具体工艺选择，不假定一套软件覆盖所有工艺。"
+          "notes": "按具体工艺选择，不假定一套软件覆盖所有工艺。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -910,7 +1076,13 @@
             "seam allowance"
           ],
           "reference": null,
-          "notes": "仅内置固定模板，未实现任意照片拟合、放码及布料制造验证。"
+          "notes": "仅内置固定模板，未实现任意照片拟合、放码及布料制造验证。",
+          "provider_kind": "engineering_software",
+          "execution_route": "legacy_tools",
+          "tool_names": [
+            "i2p_pattern_templates",
+            "i2p_build_pattern"
+          ]
         },
         {
           "id": "seamly",
@@ -924,7 +1096,10 @@
             "pattern design"
           ],
           "reference": null,
-          "notes": "候选专业版型与布料工具；接口和许可逐一核对。"
+          "notes": "候选专业版型与布料工具；接口和许可逐一核对。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -955,7 +1130,10 @@
             "closure geometry"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "artioscad",
@@ -968,7 +1146,10 @@
             "vendor interface"
           ],
           "reference": null,
-          "notes": "商业包装设计候选。"
+          "notes": "商业包装设计候选。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -995,7 +1176,10 @@
             "mesh settings"
           ],
           "reference": "https://gmsh.info/doc/texinfo/gmsh.html",
-          "notes": "网格生成，不独立承担全部求解。"
+          "notes": "网格生成，不独立承担全部求解。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "calculix",
@@ -1010,7 +1194,10 @@
             "mesh"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "openfoam",
@@ -1024,7 +1211,10 @@
             "solver case"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "commercial.cae",
@@ -1037,7 +1227,10 @@
             "approved engineering setup"
           ],
           "reference": null,
-          "notes": "企业候选，实际接口待核对。"
+          "notes": "企业候选，实际接口待核对。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -1069,7 +1262,10 @@
             "electrical constraints"
           ],
           "reference": "https://docs.kicad.org/master/zh/cli/cli.html",
-          "notes": "可自动导出及检查；CLI 不等于自动电路设计。"
+          "notes": "可自动导出及检查；CLI 不等于自动电路设计。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "altium",
@@ -1082,7 +1278,10 @@
             "design input"
           ],
           "reference": null,
-          "notes": "候选企业接入。"
+          "notes": "候选企业接入。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -1110,7 +1309,10 @@
             "qualified review"
           ],
           "reference": null,
-          "notes": "非全自动通用求解器，按产品启用专项工作流。"
+          "notes": "非全自动通用求解器，按产品启用专项工作流。",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -1138,7 +1340,10 @@
             "source provenance"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "data_service",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "supplier.parts",
@@ -1151,7 +1356,10 @@
             "part revision"
           ],
           "reference": null,
-          "notes": "候选 MISUMI、TraceParts、元器件数据等；未核验具体 API/条款。"
+          "notes": "候选 MISUMI、TraceParts、元器件数据等；未核验具体 API/条款。",
+          "provider_kind": "data_service",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -1177,7 +1385,12 @@
             "run artifacts"
           ],
           "reference": null,
-          "notes": "当前检查覆盖有限；不是全工艺 DFM。"
+          "notes": "当前检查覆盖有限；不是全工艺 DFM。",
+          "provider_kind": "engineering_software",
+          "execution_route": "internal_legacy",
+          "tool_names": [
+            "i2p_status"
+          ]
         },
         {
           "id": "i2p.dfm",
@@ -1191,7 +1404,10 @@
             "quality rules"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -1221,7 +1437,10 @@
             "approved templates"
           ],
           "reference": null,
-          "notes": ""
+          "notes": "",
+          "provider_kind": "engineering_software",
+          "execution_route": "not_connected",
+          "tool_names": []
         },
         {
           "id": "office.mcp",
@@ -1233,7 +1452,10 @@
             "workspace consent"
           ],
           "reference": null,
-          "notes": "用于协作或输出；不做工程权威数据源。"
+          "notes": "用于协作或输出；不做工程权威数据源。",
+          "provider_kind": "data_service",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -1262,7 +1484,10 @@
             "separate write approval"
           ],
           "reference": null,
-          "notes": "候选 Teamcenter、Windchill、Odoo、企业自有系统；不自动下单、投产或控制设备。"
+          "notes": "候选 Teamcenter、Windchill、Odoo、企业自有系统；不自动下单、投产或控制设备。",
+          "provider_kind": "data_service",
+          "execution_route": "not_connected",
+          "tool_names": []
         }
       ]
     },
@@ -1288,7 +1513,12 @@
             "reviewed model"
           ],
           "reference": null,
-          "notes": "展示不是工程几何或生产放行。"
+          "notes": "展示不是工程几何或生产放行。",
+          "provider_kind": "engineering_software",
+          "execution_route": "legacy_tools",
+          "tool_names": [
+            "i2p_web_deliverable"
+          ]
         }
       ]
     }
