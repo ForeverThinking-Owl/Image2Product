@@ -12,27 +12,29 @@ import { nowIso, readJson, sha256File, sha256Text, writeJson, writeTextFile } fr
 import { classify } from './scope.js'
 
 export const MODES = ['STRUCTURE', 'TEXTURE']
-export const MODE_ZH = { STRUCTURE: '结构优先', TEXTURE: '纹理优先' }
-export const PROMPT_VERSION = 'object-v3'
+export const MODE_LABEL = { STRUCTURE: 'Structure priority', TEXTURE: 'Texture priority' }
+// Compatibility name for older importers; new labels are English.
+export const MODE_ZH = MODE_LABEL
+export const PROMPT_VERSION = 'object-v4-en'
 
 export const CATEGORY_RULES = {
-  building: ['主体体量与外轮廓', '屋顶/檐口、墙体和主要开口', '柱、阳台、悬挑、台阶及附属构件'],
-  container: ['容器外轮廓、口沿和底部', '真实开口、内腔及把手孔', '壁厚仅在有依据时保留，不得凭空设定'],
-  toy: ['玩偶整体轮廓和可见部件', '头身、附件及部件相对位置', '可见接缝/分区线索；不得虚构原厂裁片'],
-  furniture: ['主要构件及其数量', '支撑、连接、座面/靠背/台面关系', '可见构件截面和间隙'],
-  equipment: ['外壳轮廓和可见分区', '接口、孔位、按键、接缝', '只重建可见外部结构，不臆造内部机械结构'],
-  product: ['产品外轮廓和主要组成部件', '孔洞、开口、连接和装配关系', '可见功能特征及其相对位置'],
-  sculpture: ['主体轮廓、凸起和凹陷特征', '底座及其连接关系', '可见表面图案和细节'],
+  building: ['Main mass and silhouette', 'Roof/eaves, walls and major openings', 'Columns, balconies, cantilevers, steps and attachments'],
+  container: ['Container silhouette, rim and base', 'Actual openings, cavities and handle holes', 'Retain wall thickness only when supported by evidence'],
+  toy: ['Toy silhouette and visible parts', 'Head, body, accessories and relative positions', 'Visible seam and division evidence; do not invent original patterns'],
+  furniture: ['Main components and counts', 'Support, joints, seating/backrest and tabletop relationships', 'Visible cross-sections and clearances'],
+  equipment: ['Housing silhouette and visible divisions', 'Interfaces, holes, buttons and seams', 'Reconstruct visible exterior structure; do not invent hidden mechanisms'],
+  product: ['Product silhouette and principal components', 'Holes, openings, connections and assembly relationships', 'Visible functional features and relative positions'],
+  sculpture: ['Main silhouette, raised and recessed features', 'Base and connections', 'Visible patterns and details'],
 }
 
 const CATEGORY_ALIASES = [
-  ['building', ['building', 'architecture', '建筑', '房屋']],
-  ['container', ['cup', 'mug', 'vase', 'bottle', 'container', '杯', '瓶', '花瓶', '容器']],
-  ['toy', ['toy', 'doll', 'plush', '玩偶', '玩具', '毛绒']],
-  ['furniture', ['furniture', 'chair', 'table', 'cabinet', '家具', '椅', '桌', '柜']],
-  ['equipment', ['equipment', 'device', 'machine', 'instrument', '设备', '仪器', '机器']],
-  ['sculpture', ['sculpture', 'figurine', '雕塑', '摆件', '手办']],
-  ['product', ['product', 'industrial', '产品', '工业']],
+  ['building', ['building', 'architecture', '\u5efa\u7b51', '\u623f\u5c4b']],
+  ['container', ['cup', 'mug', 'vase', 'bottle', 'container', '\u676f', '\u74f6', '\u82b1\u74f6', '\u5bb9\u5668']],
+  ['toy', ['toy', 'doll', 'plush', '\u73a9\u5076', '\u73a9\u5177', '\u6bdb\u7ed2']],
+  ['furniture', ['furniture', 'chair', 'table', 'cabinet', '\u5bb6\u5177', '\u6905', '\u684c', '\u67dc']],
+  ['equipment', ['equipment', 'device', 'machine', 'instrument', '\u8bbe\u5907', '\u4eea\u5668', '\u673a\u5668']],
+  ['sculpture', ['sculpture', 'figurine', '\u96d5\u5851', '\u6446\u4ef6', '\u624b\u529e']],
+  ['product', ['product', 'industrial', '\u4ea7\u54c1', '\u5de5\u4e1a']],
 ]
 
 const REGEX_SPECIAL = '.+*?^$()[]{}|\\'
@@ -99,7 +101,7 @@ function scopedItems(values, selectedIds, partial, warnings, field) {
     }
     if (owners.length > 0 && !owners.every((o) => selectedIds.has(o))) continue
     if (partial && owners.length === 0) {
-      warnings.push(field + ' 存在未绑定到选定主体的全局条目；需重新识别目标。')
+      warnings.push(field + ' contains entries not bound to the selected subject; update recognition.')
       continue
     }
     result.push(value)
@@ -131,14 +133,14 @@ export function buildPrompt(rec, mode, selectedIds) {
   const requested = selectedIds !== undefined && selectedIds !== null ? selectedIds : rec?.selected_subject_ids
   const admission = classify(rec, requested)
   if (!['ACCEPT', 'ACCEPT_WITH_CROP'].includes(admission.status)) {
-    throw new Error('对象准入未通过：' + admission.reason)
+    throw new Error('Object admission failed:' + admission.reason)
   }
   const selected = new Set(admission.target_subject_ids.map(String))
   const allSubjects = rec?.subjects ?? []
   const subjects = allSubjects.filter((s) => selected.has(String(s?.id)))
   const category = categoryOf(rec, subjects)
   if (category === 'unknown') {
-    throw new Error('对象类别未明确；请先修订选定主体类别，不能自动视为 product。')
+    throw new Error('Object category is unclear; correct it rather than assuming product.')
   }
   const partial = subjects.length < allSubjects.length
   const priorTargetIds = new Set(allSubjects.filter((s) => s?.must_keep !== false).map((s) => String(s?.id)))
@@ -146,7 +148,7 @@ export function buildPrompt(rec, mode, selectedIds) {
   const warnings = []
   const names = subjects.map((s) => String(s?.name ?? '').trim()).filter((x) => x)
   const scopeDescription = rec?.subject_scope?.description ?? ''
-  const scope = partial ? '仅选定主体：' + names.join('、') : scopeDescription
+  const scope = partial ? 'Selected subjects only: ' + names.join(', ') : scopeDescription
   const count = subjects.length
 
   const labelMap = new Map()
@@ -178,7 +180,7 @@ export function buildPrompt(rec, mode, selectedIds) {
   if (partial) {
     for (const s of subjects) {
       for (const c of s?.components ?? []) {
-        if (c?.must_keep !== false && c?.name) mustKeep.push('选定主体可见部件：' + String(c.name))
+        if (c?.must_keep !== false && c?.name) mustKeep.push('Visible selected component: ' + String(c.name))
       }
     }
   }
@@ -190,43 +192,43 @@ export function buildPrompt(rec, mode, selectedIds) {
     if (!f || typeof f !== 'object') continue
     const status = String(f?.evidence_status || 'UNVERIFIED').toUpperCase()
     if (status !== 'VISIBLE') {
-      unknown.push(String(f?.feature || f?.name || '未命名特征') + '（证据状态：' + status + '；不作为已观察结构）')
+      unknown.push(String(f?.feature || f?.name || 'Unnamed feature') + ' (evidence status: ' + status + '; not an observed feature)')
     }
   }
   const appearance = appearanceLines(scopedItems(rec?.visible_colors_textures, selected, needsScoped, warnings, 'visible_colors_textures'))
 
   const blocks = [
-    { heading: '目标对象', lines: [
-      '仅重建用户指定的人工实物主体，不把人物、真实动物、植物、自然物或无关背景作为重建对象。',
-      '对象类别：' + category,
-      '主体数量：' + String(count),
-      '主体范围：' + (scope || '以识别记录中的主体为准'),
-      '主体名称：' + (names.length ? names.join('、') : '以识别记录为准'),
+    { heading: 'Target object', lines: [
+      'Reconstruct only the selected manufactured object, excluding people, real animals, plants, natural objects and irrelevant background.',
+      'Object category: ' + category,
+      'Subject count: ' + String(count),
+      'Subject scope: ' + (scope || 'Use the recognized subject'),
+      'Subject names: ' + (names.length ? names.join(', ') : 'Use the recognition record'),
     ] },
-    { heading: '识别记录中的结构约束', lines: mustKeep.length ? mustKeep : ['未提供已确认结构，请补充识别。'] },
-    { heading: '类别检查规则（不代表图片中一定存在）', lines: categoryRules.map((x) => '仅对原图中确有依据的特征应用：' + x) },
-    { heading: '部件与空间关系', lines: relationLines.length ? relationLines : ['按识别记录保留部件的相对位置、连接、包含、穿插、对称/非对称关系。'] },
-    { heading: '可简化或排除', lines: simplify.map((x) => '可简化：' + x).concat(exclude.map((x) => '不作为主体：' + x)) },
-    { heading: '未知与补全边界', lines: unknown.map((x) => '未知/不可见：' + x).concat([
-      '不可见、被遮挡或无法测量的部分必须视为推断；只作最小合理补全，不得声称为真实测量或已观察结构。',
-      '不得增加原图无依据的部件、装饰、文字面板或独立物体。',
+    { heading: 'Recognized structural constraints', lines: mustKeep.length ? mustKeep : ['No confirmed structure; update recognition.'] },
+    { heading: 'Category checks (not assertions that features exist)', lines: categoryRules.map((x) => 'Apply only to features supported by the original image: ' + x) },
+    { heading: 'Parts and spatial relationships', lines: relationLines.length ? relationLines : ['Preserve recorded positions, connections, containment, intersections and symmetry/asymmetry.'] },
+    { heading: 'Simplification and exclusions', lines: simplify.map((x) => 'May simplify: ' + x).concat(exclude.map((x) => 'Exclude from subject: ' + x)) },
+    { heading: 'Unknowns and completion limits', lines: unknown.map((x) => 'Unknown/not visible: ' + x).concat([
+      'Treat invisible, occluded or unmeasurable features as inferred; use minimal reasonable completion, never claim measurement or observation.',
+      'Do not add unsupported parts, decorations, text panels or separate objects.',
     ]) },
   ]
   if (mode === 'STRUCTURE') {
-    blocks.push({ heading: '结构优先约束', lines: [
-      '优先外轮廓、比例、主要几何、部件数量与关系、孔洞/开口/内腔和连接结构。',
-      '允许弱化颜色和高频纹理；结构优先不自动改为白模。',
-      '不得用贴图、阴影或颜色图案伪造真实几何孔洞、凹槽或凸起。',
+    blocks.push({ heading: 'Structure-priority constraints', lines: [
+      'Prioritize silhouette, proportions, geometry, part counts and relationships, openings, cavities and joints.',
+      'Color and high-frequency texture may be reduced; structure priority does not require an uncolored model.',
+      'Do not fake geometric holes, recesses or protrusions with textures, shadows or colors.',
     ] })
   } else {
-    blocks.push({ heading: '已记录的可见外观', lines: appearance.length ? appearance : ['尚无可见颜色/纹理记录；不得自行补写为事实。'] })
-    blocks.push({ heading: '纹理优先约束', lines: [
-      '在保持主体轮廓、比例和关键结构的前提下，尽量保留原图可见颜色、材质观感、表面纹理和图案。',
-      '不要将不可见区域的材质/颜色推断描述为已知事实；纹理不得掩盖结构缺陷。',
+    blocks.push({ heading: 'Recorded visible appearance', lines: appearance.length ? appearance : ['No recorded color or texture; do not invent it as fact.'] })
+    blocks.push({ heading: 'Texture-priority constraints', lines: [
+      'Preserve visible colors, material appearance, texture and patterns while retaining silhouette, proportions and critical structure.',
+      'Do not present inferred hidden materials or colors as facts; texture must not conceal structural defects.',
     ] })
   }
 
-  const title = 'Image2Project 重建约束｜' + category + '｜' + MODE_ZH[mode]
+  const title = 'Image2Project reconstruction constraints | ' + category + ' | ' + MODE_LABEL[mode]
   const parts = [title]
   for (const b of blocks) parts.push(b.heading + '\n' + b.lines.filter((x) => x).join('\n'))
   const text = parts.join('\n\n').trim() + '\n'

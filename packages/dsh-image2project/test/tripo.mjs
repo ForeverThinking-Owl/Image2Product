@@ -109,13 +109,13 @@ await call('i2p_save_recognition', {
   observation: 'mock',
   recognition: {
     object_category: ['toy'],
-    subject_scope: { description: '一个玩具', bbox_normalized: [0.1, 0.1, 0.9, 0.9], confidence: 'high' },
-    subjects: [{ id: 'S1', name: '玩具', category: 'toy', must_keep: true, is_manmade: true, components: [] }],
-    spatial_relations: [], key_structures: ['外轮廓'],
-    visible_colors_textures: [], simplifiable: [], background_to_ignore: [], unknown_or_invisible: ['背面'],
+    subject_scope: { description: 'A toy', bbox_normalized: [0.1, 0.1, 0.9, 0.9], confidence: 'high' },
+    subjects: [{ id: 'S1', name: 'Toy', category: 'toy', must_keep: true, is_manmade: true, components: [] }],
+    spatial_relations: [], key_structures: ['Silhouette'],
+    visible_colors_textures: [], simplifiable: [], background_to_ignore: [], unknown_or_invisible: ['Back'],
   },
 })
-await call('i2p_confirm', { run_id: created.run_id, subject_ids: ['S1'], mode: 'STRUCTURE', user_answer: '结构优先' })
+await call('i2p_confirm', { run_id: created.run_id, subject_ids: ['S1'], mode: 'STRUCTURE', user_answer: 'Structure priority' })
 await call('i2p_build_prompt', { run_id: created.run_id })
 
 // 1. balance
@@ -131,7 +131,7 @@ check('refusal did not upload anything', state.uploads === 0 && state.creates ==
 // 3. submit with approval
 const submitted = await call('i2p_tripo_submit', {
   run_id: created.run_id, crop: 'full',
-  approval: { confirmed: true, user_answer: '可以，提交吧' },
+  approval: { confirmed: true, user_answer: 'Approved, submit' },
 })
 check('submit creates a task', submitted.ok === true && submitted.task_id === 'task_demo_1', JSON.stringify(submitted))
 check('submit records the balance before', submitted.balance_before === 100, String(submitted.balance_before))
@@ -140,7 +140,7 @@ check('submit uploaded exactly once', state.uploads === 1 && state.creates === 1
 // 4. a second submit must not pay twice
 const twice = await call('i2p_tripo_submit', {
   run_id: created.run_id, crop: 'full',
-  approval: { confirmed: true, user_answer: '再来一次' },
+  approval: { confirmed: true, user_answer: 'Repeat request' },
 })
 check('a second submit is refused', twice.ok === false && String(twice.error).includes('already has a Tripo task'), JSON.stringify(twice))
 check('no second upload happened', state.uploads === 1 && state.creates === 1)
@@ -172,7 +172,7 @@ function runsDirOf() { return path.join(runsRoot, created.run_id) }
 check('manifest records the candidate model', manifest.models?.A?.sha256 === status.model_sha256, JSON.stringify(manifest.models?.A?.sha256))
 check('manifest records the spend', manifest.cost?.paid_credits === 30, JSON.stringify(manifest.cost))
 check('manifest does not lock the model', manifest.model === null || manifest.model === undefined, JSON.stringify(manifest.model))
-check('submission records the user words', JSON.parse(await fs.readFile(path.join(runsDirOf(), 'submissions', 'A.json'), 'utf8')).approval.user_answer === '可以，提交吧')
+check('submission records the user words', JSON.parse(await fs.readFile(path.join(runsDirOf(), 'submissions', 'A.json'), 'utf8')).approval.user_answer === 'Approved, submit')
 
 const uncertain = path.join(runsDirOf(), 'submissions', 'B.json')
 await fs.writeFile(uncertain, JSON.stringify({ variant: 'B', status: 'submission_outcome_unknown' }))
