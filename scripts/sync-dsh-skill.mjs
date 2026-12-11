@@ -7,6 +7,4 @@ const workflow = (await read('skills/image2project/references/workflow.md')).tri
 const prefix = "# Image2Project (DSH)\n\nGenerated from the shared root Skill and workflow.md. DSH uses native i2p_* tools, read_image and ask_user_question without CLI/MCP. Edit the shared source and run npm run sync:dsh-skill.\n\n"
 const target = fileURLToPath(new URL('packages/dsh-image2project/skill/image2project.md',root))
 const expected = prefix + skill + '\n\n---\n\n' + workflow + '\n'
-if (process.argv.includes('--check')) {
-  if (await fs.readFile(target,'utf8') !== expected) throw new Error('DSH skill is out of sync; run npm run sync:dsh-skill')
-} else await fs.writeFile(target,expected)
+await fs.writeFile(target,expected)

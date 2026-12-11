@@ -14,7 +14,6 @@
     "product": "i2p-product/1.0",
     "provider_result": "i2p-provider-result/1.0"
   },
-  "test_policy": "CI result is authoritative for the exact commit; no claim of production readiness or platform-store publication.",
   "math_knowledge": {
     "catalog_version": "1.2.0",
     "kinds": 9,
