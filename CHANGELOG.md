@@ -2,6 +2,8 @@
 
 ## Unreleased — P0 host evidence and shape/math integration
 
+- Adopt a Python-first policy for new domain and engineering code; retain C/C++ kernels and necessary thin JavaScript host/transport/UI adapters. Document incremental migration and historical compatibility requirements. This policy change does not itself port existing runtime code.
+
 - Add optional original-raster host/user annotation context, source validation and review-page disclosure; no new vision engine or provider.
 - Compare native-preferred projective plane results with the established compatibility implementation on actual reference inputs; retain numerical backend provenance and historical reference compatibility.
 - Track and refresh only unedited shape-derived dimensions when the nominal anchor changes, with explicit retention and stale-export protection. Preserve independently supplied values.

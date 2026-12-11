@@ -4,6 +4,10 @@ The product-level architectural direction is defined in [INDUSTRIAL-PLUGIN-ARCHI
 
 The shared composition root registers industrial and legacy tool modules into one registry. The new runtime registers it into an in-memory host interface, validates JSON arguments, provides a stable data root and serializes writes to a run across portable processes. DSH still calls the same registry.
 
+## Language boundaries
+
+Python is the preferred implementation language for new business and engineering orchestration, including evidence validation, Product IR transformations, specialist provider adapters, file processing and reports. C/C++ remains the deterministic mathematical kernel. Node/JavaScript is retained where required by the current DSH plugin, portable CLI/MCP interfaces, compatibility bridges and browser interaction. New JS should be limited to those boundaries rather than a second domain implementation. Use versioned JSON contracts and explicit error, timeout and cancellation handling for Python subprocesses. Migrate existing modules incrementally with parity tests and unchanged historical revision hashes; Python-first is a development direction, not a claim that the current runtime has already been ported.
+
 Portable entry points:
 - skills/image2project/scripts/image2project.mjs: command-line JSON, version, discovery, environment check, MCP config, MCP stdio.
 - runtime.mjs: core discovery (standalone bundle or repository), host shim, schema validation and run lock.

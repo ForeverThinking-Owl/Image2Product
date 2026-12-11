@@ -12,6 +12,10 @@ Recognition → specialist 3D candidate and early unapproved Web review → math
 
 Acquire parameters proactively: existing requirements and project history, actual image evidence, registered mathematical deductions, manufacturer/standard-part/material references, then reasoned design proposals. Ask only unresolved important decisions and consolidate confirmation. Never fabricate measurement facts or engineering formulas.
 
+## Implementation direction
+
+Prefer Python for new domain logic, engineering workflows and software adapters; retain C/C++ for mathematical kernels. Keep JavaScript for necessary host/transport/browser integration and historical compatibility. Existing JS modules are migrated incrementally with parity tests rather than rewritten wholesale. See AGENTS.md and docs/ARCHITECTURE.md. The current local installation still requires Node.js for existing host interfaces.
+
 ## Current scope
 
 - First industrial profile: open rectangular panel-furniture cabinet, fixed equally spaced shelves, optional applied back. Annotated photograph fitting, six independent nominal dimensions, offline HTML review, CAD assembly/parts, GLB/HTML, scaled STL, nominal panel schedule and projection SVG. No automatic image landmark detector, complete production drawings, validated joinery/material/load, or production release.
