@@ -9,6 +9,7 @@ from i2p_application.revisions import RevisionService, decode, is_digest, sha
 from i2p_storage.revisions import FileRevisionRepository
 from i2p_domain.contracts import require
 from i2p_domain.joinery import build_joinery_model
+from i2p_domain.fit import build_fit_model
 from .cadquery_adapter import candidates, regular, run_process, parse_report, write_json
 
 ENGINE = Path(__file__).with_name('machined_step.py')
@@ -20,6 +21,7 @@ MAX_CONNECTORS = 64
 PREFIX = 'engineering/machined/'
 SCRIPT = 'scripts/machined_step.py'
 REPORT = 'reports/machined-step-validation.json'
+FIT_REPORT = 'engineering/fit-analysis.json'
 JOB = re.compile(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}')
 CHECKS = [
     {'id':'machined_step_roundtrip','status':'PASS','method':'Fresh OCCT readback of each part, dowel and complete assembly; independent nominal cylinder wall, void, envelope, volume and assembly interference checks','scope':'Reviewed nominal drilled geometry in global mm coordinates; not physical fit or machining tolerance.'},
@@ -83,8 +85,21 @@ def collect(root,folder,members):
     return data
 
 
+def fit_evidence(ir,run_id,job_id,revision):
+    if 'tolerance_plan' not in ir:
+        require('fit_model' not in ir,'fit model without declaration')
+        return None
+    model=build_fit_model(ir['nominal_geometry'],ir['joinery_plan'],ir['joinery_model'],ir['tolerance_plan'])
+    require(model.pop('plan')==ir['tolerance_plan'] and model==ir.get('fit_model'),'reviewed fit model differs from reconstruction')
+    return {'schema_version':'i2p-fit-analysis/1.0','run_id':run_id,'job_id':job_id,'revision_sha256':revision,
+            'tolerance_plan':ir['tolerance_plan'],'fit_model':model,'authority':'ENGINEERING_DRAFT','production_release':'NONE'}
+
+
 def run(root,run_id,job_id,revision_sha256,configuration,recheck=False):
     root,job,ir,members,inputs=job_inputs(root,run_id,job_id,revision_sha256)
+    fit=fit_evidence(ir,run_id,job_id,revision_sha256)
+    if fit is not None and recheck:
+        require(decode(regular(root,job.relative_to(root)/FIT_REPORT))==fit,'archived fit analysis mismatch')
     engine=ENGINE.read_bytes();script_sha=sha(engine)
     previous=None
     if recheck:
@@ -117,6 +132,8 @@ def run(root,run_id,job_id,revision_sha256,configuration,recheck=False):
         require(row.get('id')==ident and row.get('path')==rel and row.get('sha256')==sha(data[rel]),'machined STEP report member binding mismatch')
     report={**result,'schema_version':'i2p-machined-step/1.0','run_id':run_id,'job_id':job_id,'cad_mode':MODE,
             'validator_script_sha256':script_sha,'authority':'ENGINEERING_DRAFT','scope':'Nominal cylindrical dowels and flat-bottom blind bores only.'}
+    if fit is not None:
+        report['declared_fit_status']=fit['fit_model']['status']
     require(all(regular(root,job.relative_to(root)/p)==raw for p,raw in inputs.items()),'machined STEP archived inputs changed')
     if recheck:
         require(previous==report and decode(regular(root,job.relative_to(root)/REPORT))==report and
@@ -127,7 +144,17 @@ def run(root,run_id,job_id,revision_sha256,configuration,recheck=False):
         write_bytes(job/SCRIPT,engine)
         for rel,raw in data.items():write_bytes(job/PREFIX/rel,raw)
         write_json(job/REPORT,report)
+        if fit is not None:write_json(job/FIT_REPORT,fit)
     files=[[PREFIX+'assembly.step','MACHINED_STEP_ASSEMBLY','ENGINEERING_DRAFT'],
            *[[PREFIX+rel,kind,'ENGINEERING_DRAFT'] for rel,_,kind in members],
            [SCRIPT,'rebuild_adapter','ENGINEERING_DRAFT'],[REPORT,'machined_step_validation','VERIFIED_DIGITAL_ARTIFACT']]
-    return {'ok':True,'version':RUNTIME['cadquery'],'files':files,'checks':CHECKS,'warnings':WARNINGS}
+    checks=list(CHECKS); warnings=list(WARNINGS)
+    if fit is not None:
+        if recheck:require(decode(regular(root,job.relative_to(root)/FIT_REPORT))==fit,'archived fit analysis changed')
+        status=fit['fit_model']['status']
+        files.append([FIT_REPORT,'declared_fit_analysis','ENGINEERING_DRAFT'])
+        checks.append({'id':'declared_worst_case_fit','status':'NOT_RUN' if status=='INCOMPLETE' else status,
+                       'method':'Exact independent linear intervals and declared parallel-axis offset bound',
+                       'scope':fit['fit_model']['scope'],'report_artifact_id':FIT_REPORT})
+        warnings.append('Declared fit analysis: '+status+'. Geometry success is not fit approval; unresolved or failed limits remain blockers.')
+    return {'ok':True,'version':RUNTIME['cadquery'],'files':files,'checks':checks,'warnings':warnings}

@@ -135,5 +135,20 @@
     "algorithms": [
       "geometry.shape_ratio_scale"
     ]
+  },
+  {
+    "id": "formula.worst_case_linear_chain",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Worst-case linear dimensional interval",
+    "statement": "For independent x_i in [l_i,u_i], min(sum(k_i*x_i)) = sum(min(k_i*l_i,k_i*u_i)); max is the corresponding sum of maxima.",
+    "assumptions": [
+      "Independent closed intervals, fixed linear coefficients; each endpoint is attained by selecting the sign-appropriate endpoint of each term.",
+      "Repeated occurrences of the same physical variable must be algebraically combined before interval evaluation.",
+      "No probability, process capability or default manufacturing limits."
+    ],
+    "algorithms": [
+      "engineering.worst_case_linear_chain"
+    ]
   }
 ]
