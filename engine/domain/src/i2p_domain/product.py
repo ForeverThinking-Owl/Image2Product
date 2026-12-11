@@ -2,9 +2,10 @@
 from .contracts import DOMAINS, require, trim, length, valid_parameter
 from .proposals import design_record
 from .sources import source_record
+from .material_plan import normalize_material_plan, inventory_status
 
 
-def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, contacts):
+def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, contacts, material_plan=None):
     # Registered math results are supplied by the host; no duplicated formulas.
     require(isinstance(name, str) and trim(name) and length(name) <= 500 and
             intent in ("replicate", "redesign", "new_design", "concept"), "invalid product title/intent")
@@ -28,6 +29,12 @@ def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, conta
         "nominal_geometry": geometry, "assembly": contacts["result"]["contacts"],
         "unresolved": geometry["engineering_blockers"], "authority": "ENGINEERING_DRAFT", "production_release": "NONE"
     }
+    if material_plan is not None:
+        plan = normalize_material_plan(geometry["parts"], material_plan)
+        result["material_plan"] = plan
+        result["material_inventory_status"] = inventory_status(plan)
+        result["evidence"][2]["note"] = "Material declarations do not establish material suitability, joints, tolerances or production constraints."
+        result["evidence"].append({"id": "material-plan", "type": "USER_DEFINED", "note": "Reviewed declared inventory; not independent engineering, purchasing or manufacturing validation."})
     if completion:
         result["design_completion"] = completion
     if research:
