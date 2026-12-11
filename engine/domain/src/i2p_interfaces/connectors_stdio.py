@@ -7,7 +7,8 @@ PROTOCOL = "i2p-python-connectors/1.0"
 OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry.connection_lock,
               "providers": service.providers, "describe": service.describe, "probe": service.probe, "execute": service.execute,
               "execute_mesh": service.execute_mesh, "execute_model": service.execute_model,
-              "validate_external_step": service.validate_external_step}
+              "validate_external_step": service.validate_external_step,
+              "execute_machined_step": service.execute_machined_step, "verify_machined_step": service.verify_machined_step}
 
 
 def dispatch(request):

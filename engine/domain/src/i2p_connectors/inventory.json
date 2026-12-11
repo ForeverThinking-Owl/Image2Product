@@ -633,7 +633,11 @@
               "reviewed open-cabinet Product IR"
             ],
             "reference": "https://cadquery.readthedocs.io/en/stable/",
-            "notes": "Implemented limited open rectangular cabinet adapter: STEP assembly/parts, GLB, fused scaled STL, nominal panel schedule and projected-bound SVG; no general mating solver or production release. Probe before use.",
+            "notes": "Implemented limited open rectangular cabinet adapter: nominal STEP assembly/parts, GLB, fused scaled STL, panel schedule and projected-bound SVG. Explicit machined_joinery mode creates drilled-panel and nominal cylindrical dowel STEP engineering drafts with fresh readback; no general mating solver or production release. Probe before use.",
+            "cad_modes": {
+              "nominal": {"default": true, "channels": ["web", "print", "engineering"]},
+              "machined_joinery": {"default": false, "channels": ["engineering"], "requires": "Complete reviewed nominal joinery; 1..64 connectors; CadQuery 2.8.0/OCP 7.9.3.1", "availability": "not_probed", "production_release": "NONE"}
+            },
             "provider_kind": "engineering_software",
             "execution_route": "gateway",
             "tool_names": [

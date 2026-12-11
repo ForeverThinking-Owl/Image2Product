@@ -25,7 +25,7 @@ export async function recordIterationFeedback(store,args,config,signal){
   try{await fs.writeFile(file,payload,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(store.root,file))!==id)throw Error('feedback integrity mismatch')}
   return {ok:true,feedback_sha256:id,feedback_file:file,record:doc,current_revision:current,current_error:currentError,head_revision:currentHead,
     apply_status:current?'RECORDED_REVIEW_REQUIRED':'HISTORICAL_FEEDBACK_REBASE_REQUIRED',
-    note:'Feedback does not edit HEAD, approve a candidate or certify a delivery. Follow the route after reviewing current evidence. Current cabinet adapter generates all three draft channels together; recheck identifies affected channels, not a promise of selective regeneration.',
+    note:'Feedback does not edit HEAD, approve a candidate or certify a delivery. Follow the route after reviewing current evidence. The nominal cabinet adapter generates all three draft channels together; the explicit machined STEP mode generates engineering drafts only. Recheck identifies affected channels, not a promise of arbitrary selective regeneration.',
     production_release:'NONE'};
  });
 }

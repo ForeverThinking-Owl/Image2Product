@@ -32,8 +32,9 @@ def capabilities(capability=None, group=None, details=False, binding=None, provi
         else:
             row = {key: item[key] for key in ("id", "group", "role", "authority", "priority")}
             row["providers"] = [
-                {key: p[key] for key in ("id", "label", "transport", "binding", "availability",
-                                         "provider_kind", "execution_route", "tool_names")}
+                dict({key: p[key] for key in ("id", "label", "transport", "binding", "availability",
+                                         "provider_kind", "execution_route", "tool_names")},
+                     **({"cad_modes": p["cad_modes"]} if "cad_modes" in p else {}))
                 for p in providers
             ]
         selected.append(row)
@@ -63,7 +64,8 @@ def gateway_declaration(provider_id, capability_id):
         raise ValueError("provider kind mismatch")
     return {"id": provider_id, "capability_id": capability_id,
             "provider_kind": provider["provider_kind"], "transport": "cli",
-            "side_effects": "local files only"}
+            "side_effects": "local files only",
+            **({"cad_modes": provider["cad_modes"]} if "cad_modes" in provider else {})}
 
 
 def tool_declaration(provider_id, operation):

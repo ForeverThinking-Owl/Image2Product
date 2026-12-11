@@ -21,7 +21,7 @@ async function artifact(root,file,id,kind,authority){
  return {id,path:path.relative(root,file).split(path.sep).join('/'),sha256:sha(data),kind,authority};
 }
 const categoriesFor=(receipt,outputs)=>Object.fromEntries(['web','print','engineering','scripts','reports','logs','inputs'].map(k=>[k,[...receipt.inputs,...outputs].filter(a=>a.id.startsWith(k+'/'))]));
-const indexFor=(receipt,outputs,pluginVersion=PLUGIN_VERSION)=>({schema_version:'i2p-delivery-index/1.0',run_id:receipt.run_id,job_id:receipt.job_id,revision_sha256:receipt.input_revision_sha256,plugin_version:pluginVersion,provider:receipt.provider,categories:categoriesFor(receipt,outputs),checks:receipt.checks,warnings:receipt.warnings,production_release:'NONE'});
+const indexFor=(receipt,outputs,pluginVersion=PLUGIN_VERSION)=>({schema_version:'i2p-delivery-index/1.0',run_id:receipt.run_id,job_id:receipt.job_id,revision_sha256:receipt.input_revision_sha256,plugin_version:pluginVersion,...(receipt.cad_mode?{cad_mode:receipt.cad_mode}:{}),provider:receipt.provider,categories:categoriesFor(receipt,outputs),checks:receipt.checks,warnings:receipt.warnings,production_release:'NONE'});
 async function revisionJob(store,revision,provider,capability,fields,signal,execute){
  return store.locked(async()=>{
   const rev=await store.current(revision),jobId=randomUUID(),jobs=await safeDir(store.root,path.join(store.dir,'jobs')),jobDir=path.join(jobs,jobId);
@@ -34,7 +34,7 @@ async function revisionJob(store,revision,provider,capability,fields,signal,exec
   const irFile=path.join(inputs,'product-ir.json');
   await fs.copyFile(rev.file,irFile,fs.constants.COPYFILE_EXCL);
   if(sha(await readRegular(store.root,irFile))!==rev.revision)throw Error('copied Product IR mismatch');
-  const receipt={schema_version:'i2p-provider-result/1.0',run_id:store.runId,job_id:jobId,capability_id:capability,provider,status:'UNKNOWN',input_revision_sha256:rev.revision,inputs:[await artifact(store.root,irFile,'inputs/product-ir.json','product_ir','ENGINEERING_DRAFT'),await artifact(store.root,request,'inputs/request.json','provider_request','ENGINEERING_DRAFT'),await artifact(store.root,reviewFile,'inputs/design-review.json','nominal_design_review','ENGINEERING_DRAFT')],outputs:[],checks:[],warnings:['Execution not confirmed; do not use partial outputs.']};
+  const receipt={schema_version:'i2p-provider-result/1.0',run_id:store.runId,job_id:jobId,capability_id:capability,...(fields.cad_mode?{cad_mode:fields.cad_mode}:{}),provider,status:'UNKNOWN',input_revision_sha256:rev.revision,inputs:[await artifact(store.root,irFile,'inputs/product-ir.json','product_ir','ENGINEERING_DRAFT'),await artifact(store.root,request,'inputs/request.json','provider_request','ENGINEERING_DRAFT'),await artifact(store.root,reviewFile,'inputs/design-review.json','nominal_design_review','ENGINEERING_DRAFT')],outputs:[],checks:[],warnings:['Execution not confirmed; do not use partial outputs.']};
   async function save(){const data=bytes(receipt);await atomic(receiptFile,data);await atomic(path.join(jobDir,'receipt.sha256'),Buffer.from(sha(data)+'\n'))}
   await save();
   try{
@@ -62,6 +62,23 @@ export async function executeProvider(store,args,config,signal){
  if(!declaration.ok)return declaration;
  const adapter=declaration.provider;
  if(adapter.capability_id!==args.capability_id)throw Error('provider/capability mismatch');
+ const mode=args.cad_mode??'nominal';
+ if(!['nominal','machined_joinery'].includes(mode))throw Error('unsupported CAD mode');
+ if(mode==='machined_joinery'){
+  if(args.provider_id!=='cadquery.assembly'||args.capability_id!=='geometry.assembly')throw Error('machined STEP provider/capability mismatch');
+  if(Object.hasOwn(args,'print_scale'))throw Error('machined STEP is an engineering-only mode; no print_scale');
+  const configured={...config,pythonPath:config?.pythonPath||store.domainOptions?.configured};
+  return revisionJob(store,args.revision_sha256,{id:args.provider_id,version:'unknown',transport:adapter.transport},args.capability_id,{cad_mode:mode},signal,async({rev,jobDir,receipt})=>{
+   const joint=rev.doc.product_ir.joinery_model;
+   if(joint?.status!=='NOMINAL_CONNECTIONS_COMPLETE'||joint.connector_count<1||joint.connector_count>64)return {blocked:'Complete reviewed nominal joinery with 1..64 connectors required for machined STEP'};
+   const result=await runConnector('execute_machined_step',{root:store.root,run_id:store.runId,job_id:path.basename(jobDir),revision_sha256:rev.revision,configuration_values:configuration(configured)},options(configured,signal));
+   if(signal?.aborted)throw Error('cancelled');
+   if(result.blocked)return result;
+   if(result.ok!==true||result.version!=='2.8.0'||!Array.isArray(result.files))throw Error('invalid machined STEP execution result');
+   receipt.provider.version=result.version;
+   return result;
+  });
+ }
  const printScale=args.print_scale??0.1;
  if(typeof printScale!=='number'||!Number.isFinite(printScale)||printScale<0.01||printScale>1)throw Error('print_scale must be 0.01..1');
  return revisionJob(store,args.revision_sha256,{id:args.provider_id,version:'unknown',transport:adapter.transport},args.capability_id,{print_scale:printScale},signal,async({rev,jobDir,inputs,receipt})=>{
@@ -176,6 +193,18 @@ async function verifyExternal(store,jobDir,r,contract,config,signal){
  if(r.outputs.find(a=>a.id===reportId).authority!=='VERIFIED_DIGITAL_ARTIFACT')throw Error('external validation report authority mismatch');
  if(!bytes(report).equals(await read(reportId))||!same(r.checks,report.checks)||!same(r.warnings,report.warnings)||!bytes(indexFor(r,r.outputs.filter(a=>a.id!=='delivery-index.json'),request.plugin_version)).equals(await read('delivery-index.json')))throw Error('external validation report or delivery index mismatch');
 }
+async function verifyMachined(store,jobDir,r,request,config,signal){
+ if(r.cad_mode!=='machined_joinery'||request.cad_mode!==r.cad_mode||r.provider.id!=='cadquery.assembly'||r.capability_id!=='geometry.assembly'||request.run_id!==store.runId||request.revision_sha256!==r.input_revision_sha256||typeof request.plugin_version!=='string')throw Error('machined STEP receipt binding mismatch');
+ const configured={...config,pythonPath:config?.pythonPath||store.domainOptions?.configured};
+ const result=await runConnector('verify_machined_step',{root:store.root,run_id:store.runId,job_id:path.basename(jobDir),revision_sha256:r.input_revision_sha256,configuration_values:configuration(configured)},options(configured,signal));
+ if(result.blocked)throw Error(result.blocked);
+ if(result.ok!==true||result.version!==r.provider.version||!Array.isArray(result.files)||!same(result.checks,r.checks)||!same(result.warnings,r.warnings))throw Error('machined STEP validation mismatch');
+ const specs=[['inputs/product-ir.json','product_ir','ENGINEERING_DRAFT'],['inputs/request.json','provider_request','ENGINEERING_DRAFT'],['inputs/design-review.json','nominal_design_review','ENGINEERING_DRAFT']];
+ const describeFiles=files=>Promise.all(files.map(([file,kind,authority])=>artifact(store.root,path.join(jobDir,file),file,kind,authority)));
+ const inputs=await describeFiles(specs),outputs=await describeFiles(result.files);
+ if(!same(inputs,r.inputs)||!same([...outputs,...await describeFiles([['delivery-index.json','delivery_index','ENGINEERING_DRAFT']])],r.outputs))throw Error('machined STEP receipt file inventory mismatch');
+ if(!bytes(indexFor(r,outputs,request.plugin_version)).equals(await readRegular(store.root,path.join(jobDir,'delivery-index.json'))))throw Error('machined STEP delivery index mismatch');
+}
 export async function providerResult(store,jobId,config,signal){
  if(typeof jobId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(jobId))throw Error('invalid job_id');
  const jobDir=path.join(store.dir,'jobs',jobId),payload=await readRegular(store.root,path.join(jobDir,'receipt.json')),saved=(await readRegular(store.root,path.join(jobDir,'receipt.sha256'))).toString().trim();
@@ -198,7 +227,13 @@ export async function providerResult(store,jobId,config,signal){
   catch{mismatch.push(a.id)}
  }
  if(external&&mismatch.length===0){
-  try{await verifyExternal(store,jobDir,r,external,config,signal)}catch(e){mismatch.push('external_validation: '+String(e.message||e).slice(0,500))}
+  try{if(r.cad_mode!==undefined)throw Error('unexpected CAD mode on external receipt');await verifyExternal(store,jobDir,r,external,config,signal)}catch(e){mismatch.push('external_validation: '+String(e.message||e).slice(0,500))}
+ }else if(!external&&r.status==='SUCCEEDED'&&mismatch.length===0){
+  try{
+   const request=JSON.parse(await readRegular(store.root,path.join(jobDir,'inputs/request.json')));
+   const machined=r.cad_mode!==undefined||request.cad_mode!==undefined||r.outputs.some(a=>a.id.startsWith('engineering/machined/')||a.id==='reports/machined-step-validation.json')||r.checks?.some(c=>c.id==='machined_step_roundtrip');
+   if(machined){await verifyMachined(store,jobDir,r,request,config,signal);try{await store.current(r.input_revision_sha256)}catch(e){current=false;reason=e.message}}
+  }catch(e){mismatch.push('cad_validation: '+String(e.message||e).slice(0,500))}
  }
  return {ok:true,run_dir:store.root,receipt:r,current_revision:current,current_error:reason,integrity_ok:mismatch.length===0,mismatches:mismatch,usable_as_draft:current&&mismatch.length===0&&r.status==='SUCCEEDED'&&r.outputs.length>0,production_release:'NONE'};
 }

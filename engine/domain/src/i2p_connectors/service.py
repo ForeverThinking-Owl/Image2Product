@@ -2,7 +2,7 @@
 from . import registry
 from .contracts import configuration
 from .adapters import cadquery_adapter as cadquery, blender_adapter as blender, tripo_adapter as tripo
-from .adapters import step_intake
+from .adapters import step_intake, machined_intake
 
 _ADAPTERS = {cadquery.provider_id: ("gateway", cadquery),
              blender.provider_id: ("connector_tools", blender),
@@ -78,3 +78,13 @@ def execute_model(provider_id, operation, arguments):
 
 def validate_external_step(root, run_id, job_id, revision_sha256, configuration_values=None):
     return step_intake.validate(root, run_id, job_id, revision_sha256, configuration(configuration_values))
+
+
+def execute_machined_step(root, run_id, job_id, revision_sha256, configuration_values=None):
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return machined_intake.run(root, run_id, job_id, revision_sha256, configuration(configuration_values))
+
+
+def verify_machined_step(root, run_id, job_id, revision_sha256, configuration_values=None):
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return machined_intake.run(root, run_id, job_id, revision_sha256, configuration(configuration_values), recheck=True)
