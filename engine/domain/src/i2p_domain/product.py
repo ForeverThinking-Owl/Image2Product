@@ -5,9 +5,10 @@ from .sources import source_record
 from .material_plan import normalize_material_plan, inventory_status
 from .joinery import build_joinery_model
 from .fit import build_fit_model
+from .gdt import build_gdt_model
 
 
-def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, contacts, material_plan=None, joinery_plan=None, tolerance_plan=None):
+def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, contacts, material_plan=None, joinery_plan=None, tolerance_plan=None, gdt_plan=None):
     # Registered math results are supplied by the host; no duplicated formulas.
     require(isinstance(name, str) and trim(name) and length(name) <= 500 and
             intent in ("replicate", "redesign", "new_design", "concept"), "invalid product title/intent")
@@ -47,6 +48,11 @@ def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, conta
         result["tolerance_plan"] = fit.pop("plan")
         result["fit_model"] = fit
         result["evidence"].append({"id": "tolerance-plan", "type": "USER_DEFINED", "note": "Reviewed declared intervals and conditional nominal fit analysis; not measured or physical conformance."})
+    if gdt_plan is not None:
+        gdt = build_gdt_model(geometry, result.get("joinery_model"), gdt_plan)
+        result["gdt_plan"] = gdt.pop("plan")
+        result["gdt_model"] = gdt
+        result["evidence"].append({"id": "gdt-plan", "type": "USER_DEFINED", "note": "Reviewed nominal datum and hole-group requirements; actual measurement status NOT_RUN."})
     if completion:
         result["design_completion"] = completion
     if research:

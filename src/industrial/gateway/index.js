@@ -109,7 +109,7 @@ const same=(a,b)=>bytes(a).equals(bytes(b));
 function checkIntakeFiles(fields,contract){
  for(const spec of artifactFiles(contract)){
   const name=fields[spec.filenameKey];
-  if(typeof name!=='string'||!new RegExp(spec.filenamePattern).test(name)||/[\r\n]/.test(name)||/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])\.(?:csv|step|stp|glb|stl|dxf)$/i.test(name))throw Error('invalid staged artifact filename');
+  if(typeof name!=='string'||!new RegExp(spec.filenamePattern).test(name)||/[\r\n]/.test(name)||/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])\.(?:csv|step|stp|glb|stl|dxf|json)$/i.test(name))throw Error('invalid staged artifact filename');
   if(!digest(fields[spec.shaKey]))throw Error('explicit artifact SHA256 required');
  }
  if(!contract.companion&&(Object.hasOwn(fields,'drawing_filename')||Object.hasOwn(fields,'drawing_sha256')))throw Error('unexpected companion drawing');
@@ -119,7 +119,7 @@ async function validateIntake(store,jobDir,revision,fields,contract,data,config,
   const configured={...config,pythonPath:config?.pythonPath||store.domainOptions?.configured};
   return runConnector('validate_external_step',{root:store.root,run_id:store.runId,job_id:path.basename(jobDir),revision_sha256:revision,configuration_values:configuration(configured)},options(configured,signal));
  }
- if(!['nominal_panel_schedule_csv','nominal_cabinet_appearance_glb','nominal_cabinet_prototype_stl','nominal_cabinet_bom_dxf'].includes(contract.artifact_type))throw Error('EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED');
+ if(!['nominal_panel_schedule_csv','nominal_cabinet_appearance_glb','nominal_cabinet_prototype_stl','nominal_cabinet_bom_dxf','cabinet_hole_group_inspection_json'].includes(contract.artifact_type))throw Error('EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED');
  return runApplication('external_intake_validate',{root:store.root,run_id:store.runId,revision_sha256:revision,artifact_type:fields.artifact_type,source_sha256:fields.source_sha256,provenance:fields.provenance,content_base64:data[0].toString('base64'),...(contract.companion?{drawing_sha256:fields.drawing_sha256,drawing_content_base64:data[1].toString('base64')}:{}),...(Object.hasOwn(fields,'print_scale')?{print_scale:fields.print_scale}:{}),...(Object.hasOwn(fields,'source_units')?{source_units:fields.source_units}:{})},{...store.domainOptions,signal});
 }
 export async function importExternalArtifact(store,args,signal,config){

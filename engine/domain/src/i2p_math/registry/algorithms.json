@@ -425,6 +425,33 @@
       "native_transport": null,
       "input_adapter": "python",
       "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "engineering.straight_axis_zone",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "nominal_mm",
+        "start_mm",
+        "end_mm",
+        "position_diameter_mm",
+        "orientation_diameter_mm",
+        "endpoint_error_bound_mm"
+      ],
+      "description": "Fixed-datum straight fitted axis position and orientation cylinder checks",
+      "formula": "position diameter squared = 4*max(||a-q||^2,||b-q||^2); orientation diameter squared = ||a-b||^2",
+      "assumptions": [
+        "orthonormal fixed datum; two transverse section coordinates of one straight fitted axis",
+        "position cylinder fixed at nominal transverse center; orientation-only cylinder free to translate parallel to nominal axis",
+        "declared deterministic radial endpoint error bound; no full bore form, GD&T standard interpretation or measured conformance beyond supplied evidence"
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     }
   ],
   "cabinet_fields": [

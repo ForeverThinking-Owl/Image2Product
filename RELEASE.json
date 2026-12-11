@@ -4,7 +4,7 @@
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 35,
-  "algorithms": 18,
+  "algorithms": 19,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture.open_cabinet",
@@ -15,25 +15,26 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.3.0",
+    "catalog_version": "1.4.0",
     "kinds": 9,
-    "entries": 31,
+    "entries": 32,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 2
+    "python_only": 3
   },
   "external_artifact_intake": {
-    "contracts": 5,
+    "contracts": 6,
     "formats": [
       "nominal_panel_schedule_csv",
       "nominal_cabinet_assembly_step",
       "nominal_cabinet_appearance_glb",
       "nominal_cabinet_prototype_stl",
-      "nominal_cabinet_bom_dxf"
+      "nominal_cabinet_bom_dxf",
+      "cabinet_hole_group_inspection_json"
     ],
     "authority": "ENGINEERING_DRAFT"
   },
@@ -62,6 +63,15 @@
       "schema_version": "i2p-cabinet-fit/1.0",
       "algorithm": "engineering.worst_case_linear_chain",
       "mode": "declared_independent_worst_case",
+      "authority": "ENGINEERING_DRAFT",
+      "production_release": false
+    },
+    "gdt": {
+      "schema_version": "i2p-cabinet-gdt/1.0",
+      "algorithm": "engineering.straight_axis_zone",
+      "datum": "PANEL_LOCAL_MIN_CORNER_ABC",
+      "max_holes": 1024,
+      "inspection": "cabinet_hole_group_inspection_json",
       "authority": "ENGINEERING_DRAFT",
       "production_release": false
     }
