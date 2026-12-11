@@ -33,6 +33,8 @@ Image2Project/
         inventory.json        authoritative capability declarations and provider pins
         adapters/             fixed CadQuery and Blender processes, Tripo REST and result validation
           blender_scripts/    packaged rendering, STL export and relief scripts
+          step_intake.py      revision-bound STEP validation adapter
+          step_validation_engine.py fixed OCCT nominal-solid validator
   assets/                     viewer assets with upstream license
   templates/                  versioned design templates
   src/tools.js                composition root: registration, locks, trace
@@ -60,7 +62,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
   manifest.json
   original/, recognition/, prompt/, prompt_card/
   submissions/, models/, web/, print/, engineering/, reports/, logs/, work/
-    work/external/<name>.csv    host-staged external files, not deliveries
+    work/external/<name>.csv or .step/.stp    host-staged external files, not deliveries
   industrial/
     HEAD.json
     revisions/<sha256>.json

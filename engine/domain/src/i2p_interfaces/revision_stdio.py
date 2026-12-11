@@ -25,8 +25,10 @@ def dispatch(request):
         require(not args, "unexpected probe arguments")
         return {"application_protocol": PROTOCOL}
     if operation == "external_intake_describe":
-        require(not args, "unexpected intake description arguments")
-        return external_artifacts.describe()
+        if set(args) == {"provider_id"}:
+            return external_artifacts.describe_provider(args["provider_id"])
+        require(set(args) <= {"artifact_type"}, "unexpected intake description arguments")
+        return external_artifacts.describe(**args)
     require(operation in OPERATIONS or operation == "external_intake_validate", "unknown application operation")
     # The trusted host supplies the configured project root, never a tool argument.
     args = dict(args)

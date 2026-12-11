@@ -18,9 +18,23 @@ HEADER = ["part_id", "role", "finished_u_mm", "finished_v_mm", "thickness_mm",
           "quantity", "material_grade", "status"]
 DIMENSION = re.compile(r"[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]{1,3})?")
 TYPE = "nominal_panel_schedule_csv"
+STEP_TYPE = "nominal_cabinet_assembly_step"
 
 
-def describe():
+def describe(artifact_type=TYPE):
+    if artifact_type == STEP_TYPE:
+        return {
+            "artifact_type": STEP_TYPE, "tool": "i2p_external_artifact_import",
+            "provider": {"id": "image2project.external_step_intake", "version": "1.0.0", "transport": "file_exchange"},
+            "capability_id": "geometry.assembly", "profile_id": "frameless_open_equal_shelves",
+            "max_bytes": 4 * 1024 * 1024, "input_directory": "work/external",
+            "filename_pattern": r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}\.(?:step|stp)$",
+            "source_path": "inputs/external-assembly.step", "output_path": "engineering/assembly.step",
+            "output_kind": "STEP_ASSEMBLY", "runtime": {"cadquery": "2.8.0", "ocp": "7.9.3.1"},
+            "units": "mm", "coordinate_system": "x right, y front to back, z up",
+            "authority": "ENGINEERING_DRAFT", "production_release": "NONE"
+        }
+    require(artifact_type == TYPE, "EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED")
     return {
         "artifact_type": TYPE, "tool": "i2p_external_artifact_import",
         "provider": {"id": "image2project.external_intake", "version": "1.0.0", "transport": "file_exchange"},
@@ -29,6 +43,17 @@ def describe():
         "input_directory": "work/external", "filename_pattern": r"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}\.csv$",
         "authority": "ENGINEERING_DRAFT", "production_release": "NONE"
     }
+
+
+def descriptors():
+    return [describe(TYPE), describe(STEP_TYPE)]
+
+
+def describe_provider(provider_id):
+    for contract in descriptors():
+        if contract["provider"]["id"] == provider_id:
+            return contract
+    raise ValueError("EXTERNAL_ARTIFACT_PROVIDER_NOT_IMPLEMENTED")
 
 
 def normalize_provenance(value, revision):

@@ -6,7 +6,7 @@ The application composition supplies its actual adapter registry.
 import copy
 import json
 from pathlib import Path
-from i2p_domain.external_artifacts import describe as describe_external_intake
+from i2p_domain.external_artifacts import describe as describe_external_intake, descriptors as external_intake_descriptors
 
 _INVENTORY = json.loads(Path(__file__).with_name("inventory.json").read_text(encoding="utf-8"))
 _CATALOG = _INVENTORY["catalog"]
@@ -44,7 +44,8 @@ def capabilities(capability=None, group=None, details=False, binding=None, provi
         "policy": _CATALOG["policy"], "count": len(selected),
         "groups": list(dict.fromkeys(c["group"] for c in _CATALOG["capabilities"])),
         "provider_kinds": list(_CATALOG["policy"]["provider_kinds"]), "capabilities": selected,
-        "external_artifact_intake": describe_external_intake()
+        "external_artifact_intake": describe_external_intake(),
+        "external_artifact_intakes": external_intake_descriptors()
     })
 
 

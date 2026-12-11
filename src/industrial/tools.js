@@ -133,22 +133,22 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_external_artifact_import',
-    description:'Validate a local host-produced nominal cabinet panel schedule CSV staged under the existing run work/external directory. Requires current reviewed revision, exact SHA256, safe filename and declared real provider/operation/version/transport and input revision. No arbitrary paths, provider execution, external transfer or HEAD change. Only the registered CSV contract; a validated result is an engineering draft, not a production cut list or complete three-channel delivery.',
-    parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','artifact_type','filename','source_sha256','provenance'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},artifact_type:{type:'string',enum:['nominal_panel_schedule_csv']},filename:{type:'string'},source_sha256:{type:'string'},provenance:{type:'object',additionalProperties:false,required:['provider_name','provider_version','operation','transport','input_revision_sha256'],properties:{provider_name:{type:'string'},provider_version:{type:'string'},operation:{type:'string'},transport:{type:'string',enum:['host','mcp','rest','cli','sdk','file_exchange']},input_revision_sha256:{type:'string'}}}}},
-    output:industrialOutput,timeoutMs:120000,async execute(args,exec){return safeResult(async()=>importExternalArtifact(await productStore(args,exec),args,exec?.signal))},
+    description:'Validate a local host-produced nominal cabinet panel schedule CSV or nominal cabinet assembly STEP staged under the existing run work/external directory. Requires current reviewed revision, exact SHA256, safe filename and declared real provider/operation/version/transport and input revision. No arbitrary paths, provider execution, external transfer or HEAD change. Only registered intake contracts; STEP requires the reviewed CadQuery/OCP runtime. A validated result is an engineering draft, not a production cut list or complete three-channel delivery.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','artifact_type','filename','source_sha256','provenance'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},artifact_type:{type:'string',enum:['nominal_panel_schedule_csv','nominal_cabinet_assembly_step']},filename:{type:'string'},source_sha256:{type:'string'},provenance:{type:'object',additionalProperties:false,required:['provider_name','provider_version','operation','transport','input_revision_sha256'],properties:{provider_name:{type:'string'},provider_version:{type:'string'},operation:{type:'string'},transport:{type:'string',enum:['host','mcp','rest','cli','sdk','file_exchange']},input_revision_sha256:{type:'string'}}}}},
+    output:industrialOutput,timeoutMs:240000,async execute(args,exec){return safeResult(async()=>importExternalArtifact(await productStore(args,exec),args,exec?.signal,config))},
   })
   register({
     name:'i2p_provider_result',
     description:'Read an industrial provider receipt and recheck all artifact hashes, current product revision and source. usable_as_draft is not production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','job_id'],properties:{run_id:runIdSchema,job_id:{type:'string'}}},
-    output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id,config,exec?.signal))},
+    output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:240000,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id,config,exec?.signal))},
   })
 
   register({
     name:'i2p_iteration_feedback',
     description:'Record actual user or engineering feedback on a specific Product IR revision (optionally a provider job). Route to recognition, mathematical solve, professional execution, delivery or hardware as appropriate. Does not change HEAD, authorize any action, approve a candidate or release production. For delivery feedback identify web/print/engineering; use needs_triage when impact is unclear.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','source_stage','feedback_kind','detail'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},job_id:{type:'string'},source_stage:{type:'string',enum:iterationStages()},feedback_kind:{type:'string',enum:iterationKinds()},channel:{type:'string',enum:['web','print','engineering']},detail:{type:'string'}}},
-    output:industrialOutput,async execute(args,exec){return safeResult(async()=>recordIterationFeedback(await productStore(args,exec),args))},
+    output:industrialOutput,timeoutMs:240000,async execute(args,exec){return safeResult(async()=>recordIterationFeedback(await productStore(args,exec),args,config,exec?.signal))},
   })
 
   register({
