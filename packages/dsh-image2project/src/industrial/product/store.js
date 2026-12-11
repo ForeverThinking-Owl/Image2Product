@@ -150,7 +150,14 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   await safeDir(root,dir);
   const file=path.join(dir,'.product.lock');let lock;
   try{lock=await fs.open(file,'wx')}catch(e){if(e.code==='EEXIST')throw Error('industrial run busy or interrupted; inspect before clearing lock');throw e}
-  try{const lockToken=randomUUID();await lock.writeFile(lockToken,'utf8');return await fn(lockToken)}finally{await lock.close();await fs.rm(file,{force:true})}
+  const lockToken=randomUUID();
+  let bound=false;
+  try{await lock.writeFile(lockToken,'utf8');bound=true;return await fn(lockToken)}
+  finally{
+   await lock.close();
+   // Never remove a different owner's lock. A failed write leaves a lock for inspection.
+   if(bound&&(await fs.readFile(file,'utf8').catch(()=>null))===lockToken)await fs.rm(file,{force:true});
+  }
  }
  async function load(rev){
   if(!digest(rev))throw Error('invalid revision SHA256');
