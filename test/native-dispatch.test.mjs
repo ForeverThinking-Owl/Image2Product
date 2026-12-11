@@ -72,13 +72,13 @@ test('native guillotine planning, independent verification and legacy parity',as
  const r=await executePreferredAlgorithm('manufacturing.guillotine_plan',a);
  assert.equal(r.ok,true,JSON.stringify(r).slice(0,500));
  const native=await resolveNativeKernel();
- assert.equal(r.execution_backend.kind,native?'native_cpp':'js_compatibility');
+ assert.equal(r.execution_backend.kind,native?'native_cpp':'python_stdlib');
  equal(r.result,executeAlgorithm('manufacturing.guillotine_plan',a).result);
  equal((await executePreferredAlgorithm('manufacturing.guillotine_plan',a)).result,r.result);
  const verify={...a,sheets:r.result.sheets};
  const v=await executePreferredAlgorithm('manufacturing.guillotine_verify',verify);
  assert.equal(v.ok,true,JSON.stringify(v).slice(0,500));
- assert.equal(v.execution_backend.kind,native?'native_cpp':'js_compatibility');
+ assert.equal(v.execution_backend.kind,native?'native_cpp':'python_stdlib');
  equal(v.result,r.result.report);
  equal(v.result,executeAlgorithm('manufacturing.guillotine_verify',verify).result);
  const changed=structuredClone(verify);changed.sheets[0].tree.kerf_mm=0;
