@@ -27,10 +27,12 @@
     "python_only": 1
   },
   "external_artifact_intake": {
-    "contracts": 2,
+    "contracts": 4,
     "formats": [
       "nominal_panel_schedule_csv",
-      "nominal_cabinet_assembly_step"
+      "nominal_cabinet_assembly_step",
+      "nominal_cabinet_appearance_glb",
+      "nominal_cabinet_prototype_stl"
     ],
     "authority": "ENGINEERING_DRAFT"
   }

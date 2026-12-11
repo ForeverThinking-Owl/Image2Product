@@ -12,6 +12,7 @@ import re
 from decimal import Decimal, localcontext
 
 from .contracts import require
+from . import mesh_artifacts
 
 MAX_BYTES = 128 * 1024
 HEADER = ["part_id", "role", "finished_u_mm", "finished_v_mm", "thickness_mm",
@@ -22,6 +23,8 @@ STEP_TYPE = "nominal_cabinet_assembly_step"
 
 
 def describe(artifact_type=TYPE):
+    if artifact_type in mesh_artifacts.TYPES:
+        return mesh_artifacts.describe(artifact_type)
     if artifact_type == STEP_TYPE:
         return {
             "artifact_type": STEP_TYPE, "tool": "i2p_external_artifact_import",
@@ -46,7 +49,7 @@ def describe(artifact_type=TYPE):
 
 
 def descriptors():
-    return [describe(TYPE), describe(STEP_TYPE)]
+    return [describe(kind) for kind in (TYPE, STEP_TYPE, *mesh_artifacts.TYPES)]
 
 
 def describe_provider(provider_id):
@@ -69,23 +72,27 @@ def normalize_provenance(value, revision):
     return dict(value)
 
 
-def validate(revision, product_ir, artifact_type, source_sha256, content_base64, provenance):
-    require(artifact_type == TYPE, "EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED")
+def validate(revision, product_ir, artifact_type, source_sha256, content_base64, provenance, print_scale=None, source_units=None):
+    require(artifact_type == TYPE or artifact_type in mesh_artifacts.TYPES, "EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED")
+    maximum = describe(artifact_type)["max_bytes"]
     require(isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{64}", revision),
             "invalid revision SHA256")
     require(isinstance(source_sha256, str) and re.fullmatch(r"[0-9a-f]{64}", source_sha256),
             "invalid external artifact SHA256")
     provenance = normalize_provenance(provenance, revision)
-    require(isinstance(content_base64, str) and len(content_base64) <= 4 * ((MAX_BYTES + 2) // 3),
+    require(isinstance(content_base64, str) and len(content_base64) <= 4 * ((maximum + 2) // 3),
             "external artifact exceeds size limit")
     try:
         raw = base64.b64decode(content_base64, validate=True)
     except (ValueError, binascii.Error):
         raise ValueError("invalid external artifact encoding") from None
-    require(0 < len(raw) <= MAX_BYTES and hashlib.sha256(raw).hexdigest() == source_sha256,
+    require(0 < len(raw) <= maximum and hashlib.sha256(raw).hexdigest() == source_sha256,
             "external artifact size or digest mismatch")
     require(product_ir.get("schema_version") == "i2p-product/1.0" and
             product_ir.get("profile_id") == "frameless_open_equal_shelves", "unsupported product profile")
+    if artifact_type in mesh_artifacts.TYPES:
+        return mesh_artifacts.validate(artifact_type, revision, product_ir, source_sha256, raw, provenance, print_scale, source_units)
+    require(print_scale is None and source_units is None, "CSV units and scale are fixed by the contract")
     model = product_ir["nominal_geometry"]
     parts = model["parts"]
     expected = {p["id"]: p for p in parts}
