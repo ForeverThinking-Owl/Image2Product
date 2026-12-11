@@ -50,7 +50,8 @@ async function callPython(channel,operation,args={},options={}){
   }catch(e){
    if(e.code==='ENOENT'&&!explicit)continue;
    if(options.signal?.aborted)throw Error('domain call cancelled');
-   throw Error('Python domain unavailable or failed: '+(e.code??'execution error')+'; configure Python 3.8+ with I2P_PYTHON or pythonPath');
+   const diagnostic=String(e.stderr??'').slice(-400).replace(/[\\r\\n]+/g,' ');
+   throw Error('Python domain unavailable or failed: '+(e.code??'execution error')+(diagnostic?'; '+diagnostic:'')+'; configure Python 3.8+ with I2P_PYTHON or pythonPath');
   }
   let reply;
   try{reply=JSON.parse(output.stdout)}catch{throw Error('invalid Python domain JSON response')}
