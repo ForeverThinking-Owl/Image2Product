@@ -135,8 +135,8 @@
       "backend_policy": "native_preferred",
       "native_operation": "face-contacts",
       "native_transport": "stdin",
-      "input_adapter": "host_native",
-      "fallback_backend": "js_compatibility"
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     },
     {
       "id": "manufacturing.panel_blank",
@@ -232,8 +232,8 @@
       "backend_policy": "native_preferred",
       "native_operation": "guillotine-plan",
       "native_transport": "stdin",
-      "input_adapter": "host_native",
-      "fallback_backend": "js_compatibility"
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     },
     {
       "id": "manufacturing.guillotine_verify",
@@ -255,8 +255,8 @@
       "backend_policy": "native_preferred",
       "native_operation": "guillotine-verify",
       "native_transport": "stdin",
-      "input_adapter": "host_native",
-      "fallback_backend": "js_compatibility"
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     },
     {
       "id": "furniture.open_cabinet",
@@ -283,8 +283,8 @@
       "backend_policy": "native_preferred",
       "native_operation": "open-cabinet",
       "native_transport": "argv",
-      "input_adapter": "host_native",
-      "fallback_backend": "js_compatibility"
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     },
     {
       "id": "furniture.open_cabinet_preflight",
@@ -305,8 +305,8 @@
       "backend_policy": "native_preferred",
       "native_operation": "cabinet-preflight",
       "native_transport": "argv",
-      "input_adapter": "host_native",
-      "fallback_backend": "js_compatibility"
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     },
     {
       "id": "vision.rectify_plane",
@@ -330,8 +330,8 @@
       "backend_policy": "native_preferred",
       "native_operation": "rectify-plane",
       "native_transport": "stdin",
-      "input_adapter": "host_native",
-      "fallback_backend": "js_compatibility"
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     },
     {
       "id": "furniture.open_cabinet_reference_fit",
@@ -353,11 +353,11 @@
         "nominal suggestions only"
       ],
       "source": "https://www.robots.ox.ac.uk/~vgg/publications/2000/Criminisi00a/",
-      "backend_policy": "js_compatibility",
+      "backend_policy": "python_preferred",
       "native_operation": null,
       "native_transport": null,
-      "input_adapter": "host_compatibility",
-      "fallback_backend": "js_compatibility"
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     },
     {
       "id": "linear.solve_dense",
@@ -404,5 +404,49 @@
       "input_adapter": "python",
       "fallback_backend": null
     }
+  ],
+  "cabinet_fields": [
+    [
+      "width_mm",
+      "Overall width",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "height_mm",
+      "Overall height",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "depth_mm",
+      "Overall depth (including back)",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "panel_mm",
+      "Common panel thickness",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "back_mm",
+      "Applied back thickness (0 means none)",
+      "mm",
+      0,
+      100000
+    ],
+    [
+      "shelf_count",
+      "Fixed equally spaced shelves",
+      "count",
+      0,
+      50
+    ]
   ]
 }

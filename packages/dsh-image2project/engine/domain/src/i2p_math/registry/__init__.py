@@ -7,6 +7,7 @@ from ..contracts import require
 _MANIFEST = json.loads(Path(__file__).with_name("algorithms.json").read_text(encoding="utf-8"))
 NATIVE_VERSION = _MANIFEST["native_version"]
 _ALGORITHMS = {item["id"]: item for item in _MANIFEST["algorithms"]}
+cabinet_fields = tuple(tuple(row) for row in _MANIFEST["cabinet_fields"])
 require(len(_ALGORITHMS) == len(_MANIFEST["algorithms"]), "duplicate registered algorithm")
 
 
