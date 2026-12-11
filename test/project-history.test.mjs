@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {openProductStore,sha} from '../packages/dsh-image2project/src/industrial/product/store.js';
+import {openProductStore,sha,bytes} from '../packages/dsh-image2project/src/industrial/product/store.js';
 import {traceToolCall,projectHistory} from '../packages/dsh-image2project/src/industrial/workflow/journal.js';
 test('project journal and immutable transition chain',async t=>{
  const runsRoot=await fs.mkdtemp(path.join(os.tmpdir(),'i2p-journal-'));t.after(()=>fs.rm(runsRoot,{recursive:true,force:true}));
@@ -19,6 +19,18 @@ test('project journal and immutable transition chain',async t=>{
  await call('i2p_calculate',{algorithm_id:'example',inputs:{x:1}},async()=>({ok:false,error:'blocked'}));
  const h=await projectHistory(runsRoot,runId);assert.equal(h.current.revision_sha256,v2.revision_sha256);assert.equal(h.total_events,3);assert.equal(h.transitions.length,2);assert.equal(h.transitions[0].from_revision,v1.revision_sha256);
  assert.ok(h.events.some(e=>e.status==='FAILED_OR_BLOCKED'));
+ const stored=await fs.readFile(v2.file);assert.equal(sha(stored),v2.revision_sha256);
+ assert.deepEqual(stored,bytes((await store.load(v2.revision_sha256)).doc));
+ assert.equal((await projectHistory(runsRoot,runId,{limit:1})).more_transitions,true);
+ const corrupt=path.join(root,'industrial','history',v2.transition_sha256+'.json');
+ const original=await fs.readFile(corrupt);await fs.appendFile(corrupt,' ');
+ await assert.rejects(projectHistory(runsRoot,runId),/transition hash mismatch/);
+ await assert.rejects(store.current(v2.revision_sha256),/transition hash mismatch/);
+ await fs.writeFile(corrupt,original);
+ await fs.writeFile(path.join(root,'industrial','.product.lock'),'other process');
+ await assert.rejects(store.save({...args,expected_revision:v2.revision_sha256}),/busy or interrupted/);
+ assert.equal(await fs.readFile(path.join(root,'industrial','.product.lock'),'utf8'),'other process');
+ await fs.unlink(path.join(root,'industrial','.product.lock'));
  await fs.rm(path.join(root,v1.pipeline_event.event_dir,'finish.json'));
  assert.ok((await projectHistory(runsRoot,runId)).events.some(e=>e.status==='UNKNOWN_OR_INTERRUPTED'));
 });

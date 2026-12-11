@@ -3,7 +3,7 @@ import sys
 
 from i2p_domain.contracts import require
 from i2p_storage.revisions import FileRevisionRepository
-from .revisions import RevisionService
+from i2p_application.revisions import RevisionService
 from i2p_transport.json_stdio import serve
 
 PROTOCOL = "i2p-python-application/1.0"

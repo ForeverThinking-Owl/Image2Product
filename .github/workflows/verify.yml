@@ -63,12 +63,12 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
-      - run: python -B test/python-domain.test.py
+      - run: python -B test/python-domain.test.py && python -B test/python-application.test.py
       - run: |
           cp -R packages/dsh-image2project/engine/domain "$RUNNER_TEMP/i2p-domain-src"
           python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/i2p-wheel" "$RUNNER_TEMP/i2p-domain-src"
           python -m pip install --no-deps --target "$RUNNER_TEMP/i2p-installed" "$RUNNER_TEMP"/i2p-wheel/*.whl
-          python -I -B -c 'import os,sys; sys.path.insert(0,os.path.join(os.environ["RUNNER_TEMP"],"i2p-installed")); from i2p_domain import protocol,contracts; assert protocol.dispatch({"protocol":protocol.PROTOCOL,"operation":"probe","arguments":{}})["domain_protocol"]==protocol.PROTOCOL; assert len(contracts.DOMAINS)==6'
+          python -I -B -c 'import os,sys; sys.path.insert(0,os.path.join(os.environ["RUNNER_TEMP"],"i2p-installed")); from i2p_domain import protocol,contracts; assert protocol.dispatch({"protocol":protocol.PROTOCOL,"operation":"probe","arguments":{}})["domain_protocol"]==protocol.PROTOCOL; assert len(contracts.DOMAINS)==6; from i2p_interfaces import revision_stdio; assert revision_stdio.dispatch({"protocol":revision_stdio.PROTOCOL,"operation":"probe","arguments":{}})["application_protocol"]==revision_stdio.PROTOCOL'
   cabinet-cad:
     runs-on: ubuntu-latest
     timeout-minutes: 20

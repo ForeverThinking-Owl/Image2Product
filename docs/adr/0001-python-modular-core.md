@@ -17,7 +17,7 @@ Use a closed, explicit operation registry for now. Plugin entry-point discovery 
 ## Migration sequence
 
 1. Domain contracts, evidence, proposals/sources, feedback rules and Product IR composition (this increment).
-2. Application services and ports for product storage/revisions, shape review, jobs and algorithm calls. Preserve canonical legacy bytes and locks until parity and interruption tests establish a safe migration.
+2. Application services and ports for product storage/revisions, shape review, jobs and algorithm calls. The initial revision lifecycle is implemented through ADR 0002; source/shape evidence, jobs and full math orchestration remain to migrate. Preserve canonical legacy bytes and locks until parity and interruption tests establish a safe migration.
 3. Native-math Python adapter, industry-specific rule modules and provider adapters; centralize result contracts, secrets, timeouts and execution receipts.
 4. Python CLI and MCP server on a reviewed pinned SDK; existing DSH/Node and browser interfaces become thin adapters. Package and smoke-test each supported host and OS.
 5. Split further into independently installable extensions only when dependency, release or isolation requirements justify it.

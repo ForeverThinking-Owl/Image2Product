@@ -15,6 +15,10 @@ Image2Project/
     engine/                     fixed Python/professional software adapters
       domain/                   Python distribution, pyproject and source bootstrap
         src/i2p_domain/         pure domain modules and shared contracts
+        src/i2p_application/    reviewed revision service and storage port
+        src/i2p_storage/        local file repository implementation
+        src/i2p_interfaces/     host-only application composition/stdio
+        src/i2p_transport/      shared bounded JSON transport
     assets/                     viewer assets with upstream license
     templates/                  versioned design templates
     src/tools.js                composition root: registration, locks, trace

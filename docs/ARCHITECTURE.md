@@ -10,6 +10,8 @@ Python is the preferred implementation language for new business and engineering
 
 The first migration is the engine/domain/src/i2p_domain package, with independent contracts, proposals, sources, evidence, feedback, product and protocol modules. The fixed-operation bridge uses the configured Python interpreter, bounds messages and execution time, and supports cancellation. Python 3.8+ is required for these domain operations; no Pillow or CAD package is required. Host-side revision locks and canonical serialization remain unchanged. See the [modular core ADR](adr/0001-python-modular-core.md).
 
+The application increment introduces i2p_application (revision service and repository port), i2p_storage (local file implementation), i2p_interfaces (host-only composition/stdio), and i2p_transport (shared bounded JSON transport). The pure domain does not import the application or infrastructure. Revision reads, reviews, transition validation and writes now execute in Python. The host supplies exact canonical UTF-8 bytes, a verified run root and its existing lock ownership token; Python validates the complete bundle and expected parent HEAD before publication. The host still owns canonical serialization, math dispatch, source/shape verification and legacy run/event storage. See [ADR 0002](adr/0002-revision-repository.md).
+
 Portable entry points:
 - skills/image2project/scripts/image2project.mjs: command-line JSON, version, discovery, environment check, MCP config, MCP stdio.
 - runtime.mjs: core discovery (standalone bundle or repository), host shim, schema validation and run lock.

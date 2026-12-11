@@ -77,7 +77,7 @@ class DomainTests(unittest.TestCase):
             "proposals": {".contracts"}, "sources": {".contracts", "calendar", "re", "urllib.parse"},
             "evidence": {".contracts"}, "feedback": {".contracts"},
             "product": {".contracts", ".proposals", ".sources"},
-            "protocol": {"json", "sys", ".contracts", ".proposals", ".sources", ".evidence", ".feedback", ".product"},
+            "protocol": {"sys", "i2p_transport.json_stdio", ".contracts", ".proposals", ".sources", ".evidence", ".feedback", ".product"},
         }
         modules = {file.stem: file for file in (ROOT / "src/i2p_domain").glob("*.py")}
         self.assertEqual(set(modules), set(allowed))
