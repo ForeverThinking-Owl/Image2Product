@@ -452,6 +452,55 @@
       "native_transport": null,
       "input_adapter": "python",
       "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "engineering.sampled_plane_fit",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "points_mm",
+        "flatness_limit_mm",
+        "point_error_bound_mm"
+      ],
+      "description": "Unweighted orthogonal plane fit with certified sampled flatness bounds",
+      "formula": "C = mean((p-centroid)(p-centroid)^T); smallest eigenvector is LS normal; 2 sqrt(lambda_min(C)) <= minimum width <= width along LS direction",
+      "assumptions": [
+        "6..256 unique labelled decimal mm points",
+        "unweighted sampling, straight planar feature; reject ill-conditioned eigenspaces",
+        "exact rational upper/lower tests with declared point error; not full minimum-zone optimization or physical surface acceptance"
+      ],
+      "source": "https://www.nist.gov/publications/theory-and-algorithms-weighted-total-least-squares-fitting-lines-planes-and-parallel"
+    },
+    {
+      "id": "engineering.sampled_direction_zone",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "points_mm",
+        "normal",
+        "limit_mm",
+        "error_bound_mm"
+      ],
+      "description": "Fixed-direction sampled parallel-plane zone with guarded limits",
+      "formula": "w=(max(n dot p)-min(n dot p))/||n||; pointwise projection error e implies width variation <=2e",
+      "assumptions": [
+        "fixed nonzero bounded direction in common Cartesian coordinates",
+        "6..256 distinct sampled points; exact squared comparisons",
+        "declared deterministic projection error includes reference uncertainty where applicable"
+      ],
+      "source": null
     }
   ],
   "cabinet_fields": [

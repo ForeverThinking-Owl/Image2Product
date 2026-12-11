@@ -24,6 +24,7 @@ Image2Project/
         joinery.py           nominal connector, blind-hole and assembly constraints
         fit.py               declared worst-case dowel fit and axial interval checks
         gdt.py               fixed panel datum, hole-group requirements and inspection evidence
+        surface_inspection.py reviewed face controls and measured sampled datum/zone evidence
         bom_dxf.py           paired BOM and nominal drawing verification
       src/i2p_application/    reviewed revision service and storage port
       src/i2p_storage/        local file repository implementation
@@ -38,6 +39,7 @@ Image2Project/
         industries/furniture/ cabinet geometry and reference fitting
         tolerance.py         exact worst-case linear interval algorithm
         position.py          exact straight-axis cylindrical zone and error-bound checks
+        surface.py           orthogonal plane fitting and exact sampled-width certificates
         execution.py         closed mathematical execution service
       src/i2p_connectors/     connector registry, typed port and active adapters
         inventory.json        authoritative capability declarations and provider pins
@@ -74,7 +76,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
   manifest.json
   original/, recognition/, prompt/, prompt_card/
   submissions/, models/, web/, print/, engineering/, reports/, logs/, work/
-    work/external/<name>.csv, .step/.stp, .glb, .stl or .dxf    host-staged external files, not deliveries
+    work/external/<name>.csv, .step/.stp, .glb, .stl, .dxf or .json    host-staged external files, not deliveries
   industrial/
     HEAD.json
     revisions/<sha256>.json
@@ -96,6 +98,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
         machined/               explicit machined mode only: assembly.step, parts/, connectors/
         fit-analysis.json       machined mode with reviewed tolerance_plan only
         hole-inspection-evidence.json   separately imported declared fitted-axis evidence
+        surface-inspection-evidence.json separately imported labelled measured point evidence
       receipt.json, receipt.sha256, delivery-index.json
 ```
 
