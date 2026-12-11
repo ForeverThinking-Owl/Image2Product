@@ -126,14 +126,21 @@ def validate_inputs(algorithm,inputs):
         derive_cabinet(inputs);return
     if algorithm=="furniture.open_cabinet_preflight":
         from ..industries.furniture.cabinet import collect_parameters
-        known,missing,conflicts=collect_parameters(inputs["parameters"],cabinet_fields)
-        if any(c["code"]=="INVALID_PARAMETER" for c in conflicts):raise ValueError("invalid cabinet parameter")
+        collect_parameters(inputs["parameters"],cabinet_fields)
         return
     if algorithm=="vision.rectify_plane":
         rectify_plane(inputs);return
     if algorithm=="furniture.open_cabinet_reference_fit":
         fit_cabinet_reference(inputs);return
     raise ValueError("NATIVE_KERNEL_REQUIRED")
+
+
+def force_python_backend(algorithm,inputs):
+    if algorithm=="furniture.open_cabinet_preflight":
+        from ..industries.furniture.cabinet import collect_parameters
+        _,_,conflicts=collect_parameters(inputs["parameters"],cabinet_fields)
+        return any(c["code"]=="INVALID_PARAMETER" for c in conflicts)
+    return False
 
 
 def execute(algorithm,inputs):
