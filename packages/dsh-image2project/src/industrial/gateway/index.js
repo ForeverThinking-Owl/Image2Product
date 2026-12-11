@@ -5,12 +5,15 @@ import {randomUUID} from 'node:crypto';
 import {PLUGIN_VERSION} from '../../manifest.js';
 import {refreshConnection} from '../connections/refresh.js';
 import {sha,bytes,digest,safeDir,readRegular,atomic} from '../product/store.js';
-import * as cadquery from '../connections/software/cadquery.js';
-const adapters=new Map([['cadquery.assembly',{capability:'geometry.assembly',transport:'cli',...cadquery}]]);
-export const providers=()=>[...adapters].map(([id,a])=>({id,capability_id:a.capability,transport:a.transport,side_effects:'local files only'}));
+import {runConnector} from '../python-domain.js';
+import {writeCadViewer} from '../connections/software/cadquery.js';
+const options=(config,signal)=>({configured:config?.pythonPath,signal});
+const configuration=config=>({pythonPath:config?.pythonPath??'',cadPythonPath:config?.cadPythonPath??''});
+export const providers=(config,signal)=>runConnector('providers',{},options(config,signal));
+const describe=(id,config,signal)=>runConnector('describe',{provider_id:id},options(config,signal));
+const probe=(id,config,signal)=>runConnector('probe',{provider_id:id,configuration_values:configuration(config)},options(config,signal));
 export async function probeProvider(id,config,signal){
- const a=adapters.get(id);if(!a)return {ok:false,error:'PROVIDER_NOT_IMPLEMENTED',providers:providers()};
- const p=await a.probe(config,signal);
+ const p=await probe(id,config,signal);if(!p.ok)return p;
  return {ok:true,provider_id:id,available:p.available,version:p.version,mesh_validator:p.mesh_validator??null,reason:p.reason??null};
 }
 async function artifact(root,file,id,kind,authority){
@@ -18,9 +21,10 @@ async function artifact(root,file,id,kind,authority){
  return {id,path:path.relative(root,file).split(path.sep).join('/'),sha256:sha(data),kind,authority};
 }
 export async function executeProvider(store,args,config,signal){
- const adapter=adapters.get(args.provider_id);
- if(!adapter)return {ok:false,error:'PROVIDER_NOT_IMPLEMENTED',providers:providers()};
- if(adapter.capability!==args.capability_id)throw Error('provider/capability mismatch');
+ const declaration=await describe(args.provider_id,config,signal);
+ if(!declaration.ok)return declaration;
+ const adapter=declaration.provider;
+ if(adapter.capability_id!==args.capability_id)throw Error('provider/capability mismatch');
  const printScale=args.print_scale??0.1;
  if(typeof printScale!=='number'||!Number.isFinite(printScale)||printScale<0.01||printScale>1)throw Error('print_scale must be 0.01..1');
  return store.locked(async()=>{
@@ -38,12 +42,15 @@ export async function executeProvider(store,args,config,signal){
   async function save(){const data=bytes(receipt);await atomic(receiptFile,data);await atomic(path.join(jobDir,'receipt.sha256'),Buffer.from(sha(data)+'\n'))}
   await save();
   try{
-   const environment=await adapter.probe(config,signal);receipt.provider.version=environment.version;
-   const capabilitySnapshot=await refreshConnection(args.provider_id,{online:false,signal,probe:async()=>environment});
+   const environment=await probe(args.provider_id,config,signal);if(!environment.ok)throw Error(environment.error);receipt.provider.version=environment.version;
+   const capabilitySnapshot=await refreshConnection(args.provider_id,{online:false,configured:config?.pythonPath,signal,probe:async()=>environment});
    if(capabilitySnapshot.ok){const file=path.join(inputs,'provider-capability.json');await fs.writeFile(file,bytes(capabilitySnapshot.snapshot),{flag:'wx'});receipt.inputs.push(await artifact(store.root,file,'inputs/provider-capability.json','capability_snapshot','EXTERNAL_REFERENCE'));}
    if(!environment.available){receipt.status='BLOCKED';receipt.warnings=[environment.reason]}
    else {
-    const result=await adapter.execute({jobDir,request,rev,configuration:config,signal,environment,printScale});
+    const result=await runConnector('execute',{provider_id:args.provider_id,capability_id:args.capability_id,job_dir:jobDir,revision_sha256:rev.revision,configuration_values:configuration(config),environment},options(config,signal));
+    if(signal?.aborted)throw Error('cancelled');
+    await writeCadViewer({jobDir,rev});
+    result.files.splice(1,0,['web/index.html','web_preview','CONCEPT']);
     if(signal?.aborted)throw Error('cancelled');
     await store.current(rev.revision);
     receipt.outputs=await Promise.all(result.files.map(([file,kind,authority])=>artifact(store.root,path.join(jobDir,file),file,kind,authority)));
@@ -59,12 +66,14 @@ export async function executeProvider(store,args,config,signal){
   return {ok:receipt.status==='SUCCEEDED',job_dir:jobDir,delivery_index:receipt.status==='SUCCEEDED'?path.join(jobDir,'delivery-index.json'):null,...(receipt.status==='SUCCEEDED'?{}:{error:receipt.warnings[0]}),run_dir:store.root,receipt_file:receiptFile,receipt,production_release:'NONE'};
  });
 }
-export async function providerResult(store,jobId){
+export async function providerResult(store,jobId,config,signal){
  if(typeof jobId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(jobId))throw Error('invalid job_id');
  const jobDir=path.join(store.dir,'jobs',jobId),payload=await readRegular(store.root,path.join(jobDir,'receipt.json')),saved=(await readRegular(store.root,path.join(jobDir,'receipt.sha256'))).toString().trim();
  if(sha(payload)!==saved)throw Error('receipt digest mismatch');
  const r=JSON.parse(payload);
- if(r.run_id!==store.runId||r.job_id!==jobId||r.schema_version!=='i2p-provider-result/1.0'||!digest(r.input_revision_sha256)||!Array.isArray(r.inputs)||!Array.isArray(r.outputs)||!adapters.has(r.provider.id))throw Error('invalid receipt');
+ if(r.run_id!==store.runId||r.job_id!==jobId||r.schema_version!=='i2p-provider-result/1.0'||!digest(r.input_revision_sha256)||!Array.isArray(r.inputs)||!Array.isArray(r.outputs)||!r.provider?.id)throw Error('invalid receipt');
+ const declaration=await describe(r.provider.id,config,signal);
+ if(!declaration.ok||declaration.provider.capability_id!==r.capability_id||declaration.provider.transport!==r.provider.transport)throw Error('invalid receipt provider binding');
  let current=true,reason=null;
  try{await store.current(r.input_revision_sha256)}catch(e){current=false;reason=e.message}
  const mismatch=[];

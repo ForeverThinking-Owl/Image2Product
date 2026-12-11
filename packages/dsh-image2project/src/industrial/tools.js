@@ -33,7 +33,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
       render: (_args, value) => TEXT(JSON.stringify(value, null, 2)),
     },
     isConcurrencySafe: () => true,
-    async execute(args) { return await listIndustrialCapabilities(args) },
+    async execute(args,exec) { try{return await listIndustrialCapabilities(args,{configured:config.pythonPath,signal:exec?.signal})}catch(e){return {ok:false,error:String(e.message||e)}} },
   })
 
   // ---------------------------------------------------------- deterministic math and hardware
@@ -135,7 +135,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     name:'i2p_provider_result',
     description:'Read an industrial provider receipt and recheck all artifact hashes, current product revision and source. usable_as_draft is not production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','job_id'],properties:{run_id:runIdSchema,job_id:{type:'string'}}},
-    output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id))},
+    output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id,config,exec?.signal))},
   })
 
   register({
@@ -157,7 +157,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     description:'Pre-use capability discovery from fixed public documentation/upstream commits and actual CadQuery dependency probe. No credentials, uploads, costs, installs or auto-upgrades. Pass run_id to save a snapshot. Planned candidates cannot execute.',
     parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'},online:{type:'boolean'}}},
     output:industrialOutput,timeoutMs:120000,async execute(args,exec){return safeResult(async()=>{
-      const result=await refreshConnection(args.provider_id,{online:args.online!==false,signal:exec?.signal,probe:args.provider_id==='cadquery.assembly'?()=>probeProvider(args.provider_id,config,exec?.signal):null});
+      const result=await refreshConnection(args.provider_id,{online:args.online!==false,configured:config.pythonPath,signal:exec?.signal,probe:args.provider_id==='cadquery.assembly'?()=>probeProvider(args.provider_id,config,exec?.signal):null});
       return args.run_id?saveConnectionSnapshot(await productStore(args,exec),result):result;
     })},
   })

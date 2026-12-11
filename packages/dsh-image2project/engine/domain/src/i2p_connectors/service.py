@@ -1,0 +1,41 @@
+"""Single live provider registry and typed host-only operations."""
+from . import registry
+from .contracts import configuration
+from .adapters import cadquery_adapter as cadquery
+
+_ADAPTERS = {cadquery.provider_id: cadquery}
+
+
+def providers():
+    return [registry.gateway_declaration(a.provider_id, a.capability_id) for a in _ADAPTERS.values()]
+
+
+def adapter(provider_id):
+    if not isinstance(provider_id, str) or provider_id not in _ADAPTERS:
+        return None
+    value = _ADAPTERS[provider_id]
+    registry.gateway_declaration(value.provider_id, value.capability_id)
+    return value
+
+
+def describe(provider_id):
+    value = adapter(provider_id)
+    return {"ok": False, "error": "PROVIDER_NOT_IMPLEMENTED", "providers": providers()} if value is None else {
+        "ok": True, "provider": registry.gateway_declaration(value.provider_id, value.capability_id)
+    }
+
+
+def probe(provider_id, configuration_values=None):
+    value = adapter(provider_id)
+    if value is None:
+        return describe(provider_id)
+    return {"ok": True, **value.probe(configuration(configuration_values))}
+
+
+def execute(provider_id, capability_id, job_dir, revision_sha256, configuration_values, environment):
+    value = adapter(provider_id)
+    if value is None:
+        raise ValueError("PROVIDER_NOT_IMPLEMENTED")
+    if capability_id != value.capability_id:
+        raise ValueError("provider/capability mismatch")
+    return value.execute(job_dir, revision_sha256, configuration(configuration_values), environment)

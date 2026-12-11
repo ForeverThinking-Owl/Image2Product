@@ -25,7 +25,7 @@ Host-provided reference annotations declare original raster identity, origin and
 - First industrial profile: open rectangular panel-furniture cabinet, fixed equally spaced shelves, optional applied back. Annotated photograph fitting, six independent nominal dimensions, offline HTML review, CAD assembly/parts, GLB/HTML, scaled STL, nominal panel schedule and projection SVG. No automatic image landmark detector, complete production drawings, validated joinery/material/load, or production release.
 - Shape-to-parameter bridge: verified preview receipts, reviewed semantic axes and an independent anchor provide native-preferred overall dimension suggestions; current input, image and specification evidence takes priority. The saved cabinet revision records the shape reference and the confirmed-versus-predicted dimensions.
 - Shape-first mesh route: archived images, reviewed recognition and constraints, guarded Tripo API, immediate unapproved Web candidate preview with optional local static-mesh proportion inspection, then iterative review, six Blender views, accepted model and final HTML/STL/A3 overview. Meshy remains unconnected. Template-based sewing patterns are separate; the built-in teddy-bear-v7 is not automatic photo-to-pattern reconstruction.
-- The capability inventory describes 63 provider entries, not 63 connected services. Tripo has dedicated REST tools; cadquery.assembly is the current unified gateway adapter. Hardware profiles and fit checks do not connect or control actual machinery.
+- The Python connector inventory describes 63 provider entries, not 63 connected services. Tripo has dedicated REST tools; cadquery.assembly is the first Python gateway adapter. The host retains job/receipt orchestration and browser delivery while Python handles CAD probing, execution and engineering validation. Hardware profiles and fit checks do not connect or control actual machinery.
 
 ## Execution checklist
 
@@ -46,11 +46,11 @@ These items describe implemented source, not a claim that the current merged ver
 
 - [ ] Finish branch housekeeping: remove the three obsolete feature branches so main is the only remote development branch. Do not merge the OpenCV implementation.
 - [ ] Verify the current main baseline in a clean environment outside the tracked repository: Python package import, CLI and MCP discovery, native build, basic mathematics, local CAD route and all supported package builds. Resolve actual failures before further migration.
-- [ ] Establish one Python connector package with typed contracts, an explicit registry, provider-specific adapters and application-level routing. Distinguish AI models, engineering software, data services and hardware; distinguish declared, configured, probed and executable capabilities. Completion: the live gateway uses the new registry, not a parallel scaffold.
-- [ ] Migrate CadQuery to the unified connector contract. Completion: probe, revision-bound execution, actual artifacts and validated receipts work through the same route; remove replaced JavaScript business logic.
+- [x] Establish one Python connector package with typed contracts, an explicit registry, provider-specific adapters and application-level routing. Distinguish AI models, engineering software, data services and hardware; distinguish declared, configured, probed and executable capabilities. Completion: the live gateway uses the new registry, not a parallel scaffold. The first registered execution route is CadQuery; other provider types retain their explicit current bindings.
+- [ ] Migrate CadQuery to the unified connector contract. Completion: probe, revision-bound execution, actual artifacts and validated receipts work through the same route; remove replaced JavaScript business logic. Python execution and report validation are implemented, with isolated Node-to-Python-to-CadQuery verification on CadQuery 2.8.0/trimesh 4.11.1. Full host workflow, native-kernel integration and receipt verification remain open.
 - [ ] Migrate Blender to the unified connector contract. Completion: configured executable, fixed rendering/export operations, bounded execution and output validation work without duplicate orchestration.
 - [ ] Migrate Tripo REST to the unified connector contract. Completion: balance, submission, polling, download and reconciliation retain explicit payment and transfer consent, credential protection and duplicate-charge prevention.
-- [ ] Consolidate capability declarations and provider pins into one authoritative inventory. Remove obsolete or redundant entries; clearly mark unsupported providers as non-executable. Do not count a planned entry as a working connection.
+- [x] Consolidate capability declarations and provider pins into one authoritative inventory. Remove obsolete or redundant entries; clearly mark unsupported providers as non-executable. Do not count a planned entry as a working connection.
 
 ### P1 — Execution lifecycle and portable runtime
 
@@ -113,7 +113,7 @@ See [platform installation](docs/PLATFORMS.md). Actual host installation and per
 
 ## Connections
 
-AI models prefer official APIs; engineering software prefers trusted MCP, then API, SDK or CLI. Data services and hardware are independent. Discover registered providers using i2p_capabilities and refresh the chosen provider using i2p_connections_refresh. Upstream changes require review, not automatic upgrades. See [local MCP](mcp/README.md) and the connection lock in the shared core.
+AI models prefer official APIs; engineering software prefers trusted MCP, then API, SDK or CLI. Data services and hardware are independent. Discover registered providers using i2p_capabilities and refresh the chosen provider using i2p_connections_refresh. Upstream changes require review, not automatic upgrades. See [local MCP](mcp/README.md) and the authoritative `engine/domain/src/i2p_connectors/inventory.json` inside the shared core. Capability discovery and the live CadQuery gateway use the same Python connector service.
 
 ## Project organization and packaging
 
