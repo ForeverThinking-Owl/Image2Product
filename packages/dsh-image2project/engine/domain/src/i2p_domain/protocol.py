@@ -1,6 +1,6 @@
 """Fixed JSON operations for the host bridge and installed CLI."""
-import json
 import sys
+from i2p_transport.json_stdio import serve
 
 from .contracts import require
 from .proposals import normalize_proposals, complete_design, design_record
@@ -35,19 +35,5 @@ def dispatch(request):
     return OPERATIONS[operation](**args)
 
 
-def reject_constant(value):
-    raise ValueError("nonfinite JSON value: " + value)
-
-
 def main():
-    try:
-        raw = sys.stdin.buffer.read(MAX_INPUT + 1)
-        require(len(raw) <= MAX_INPUT, "domain request exceeds size limit")
-        result = dispatch(json.loads(raw.decode("utf-8"), parse_constant=reject_constant))
-        reply = {"protocol": PROTOCOL, "ok": True, "result": result}
-        payload = json.dumps(reply, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode("ascii")
-        require(len(payload) <= MAX_OUTPUT, "domain response exceeds size limit")
-    except (ValueError, TypeError, KeyError, AttributeError, OverflowError, UnicodeError, RecursionError) as error:
-        payload = json.dumps({"protocol": PROTOCOL, "ok": False, "error": str(error)[:500]},
-                             ensure_ascii=True).encode("ascii")
-    sys.stdout.buffer.write(payload + b"\n")
+    serve(PROTOCOL, dispatch, MAX_INPUT, MAX_OUTPUT)
