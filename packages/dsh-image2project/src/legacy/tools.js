@@ -6,6 +6,7 @@
  * schema is hand-written JSON Schema so no host package has to resolve.
  */
 import { execFile } from 'node:child_process'
+import { runDomain } from '../industrial/python-domain.js'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -30,12 +31,11 @@ import { resolvePython, runEngine } from '../engine.js'
 import {
   baseUrlFor, downloadModel, getTask, imageToModel, modelUrlFromOutput, resolveDomain, TERMINAL_STATES,
   tryBalance, uploadFile,
-} from '../tripo.js'
+} from '../industrial/connections/models/tripo.js'
 import { findBlender, renderViews, runBlenderScript } from '../blender.js'
 import { buildWebPage, INLINE_MODEL_LIMIT, loadViewerAssets, VIEWER_ASSETS } from '../web.js'
 import { formatEngineeringNumber } from '../industrial/product/display-number.js'
 import { buildCandidatePreview } from '../industrial/connections/models/candidate-preview.js'
-import { normalizeParts, PARTS_SCHEMA_VERSION, validateParts } from '../parts.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -52,8 +52,6 @@ const CROP_SCRIPT = path.join(HERE, '..', 'engine', 'crop.py')
 const PATTERN_SCRIPT = path.join(HERE, '..', 'engine', 'pattern.py')
 const SHEET_PDF_SCRIPT = path.join(HERE, '..', 'engine', 'sheetpdf.py')
 const ASSEMBLY_SCRIPT = path.join(HERE, '..', 'engine', 'assembly.py')
-const BUILD_PARTS_SCRIPT = path.join(HERE, '..', 'engine', 'build_parts.py')
-const PATTERNS_SCRIPT = path.join(HERE, '..', 'engine', 'patterns.py')
 const RELIEF_SCRIPT = path.join(HERE, '..', 'engine', 'relief.py')
 const VIEWER_ASSET_DIR = path.join(HERE, '..', 'assets', 'three')
 const VIEW_ORDER = ['front', 'right', 'top', 'back', 'left', 'axon']
@@ -240,7 +238,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const checks = []
       const capabilities = {
-        recognize: true, prompt: true, card: false, generate: false, views: false, print: false, web: false,
+        recognize: true, prompt: true, card: false, generate: false, views: false, print: false, web: false, industrial_domain: false,
       }
 
       const probeFile = path.join(runsRoot, '.i2p-write-probe')
@@ -255,6 +253,14 @@ export function registerLegacyTools({register,resolveEnv,config}) {
       }
       if (writable) checks.push({ id: 'runsRoot', status: 'ok', detail: runsRoot })
 
+      try {
+        const domain = await runDomain('probe', {}, { configured: config.pythonPath, signal: exec.signal })
+        capabilities.industrial_domain = true
+        checks.push({ id: 'python-domain', status: 'ok', detail: domain.domain_protocol + ' | Python ' + domain.python_version })
+      } catch (error) {
+        if (exec.signal?.aborted) throw error
+        checks.push({ id: 'python-domain', status: 'warn', detail: error.message })
+      }
       const python = await findPython()
       if (python?.pillow) {
         checks.push({ id: 'python', status: 'ok', detail: python.path + ' | python ' + python.python + ' | Pillow ' + python.pillow })
@@ -264,14 +270,14 @@ export function registerLegacyTools({register,resolveEnv,config}) {
           id: 'python',
           status: 'warn',
           detail: python.path + ' | python ' + python.python + ' | Pillow missing. Install it (python -m pip install pillow) '
-            + 'or point pythonPath at a Python that has it; without it only the prompt card is unavailable.',
+            + 'or point pythonPath at a Python that has it; Pillow is not required for the standard-library domain core.',
         })
       } else {
         checks.push({
           id: 'python',
           status: 'warn',
           detail: 'no Python found. The prompt card needs Python 3 with Pillow; set pythonPath or install Python. '
-            + 'Everything else works without it.',
+            + 'The legacy recognition/prompt route remains available; industrial domain operations require Python.',
         })
       }
 
@@ -2355,193 +2361,6 @@ export function registerLegacyTools({register,resolveEnv,config}) {
     },
   })
 
-  // ------------------------------------------------------------- parts plan
-  register({
-    name: 'i2p_save_parts',
-    description: 'Record the parts plan: what the object is made of, as data. Each part is a primitive with a position, a size and a material, so the model can be rebuilt, edited and taken apart. Validates every field and returns exact field paths on error. This is what makes a model disassemblable — parts exist before the mesh, not after.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['run_id', 'plan'],
-      properties: {
-        run_id: { type: 'string' },
-        plan: { type: 'object', description: 'schema_version, texture, materials, parts[]' },
-      },
-    },
-    output: {
-      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
-      render: (_args, value) => TEXT(value.ok
-        ? summarize([
-          'plan recorded: ' + value.parts + ' parts, ' + value.materials + ' materials',
-          'names: ' + value.names.join(', '),
-          'sha256 ' + value.sha256,
-          '',
-          'next: i2p_build_parts to make the mesh',
-        ])
-        : 'plan refused: ' + (value.errors ?? []).slice(0, 8).join(' | ')),
-    },
-    async execute(args, exec) {
-      const { repoRoot, runsRoot } = await resolveEnv(exec)
-      const runId = String(args.run_id)
-      const manifest = await loadManifest(runsRoot, runId)
-      const errors = validateParts(args.plan)
-      if (errors.length > 0) {
-        return { ok: false, errors, error: errors.slice(0, 5).join('; ') }
-      }
-      const plan = normalizeParts(args.plan)
-      const runDir = runDirOf(runsRoot, runId)
-      const planPath = path.join(runDir, 'parts', 'parts.json')
-      await fs.mkdir(path.dirname(planPath), { recursive: true })
-      await fs.writeFile(planPath, JSON.stringify(plan, null, 2) + '\n', 'utf8')
-      const sha = await sha256File(planPath)
-      const record = {
-        file: toStoredPath(repoRoot, planPath),
-        sha256: sha,
-        schema_version: PARTS_SCHEMA_VERSION,
-        parts: plan.parts.length,
-        names: plan.parts.map((part) => part.name),
-        texture: plan.texture,
-        saved_at: nowIso(),
-      }
-      manifest.parts = record
-      manifest.models = { ...(manifest.models ?? {}) }
-      const candidate = manifest.models.A
-      if (candidate && candidate.source_parts_sha256 && candidate.source_parts_sha256 !== sha) {
-        manifest.models.A = { ...candidate, stale: true, stale_reason: 'the parts plan changed' }
-      }
-      await saveManifest(runsRoot, runId, manifest)
-      return {
-        ok: true,
-        run_id: runId,
-        parts: record.parts,
-        materials: Object.keys(plan.materials).length,
-        names: record.names,
-        sha256: sha,
-        file: record.file,
-      }
-    },
-  })
-
-  // ------------------------------------------------------------ parts build
-  register({
-    name: 'i2p_build_parts',
-    description: 'Build the mesh from the recorded parts plan, one named node per part, with optional photo projection on the fur. Refuses if the plan is missing or the model would be unbuildable. The result feeds the same review, lock and delivery tools as a Tripo download.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['run_id'],
-      properties: {
-        run_id: { type: 'string' },
-        variant: { type: 'string', description: 'Variant key; defaults to "parts" so a Tripo download keeps its own slot.' },
-      },
-    },
-    output: {
-      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
-      render: (_args, value) => TEXT(value.ok
-        ? summarize([
-          'parts model -> ' + value.file,
-          value.parts + ' named nodes | ' + value.triangles + ' triangles | ' + value.bytes + ' bytes',
-          value.projection ? 'photo colour projected on the fur' : 'flat colours',
-          'sha256 ' + value.sha256,
-          '',
-          'next: i2p_render_views, then let the user look',
-        ])
-        : 'not built: ' + value.error),
-    },
-    timeoutMs: 420000,
-    async execute(args, exec) {
-      const { repoRoot, runsRoot } = await resolveEnv(exec)
-      const runId = String(args.run_id)
-      const manifest = await loadManifest(runsRoot, runId)
-      if (!manifest.parts?.file) {
-        return { ok: false, error: 'no parts plan yet; call i2p_save_parts first' }
-      }
-      const variant = String(args.variant || 'parts')
-      if (manifest.model?.file) {
-        return { ok: false, error: 'a model is already locked for this run; start a new run to rebuild' }
-      }
-      const planAbs = await resolveRunArtifact(runsRoot, repoRoot, runId, manifest.parts.file)
-      const planSha = await sha256File(planAbs)
-      if (planSha !== manifest.parts.sha256) {
-        return { ok: false, error: 'the parts plan no longer matches its recorded sha256; save it again' }
-      }
-      const plan = await readJson(planAbs)
-      const blender = await findBlender({ configured: config.blenderPath, signal: exec.signal })
-      if (!blender) return { ok: false, error: 'Blender not found; set blenderPath or install Blender 4.x/5.x' }
-
-      const runDir = runDirOf(runsRoot, runId)
-      const outDir = path.join(runDir, 'models', 'A')
-      await fs.mkdir(outDir, { recursive: true })
-      const glbPath = path.join(outDir, 'parts-model.glb')
-
-      let photo = null
-      if (plan.texture === 'photo') {
-        if (!manifest.input?.archived_path) {
-          return { ok: false, error: 'the plan asks for photo projection but this run has no archived photo' }
-        }
-        const source = await resolveRunArtifact(runsRoot, repoRoot, runId, manifest.input.archived_path)
-        const python = await resolvePython({ configured: config.pythonPath, engineScript: CARD_SCRIPT, signal: exec.signal })
-        if (!python.python) return { ok: false, error: 'photo projection needs Python 3 with Pillow; install it or set pythonPath' }
-        const furColour = plan.materials?.[plan.fur_material]?.color ?? '#b8aed3'
-        const base = [1, 3, 5].map((index) => parseInt(furColour.slice(index, index + 2), 16) / 255)
-        photo = path.join(outDir, 'fur-front.png')
-        await runEngine(python.python, MASK_SCRIPT, {
-          args: ['--photo', source, '--out', path.join(outDir, 'parts-mask.png'), '--fur-front', photo],
-          input: { base_colour: base, bbox: manifest.recognition?.subject_scope?.bbox_normalized },
-          timeoutMs: 120000,
-          signal: exec.signal,
-        })
-      }
-
-      const result = await runBlenderScript({
-        blender: blender.path,
-        script: BUILD_PARTS_SCRIPT,
-        args: ['--plan', planAbs, '--glb', glbPath, ...(photo ? ['--photo', photo] : [])],
-        timeoutMs: 300000,
-        signal: exec.signal,
-      })
-      const sha = await sha256File(glbPath)
-      const at = nowIso()
-      const record = {
-        variant,
-        mode: manifest.mode_choice?.mode ?? null,
-        file: toStoredPath(repoRoot, glbPath),
-        sha256: sha,
-        bytes: result.bytes,
-        task_id: null,
-        provenance: 'parts:' + String(planSha).slice(0, 12),
-        method: 'parts',
-        source_parts_sha256: planSha,
-        source_input_sha256: manifest.input?.sha256 ?? null,
-        source_recognition_sha256: manifest.recognition?.content_sha256 ?? null,
-        selected_subject_ids: manifest.object_selection?.subject_ids ?? null,
-        nodes: result.names,
-        mesh: { triangles: result.triangles, watertight: null },
-        projection: Boolean(result.projection),
-        created_at: at,
-        checked_at: null,
-        views: null,
-        note: 'Separate part nodes; procedural model, not photorealistic replication.',
-      }
-      await writeJson(path.join(outDir, 'parts-model.json'), { run_id: runId, ...record })
-      const latest = await loadManifest(runsRoot, runId)
-      latest.models = { ...(latest.models ?? {}), [variant]: record }
-      await saveManifest(runsRoot, runId, latest)
-      return {
-        ok: true,
-        run_id: runId,
-        variant,
-        file: record.file,
-        sha256: sha,
-        bytes: result.bytes,
-        parts: result.parts,
-        triangles: result.triangles,
-        projection: Boolean(result.projection),
-        names: result.names,
-      }
-    },
-  })
-
   // ---------------------------------------------------------- patterns
   register({
     name: 'i2p_pattern_templates',
@@ -2693,99 +2512,4 @@ export function registerLegacyTools({register,resolveEnv,config}) {
     },
   })
 
-  // ---------------------------------------------------------- cut patterns
-  register({
-    name: 'i2p_patterns',
-    description: 'Flatten every part into 2D cutting patterns: DXF for cutting software and SVG for people, in millimetres derived from the size the user declared. The unwrap is automatic, so the pieces are geometrically correct but not seam-planned — say that when handing them over.',
-    parameters: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['run_id'],
-      properties: {
-        run_id: { type: 'string' },
-        seam_mm: { type: 'number', description: 'Seam allowance in millimetres, 0..40 (default 8). Applied to every edge.' },
-      },
-    },
-    output: {
-      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
-      render: (_args, value) => TEXT(value.ok
-        ? summarize([
-          'patterns -> ' + value.dir,
-          value.parts + ' parts / ' + value.pieces + ' pieces / ' + value.area_mm2 + ' mm2 of fabric',
-          'scale: ' + value.mm_per_unit + ' mm per unit (declared ' + value.target_mm + ' mm) | seam ' + value.seam_mm + ' mm',
-          '',
-          'DXF has two layers: CUT (cut along this) and STITCH (sew along this).',
-          'Every edge got the allowance; fold edges would normally get none.',
-        ])
-        : 'no patterns: ' + value.error),
-    },
-    timeoutMs: 420000,
-    async execute(args, exec) {
-      const { repoRoot, runsRoot } = await resolveEnv(exec)
-      const runId = String(args.run_id)
-      const manifest = await loadManifest(runsRoot, runId)
-      if (!manifest.parts?.file) return { ok: false, error: 'no parts plan; patterns come from parts' }
-      const variant = String(args.variant || (manifest.models?.parts ? 'parts' : 'A'))
-      const candidate = manifest.models?.[variant]
-      if (!candidate?.file) return { ok: false, error: 'no parts model built; call i2p_build_parts first' }
-      const declared = resolveDeclaredSize(manifest, args)
-      if (declared?.error) return { ok: false, error: declared.error }
-      if (!declared) {
-        return { ok: false, error: 'no size declared. Ask the user one number — the largest edge in millimetres — then call i2p_set_size.' }
-      }
-      const modelAbs = await resolveRunArtifact(runsRoot, repoRoot, runId, candidate.file)
-      const modelSha = await sha256File(modelAbs)
-      if (modelSha !== candidate.sha256) return { ok: false, error: 'the model no longer matches its sha256; rebuild it' }
-      const seamMm = Number(args.seam_mm === undefined ? 8 : args.seam_mm)
-      if (!Number.isFinite(seamMm) || seamMm < 0 || seamMm > 40) {
-        return { ok: false, error: 'seam_mm must be between 0 and 40 millimetres' }
-      }
-      const blender = await findBlender({ configured: config.blenderPath, signal: exec.signal })
-      if (!blender) return { ok: false, error: 'Blender not found; set blenderPath or install Blender 4.x/5.x' }
-
-      const outDir = path.join(runDirOf(runsRoot, runId), 'deliverables', 'patterns')
-      const result = await runBlenderScript({
-        blender: blender.path,
-        script: PATTERNS_SCRIPT,
-        args: ['--glb', modelAbs, '--out-dir', outDir, '--target-mm', String(declared.targetMm), '--axis', declared.axis,
-          '--seam-mm', String(seamMm)],
-        timeoutMs: 300000,
-        signal: exec.signal,
-      })
-      const at = nowIso()
-      const record = {
-        status: 'cut',
-        dir: toStoredPath(repoRoot, outDir),
-        parts: result.parts,
-        pieces: result.pieces,
-        area_mm2: result.area_mm2,
-        mm_per_unit: result.mm_per_unit,
-        target_mm: declared.targetMm,
-        seam_mm: seamMm,
-        layers: result.layers ?? ['STITCH', 'CUT'],
-        declared_axis: declared.axis,
-        declared_via: declared.source,
-        model_sha256: modelSha,
-        built_at: at,
-        stale: false,
-        note: 'Legacy unfolding: calculated geometry with ' + seamMm + ' mm seam allowance on every edge, including fold edges where it is inappropriate.',
-      }
-      await writeJson(path.join(outDir, 'patterns.json'), { run_id: runId, items: result.items, ...record })
-      const latest = await loadManifest(runsRoot, runId)
-      latest.deliverables = { ...(latest.deliverables ?? {}), patterns: record }
-      await saveManifest(runsRoot, runId, latest)
-      return {
-        ok: true,
-        run_id: runId,
-        dir: record.dir,
-        parts: record.parts,
-        pieces: record.pieces,
-        area_mm2: record.area_mm2,
-        mm_per_unit: record.mm_per_unit,
-        target_mm: declared.targetMm,
-        seam_mm: seamMm,
-        layers: record.layers,
-      }
-    },
-  })
 }

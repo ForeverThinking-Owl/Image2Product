@@ -4,23 +4,36 @@ Source of truth: VERSION and RELEASE.json. Keep the shared core in its existing 
 
 ```text
 Image2Project/
-  AGENTS.md, VERSION, RELEASE.json, CHANGELOG.md, README.md
+  AGENTS.md, VERSION, RELEASE.json, README.md
   docs/                         architecture, workflow, delivery, installation
   skills/image2project/          shared host instructions and CLI/MCP shims
   platforms/                    host-specific manifests
   mcp/                          local engineering MCP configuration
-  scripts/                      development, verification, packaging, vendoring
+  scripts/                      source synchronization, packaging, vendoring
   packages/dsh-image2project/
-    native/                     C++17 kernel and CMake tests
+    native/                     C++17 kernel and CMake build
     engine/                     fixed Python/professional software adapters
+      domain/                   Python distribution, pyproject and source bootstrap
+        src/i2p_domain/         pure domain modules and shared contracts
+        src/i2p_application/    reviewed revision service and storage port
+        src/i2p_storage/        local file repository implementation
+        src/i2p_interfaces/     host-only application composition/stdio
+        src/i2p_transport/      shared bounded JSON transport
+        src/i2p_math/           mathematical contracts, units and precision
+          registry/            authoritative algorithm and backend manifest
+          knowledge/           categorized knowledge and generated catalog
+          backends/            standard-library, native and optional library inventory
+          geometry/            spatial and projective calculations
+          manufacturing/       material and cutting-tree validation
+          industries/furniture/ cabinet geometry and reference fitting
+          execution.py         closed mathematical execution service
     assets/                     viewer assets with upstream license
     templates/                  versioned design templates
     src/tools.js                composition root: registration, locks, trace
     src/legacy/                 original mesh and template workflow
     src/industrial/
       tools.js                  industrial tool definitions
-      math/                     closed registry, native dispatcher, compatibility math and categorized knowledge
-      industries/furniture/     deterministic industry rules
+      math/                     thin Python math bridge and numerical verification
       product/                  Product IR, evidence and parameter review
       workflow/                 feedback, event journal and revision transitions
       gateway/                  provider routing and artifact receipts
@@ -30,13 +43,11 @@ Image2Project/
         data/                   sourced data interfaces
         hardware/               equipment profiles
         lock.json               reviewed provider pins
-    test/                       legacy/core regression tests
-  test/                         portable and industrial integration tests
   third_party/mcp/              optional pinned local checkout, ignored by Git
   build/, dist/                 generated build/install artifacts, ignored
 ```
 
-Runtime projects are outside source control. CLI/MCP defaults to ~/.image2project/runs; DSH retains its configured root. An existing run keeps its legacy paths.
+Runtime projects, temporary development fixtures, verification logs and generated artifacts are outside source control. The following is the runtime layout, not tracked project data. CLI/MCP defaults to ~/.image2project/runs; DSH retains its configured root. An existing run keeps its legacy paths.
 
 ```text
 <runs>/<run_id>/

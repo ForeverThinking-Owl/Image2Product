@@ -8,9 +8,7 @@ Key equations (mm): internal width W-2T; body depth D-B; equal opening (H-(N+2)T
 
 Call i2p_connections_refresh and i2p_provider_probe for cadquery.assembly; configure I2P_CAD_PYTHON with CadQuery and trimesh, optional I2P_NATIVE_KERNEL. i2p_provider_execute(capability_id=geometry.assembly) generates a GLB/HTML preview, scaled STL, STEP assembly and each panel, nominal schedule and projection SVG. i2p_provider_result verifies the receipt and hashes against current revision. Jobs are segregated by input, scripts, reports, logs and delivery type. Default print scale 1:10 is a shape preview, not a full-size prototype.
 
-Test fixture: 800 × 1200 × 350 mm, 18 mm panels, 5 mm back and 3 shelves; eight panels, 764 mm internal width, 277.5 mm clear opening.
-
-Future work: automated landmark/feature extraction; multi-column cabinets, doors, drawers and actual hardware; material and tolerance model; edging, stock/grain/kerf/trim and saw-specific cut sequence; joinery and drilling, load/deflection/racking/stability, full drawings and quality records. The registered native greedy guillotine planner and independent verifier check declared stock, pieces, rotation, trim, kerf and area conservation. They are a start, not a proven optimum or optimized machine control. Production release remains blocked by applicable engineering data and validation.
+Current limits: semantic annotations are supplied by the host model or user; multi-column cabinets, doors, drawers, actual hardware, material and tolerance modeling, saw-specific cut sequences, joinery, drilling, stability and full manufacturing drawings are not implemented. The registered native greedy guillotine planner and independent verifier check declared stock, pieces, rotation, trim, kerf and area conservation. They are a start, not a proven optimum or optimized machine control. Production release remains blocked by applicable engineering data and validation.
 
 ## Shape-first exploration
 

@@ -1,6 +1,6 @@
 # Industrial plugin architecture
 
-Development baseline: 0.14.0-alpha.1. The host is DeepSeek Harness, Pi, Claude Code, Codex, WorkBuddy, QwenWork or Doubao. It handles conversation, visual understanding, intent, creative proposals, permissions and task coordination. Image2Project owns engineering semantics, deterministic computation, versioned Product IR, capability contracts, evidence, iteration, validation and delivery. It neither replaces the host nor recreates all CAD/CAE/CAM/EDA engines.
+Current version: 0.14.0-alpha.1. The host is DeepSeek Harness, Pi, Claude Code, Codex, WorkBuddy, QwenWork or Doubao. It handles conversation, visual understanding, intent, creative proposals, permissions and task coordination. Image2Project owns engineering semantics, deterministic computation, versioned Product IR, capability contracts, evidence, iteration, validation and delivery. It neither replaces the host nor recreates all CAD/CAE/CAM/EDA engines.
 
 ## Architecture
 
