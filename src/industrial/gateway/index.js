@@ -119,7 +119,7 @@ async function validateIntake(store,jobDir,revision,fields,contract,data,config,
   const configured={...config,pythonPath:config?.pythonPath||store.domainOptions?.configured};
   return runConnector('validate_external_step',{root:store.root,run_id:store.runId,job_id:path.basename(jobDir),revision_sha256:revision,configuration_values:configuration(configured)},options(configured,signal));
  }
- if(!['nominal_panel_schedule_csv','nominal_cabinet_appearance_glb','nominal_cabinet_prototype_stl','nominal_cabinet_bom_dxf','cabinet_hole_group_inspection_json','cabinet_surface_inspection_json','cabinet_bore_inspection_json'].includes(contract.artifact_type))throw Error('EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED');
+ if(!['nominal_panel_schedule_csv','nominal_cabinet_appearance_glb','nominal_cabinet_prototype_stl','nominal_cabinet_bom_dxf','cabinet_hole_group_inspection_json','cabinet_surface_inspection_json','cabinet_bore_inspection_json','cabinet_bounded_bore_zone_inspection_json'].includes(contract.artifact_type))throw Error('EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED');
  return runApplication('external_intake_validate',{root:store.root,run_id:store.runId,revision_sha256:revision,artifact_type:fields.artifact_type,source_sha256:fields.source_sha256,provenance:fields.provenance,content_base64:data[0].toString('base64'),...(contract.companion?{drawing_sha256:fields.drawing_sha256,drawing_content_base64:data[1].toString('base64')}:{}),...(Object.hasOwn(fields,'print_scale')?{print_scale:fields.print_scale}:{}),...(Object.hasOwn(fields,'source_units')?{source_units:fields.source_units}:{})},{...store.domainOptions,signal});
 }
 export async function importExternalArtifact(store,args,signal,config){

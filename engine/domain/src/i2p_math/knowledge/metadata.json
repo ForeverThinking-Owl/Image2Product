@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.6.0",
+  "catalog_version": "1.7.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -72,7 +72,9 @@
     "formula.sampled_plane_width",
     "algorithm.projected_circle_fit",
     "algorithm.section_cylinder_fit",
-    "formula.radial_envelope"
+    "formula.radial_envelope",
+    "algorithm.bounded_radial_branch_and_bound",
+    "formula.bounded_axis_distance"
   ],
   "category_files": {
     "theorem": "theorems/entries.json",
