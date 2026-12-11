@@ -10,17 +10,17 @@ import path from 'node:path'
 import { registerTools } from '../src/tools.js'
 
 function minimalGlb() {
-  const json = Buffer.from(JSON.stringify({ asset: { version: '2.0' } }), 'utf8')
-  const padded = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)])
-  const total = 12 + 8 + padded.length
-  const header = Buffer.alloc(12)
-  header.write('glTF', 0, 'ascii')
-  header.writeUInt32LE(2, 4)
-  header.writeUInt32LE(total, 8)
-  const chunk = Buffer.alloc(8)
-  chunk.writeUInt32LE(padded.length, 0)
-  chunk.write('JSON', 4, 'ascii')
-  return Buffer.concat([header, chunk, padded])
+  // Closed rectangular box with static scene geometry, extents 2 x 3 x 1.
+  const positions=[0,0,0, 2,0,0, 2,3,0, 0,3,0, 0,0,1, 2,0,1, 2,3,1, 0,3,1];
+  const indices=[0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,3,7,6,3,6,2,0,4,7,0,7,3,1,2,6,1,6,5];
+  const bin=Buffer.alloc(positions.length*4+indices.length*2);
+  positions.forEach((v,i)=>bin.writeFloatLE(v,i*4));
+  indices.forEach((v,i)=>bin.writeUInt16LE(v,positions.length*4+i*2));
+  const doc={asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:[{attributes:{POSITION:0},indices:1}]}],buffers:[{byteLength:bin.length}],bufferViews:[{buffer:0,byteOffset:0,byteLength:positions.length*4,target:34962},{buffer:0,byteOffset:positions.length*4,byteLength:indices.length*2,target:34963}],accessors:[{bufferView:0,componentType:5126,count:8,type:'VEC3',min:[0,0,0],max:[2,3,1]},{bufferView:1,componentType:5123,count:indices.length,type:'SCALAR'}]};
+  const json=Buffer.from(JSON.stringify(doc),'utf8'), padded=Buffer.concat([json,Buffer.alloc((4-json.length%4)%4,0x20)]);
+  const head=Buffer.alloc(12);head.write('glTF',0);head.writeUInt32LE(2,4);head.writeUInt32LE(12+8+padded.length+8+bin.length,8);
+  const jh=Buffer.alloc(8),bh=Buffer.alloc(8);jh.writeUInt32LE(padded.length,0);jh.write('JSON',4);bh.writeUInt32LE(bin.length,0);bh.writeUInt32LE(0x004e4942,4);
+  return Buffer.concat([head,jh,padded,bh,bin]);
 }
 
 const state = { balance: 100, polls: 0, uploads: 0, creates: 0, taskId: 'task_demo_1' }
@@ -174,6 +174,34 @@ check('manifest records the spend', manifest.cost?.paid_credits === 30, JSON.str
 check('manifest does not lock the model', manifest.model === null || manifest.model === undefined, JSON.stringify(manifest.model))
 check('submission records the user words', JSON.parse(await fs.readFile(path.join(runsDirOf(), 'submissions', 'A.json'), 'utf8')).approval.user_answer === 'Approved, submit')
 
+// Early Web candidate preview is local, versioned and independent of final acceptance.
+const preview=await call('i2p_web_deliverable',{run_id:created.run_id,variant:'A',purpose:'candidate'});
+check('unlocked candidate preview succeeds',preview.ok===true,JSON.stringify(preview).slice(0,400));
+if(preview.ok){
+ const receipt=JSON.parse(await fs.readFile(path.resolve(tmp,preview.receipt_file),'utf8'));
+ check('candidate receipt binds source and model',receipt.model_sha256===status.model_sha256&&receipt.source_binding.recognition_sha256===manifest.models.A.source_recognition_sha256);
+ check('preview is visibly unapproved',(await fs.readFile(path.resolve(tmp,preview.file),'utf8')).includes('UNAPPROVED SHAPE PREVIEW'));
+ check('candidate model snapshot equals downloaded bytes',(await fs.readFile(path.resolve(tmp,preview.model_file))).equals(modelBytes));
+ check('proportions state is explicit',['AVAILABLE','UNAVAILABLE'].includes(preview.proportions.status));
+ if(process.env.I2P_REQUIRE_SHAPE==='1'){
+  check('real mesh inspection is required',preview.proportions.status==='AVAILABLE',JSON.stringify(preview.proportions));
+ }
+ if(preview.proportions.status==='AVAILABLE'){
+  const r=preview.proportions.normalized_to_largest;
+  check('actual shape ratios, not source measurements',r.length===3&&Math.abs(r[0]-2/3)<1e-8&&Math.abs(r[1]-1)<1e-8&&Math.abs(r[2]-1/3)<1e-8&&preview.proportions.absolute_scale==='UNCONFIRMED',JSON.stringify(r));
+ }
+ const second=await call('i2p_web_deliverable',{run_id:created.run_id,variant:'A',purpose:'candidate',inspect_proportions:false});
+ check('repeat preview has separate receipt',second.ok===true&&second.preview_id!==preview.preview_id&&second.proportions.status==='NOT_REQUESTED');
+ const afterPreview=JSON.parse(await fs.readFile(path.join(runsDirOf(),'manifest.json'),'utf8'));
+ check('early preview does not lock or publish',!afterPreview.model&&!afterPreview.deliverables?.web);
+ const final=await call('i2p_web_deliverable',{run_id:created.run_id});
+ check('final Web still requires lock',final.ok===false);
+ check('preview did not incur another provider call',state.creates===1);
+ await fs.appendFile(modelAbs,Buffer.from([0]));
+ const corrupted=await call('i2p_web_deliverable',{run_id:created.run_id,purpose:'candidate'});
+ check('tampered candidate cannot create preview',corrupted.ok===false);
+ await fs.writeFile(modelAbs,modelBytes);
+}
 const uncertain = path.join(runsDirOf(), 'submissions', 'B.json')
 await fs.writeFile(uncertain, JSON.stringify({ variant: 'B', status: 'submission_outcome_unknown' }))
 const blocked = await call('i2p_tripo_submit', {

@@ -75,3 +75,5 @@ jobs:
           export I2P_NATIVE_KERNEL="$PWD/build/native/i2p-native"
           export I2P_REQUIRE_CAD=1
           npm run test:cabinet
+          export I2P_REQUIRE_SHAPE=1
+          node packages/dsh-image2project/test/tripo.mjs

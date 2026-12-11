@@ -32,8 +32,8 @@ async function state(root){
 }
 // Restrict duplicated data to engineering inputs and identifiers. No API keys,
 // raw provider payloads, signed download URLs, or full conversation transcripts.
-const inputKeys=['run_id','revision_sha256','expected_revision','reference_sha256','source_binding_sha256','algorithm_id','parameters','known_parameters','suggestions','design_proposals','intent','provider_id','capability_id','provider_kind','print_scale','job_id','source_stage','feedback_kind','channel','subject_id','subject_ids','mode','variant','target_mm','axis','seam_mm','online'];
-const outputKeys=['revision_sha256','parent_revision_sha256','transition_sha256','reference_sha256','feedback_sha256','algorithm_id','algorithm_version','execution_backend','calculation_backend','calculation_backends','preflight_backend','state','status','preflight','current_revision','integrity_ok','usable_as_draft','available','version','provider_id','snapshot_sha256','delivery_index','production_release'];
+const inputKeys=['run_id','revision_sha256','expected_revision','reference_sha256','source_binding_sha256','algorithm_id','parameters','known_parameters','suggestions','design_proposals','intent','provider_id','capability_id','provider_kind','print_scale','job_id','source_stage','feedback_kind','channel','subject_id','subject_ids','mode','variant','purpose','inspect_proportions','target_mm','axis','seam_mm','online'];
+const outputKeys=['revision_sha256','parent_revision_sha256','transition_sha256','reference_sha256','feedback_sha256','algorithm_id','algorithm_version','execution_backend','calculation_backend','calculation_backends','preflight_backend','state','status','preflight','current_revision','integrity_ok','usable_as_draft','available','version','provider_id','snapshot_sha256','delivery_index','purpose','preview_id','receipt_sha256','model_sha256','proportions','production_release'];
 function inputSummary(name,args){
  const selected=Object.fromEntries(inputKeys.filter(k=>Object.hasOwn(args,k)).map(k=>[k,args[k]]));
  if(name==='i2p_calculate')selected.inputs=args.inputs;
@@ -102,7 +102,7 @@ export async function projectHistory(runsRoot,runId,{limit=50}={}){
   transitions.push({transition_sha256:next,from_revision:t.from_revision,to_revision:t.to_revision,reviewed_at:t.review?.reviewed_at??null,file:rel(root,file)});
   expected=t.from_revision;next=t.previous_transition_sha256;
  }
- const dirs=['original','recognition','industrial/revisions','industrial/reviews','industrial/references','industrial/forms','industrial/feedback','industrial/history','industrial/jobs','industrial/pipeline/events','models','web','print','engineering','reports','logs','submissions','patterns'];
+ const dirs=['original','recognition','industrial/revisions','industrial/reviews','industrial/references','industrial/forms','industrial/shape-candidates','industrial/feedback','industrial/history','industrial/jobs','industrial/pipeline/events','models','web','print','engineering','reports','logs','submissions','patterns'];
  const directories=[];
  for(const d of dirs)if(await fs.stat(path.join(root,d)).then(s=>s.isDirectory(),()=>false))directories.push(d);
  return {ok:true,run_id:runId,run_dir:root,current,total_events:events.length,events:events.slice(0,limit),transitions,more_transitions:!!next,directories,history_scope:'Project-bound tool calls since journal introduction; legacy files remain in place, no fabricated historical events.',production_release:'NONE'};

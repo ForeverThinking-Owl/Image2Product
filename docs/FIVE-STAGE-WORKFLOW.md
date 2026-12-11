@@ -1,6 +1,6 @@
 # Five-stage iterative workflow
 
-The five stages describe responsibilities, not a one-way state machine. SOLVE ⇄ PROFESSIONAL_EXECUTION ⇄ DELIVER is the core loop; delivery can return directly to SOLVE, and hardware feedback or changed observations can return to any affected earlier stage.
+The five stages describe responsibilities, not a one-way state machine. Start with recognition, obtain a provisional 3D shape from a registered specialist AI model, inspect its proportions and show an unapproved Web preview. RECOGNIZE ⇄ SOLVE ⇄ PROFESSIONAL_EXECUTION ⇄ DELIVER form a design loop. Early model generation and Web review can occur before parameter confirmation; final engineering execution and delivery require a reviewed revision.
 
 | Feedback | Return stage | Version rule |
 |---|---|---|
@@ -18,6 +18,10 @@ Use i2p_iteration_feedback with the actual revision, feedback kind, observation 
 
 Archive original image and its hash; inspect actual content. Identify category, visible parts, target subject, relationships and design intent. Record visible, inferred and unknown details separately. Select a registered industry profile; do not force a match. Replication/redesign requires image-bound recognition. Explicit new designs may select a profile directly. The host/user supplies the semantic classification; automatic feature detection is not implemented.
 
+### Early shape exploration and Web review
+
+After identifying and confirming the subject and obtaining any required image-transfer/payment authorization, prefer a registered Tripo or Meshy shape-generation route. Use i2p_capabilities and i2p_connections_refresh. Today Tripo has a REST adapter; Meshy remains a planned provider, not an executable route. Download a candidate and call i2p_web_deliverable with purpose=candidate before model locking. The separate Web snapshot is explicitly unapproved and does not update the final delivery or Product IR HEAD. Local trimesh inspection measures static generated-scene axis-aligned extents and ratios; if unavailable, the Web preview may still be shown with proportions marked unavailable. Confirm semantic width/height/depth axes from actual views. Generated proportions are not measurements of the original. Use a real or desired reference dimension to propose remaining nominal dimensions; retain image and specification conflicts. Early Web review is a provisional use of the existing Web channel, not a fourth delivery.
+
 ## 2. Solve and complete the design
 
 Use registered, versioned deterministic functions before asking questions. Reuse known inputs and observations, derive parameters mathematically, proactively search applicable manufacturer/model technical specifications and materials/standard parts, then propose reasonable missing nominal design choices. Parameter references include source URL, publisher, document locator, date, unit, match/applicability. Distinguish exact-model specifications, reference products, material/component data, and engineering references. References only fill missing fields; preserve differences. Treat host-reported retrieval as unverified until applicable evidence is checked. Design proposals fill remaining gaps with rationale. Never invent measurements, standards, approval or algorithms. Ask only essential unresolved decisions and consolidate review.
@@ -28,7 +32,7 @@ Cabinet preflight (furniture.open_cabinet_preflight) returns NEED_PARAMETERS, CO
 
 Use selected registered providers against the reviewed Product IR. AI models generate or refine shape, appearance and texture candidates, and may assist earlier recognition. Engineering software generates precise geometry, validation, simulation, process calculations and native files. Data services supply sourced inputs. Models prefer API; software prefers trusted MCP, then API/SDK/CLI. Use i2p_capabilities and i2p_connections_refresh before use; inspect the actual route and dependency probe. Never automatically update pins or invoke arbitrary tools/code.
 
-For regular cabinets, choose deterministic geometry and CAD without requiring Tripo. For organic shapes, Tripo may provide a candidate that engineering software can refine; use mixed routes per part if supported. Cadquery.assembly is registered in the gateway. Tripo uses dedicated REST tools with separate paid approval. Meshy and other planned providers are not executable. Actual conflicts go back to solving; missing dependencies do not require new dimensions.
+Prefer early shape exploration for image-led design, including regular cabinets when useful. A direct deterministic CAD route is appropriate if the user has exact nominal constraints, declines generative-model costs, or no model is available. For irregular shapes, use the generated candidate as an appearance reference for engineering software. After parameter review, compare the reviewed nominal geometry with the candidate; revisit recognition, math or generation as needed. Do not pay for another unchanged request without meaningful new inputs and explicit approval. Tripo's existing single-image REST route does not enforce the text constraints or arbitrary CAD parameter values; a deterministic CAD revision is authoritative for nominal engineering geometry. Cadquery.assembly is registered in the gateway. Tripo uses dedicated REST tools with separate paid approval. Meshy and other planned providers are not executable. Actual conflicts go back to solving; missing dependencies do not require new dimensions.
 
 ## 4. Deliver and verify
 

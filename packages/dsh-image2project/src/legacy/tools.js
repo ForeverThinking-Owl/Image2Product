@@ -34,6 +34,7 @@ import {
 import { findBlender, renderViews, runBlenderScript } from '../blender.js'
 import { buildWebPage, INLINE_MODEL_LIMIT, loadViewerAssets, VIEWER_ASSETS } from '../web.js'
 import { formatEngineeringNumber } from '../industrial/product/display-number.js'
+import { buildCandidatePreview } from '../industrial/connections/models/candidate-preview.js'
 import { normalizeParts, PARTS_SCHEMA_VERSION, validateParts } from '../parts.js'
 
 const execFileAsync = promisify(execFile)
@@ -1469,7 +1470,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         model_sha256: downloaded.sha256,
         bytes: downloaded.bytes,
         paid_credits: paidCredits,
-        next_step: 'call i2p_status, then review the model before locking it',
+        next_step: 'call i2p_web_deliverable with purpose=candidate for early shape review and proportion inspection; then iterate before final locking',
       }
     },
   })
@@ -1738,7 +1739,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
   // -------------------------------------------------------- web deliverable
   register({
     name: 'i2p_web_deliverable',
-    description: 'Build one self-contained HTML page that shows the locked model in 3D with the six views and a record panel. The page opens straight from disk with no server. Refuses unless a model is locked and its bytes still match, so nothing can be published that nobody accepted.',
+    description: 'Build a Web viewer. Use purpose=candidate immediately after downloading a current model, before final locking; archive a separate unapproved preview and inspect static mesh proportions when local trimesh is available. Default purpose=final requires the existing accepted locked model. Candidate review never approves engineering or final delivery.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1746,17 +1747,20 @@ export function registerLegacyTools({register,resolveEnv,config}) {
       properties: {
         run_id: { type: 'string' },
         variant: { type: 'string', description: 'Model variant; defaults to A.' },
+        purpose: { type: 'string', enum: ['candidate','final'], description: 'Candidate preview before approval; final is the default.' },
+        inspect_proportions: { type: 'boolean', description: 'For candidate preview, inspect static mesh extents when available (default true).' },
       },
     },
     output: {
       schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
       render: (_args, value) => TEXT(value.ok
         ? summarize([
-          'web deliverable -> ' + value.file,
+          (value.purpose==='candidate'?'UNAPPROVED shape preview -> ':'web deliverable -> ') + value.file,
           value.bytes + ' bytes | model ' + (value.model_inline ? 'embedded (opens offline)' : 'external model.glb (needs a server)'),
           'sha256 ' + value.sha256,
           '',
-          'open it in a browser, or publish the folder as-is.',
+          value.purpose==='candidate'?'Review in a browser; not accepted or released.':'Open it in a browser, or publish the folder as-is.',
+          value.purpose==='candidate'?'shape proportions: '+JSON.stringify(value.proportions):'',
         ])
         : 'web deliverable not built: ' + value.error),
     },
@@ -1765,6 +1769,10 @@ export function registerLegacyTools({register,resolveEnv,config}) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const runId = String(args.run_id)
       const variant = checkedVariant(args.variant)
+      if(args.purpose==='candidate'){
+        try{return await buildCandidatePreview({runsRoot,repoRoot,runId,variant,config,signal:exec?.signal,inspect:args.inspect_proportions!==false})}
+        catch(error){return {ok:false,error:String(error.message||error),purpose:'candidate'}}
+      }
       const manifest = await loadManifest(runsRoot, runId)
       const lock = manifest.model
       if (!lock?.file) {

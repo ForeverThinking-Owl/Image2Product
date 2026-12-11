@@ -8,14 +8,14 @@ Exactly three delivery channels: **Web appearance preview, 3D-print prototype, a
 
 ## Iterative workflow
 
-Recognition → mathematical solving and design completion ⇄ specialist models and engineering software ⇄ three deliveries → optional hardware connection. User, software and hardware feedback may return to an earlier stage. Preserve unchanged inputs; use i2p_iteration_feedback and i2p_project_history. A changed design creates a reviewed Product IR revision; re-execution creates another job.
+Recognition → specialist 3D candidate and early unapproved Web review → mathematical solving and parameter confirmation ⇄ renewed recognition, model generation and engineering software ⇄ three final deliveries → optional hardware connection. User, software and hardware feedback may return to an earlier stage. Preserve unchanged inputs; use i2p_iteration_feedback and i2p_project_history. A changed design creates a reviewed Product IR revision; re-execution creates another job.
 
 Acquire parameters proactively: existing requirements and project history, actual image evidence, registered mathematical deductions, manufacturer/standard-part/material references, then reasoned design proposals. Ask only unresolved important decisions and consolidate confirmation. Never fabricate measurement facts or engineering formulas.
 
 ## Current scope
 
 - First industrial profile: open rectangular panel-furniture cabinet, fixed equally spaced shelves, optional applied back. Annotated photograph fitting, six independent nominal dimensions, offline HTML review, CAD assembly/parts, GLB/HTML, scaled STL, nominal panel schedule and projection SVG. No automatic image landmark detector, complete production drawings, validated joinery/material/load, or production release.
-- Original mesh route: archived images, reviewed recognition and constraints, guarded Tripo API, six Blender views, accepted model, HTML/STL/A3 overview. Template-based sewing patterns are separate; the built-in teddy-bear-v7 is not automatic photo-to-pattern reconstruction.
+- Shape-first mesh route: archived images, reviewed recognition and constraints, guarded Tripo API, immediate unapproved Web candidate preview with optional local static-mesh proportion inspection, then iterative review, six Blender views, accepted model and final HTML/STL/A3 overview. Meshy remains unconnected. Template-based sewing patterns are separate; the built-in teddy-bear-v7 is not automatic photo-to-pattern reconstruction.
 - The capability inventory describes 64 providers, not 64 connected services. Tripo has dedicated REST tools; cadquery.assembly is the current unified gateway adapter. Hardware profiles and fit checks do not connect or control actual machinery.
 
 ## Local installation

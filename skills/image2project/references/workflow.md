@@ -1,6 +1,10 @@
 # Image2Project tool workflow (34 active tools)
 
-The canonical workflow is bidirectional: recognize → solve and complete design ⇄ professional execution ⇄ three deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
+The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
+
+## Early shape exploration
+
+After recognition/subject confirmation and required transfer/payment consent, use an actually connected Tripo/Meshy model. Tripo is currently executable; Meshy is not connected. After i2p_tripo_status downloads a candidate, call i2p_web_deliverable with purpose=candidate and variant. No final lock is required. A separate receipt and GLB/HTML snapshot are archived. Optional local mesh inspection reports generated-scene ratios with unconfirmed semantic axes and absolute scale. Confirm orientation and an independent anchor before proposing nominal dimensions; do not treat the ratios as measurements of the original. Compare each meaningful new variant with the source and revised design. Keep existing paid consent and unknown-task gates. CAD-only is an explicit route when suitable and chosen.
 
 ## Industrial cabinet route
 
@@ -28,9 +32,10 @@ Use i2p_algorithms before selecting a calculation; inspect linked knowledge_ids 
 | 9 | i2p_tripo_status | Poll same task; variant, wait_seconds |
 | 10 | i2p_fallback_model | Alternative silhouette relief, not equivalent reconstruction |
 | 11 | i2p_render_views | Review rendered views |
-| 12 | i2p_lock_model | Actual acceptance of exact candidate |
+| 11a | i2p_web_deliverable (purpose=candidate) | Early unapproved Web and generated shape proportions; may run immediately after download |
+| 12 | i2p_lock_model | Actual acceptance of exact candidate after review and iteration |
 | 13 | i2p_set_size | target_mm and axis x/y/z; desired or measured size |
-| 14 | i2p_web_deliverable | HTML and external GLB where needed |
+| 14 | i2p_web_deliverable (purpose=final, default) | Final accepted model HTML and external GLB where needed |
 | 15 | i2p_print_deliverable | STL and mesh checks, not physical approval |
 | 16 | i2p_engineering_deliverable | Nominal scaled A3 PNG/PDF, not production drawing |
 | 17 | i2p_pattern_templates | List real templates |

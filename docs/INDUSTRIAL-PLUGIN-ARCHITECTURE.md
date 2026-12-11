@@ -52,3 +52,7 @@ Public technical references (interface documentation, not evidence of integratio
 - KiCad: https://docs.kicad.org/
 - STEP: https://www.nist.gov/ctl/smart-connected-systems-division/smart-connected-manufacturing-systems-group/step-nist
 - 3MF: https://3mf.io/spec/
+
+## Shape-first exploration
+
+For image-led designs, prefer an authorized specialist 3D candidate and unapproved early Web review before final parameter confirmation. Use i2p_web_deliverable purpose=candidate after the actual model download; its independent receipt and static-mesh ratio report preserve the generated shape evidence. Confirm semantic axes and a real or desired anchor; candidate ratios are not original-object measurements. Final geometry and manufacturing documents still require a reviewed Product IR. Meshy is a planned connection; Tripo is the available dedicated REST route. Direct CAD remains suitable for already specified parametric designs or when generation is declined/unavailable.
