@@ -121,7 +121,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_probe',
-    description:'Probe a registered local software adapter. Current industrial adapter: cadquery.assembly; requires CadQuery and trimesh. No software installation or external service.',
+    description:'Probe a registered local software adapter. CadQuery checks CadQuery and trimesh dependencies; Blender checks its configured executable and version, not rendering readiness. No software installation or external service.',
     parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'}}},
     output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:120000,async execute(args,exec){return safeResult(()=>probeProvider(args.provider_id,config,exec?.signal))},
   })
@@ -154,10 +154,10 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
 
   register({
     name:'i2p_connections_refresh',
-    description:'Pre-use capability discovery from fixed public documentation/upstream commits and actual CadQuery dependency probe. No credentials, uploads, costs, installs or auto-upgrades. Pass run_id to save a snapshot. Planned candidates cannot execute.',
+    description:'Pre-use capability discovery from fixed public documentation/upstream commits and actual CadQuery dependency or Blender executable probe. No credentials, uploads, costs, installs or auto-upgrades. Pass run_id to save a snapshot. Planned candidates cannot execute.',
     parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'},online:{type:'boolean'}}},
     output:industrialOutput,timeoutMs:120000,async execute(args,exec){return safeResult(async()=>{
-      const result=await refreshConnection(args.provider_id,{online:args.online!==false,configured:config.pythonPath,signal:exec?.signal,probe:args.provider_id==='cadquery.assembly'?()=>probeProvider(args.provider_id,config,exec?.signal):null});
+      const result=await refreshConnection(args.provider_id,{online:args.online!==false,configured:config.pythonPath,signal:exec?.signal,probe:['cadquery.assembly','blender'].includes(args.provider_id)?()=>probeProvider(args.provider_id,config,exec?.signal):null});
       return args.run_id?saveConnectionSnapshot(await productStore(args,exec),result):result;
     })},
   })

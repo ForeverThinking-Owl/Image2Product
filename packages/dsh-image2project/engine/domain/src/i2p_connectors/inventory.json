@@ -23,7 +23,8 @@
         "legacy_tools": "Existing dedicated tools, not yet unified.",
         "internal_legacy": "Internal auxiliary function, not an independent provider.",
         "host": "Requires actual host capability.",
-        "not_connected": "Candidate, not integrated."
+        "not_connected": "Candidate, not integrated.",
+        "connector_tools": "Existing guarded tools execute through a registered Python connector; not the revision-bound CAD gateway."
       },
       "stage_scope": "Provider kind is independent of capability group, transport and workflow stage. Models propose candidates; registered mathematics and engineering checks establish reproducible results."
     },
@@ -440,12 +441,17 @@
               "Blender installed"
             ],
             "reference": "https://docs.blender.org/api/main/info_tips_and_tricks.html",
-            "notes": "Existing rendering, STL and relief; additional automatic repair not implemented.",
+            "notes": "Fixed Python connector operations for rendering and silhouette relief; executable probe is not rendering validation.",
             "provider_kind": "engineering_software",
-            "execution_route": "legacy_tools",
+            "execution_route": "connector_tools",
             "tool_names": [
               "i2p_render_views",
               "i2p_fallback_model"
+            ],
+            "adapter_id": "blender",
+            "operations": [
+              "render_views",
+              "silhouette_relief"
             ]
           },
           {
@@ -735,11 +741,15 @@
               "Blender"
             ],
             "reference": null,
-            "notes": "Mesh checks and STL only; no slicing or machine release.",
+            "notes": "Fixed Python Blender STL export with framing and scale checks; no slicing or machine release.",
             "provider_kind": "engineering_software",
-            "execution_route": "legacy_tools",
+            "execution_route": "connector_tools",
             "tool_names": [
               "i2p_print_deliverable"
+            ],
+            "adapter_id": "blender",
+            "operations": [
+              "export_stl"
             ]
           },
           {
