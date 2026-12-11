@@ -5,6 +5,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import {runDirOf} from '../../paths.js';
 import {PLUGIN_VERSION} from '../../manifest.js';
 import {bytes,sha,digest,safeDir,readRegular} from '../product/store.js';
+import {runApplication} from '../python-domain.js';
 const STAGES=new Map();
 for(const [stage,names] of Object.entries({
  RECOGNIZE:['create_project','save_recognition','confirm'],
@@ -79,7 +80,7 @@ export async function traceToolCall({name,args,exec,resolveEnv,execute}){
  try{return {...result,pipeline_event:await finish(trace,name,result,null)}}
  catch{return {...result,pipeline_warning:'Operation returned but finish record failed. Inspect original records; do not automatically repeat paid calls.',pipeline_event:{event_id:trace.id,event_dir:rel(trace.root,trace.folder)}}}
 }
-export async function projectHistory(runsRoot,runId,{limit=50}={}){
+export async function projectHistory(runsRoot,runId,{limit=50,pythonPath,signal}={}){
  if(!Number.isInteger(limit)||limit<1||limit>250)throw Error('limit must be 1..250');
  const root=await projectRoot(runsRoot,runId),current=await state(root),dir=path.join(root,'industrial','pipeline','events');
  const names=await fs.readdir(dir).catch(e=>{if(e.code==='ENOENT')return [];throw e});
@@ -93,17 +94,10 @@ export async function projectHistory(runsRoot,runId,{limit=50}={}){
   }catch{events.push({event_id:id,status:'CORRUPT_OR_UNREADABLE',record_dir:rel(root,folder)})}
  }
  events.sort((a,b)=>String(b.started_at??'').localeCompare(String(a.started_at??''))||a.event_id.localeCompare(b.event_id));
- const transitions=[],seen=new Set();
- let next=current.transition_sha256,expected=current.revision_sha256;
- while(next&&transitions.length<limit){
-  if(!digest(next)||seen.has(next))throw Error('invalid revision history chain');seen.add(next);
-  const file=path.join(root,'industrial','history',next+'.json'),data=await readRegular(root,file),t=JSON.parse(data);
-  if(sha(data)!==next||t.run_id!==runId||t.to_revision!==expected)throw Error('revision transition integrity mismatch');
-  transitions.push({transition_sha256:next,from_revision:t.from_revision,to_revision:t.to_revision,reviewed_at:t.review?.reviewed_at??null,file:rel(root,file)});
-  expected=t.from_revision;next=t.previous_transition_sha256;
- }
+ const head=current.revision_sha256?{revision_sha256:current.revision_sha256,...(current.transition_sha256?{transition_sha256:current.transition_sha256}:{})}:null;
+ const {transitions,more_transitions}=head?await runApplication('revision_history',{root,run_id:runId,head,limit},{configured:pythonPath,signal}):{transitions:[],more_transitions:false};
  const dirs=['original','recognition','industrial/revisions','industrial/reviews','industrial/references','industrial/forms','industrial/shape-candidates','industrial/feedback','industrial/history','industrial/jobs','industrial/pipeline/events','models','web','print','engineering','reports','logs','submissions','patterns'];
  const directories=[];
  for(const d of dirs)if(await fs.stat(path.join(root,d)).then(s=>s.isDirectory(),()=>false))directories.push(d);
- return {ok:true,run_id:runId,run_dir:root,current,total_events:events.length,events:events.slice(0,limit),transitions,more_transitions:!!next,directories,history_scope:'Project-bound tool calls since journal introduction; legacy files remain in place, no fabricated historical events.',production_release:'NONE'};
+ return {ok:true,run_id:runId,run_dir:root,current,total_events:events.length,events:events.slice(0,limit),transitions,more_transitions,directories,history_scope:'Project-bound tool calls since journal introduction; legacy files remain in place, no fabricated historical events.',production_release:'NONE'};
 }

@@ -1,0 +1,452 @@
+{
+  "schema_version": "i2p-math-registry/1.0",
+  "native_version": "i2p-native/0.5.0",
+  "algorithms": [
+    {
+      "id": "geometry.planar_ratio",
+      "group": "vision",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "anchor_mm",
+        "observed_px",
+        "anchor_px"
+      ],
+      "description": "Same-plane proportional dimension suggestion",
+      "formula": "L=Lref*p/pref",
+      "assumptions": [
+        "same plane",
+        "perspective corrected",
+        "not calibrated measurement"
+      ],
+      "source": "https://www.robots.ox.ac.uk/~vgg/publications/2000/Criminisi00a/",
+      "backend_policy": "native_preferred",
+      "native_operation": "planar-ratio",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "geometry.shape_ratio_scale",
+      "group": "geometry",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "anchor_mm",
+        "target_ratio",
+        "anchor_ratio"
+      ],
+      "description": "Scale a reviewed generated-shape ratio from an independent dimension",
+      "formula": "L = L_anchor * r_target / r_anchor",
+      "assumptions": [
+        "normalized positive ratios in [1e-6,1]",
+        "semantic axes reviewed",
+        "uniform design scaling; not a measurement of the original"
+      ],
+      "source": null,
+      "backend_policy": "native_preferred",
+      "native_operation": "planar-ratio",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "geometry.even_openings",
+      "group": "geometry",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "span_mm",
+        "thickness_mm",
+        "divider_count"
+      ],
+      "description": "Equal clear openings",
+      "formula": "clear=(span-n*t)/(n+1)",
+      "assumptions": [
+        "parallel equal-thickness dividers"
+      ],
+      "source": null,
+      "backend_policy": "native_preferred",
+      "native_operation": "even-openings",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "geometry.centered_row",
+      "group": "geometry",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "span_mm",
+        "pitch_mm",
+        "count"
+      ],
+      "description": "Centered hole row",
+      "formula": "x_i=(span-(n-1)*pitch)/2+i*pitch",
+      "assumptions": [
+        "center distances only",
+        "no edge-strength guarantee"
+      ],
+      "source": null,
+      "backend_policy": "native_preferred",
+      "native_operation": "centered-row",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "geometry.orthographic_box",
+      "group": "geometry",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "origin_mm",
+        "size_mm"
+      ],
+      "description": "Three orthographic projections of an axis-aligned box",
+      "formula": "(x,z),(y,z),(x,y)",
+      "assumptions": [
+        "axis-aligned boxes",
+        "not hidden-line drawing"
+      ],
+      "source": null,
+      "backend_policy": "native_preferred",
+      "native_operation": "box-projections",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "geometry.face_contacts",
+      "group": "assembly",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "parts"
+      ],
+      "description": "Nominal panel intersections and contact faces",
+      "formula": "interval intersections; area=overlap_u*overlap_v",
+      "assumptions": [
+        "axis-aligned boxes",
+        "no physical joint calculation"
+      ],
+      "source": null,
+      "backend_policy": "native_preferred",
+      "native_operation": "face-contacts",
+      "native_transport": "stdin",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "manufacturing.panel_blank",
+      "group": "manufacturing",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "finished_u_mm",
+        "finished_v_mm",
+        "bands"
+      ],
+      "description": "Panel blank with explicit additive edge bands",
+      "formula": "Ublank=Ufinished-b_uMin-b_uMax; similarly V",
+      "assumptions": [
+        "additive edge bands",
+        "no automatic trim allowance"
+      ],
+      "source": null,
+      "backend_policy": "native_preferred",
+      "native_operation": "panel-blank",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "manufacturing.panel_metrics",
+      "group": "materials",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "u_mm",
+        "v_mm",
+        "thickness_mm",
+        "density_kg_m3"
+      ],
+      "description": "Rectangular panel area, perimeter, volume and mass",
+      "formula": "A=uv; P=2(u+v); V=uvt; m=V*rho*10^-9",
+      "assumptions": [
+        "uniform rectangular panel",
+        "actual density required"
+      ],
+      "source": null,
+      "backend_policy": "native_preferred",
+      "native_operation": "panel-metrics",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "engineering.shelf_beam",
+      "group": "structures",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "span_mm",
+        "depth_mm",
+        "thickness_mm",
+        "total_load_N",
+        "elastic_modulus_MPa"
+      ],
+      "description": "Idealized simply supported shelf deflection and bending stress",
+      "formula": "I=bt^3/12; delta=5wL^4/(384EI); sigma=(wL^2/8)*(t/2)/I",
+      "assumptions": [
+        "linear elastic",
+        "simply supported",
+        "uniform total load",
+        "no creep/joint/racking analysis"
+      ],
+      "source": "https://research.fs.usda.gov/fpl/wood-handbook",
+      "backend_policy": "native_preferred",
+      "native_operation": "shelf-beam",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "manufacturing.guillotine_plan",
+      "group": "manufacturing",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "stock",
+        "pieces"
+      ],
+      "description": "Greedy guillotine cutting plan for equal material and thickness",
+      "formula": "recursive full-length splits with kerf; greedy best-fit free leaf",
+      "assumptions": [
+        "explicit trim/kerf/orientation",
+        "one material/thickness per job",
+        "no optimality or machine-execution claim"
+      ],
+      "source": "https://github.com/fontanf/packingsolver",
+      "backend_policy": "native_preferred",
+      "native_operation": "guillotine-plan",
+      "native_transport": "stdin",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "manufacturing.guillotine_verify",
+      "group": "validation",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "stock",
+        "pieces",
+        "sheets"
+      ],
+      "description": "Independent cutting-tree, inventory, dimensions and area validation",
+      "formula": "Ausable=Aparts+Akerf+Afree",
+      "assumptions": [
+        "rectangular stock and full-length cut tree",
+        "not machine safety validation"
+      ],
+      "source": null,
+      "backend_policy": "native_preferred",
+      "native_operation": "guillotine-verify",
+      "native_transport": "stdin",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "furniture.open_cabinet",
+      "group": "furniture",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "width_mm",
+        "height_mm",
+        "depth_mm",
+        "panel_mm",
+        "back_mm",
+        "shelf_count"
+      ],
+      "description": "Open cabinet with equal shelf spacing",
+      "formula": "inner=W-2t; body=D-b; clear=(H-(n+2)t)/(n+1)",
+      "assumptions": [
+        "full-height sides",
+        "inset top/bottom/fixed shelves",
+        "optional applied back",
+        "nominal geometry only"
+      ],
+      "source": null,
+      "backend_policy": "native_preferred",
+      "native_operation": "open-cabinet",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "furniture.open_cabinet_preflight",
+      "group": "furniture",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "parameters"
+      ],
+      "description": "Partial cabinet parameter solving and conflict diagnosis",
+      "formula": "same open-cabinet constraints and registered full geometry; derive only known values",
+      "assumptions": [
+        "unknown values absent or null",
+        "nominal targets only",
+        "geometry solved is not user approval or manufacturing verification"
+      ],
+      "source": null,
+      "backend_policy": "native_preferred",
+      "native_operation": "cabinet-preflight",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "vision.rectify_plane",
+      "group": "vision",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "image_width_px",
+        "image_height_px",
+        "quad_px",
+        "points_px"
+      ],
+      "description": "Four-point projective plane rectification (unit plane)",
+      "formula": "p~H[u,v,1]; solve normalized linear constraints and invert H",
+      "assumptions": [
+        "coplanar annotated points",
+        "convex ordered quadrilateral",
+        "unit coordinates are not metric aspect"
+      ],
+      "source": "https://docs.opencv.org/4.x/d9/dab/tutorial_homography.html",
+      "backend_policy": "native_preferred",
+      "native_operation": "rectify-plane",
+      "native_transport": "stdin",
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "furniture.open_cabinet_reference_fit",
+      "group": "furniture",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "image_width_px",
+        "image_height_px",
+        "observation",
+        "known_parameters"
+      ],
+      "description": "Open cabinet reference-image fitting and nominal parameter suggestions",
+      "formula": "rectify front; calibrated K^-1H column norms yield aspect; check visible shelf gaps; anchor scale",
+      "assumptions": [
+        "host annotations not segmentation",
+        "calibrated zero-skew undistorted image or verified front-parallel square pixels for aspect",
+        "explicit known anchor",
+        "nominal suggestions only"
+      ],
+      "source": "https://www.robots.ox.ac.uk/~vgg/publications/2000/Criminisi00a/",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "linear.solve_dense",
+      "group": "linear_algebra",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "matrix",
+        "rhs"
+      ],
+      "description": "Small dense linear equality system",
+      "formula": "Ax=b; row scaling, partial pivoting and backward residual",
+      "assumptions": [
+        "square system of order 1..16",
+        "reject singular or numerically unstable pivots",
+        "backward error is not a condition-number bound"
+      ],
+      "source": null,
+      "backend_policy": "native_required",
+      "native_operation": "solve-dense",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": null
+    },
+    {
+      "id": "geometry.vector3_metrics",
+      "group": "geometry",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "a",
+        "b"
+      ],
+      "description": "Three-dimensional vector metrics",
+      "formula": "dot, cross, Euclidean norms and distance",
+      "assumptions": [
+        "finite Cartesian vectors in consistent units",
+        "not a measurement or coordinate calibration"
+      ],
+      "source": null,
+      "backend_policy": "native_required",
+      "native_operation": "vector3-metrics",
+      "native_transport": "argv",
+      "input_adapter": "python",
+      "fallback_backend": null
+    }
+  ],
+  "cabinet_fields": [
+    [
+      "width_mm",
+      "Overall width",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "height_mm",
+      "Overall height",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "depth_mm",
+      "Overall depth (including back)",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "panel_mm",
+      "Common panel thickness",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "back_mm",
+      "Applied back thickness (0 means none)",
+      "mm",
+      0,
+      100000
+    ],
+    [
+      "shelf_count",
+      "Fixed equally spaced shelves",
+      "count",
+      0,
+      50
+    ]
+  ]
+}

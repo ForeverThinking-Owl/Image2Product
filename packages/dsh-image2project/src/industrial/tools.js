@@ -1,7 +1,7 @@
 // Industrial plugin tool definitions; no host-specific runtime and no legacy tool dependencies.
-import { listIndustrialCapabilities } from './connections/software/capabilities.js'
-import { algorithmCatalog } from './math/registry.js'
-import { backendPolicy, executePreferredAlgorithm } from './math/native-execution.js'
+import { listIndustrialCapabilities } from './capabilities.js'
+import { executePreferredAlgorithm } from './math/native-execution.js'
+import { runMath } from './python-domain.js'
 import { inspectHardwareProfile, checkHardwareFit } from './connections/hardware/profiles.js'
 import { openProductStore } from './product/store.js'
 import { parameterForm } from './product/parameter-form.js'
@@ -43,10 +43,9 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     description:'List deterministic algorithms and separately classified mathematical knowledge, assumptions, versions and display precision. Optional knowledge_kind filters knowledge entries, not executable algorithms. No web research or code generation.',
     parameters:{type:'object',additionalProperties:false,properties:{group:{type:'string'},knowledge_kind:{type:'string',enum:["theorem","mathematical_formula","mathematical_constant","exact_conversion","empirical_formula","engineering_model","numerical_algorithm","heuristic","numerical_tolerance"]}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
-    async execute(args){
-      const catalog=await readJson(new URL('./math/knowledge/catalog.json',import.meta.url));
-      const algorithms=algorithmCatalog(args.group).map(a=>({...a,backend_policy:backendPolicy(a.id),knowledge_ids:catalog.entries.filter(e=>e.algorithms.includes(a.id)).map(e=>e.id)}));
-      return {ok:true,algorithms,knowledge:{...catalog,entries:catalog.entries.filter(e=>!args.knowledge_kind||e.kind===args.knowledge_kind)}};
+    async execute(args,exec){
+      try{return await runMath('algorithms',args,{configured:config.pythonPath,signal:exec?.signal})}
+      catch(e){return {ok:false,error:String(e.message||e)}}
     },
   })
   register({
@@ -54,7 +53,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     description:'Execute exactly one registered math algorithm with explicit inputs. Never invent a formula or execute arbitrary code. Results are calculations/drafts, not production release.',
     parameters:{type:'object',additionalProperties:false,required:['algorithm_id','inputs'],properties:{run_id:{type:'string',description:'Project id for calculation trace; omit only for standalone calculations'},algorithm_id:{type:'string'},inputs:{type:'object',additionalProperties:true}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
-    async execute(args,exec){return executePreferredAlgorithm(args.algorithm_id,args.inputs,{signal:exec?.signal})},
+    async execute(args,exec){return executePreferredAlgorithm(args.algorithm_id,args.inputs,{configured:config.pythonPath,signal:exec?.signal})},
   })
   register({
     name:'i2p_hardware_catalog',
@@ -68,11 +67,11 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     description:'Validate an explicit sourced hardware profile, optionally check printer or panel-saw fit against declared limits. No machine control or claims of connectivity.',
     parameters:{type:'object',additionalProperties:false,required:['profile'],properties:{run_id:{type:'string'},profile:{type:'object',additionalProperties:true},job:{type:'object',additionalProperties:true}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
-    async execute(args){try{return args.job===undefined?inspectHardwareProfile(args.profile):checkHardwareFit({profile:args.profile,job:args.job})}catch(e){return {ok:false,error:String(e.message||e)}}},
+    async execute(args,exec){try{return args.job===undefined?inspectHardwareProfile(args.profile):await checkHardwareFit({profile:args.profile,job:args.job},{configured:config.pythonPath,signal:exec?.signal})}catch(e){return {ok:false,error:String(e.message||e)}}},
   })
 
   // ---------------------------------------------------------- first industrial workflow
-  async function productStore(args,exec){return openProductStore({...await resolveEnv(exec),runId:args.run_id})}
+  async function productStore(args,exec){return openProductStore({...await resolveEnv(exec),runId:args.run_id,pythonPath:config.pythonPath,signal:exec?.signal})}
   const runIdSchema={type:'string',description:'Existing run id'};
   const proposalEntry={type:'object',additionalProperties:false,required:['value','reason'],properties:{value:{type:'number'},reason:{type:'string',description:'Design rationale, not measured evidence'}}};
   const sourceEntry={type:'object',additionalProperties:false,required:['value','unit','kind','url','title','publisher','locator','accessed_on','applicability'],properties:{value:{type:'number'},unit:{type:'string',enum:['mm','count']},kind:{type:'string',enum:['EXACT_MODEL_SPEC','REFERENCE_PRODUCT_SPEC','MATERIAL_OR_COMPONENT_SPEC','ENGINEERING_REFERENCE']},url:{type:'string'},title:{type:'string'},publisher:{type:'string'},locator:{type:'string'},accessed_on:{type:'string'},applicability:{type:'string',description:'Exact model/variant match evidence or limitations for a design reference; not measured data'}}};
@@ -92,8 +91,8 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   const edgePixels={type:'array',minItems:2,maxItems:2,items:pixelPoint};
   register({
     name:'i2p_furniture_reference',
-    description:'After recognizing the actual archived image and target subject, annotate front corners TL/TR/BR/BL in original raster pixels, visible structural features and optional coplanar inner/shelf edges. Fit only the registered open rectangular cabinet profile. Optional verified camera calibration/front-parallel evidence and a supplied nominal width or height enable metric proposals; ordinary perspective gives only within-plane fractions. No image detection, no guessing hidden parameters or absolute scale. Save content-addressed reference evidence and return missing parameters; pass reference_sha256 to i2p_furniture_parameters.',
-    parameters:{type:'object',additionalProperties:false,required:['run_id','subject_id','observation'],properties:{run_id:runIdSchema,subject_id:{type:'string'},known_parameters:{type:'object',additionalProperties:false,properties:cabinetNumeric},observation:{type:'object',additionalProperties:false,required:['front_quad_px','features'],properties:{
+    description:'Use the host multimodal model or user to inspect the actual archived image and target subject; supply annotation_context with original raster identity and limitations when available. Annotate front corners TL/TR/BR/BL in original raster pixels, visible structural features and optional coplanar inner/shelf edges. Fit only the registered open rectangular cabinet profile. Optional verified camera calibration/front-parallel evidence and a supplied nominal width or height enable metric proposals; ordinary perspective gives only within-plane fractions. No image detection, no guessing hidden parameters or absolute scale. Save content-addressed reference evidence and return missing parameters; pass reference_sha256 to i2p_furniture_parameters.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','subject_id','observation'],properties:{run_id:runIdSchema,subject_id:{type:'string'},annotation_context:{type:'object',additionalProperties:false,required:['origin','image_sha256','image_width_px','image_height_px','coordinate_space','limitations'],properties:{origin:{type:'string',enum:['HOST_MODEL','USER']},image_sha256:{type:'string'},image_width_px:{type:'integer'},image_height_px:{type:'integer'},coordinate_space:{type:'string',enum:['ORIGINAL_RASTER_PIXELS']},limitations:{type:'array',maxItems:32,items:{type:'string'}}}},known_parameters:{type:'object',additionalProperties:false,properties:cabinetNumeric},observation:{type:'object',additionalProperties:false,required:['front_quad_px','features'],properties:{
       front_quad_px:quadPixels,right_quad_px:quadPixels,
       camera:{type:'object',additionalProperties:false,required:['mode'],properties:{mode:{type:'string',enum:['unknown','front_parallel','calibrated']},reference:{type:'string'},undistorted:{type:'boolean'},square_pixels:{type:'boolean'},fx:{type:'number'},fy:{type:'number'},cx:{type:'number'},cy:{type:'number'}}},
       features:{type:'object',additionalProperties:false,properties:{...Object.fromEntries(['open_front','rectangular','full_height_sides','inset_horizontal_panels','doors','drawers','vertical_dividers','all_shelves_visible','coplanar_front_edges'].map(k=>[k,{type:['boolean','null']}])) ,back:{type:'string',enum:['present','absent','unknown']}}},
@@ -150,7 +149,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     name:'i2p_project_history',
     description:'Read project pipeline events, linked Product IR revisions and categorized directories. UNKNOWN means interrupted; old revisions and draft outputs are not production approvals.',
     parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,limit:{type:'integer',minimum:1,maximum:250}}},
-    output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>projectHistory((await resolveEnv(exec)).runsRoot,args.run_id,{limit:args.limit??50}))},
+    output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>projectHistory((await resolveEnv(exec)).runsRoot,args.run_id,{limit:args.limit??50,pythonPath:config.pythonPath,signal:exec?.signal}))},
   })
 
   register({

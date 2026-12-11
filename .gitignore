@@ -1,28 +1,21 @@
-# Runtime artifacts are not source
+# Runtime projects, local evidence, generated outputs and credentials
 runs/
+i2p-runs/
 *.tmp
 *.part
+secrets/
+.env
+tripo_api_key.txt
+.mcp.local.json
 
-# Dependencies and local environments
+# Dependencies and generated packages
 node_modules/
 .venv/
 __pycache__/
 *.pyc
-
-# Never commit local credentials
-secrets/
-.env
-
-# Portable local builds and credentials
-/dist/
-/node_modules/
-*.tgz
-.env
-tripo_api_key.txt
+*.egg-info/
 /build/
+/dist/
 **/native/build/
-/third_party/mcp/
-/.mcp.local.json
-
-/i2p-runs/
+*.tgz
 /third_party/mcp/

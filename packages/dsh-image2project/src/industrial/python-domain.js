@@ -1,0 +1,69 @@
+// Thin transport for the fixed Python domain operations.
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {fileURLToPath} from 'node:url';
+import {readFileSync} from 'node:fs';
+import {pythonCandidates} from '../engine.js';
+
+const exec=promisify(execFile);
+const script=fileURLToPath(new URL('../../engine/domain/core.py',import.meta.url));
+const applicationScript=fileURLToPath(new URL('../../engine/domain/application.py',import.meta.url));
+const mathScript=fileURLToPath(new URL('../../engine/domain/mathematics.py',import.meta.url));
+export const domainContracts=JSON.parse(readFileSync(new URL('../../engine/domain/src/i2p_domain/contracts.json',import.meta.url),'utf8'));
+const protocol='i2p-python-domain/1.0';
+const operations=new Set(['probe','normalize_proposals','complete_design','design_record','normalize_sources','fill_sources','source_record','normalize_annotations','plan_iteration','build_cabinet_ir']);
+const applicationOperations=new Set(['probe','revision_head','revision_read','revision_review','revision_history','revision_commit']);
+const mathOperations=new Set(['algorithms','execute','native_probe','native_check','format_number','execute_standard','validate_stock_pieces']);
+
+function checkSourceUrls(operation,result){
+ const records=operation==='normalize_sources'?result:
+   ['fill_sources','source_record'].includes(operation)?result?.sources:
+   operation==='build_cabinet_ir'?result?.parameter_research?.sources:null;
+ for(const entry of Object.values(records??{})){
+  const url=new URL(entry.url);
+  if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!url.hostname||url.hostname==='localhost')throw Error('public HTTP(S) source URL required');
+ }
+}
+async function callPython(channel,operation,args={},options={}){
+ const application=channel==='application',math=channel==='math';
+ const allowed=math?mathOperations:application?applicationOperations:operations;
+ const wireProtocol=math?'i2p-python-math/1.0':application?'i2p-python-application/1.0':protocol;
+ const entry=math?mathScript:application?applicationScript:script;
+ const inputLimit=(math?16:application?8:2)*1024*1024;
+ const outputLimit=(math?48:application?16:4)*1024*1024+4096;
+ if(!allowed.has(operation))throw Error('unknown Python '+channel+' operation');
+ if(options.signal?.aborted)throw Error('domain call cancelled');
+ const payload=JSON.stringify({protocol:wireProtocol,operation,arguments:args},(_key,value)=>{
+  if(typeof value==='number'&&!Number.isFinite(value))throw Error('nonfinite domain input');
+  return value;
+ });
+ if(Buffer.byteLength(payload,'utf8')>inputLimit)throw Error(channel+' request exceeds size limit');
+ const explicit=options.configured||process.env.I2P_PYTHON;
+ for(const python of explicit?[explicit]:pythonCandidates()){
+  if(options.signal?.aborted)throw Error('domain call cancelled');
+  let output;
+  try{
+   const running=exec(python,['-I','-B',entry],{signal:options.signal,timeout:math?35000:application?30000:15000,maxBuffer:outputLimit,windowsHide:true,encoding:'utf8'});
+   running.child.stdin.on('error',()=>{});
+   running.child.stdin.end(payload,'utf8');
+   output=await running;
+  }catch(e){
+   if(e.code==='ENOENT'&&!explicit)continue;
+   if(options.signal?.aborted)throw Error('domain call cancelled');
+   throw Error('Python domain unavailable or failed: '+(e.code??'execution error')+'; configure Python 3.8+ with I2P_PYTHON or pythonPath');
+  }
+  let reply;
+  try{reply=JSON.parse(output.stdout)}catch{throw Error('invalid Python domain JSON response')}
+  if(!reply||reply.protocol!==wireProtocol||typeof reply.ok!=='boolean')throw Error('invalid Python domain protocol response');
+  if(!reply.ok)throw Error(typeof reply.error==='string'?reply.error:'Python domain validation failed');
+  if(!Object.hasOwn(reply,'result'))throw Error('missing Python domain result');
+  if(!application&&!math)checkSourceUrls(operation,reply.result);
+  return reply.result;
+ }
+ throw Error('Python domain unavailable; install Python 3.8+ or configure I2P_PYTHON or pythonPath');
+}
+
+export const runDomain=(operation,args={},options={})=>callPython('domain',operation,args,options);
+export const runApplication=(operation,args={},options={})=>callPython('application',operation,args,options);
+
+export const runMath=(operation,args={},options={})=>callPython('math',operation,args,options);

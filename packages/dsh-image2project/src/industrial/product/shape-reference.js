@@ -3,8 +3,7 @@ import path from 'node:path';
 import {currentContext} from '../../guard.js';
 import {bytes,sha,digest,canonical,readRegular} from './store.js';
 import {exact} from '../math/contracts.js';
-import {executeAlgorithm} from '../math/registry.js';
-import {executePreferredAlgorithm} from '../math/native-execution.js';
+import {executePreferredAlgorithm,executeStandardAlgorithm} from '../math/native-execution.js';
 export const shapeDimensions=['width_mm','height_mm','depth_mm'];
 const axisIndex={x:0,y:1,z:2};
 const algorithm='geometry.shape_ratio_scale';
@@ -48,29 +47,36 @@ export async function readShapeEvidence({root,runsRoot,repoRoot,runId},request,s
 
 // Pure browser helper; it fills only empty fields from the chosen independent anchor.
 // The actual import/save recalculates using the registered native-preferred algorithm.
-export function browserShapeSuggestions(ratios,anchorField,known){
- const a=known[anchorField],r=ratios[anchorField],suggestions={};
- if(typeof a!=='number'||!Number.isFinite(a)||a<1e-6||a>100000||!(r>=1e-6&&r<=1))return suggestions;
+// Recompute only untouched shape-generated fields and blanks; preserve user edits,
+// sourced values and previous reviewed revisions. Self-contained for offline HTML.
+export function browserShapeRefresh(ratios,anchorField,known,tracked={}){
+ const updates={},nextTracked={},stale=[];
+ const a=known[anchorField],r=ratios[anchorField];
+ const anchorValid=typeof a==='number'&&Number.isFinite(a)&&a>=1e-6&&a<=100000&&r>=1e-6&&r<=1;
  for(const id of ['width_mm','height_mm','depth_mm']){
-  if(id===anchorField||known[id]!==undefined&&known[id]!==null)continue;
-  const v=a*ratios[id]/r;
-  if(Number.isFinite(v)&&v>=1e-6&&v<=100000)suggestions[id]=v;
+  if(id===anchorField)continue;
+  const old=known[id],owned=Object.hasOwn(tracked,id)&&old===tracked[id];
+  if(!owned&&old!==null&&old!==undefined)continue;
+  const v=anchorValid?a*ratios[id]/r:null;
+  const valid=typeof v==='number'&&Number.isFinite(v)&&v>=1e-6&&v<=100000;
+  if(valid){updates[id]=v;nextTracked[id]=v;if(owned&&Math.abs(v-old)>1e-12*Math.max(1,Math.abs(old)))stale.push(id);}
+  else if(owned){updates[id]=null;stale.push(id);}
  }
- return suggestions;
+ return {updates,tracked:nextTracked,stale};
 }
 
-export async function evaluateShape(evidence,known,{signal,execute=executePreferredAlgorithm}={}){
+export async function evaluateShape(evidence,known,{signal,configured,execute=executePreferredAlgorithm}={}){
  const anchor_field=evidence.request.anchor_field,anchor_mm=known[anchor_field];
  const result={state:'NEED_ANCHOR',anchor_field,anchor_mm:inRange(anchor_mm)?anchor_mm:null,nominal_predictions:{},suggestions:{},filled_fields:[],conflicts:[],warnings:[],calculations:[],candidate_parameters:{...known}};
  if(!inRange(anchor_mm))return result;
  result.state='SCALED_NOMINAL_CANDIDATE';
  for(const id of shapeDimensions.filter(id=>id!==anchor_field)){
   const input={anchor_mm,target_ratio:evidence.ratios[id],anchor_ratio:evidence.ratios[anchor_field]};
-  const c=await execute(algorithm,input,{signal});
+  const c=await execute(algorithm,input,{signal,configured});
   if(!c.ok||c.result?.authority!=='GENERATED_SHAPE_NOMINAL_SUGGESTION')throw Error('shape ratio calculation blocked: '+(c.error??'invalid result'));
   const v=c.result.value_mm;
   result.nominal_predictions[id]=v;
-  result.calculations.push({parameter_id:id,algorithm_id:c.algorithm_id,algorithm_version:c.algorithm_version,inputs:input,result_mm:v,execution_backend:c.execution_backend??{kind:'js_historical_verification'}});
+  result.calculations.push({parameter_id:id,algorithm_id:c.algorithm_id,algorithm_version:c.algorithm_version,inputs:input,result_mm:v,execution_backend:c.execution_backend});
   if(!inRange(v)){result.warnings.push({field:id,reason:'Scaled candidate exceeds the cabinet parameter domain; review design without adopting it.'});continue}
   if(known[id]===undefined||known[id]===null){result.suggestions[id]=v;result.filled_fields.push(id);result.candidate_parameters[id]=v}
   else if(!close(known[id],v))result.conflicts.push({field:id,retained_value:known[id],shape_value:v,reason:'Existing target differs from generated-shape proportion; preserve it and review intent.'});
@@ -88,8 +94,8 @@ export async function buildShapeBinding(evidence,parameters,options={}){
   production_release:'NONE'};
 }
 
-export async function verifyHistoricalShapeBinding(evidence,parameters,record){
- const expected=await buildShapeBinding(evidence,parameters,{execute:executeAlgorithm});
+export async function verifyHistoricalShapeBinding(evidence,parameters,record,options={}){
+ const expected=await buildShapeBinding(evidence,parameters,{...options,execute:executeStandardAlgorithm});
  const stripBackend=r=>({...r,calculations:r.calculations.map(({execution_backend,...c})=>c)});
  if(canonical(stripBackend(record))!==canonical(stripBackend(expected)))throw Error('shape parameter binding differs from registered math and receipt');
 }

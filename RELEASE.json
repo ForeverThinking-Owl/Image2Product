@@ -5,7 +5,7 @@
   "native_kernel": "0.5.0",
   "tools": 34,
   "algorithms": 17,
-  "provider_inventory": 64,
+  "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture.open_cabinet",
   "production_release": false,
@@ -14,7 +14,6 @@
     "product": "i2p-product/1.0",
     "provider_result": "i2p-provider-result/1.0"
   },
-  "test_policy": "CI result is authoritative for the exact commit; no claim of production readiness or platform-store publication.",
   "math_knowledge": {
     "catalog_version": "1.2.0",
     "kinds": 9,
@@ -25,6 +24,6 @@
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "compatibility_only": 1
+    "python_only": 1
   }
 }
