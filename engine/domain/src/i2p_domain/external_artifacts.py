@@ -12,7 +12,7 @@ import re
 from decimal import Decimal, localcontext
 
 from .contracts import require
-from . import mesh_artifacts, bom_dxf
+from . import mesh_artifacts, bom_dxf, gdt
 
 MAX_BYTES = 128 * 1024
 HEADER = ["part_id", "role", "finished_u_mm", "finished_v_mm", "thickness_mm",
@@ -23,6 +23,8 @@ STEP_TYPE = "nominal_cabinet_assembly_step"
 
 
 def describe(artifact_type=TYPE):
+    if artifact_type == gdt.TYPE:
+        return gdt.describe()
     if artifact_type == bom_dxf.TYPE:
         return bom_dxf.describe()
     if artifact_type in mesh_artifacts.TYPES:
@@ -51,7 +53,7 @@ def describe(artifact_type=TYPE):
 
 
 def descriptors():
-    return [describe(kind) for kind in (TYPE, STEP_TYPE, *mesh_artifacts.TYPES, bom_dxf.TYPE)]
+    return [describe(kind) for kind in (TYPE, STEP_TYPE, *mesh_artifacts.TYPES, bom_dxf.TYPE, gdt.TYPE)]
 
 
 def describe_provider(provider_id):
@@ -75,7 +77,7 @@ def normalize_provenance(value, revision):
 
 
 def validate(revision, product_ir, artifact_type, source_sha256, content_base64, provenance, print_scale=None, source_units=None, drawing_sha256=None, drawing_content_base64=None):
-    require(artifact_type in (TYPE, bom_dxf.TYPE, *mesh_artifacts.TYPES), "EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED")
+    require(artifact_type in (TYPE, bom_dxf.TYPE, gdt.TYPE, *mesh_artifacts.TYPES), "EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED")
     maximum = describe(artifact_type)["max_bytes"]
     require(isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{64}", revision),
             "invalid revision SHA256")
@@ -103,6 +105,9 @@ def validate(revision, product_ir, artifact_type, source_sha256, content_base64,
         require(0 < len(drawing) <= bom_dxf.MAX_DXF and hashlib.sha256(drawing).hexdigest() == drawing_sha256, "DXF size or digest mismatch")
         return bom_dxf.validate(revision, product_ir, raw, drawing, source_sha256, drawing_sha256, provenance)
     require(drawing_sha256 is None and drawing_content_base64 is None, "unexpected companion drawing")
+    if artifact_type == gdt.TYPE:
+        require(print_scale is None and source_units is None, "inspection units and scale are fixed")
+        return gdt.validate(revision, product_ir, raw, source_sha256, provenance)
     if artifact_type in mesh_artifacts.TYPES:
         return mesh_artifacts.validate(artifact_type, revision, product_ir, source_sha256, raw, provenance, print_scale, source_units)
     require(print_scale is None and source_units is None, "CSV units and scale are fixed by the contract")

@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.3.0",
+  "catalog_version": "1.4.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -472,6 +472,21 @@
       ],
       "algorithms": [
         "engineering.worst_case_linear_chain"
+      ]
+    },
+    {
+      "id": "formula.straight_axis_zone",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Straight segment cylindrical zone bounds",
+      "statement": "For transverse endpoints a,b and fixed nominal center q, the maximum squared radial distance on the straight segment is max(||a-q||^2,||b-q||^2) by convexity. The minimum diameter of a freely translated parallel cylinder containing that segment is ||a-b||. A radial endpoint error bound e changes each radial norm by at most e and the endpoint difference norm by at most 2e (triangle inequality).",
+      "assumptions": [
+        "Fixed orthonormal datum and declared straight fitted axis segment",
+        "Exact squared comparisons of bounded decimal coordinates; no statistical uncertainty distribution",
+        "Not a full GD&T datum simulator, tolerance-zone interpretation or physical qualification"
+      ],
+      "algorithms": [
+        "engineering.straight_axis_zone"
       ]
     }
   ]
