@@ -1,0 +1,52 @@
+{
+  "name": "image2project-agent",
+  "version": "0.14.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "pi-package",
+    "agent-skills",
+    "mcp",
+    "image-to-3d"
+  ],
+  "bin": {
+    "image2project": "skills/image2project/scripts/image2project.mjs"
+  },
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  },
+  "scripts": {
+    "build:packages": "node scripts/package.mjs",
+    "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
+    "build:native": "cmake -S packages/dsh-image2project/native -B build/native && cmake --build build/native --config Release",
+    "vendor:mcp": "node scripts/vendor-mcp.mjs",
+    "mcp:software": "node skills/image2project/scripts/software-mcp.mjs",
+    "sync:knowledge": "python3 scripts/sync-math-knowledge.py --write"
+  },
+  "files": [
+    "plugin.json",
+    "mcp.json",
+    ".claude-plugin/",
+    ".codex-plugin/",
+    ".mcp.json",
+    "skills/",
+    "packages/dsh-image2project/",
+    "platforms/",
+    "scripts/",
+    "docs/",
+    "README.md",
+    "LICENSE",
+    "mcp/",
+    "AGENTS.md",
+    "VERSION",
+    "RELEASE.json",
+    "requirements/"
+  ]
+}

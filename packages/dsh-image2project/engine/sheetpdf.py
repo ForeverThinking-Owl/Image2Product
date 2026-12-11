@@ -173,6 +173,16 @@ for index, page in enumerate(pages):
 
 os.makedirs(out_dir, exist_ok=True)
 pdf = os.path.join(out_dir, "%s-1to1.pdf" % template.get("id", "pattern"))
+if too_big or not images:
+    print(json.dumps({"ok": False, "error": {"code": "A4_OVERFLOW", "message": "pieces do not fit A4: " + ", ".join(too_big)}}))
+    raise SystemExit(2)
+if spare:
+    calibration = Image.new("RGB", (int(A4[0]*PX), int(A4[1]*PX)), (255,255,255))
+    cd = ImageDraw.Draw(calibration)
+    x0, y0 = MARGIN*PX, (MARGIN+10)*PX
+    cd.rectangle([x0, y0, x0+100*PX, y0+100*PX], outline=(100,100,100), width=2)
+    cd.text((x0, y0-55), "100 mm calibration - print at 100%", fill=(40,40,40), font=F_MID)
+    images.append(calibration)
 images[0].save(pdf, "PDF", resolution=DPI, save_all=True, append_images=images[1:])
 for i, im in enumerate(images):
     im.save(os.path.join(out_dir, "page%d.png" % (i + 1)))

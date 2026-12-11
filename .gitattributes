@@ -1,4 +1,4 @@
-# 统一换行，避免 Windows 检出后产生字节差异
+# Normalize line endings to keep byte hashes stable across platforms.
 * text=auto eol=lf
 *.png binary
 *.glb binary

@@ -116,7 +116,7 @@ const asArray = (value) => (Array.isArray(value) ? value : value === undefined |
  * Assemble the machine-owned fields around what the model observed.
  * Only semantic fields come from the model; identity fields are derived.
  */
-export function assembleRecognition(authored, { runId, input, observation }) {
+export function assembleRecognition(authored, { runId, input, observation, visionModel }) {
   const normalized = []
   const subjects = asArray(authored?.subjects).map((subject) => {
     if (!isPlainObject(subject)) return subject
@@ -147,7 +147,8 @@ export function assembleRecognition(authored, { runId, input, observation }) {
     background_to_ignore: asArray(authored?.background_to_ignore),
     unknown_or_invisible: asArray(authored?.unknown_or_invisible),
     provenance: {
-      vision_model: 'deepseek-flash@dsh-session',
+      vision_model: visionModel || 'host_session_model_unspecified',
+      vision_model_source: visionModel ? 'HOST_DECLARED' : 'UNSPECIFIED',
       vision_raw_file: observation?.file ?? null,
       vision_raw_sha256: observation?.sha256 ?? null,
       authored_at: observation?.at ?? new Date().toISOString(),

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "image2project": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/skills/image2project/scripts/image2project.mjs",
+        "mcp"
+      ]
+    }
+  }
+}

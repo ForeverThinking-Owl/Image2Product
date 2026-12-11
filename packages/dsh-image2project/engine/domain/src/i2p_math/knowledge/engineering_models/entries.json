@@ -1,0 +1,31 @@
+[
+  {
+    "id": "model.shelf_beam",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Simply supported shelf beam",
+    "statement": "I=b*t^3/12; delta=5*w*L^4/(384*E*I); sigma=(w*L^2/8)*(t/2)/I.",
+    "assumptions": [
+      "Linear elastic idealization; simply supported; uniform load; actual elastic modulus; no creep, joint or racking assessment."
+    ],
+    "algorithms": [
+      "engineering.shelf_beam"
+    ],
+    "source": "https://research.fs.usda.gov/fpl/wood-handbook"
+  },
+  {
+    "id": "model.open_cabinet",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Open rectangular cabinet",
+    "statement": "Full-height sides, inset horizontal panels, equal clear openings, optional externally applied back; inner=W-2*t; body=D-back; clear=(H-(n+2)*t)/(n+1).",
+    "assumptions": [
+      "Nominal design rules; no physical joint, material or process validation."
+    ],
+    "algorithms": [
+      "furniture.open_cabinet",
+      "furniture.open_cabinet_preflight",
+      "furniture.open_cabinet_reference_fit"
+    ]
+  }
+]

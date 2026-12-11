@@ -6,14 +6,14 @@
  * to be one — the footer says so on the card itself.
  */
 import path from 'node:path'
-import { MODE_ZH } from './prompt.js'
+import { MODE_LABEL } from './prompt.js'
 
-export const CARD_RENDERER_VERSION = 'card.py/1.0.0'
+export const CARD_RENDERER_VERSION = 'card.py/1.1.0'
 
 export const CARD_BRAND = 'Image2Project V1.0 / PROMPT CARD'
-export const CARD_TITLE = '对象重建约束卡'
+export const CARD_TITLE = 'Reconstruction constraint card'
 export const CARD_FOOTER = [
-  '审核副本 · 不进入重建输入 · 本页不需要渲染为三维内容',
+  'Review copy - not reconstruction input or a 3D render',
 ]
 
 /** Where the PNG and its sidecar live for one prompt version. */
@@ -59,7 +59,7 @@ export function buildCardSpec({ runId, mode, version, promptSha, blocks, font })
     font: font ?? undefined,
     brand: CARD_BRAND,
     title: CARD_TITLE,
-    badge: mode + ' · ' + (MODE_ZH[mode] ?? '') + ' · ' + version,
+    badge: mode + ' · ' + (MODE_LABEL[mode] ?? '') + ' · ' + version,
     meta_line: 'RUN ' + runId + '   |   PROMPT SHA256 ' + String(promptSha).slice(0, 16) + '   |   PROMPT ' + version,
     blocks,
     footer: [

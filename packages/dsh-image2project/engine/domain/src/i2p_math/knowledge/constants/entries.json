@@ -1,0 +1,58 @@
+[
+  {
+    "id": "constant.pi",
+    "kind": "mathematical_constant",
+    "version": "1.0.0",
+    "title": "Pi",
+    "statement": "Ratio of circumference to diameter in Euclidean geometry.",
+    "assumptions": [
+      "Exact value is symbolic; decimal is an approximation."
+    ],
+    "algorithms": [],
+    "symbol": "pi",
+    "decimal_8": "3.14159265",
+    "exact_definition": "circumference/diameter"
+  },
+  {
+    "id": "constant.e",
+    "kind": "mathematical_constant",
+    "version": "1.0.0",
+    "title": "Euler's number",
+    "statement": "Base of the natural logarithm.",
+    "assumptions": [
+      "Exact value is symbolic; decimal is an approximation."
+    ],
+    "algorithms": [],
+    "symbol": "e",
+    "decimal_8": "2.71828183",
+    "exact_definition": "lim(n->infinity)(1+1/n)^n"
+  },
+  {
+    "id": "constant.sqrt2",
+    "kind": "mathematical_constant",
+    "version": "1.0.0",
+    "title": "Square root of two",
+    "statement": "Positive square root of 2.",
+    "assumptions": [
+      "Exact value is symbolic; decimal is an approximation."
+    ],
+    "algorithms": [],
+    "symbol": "sqrt(2)",
+    "decimal_8": "1.41421356",
+    "exact_definition": "positive x with x^2=2"
+  },
+  {
+    "id": "constant.golden_ratio",
+    "kind": "mathematical_constant",
+    "version": "1.0.0",
+    "title": "Golden ratio",
+    "statement": "Positive solution of x^2=x+1.",
+    "assumptions": [
+      "Exact value is symbolic; decimal is an approximation."
+    ],
+    "algorithms": [],
+    "symbol": "phi",
+    "decimal_8": "1.61803399",
+    "exact_definition": "(1+sqrt(5))/2"
+  }
+]

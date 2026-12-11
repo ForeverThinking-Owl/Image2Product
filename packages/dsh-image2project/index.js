@@ -77,8 +77,8 @@ export function apply(ctx, config) {
     try {
       skills.register({
         name: 'image2project',
-        description: 'Turn one photo of a real, man-made object into a reviewed reconstruction constraint, a Tripo model and Web/print/engineering deliverables — entirely inside this session.',
-        whenToUse: 'The user provides a photo of a physical object and asks to model, replicate, print or draw it; or mentions Image2Project, 图生3D, 建模, 重建约束.',
+        description: 'Industrial design plugin for reviewed image interpretation, deterministic engineering, iterative revisions and Web/print/engineering deliverables.',
+        whenToUse: 'The user provides a photo of a physical object and asks to model, replicate, print or draw it; or mentions Image2Project, image-to-3D, modeling, engineering or manufacturing.',
         source: 'custom',
         invocation: { modelInvocable: true, userInvocable: true },
         content: loadSkillBody(),
