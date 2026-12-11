@@ -19,12 +19,11 @@ def native_check(algorithm_id,native_values):
 def execute(algorithm_id,inputs):
     spec=lookup(algorithm_id);exact(inputs,spec["input_fields"]);finite_tree(inputs)
     standard.validate_inputs(algorithm_id,inputs)
-    force_python=standard.force_python_backend(algorithm_id,inputs)
-    file=native.resolve_kernel() if spec["native_operation"] and not force_python else None
+    file=native.resolve_kernel() if spec["native_operation"] else None
     if file is not None:
         # A present but failed/mismatched binary blocks; never silently downgrade.
         return {"route":"result",**native.execute(algorithm_id,inputs,file)}
-    if spec["backend_policy"]=="native_required" or (spec["native_operation"] and os.environ.get("I2P_REQUIRE_NATIVE")=="1" and not force_python):
+    if spec["backend_policy"]=="native_required" or (spec["native_operation"] and os.environ.get("I2P_REQUIRE_NATIVE")=="1"):
         return {"route":"blocked","error":"NATIVE_KERNEL_REQUIRED"}
     result=standard.execute(algorithm_id,inputs)
-    return {"route":"result","result":result,"execution_backend":{"kind":"python_stdlib","reason":"native kernel not installed"}}
+    return {"route":"result","result":result,"execution_backend":{"kind":"python_stdlib","reason":"native kernel not installed" if spec["native_operation"] else "registered Python implementation"}}

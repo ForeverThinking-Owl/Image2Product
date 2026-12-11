@@ -6,7 +6,7 @@ export async function checkNativeCabinet(model,signal,options={}){
  const native=await runNative('open-cabinet',['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count'].map(k=>p[k]),signal,options);
  if(!native){
   if(process.env.I2P_REQUIRE_NATIVE==='1')throw Error('NATIVE_KERNEL_REQUIRED');
-  return {status:'COMPATIBILITY_JS_ONLY',reason:'Native kernel not installed; native parity not checked.'};
+  return {status:'NATIVE_NOT_AVAILABLE',reason:'Native kernel not installed; native parity not checked.'};
  }
  const actual=native.result;
  if(actual.kernel_version!=='0.5.0'||!Array.isArray(actual.parts)||actual.parts.length!==model.parts.length)throw Error('native cabinet inventory mismatch');

@@ -4,7 +4,7 @@ from pathlib import Path
 from ..contracts import finite,finite_tree,require
 from ..registry import NATIVE_VERSION,lookup
 from . import standard
-from ..manufacturing.guillotine import validate_stock,validate_pieces,MAX_NODES,SCOPE,NOTE
+from ..manufacturing.guillotine import validate_stock,validate_pieces,verify_guillotine,MAX_NODES,SCOPE,NOTE
 from ..industries.furniture.cabinet import cabinet_from_native,native_preflight_values,native_preflight_result
 from ..geometry.projective import image_size,point
 
