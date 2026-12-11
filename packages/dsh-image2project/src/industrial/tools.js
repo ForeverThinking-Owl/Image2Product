@@ -1,7 +1,7 @@
 // Industrial plugin tool definitions; no host-specific runtime and no legacy tool dependencies.
 import { listIndustrialCapabilities } from './connections/software/capabilities.js'
-import { algorithmCatalog } from './math/registry.js'
-import { backendPolicy, executePreferredAlgorithm } from './math/native-execution.js'
+import { executePreferredAlgorithm } from './math/native-execution.js'
+import { runMath } from './python-domain.js'
 import { inspectHardwareProfile, checkHardwareFit } from './connections/hardware/profiles.js'
 import { openProductStore } from './product/store.js'
 import { parameterForm } from './product/parameter-form.js'
@@ -43,10 +43,9 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     description:'List deterministic algorithms and separately classified mathematical knowledge, assumptions, versions and display precision. Optional knowledge_kind filters knowledge entries, not executable algorithms. No web research or code generation.',
     parameters:{type:'object',additionalProperties:false,properties:{group:{type:'string'},knowledge_kind:{type:'string',enum:["theorem","mathematical_formula","mathematical_constant","exact_conversion","empirical_formula","engineering_model","numerical_algorithm","heuristic","numerical_tolerance"]}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
-    async execute(args){
-      const catalog=await readJson(new URL('./math/knowledge/catalog.json',import.meta.url));
-      const algorithms=algorithmCatalog(args.group).map(a=>({...a,backend_policy:backendPolicy(a.id),knowledge_ids:catalog.entries.filter(e=>e.algorithms.includes(a.id)).map(e=>e.id)}));
-      return {ok:true,algorithms,knowledge:{...catalog,entries:catalog.entries.filter(e=>!args.knowledge_kind||e.kind===args.knowledge_kind)}};
+    async execute(args,exec){
+      try{return await runMath('algorithms',args,{configured:config.pythonPath,signal:exec?.signal})}
+      catch(e){return {ok:false,error:String(e.message||e)}}
     },
   })
   register({
@@ -54,7 +53,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     description:'Execute exactly one registered math algorithm with explicit inputs. Never invent a formula or execute arbitrary code. Results are calculations/drafts, not production release.',
     parameters:{type:'object',additionalProperties:false,required:['algorithm_id','inputs'],properties:{run_id:{type:'string',description:'Project id for calculation trace; omit only for standalone calculations'},algorithm_id:{type:'string'},inputs:{type:'object',additionalProperties:true}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
-    async execute(args,exec){return executePreferredAlgorithm(args.algorithm_id,args.inputs,{signal:exec?.signal})},
+    async execute(args,exec){return executePreferredAlgorithm(args.algorithm_id,args.inputs,{configured:config.pythonPath,signal:exec?.signal})},
   })
   register({
     name:'i2p_hardware_catalog',

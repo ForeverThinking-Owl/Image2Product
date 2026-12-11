@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import {algorithmCatalog,executeAlgorithm} from '../packages/dsh-image2project/src/industrial/math/registry.js';
 import {formatEngineeringNumber} from '../packages/dsh-image2project/src/industrial/product/display-number.js';
 import {createRuntime} from '../skills/image2project/scripts/runtime.mjs';
-const catalog=JSON.parse(await fs.readFile(new URL('../packages/dsh-image2project/src/industrial/math/knowledge/catalog.json',import.meta.url),'utf8'));
+const catalog=JSON.parse(await fs.readFile(new URL('../packages/dsh-image2project/engine/domain/src/i2p_math/knowledge/catalog.json',import.meta.url),'utf8'));
 test('knowledge kinds are distinct, and all executable algorithms are mapped',()=>{
  const ids=new Set(algorithmCatalog().map(a=>a.id));
  const knowledgeIds=new Set();
