@@ -1,6 +1,7 @@
 // Shared composition root: preserve one registry, lock and trace boundary for every host.
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { randomBytes } from 'node:crypto'
 import { repoRootFrom, resolveRunsRoot, runDirOf } from './paths.js'
 import { loadManifest } from './manifest.js'
 import { traceToolCall, tracedStage } from './industrial/workflow/journal.js'
@@ -9,8 +10,8 @@ import { registerLegacyTools } from './legacy/tools.js'
 
 export function registerTools(ctx, config) {
   const register = (definition) => {
-    if (definition.name === 'i2p_tripo_submit') {
-      // Cross-process exclusion. A crash leaves a lock for manual reconciliation.
+    if (['i2p_tripo_submit','i2p_tripo_status'].includes(definition.name)) {
+      // Serialize paid dispatch and status/manifest writes. A crash leaves a lock for manual reconciliation.
       const execute = definition.execute
       definition.execute = async (args, exec) => {
         const { runsRoot } = await resolveEnv(exec)
@@ -20,11 +21,19 @@ export function registerTools(ctx, config) {
         await fs.mkdir(path.dirname(file), { recursive: true })
         let lock
         try { lock = await fs.open(file, 'wx') } catch (error) {
-          if (error.code === 'EEXIST') return { ok: false, error: 'Submission lock exists; check the running process and Tripo dashboard before clearing it.' }
+          if (error.code === 'EEXIST') return { ok: false, error: 'Tripo operation lock exists; check the running process and Tripo dashboard before clearing it.' }
           throw error
         }
-        try { return await execute(args, exec) }
-        finally { await lock.close(); await fs.rm(file, { force: true }) }
+        const lockToken=randomBytes(16).toString('hex')
+        let bound=false
+        try {
+          await lock.writeFile(lockToken,'ascii');await lock.sync();bound=true
+          return await execute(args, exec, lockToken)
+        } finally {
+          await lock.close()
+          // Never remove a different owner's lock or silently clear an interrupted write.
+          if(bound&&(await fs.readFile(file,'utf8').catch(()=>null))===lockToken)await fs.rm(file,{force:true})
+        }
       }
     }
     if (tracedStage(definition.name)) {

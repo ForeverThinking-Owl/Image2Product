@@ -6,6 +6,7 @@
  * schema is hand-written JSON Schema so no host package has to resolve.
  */
 import { execFile } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { runDomain, runConnector } from '../industrial/python-domain.js'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -28,10 +29,6 @@ import {
 import { MAX_IMAGE_BYTES, sniffImage } from '../image.js'
 import { blocksFromPrompt, buildCardSpec, cardPaths, CARD_RENDERER_VERSION } from '../card.js'
 import { resolvePython, runEngine } from '../engine.js'
-import {
-  baseUrlFor, downloadModel, getTask, imageToModel, modelUrlFromOutput, resolveDomain, TERMINAL_STATES,
-  tryBalance, uploadFile,
-} from '../industrial/connections/models/tripo.js'
 import { buildWebPage, INLINE_MODEL_LIMIT, loadViewerAssets, VIEWER_ASSETS } from '../web.js'
 import { formatEngineeringNumber } from '../industrial/product/display-number.js'
 import { buildCandidatePreview } from '../industrial/connections/models/candidate-preview.js'
@@ -178,36 +175,27 @@ export function registerLegacyTools({register,resolveEnv,config}) {
     return null
   }
 
-  /** Resolve key + base URL + balance in one step; never throws for a missing balance. */
+  // Credentials are passed only through the private Python stdin transport.
+  async function requireTripoKey() {
+    const found=await tripoKey()
+    if(!found)throw Error('no Tripo API key. Configure the key environment variable or the plugin credential file.')
+    return found
+  }
+  async function tripoCall(operation,arguments_,signal) {
+    const reply=await runConnector('execute_model',{provider_id:'tripo',operation,arguments:arguments_},{configured:config.pythonPath,signal})
+    if(!reply?.ok) {
+      const error=Error(reply?.error||'Tripo connector operation failed')
+      error.definitive=reply?.definitive===true
+      error.code=reply?.code;error.status=reply?.status
+      throw error
+    }
+    return reply.result
+  }
+  const configuredBase=()=>config.tripoBaseUrl||null
   async function tripoConnect(exec) {
-    const found = await tripoKey()
-    if (!found) {
-      throw new Error('no Tripo API key. Set the ' + (config.tripoApiKeyEnv || 'TRIPO_API_KEY')
-        + ' environment variable, or add tripoApiKey to the plugin config, or write the key to ~/.dsh/i2p/tripo_api_key.txt')
-    }
-    if (config.tripoBaseUrl) {
-      const balance = await tryBalance({ baseUrl: config.tripoBaseUrl, key: found.key, signal: exec.signal })
-      return { key: found.key, keySource: found.source, baseUrl: config.tripoBaseUrl, domain: config.tripoDomain, balance }
-    }
-    const resolved = await resolveDomain({ key: found.key, preferred: config.tripoDomain, signal: exec.signal })
-    if (!resolved.ok) {
-      return {
-        key: found.key,
-        keySource: found.source,
-        baseUrl: baseUrlFor(config.tripoDomain),
-        domain: config.tripoDomain,
-        balance: { ok: false, error: resolved.error },
-        tried: resolved.tried,
-      }
-    }
-    return {
-      key: found.key,
-      keySource: found.source,
-      baseUrl: resolved.baseUrl,
-      domain: resolved.domain,
-      balance: resolved.balance,
-      tried: resolved.tried,
-    }
+    const found=await requireTripoKey()
+    const resolved=await tripoCall('connect',{key:found.key,preferred:config.tripoDomain||'ai',configured_base:configuredBase()},exec.signal)
+    return {...resolved,key:found.key,keySource:found.source}
   }
 
   function checkedVariant(value) {
@@ -316,7 +304,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
 
       const key = await tripoKey()
       if (key) {
-        checks.push({ id: 'tripo', status: 'ok', detail: 'key present via ' + key.source + ' (' + key.key.length + ' chars, not shown)' })
+        checks.push({ id: 'tripo', status: 'ok', detail: 'key present via ' + key.source + ' (not shown)' })
         capabilities.generate = true
       } else {
         checks.push({
@@ -1043,6 +1031,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         : 'balance unavailable: ' + value.error),
     },
     isConcurrencySafe: () => true,
+    timeoutMs: 210000,
     async execute(args, exec) {
       const { repoRoot } = await resolveEnv(exec)
       const conn = await tripoConnect(exec)
@@ -1065,7 +1054,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
   // ------------------------------------------------------------- tripo: submit
   register({
     name: 'i2p_tripo_submit',
-    description: 'Submit one paid Tripo image-to-model task from the archived photo. Refuses to run without an explicit approval object carrying the user\'s own words, refuses when a task is already active, and refuses when the balance is known to be zero. Shows nothing here: ask the user first, then pass their answer.',
+    description: 'Submit one paid Tripo image-to-model task from the archived photo. The user must authorize both the selected image transfer (whole image if crop=full) and the spend. Refuses to run without an explicit approval object carrying the user\'s own words, refuses when a task is already active, and refuses when the balance is known to be zero. Shows nothing here: ask the user first, then pass their answer.',
     parameters: {
       type: 'object',
       additionalProperties: false,
@@ -1109,25 +1098,26 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         ])
         : 'not submitted: ' + value.error),
     },
-    timeoutMs: 240000,
-    async execute(args, exec) {
+    timeoutMs: 600000,
+    async execute(args, exec, lockToken) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const runId = String(args.run_id)
       const approval = args.approval ?? {}
       if (approval.confirmed !== true) {
         return { ok: false, error: 'approval.confirmed must be true. Ask the user in this turn and pass their answer; nothing was submitted.' }
       }
-      const userAnswer = String(approval.user_answer ?? '').trim()
-      if (!userAnswer) {
+      const userAnswer = typeof approval.user_answer==='string'?approval.user_answer.trim():''
+      if (!userAnswer || userAnswer.length>4000) {
         return { ok: false, error: 'approval.user_answer is required: quote what the user actually said. Nothing was submitted.' }
       }
 
+      if(!/^[a-f0-9]{32}$/.test(lockToken??''))throw Error('submission lock ownership required')
       const context = await currentContext(runsRoot, repoRoot, runId)
       const manifest = context.manifest
       const runDir = runDirOf(runsRoot, runId)
       const variant = checkedVariant(args.variant)
       const submissionPathAbs = path.join(runDir, 'submissions', variant + '.json')
-      const previous = await readJson(submissionPathAbs).catch(() => null)
+      const previous = await readJson(submissionPathAbs).catch(error=>{if(error.code==='ENOENT')return null;throw error})
       const reroll = args.reroll === true
       for (const entry of await fs.readdir(path.dirname(submissionPathAbs))) {
         if (!entry.endsWith('.json')) continue
@@ -1214,79 +1204,53 @@ export function registerLegacyTools({register,resolveEnv,config}) {
       const stat = await fs.stat(inputAbs)
       const uploadedSha = await sha256File(inputAbs)
       const model = String(args.model || config.tripoModel || 'v3.1-20260211')
-      const uploaded = await uploadFile({ baseUrl: conn.baseUrl, key: conn.key, filePath: inputAbs, signal: exec.signal })
-      // Journal intent before the paid POST; do not retry an uncertain outcome.
-      await writeJson(submissionPathAbs, {
-        run_id: runId, variant, mode: context.mode, status: 'submitting',
-        domain: conn.domain, api_base: conn.baseUrl, model,
-        source_input_sha256: inputSha, source_recognition_sha256: context.recognitionSha,
-        input_file: toStoredPath(repoRoot, inputAbs), input_sha256: uploadedSha,
-        input_bytes: stat.size, input_crop: cropRecord, upload_token: uploaded.token,
-        approval: { confirmed: true, user_answer: userAnswer, recorded_at: nowIso() },
-      })
+      if(!/^[A-Za-z0-9._-]{1,128}$/.test(model))throw Error('invalid Tripo model id')
+      const attemptId=randomBytes(16).toString('hex')
+      // Preserve earlier attempts in run data outside Git, before replacing the active record.
+      if(previous)await writeJson(path.join(runDir,'submissions','history',variant+'-'+attemptId+'.json'),previous)
+      const pending={
+        run_id:runId,variant,attempt_id:attemptId,mode:context.mode,status:'uploading',
+        tool:'Tripo v3 OpenAPI (image-to-model)',domain:conn.domain,api_base:conn.baseUrl,model,
+        source_input_sha256:inputSha,source_recognition_sha256:context.recognitionSha,
+        selected_subject_ids:context.selection,prompt_sha256:manifest.prompt.text_sha256,
+        input_file:toStoredPath(repoRoot,inputAbs),input_sha256:uploadedSha,input_bytes:stat.size,input_crop:cropRecord,
+        approval:{confirmed:true,user_answer:userAnswer,recorded_at:nowIso()},
+        balance_before:balance.ok?balance.balance:null,balance_currency:balance.ok?balance.currency:null,
+        native_text_prompt_sent:false
+      }
+      // The approved input identity is durable before any external image transfer.
+      await writeJson(submissionPathAbs,pending)
+      const owned={base_url:conn.baseUrl,key:conn.key,configured_base:configuredBase(),run_dir:runDir,variant,attempt_id:attemptId,lock_token:lockToken}
+      let uploaded
+      try {
+        uploaded=await tripoCall('upload',{...owned,input_path:inputAbs},exec.signal)
+      }catch(error){
+        await writeJson(submissionPathAbs,{...pending,status:'upload_failed',error:'Image upload failed or interrupted; no generation request was made.',failed_at:nowIso()})
+        throw error
+      }
+      if(uploaded.bytes!==stat.size)throw Error('uploaded image size mismatch; no generation request was made')
+      // Never dispatch before the paid intent has been persisted.
+      await writeJson(submissionPathAbs,{...pending,status:'submitting',upload_token:uploaded.token})
       let created
       try {
-        created = await imageToModel({ baseUrl: conn.baseUrl, key: conn.key, token: uploaded.token, model, signal: exec.signal })
-      } catch (error) {
-        // An ambiguous failure must never be auto-retried: it may have charged.
-        const ambiguous = error?.code == null || error?.status >= 500 || error?.status === 408
-        const failedAt = nowIso()
-        await writeJson(submissionPathAbs, {
-          run_id: runId,
-          variant,
-          mode: context.mode,
-          domain: conn.domain,
-          api_base: conn.baseUrl,
-          model,
-          input_file: toStoredPath(repoRoot, inputAbs),
-          source_input_sha256: inputSha,
-          input_sha256: uploadedSha,
-          input_bytes: stat.size,
-          approval: { confirmed: true, user_answer: userAnswer, recorded_at: failedAt },
-          balance_before: balance.ok ? balance.balance : null,
-          upload_token: uploaded.token,
-          status: ambiguous ? 'submission_outcome_unknown' : 'failed',
-          error: error?.message ?? String(error),
-          failed_at: failedAt,
-        })
-        throw new Error('Tripo submission failed (' + (ambiguous ? 'outcome unknown, check the Tripo dashboard before retrying' : 'rejected') + '): ' + (error?.message ?? error))
+        created=await tripoCall('submit',owned,exec.signal)
+      }catch(error){
+        // Python persists a task ID before returning. A broken response must not erase it.
+        const current=await readJson(submissionPathAbs)
+        if(current.attempt_id!==attemptId)throw Error('submission intent changed; reconcile before retrying')
+        if(current.status==='queued'&&current.task_id) {
+          created={taskId:current.task_id,requestBody:current.request_body}
+        }else{
+          if(current.status!=='submitting')throw Error('submission state changed; reconcile before retrying')
+          const definitive=error.definitive===true
+          await writeJson(submissionPathAbs,{...current,status:definitive?'failed':'submission_outcome_unknown',
+            error:definitive?'Provider rejected the request.':'Paid outcome unknown; reconcile in the Tripo dashboard before retrying.',failed_at:nowIso()})
+          throw Error('Tripo submission failed ('+(definitive?'rejected':'outcome unknown, check dashboard before retrying')+'): '+error.message)
+        }
       }
-
-      const submittedAt = nowIso()
-      const record = {
-        run_id: runId,
-        variant,
-        mode: context.mode,
-        tool: 'Tripo v3 OpenAPI (image-to-model)',
-        domain: conn.domain,
-        api_base: conn.baseUrl,
-        model,
-        source_input_sha256: inputSha,
-        source_recognition_sha256: context.recognitionSha,
-        selected_subject_ids: context.selection,
-        prompt_sha256: manifest.prompt.text_sha256,
-        input_file: toStoredPath(repoRoot, inputAbs),
-        input_sha256: uploadedSha,
-        input_bytes: stat.size,
-        input_crop: cropRecord,
-        approval: { confirmed: true, user_answer: userAnswer, recorded_at: submittedAt },
-        balance_before: balance.ok ? balance.balance : null,
-        balance_currency: balance.ok ? balance.currency : null,
-        upload_token: uploaded.token,
-        request_body: created.requestBody,
-        task_id: created.taskId,
-        status: 'queued',
-        submitted_at: submittedAt,
-        last_poll: null,
-        model_output: null,
-        native_text_prompt_sent: false,
-      }
-      if (previous) {
-        const historyDir = path.join(runDir, 'submissions', 'history')
-        await fs.mkdir(historyDir, { recursive: true })
-        await writeJson(path.join(historyDir, 'a-' + stampLocal() + '.json'), previous)
-      }
-      await writeJson(submissionPathAbs, record)
+      const record=await readJson(submissionPathAbs)
+      if(record.attempt_id!==attemptId||record.status!=='queued'||record.task_id!==created.taskId)throw Error('persisted task identity mismatch; reconcile before retrying')
+      const submittedAt=record.submitted_at
 
       const latest = await loadManifest(runsRoot, runId)
       latest.submissions = [...(latest.submissions ?? []), {
@@ -1337,19 +1301,19 @@ export function registerLegacyTools({register,resolveEnv,config}) {
           'task ' + value.task_id + ' | ' + value.status + (value.progress !== undefined ? ' | ' + value.progress + '%' : ''),
           value.model_file ? 'model -> ' + value.model_file : '',
           value.model_sha256 ? 'sha256 ' + value.model_sha256 + ' | ' + value.bytes + ' bytes' : '',
-          value.paid_credits !== null && value.paid_credits !== undefined ? 'credits spent ' + value.paid_credits : '',
+          value.paid_credits !== null && value.paid_credits !== undefined ? 'observed credit delta ' + value.paid_credits : '',
           value.next_step ?? '',
         ])
         : 'status unavailable: ' + value.error),
     },
-    timeoutMs: 300000,
+    timeoutMs: 750000,
     async execute(args, exec) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const runId = String(args.run_id)
       const runDir = runDirOf(runsRoot, runId)
       const variant = checkedVariant(args.variant)
       const submissionPathAbs = path.join(runDir, 'submissions', variant + '.json')
-      const submission = await readJson(submissionPathAbs).catch(() => null)
+      const submission = await readJson(submissionPathAbs).catch(error=>{if(error.code==='ENOENT')return null;throw error})
       if (!submission?.task_id) {
         throw new Error('this run has no Tripo task; call i2p_tripo_submit first (it needs the user\'s approval)')
       }
@@ -1372,20 +1336,23 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         }
       }
 
-      const conn = await tripoConnect(exec)
+      // Poll the account site recorded on the original submission; never switch sites.
+      const found=await requireTripoKey()
+      const recordedBase=submission.api_base||(submission.domain==='com'?'https://openapi.tripo3d.com/v3':'https://openapi.tripo3d.ai/v3')
+      const remote={base_url:recordedBase,key:found.key,configured_base:configuredBase()}
       const waitMs = Math.min(Math.max(Number(args.wait_seconds ?? 60), 0), 240) * 1000
       const deadline = Date.now() + waitMs
       let task = null
       for (;;) {
-        task = await getTask({ baseUrl: conn.baseUrl, key: conn.key, taskId: submission.task_id, signal: exec.signal })
+        task = await tripoCall('poll',{...remote,task_id:submission.task_id},exec.signal)
         submission.last_poll = { at: nowIso(), status: task.status, progress: task.progress ?? null }
-        if (TERMINAL_STATES.has(String(task.status))) break
+        if (task.terminal===true) break
         if (Date.now() + 3000 > deadline) break
         await sleep(3000, exec.signal)
       }
 
       const status = String(task.status)
-      if (!TERMINAL_STATES.has(status)) {
+      if (task.terminal!==true) {
         await writeJson(submissionPathAbs, submission)
         return {
           ok: true,
@@ -1406,17 +1373,16 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         return { ok: false, error: 'Tripo task ended as ' + status, task_id: submission.task_id, status }
       }
 
-      const url = modelUrlFromOutput(task.output)
+      const url = task.modelUrl
       if (!url) {
         submission.status = 'success_no_model_url'
-        submission.model_output = task.output
+        submission.model_output = null
         await writeJson(submissionPathAbs, submission)
         return { ok: false, error: 'Tripo reported success but returned no model URL', task_id: submission.task_id, status }
       }
 
-      const dest = path.join(runDir, 'models', variant, 'tripo-' + submission.task_id + '.glb')
-      const downloaded = await downloadModel({ url, dest, signal: exec.signal })
-      const after = await tryBalance({ baseUrl: conn.baseUrl, key: conn.key, signal: exec.signal }).catch(() => null)
+      const downloaded = await tripoCall('download',{url,run_dir:runDir,variant,task_id:submission.task_id},exec.signal)
+      const after = await tripoCall('balance',remote,exec.signal).catch(() => null)
       let paidCredits = null
       if (after?.ok && typeof submission.balance_before === 'number' && typeof after.balance === 'number') {
         const delta = Number(submission.balance_before) - Number(after.balance)
@@ -1429,7 +1395,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         model_file: toStoredPath(repoRoot, downloaded.path),
         model_sha256: downloaded.sha256,
         model_bytes: downloaded.bytes,
-        model_output: task.output,
+        model_output: {glb_downloaded:true},
         downloaded_at: at,
         balance_after: after?.ok ? after.balance : null,
         paid_credits: paidCredits,
@@ -1460,7 +1426,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         manifest.cost = {
           paid_credits: (manifest.cost?.paid_credits ?? 0) + paidCredits,
           currency: after?.currency ?? submission.balance_currency ?? null,
-          note: 'measured from the Tripo balance delta, not from a statement',
+          note: 'observed account balance delta, not a task-specific invoice; concurrent account usage may affect it',
           measured_at: at,
           balance_before: submission.balance_before,
           balance_after: after?.balance ?? null,

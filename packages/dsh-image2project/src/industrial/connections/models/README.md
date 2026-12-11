@@ -1,6 +1,6 @@
 # Specialist AI model connections
 
-Tripo REST adapter is implemented in tripo.js and used directly by the active workflow. Existing i2p_tripo_* tools retain explicit paid submission gates, polling and reconciliation. API is preferred; MCP/local SDK are fallbacks. Meshy and other catalog entries are not necessarily integrated. Model-generated geometry is a design candidate, not a measured or validated manufacturing model.
+Tripo REST is implemented in engine/domain/src/i2p_connectors/adapters/tripo_adapter.py and registered by the shared Python connector service. The old JavaScript REST implementation is removed. The host retains credential selection, user interaction, run/manifest updates and polling scheduling. Existing i2p_tripo_* tools retain explicit transfer/payment gates, polling and reconciliation. The persisted approved input hash and owned run lock are checked before upload. Each paid attempt is exclusively claimed and its task ID is recorded before acknowledging success. An unknown outcome requires dashboard reconciliation; no automatic retry. Downloads are public HTTPS only, credential-free, limited to 256 MiB and checked as self-contained GLB v2 before publication. Use i2p_tripo_balance for the credential-aware account probe; the catalog does not establish live readiness. API is preferred; MCP/local SDK are fallbacks. Meshy and other catalog entries are not necessarily integrated. Model-generated geometry is a design candidate, not a measured or validated manufacturing model.
 
 ## Shape-first review
 

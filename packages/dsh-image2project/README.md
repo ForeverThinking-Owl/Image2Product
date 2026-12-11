@@ -19,7 +19,7 @@ DSH profile cordis.patch.yml:
     runsRoot: /absolute/path/i2p-runs
 ~~~
 
-Optional configuration: pythonPath, blenderPath, tripoApiKeyEnv (default TRIPO_API_KEY), tripoApiKey, tripoBaseUrl, tripoDomain (ai/com), tripoModel (default v3.1-20260211). Prefer environment variable or ~/.dsh/i2p/tripo_api_key.txt over inline config. Do not put credentials into prompts or Git. Run i2p_doctor first.
+Optional configuration: pythonPath, blenderPath, tripoApiKeyEnv (default TRIPO_API_KEY), tripoApiKey, tripoBaseUrl, tripoDomain (ai/com), tripoModel (default v3.1-20260211). Prefer environment variable or ~/.dsh/i2p/tripo_api_key.txt over inline config. A custom tripoBaseUrl must be an explicitly configured public HTTPS endpoint on port 443; local HTTP and private-address endpoints are refused. Tripo uses the bundled Python connector and does not automatically retry paid dispatch. Do not put credentials into prompts or Git. Run i2p_doctor first.
 
 Human approval gates: confirmed object and mode, separate approval before transmitting a photo to Tripo for paid generation, and acceptance before locking the exact candidate. Unknown paid submissions must be reconciled before retrying. A single photo cannot establish hidden geometry, exact dimensions, print readiness or verified manufacturing. Pattern templates are editable draft data.
 
