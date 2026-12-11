@@ -7,6 +7,7 @@ import {sniffImage,MAX_IMAGE_BYTES} from '../../image.js';
 import {classify} from '../../scope.js';
 import {executeAlgorithm} from '../math/registry.js';
 import {executePreferredAlgorithm} from '../math/native-execution.js';
+import {executePreferredAlgorithm} from '../math/native-execution.js';
 
 import {runDomain,runApplication} from '../python-domain.js';
 import {readShapeEvidence,buildShapeBinding,verifyHistoricalShapeBinding} from './shape-reference.js';
@@ -43,9 +44,9 @@ export async function atomic(file,data){
 }
 export const intents=['replicate','redesign','new_design','concept'];
 export async function buildCabinetIR(parameters,name,intent,designProposals={},parameterSources={},computed=null,computedContacts=null,options={}){
- const solved=computed??executeAlgorithm('furniture.open_cabinet',parameters);
+ const solved=computed??await executePreferredAlgorithm('furniture.open_cabinet',parameters,options);
  if(!solved.ok)throw Error(solved.error);
- const contacts=computedContacts??executeAlgorithm('geometry.face_contacts',{parts:solved.result.parts});
+ const contacts=computedContacts??await executePreferredAlgorithm('geometry.face_contacts',{parts:solved.result.parts},options);
  if(!contacts.ok)throw Error(contacts.error);
  // Math and canonical serialization remain unchanged.
  return runDomain('build_cabinet_ir',{parameters,name,intent,proposals:designProposals,sources:parameterSources,solved,contacts},options);
@@ -105,10 +106,12 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   if(!['ACCEPT','ACCEPT_WITH_CROP'].includes(scope.status))throw Error('recognized subject is outside admitted artificial objects: '+scope.reason);
   return subjects.find(s=>String(s.id)===subjectId);
  }
- function calculateReference(input){
-  const r=executeAlgorithm('furniture.open_cabinet_reference_fit',input);
+ async function calculateReference(input,{legacy=false}={}){
+  const r=legacy?executeAlgorithm('furniture.open_cabinet_reference_fit',input):
+    await executePreferredAlgorithm('furniture.open_cabinet_reference_fit',input,domainOptions);
   if(!r.ok)throw Error(r.error);
-  return {algorithm_id:r.algorithm_id,algorithm_version:r.algorithm_version,analysis:r.result};
+  return {algorithm_id:r.algorithm_id,algorithm_version:r.algorithm_version,analysis:r.result,
+          ...(r.execution_backend?{execution_backend:r.execution_backend}:{})};
  }
  async function analyzeReference({subject_id,observation,known_parameters={},annotation_context},{signal}={}){
   return locked(async()=>{
@@ -116,7 +119,7 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
    const {info}=await referenceImage(binding);
    const input={image_width_px:info.width,image_height_px:info.height,observation,known_parameters};
    const context=await normalizeHostAnnotations(annotation_context,binding,info,{...domainOptions,signal:signal??domainOptions.signal});
-   const calculation=calculateReference(input);
+   const calculation=await calculateReference(input);
    const rectification_checks=await checkReferenceRectification(input,calculation.analysis,{...domainOptions,signal:signal??domainOptions.signal});
    if(canonical(await source())!==canonical(binding))throw Error('reference source changed during calculation');
    const doc={schema_version:'i2p-reference-analysis/1.0',run_id:runId,subject_id,source_binding:binding,input,...calculation,annotation_authority:'HOST_OR_USER_ANNOTATIONS_NOT_AUTOMATIC_DETECTION',...(context?{annotation_context:context}:{}),rectification_checks};
@@ -140,7 +143,7 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   const {info}=await referenceImage(binding);
   if(doc.input.image_width_px!==info.width||doc.input.image_height_px!==info.height)throw Error('reference raster dimensions changed');
   if(doc.annotation_context!==undefined)await normalizeHostAnnotations(doc.annotation_context,binding,info,domainOptions);
-  const recomputed=calculateReference(doc.input);
+  const recomputed=await calculateReference(doc.input,{legacy:!doc.execution_backend});
   if(recomputed.algorithm_id!==doc.algorithm_id||recomputed.algorithm_version!==doc.algorithm_version||canonical(recomputed.analysis)!==canonical(doc.analysis))throw Error('reference calculation changed; regenerate with the current registered algorithm');
   return {...doc,reference_sha256:id,file};
  }
