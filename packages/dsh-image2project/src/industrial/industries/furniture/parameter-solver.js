@@ -1,50 +1,8 @@
 // Partial, deterministic cabinet parameter analysis. Missing inputs are never fabricated.
 import {evenOpenings} from '../../math/geometry/planar.js';
 import {deriveCabinet} from './cabinet.js';
-const fields=[
-  [
-    "width_mm",
-    "Overall width",
-    "mm",
-    0.000001,
-    100000
-  ],
-  [
-    "height_mm",
-    "Overall height",
-    "mm",
-    0.000001,
-    100000
-  ],
-  [
-    "depth_mm",
-    "Overall depth (including back)",
-    "mm",
-    0.000001,
-    100000
-  ],
-  [
-    "panel_mm",
-    "Common panel thickness",
-    "mm",
-    0.000001,
-    100000
-  ],
-  [
-    "back_mm",
-    "Applied back thickness (0 means none)",
-    "mm",
-    0,
-    100000
-  ],
-  [
-    "shelf_count",
-    "Fixed equally spaced shelves",
-    "count",
-    0,
-    50
-  ]
-];
+import {domainContracts} from '../../python-domain.js';
+const fields=domainContracts.cabinet_fields;
 
 function collectCabinetParameters(parameters){
  if(!parameters||typeof parameters!=='object'||Array.isArray(parameters))throw Error('parameters must be an object');

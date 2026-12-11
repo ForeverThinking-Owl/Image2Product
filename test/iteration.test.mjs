@@ -7,14 +7,14 @@ import {planIteration} from '../packages/dsh-image2project/src/industrial/workfl
 import {recordIterationFeedback} from '../packages/dsh-image2project/src/industrial/workflow/feedback.js';
 import {openProductStore,sha} from '../packages/dsh-image2project/src/industrial/product/store.js';
 const feedback=(feedback_kind,source_stage='DELIVER',channel='web')=>({source_stage,feedback_kind,channel,detail:'Synthetic software fixture'});
-test('feedback returns to appropriate stage instead of restarting',()=>{
- assert.equal(planIteration(feedback('design_change')).return_to,'SOLVE');
- assert.deepEqual(planIteration(feedback('presentation_only')).recheck,['web']);
- assert.equal(planIteration(feedback('prototype_scale_only','DELIVER','print')).return_to,'PROFESSIONAL_EXECUTION');
- assert.equal(planIteration(feedback('manufacturing_constraint','CONNECT_HARDWARE','engineering')).return_to,'SOLVE');
- assert.equal(planIteration(feedback('recognition_mismatch','PROFESSIONAL_EXECUTION',null)).return_to,'RECOGNIZE');
- assert.equal(planIteration(feedback('needs_triage')).return_to,null);
- assert.throws(()=>planIteration({...feedback('design_change'),channel:undefined}),/channel/);
+test('feedback returns to appropriate stage instead of restarting',async()=>{
+ assert.equal((await planIteration(feedback('design_change'))).return_to,'SOLVE');
+ assert.deepEqual((await planIteration(feedback('presentation_only'))).recheck,['web']);
+ assert.equal((await planIteration(feedback('prototype_scale_only','DELIVER','print'))).return_to,'PROFESSIONAL_EXECUTION');
+ assert.equal((await planIteration(feedback('manufacturing_constraint','CONNECT_HARDWARE','engineering'))).return_to,'SOLVE');
+ assert.equal((await planIteration(feedback('recognition_mismatch','PROFESSIONAL_EXECUTION',null))).return_to,'RECOGNIZE');
+ assert.equal((await planIteration(feedback('needs_triage'))).return_to,null);
+ await assert.rejects(planIteration({...feedback('design_change'),channel:undefined}),/channel/);
 });
 test('revision-bound feedback preserves HEAD and historical feedback requires rebase',async t=>{
  const home=await fs.mkdtemp(path.join(os.tmpdir(),'i2p-feedback-'));t.after(()=>fs.rm(home,{recursive:true,force:true}));

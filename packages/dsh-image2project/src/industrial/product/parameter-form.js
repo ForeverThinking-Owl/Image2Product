@@ -14,6 +14,7 @@ const fields=cabinetParameterFields();
 const escape=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 export async function parameterForm(store,{suggestions={},intent='replicate',reference_sha256=null,shape_reference,design_proposals,parameter_sources}={},{signal}={}){
  if(!intents.includes(intent)||!suggestions||typeof suggestions!=='object'||Array.isArray(suggestions))throw Error('invalid suggestions/intent');
+ const domainOptions={...store.domainOptions,signal:signal??store.domainOptions?.signal};
  const allowed=new Set(fields.map(f=>f[0]));
  for(const [k,v] of Object.entries(suggestions))if(!allowed.has(k)||(v!==null&&(typeof v!=='number'||!Number.isFinite(v))))throw Error('invalid parameter suggestion '+k);
  return store.locked(async()=>{
@@ -23,15 +24,15 @@ export async function parameterForm(store,{suggestions={},intent='replicate',ref
   if(ref&&ref.analysis.status!=='CANDIDATE_NEEDS_CONFIRMATION')return {ok:false,error:'CABINET_REFERENCE_NOT_MATCHED',reference_sha256:referenceId,analysis:ref.analysis};
   const shapeRequest=shape_reference===undefined?(state.status==='CURRENT'?state.shape_binding?.request??null:null):shape_reference;
   const shape=shapeRequest?await store.loadShapeReference(shapeRequest,state.source_binding):null;
-  const proposals=normalizeDesignProposals(design_proposals??(state.status==='CURRENT'?state.product_ir?.design_completion?.proposals??{}:{}));
-  const sources=normalizeParameterSources(parameter_sources??(state.status==='CURRENT'?state.product_ir?.parameter_research?.sources??{}:{}));
+  const proposals=await normalizeDesignProposals(design_proposals??(state.status==='CURRENT'?state.product_ir?.design_completion?.proposals??{}:{}),domainOptions);
+  const sources=await normalizeParameterSources(parameter_sources??(state.status==='CURRENT'?state.product_ir?.parameter_research?.sources??{}:{}),domainOptions);
   const seed={run_id:store.runId,expected_revision:state.head_revision,source_binding_sha256:state.source_binding_sha256,...(ref?{reference_sha256:referenceId}:{}),...(shape?{shape_reference:shape.request}:{}),...(Object.keys(proposals).length?{design_proposals:proposals}:{}),...(Object.keys(sources).length?{parameter_sources:sources}:{})};
   const supplied={...(ref?.input.known_parameters??{}),...initial,...suggestions};
   const estimate=ref?suggestFromReference(ref.analysis.geometry,supplied):{suggestions:{},candidate_parameters:supplied,warnings:[]};
-  const researched=fillFromSources(estimate.candidate_parameters,sources);
+  const researched=await fillFromSources(estimate.candidate_parameters,sources,domainOptions);
   const extraEstimate=ref?suggestFromReference(ref.analysis.geometry,researched.candidate_parameters):{suggestions:{},candidate_parameters:researched.candidate_parameters,warnings:[]};
   const shapeFit=shape?await evaluateShape(shape,extraEstimate.candidate_parameters,{signal}):null;
-  const completion=completeDesignParameters(shapeFit?.candidate_parameters??extraEstimate.candidate_parameters,proposals);
+  const completion=await completeDesignParameters(shapeFit?.candidate_parameters??extraEstimate.candidate_parameters,proposals,domainOptions);
   const candidate=completion.candidate_parameters;
   const researchBlock=Object.keys(sources).length?'<section><h2>Retrieved parameter references (review required)</h2><p>Public specifications, reference products and standard parts are not measurements of this object. Existing inputs and image-derived results take priority.</p><ul>'+Object.entries(sources).map(([id,p])=>'<li>'+escape(fields.find(f=>f[0]===id)?.[1]??id)+': '+escape(formatEngineeringNumber(p.value))+' '+escape(p.unit)+' · '+escape(p.kind)+' ('+(researched.filled_fields.includes(id)?'Prefilled':'Existing value retained')+')<br>'+escape(p.publisher)+' / '+escape(p.title)+' / '+escape(p.locator)+' · '+escape(p.accessed_on)+'<br>'+escape(p.applicability)+'<br><a href="'+escape(p.url)+'" target="_blank" rel="noopener noreferrer">View source</a></li>').join('')+'</ul>'+(researched.conflicts.length?'<p>Differences: '+researched.conflicts.map(x=>escape(x.field+': retained '+x.retained_value+', reference '+x.source_value)).join('; ')+'</p>':'')+'<small>The host retrieved these references; the plugin has not independently verified them. Approval adopts nominal design targets only.</small></section>':'';
   const proposalBlock=Object.keys(proposals).length?'<section><h2>Agent design proposals (review required)</h2><p>Proposals are not observations, measurements or manufacturing verification. They fill missing values only.</p><ul>'+Object.entries(proposals).map(([id,p])=>'<li>'+escape(fields.find(f=>f[0]===id)?.[1]??id)+': '+escape(formatEngineeringNumber(p.value))+' '+escape(fields.find(f=>f[0]===id)?.[2]??'')+' — '+escape(p.reason)+' ('+(completion.filled_fields.includes(id)?'Prefilled':'Existing value retained')+')</li>').join('')+'</ul><small>Edit any proposal; approved values are nominal targets only.</small></section>':'';

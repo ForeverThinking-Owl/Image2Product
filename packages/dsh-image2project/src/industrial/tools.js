@@ -72,7 +72,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
 
   // ---------------------------------------------------------- first industrial workflow
-  async function productStore(args,exec){return openProductStore({...await resolveEnv(exec),runId:args.run_id})}
+  async function productStore(args,exec){return openProductStore({...await resolveEnv(exec),runId:args.run_id,pythonPath:config.pythonPath,signal:exec?.signal})}
   const runIdSchema={type:'string',description:'Existing run id'};
   const proposalEntry={type:'object',additionalProperties:false,required:['value','reason'],properties:{value:{type:'number'},reason:{type:'string',description:'Design rationale, not measured evidence'}}};
   const sourceEntry={type:'object',additionalProperties:false,required:['value','unit','kind','url','title','publisher','locator','accessed_on','applicability'],properties:{value:{type:'number'},unit:{type:'string',enum:['mm','count']},kind:{type:'string',enum:['EXACT_MODEL_SPEC','REFERENCE_PRODUCT_SPEC','MATERIAL_OR_COMPONENT_SPEC','ENGINEERING_REFERENCE']},url:{type:'string'},title:{type:'string'},publisher:{type:'string'},locator:{type:'string'},accessed_on:{type:'string'},applicability:{type:'string',description:'Exact model/variant match evidence or limitations for a design reference; not measured data'}}};

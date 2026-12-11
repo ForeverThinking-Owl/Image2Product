@@ -8,7 +8,7 @@ import {planIteration} from './iteration-policy.js';
 export async function recordIterationFeedback(store,args){
  const {revision_sha256,job_id,source_stage,feedback_kind,channel,detail}=args;
  if(!digest(revision_sha256))throw Error('valid revision_sha256 required');
- const plan=planIteration({source_stage,feedback_kind,channel,detail});
+ const plan=await planIteration({source_stage,feedback_kind,channel,detail},store.domainOptions);
  return store.locked(async()=>{
   const revision=await store.load(revision_sha256),currentHead=await store.head();
   let current=false,currentError=null;
