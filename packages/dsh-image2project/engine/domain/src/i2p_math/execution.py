@@ -22,7 +22,7 @@ def execute(algorithm_id,inputs):
     if file is not None:
         # A present but failed/mismatched binary blocks; never silently downgrade.
         return {"route":"result",**native.execute(algorithm_id,inputs,file)}
-    if spec["backend_policy"]=="native_required" or os.environ.get("I2P_REQUIRE_NATIVE")=="1":
+    if spec["backend_policy"]=="native_required" or (spec["native_operation"] and os.environ.get("I2P_REQUIRE_NATIVE")=="1"):
         return {"route":"blocked","error":"NATIVE_KERNEL_REQUIRED"}
     result=standard.execute(algorithm_id,inputs)
     return {"route":"result","result":result,"execution_backend":{"kind":"python_stdlib","reason":"native kernel not installed"}}
