@@ -40,7 +40,7 @@ image2project call i2p_capabilities
 npm run build:native
 ~~~
 
-The Python math execution service owns registry-driven backend selection and native binary version/hash verification. The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables existing native-preferred routes. All seventeen algorithms have Python-owned typed interfaces. Fourteen native-preferred contracts have a standard-library fallback when the binary is absent. Superseded JavaScript math implementations and native codecs are deleted. NumPy, SciPy and SymPy appear as optional metadata only, not executable backends. See [runtime architecture](docs/ARCHITECTURE.md). Fourteen algorithm contracts prefer C++, two require it, and one is Python-only (full image-to-cabinet reference fitting). Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Cabinet preflight, layout and nominal face contacts prefer native execution; actual backend provenance is recorded for each calculation. Layout and contacts retain exact compatibility checks for stored revisions. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in requirements/. See [native kernel](packages/image2project/native/README.md).
+The Python math execution service owns registry-driven backend selection and native binary version/hash verification. The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables existing native-preferred routes. All seventeen algorithms have Python-owned typed interfaces. Fourteen native-preferred contracts have a standard-library fallback when the binary is absent. Superseded JavaScript math implementations and native codecs are deleted. NumPy, SciPy and SymPy appear as optional metadata only, not executable backends. See [runtime architecture](docs/ARCHITECTURE.md). Fourteen algorithm contracts prefer C++, two require it, and one is Python-only (full image-to-cabinet reference fitting). Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Cabinet preflight, layout and nominal face contacts prefer native execution; actual backend provenance is recorded for each calculation. Layout and contacts retain exact compatibility checks for stored revisions. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in requirements/. See [native kernel](native/README.md).
 
 ## Host adapters
 
@@ -52,7 +52,7 @@ The Python math execution service owns registry-driven backend selection and nat
 | WorkBuddy | Standalone Skill ZIP and local connector |
 | QwenWork | Standalone Skill ZIP and local connector |
 | Doubao | Desktop-specific plugin and CLI connector |
-| DeepSeek Harness | packages/image2project native plugin |
+| DeepSeek Harness | platforms/dsh/ adapter; generated dist/dsh-image2project package |
 
 See [platform installation](docs/PLATFORMS.md). Actual host installation and permissions must be checked; these local adapters do not imply mobile or cloud execution support.
 
@@ -71,7 +71,7 @@ npm run build:native
 npm run build:packages
 ~~~
 
-The repository contains implementation, required resources, current documentation and build tools. Local builds are not published. Generated projects, temporary development fixtures and verification artifacts stay outside source control.
+The shared source lives at the repository root in `engine/`, `native/`, `src/`, `assets/` and `templates/`. Host-specific adapters live in `platforms/`; discovery manifests required at the root by their hosts remain there. `npm run build:packages` produces the three portable ZIPs and a self-contained DSH installation folder at `dist/dsh-image2project/`. Install DSH from that folder, not the adapter source directory. The repository contains implementation, required resources, current documentation and build tools. Local builds are not published. Generated projects, temporary development fixtures and verification artifacts stay outside source control.
 
 CLI/MCP data defaults to ~/.image2project/runs; configure I2P_HOME, I2P_RUNS_ROOT and I2P_WORKSPACE for shared access. Set TRIPO_API_KEY in the environment or ~/.image2project/tripo_api_key.txt. Never commit credentials or run data. I2P_PYTHON, I2P_BLENDER, I2P_FONT, I2P_TRIPO_DOMAIN and I2P_TRIPO_MODEL configure optional engines. DSH retains its configured root and credential settings. See [privacy](docs/PRIVACY.md).
 

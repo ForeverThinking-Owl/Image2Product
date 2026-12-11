@@ -25,7 +25,7 @@
   "scripts": {
     "build:packages": "node scripts/package.mjs",
     "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
-    "build:native": "cmake -S packages/image2project/native -B build/native && cmake --build build/native --config Release",
+    "build:native": "cmake -S native -B build/native && cmake --build build/native --config Release",
     "vendor:mcp": "node scripts/vendor-mcp.mjs",
     "mcp:software": "node skills/image2project/scripts/software-mcp.mjs",
     "sync:knowledge": "python3 scripts/sync-math-knowledge.py --write"
@@ -37,7 +37,11 @@
     ".codex-plugin/",
     ".mcp.json",
     "skills/",
-    "packages/image2project/",
+    "engine/",
+    "native/",
+    "src/",
+    "assets/",
+    "templates/",
     "platforms/",
     "scripts/",
     "docs/",

@@ -6,7 +6,6 @@ import { spawnSync } from 'node:child_process'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(root, 'dist')
 const skill = path.join(root, 'skills', 'image2project')
-const core = path.join(root, 'packages', 'image2project')
 const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
 const version = manifest.version
 const writeJSON = (file, value) => fs.writeFile(file, JSON.stringify(value, null, 2) + '\n')
@@ -27,9 +26,10 @@ async function fresh(name) {
 }
 async function copyRuntime(target) {
   await fs.mkdir(target, { recursive: true })
-  for (const entry of ['src','engine','templates','assets','native','package.json','LICENSE']) {
-    await fs.cp(path.join(core, entry), path.join(target, entry), { recursive: true })
+  for (const entry of ['src','engine','templates','assets','native','LICENSE']) {
+    await fs.cp(path.join(root, entry), path.join(target, entry), { recursive: true })
   }
+  await writeJSON(path.join(target, 'package.json'), {name:manifest.name,version,type:'module',private:true,license:manifest.license,engines:manifest.engines})
 }
 async function copySkill(target, standalone = true) {
   await fs.cp(skill, target, { recursive: true })
@@ -42,6 +42,20 @@ for (const entry of ['plugin.json','mcp.json','.claude-plugin','.codex-plugin','
 await copySkill(path.join(portable, 'skills', 'image2project'))
 const standalone = await fresh('image2project-skill')
 await copySkill(standalone)
+// DSH is a self-contained npm package assembled from the same root runtime.
+const dsh = await fresh('dsh-image2project')
+await copyRuntime(dsh)
+const dshSource = path.join(root,'platforms','dsh')
+const dshAdapter = path.join(dsh,'platforms','dsh')
+await fs.mkdir(dshAdapter,{recursive:true})
+for (const entry of ['index.js','skill']) {
+  await fs.cp(path.join(dshSource,entry),path.join(dshAdapter,entry),{recursive:true})
+}
+const dshManifest = JSON.parse(await fs.readFile(path.join(dshSource,'package.json'),'utf8'))
+if (dshManifest.version !== version) throw Error('DSH manifest version mismatch')
+await writeJSON(path.join(dsh,'package.json'),dshManifest)
+for (const entry of ['README.md','cordis.patch.yml']) await fs.cp(path.join(dshSource,entry),path.join(dsh,entry))
+await fs.writeFile(path.join(dsh,'index.js'),"export * from './platforms/dsh/index.js'\n")
 const doubao = await fresh('image2project-doubao')
 await fs.cp(path.join(root,'platforms','doubao','plugin.json'), path.join(doubao,'plugin.json'))
 await fs.mkdir(path.join(doubao,'com.doubao'))
@@ -76,4 +90,4 @@ for (const [folder,name] of [[portable,'image2project-plugin'],[standalone,'imag
   if (result.status !== 0) throw new Error('ZIP build requires Python 3: ' + (result.stderr || result.error?.message || 'unknown error'))
   outputs.push(output)
 }
-console.log(JSON.stringify({ version, outputs, doubao_cli_install_spec:installSpec, note:'Local artifacts only; not uploaded or published.' },null,2))
+console.log(JSON.stringify({ version, outputs, dsh_package:dsh, doubao_cli_install_spec:installSpec, note:'Local artifacts only; not uploaded or published.' },null,2))

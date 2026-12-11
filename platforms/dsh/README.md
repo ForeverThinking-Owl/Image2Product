@@ -2,10 +2,11 @@
 
 The original DSH entry point for the shared Image2Project engine, version 0.14.0-alpha.1. For Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, use the repository-level portable package and the cross-platform guide.
 
-Install from a local checkout:
+This directory contains the DSH adapter source, not a standalone installation package. Build the self-contained package from the repository root, then install it:
 
 ~~~sh
-dsh plugin --profile desktop add ./packages/image2project
+npm run build:packages
+dsh plugin --profile desktop add ./dist/dsh-image2project
 ~~~
 
 Requires DSH >=0.2.0 <0.4.0, Node 20+, Python/Pillow and a suitable font for image operations and pattern sheets, Blender for 3D rendering and STL. The registry exposes 34 active tools (including deterministic mathematics, hardware profile checks, cabinet Product IR and local software gateway); the shared Skill describes their sequence. The retired parts/mesh-unwrapping tools are not registered. Template-based patterns are independent of mesh reconstruction.
@@ -23,6 +24,6 @@ Optional configuration: pythonPath, blenderPath, tripoApiKeyEnv (default TRIPO_A
 
 Human approval gates: confirmed object and mode, separate approval before transmitting a photo to Tripo for paid generation, and acceptance before locking the exact candidate. Unknown paid submissions must be reconciled before retrying. A single photo cannot establish hidden geometry, exact dimensions, print readiness or verified manufacturing. Pattern templates are editable draft data.
 
-See the repository root README and docs/PLATFORMS.md for the portable entry points. The local DSH Skill is generated from the same portable Skill; maintain the common source and run npm run sync:dsh-skill.
+See the repository root README and docs/PLATFORMS.md for the portable entry points. The built package includes the shared root runtime and the DSH adapter; its npm name remains dsh-image2project. For a separately built native kernel, set I2P_NATIVE_KERNEL to its absolute path or install the binary into the generated package's native/bin directory. The local DSH Skill is generated from the same portable Skill; maintain the common source and run npm run sync:dsh-skill.
 
 MIT.

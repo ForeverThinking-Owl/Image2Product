@@ -2,7 +2,7 @@
 
 The product-level architectural direction is defined in [INDUSTRIAL-PLUGIN-ARCHITECTURE.md](INDUSTRIAL-PLUGIN-ARCHITECTURE.md). This document describes the existing portable runtime, not a claim that industrial providers are fully integrated.
 
-The shared composition root registers industrial and legacy tool modules into one registry. The runtime registers it into an in-memory host interface, validates JSON arguments, provides a stable data root and serializes writes to a run across portable processes. DSH still calls the same registry.
+The shared composition root registers industrial and legacy tool modules into one registry. The runtime registers it into an in-memory host interface, validates JSON arguments, provides a stable data root and serializes writes to a run across portable processes. DSH still calls the same registry. The shared source is at the repository root; `platforms/dsh/` contains only host-specific adapter source, metadata and the generated Skill. The package builder copies the shared runtime into each required installable bundle. The DSH bundle retains its package identity and root entry point, with a generated re-export of the adapter. Native lookup uses `native/bin/` and `build/native/` relative to the runtime root, or an explicitly configured absolute I2P_NATIVE_KERNEL path.
 
 ## Language boundaries
 

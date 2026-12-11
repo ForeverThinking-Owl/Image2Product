@@ -22,7 +22,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ForeverThinking-Owl/Image2Project.git",
-    "directory": "packages/image2project"
+    "directory": "platforms/dsh"
   },
   "bugs": {
     "url": "https://github.com/ForeverThinking-Owl/Image2Project/issues"
@@ -30,7 +30,8 @@
   "files": [
     "index.js",
     "src/",
-    "skill/",
+    "platforms/dsh/index.js",
+    "platforms/dsh/skill/",
     "engine/",
     "templates/",
     "cordis.patch.yml",
