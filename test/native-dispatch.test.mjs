@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {executeAlgorithm} from '../packages/dsh-image2project/src/industrial/math/registry.js';
 import {executePreferredAlgorithm,resolveNativeKernel} from '../packages/dsh-image2project/src/industrial/math/native-execution.js';
+import {browserShapeRefresh} from '../packages/dsh-image2project/src/industrial/product/shape-reference.js';
+import {checkReferenceRectification} from '../packages/dsh-image2project/src/industrial/math/geometry/reference-rectification-check.js';
 const examples=[
  ['geometry.shape_ratio_scale',{anchor_mm:800,target_ratio:1,anchor_ratio:2/3}],
  ['vision.rectify_plane',{image_width_px:1000,image_height_px:1000,quad_px:[[100,100],[900,100],[900,900],[100,900]],points_px:[[300,700]]}],
@@ -101,4 +103,21 @@ test('generated-shape scaling preserves scope and checks normalized ratio domain
  for(const input of [{anchor_mm:800,target_ratio:0,anchor_ratio:1},{anchor_mm:800,target_ratio:2,anchor_ratio:1},{anchor_mm:800,target_ratio:1,anchor_ratio:0},{anchor_mm:-1,target_ratio:1,anchor_ratio:1}]){
   assert.equal((await executePreferredAlgorithm('geometry.shape_ratio_scale',input)).ok,false);
  }
+});
+
+test('shape refresh only updates untouched generated dimensions and blanks',()=>{
+ const ratios={width_mm:2/3,height_mm:1,depth_mm:1/3};
+ const tracked={width_mm:800,depth_mm:400};
+ const changed=browserShapeRefresh(ratios,'height_mm',{width_mm:800,height_mm:1500,depth_mm:420},tracked);
+ assert.deepEqual(changed.updates,{width_mm:1000});assert.deepEqual(changed.stale,['width_mm']);
+ const fresh=browserShapeRefresh(ratios,'height_mm',{height_mm:1500,width_mm:null,depth_mm:420},{});
+ assert.deepEqual(fresh.updates,{width_mm:1000});assert.deepEqual(fresh.stale,[]);
+ const missing=browserShapeRefresh(ratios,'height_mm',{width_mm:800,height_mm:null,depth_mm:400},tracked);
+ assert.deepEqual(missing.updates,{width_mm:null,depth_mm:null});assert.equal(missing.stale.length,2);
+});
+test('reference rectification parity gate refuses mismatched native result',async()=>{
+ const input={image_width_px:1000,image_height_px:1000,observation:{front_quad_px:[[100,100],[900,100],[900,900],[100,900]]}};
+ const analysis={geometry:{thickness_fractions:[]},rectified_shelf_rows:[]};
+ const fake=async(id,args)=>{const r=executeAlgorithm(id,args);r.result.rectified_uv[0][0]=.2;return r};
+ await assert.rejects(checkReferenceRectification(input,analysis,{execute:fake}),/backend disagreement/);
 });

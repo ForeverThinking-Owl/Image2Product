@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — P0 host evidence and shape/math integration
+
+- Add optional original-raster host/user annotation context, source validation and review-page disclosure; no new vision engine or provider.
+- Compare native-preferred projective plane results with the established compatibility implementation on actual reference inputs; retain numerical backend provenance and historical reference compatibility.
+- Track and refresh only unedited shape-derived dimensions when the nominal anchor changes, with explicit retention and stale-export protection. Preserve independently supplied values.
+- Add analytic C++ perspective and JS contract/parity/refresh regression tests. No new native executable operation or version change.
+
 ## 0.14.0-alpha.1 — development baseline
 
 - Structured shape-to-parameter bridge: shape_reference and versioned shape_binding, reviewed axis mapping, independent anchor, native-preferred dimension suggestions, source priority, conflict display and receipt/artifact revalidation. No new 3D model training.

@@ -37,6 +37,24 @@ int main(){
   bool overlap=false;try{(void)i2p::geometry::face_contacts({{{0,0,0},{100,20,18}},{{0,0,10},{100,20,10}}});}catch(const std::invalid_argument&){overlap=true;}check(overlap);
   const auto rect=i2p::projective::rectify(1000,1000,{{{100,100},{900,100},{900,900},{100,900}}},{{300,700}});
   check(std::abs(rect.uv[0][0]-.25)<1e-12&&std::abs(rect.uv[0][1]-.75)<1e-12);
+  // Analytic perspective fixture: project known unit coordinates and recover
+  // them without a vision library, raster detector, or measured-scale claim.
+  const i2p::projective::Matrix H{800,100,100,50,700,100,.2,.1,1};
+  const i2p::projective::Quad unit{{{0,0},{1,0},{1,1},{0,1}}};
+  i2p::projective::Quad q{};
+  for(int k=0;k<4;++k)q[k]=i2p::projective::project(H,unit[k]);
+  std::vector<i2p::projective::Point> points,expected;
+  for(int u=0;u<=10;++u)for(int v=0;v<=10;++v){
+    expected.push_back({u/10.0,v/10.0});
+    points.push_back(i2p::projective::project(H,expected.back()));
+  }
+  const auto perspective=i2p::projective::rectify(1000,1000,q,points);
+  check(perspective.uv.size()==expected.size()&&perspective.corner_error_px<1e-8);
+  for(std::size_t k=0;k<expected.size();++k){
+    check(std::abs(perspective.uv[k][0]-expected[k][0])<1e-11);
+    check(std::abs(perspective.uv[k][1]-expected[k][1])<1e-11);
+  }
+  bool outside=false;try{(void)i2p::projective::rectify(1000,1000,q,{{1000,0}});}catch(const std::invalid_argument&){outside=true;}check(outside);
   bool degenerate=false;try{(void)i2p::projective::rectify(1000,1000,{{{1,1},{3,3},{5,5},{6,6}}},{});}catch(const std::invalid_argument&){degenerate=true;}check(degenerate);
   auto partial=i2p::furniture::preflight(9,{800,0,0,18,0,0});
   check(partial.inner&&*partial.inner==764&&!partial.solved&&!partial.clear);
