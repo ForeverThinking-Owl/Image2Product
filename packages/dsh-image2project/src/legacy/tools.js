@@ -6,6 +6,7 @@
  * schema is hand-written JSON Schema so no host package has to resolve.
  */
 import { execFile } from 'node:child_process'
+import { runDomain } from '../industrial/python-domain.js'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -240,7 +241,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const checks = []
       const capabilities = {
-        recognize: true, prompt: true, card: false, generate: false, views: false, print: false, web: false,
+        recognize: true, prompt: true, card: false, generate: false, views: false, print: false, web: false, industrial_domain: false,
       }
 
       const probeFile = path.join(runsRoot, '.i2p-write-probe')
@@ -255,6 +256,14 @@ export function registerLegacyTools({register,resolveEnv,config}) {
       }
       if (writable) checks.push({ id: 'runsRoot', status: 'ok', detail: runsRoot })
 
+      try {
+        const domain = await runDomain('probe', {}, { configured: config.pythonPath, signal: exec.signal })
+        capabilities.industrial_domain = true
+        checks.push({ id: 'python-domain', status: 'ok', detail: domain.domain_protocol + ' | Python ' + domain.python_version })
+      } catch (error) {
+        if (exec.signal?.aborted) throw error
+        checks.push({ id: 'python-domain', status: 'warn', detail: error.message })
+      }
       const python = await findPython()
       if (python?.pillow) {
         checks.push({ id: 'python', status: 'ok', detail: python.path + ' | python ' + python.python + ' | Pillow ' + python.pillow })
@@ -264,14 +273,14 @@ export function registerLegacyTools({register,resolveEnv,config}) {
           id: 'python',
           status: 'warn',
           detail: python.path + ' | python ' + python.python + ' | Pillow missing. Install it (python -m pip install pillow) '
-            + 'or point pythonPath at a Python that has it; without it only the prompt card is unavailable.',
+            + 'or point pythonPath at a Python that has it; Pillow is not required for the standard-library domain core.',
         })
       } else {
         checks.push({
           id: 'python',
           status: 'warn',
           detail: 'no Python found. The prompt card needs Python 3 with Pillow; set pythonPath or install Python. '
-            + 'Everything else works without it.',
+            + 'The legacy recognition/prompt route remains available; industrial domain operations require Python.',
         })
       }
 

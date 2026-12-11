@@ -8,8 +8,7 @@ import {classify} from '../../scope.js';
 import {executeAlgorithm} from '../math/registry.js';
 import {executePreferredAlgorithm} from '../math/native-execution.js';
 
-import {designCompletionRecord} from './design-completion.js';
-import {parameterSourceRecord} from './parameter-sources.js';
+import {runDomain} from '../python-domain.js';
 import {readShapeEvidence,buildShapeBinding,verifyHistoricalShapeBinding} from './shape-reference.js';
 import {normalizeHostAnnotations} from './host-annotations.js';
 import {checkReferenceRectification} from '../math/geometry/reference-rectification-check.js';
@@ -43,23 +42,16 @@ export async function atomic(file,data){
  try{await fs.writeFile(tmp,data,{flag:'wx'});await fs.rename(tmp,file)}finally{await fs.rm(tmp,{force:true})}
 }
 export const intents=['replicate','redesign','new_design','concept'];
-export function buildCabinetIR(parameters,name,intent,designProposals={},parameterSources={},computed=null,computedContacts=null){
- if(typeof name!=='string'||!name.trim()||name.length>500||!intents.includes(intent))throw Error('invalid product title/intent');
+export async function buildCabinetIR(parameters,name,intent,designProposals={},parameterSources={},computed=null,computedContacts=null,options={}){
  const solved=computed??executeAlgorithm('furniture.open_cabinet',parameters);
  if(!solved.ok)throw Error(solved.error);
- const completion=designCompletionRecord(parameters,designProposals);
- const sourceRecord=parameterSourceRecord(parameters,parameterSources);
  const contacts=computedContacts??executeAlgorithm('geometry.face_contacts',{parts:solved.result.parts});
  if(!contacts.ok)throw Error(contacts.error);
- return {schema_version:'i2p-product/1.0',profile_id:solved.result.profile_id,
-  product:{name,category:'panel_furniture',intent},
-  parameters:Object.keys(parameters).sort().map(id=>({id,value:parameters[id],unit:id==='shelf_count'?'count':'mm',evidence:'USER_DEFINED_NOMINAL_TARGET',measured:false})),
-  evidence:[{id:'user-nominal-targets',type:'USER_DEFINED',note:'Accepted design targets, not measurements inferred from a photo.'},{id:'derived',type:'ENGINEERED',note:'Deterministic registered geometry.'},{id:'unknown',type:'UNKNOWN',note:'Material, hardware, tolerances and production constraints are not yet established.'}],
-  calculations:[{algorithm_id:solved.algorithm_id,version:solved.algorithm_version},{algorithm_id:contacts.algorithm_id,version:contacts.algorithm_version}],
-  nominal_geometry:solved.result,assembly:contacts.result.contacts,
-  unresolved:solved.result.engineering_blockers,...(completion?{design_completion:completion}:{}),...(sourceRecord?{parameter_research:sourceRecord}:{}),authority:'ENGINEERING_DRAFT',production_release:'NONE'};
+ // Math and canonical serialization remain unchanged.
+ return runDomain('build_cabinet_ir',{parameters,name,intent,proposals:designProposals,sources:parameterSources,solved,contacts},options);
 }
-export async function openProductStore({runsRoot,repoRoot,runId}){
+export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signal}){
+ const domainOptions={configured:pythonPath,signal};
  const declared=runDirOf(runsRoot,runId),root=await fs.realpath(declared),runs=await fs.realpath(runsRoot);
  if(path.dirname(root)!==runs||(await fs.lstat(declared)).isSymbolicLink())throw Error('invalid run root');
  const dir=path.join(root,'industrial'),revisions=path.join(dir,'revisions'),reviews=path.join(dir,'reviews'),references=path.join(dir,'references');
@@ -122,7 +114,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    const binding=await source(),subject=await referenceSubject(binding,subject_id);
    const {info}=await referenceImage(binding);
    const input={image_width_px:info.width,image_height_px:info.height,observation,known_parameters};
-   const context=normalizeHostAnnotations(annotation_context,binding,info);
+   const context=await normalizeHostAnnotations(annotation_context,binding,info,{...domainOptions,signal:signal??domainOptions.signal});
    const calculation=calculateReference(input);
    const rectification_checks=await checkReferenceRectification(input,calculation.analysis,{signal});
    if(canonical(await source())!==canonical(binding))throw Error('reference source changed during calculation');
@@ -146,7 +138,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   await referenceSubject(binding,doc.subject_id);
   const {info}=await referenceImage(binding);
   if(doc.input.image_width_px!==info.width||doc.input.image_height_px!==info.height)throw Error('reference raster dimensions changed');
-  if(doc.annotation_context!==undefined)normalizeHostAnnotations(doc.annotation_context,binding,info);
+  if(doc.annotation_context!==undefined)await normalizeHostAnnotations(doc.annotation_context,binding,info,domainOptions);
   const recomputed=calculateReference(doc.input);
   if(recomputed.algorithm_id!==doc.algorithm_id||recomputed.algorithm_version!==doc.algorithm_version||canonical(recomputed.analysis)!==canonical(doc.analysis))throw Error('reference calculation changed; regenerate with the current registered algorithm');
   return {...doc,reference_sha256:id,file};
@@ -168,7 +160,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(sha(data)!==rev)throw Error('Product IR hash mismatch');
   const doc=JSON.parse(data);
   if(doc.run_id!==runId||doc.schema_version!=='i2p-product-revision/1.0')throw Error('invalid revision identity');
-  const ir=doc.product_ir,rebuilt=buildCabinetIR(ir.nominal_geometry.nominal_inputs,ir.product.name,ir.product.intent,ir.design_completion?.proposals??{},ir.parameter_research?.sources??{});
+  const ir=doc.product_ir,rebuilt=await buildCabinetIR(ir.nominal_geometry.nominal_inputs,ir.product.name,ir.product.intent,ir.design_completion?.proposals??{},ir.parameter_research?.sources??{},null,null,domainOptions);
   if(canonical(ir)!==canonical(rebuilt))throw Error('Product IR geometry differs from current registered algorithms; regenerate revision');
   if(doc.shape_binding){
    const shape=await loadShapeReference(doc.shape_binding.request,doc.source_binding,{current:false});
@@ -225,7 +217,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    if(!computed.ok)return {ok:false,error:'CABINET_COMPUTE_BLOCKED',detail:computed.error,preflight,expected_revision,source_binding_sha256,parameters,production_release:'NONE'};
    const contacts=await executePreferredAlgorithm('geometry.face_contacts',{parts:computed.result.parts},{signal});
    if(!contacts.ok)return {ok:false,error:'CABINET_CONTACT_CHECK_BLOCKED',detail:contacts.error,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
-   const ir=buildCabinetIR(parameters,binding.title,intent,design_proposals,parameter_sources,computed,contacts);
+   const ir=await buildCabinetIR(parameters,binding.title,intent,design_proposals,parameter_sources,computed,contacts,{...domainOptions,signal:signal??domainOptions.signal});
    const calculation_backends={preflight:check.execution_backend,geometry:computed.execution_backend,contacts:contacts.execution_backend};
    const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,calculation_backend:computed.execution_backend,calculation_backends,...(referenceBinding?{reference_binding:referenceBinding}:{}),...(shapeBinding?{shape_binding:shapeBinding}:{})};
    const payload=bytes(doc),revision=sha(payload),file=path.join(revisions,revision+'.json');
@@ -249,5 +241,5 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(matches&&loaded.doc.reference_binding)await loadReference(loaded.doc.reference_binding.reference_sha256,binding);
   return {...base,status:!matches?'STALE_SOURCE':needsRecognition?'NEEDS_RECOGNITION':'CURRENT',product_ir:loaded.doc.product_ir,calculation_backend:loaded.doc.calculation_backend??null,calculation_backends:loaded.doc.calculation_backends??null,reference_binding:loaded.doc.reference_binding??null,shape_binding:loaded.doc.shape_binding??null,review:await review(rev),file:loaded.file,production_release:'NONE'};
  }
- return {root,dir,runId,source,head,locked,load,current,save,get,analyzeReference,loadReference,referenceImage,loadShapeReference};
+ return {root,dir,runId,domainOptions,source,head,locked,load,current,save,get,analyzeReference,loadReference,referenceImage,loadShapeReference};
 }
