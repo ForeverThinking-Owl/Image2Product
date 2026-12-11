@@ -10,11 +10,12 @@ from ..registry import cabinet_fields
 from ..tolerance import ALGORITHM as LINEAR_CHAIN, linear_chain
 from ..position import ALGORITHM as AXIS_ZONE, straight_axis_zone
 from ..surface import FIT as PLANE_FIT, ZONE as DIRECTION_ZONE, sampled_plane_fit, sampled_direction_zone
+from ..circular import CIRCLE, CYLINDER, sampled_circle_fit, section_cylinder_fit
 
 STANDARD_IDS={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
 "geometry.orthographic_box","geometry.face_contacts","manufacturing.panel_blank","manufacturing.panel_metrics",
 "engineering.shelf_beam","manufacturing.guillotine_plan","manufacturing.guillotine_verify","furniture.open_cabinet",
-"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE}
+"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE,CIRCLE,CYLINDER}
 
 def prepare(algorithm,a):
     if algorithm=="geometry.planar_ratio":
@@ -115,6 +116,10 @@ def validate_inputs(algorithm,inputs):
         sampled_plane_fit(inputs);return
     if algorithm==DIRECTION_ZONE:
         sampled_direction_zone(inputs);return
+    if algorithm==CIRCLE:
+        sampled_circle_fit(inputs);return
+    if algorithm==CYLINDER:
+        section_cylinder_fit(inputs);return
     simple={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
             "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam",
             "linear.solve_dense","geometry.vector3_metrics"}
@@ -147,6 +152,8 @@ def execute(algorithm,inputs):
     if algorithm==AXIS_ZONE:return straight_axis_zone(inputs)
     if algorithm==PLANE_FIT:return sampled_plane_fit(inputs)
     if algorithm==DIRECTION_ZONE:return sampled_direction_zone(inputs)
+    if algorithm==CIRCLE:return sampled_circle_fit(inputs)
+    if algorithm==CYLINDER:return section_cylinder_fit(inputs)
     if algorithm in ("geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
                      "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam"):
         return decorate(algorithm,calculate(algorithm,prepare(algorithm,inputs)),inputs)

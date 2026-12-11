@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.5.0",
+  "catalog_version": "1.6.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -69,7 +69,10 @@
     "formula.worst_case_linear_chain",
     "formula.straight_axis_zone",
     "algorithm.sampled_plane_fit",
-    "formula.sampled_plane_width"
+    "formula.sampled_plane_width",
+    "algorithm.projected_circle_fit",
+    "algorithm.section_cylinder_fit",
+    "formula.radial_envelope"
   ],
   "category_files": {
     "theorem": "theorems/entries.json",

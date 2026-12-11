@@ -181,5 +181,22 @@
       "engineering.sampled_plane_fit",
       "engineering.sampled_direction_zone"
     ]
+  },
+  {
+    "id": "formula.radial_envelope",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Radial envelope and exact guarded comparison",
+    "statement": "For nonzero d, squared distance to line o+t*d is ||p-o||^2-((p-o) dot d)^2/(d dot d). For min/max squared distances L,H and nonnegative b, sqrt(H)-sqrt(L)<=b iff H-L-b^2<=0 or (H-L-b^2)^2<=4 b^2 L. Any concrete center or axis gives an upper bound on the corresponding sampled minimum-zone radial width. A point perturbation bounded by e changes fixed-line distance by at most e and width by at most 2e.",
+    "assumptions": [
+      "Candidate projection/reference held fixed for the certificate; finite sampled points",
+      "No general minimum-zone lower certificate or physical form acceptance",
+      "Reference literature distinguishes least-squares and Chebyshev fits"
+    ],
+    "algorithms": [
+      "engineering.sampled_circle_fit",
+      "engineering.section_cylinder_fit"
+    ],
+    "source": "https://www.nist.gov/publications/reference-algorithms-chebyshev-and-one-sided-data-fitting-coordinate-metrology"
   }
 ]
