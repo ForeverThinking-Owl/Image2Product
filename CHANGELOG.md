@@ -2,6 +2,8 @@
 
 ## Unreleased — P0 host evidence and shape/math integration
 
+- Migrate proposal/source validation and completion, host annotation context, feedback routing and cabinet Product IR assembly to a standard-library Python package. Share cabinet fields and feedback rules as JSON. Keep the 34 tool schemas, registered math and host canonical SHA256 serialization. Add bounded asynchronous bridge, interpreter probe, Python unit and module-boundary tests, historical Product IR parity and a wheel installation check. Missing Python blocks migrated industrial operations without duplicate JS business logic.
+
 - Adopt a Python-first policy for new domain and engineering code; retain C/C++ kernels and necessary thin JavaScript host/transport/UI adapters. Document incremental migration and historical compatibility requirements. This policy change does not itself port existing runtime code.
 
 - Add optional original-raster host/user annotation context, source validation and review-page disclosure; no new vision engine or provider.

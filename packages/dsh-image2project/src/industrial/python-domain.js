@@ -7,7 +7,7 @@ import {pythonCandidates} from '../engine.js';
 
 const exec=promisify(execFile);
 const script=fileURLToPath(new URL('../../engine/domain/core.py',import.meta.url));
-export const domainContracts=JSON.parse(readFileSync(new URL('../../engine/domain/contracts.json',import.meta.url),'utf8'));
+export const domainContracts=JSON.parse(readFileSync(new URL('../../engine/domain/src/i2p_domain/contracts.json',import.meta.url),'utf8'));
 const protocol='i2p-python-domain/1.0';
 const operations=new Set(['probe','normalize_proposals','complete_design','design_record','normalize_sources','fill_sources','source_record','normalize_annotations','plan_iteration','build_cabinet_ir']);
 

@@ -53,6 +53,22 @@ jobs:
           export I2P_REQUIRE_CARD=1
           npm run test:core
       - run: npm run build:packages
+  python-domain-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - run: python -B test/python-domain.test.py
+      - run: |
+          cp -R packages/dsh-image2project/engine/domain "$RUNNER_TEMP/i2p-domain-src"
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/i2p-wheel" "$RUNNER_TEMP/i2p-domain-src"
+          python -m pip install --no-deps --target "$RUNNER_TEMP/i2p-installed" "$RUNNER_TEMP"/i2p-wheel/*.whl
+          python -I -B -c 'import os,sys; sys.path.insert(0,os.path.join(os.environ["RUNNER_TEMP"],"i2p-installed")); from i2p_domain import protocol,contracts; assert protocol.dispatch({"protocol":protocol.PROTOCOL,"operation":"probe","arguments":{}})["domain_protocol"]==protocol.PROTOCOL; assert len(contracts.DOMAINS)==6'
   cabinet-cad:
     runs-on: ubuntu-latest
     timeout-minutes: 20

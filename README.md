@@ -14,7 +14,7 @@ Acquire parameters proactively: existing requirements and project history, actua
 
 ## Implementation direction
 
-Prefer Python for new domain logic, engineering workflows and software adapters; retain C/C++ for mathematical kernels. Keep JavaScript for necessary host/transport/browser integration and historical compatibility. Existing JS modules are migrated incrementally with parity tests rather than rewritten wholesale. See AGENTS.md and docs/ARCHITECTURE.md. The current local installation still requires Node.js for existing host interfaces.
+Prefer Python for new domain logic, engineering workflows and software adapters; retain C/C++ for mathematical kernels. Keep JavaScript for necessary host/transport/browser integration and historical compatibility. Existing JS modules are migrated incrementally with parity tests rather than rewritten wholesale. See AGENTS.md and docs/ARCHITECTURE.md. The current local installation still requires Node.js for existing host interfaces. Migrated domain operations require Python 3.8+ with no additional runtime package. Use I2P_PYTHON or DSH pythonPath; the doctor probes the actual domain protocol. The domain source package has its own pyproject.toml, internal module boundaries and wheel build check. See docs/adr/0001-python-modular-core.md.
 
 ## Current scope
 
