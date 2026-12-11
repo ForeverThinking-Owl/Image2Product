@@ -95,5 +95,20 @@
     "algorithms": [
       "engineering.section_cylinder_fit"
     ]
+  },
+  {
+    "id": "algorithm.bounded_radial_branch_and_bound",
+    "kind": "numerical_algorithm",
+    "version": "1.0.0",
+    "title": "Continuous bounded radial branch-and-bound",
+    "statement": "Enclose every point-to-center or point-to-axis distance over a search box, derive simultaneous lower bounds for three minimized objectives (width, negative inner diameter, outer diameter), and update independent feasible midpoint witnesses. Bisect a longest interval; prune only when no objective can improve. The incumbent and the minimum remaining leaf bound enclose each optimum throughout the finite continuous domain, including when the budget is exhausted.",
+    "assumptions": [
+      "The explicit bounded domain is part of the engineering declaration, not inferred from a candidate fit",
+      "Distance certificates use scaled integers and outward square-root bounds, preserving all continuous parameters",
+      "The algorithm is a bounded optimization method for finite samples; not a normative or physical conformance operator"
+    ],
+    "algorithms": [
+      "engineering.bounded_radial_zones"
+    ]
   }
 ]

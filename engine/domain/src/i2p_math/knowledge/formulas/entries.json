@@ -198,5 +198,20 @@
       "engineering.section_cylinder_fit"
     ],
     "source": "https://www.nist.gov/publications/reference-algorithms-chebyshev-and-one-sided-data-fitting-coordinate-metrology"
+  },
+  {
+    "id": "formula.bounded_axis_distance",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Point-to-axis distance perturbation bound",
+    "statement": "For axis endpoints at axial stations z0<z1, H=z1-z0, let t=(z-z0)/H and let q be the transverse residual of a sample at its axial station relative to the reference line. If endpoint displacements are at most a and b, the residual changes by at most |1-t|a+|t|b. The operator norm of the difference of the two orthogonal line projections is the sine of their angle, at most (a+b)/H. Hence the radial distance changes by at most |1-t|a+|t|b+||q||(a+b)/H. Point perturbation e changes each distance by at most e and width or diameter objectives by at most 2e over the same fixed domain.",
+    "assumptions": [
+      "Infinite straight candidate axes with the same two distinct axial section planes",
+      "Euclidean endpoint and point displacement bounds; the inequality also covers extrapolation",
+      "No finite solid contact or unmeasured surface assertion"
+    ],
+    "algorithms": [
+      "engineering.bounded_radial_zones"
+    ]
   }
 ]

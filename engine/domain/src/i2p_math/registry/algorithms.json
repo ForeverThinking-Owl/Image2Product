@@ -552,6 +552,36 @@
         "exact guarded candidate radial width; no minimum-zone failure claim from one axis"
       ],
       "source": null
+    },
+    {
+      "id": "engineering.bounded_radial_zones",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "points_mm",
+        "axis_sections_mm",
+        "bounds_mm",
+        "optimality_gap_mm",
+        "max_boxes",
+        "point_error_bound_mm",
+        "form_limit_mm",
+        "minimum_inner_diameter_mm",
+        "maximum_outer_diameter_mm"
+      ],
+      "description": "Certified continuous bounded circle/cylinder radial optimization for three finite-sample objectives",
+      "formula": "min(max r-min r), max(2 min r), min(2 max r) over a declared continuous center/axis-endpoint box",
+      "assumptions": [
+        "Explicit finite continuous search box; circle in a fixed 2D plane, cylinder axis intersects two fixed distinct axial planes",
+        "Exact integer-scaled outward rounding of distance bounds; partition covers all continuous parameters, not just grid samples",
+        "Deterministic finite computation budget; no unrestricted global or physical inner/outer solid claim"
+      ],
+      "source": null
     }
   ],
   "cabinet_fields": [

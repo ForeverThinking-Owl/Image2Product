@@ -8,6 +8,7 @@ from .gdt import build_gdt_model, unique, invalid_number, aggregate, as_mm, LOCA
 from i2p_math.tolerance import mm, decimal_text
 from i2p_math.circular import CIRCLE, CYLINDER, MAX_SECTIONS, MAX_RING_POINTS
 from i2p_math.position import ALGORITHM as AXIS_ZONE
+from i2p_math.radial_zone import MAX_BOXES, SCALE, ticks, wire
 from i2p_math.surface import cloud
 from i2p_math.execution import execute_standard
 from i2p_math.registry import lookup
@@ -32,6 +33,23 @@ def describe():
             'authority':'ENGINEERING_DRAFT','production_release':'NONE'}
 
 
+def normalize_zone_search(value):
+    if value is None:return None
+    exact(value,('domain_source_locator','domain_applicability','center_offset_mm','axis_endpoint_offset_mm',
+                 'optimality_gap_mm','max_boxes','minimum_inner_diameter_mm','maximum_outer_diameter_mm'),'bounded zone declaration')
+    result={'domain_source_locator':known_text(value['domain_source_locator']),
+            'domain_applicability':known_text(value['domain_applicability'])}
+    for key in ('center_offset_mm','axis_endpoint_offset_mm','optimality_gap_mm'):
+        result[key]=as_mm(value[key],key=='optimality_gap_mm')
+    budget=value['max_boxes'];require(type(budget) is int and 1<=budget<=MAX_BOXES,'invalid radial search box budget')
+    result['max_boxes']=budget
+    for key in ('minimum_inner_diameter_mm','maximum_outer_diameter_mm'):
+        v=value[key];n=None if v is None else ticks(v)
+        require(n is None or 0<n<=200000*SCALE,'invalid sampled diameter requirement')
+        result[key]=None if n is None else wire(n)
+    return result
+
+
 def build_bore_model(gdt_model,bore_plan):
     require(isinstance(gdt_model,dict) and gdt_model.get('schema_version')=='i2p-cabinet-gdt/1.0','REVIEWED_GDT_PLAN_REQUIRED')
     targets=gdt_model['targets'];require(len(targets)<=1024,'invalid bore target inventory')
@@ -39,11 +57,14 @@ def build_bore_model(gdt_model,bore_plan):
     normalized={};controlled=0
     for hid,z in sorted(bore_plan['holes'].items()):
         if z is None:normalized[hid]=None;continue
-        exact(z,('source_locator','applicability','section_plane_limit_mm','roundness_limit_mm','cylindricity_limit_mm','min_span_fraction'),'bore declaration')
+        fields=('source_locator','applicability','section_plane_limit_mm','roundness_limit_mm','cylindricity_limit_mm','min_span_fraction')
+        has_search=isinstance(z,dict) and 'zone_search' in z
+        exact(z,(*fields,'zone_search') if has_search else fields,'bore declaration')
         fraction=mm(z['min_span_fraction']);require(0<fraction<=1,'invalid minimum axial sample span fraction')
         normalized[hid]={'source_locator':known_text(z['source_locator']),'applicability':known_text(z['applicability']),
                          **{k:as_mm(z[k],True) for k in ('section_plane_limit_mm','roundness_limit_mm','cylindricity_limit_mm')},
                          'min_span_fraction':decimal_text(fraction)}
+        if has_search:normalized[hid]['zone_search']=normalize_zone_search(z['zone_search'])
         if targets[hid]['zone'] is not None:controlled+=1
     complete=bool(targets) and controlled==len(targets) and gdt_model['status']=='REQUIREMENTS_DECLARED'
     return {'schema_version':'i2p-cabinet-bore/1.0','status':'REQUIREMENTS_DECLARED' if complete else 'INCOMPLETE',

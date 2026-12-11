@@ -26,6 +26,7 @@ Image2Project/
         gdt.py               fixed panel datum, hole-group requirements and inspection evidence
         surface_inspection.py reviewed face controls and measured sampled datum/zone evidence
         bore_inspection.py   reviewed bore controls and measured wall-ring evidence
+        radial_inspection.py bounded radial optimization over reviewed bore search domains
         bom_dxf.py           paired BOM and nominal drawing verification
       src/i2p_application/    reviewed revision service and storage port
       src/i2p_storage/        local file repository implementation
@@ -42,6 +43,7 @@ Image2Project/
         position.py          exact straight-axis cylindrical zone and error-bound checks
         surface.py           orthogonal plane fitting and exact sampled-width certificates
         circular.py          projected circle and section-center cylinder candidates
+        radial_zone.py       exact outward-rounded continuous radial box search
         execution.py         closed mathematical execution service
       src/i2p_connectors/     connector registry, typed port and active adapters
         inventory.json        authoritative capability declarations and provider pins
@@ -102,6 +104,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
         hole-inspection-evidence.json   separately imported declared fitted-axis evidence
         surface-inspection-evidence.json separately imported labelled measured point evidence
         bore-inspection-evidence.json separately imported labelled wall-ring point evidence
+        bounded-bore-zone-evidence.json separate bounded radial optimization evidence
       receipt.json, receipt.sha256, delivery-index.json
 ```
 

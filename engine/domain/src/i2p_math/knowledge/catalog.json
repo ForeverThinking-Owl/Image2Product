@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.6.0",
+  "catalog_version": "1.7.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -564,6 +564,36 @@
         "engineering.section_cylinder_fit"
       ],
       "source": "https://www.nist.gov/publications/reference-algorithms-chebyshev-and-one-sided-data-fitting-coordinate-metrology"
+    },
+    {
+      "id": "algorithm.bounded_radial_branch_and_bound",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Continuous bounded radial branch-and-bound",
+      "statement": "Enclose every point-to-center or point-to-axis distance over a search box, derive simultaneous lower bounds for three minimized objectives (width, negative inner diameter, outer diameter), and update independent feasible midpoint witnesses. Bisect a longest interval; prune only when no objective can improve. The incumbent and the minimum remaining leaf bound enclose each optimum throughout the finite continuous domain, including when the budget is exhausted.",
+      "assumptions": [
+        "The explicit bounded domain is part of the engineering declaration, not inferred from a candidate fit",
+        "Distance certificates use scaled integers and outward square-root bounds, preserving all continuous parameters",
+        "The algorithm is a bounded optimization method for finite samples; not a normative or physical conformance operator"
+      ],
+      "algorithms": [
+        "engineering.bounded_radial_zones"
+      ]
+    },
+    {
+      "id": "formula.bounded_axis_distance",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Point-to-axis distance perturbation bound",
+      "statement": "For axis endpoints at axial stations z0<z1, H=z1-z0, let t=(z-z0)/H and let q be the transverse residual of a sample at its axial station relative to the reference line. If endpoint displacements are at most a and b, the residual changes by at most |1-t|a+|t|b. The operator norm of the difference of the two orthogonal line projections is the sine of their angle, at most (a+b)/H. Hence the radial distance changes by at most |1-t|a+|t|b+||q||(a+b)/H. Point perturbation e changes each distance by at most e and width or diameter objectives by at most 2e over the same fixed domain.",
+      "assumptions": [
+        "Infinite straight candidate axes with the same two distinct axial section planes",
+        "Euclidean endpoint and point displacement bounds; the inequality also covers extrapolation",
+        "No finite solid contact or unmeasured surface assertion"
+      ],
+      "algorithms": [
+        "engineering.bounded_radial_zones"
+      ]
     }
   ]
 }
