@@ -27,6 +27,61 @@ Host-provided reference annotations declare original raster identity, origin and
 - Shape-first mesh route: archived images, reviewed recognition and constraints, guarded Tripo API, immediate unapproved Web candidate preview with optional local static-mesh proportion inspection, then iterative review, six Blender views, accepted model and final HTML/STL/A3 overview. Meshy remains unconnected. Template-based sewing patterns are separate; the built-in teddy-bear-v7 is not automatic photo-to-pattern reconstruction.
 - The capability inventory describes 63 provider entries, not 63 connected services. Tripo has dedicated REST tools; cadquery.assembly is the current unified gateway adapter. Hardware profiles and fit checks do not connect or control actual machinery.
 
+## Execution checklist
+
+Work through the open items in order on `main`. Check an item only when its stated completion criteria are met. Keep this section current rather than keeping historical development plans. The version and capability counts are defined in RELEASE.json.
+
+### Established foundation
+
+- [x] Consolidate the active portable plugin and Python engineering core into main.
+- [x] Use host multimodal recognition and reviewed evidence instead of a duplicate vision model.
+- [x] Establish Python domain, application, storage, interface and transport modules, with reviewed Product IR revisions and atomic HEAD publication.
+- [x] Provide one Python mathematical entry point, with 17 registered algorithms, 30 classified knowledge entries and the existing C++ kernel. Remove the superseded JavaScript math implementations.
+- [x] Connect candidate-shape proportions to nominal parameter review, and provide the initial open-cabinet design and CAD route.
+- [x] Remove obsolete code, tracked test suites, experimental scripts and development-history documents from the active source tree. Keep OpenCV documentation-only, without a registered adapter, executable code or dependency.
+
+These items describe implemented source, not a claim that the current merged version has been fully validated.
+
+### P0 — Consolidate and unify the provider layer
+
+- [ ] Finish branch housekeeping: remove the three obsolete feature branches so main is the only remote development branch. Do not merge the OpenCV implementation.
+- [ ] Verify the current main baseline in a clean environment outside the tracked repository: Python package import, CLI and MCP discovery, native build, basic mathematics, local CAD route and all supported package builds. Resolve actual failures before further migration.
+- [ ] Establish one Python connector package with typed contracts, an explicit registry, provider-specific adapters and application-level routing. Distinguish AI models, engineering software, data services and hardware; distinguish declared, configured, probed and executable capabilities. Completion: the live gateway uses the new registry, not a parallel scaffold.
+- [ ] Migrate CadQuery to the unified connector contract. Completion: probe, revision-bound execution, actual artifacts and validated receipts work through the same route; remove replaced JavaScript business logic.
+- [ ] Migrate Blender to the unified connector contract. Completion: configured executable, fixed rendering/export operations, bounded execution and output validation work without duplicate orchestration.
+- [ ] Migrate Tripo REST to the unified connector contract. Completion: balance, submission, polling, download and reconciliation retain explicit payment and transfer consent, credential protection and duplicate-charge prevention.
+- [ ] Consolidate capability declarations and provider pins into one authoritative inventory. Remove obsolete or redundant entries; clearly mark unsupported providers as non-executable. Do not count a planned entry as a working connection.
+
+### P1 — Execution lifecycle and portable runtime
+
+- [ ] Unify provider lifecycle: describe, probe, validate, estimate where applicable, execute, poll/cancel, validate artifacts and issue a receipt. Unsupported operations must be explicit; a timeout or ambiguous paid outcome must not trigger a blind retry.
+- [ ] Standardize task states, bounded execution, cancellation, error reporting, credential handling and revision-bound artifact verification. Completion: AI and engineering routes share result contracts without conflating paid generation with local engineering computation.
+- [ ] Move remaining project, job, evidence and workflow orchestration into Python application services and typed ports. Keep source identities, review semantics and engineering record integrity intact.
+- [ ] Provide a Python-native CLI and local MCP server using a reviewed pinned protocol implementation. Preserve the public tool names, schemas and shared Skill; keep only necessary Node/DSH and browser adapters.
+- [ ] Remove replaced JavaScript business implementations and unused compatibility shims after verifying their callers. Completion: one active implementation per capability, no dead modules, duplicate registry or empty code scaffold.
+
+### P2 — Industrial engineering capability
+
+- [ ] Complete the panel-furniture product model: material specifications, panel construction, hardware, joinery, drilling, edge treatment, tolerances and assembly constraints. Unknown engineering inputs must remain explicit.
+- [ ] Extend registered mathematics only for concrete engineering needs. Review and pin NumPy, SciPy or SymPy when a specific numerical or symbolic algorithm warrants them; verify domains, units, precision and results. Do not add mandatory unused dependencies.
+- [ ] Complete the cabinet delivery workflow: consistent Web preview, scaled prototype, CAD/STEP, dimensioned engineering drawings, BOM, applicable cutting/assembly data and inspection requirements. Bind every output to the reviewed product revision; identify unresolved manufacturing blockers.
+- [ ] Add further specialist providers and industry profiles only through implemented, verified contracts. Do not add an executable registration or new dependency merely to populate an inventory.
+
+### P3 — Installation and release readiness
+
+- [ ] Verify installation, discovery, permissions, cancellation and delivery on each claimed host and supported operating system. Mark unsupported environments accurately.
+- [ ] Verify the complete cabinet workflow from host visual evidence or direct design inputs through parameter review, precise CAD and all three delivery channels in an isolated workspace. Record actual verification scope and resolve blocking defects.
+- [ ] Review packaging, dependencies, licenses, secrets, file access, external transfers, cost authorization and failure recovery. Keep generated artifacts and temporary verification materials outside Git.
+- [ ] Update the version and release metadata together only after the relevant completion criteria are met. Distinguish software/digital validation from physical manufacturing approval; do not declare production release until the applicable engineering requirements are satisfied.
+
+### Execution rules
+
+- Python first for domain logic, application services and connectors; use reviewed Python mathematics and the existing C++ backend where appropriate. JavaScript is limited to necessary host transport and browser interaction.
+- Use the host model for visual understanding. The OpenCV directory contains only its README; no implementation or dependency is planned without a separate engineering decision.
+- Keep the repository limited to active implementation, required resources, operational configuration, current documentation and build tooling. Temporary verification, mock data, generated projects and logs belong outside the repository.
+- Delete replaced implementations rather than retaining parallel production paths. Never mark an item complete from a placeholder, a catalog entry, a provider's unsupported assertion or an unverified build.
+- Preserve the three delivery channels and actual user approvals. No automatic paid model call, external input transfer, dependency upgrade or machine operation without the required authorization.
+
 ## Local installation
 
 Install Node.js 20 or newer. Python 3.8+ is required for the migrated domain, application and mathematical services. Pillow, a suitable font, Blender, CadQuery and trimesh are required only for their relevant capabilities. Build the optional C++17 kernel with CMake. Install from an authorized local checkout of this private repository.
