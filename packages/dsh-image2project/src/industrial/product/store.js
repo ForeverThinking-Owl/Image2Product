@@ -10,6 +10,7 @@ import {executePreferredAlgorithm} from '../math/native-execution.js';
 
 import {designCompletionRecord} from './design-completion.js';
 import {parameterSourceRecord} from './parameter-sources.js';
+import {readShapeEvidence,buildShapeBinding,verifyHistoricalShapeBinding} from './shape-reference.js';
 
 export const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
@@ -80,6 +81,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   }
   return {image_sha256:imageSha,recognition_sha256:recognitionSha,selection_sha256:sha(bytes({selection:m.object_selection??null,mode:m.mode_choice??null})),title:String(m.title??runId)};
  }
+ async function loadShapeReference(request,binding,options){return readShapeEvidence({root,runsRoot,repoRoot,runId},request,binding,options)}
  async function referenceImage(binding){
   const m=await manifest(),record=m.input;
   if(!record||typeof record.archived_path!=='string')throw Error('missing archived image');
@@ -162,6 +164,10 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(doc.run_id!==runId||doc.schema_version!=='i2p-product-revision/1.0')throw Error('invalid revision identity');
   const ir=doc.product_ir,rebuilt=buildCabinetIR(ir.nominal_geometry.nominal_inputs,ir.product.name,ir.product.intent,ir.design_completion?.proposals??{},ir.parameter_research?.sources??{});
   if(canonical(ir)!==canonical(rebuilt))throw Error('Product IR geometry differs from current registered algorithms; regenerate revision');
+  if(doc.shape_binding){
+   const shape=await loadShapeReference(doc.shape_binding.request,doc.source_binding,{current:false});
+   await verifyHistoricalShapeBinding(shape,ir.nominal_geometry.nominal_inputs,doc.shape_binding);
+  }
   return {doc,file,revision:rev};
  }
  async function review(rev){
@@ -183,11 +189,12 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(canonical(binding)!==canonical(loaded.doc.source_binding))throw Error('source changed; review a new Product IR revision');
   if(['replicate','redesign'].includes(loaded.doc.product_ir.product.intent)&&!binding.recognition_sha256)throw Error('RECOGNITION_REQUIRED: archive and recognize the reference product before software execution');
   if(loaded.doc.reference_binding)await loadReference(loaded.doc.reference_binding.reference_sha256,binding);
+  if(loaded.doc.shape_binding)await loadShapeReference(loaded.doc.shape_binding.request,binding);
   return {...loaded,review:await review(rev)};
  }
  async function save(args,{signal}={}){
   return locked(async()=>{
-   const {expected_revision,source_binding_sha256,parameters,intent,approval,reference_sha256,design_proposals={},parameter_sources={}}=args;
+   const {expected_revision,source_binding_sha256,parameters,intent,approval,reference_sha256,shape_reference,design_proposals={},parameter_sources={}}=args;
    if(expected_revision!==null&&!digest(expected_revision))throw Error('expected_revision must be null or SHA256');
    const previous=await headRecord();
    if((previous?.revision_sha256??null)!==expected_revision)throw Error('HEAD changed; regenerate parameter form');
@@ -207,13 +214,14 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
     referenceBinding={reference_sha256,subject_id:ref.subject_id,algorithm_id:ref.algorithm_id,algorithm_version:ref.algorithm_version,scope:'PHOTO_REFERENCE_NOT_MEASUREMENT',
      parameters:Object.keys(parameters).sort().map(id=>({id,authority:'USER_CONFIRMED_NOMINAL_TARGET',initial_reference_suggestion:Object.hasOwn(suggested,id)?suggested[id]:null,initial_suggestion_adopted:Object.hasOwn(suggested,id)&&parameters[id]===suggested[id]}))};
    }
+   const shapeBinding=shape_reference?await buildShapeBinding(await loadShapeReference(shape_reference,binding),parameters,{signal}):null;
    const computed=await executePreferredAlgorithm('furniture.open_cabinet',parameters,{signal});
    if(!computed.ok)return {ok:false,error:'CABINET_COMPUTE_BLOCKED',detail:computed.error,preflight,expected_revision,source_binding_sha256,parameters,production_release:'NONE'};
    const contacts=await executePreferredAlgorithm('geometry.face_contacts',{parts:computed.result.parts},{signal});
    if(!contacts.ok)return {ok:false,error:'CABINET_CONTACT_CHECK_BLOCKED',detail:contacts.error,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
    const ir=buildCabinetIR(parameters,binding.title,intent,design_proposals,parameter_sources,computed,contacts);
    const calculation_backends={preflight:check.execution_backend,geometry:computed.execution_backend,contacts:contacts.execution_backend};
-   const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,calculation_backend:computed.execution_backend,calculation_backends,...(referenceBinding?{reference_binding:referenceBinding}:{})};
+   const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,calculation_backend:computed.execution_backend,calculation_backends,...(referenceBinding?{reference_binding:referenceBinding}:{}),...(shapeBinding?{shape_binding:shapeBinding}:{})};
    const payload=bytes(doc),revision=sha(payload),file=path.join(revisions,revision+'.json');
    await safeDir(root,revisions);await safeDir(root,reviews);
    try{await fs.writeFile(file,payload,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,file))!==revision)throw Error('revision file changed')}
@@ -224,7 +232,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    try{await fs.writeFile(transitionFile,transitionBytes,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,transitionFile))!==transitionSha)throw Error('history record changed')}
    await atomic(path.join(reviews,revision+'.json'),bytes(reviewed));
    await atomic(path.join(dir,'HEAD.json'),bytes({revision_sha256:revision,transition_sha256:transitionSha}));
-   return {ok:true,revision_sha256:revision,parent_revision_sha256:previous?.revision_sha256??null,transition_sha256:transitionSha,product_ir:ir,calculation_backend:computed.execution_backend,calculation_backends,reference_binding:referenceBinding,file,production_release:'NONE'};
+   return {ok:true,revision_sha256:revision,parent_revision_sha256:previous?.revision_sha256??null,transition_sha256:transitionSha,product_ir:ir,calculation_backend:computed.execution_backend,calculation_backends,reference_binding:referenceBinding,shape_binding:shapeBinding,file,production_release:'NONE'};
   });
  }
  async function get(){
@@ -233,7 +241,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   const loaded=await load(rev),matches=canonical(binding)===canonical(loaded.doc.source_binding);
   const needsRecognition=['replicate','redesign'].includes(loaded.doc.product_ir.product.intent)&&!binding.recognition_sha256;
   if(matches&&loaded.doc.reference_binding)await loadReference(loaded.doc.reference_binding.reference_sha256,binding);
-  return {...base,status:!matches?'STALE_SOURCE':needsRecognition?'NEEDS_RECOGNITION':'CURRENT',product_ir:loaded.doc.product_ir,calculation_backend:loaded.doc.calculation_backend??null,calculation_backends:loaded.doc.calculation_backends??null,reference_binding:loaded.doc.reference_binding??null,review:await review(rev),file:loaded.file,production_release:'NONE'};
+  return {...base,status:!matches?'STALE_SOURCE':needsRecognition?'NEEDS_RECOGNITION':'CURRENT',product_ir:loaded.doc.product_ir,calculation_backend:loaded.doc.calculation_backend??null,calculation_backends:loaded.doc.calculation_backends??null,reference_binding:loaded.doc.reference_binding??null,shape_binding:loaded.doc.shape_binding??null,review:await review(rev),file:loaded.file,production_release:'NONE'};
  }
- return {root,dir,runId,source,head,locked,load,current,save,get,analyzeReference,loadReference,referenceImage};
+ return {root,dir,runId,source,head,locked,load,current,save,get,analyzeReference,loadReference,referenceImage,loadShapeReference};
 }

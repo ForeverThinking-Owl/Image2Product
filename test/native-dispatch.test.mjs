@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {executeAlgorithm} from '../packages/dsh-image2project/src/industrial/math/registry.js';
 import {executePreferredAlgorithm,resolveNativeKernel} from '../packages/dsh-image2project/src/industrial/math/native-execution.js';
 const examples=[
+ ['geometry.shape_ratio_scale',{anchor_mm:800,target_ratio:1,anchor_ratio:2/3}],
  ['vision.rectify_plane',{image_width_px:1000,image_height_px:1000,quad_px:[[100,100],[900,100],[900,900],[100,900]],points_px:[[300,700]]}],
  ['vision.rectify_plane',{image_width_px:1000,image_height_px:1000,quad_px:[[102,98],[921,157],[786,902],[141,840]],points_px:[[300,700],[500,500]]}],
  ['furniture.open_cabinet_preflight',{parameters:{width_mm:800,panel_mm:18}}],
@@ -92,4 +93,12 @@ test('native guillotine planning, independent verification and legacy parity',as
  assert.equal((await executePreferredAlgorithm('manufacturing.guillotine_plan',{stock:short,pieces:[{...part,allow_rotate:false}]})).ok,false);
  const full={...part,u_mm:100,v_mm:200};
  assert.equal((await executePreferredAlgorithm('manufacturing.guillotine_plan',{stock:short,pieces:[full,{...full,id:'second'}]})).ok,false);
+});
+
+test('generated-shape scaling preserves scope and checks normalized ratio domains',async()=>{
+ const r=await executePreferredAlgorithm('geometry.shape_ratio_scale',{anchor_mm:800,target_ratio:1,anchor_ratio:2/3});
+ assert.equal(r.ok,true);assert.equal(r.result.value_mm,1200);assert.equal(r.result.authority,'GENERATED_SHAPE_NOMINAL_SUGGESTION');
+ for(const input of [{anchor_mm:800,target_ratio:0,anchor_ratio:1},{anchor_mm:800,target_ratio:2,anchor_ratio:1},{anchor_mm:800,target_ratio:1,anchor_ratio:0},{anchor_mm:-1,target_ratio:1,anchor_ratio:1}]){
+  assert.equal((await executePreferredAlgorithm('geometry.shape_ratio_scale',input)).ok,false);
+ }
 });

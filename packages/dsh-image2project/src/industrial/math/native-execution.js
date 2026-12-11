@@ -7,6 +7,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {sha256File} from '../../paths.js';
 import {exact,identifier} from './contracts.js';
+import {shapeRatioInputs,shapeRatioResult} from './geometry/shape-scale.js';
 import {planInput,planOutput,verifyInput,verifyOutput} from './manufacturing/native-guillotine.js';
 import {nativePreflightInput,nativePreflightResult} from '../industries/furniture/parameter-solver.js';
 import {algorithmCatalog,executeAlgorithm} from './registry.js';
@@ -43,6 +44,7 @@ function rectificationOutput(r,a){
 }
 const bulkOperations=new Set(['face-contacts','rectify-plane','guillotine-plan','guillotine-verify']);
 const commands=new Map([
+ ['geometry.shape_ratio_scale',{op:'planar-ratio',args:shapeRatioInputs,decode:r=>shapeRatioResult(r.value_mm)}],
  ['manufacturing.guillotine_plan',{op:'guillotine-plan',args:planInput,decode:planOutput}],
  ['manufacturing.guillotine_verify',{op:'guillotine-verify',args:verifyInput,decode:verifyOutput}],
  ['vision.rectify_plane',{op:'rectify-plane',args:rectificationInput,decode:rectificationOutput}],

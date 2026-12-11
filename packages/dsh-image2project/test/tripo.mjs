@@ -108,9 +108,9 @@ await call('i2p_save_recognition', {
   run_id: created.run_id,
   observation: 'mock',
   recognition: {
-    object_category: ['toy'],
-    subject_scope: { description: 'A toy', bbox_normalized: [0.1, 0.1, 0.9, 0.9], confidence: 'high' },
-    subjects: [{ id: 'S1', name: 'Toy', category: 'toy', must_keep: true, is_manmade: true, components: [] }],
+    object_category: ['furniture'],
+    subject_scope: { description: 'Rectangular cabinet shape fixture', bbox_normalized: [0.1, 0.1, 0.9, 0.9], confidence: 'high' },
+    subjects: [{ id: 'S1', name: 'Cabinet', category: 'furniture', must_keep: true, is_manmade: true, components: [] }],
     spatial_relations: [], key_structures: ['Silhouette'],
     visible_colors_textures: [], simplifiable: [], background_to_ignore: [], unknown_or_invisible: ['Back'],
   },
@@ -189,6 +189,39 @@ if(preview.ok){
  if(preview.proportions.status==='AVAILABLE'){
   const r=preview.proportions.normalized_to_largest;
   check('actual shape ratios, not source measurements',r.length===3&&Math.abs(r[0]-2/3)<1e-8&&Math.abs(r[1]-1)<1e-8&&Math.abs(r[2]-1/3)<1e-8&&preview.proportions.absolute_scale==='UNCONFIRMED',JSON.stringify(r));
+ }
+ if(preview.proportions.status==='AVAILABLE'){
+  const shape_reference={preview_id:preview.preview_id,receipt_sha256:preview.receipt_sha256,axis_map:{width_mm:'x',height_mm:'y',depth_mm:'z'},axis_review:{confirmed:true,user_answer:'Fixture orientation reviewed: x width, y height, z depth'},anchor_field:'width_mm'};
+  const args={run_id:created.run_id,intent:'new_design',shape_reference};
+  const noAnchor=await call('i2p_furniture_parameters',args);
+  check('no scale invented without an independent anchor',noAnchor.ok&&noAnchor.shape_fit.state==='NEED_ANCHOR'&&Object.keys(noAnchor.shape_fit.suggestions).length===0,JSON.stringify(noAnchor).slice(0,400));
+  if(noAnchor.ok)check('form links candidate and supports entering anchor',(await fs.readFile(path.resolve(tmp,noAnchor.file),'utf8')).includes('apply-shape'));
+  const form=await call('i2p_furniture_parameters',{...args,suggestions:{width_mm:800,panel_mm:18,back_mm:5,shelf_count:3}});
+  check('shape ratios prefill missing overall dimensions',form.ok&&Math.abs(form.preflight.known_parameters.height_mm-1200)<1e-8&&Math.abs(form.preflight.known_parameters.depth_mm-400)<1e-8,JSON.stringify(form).slice(0,500));
+  const conflict=await call('i2p_furniture_parameters',{...args,suggestions:{width_mm:800,depth_mm:350,panel_mm:18,back_mm:5,shelf_count:3}});
+  check('shape evidence preserves explicit dimensions',conflict.ok&&conflict.preflight.known_parameters.depth_mm===350&&conflict.shape_fit.conflicts.some(c=>c.field==='depth_mm'),JSON.stringify(conflict).slice(0,500));
+  const spec={value:360,unit:'mm',kind:'REFERENCE_PRODUCT_SPEC',url:'https://example.com/cabinet',title:'Synthetic fixture specification',publisher:'Fixture',locator:'Dimension table',accessed_on:'2026-12-10',applicability:'Test only, nominal design reference'};
+  const sourced=await call('i2p_furniture_parameters',{...args,suggestions:{width_mm:800,panel_mm:18,back_mm:5,shelf_count:3},parameter_sources:{depth_mm:spec}});
+  check('sourced reference takes priority over generated shape',sourced.ok&&sourced.preflight.known_parameters.depth_mm===360&&sourced.shape_fit.conflicts.some(c=>c.field==='depth_mm'),JSON.stringify(sourced).slice(0,500));
+  const badAxes=await call('i2p_furniture_parameters',{...args,shape_reference:{...shape_reference,axis_map:{width_mm:'x',height_mm:'x',depth_mm:'z'}}});
+  check('duplicate semantic axes rejected',badAxes.ok===false);
+  const unreviewed=await call('i2p_furniture_parameters',{...args,shape_reference:{...shape_reference,axis_review:{confirmed:false,user_answer:''}}});
+  check('unreviewed orientation rejected',unreviewed.ok===false);
+  const badHash=await call('i2p_furniture_parameters',{...args,shape_reference:{...shape_reference,receipt_sha256:'0'.repeat(64)}});
+  check('wrong candidate receipt hash rejected',badHash.ok===false);
+  if(conflict.ok){
+   const saved=await call('i2p_furniture_save',{...args,expected_revision:conflict.expected_revision,source_binding_sha256:conflict.source_binding_sha256,parameters:conflict.preflight.known_parameters,approval:{confirmed:true,user_answer:'Fixture nominal cabinet targets reviewed'}});
+   check('confirmed engineering revision records candidate binding',saved.ok&&saved.shape_binding.model_sha256===preview.model_sha256&&saved.shape_binding.decisions.some(d=>d.id==='depth_mm'&&!d.matches_shape_proportion),JSON.stringify(saved).slice(0,500));
+   if(saved.ok){
+    const current=await call('i2p_product_get',{run_id:created.run_id});
+    check('current revision revalidates shape binding',current.ok&&current.shape_binding.request.receipt_sha256===preview.receipt_sha256,JSON.stringify(current).slice(0,400));
+    const snapshot=path.resolve(tmp,preview.model_file);
+    await fs.appendFile(snapshot,Buffer.from([0]));
+    const tampered=await call('i2p_product_get',{run_id:created.run_id});
+    check('tampered shape evidence blocks revision read',tampered.ok===false);
+    await fs.writeFile(snapshot,modelBytes);
+   }
+  }
  }
  const second=await call('i2p_web_deliverable',{run_id:created.run_id,variant:'A',purpose:'candidate',inspect_proportions:false});
  check('repeat preview has separate receipt',second.ok===true&&second.preview_id!==preview.preview_id&&second.proportions.status==='NOT_REQUESTED');

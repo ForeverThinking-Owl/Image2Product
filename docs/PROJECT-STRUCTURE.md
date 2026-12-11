@@ -72,3 +72,5 @@ Version dimensions: plugin semantic version, schema versions, algorithm versions
 ### Early shape candidates
 
 `industrial/shape-candidates/<preview_id>/web/index.html`, `web/model.glb` and `receipt.json` are separate unapproved candidate snapshots, tied to actual model and recognition hashes. Each preview receives a new ID. The optional inspection record describes static generated-scene extents and ratios; absolute size and semantic axes are unconfirmed. These files are never mistaken for final Web delivery or a reviewed engineering revision.
+
+Cabinet parameter review accepts shape_reference with preview receipt identity, reviewed semantic axes and independent anchor field. Each approved revision stores shape_binding with source and model digests, candidate ratios, native-preferred calculations and actual confirmed dimensions. Read historical revisions against their archived receipt, and require current source/recognition/prompt when applying a candidate to a new revision. Never replace a confirmed dimension silently.
