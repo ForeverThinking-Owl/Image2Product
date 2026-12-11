@@ -7,7 +7,6 @@ import {sniffImage,MAX_IMAGE_BYTES} from '../../image.js';
 import {classify} from '../../scope.js';
 import {executeAlgorithm} from '../math/registry.js';
 import {executePreferredAlgorithm} from '../math/native-execution.js';
-import {executePreferredAlgorithm} from '../math/native-execution.js';
 
 import {runDomain,runApplication} from '../python-domain.js';
 import {readShapeEvidence,buildShapeBinding,verifyHistoricalShapeBinding} from './shape-reference.js';
