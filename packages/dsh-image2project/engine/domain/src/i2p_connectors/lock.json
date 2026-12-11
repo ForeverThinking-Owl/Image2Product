@@ -1,0 +1,136 @@
+{
+  "schema_version": "i2p-connection-lock/1.0",
+  "reviewed_at": "2026-12-10",
+  "policy": {
+    "ai_model": [
+      "api",
+      "mcp",
+      "local_sdk"
+    ],
+    "engineering_software": [
+      "mcp",
+      "api",
+      "sdk",
+      "cli"
+    ],
+    "data_service": [
+      "api",
+      "mcp",
+      "file_exchange"
+    ],
+    "hardware": [
+      "vendor_api",
+      "industry_protocol",
+      "file_exchange"
+    ],
+    "math": [
+      "native_cpp",
+      "reviewed_compatibility"
+    ]
+  },
+  "providers": [
+    {
+      "id": "tripo",
+      "kind": "ai_model",
+      "preferred": "api",
+      "actual": "rest_api",
+      "binding": "existing_adapter",
+      "api_version": "v3",
+      "pinned_model": "v3.1-20260211",
+      "source": {
+        "type": "documentation",
+        "url": "https://developers.tripo3d.com/en/docs/models-and-versions"
+      },
+      "reviewed_model_ids": [
+        "v3.1-20260211",
+        "v3.0-20250812",
+        "P2-20260801",
+        "P1-20260311"
+      ],
+      "model_id_pattern": "(?:v[0-9]+\\.[0-9]+-[0-9]{8}|P[0-9]+-[0-9]{8})",
+      "notes": "Existing single-image generation only; no automatic model switch."
+    },
+    {
+      "id": "meshy",
+      "kind": "ai_model",
+      "preferred": "api",
+      "actual": null,
+      "binding": "planned",
+      "api_version": "v2",
+      "source": {
+        "type": "documentation",
+        "url": "https://docs.meshy.ai/en/api/v2/image-to-3d"
+      },
+      "reviewed_model_ids": [
+        "meshy-7.5",
+        "meshy-7.1",
+        "meshy-6",
+        "meshy-6-lite",
+        "meshy-t2.5",
+        "meshy-t2"
+      ],
+      "model_id_pattern": "meshy-(?:t[0-9]+(?:\\.[0-9]+)?|[0-9]+(?:\\.[0-9]+)?(?:-lite)?)",
+      "notes": "API v2 candidate, not integrated."
+    },
+    {
+      "id": "cadquery.assembly",
+      "kind": "engineering_software",
+      "preferred": "mcp",
+      "actual": "local_sdk_cli",
+      "binding": "existing_adapter",
+      "source": {
+        "type": "documentation",
+        "url": "https://cadquery.readthedocs.io/en/stable/intro.html"
+      },
+      "reviewed_versions": {
+        "cadquery": "2.8.0",
+        "native_kernel": "0.5.0"
+      },
+      "notes": "First-party local software MCP exposes adapter; internal engine uses SDK. Probe actual versions."
+    },
+    {
+      "id": "freecad",
+      "kind": "engineering_software",
+      "preferred": "mcp",
+      "actual": null,
+      "binding": "planned",
+      "source": {
+        "type": "github",
+        "repo": "neka-nat/freecad-mcp",
+        "branch": "main",
+        "reviewed_head": "72ec8af8c2dd44455532c2aed643e93ff9cb7512"
+      },
+      "license": "MIT",
+      "checkout_id": "freecad-mcp",
+      "notes": "Community candidate; review addon, server, license, security and tool mappings."
+    },
+    {
+      "id": "blender",
+      "kind": "engineering_software",
+      "preferred": "mcp",
+      "actual": "python_cli",
+      "binding": "existing_adapter",
+      "source": {
+        "type": "github",
+        "repo": "ahujasid/mcp-for-blender",
+        "branch": "main",
+        "reviewed_head": "7bb410676253997ff174edc08a460f7e49baeeea"
+      },
+      "license": "GPL-3.0",
+      "checkout_id": "blender-mcp",
+      "notes": "Community MCP, not Blender Foundation. Existing CLI fallback; check GPL obligations."
+    },
+    {
+      "id": "rhino",
+      "kind": "engineering_software",
+      "preferred": "mcp",
+      "actual": null,
+      "binding": "planned",
+      "source": {
+        "type": "documentation",
+        "url": "https://developer.rhino3d.com/guides/ai/"
+      },
+      "notes": "Verify current official setup and exact tool mapping."
+    }
+  ]
+}
