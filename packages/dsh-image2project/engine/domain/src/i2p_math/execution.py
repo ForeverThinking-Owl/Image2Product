@@ -18,6 +18,7 @@ def native_check(algorithm_id,native_values):
 
 def execute(algorithm_id,inputs):
     spec=lookup(algorithm_id);exact(inputs,spec["input_fields"]);finite_tree(inputs)
+    standard.validate_inputs(algorithm_id,inputs)
     file=native.resolve_kernel() if spec["native_operation"] else None
     if file is not None:
         # A present but failed/mismatched binary blocks; never silently downgrade.

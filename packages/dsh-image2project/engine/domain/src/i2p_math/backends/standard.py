@@ -106,6 +106,36 @@ def decorate(algorithm,r,inputs):
         finite(r["dot_product"]);vector(r["cross_product"],3,"cross product");r.update(authority="CALCULATED")
     return r
 
+def validate_inputs(algorithm,inputs):
+    # Validate domains before deciding whether the native backend is available.
+    simple={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
+            "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam",
+            "linear.solve_dense","geometry.vector3_metrics"}
+    if algorithm in simple:
+        prepare(algorithm,inputs);return
+    if algorithm=="geometry.face_contacts":
+        contact_rectangles(inputs);return
+    if algorithm=="manufacturing.guillotine_plan":
+        from ..manufacturing.guillotine import validate_stock,validate_pieces
+        validate_stock(inputs["stock"]);validate_pieces(inputs["pieces"],inputs["stock"]);return
+    if algorithm=="manufacturing.guillotine_verify":
+        result=verify_guillotine(inputs)
+        if not result["ok"]:raise ValueError(result["error"])
+        return
+    if algorithm=="furniture.open_cabinet":
+        derive_cabinet(inputs);return
+    if algorithm=="furniture.open_cabinet_preflight":
+        from ..industries.furniture.cabinet import collect_parameters
+        known,missing,conflicts=collect_parameters(inputs["parameters"],cabinet_fields)
+        if any(c["code"]=="INVALID_PARAMETER" for c in conflicts):raise ValueError("invalid cabinet parameter")
+        return
+    if algorithm=="vision.rectify_plane":
+        rectify_plane(inputs);return
+    if algorithm=="furniture.open_cabinet_reference_fit":
+        fit_cabinet_reference(inputs);return
+    raise ValueError("NATIVE_KERNEL_REQUIRED")
+
+
 def execute(algorithm,inputs):
     if algorithm in ("geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
                      "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam"):

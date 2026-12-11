@@ -76,7 +76,8 @@ class MathTests(unittest.TestCase):
    self.assertAlmostEqual(rect["rectified_uv"][0][0],.5)
    fitted=execution.execute("furniture.open_cabinet_reference_fit",REFERENCE)["result"]
    self.assertEqual(fitted["status"],"CANDIDATE_NEEDS_CONFIRMATION")
-   self.assertAlmostEqual(fitted["suggestions"]["height_mm"],800)
+   self.assertIsNone(fitted["metric"]["aspect"])
+   self.assertNotIn("height_mm",fitted["suggestions"])
    self.assertEqual(execution.execute("linear.solve_dense",{"matrix":[[1]],"rhs":[1]})["error"],"NATIVE_KERNEL_REQUIRED")
    self.assertEqual(execution.execute("geometry.vector3_metrics",{"a":[1,0,0],"b":[0,1,0]})["error"],"NATIVE_KERNEL_REQUIRED")
 
