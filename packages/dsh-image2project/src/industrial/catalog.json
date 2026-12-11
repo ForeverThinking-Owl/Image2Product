@@ -148,22 +148,6 @@
       "priority": "P0",
       "providers": [
         {
-          "id": "opencv",
-          "label": "OpenCV",
-          "transport": "python_sdk",
-          "binding": "planned",
-          "availability": "not_probed",
-          "requires": [
-            "camera calibration",
-            "reference length"
-          ],
-          "reference": null,
-          "notes": "",
-          "provider_kind": "engineering_software",
-          "execution_route": "not_connected",
-          "tool_names": []
-        },
-        {
           "id": "paddleocr",
           "label": "PaddleOCR",
           "transport": "python_sdk",
