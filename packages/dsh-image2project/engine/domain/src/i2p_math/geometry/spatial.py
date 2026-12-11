@@ -19,7 +19,7 @@ def contact_rectangles(inputs):
     require(isinstance(parts,list) and 1<=len(parts)<=512,"invalid part array")
     seen=set();boxes=[]
     for p in parts:
-        exact(p,("id","origin_mm","size_mm"),"part")
+        require(isinstance(p,dict) and all(k in p for k in ("id","origin_mm","size_mm")),"part: missing required fields")
         ident=p["id"]
         require(isinstance(ident,str) and re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,79}",ident) and not ident.endswith(("."," ")),"part id: invalid identifier")
         require(ident not in seen,"duplicate part id");seen.add(ident)
