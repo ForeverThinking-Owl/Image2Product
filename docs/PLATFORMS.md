@@ -1,6 +1,6 @@
 # Platform installation — 0.14.0-alpha.1
 
-All seven hosts use the same 34-tool registry. CLI/MCP defaults to ~/.image2project/runs; share I2P_HOME, I2P_RUNS_ROOT and I2P_WORKSPACE deliberately. Do not concurrently write legacy runs from DSH and portable hosts. Configure the original workspace for old relative references and verify hashes.
+All seven hosts use the same 35-tool registry. CLI/MCP defaults to ~/.image2project/runs; share I2P_HOME, I2P_RUNS_ROOT and I2P_WORKSPACE deliberately. Do not concurrently write legacy runs from DSH and portable hosts. Configure the original workspace for old relative references and verify hashes.
 
 Install Node 20+, Python/Pillow and a suitable font for cards, crop and patterns, Blender for render/export, and CadQuery/trimesh for cabinet CAD as needed. Run image2project doctor. Hosts need actual image and local file/execution access. Without a Tripo key, local capabilities remain available.
 

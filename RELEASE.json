@@ -3,7 +3,7 @@
   "version": "0.14.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 34,
+  "tools": 35,
   "algorithms": 17,
   "provider_inventory": 63,
   "hardware_profiles": 9,
@@ -25,5 +25,12 @@
     "preferred": 14,
     "required": 2,
     "python_only": 1
+  },
+  "external_artifact_intake": {
+    "contracts": 1,
+    "formats": [
+      "nominal_panel_schedule_csv"
+    ],
+    "authority": "ENGINEERING_DRAFT"
   }
 }
