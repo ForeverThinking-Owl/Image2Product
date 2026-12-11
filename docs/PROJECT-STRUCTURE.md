@@ -16,6 +16,7 @@ Image2Project/
   engine/                     fixed Python/professional software adapters
     domain/                   Python distribution, pyproject and source bootstrap
       src/i2p_domain/         pure domain modules and shared contracts
+        external_artifacts.py fixed external artifact validation contract
       src/i2p_application/    reviewed revision service and storage port
       src/i2p_storage/        local file repository implementation
       src/i2p_interfaces/     host-only application composition/stdio
@@ -41,7 +42,7 @@ Image2Project/
     math/                     thin Python math bridge and numerical verification
     product/                  Product IR, evidence and parameter review
     workflow/                 feedback, event journal and revision transitions
-    gateway/                  host job/receipt orchestration; Python provider routing
+    gateway/                  shared job/receipt orchestration; Python provider routing and external intake
     connections/
       models/                 AI model API adapters
       software/               host viewer adapter; OpenCV documentation only
@@ -59,6 +60,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
   manifest.json
   original/, recognition/, prompt/, prompt_card/
   submissions/, models/, web/, print/, engineering/, reports/, logs/, work/
+    work/external/<name>.csv    host-staged external files, not deliveries
   industrial/
     HEAD.json
     revisions/<sha256>.json
@@ -70,9 +72,9 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
     connections/snapshots/<sha256>.json
     pipeline/events/<uuid>/{start.json,finish.json}
     jobs/<uuid>/
-      inputs/                   Product IR, request, review, provider snapshot
+      inputs/                   Product IR, request, review, provider snapshot or external source
       scripts/                  actual fixed script used for execution
-      reports/                  digital checks and native parity
+      reports/                  digital checks, native parity or external validation report
       logs/                     execution status and output hashes
       web/                      interactive appearance and GLB
       print/                    scaled STL and prototype record

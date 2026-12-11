@@ -1,11 +1,11 @@
-// Explicit adapter registry. No forwarding of arbitrary MCP tools or shell commands.
+// Explicit adapter registry and one revision-bound job/receipt lifecycle.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {PLUGIN_VERSION} from '../../manifest.js';
 import {refreshConnection} from '../connections/refresh.js';
 import {sha,bytes,digest,safeDir,readRegular,atomic} from '../product/store.js';
-import {runConnector} from '../python-domain.js';
+import {runConnector,runApplication} from '../python-domain.js';
 import {writeCadViewer} from '../connections/software/cadquery.js';
 const options=(config,signal)=>({configured:config?.pythonPath,signal});
 const configuration=config=>({pythonPath:config?.pythonPath??'',cadPythonPath:config?.cadPythonPath??'',blenderPath:config?.blenderPath??''});
@@ -20,45 +20,36 @@ async function artifact(root,file,id,kind,authority){
  const data=await readRegular(root,file);
  return {id,path:path.relative(root,file).split(path.sep).join('/'),sha256:sha(data),kind,authority};
 }
-export async function executeProvider(store,args,config,signal){
- const declaration=await describe(args.provider_id,config,signal);
- if(!declaration.ok)return declaration;
- const adapter=declaration.provider;
- if(adapter.capability_id!==args.capability_id)throw Error('provider/capability mismatch');
- const printScale=args.print_scale??0.1;
- if(typeof printScale!=='number'||!Number.isFinite(printScale)||printScale<0.01||printScale>1)throw Error('print_scale must be 0.01..1');
+const categoriesFor=(receipt,outputs)=>Object.fromEntries(['web','print','engineering','scripts','reports','logs','inputs'].map(k=>[k,[...receipt.inputs,...outputs].filter(a=>a.id.startsWith(k+'/'))]));
+const indexFor=(receipt,outputs,pluginVersion=PLUGIN_VERSION)=>({schema_version:'i2p-delivery-index/1.0',run_id:receipt.run_id,job_id:receipt.job_id,revision_sha256:receipt.input_revision_sha256,plugin_version:pluginVersion,provider:receipt.provider,categories:categoriesFor(receipt,outputs),checks:receipt.checks,warnings:receipt.warnings,production_release:'NONE'});
+async function revisionJob(store,revision,provider,capability,fields,signal,execute){
  return store.locked(async()=>{
-  const rev=await store.current(args.revision_sha256),jobId=randomUUID(),jobs=await safeDir(store.root,path.join(store.dir,'jobs')),jobDir=path.join(jobs,jobId);
+  const rev=await store.current(revision),jobId=randomUUID(),jobs=await safeDir(store.root,path.join(store.dir,'jobs')),jobDir=path.join(jobs,jobId);
   await fs.mkdir(jobDir);
   const inputs=await safeDir(store.root,path.join(jobDir,'inputs'));
   const request=path.join(inputs,'request.json'),receiptFile=path.join(jobDir,'receipt.json');
-  await fs.writeFile(request,bytes({run_id:store.runId,revision_sha256:rev.revision,product_ir:rev.doc.product_ir,print_scale:printScale,plugin_version:PLUGIN_VERSION}),{flag:'wx'});
+  await fs.writeFile(request,bytes({run_id:store.runId,revision_sha256:rev.revision,product_ir:rev.doc.product_ir,...fields,plugin_version:PLUGIN_VERSION}),{flag:'wx'});
   const reviewFile=path.join(inputs,'design-review.json');
   await fs.writeFile(reviewFile,bytes(rev.review),{flag:'wx'});
   const irFile=path.join(inputs,'product-ir.json');
   await fs.copyFile(rev.file,irFile,fs.constants.COPYFILE_EXCL);
   if(sha(await readRegular(store.root,irFile))!==rev.revision)throw Error('copied Product IR mismatch');
-  const receipt={schema_version:'i2p-provider-result/1.0',run_id:store.runId,job_id:jobId,capability_id:args.capability_id,provider:{id:args.provider_id,version:'unknown',transport:adapter.transport},status:'UNKNOWN',input_revision_sha256:rev.revision,inputs:[await artifact(store.root,irFile,'inputs/product-ir.json','product_ir','ENGINEERING_DRAFT'),await artifact(store.root,request,'inputs/request.json','provider_request','ENGINEERING_DRAFT'),await artifact(store.root,reviewFile,'inputs/design-review.json','nominal_design_review','ENGINEERING_DRAFT')],outputs:[],checks:[],warnings:['Execution not confirmed; do not use partial outputs.']};
+  const receipt={schema_version:'i2p-provider-result/1.0',run_id:store.runId,job_id:jobId,capability_id:capability,provider,status:'UNKNOWN',input_revision_sha256:rev.revision,inputs:[await artifact(store.root,irFile,'inputs/product-ir.json','product_ir','ENGINEERING_DRAFT'),await artifact(store.root,request,'inputs/request.json','provider_request','ENGINEERING_DRAFT'),await artifact(store.root,reviewFile,'inputs/design-review.json','nominal_design_review','ENGINEERING_DRAFT')],outputs:[],checks:[],warnings:['Execution not confirmed; do not use partial outputs.']};
   async function save(){const data=bytes(receipt);await atomic(receiptFile,data);await atomic(path.join(jobDir,'receipt.sha256'),Buffer.from(sha(data)+'\n'))}
   await save();
   try{
-   const environment=await probe(args.provider_id,config,signal);if(!environment.ok)throw Error(environment.error);receipt.provider.version=environment.version;
-   const capabilitySnapshot=await refreshConnection(args.provider_id,{online:false,configured:config?.pythonPath,signal,probe:async()=>environment});
-   if(capabilitySnapshot.ok){const file=path.join(inputs,'provider-capability.json');await fs.writeFile(file,bytes(capabilitySnapshot.snapshot),{flag:'wx'});receipt.inputs.push(await artifact(store.root,file,'inputs/provider-capability.json','capability_snapshot','EXTERNAL_REFERENCE'));}
-   if(!environment.available){receipt.status='BLOCKED';receipt.warnings=[environment.reason]}
-   else {
-    const result=await runConnector('execute',{provider_id:args.provider_id,capability_id:args.capability_id,job_dir:jobDir,revision_sha256:rev.revision,configuration_values:configuration(config),environment},options(config,signal));
-    if(signal?.aborted)throw Error('cancelled');
-    await writeCadViewer({jobDir,rev});
-    result.files.splice(1,0,['web/index.html','web_preview','CONCEPT']);
-    if(signal?.aborted)throw Error('cancelled');
+   const result=await execute({rev,jobDir,inputs,receipt,save});
+   if(signal?.aborted)throw Error('cancelled');
+   if(result.blocked){receipt.status='BLOCKED';receipt.warnings=[result.blocked]}
+   else{
     await store.current(rev.revision);
+    if(signal?.aborted)throw Error('cancelled');
     receipt.outputs=await Promise.all(result.files.map(([file,kind,authority])=>artifact(store.root,path.join(jobDir,file),file,kind,authority)));
     receipt.checks=result.checks;receipt.warnings=result.warnings;
-    const categories=Object.fromEntries(['web','print','engineering','scripts','reports','logs','inputs'].map(k=>[k,[...receipt.inputs,...receipt.outputs].filter(a=>a.id.startsWith(k+'/'))]));
     const index=path.join(jobDir,'delivery-index.json');
-    await fs.writeFile(index,bytes({schema_version:'i2p-delivery-index/1.0',run_id:store.runId,job_id:jobId,revision_sha256:rev.revision,plugin_version:PLUGIN_VERSION,provider:receipt.provider,categories,checks:receipt.checks,warnings:receipt.warnings,production_release:'NONE'}),{flag:'wx'});
+    await fs.writeFile(index,bytes(indexFor(receipt,receipt.outputs)),{flag:'wx'});
     receipt.outputs.push(await artifact(store.root,index,'delivery-index.json','delivery_index','ENGINEERING_DRAFT'));
+    if(signal?.aborted)throw Error('cancelled');
     receipt.status='SUCCEEDED';
    }
   }catch(e){receipt.status=signal?.aborted?'CANCELLED':'FAILED';receipt.outputs=[];receipt.checks=[];receipt.warnings=[String(e.message||e).slice(0,2000),'Partial output is not a validated delivery.']}
@@ -66,20 +57,95 @@ export async function executeProvider(store,args,config,signal){
   return {ok:receipt.status==='SUCCEEDED',job_dir:jobDir,delivery_index:receipt.status==='SUCCEEDED'?path.join(jobDir,'delivery-index.json'):null,...(receipt.status==='SUCCEEDED'?{}:{error:receipt.warnings[0]}),run_dir:store.root,receipt_file:receiptFile,receipt,production_release:'NONE'};
  });
 }
+export async function executeProvider(store,args,config,signal){
+ const declaration=await describe(args.provider_id,config,signal);
+ if(!declaration.ok)return declaration;
+ const adapter=declaration.provider;
+ if(adapter.capability_id!==args.capability_id)throw Error('provider/capability mismatch');
+ const printScale=args.print_scale??0.1;
+ if(typeof printScale!=='number'||!Number.isFinite(printScale)||printScale<0.01||printScale>1)throw Error('print_scale must be 0.01..1');
+ return revisionJob(store,args.revision_sha256,{id:args.provider_id,version:'unknown',transport:adapter.transport},args.capability_id,{print_scale:printScale},signal,async({rev,jobDir,inputs,receipt})=>{
+  const environment=await probe(args.provider_id,config,signal);if(!environment.ok)throw Error(environment.error);receipt.provider.version=environment.version;
+  const capabilitySnapshot=await refreshConnection(args.provider_id,{online:false,configured:config?.pythonPath,signal,probe:async()=>environment});
+  if(capabilitySnapshot.ok){const file=path.join(inputs,'provider-capability.json');await fs.writeFile(file,bytes(capabilitySnapshot.snapshot),{flag:'wx'});receipt.inputs.push(await artifact(store.root,file,'inputs/provider-capability.json','capability_snapshot','EXTERNAL_REFERENCE'))}
+  if(!environment.available)return {blocked:environment.reason||'Provider unavailable'};
+  const result=await runConnector('execute',{provider_id:args.provider_id,capability_id:args.capability_id,job_dir:jobDir,revision_sha256:rev.revision,configuration_values:configuration(config),environment},options(config,signal));
+  if(signal?.aborted)throw Error('cancelled');
+  await writeCadViewer({jobDir,rev});
+  result.files.splice(1,0,['web/index.html','web_preview','CONCEPT']);
+  return result;
+ });
+}
+const intakeDescribe=(store,signal)=>runApplication('external_intake_describe',{}, {...store.domainOptions,signal});
+const validateIntake=(store,revision,fields,data,signal)=>runApplication('external_intake_validate',{root:store.root,run_id:store.runId,revision_sha256:revision,artifact_type:fields.artifact_type,source_sha256:fields.source_sha256,provenance:fields.provenance,content_base64:data.toString('base64')},{...store.domainOptions,signal});
+const sourceId='inputs/external-panel-schedule.csv', outputId='engineering/panel-schedule.csv', reportId='reports/external-validation.json';
+const same=(a,b)=>bytes(a).equals(bytes(b));
+export async function importExternalArtifact(store,args,signal){
+ const contract=await intakeDescribe(store,signal);
+ if(args.artifact_type!==contract.artifact_type)throw Error('EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED');
+ if(!digest(args.source_sha256)||!digest(args.revision_sha256))throw Error('explicit source and revision SHA256 required');
+ if(typeof args.filename!=='string'||!new RegExp(contract.filename_pattern).test(args.filename)||/[\r\n]/.test(args.filename)||/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])\.csv$/i.test(args.filename))throw Error('invalid staged CSV filename');
+ const fields={artifact_type:args.artifact_type,source_sha256:args.source_sha256,provenance:args.provenance,filename:args.filename};
+ return revisionJob(store,args.revision_sha256,contract.provider,contract.capability_id,{external_intake:fields},signal,async({rev,jobDir,receipt,save})=>{
+  const inbox=await safeDir(store.root,path.join(store.root,contract.input_directory));
+  const data=await readRegular(store.root,path.join(inbox,args.filename),contract.max_bytes);
+  if(data.length>contract.max_bytes||sha(data)!==args.source_sha256)throw Error('staged artifact size or digest mismatch');
+  const report=await validateIntake(store,rev.revision,fields,data,signal);
+  if(signal?.aborted)throw Error('cancelled');
+  const source=path.join(jobDir,sourceId);
+  await fs.writeFile(source,data,{flag:'wx'});
+  receipt.inputs.push(await artifact(store.root,source,sourceId,'external_source','EXTERNAL_REFERENCE'));
+  await save();
+  await safeDir(store.root,path.join(jobDir,'engineering'));
+  await safeDir(store.root,path.join(jobDir,'reports'));
+  await fs.writeFile(path.join(jobDir,outputId),data,{flag:'wx'});
+  await fs.writeFile(path.join(jobDir,reportId),bytes(report),{flag:'wx'});
+  return {files:[[outputId,'nominal_panel_schedule','ENGINEERING_DRAFT'],[reportId,'external_validation_report','VERIFIED_DIGITAL_ARTIFACT']],checks:report.checks,warnings:report.warnings};
+ });
+}
+async function verifyExternal(store,jobDir,r,contract,signal){
+ if(!same(r.provider,contract.provider)||r.capability_id!==contract.capability_id)throw Error('invalid external intake receipt binding');
+ if(r.status!=='SUCCEEDED')return;
+ const expectedInputs=['inputs/product-ir.json','inputs/request.json','inputs/design-review.json',sourceId];
+ const expectedOutputs=[outputId,reportId,'delivery-index.json'];
+ const expectedPath=id=>path.relative(store.root,path.join(jobDir,id)).split(path.sep).join('/');
+ for(const [items,ids] of [[r.inputs,expectedInputs],[r.outputs,expectedOutputs]]){
+  if(items.length!==ids.length||ids.some(id=>items.filter(a=>a.id===id&&a.path===expectedPath(id)).length!==1))throw Error('external intake job artifact set mismatch');
+ }
+ const read=id=>readRegular(store.root,path.join(jobDir,id));
+ const request=JSON.parse(await read('inputs/request.json')),fields=request.external_intake;
+ const source=await read(sourceId),output=await read(outputId);
+ const archived=await read('inputs/product-ir.json'),archivedDoc=JSON.parse(archived);
+ const archivedReview=JSON.parse(await read('inputs/design-review.json'));
+ if(request.run_id!==store.runId||request.revision_sha256!==r.input_revision_sha256||sha(archived)!==r.input_revision_sha256||!same(request.product_ir,archivedDoc.product_ir)||archivedReview.run_id!==store.runId||archivedReview.revision_sha256!==r.input_revision_sha256||archivedReview.confirmed!==true||archivedReview.scope!=='NOMINAL_DESIGN_ONLY'||!source.equals(output)||!fields)throw Error('external intake input/output binding mismatch');
+ const report=await validateIntake(store,r.input_revision_sha256,fields,source,signal);
+ const authorities={[sourceId]:'EXTERNAL_REFERENCE',[outputId]:'ENGINEERING_DRAFT',[reportId]:'VERIFIED_DIGITAL_ARTIFACT'};
+ for(const a of [...r.inputs,...r.outputs])if(authorities[a.id]&&a.authority!==authorities[a.id])throw Error('external intake authority mismatch');
+ if(!bytes(report).equals(await read(reportId))||!same(r.checks,report.checks)||!same(r.warnings,report.warnings)||!bytes(indexFor(r,r.outputs.filter(a=>a.id!=='delivery-index.json'),request.plugin_version)).equals(await read('delivery-index.json')))throw Error('external validation report or delivery index mismatch');
+}
 export async function providerResult(store,jobId,config,signal){
  if(typeof jobId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(jobId))throw Error('invalid job_id');
  const jobDir=path.join(store.dir,'jobs',jobId),payload=await readRegular(store.root,path.join(jobDir,'receipt.json')),saved=(await readRegular(store.root,path.join(jobDir,'receipt.sha256'))).toString().trim();
  if(sha(payload)!==saved)throw Error('receipt digest mismatch');
  const r=JSON.parse(payload);
  if(r.run_id!==store.runId||r.job_id!==jobId||r.schema_version!=='i2p-provider-result/1.0'||!digest(r.input_revision_sha256)||!Array.isArray(r.inputs)||!Array.isArray(r.outputs)||!r.provider?.id)throw Error('invalid receipt');
- const declaration=await describe(r.provider.id,config,signal);
- if(!declaration.ok||declaration.provider.capability_id!==r.capability_id||declaration.provider.transport!==r.provider.transport)throw Error('invalid receipt provider binding');
+ let external=null;
+ if(r.provider.transport==='file_exchange'){
+  external=await intakeDescribe(store,signal);
+  if(!same(r.provider,external.provider)||r.capability_id!==external.capability_id)throw Error('invalid external intake receipt binding');
+ }else{
+  const declaration=await describe(r.provider.id,config,signal);
+  if(!declaration.ok||declaration.provider.capability_id!==r.capability_id||declaration.provider.transport!==r.provider.transport)throw Error('invalid receipt provider binding');
+ }
  let current=true,reason=null;
  try{await store.current(r.input_revision_sha256)}catch(e){current=false;reason=e.message}
  const mismatch=[];
  for(const a of [...r.inputs,...r.outputs]){
   try{if(typeof a.path!=='string'||path.isAbsolute(a.path)||!digest(a.sha256)||sha(await readRegular(store.root,path.resolve(store.root,a.path)))!==a.sha256)throw Error('artifact changed')}
   catch{mismatch.push(a.id)}
+ }
+ if(external&&mismatch.length===0){
+  try{await verifyExternal(store,jobDir,r,external,signal)}catch(e){mismatch.push('external_validation: '+String(e.message||e).slice(0,500))}
  }
  return {ok:true,run_dir:store.root,receipt:r,current_revision:current,current_error:reason,integrity_ok:mismatch.length===0,mismatches:mismatch,usable_as_draft:current&&mismatch.length===0&&r.status==='SUCCEEDED'&&r.outputs.length>0,production_release:'NONE'};
 }

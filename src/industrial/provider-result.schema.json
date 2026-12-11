@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Image2Project proposed provider result contract",
-  "description": "Design contract for future adapters. Not yet an execution or validation API.",
+  "title": "Image2Project provider result contract",
+  "description": "Revision-bound local execution or validated external artifact intake receipt. Not a production release.",
   "type": "object",
   "additionalProperties": false,
   "required": [

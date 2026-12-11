@@ -2,6 +2,7 @@
 import sys
 
 from i2p_domain.contracts import require
+from i2p_domain import external_artifacts
 from i2p_storage.revisions import FileRevisionRepository
 from i2p_application.revisions import RevisionService
 from i2p_transport.json_stdio import serve
@@ -23,11 +24,20 @@ def dispatch(request):
     if operation == "probe":
         require(not args, "unexpected probe arguments")
         return {"application_protocol": PROTOCOL}
-    require(operation in OPERATIONS, "unknown application operation")
+    if operation == "external_intake_describe":
+        require(not args, "unexpected intake description arguments")
+        return external_artifacts.describe()
+    require(operation in OPERATIONS or operation == "external_intake_validate", "unknown application operation")
     # The trusted host supplies the configured project root, never a tool argument.
     args = dict(args)
     root, run_id = args.pop("root"), args.pop("run_id")
     service = RevisionService(FileRevisionRepository(root, run_id), run_id)
+    if operation == "external_intake_validate":
+        revision = args.pop("revision_sha256")
+        doc = service.revision(revision)
+        # Current revision/source and review are enforced by the host job boundary.
+        # Historical receipt checks may also validate a previously reviewed revision.
+        return external_artifacts.validate(revision, doc["product_ir"], **args)
     return getattr(service, OPERATIONS[operation])(**args)
 
 

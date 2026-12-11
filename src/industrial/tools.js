@@ -5,7 +5,7 @@ import { runMath } from './python-domain.js'
 import { inspectHardwareProfile, checkHardwareFit } from './connections/hardware/profiles.js'
 import { openProductStore } from './product/store.js'
 import { parameterForm } from './product/parameter-form.js'
-import { probeProvider, executeProvider, providerResult } from './gateway/index.js'
+import { probeProvider, executeProvider, providerResult, importExternalArtifact } from './gateway/index.js'
 import { recordIterationFeedback } from './workflow/feedback.js'
 import { iterationKinds, iterationStages } from './workflow/iteration-policy.js'
 import { refreshConnection, saveConnectionSnapshot } from './connections/refresh.js'
@@ -130,6 +130,12 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     description:'Generate three local draft deliveries from a current reviewed Product IR. Supported provider cadquery.assembly, capability geometry.assembly, open cabinet only. Default print scale 0.1; this is a digital prototype, no machine commands or production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},print_scale:{type:'number',minimum:0.01,maximum:1}}},
     output:industrialOutput,timeoutMs:420000,async execute(args,exec){return safeResult(async()=>executeProvider(await productStore(args,exec),args,config,exec?.signal))},
+  })
+  register({
+    name:'i2p_external_artifact_import',
+    description:'Validate a local host-produced nominal cabinet panel schedule CSV staged under the existing run work/external directory. Requires current reviewed revision, exact SHA256, safe filename and declared real provider/operation/version/transport and input revision. No arbitrary paths, provider execution, external transfer or HEAD change. Only the registered CSV contract; a validated result is an engineering draft, not a production cut list or complete three-channel delivery.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','artifact_type','filename','source_sha256','provenance'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},artifact_type:{type:'string',enum:['nominal_panel_schedule_csv']},filename:{type:'string'},source_sha256:{type:'string'},provenance:{type:'object',additionalProperties:false,required:['provider_name','provider_version','operation','transport','input_revision_sha256'],properties:{provider_name:{type:'string'},provider_version:{type:'string'},operation:{type:'string'},transport:{type:'string',enum:['host','mcp','rest','cli','sdk','file_exchange']},input_revision_sha256:{type:'string'}}}}},
+    output:industrialOutput,timeoutMs:120000,async execute(args,exec){return safeResult(async()=>importExternalArtifact(await productStore(args,exec),args,exec?.signal))},
   })
   register({
     name:'i2p_provider_result',

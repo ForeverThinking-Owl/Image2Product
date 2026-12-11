@@ -9,7 +9,7 @@ npm run build:packages
 dsh plugin --profile desktop add ./dist/dsh-image2project
 ~~~
 
-Requires DSH >=0.2.0 <0.4.0, Node 20+, Python/Pillow and a suitable font for image operations and pattern sheets, Blender for 3D rendering and STL. The registry exposes 34 active tools (including deterministic mathematics, hardware profile checks, cabinet Product IR and local software gateway); the shared Skill describes their sequence. The retired parts/mesh-unwrapping tools are not registered. Template-based patterns are independent of mesh reconstruction.
+Requires DSH >=0.2.0 <0.4.0, Node 20+, Python/Pillow and a suitable font for image operations and pattern sheets, Blender for 3D rendering and STL. The registry exposes 35 active tools (including deterministic mathematics, hardware profile checks, cabinet Product IR and local software gateway); the shared Skill describes their sequence. The retired parts/mesh-unwrapping tools are not registered. Template-based patterns are independent of mesh reconstruction.
 
 DSH profile cordis.patch.yml:
 
