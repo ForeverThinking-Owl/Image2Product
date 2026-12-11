@@ -10,7 +10,7 @@ Pass shape_reference to i2p_furniture_parameters with the actual preview_id and 
 
 ## Industrial cabinet route
 
-1. i2p_capabilities, i2p_doctor; inspect real providers and local capabilities, including the Python domain core (Python 3.8+, no additional package for migrated domain functions). Archive input via i2p_create_project, inspect actual image in host and record i2p_save_recognition.
+1. i2p_capabilities, i2p_doctor; inspect real providers and local capabilities, including the Python domain/application/math core (Python 3.8+, no additional package for migrated core functions). Archive input via i2p_create_project, inspect actual image in host and record i2p_save_recognition.
 2. Optional i2p_furniture_reference for host/user pixel annotations and a supported cabinet profile; pass annotation_context with source hash, original raster dimensions, origin, coordinate space and limitations. Native-preferred numerical rectification checks do not validate the visual labels; review the overlay. Retain reference_sha256. i2p_calculate with run_id, furniture.open_cabinet_preflight and partial parameters.
 3. Reuse known/derived parameters, search actual applicable manufacturer/model/material specifications, record parameter_sources, and propose missing nominal choices via design_proposals. i2p_furniture_parameters creates an offline review HTML with proposals and conflicts. Obtain actual user confirmation/returned JSON; i2p_furniture_save recalculates and records a reviewed Product IR. Resolve conflicts without discarding good values.
 4. i2p_connections_refresh and i2p_provider_probe for cadquery.assembly; i2p_provider_execute with capability_id geometry.assembly, revision_sha256 and desired print scale. Use i2p_provider_result to verify all actual artifact hashes, revision and receipt; present Web, prototype and engineering drafts separately.
@@ -78,3 +78,5 @@ image2project mcp-config
 ~~~
 
 Pattern input example: {"template":"teddy-bear-v7","seam_mm":8}. Inspect cuttable, mismatches, assembly and page completeness. Use 100% print scale and measure calibration square. Geometry checks are not physical sewing tests.
+
+Math dispatch uses the Python registry and reviewed backends. Check execution_backend and declared assumptions; a missing native kernel may select an explicitly registered fallback, but a failed native kernel must not silently downgrade. Optional NumPy, SciPy and SymPy inventory is not executable registration.

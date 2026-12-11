@@ -17,7 +17,7 @@ Use a process-specific engineering route; do not funnel every request through Tr
 - Otherwise use the installed command: image2project tools; image2project call TOOL --input /absolute/path/arguments.json.
 - If the command is not on PATH, find this SKILL.md's directory and invoke its own scripts/image2project.mjs with Node 20+ using the absolute script path. The generated skill bundle includes its runtime. Do not guess file paths or execute commands in a different environment.
 - Use the host's image-reading, user-question and file-delivery tools. If the environment cannot read an image, run local commands or access the same file system as the engine, explain the missing capability and stop at the supported boundary. Do not pretend the engine ran.
-- Run i2p_doctor before a new workflow. The migrated industrial domain operations require Python 3.8+ standard library; check python-domain readiness. If unavailable, report the dependency rather than improvising or duplicating JS business logic. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
+- Run i2p_doctor before a new workflow. The migrated industrial domain, application and mathematical operations require Python 3.8+ standard library; check python-domain readiness. If unavailable, report the dependency rather than improvising or duplicating JS business logic. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
 
 ## Canonical five-stage workflow (iterative)
 
@@ -51,7 +51,7 @@ For the open cabinet, pass parameter_sources to i2p_furniture_parameters: each p
 
 ## Provider and execution policy
 
-Prefer official API for AI models and trusted MCP for engineering software, then API/SDK/CLI. Before each provider use, discover its registered execution route and call i2p_connections_refresh with run_id and provider_id when a refresh source is registered. Inspect upstream changes and actual dependency versions; do not auto-upgrade. If unavailable, report the status; do not confuse static documentation with live discovery. Keep pinned and reviewed provider versions. New numerical kernels prefer C/C++; do not invent executable code during a user job. Existing JS functions remain compatibility implementations; the optional C++ cabinet check is recorded in CAD jobs. Use English for all authored project labels, reports, documentation and scripts. Preserve actual user content and multilingual recognition.
+Prefer official API for AI models and trusted MCP for engineering software, then API/SDK/CLI. Before each provider use, discover its registered execution route and call i2p_connections_refresh with run_id and provider_id when a refresh source is registered. Inspect upstream changes and actual dependency versions; do not auto-upgrade. If unavailable, report the status; do not confuse static documentation with live discovery. Keep pinned and reviewed provider versions. The Python math registry selects reviewed standard-library and existing native C++ algorithms. Optional scientific-library inventory is metadata only; do not call an unregistered function or invent executable code during a user job. Existing JS functions remain compatibility implementations; the optional C++ cabinet check is recorded in CAD jobs. Use English for all authored project labels, reports, documentation and scripts. Preserve actual user content and multilingual recognition.
 
 ## Mathematical knowledge and numeric precision
 
