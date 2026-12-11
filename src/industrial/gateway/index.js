@@ -73,6 +73,12 @@ export async function executeProvider(store,args,config,signal){
   if(signal?.aborted)throw Error('cancelled');
   await writeCadViewer({jobDir,rev});
   result.files.splice(1,0,['web/index.html','web_preview','CONCEPT']);
+  if(rev.doc.product_ir.joinery_model){
+   const model={schema_version:'i2p-joinery-draft/1.0',revision_sha256:rev.revision,run_id:store.runId,joinery_plan:rev.doc.product_ir.joinery_plan,joinery_model:rev.doc.product_ir.joinery_model,production_release:'NONE'};
+   await fs.writeFile(path.join(jobDir,'engineering','joinery-model.json'),bytes(model),{flag:'wx'});
+   result.files.push(['engineering/joinery-model.json','nominal_joinery_plan','ENGINEERING_DRAFT']);
+   result.warnings.push('Joinery model is a separate nominal engineering draft; STEP, meshes, projections and panel schedule remain unmachined and do not include modeled connector solids or drilling.');
+  }
   return result;
  });
 }

@@ -36,5 +36,14 @@
       "nominal_cabinet_bom_dxf"
     ],
     "authority": "ENGINEERING_DRAFT"
+  },
+  "joinery": {
+    "schema_version": "i2p-cabinet-joinery/1.0",
+    "connector_kinds": [
+      "CYLINDRICAL_DOWEL"
+    ],
+    "max_connectors": 512,
+    "authority": "ENGINEERING_DRAFT",
+    "production_release": false
   }
 }

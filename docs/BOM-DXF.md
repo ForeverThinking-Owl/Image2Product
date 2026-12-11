@@ -2,7 +2,7 @@
 
 ## Scope and review
 
-The open cabinet geometry remains authoritative for nominal panel IDs, local u/v/thickness and assembly. Optional Product IR material_plan adds user-reviewed material and component declarations without changing geometry or removing engineering blockers. Use i2p_furniture_parameters with the plan for visible review, then i2p_furniture_save with actual user-confirmed JSON. Changing the plan creates a new immutable revision. Old projects without a plan retain their original IR format and old intake routes. Once a plan exists, saving must explicitly carry a reviewed plan or null to remove it. Recheck all assignments and quantities when design changes.
+The open cabinet geometry remains authoritative for nominal panel IDs, local u/v/thickness and assembly. Optional Product IR material_plan adds user-reviewed material and component declarations without changing geometry or removing engineering blockers. Use i2p_furniture_parameters with the plan for visible review, then i2p_furniture_save with actual user-confirmed JSON. Changing the plan creates a new immutable revision. Old projects without a plan retain their original IR format and old intake routes. Once a plan exists, saving must explicitly carry a reviewed plan or null to remove it. Recheck all assignments and quantities when design changes. Optional joinery_plan links connector hardware to these declarations and checks nominal quantities/part associations; see [joinery contract](JOINERY.md). Paired BOM/DXF remains a finished-panel inventory and outline contract, not a bore or joint validator.
 
 The plan is a closed object with panels, categories and items:
 
