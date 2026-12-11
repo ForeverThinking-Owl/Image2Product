@@ -1,5 +1,4 @@
-"""Generate and verify the closed mathematical knowledge index."""
-import argparse
+"""Generate the closed mathematical knowledge index from its category sources."""
 import json
 from pathlib import Path
 
@@ -21,12 +20,6 @@ for kind, filename in paths.items():
         by_id[item["id"]] = item
 assert len(order) == len(set(order)) and set(order) == set(by_id), "entry order/coverage"
 generated = {**metadata, "entries": [by_id[key] for key in order]}
-parser = argparse.ArgumentParser()
-parser.add_argument("--write", action="store_true")
-args = parser.parse_args()
 target = directory / "catalog.json"
-if args.write:
-    target.write_text(json.dumps(generated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-else:
-    assert json.loads(target.read_text(encoding="utf-8")) == generated, "Run scripts/sync-math-knowledge.py --write"
+target.write_text(json.dumps(generated, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print(f"Mathematical knowledge index: {len(by_id)} entries in {len(paths)} categories")

@@ -36,7 +36,7 @@ async function copySkill(target, standalone = true) {
   if (standalone) await copyRuntime(path.join(target, 'runtime'))
 }
 const portable = await fresh('image2project-plugin')
-for (const entry of ['plugin.json','mcp.json','.claude-plugin','.codex-plugin','.mcp.json','README.md','LICENSE','mcp','AGENTS.md','VERSION','CHANGELOG.md','RELEASE.json','docs']) {
+for (const entry of ['plugin.json','mcp.json','.claude-plugin','.codex-plugin','.mcp.json','README.md','LICENSE','mcp','AGENTS.md','VERSION','RELEASE.json','docs']) {
   await fs.cp(path.join(root, entry), path.join(portable, entry), { recursive: true })
 }
 await copySkill(path.join(portable, 'skills', 'image2project'))

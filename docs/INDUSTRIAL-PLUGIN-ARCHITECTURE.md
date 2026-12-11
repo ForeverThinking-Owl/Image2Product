@@ -1,6 +1,6 @@
 # Industrial plugin architecture
 
-Development baseline: 0.14.0-alpha.1. The host is DeepSeek Harness, Pi, Claude Code, Codex, WorkBuddy, QwenWork or Doubao. It handles conversation, visual understanding, intent, creative proposals, permissions and task coordination. Image2Project owns engineering semantics, deterministic computation, versioned Product IR, capability contracts, evidence, iteration, validation and delivery. It neither replaces the host nor recreates all CAD/CAE/CAM/EDA engines.
+Current version: 0.14.0-alpha.1. The host is DeepSeek Harness, Pi, Claude Code, Codex, WorkBuddy, QwenWork or Doubao. It handles conversation, visual understanding, intent, creative proposals, permissions and task coordination. Image2Project owns engineering semantics, deterministic computation, versioned Product IR, capability contracts, evidence, iteration, validation and delivery. It neither replaces the host nor recreates all CAD/CAE/CAM/EDA engines.
 
 ## Architecture
 
@@ -31,27 +31,6 @@ See [delivery contract](DELIVERY-CONTRACT.md). Engineering data may include:
 - Assembly and quality/inspection plans, CTQ, DFM and simulation evidence, material and process standards, revision and release manifest.
 
 Only output supported and relevant formats. Preview/print are distinct from actual production documents. No automated ordering, machine operation or PLM/ERP/MES release.
-
-## Roadmap and references
-
-First stabilize the portable runtime, C++ migration, cabinet algorithms, drawings, material/joinery and traceable jobs; then add verified industry profiles and adapters (CAD/CAE/CAM, sheet metal, additive, packaging, flexible materials, electronics, specialty processes). Each must have software tests, license/permission review, failure recovery and actual output checks. Physical testing is governed by the actual product/process and release requirements, not a universal prerequisite for plugin development.
-
-Public technical references (interface documentation, not evidence of integration):
-- MCP: https://modelcontextprotocol.io/
-- Tripo: https://developers.tripo3d.ai/en/mcp
-- Meshy: https://docs.meshy.ai/en/api/remote-mcp and https://docs.meshy.ai/en/api/local-mcp
-- Rhino: https://developer.rhino3d.com/guides/ai/ and https://developer.rhino3d.com/en/guides/compute/features/
-- CadQuery: https://cadquery.readthedocs.io/en/stable/intro.html
-- Blender: https://docs.blender.org/api/main/info_tips_and_tricks.html
-- FreeCAD documentation: https://github.com/FreeCAD/FreeCAD-documentation
-- Fusion: https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/UserManualIndex_UM.htm
-- COLMAP: https://colmap.github.io/
-- SAM 3: https://github.com/facebookresearch/sam3
-- Gmsh: https://gmsh.info/doc/texinfo/gmsh.html
-- PrusaSlicer: https://github.com/prusa3d/PrusaSlicer
-- KiCad: https://docs.kicad.org/
-- STEP: https://www.nist.gov/ctl/smart-connected-systems-division/smart-connected-manufacturing-systems-group/step-nist
-- 3MF: https://3mf.io/spec/
 
 ## Shape-first exploration
 

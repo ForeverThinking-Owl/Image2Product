@@ -1,6 +1,6 @@
 # Image2Project — repository instructions
 
-Read VERSION, RELEASE.json, CHANGELOG.md, docs/PROJECT-STRUCTURE.md and the shared skills/image2project/SKILL.md before modifying the project. Use English for all authored documentation, code comments, interfaces, test fixtures and generated default labels. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
+Read VERSION, RELEASE.json, docs/PROJECT-STRUCTURE.md and the shared skills/image2project/SKILL.md before modifying the project. Use English for all authored documentation, code comments, interfaces and generated default labels. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
 
 ## Product boundaries
 - A domain plugin for DeepSeek Harness, Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, not a general-purpose agent or a new 3D generative foundation model. Integrate specialist shape-generation providers; concentrate local development on evidence, ratios, parameterized design, deterministic engineering, iteration, verification and delivery.
@@ -15,8 +15,7 @@ Read VERSION, RELEASE.json, CHANGELOG.md, docs/PROJECT-STRUCTURE.md and the shar
 ## Implementation language policy (Python first)
 - Prefer Python for new domain/business logic, structured evidence validation, Product IR transformations, engineering workflows, report generation, file processing and specialist software/API adapters. Prefer standard-library Python and existing reviewed dependencies. Retain deterministic numerical/geometry kernels in C/C++ where appropriate and call through fixed typed interfaces. Simple formulas and reviewed scientific libraries may execute in Python; avoid competing production implementations except reviewed compatibility/parity paths.
 - JavaScript is an exception for the existing Node/DSH host contract, CLI/MCP transport, thin compatibility bridges and browser-only interaction. Do not introduce new domain logic in JS when a Python implementation is feasible. Keep adapters small, with explicit versioned JSON inputs/outputs, bounded execution, cancellation and error handling. Do not execute agent-generated scripts or arbitrary commands.
-- Migrate existing JS modules incrementally by responsibility, with regression/parity tests, package checks, immutable revision compatibility and documented dependency requirements. Preserve existing tool names, schemas, host behavior and reviewed artifacts. Do not perform an untested wholesale rewrite; retain necessary JS compatibility until its replacement is verified.
-- Use Python tests for Python domain logic, C++ tests for kernels, and JS tests for host/transport/browser boundaries and cross-language parity.
+- Keep one active implementation per capability. Remove superseded source and obsolete adapters once the replacement is verified. Perform development verification outside the tracked repository; do not commit test suites, temporary fixtures, mock projects, or verification logs. Preserve public tool contracts and documented dependency requirements.
 
 ## Mathematics and parameter acquisition
 - Classify knowledge separately as theorem, mathematical formula, mathematical constant, exact conversion, empirical formula, engineering model, numerical algorithm, heuristic or numerical tolerance. Do not relabel empirical fits or software thresholds as universal laws. Record empirical evidence, calibration range and uncertainty. See docs/MATH-KNOWLEDGE-AND-PRECISION.md.
@@ -39,7 +38,7 @@ Read VERSION, RELEASE.json, CHANGELOG.md, docs/PROJECT-STRUCTURE.md and the shar
 - Each new cabinet job stores inputs/, scripts/, reports/, logs/, web/, print/ and engineering/. Use receipt.json and delivery-index.json, verify current revision and hashes, never mix jobs. An interrupted pipeline event is unknown, not success.
 - Store pre-approval Web and GLB candidate snapshots under industrial/shape-candidates/<preview_id>/web/ with a separate receipt; never treat them as accepted final deliverables or mutate Product IR HEAD. Preserve existing paths for legacy runs; no destructive migration. Document any format migration and compatibility boundary.
 
-## Maintenance and tests
+## Repository maintenance
 - One tool composition root, one shared Skill. Run npm run sync:dsh-skill after editing Skill or workflow. Avoid duplicate core implementations per host.
-- Run npm run check:english to enforce English authored text (Han-script audit, with multilingual compatibility data retained). Review the platform-specific dependency locks under requirements/. Run npm run check:release, npm run build:native, npm run test:native, npm test, npm run test:core, and required CAD tests with actual dependencies. Optional skipped tests must be reported separately. Use GitHub CI logs for the exact commit.
-- Update VERSION, RELEASE.json, all package/plugin manifests, changelog and compatibility tests together. Do not merge, publish or declare production readiness merely because an alpha CI run passes.
+- Keep only current product source, required resources, operational configuration, build/package tooling and current documentation. Review platform-specific dependency locks under requirements/. Build and verify the actual runtime outside the tracked repository. Do not keep development-history documents, standalone test code, example run data or obsolete experiments in the source tree.
+- Update VERSION, RELEASE.json and all package/plugin manifests together. Report actual verification scope and limitations. Do not publish or claim production readiness without the required engineering validation.

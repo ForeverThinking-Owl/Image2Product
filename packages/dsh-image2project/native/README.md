@@ -1,6 +1,6 @@
 # Native engineering kernel (C++17)
 
-Kernel version 0.5.0. Build with `npm run build:native`, run `npm run test:native` and `npm run test:native-dispatch`. The CLI accepts fixed operation names and finite typed numeric arguments; large point and box arrays use bounded numeric stdin. No shell, network, arbitrary expressions or machine operation. Set I2P_NATIVE_KERNEL to an absolute executable path, or use the standard repository build. Set I2P_REQUIRE_NATIVE=1 to require native execution for migrated contracts.
+Kernel version 0.5.0. Build with `npm run build:native`. The CLI accepts fixed operation names and finite typed numeric arguments; large point and box arrays use bounded numeric stdin. No shell, network, arbitrary expressions or machine operation. Set I2P_NATIVE_KERNEL to an absolute executable path, or use the standard repository build. Set I2P_REQUIRE_NATIVE=1 to require native execution for migrated contracts.
 
 Fourteen algorithm contracts prefer C++: planar ratio, generated-shape ratio scaling (same numerical kernel with a separate semantic/domain contract), equal openings, centered row, orthographic box, face contacts, planar rectification, panel blank, panel metrics, shelf beam, open cabinet, partial cabinet preflight, guillotine planning and guillotine verification. Dense linear equality solving (order 1-16) and 3D vector metrics require C++. One contract is Python-only: full cabinet reference fitting. A failed or mismatched native executable blocks migrated calculations; no hidden fallback.
 
