@@ -79,8 +79,10 @@ def collect_parameters(parameters,fields):
         valid=type(v) in (int,float) and math.isfinite(v) and low<=v<=high
         if unit=="count":valid=valid and int(v)==v
         if not valid:
+            low_text="0.000001" if low==0.000001 else str(low)
+            high_text="0.000001" if high==0.000001 else str(high)
             conflicts.append({"code":"INVALID_PARAMETER","fields":[ident],
-                "message":label+" requires "+("an integer" if unit=="count" else "a finite number")+", range "+str(low)+"–"+str(high)+" "+unit})
+                "message":label+" requires "+("an integer" if unit=="count" else "a finite number")+", range "+low_text+"–"+high_text+" "+unit})
         else:known[ident]=v
     return known,missing,conflicts
 
