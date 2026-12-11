@@ -35,7 +35,7 @@ test('native preferred execution preserves registered contracts',async()=>{
  if(!native&&process.env.I2P_REQUIRE_NATIVE==='1')assert.fail('required native executable missing');
  for(const [id,input] of examples){
   const a=await executePreferredAlgorithm(id,input),b=executeAlgorithm(id,input);
-  assert.equal(a.ok,true,JSON.stringify(a));assert.equal(a.execution_backend.kind,native?'native_cpp':mathDefinition(id).fallback_backend);equal(a.result,b.result);
+  assert.equal(a.ok,true,JSON.stringify(a));assert.equal(a.execution_backend.kind,native&&mathDefinition(id).native_operation?'native_cpp':mathDefinition(id).fallback_backend);equal(a.result,b.result);
  }
  const invalid=await executePreferredAlgorithm('geometry.even_openings',{span_mm:'100',thickness_mm:10,divider_count:2});
  assert.equal(invalid.ok,false);

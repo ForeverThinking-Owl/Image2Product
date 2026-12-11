@@ -1,5 +1,5 @@
 // Industrial plugin tool definitions; no host-specific runtime and no legacy tool dependencies.
-import { listIndustrialCapabilities } from './connections/software/capabilities.js'
+import { listIndustrialCapabilities } from './capabilities.js'
 import { executePreferredAlgorithm } from './math/native-execution.js'
 import { runMath } from './python-domain.js'
 import { inspectHardwareProfile, checkHardwareFit } from './connections/hardware/profiles.js'

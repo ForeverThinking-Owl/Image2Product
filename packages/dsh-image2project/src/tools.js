@@ -8,13 +8,7 @@ import { registerIndustrialTools } from './industrial/tools.js'
 import { registerLegacyTools } from './legacy/tools.js'
 
 export function registerTools(ctx, config) {
-  // Retired on purpose. The ellipsoid "parts model" was never a believable object,
-  // and unfolding an arbitrary mesh is not a sewing pattern: the cut lines are a
-  // design decision, not a geometric result. Both come back only through the
-  // template-driven pattern pipeline, never as mesh unfolding.
-  const RETIRED = new Set(['i2p_save_parts', 'i2p_build_parts', 'i2p_patterns'])
   const register = (definition) => {
-    if (RETIRED.has(definition.name)) return
     if (definition.name === 'i2p_tripo_submit') {
       // Cross-process exclusion. A crash leaves a lock for manual reconciliation.
       const execute = definition.execute

@@ -135,14 +135,6 @@ def validate_inputs(algorithm,inputs):
     raise ValueError("NATIVE_KERNEL_REQUIRED")
 
 
-def force_python_backend(algorithm,inputs):
-    if algorithm=="furniture.open_cabinet_preflight":
-        from ..industries.furniture.cabinet import collect_parameters
-        _,_,conflicts=collect_parameters(inputs["parameters"],cabinet_fields)
-        return any(c["code"]=="INVALID_PARAMETER" for c in conflicts)
-    return False
-
-
 def execute(algorithm,inputs):
     if algorithm in ("geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
                      "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam"):

@@ -23,8 +23,7 @@ assert f'__version__ = "{python_version}"' in python_init
 registered = []
 for file in (core / "industrial/tools.js", core / "legacy/tools.js"):
     registered.extend(re.findall(r"name:\s*['\"](i2p_[^'\"]+)['\"]", file.read_text()))
-active = [x for x in registered if x not in {"i2p_save_parts", "i2p_build_parts", "i2p_patterns"}]
-assert len(active) == len(set(active)) == release["tools"]
+assert len(registered) == len(set(registered)) == release["tools"]
 catalog = json.loads((core / "industrial/catalog.json").read_text())
 assert sum(len(c["providers"]) for c in catalog["capabilities"]) == release["provider_inventory"]
 math_root = ROOT / "packages/dsh-image2project/engine/domain/src/i2p_math"
@@ -54,6 +53,6 @@ assert set(required_ids) <= set(native_ids)
 assert release["native_dispatch"] == {
     "preferred": len(native_ids) - len(required_ids),
     "required": len(required_ids),
-    "compatibility_only": release["algorithms"] - len(native_ids),
+    "python_only": sum(a["native_operation"] is None for a in algorithms),
 }
-print(f"Release metadata consistent: {version}, {len(active)} tools, native {native}")
+print(f"Release metadata consistent: {version}, {len(registered)} tools, native {native}")
