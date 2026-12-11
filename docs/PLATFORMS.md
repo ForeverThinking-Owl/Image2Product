@@ -42,10 +42,11 @@ https://open.doubao.com/document/plugin-docs-center/getting-started/what-is-plug
 ## DeepSeek Harness
 
 ~~~sh
-dsh plugin --profile desktop add ./packages/image2project
+npm run build:packages
+dsh plugin --profile desktop add ./dist/dsh-image2project
 ~~~
-DSH >=0.2.0 <0.4.0. The package retains native registration and generated shared Skill; ordinary DeepSeek chat does not imply local execution. See the package README.
+DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registration, package identity and the generated shared Skill. Do not install the source-only `platforms/dsh/` directory as a standalone package. For a separately built native kernel, configure I2P_NATIVE_KERNEL with its absolute path or install it into the package's native/bin directory. Ordinary DeepSeek chat does not imply local execution. See [the DSH adapter README](../platforms/dsh/README.md).
 
 ## Build outputs
 
-Run npm run build:packages. The three local ZIPs in dist/ are image2project-plugin-0.14.0-alpha.1.zip, image2project-skill-0.14.0-alpha.1.zip and image2project-doubao-0.14.0-alpha.1.zip. The latter is a CLI connector, not a remote MCP. These are development packages, not store releases. Do not distribute credentials or run data.
+Run npm run build:packages. The three local ZIPs in dist/ are image2project-plugin-0.14.0-alpha.1.zip, image2project-skill-0.14.0-alpha.1.zip and image2project-doubao-0.14.0-alpha.1.zip. The latter is a CLI connector, not a remote MCP. The same build produces the installable `dist/dsh-image2project/` folder for DSH. These are development packages, not store releases. Do not distribute credentials or run data.

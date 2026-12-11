@@ -1,56 +1,58 @@
 # Repository and project layout
 
-Source of truth: VERSION and RELEASE.json. Keep the shared core in its existing package rather than creating parallel top-level implementations that break portable bundling.
+Source of truth: VERSION and RELEASE.json. The repository root is the single shared core; host-specific adapters are isolated under platforms/. Host-required discovery manifests remain at the root. Build outputs contain generated copies for installation, not additional source implementations.
 
 ```text
 Image2Project/
   AGENTS.md, VERSION, RELEASE.json, README.md
   docs/                         architecture, workflow, delivery, installation
   skills/image2project/          shared host instructions and CLI/MCP shims
-  platforms/                    host-specific manifests
+  platforms/                    host-specific adapters and manifests
+    dsh/                        DSH entry, package metadata, patch and generated Skill
+    doubao/                     Doubao desktop plugin and CLI connector
   mcp/                          local engineering MCP configuration
   scripts/                      source synchronization, packaging, vendoring
-  packages/image2project/
-    native/                     C++17 kernel and CMake build
-    engine/                     fixed Python/professional software adapters
-      domain/                   Python distribution, pyproject and source bootstrap
-        src/i2p_domain/         pure domain modules and shared contracts
-        src/i2p_application/    reviewed revision service and storage port
-        src/i2p_storage/        local file repository implementation
-        src/i2p_interfaces/     host-only application composition/stdio
-        src/i2p_transport/      shared bounded JSON transport
-        src/i2p_math/           mathematical contracts, units and precision
-          registry/            authoritative algorithm and backend manifest
-          knowledge/           categorized knowledge and generated catalog
-          backends/            standard-library, native and optional library inventory
-          geometry/            spatial and projective calculations
-          manufacturing/       material and cutting-tree validation
-          industries/furniture/ cabinet geometry and reference fitting
-          execution.py         closed mathematical execution service
-        src/i2p_connectors/     connector registry, typed port and active adapters
-          inventory.json        authoritative capability declarations and provider pins
-          adapters/             fixed CadQuery and Blender processes, Tripo REST and result validation
-            blender_scripts/    packaged rendering, STL export and relief scripts
-    assets/                     viewer assets with upstream license
-    templates/                  versioned design templates
-    src/tools.js                composition root: registration, locks, trace
-    src/legacy/                 original mesh and template workflow
-    src/industrial/
-      tools.js                  industrial tool definitions
-      math/                     thin Python math bridge and numerical verification
-      product/                  Product IR, evidence and parameter review
-      workflow/                 feedback, event journal and revision transitions
-      gateway/                  host job/receipt orchestration; Python provider routing
-      connections/
-        models/                 AI model API adapters
-        software/               host viewer adapter; OpenCV documentation only
-        data/                   sourced data interfaces
-        hardware/               equipment profiles
+  native/                     C++17 kernel and CMake build
+  engine/                     fixed Python/professional software adapters
+    domain/                   Python distribution, pyproject and source bootstrap
+      src/i2p_domain/         pure domain modules and shared contracts
+      src/i2p_application/    reviewed revision service and storage port
+      src/i2p_storage/        local file repository implementation
+      src/i2p_interfaces/     host-only application composition/stdio
+      src/i2p_transport/      shared bounded JSON transport
+      src/i2p_math/           mathematical contracts, units and precision
+        registry/            authoritative algorithm and backend manifest
+        knowledge/           categorized knowledge and generated catalog
+        backends/            standard-library, native and optional library inventory
+        geometry/            spatial and projective calculations
+        manufacturing/       material and cutting-tree validation
+        industries/furniture/ cabinet geometry and reference fitting
+        execution.py         closed mathematical execution service
+      src/i2p_connectors/     connector registry, typed port and active adapters
+        inventory.json        authoritative capability declarations and provider pins
+        adapters/             fixed CadQuery and Blender processes, Tripo REST and result validation
+          blender_scripts/    packaged rendering, STL export and relief scripts
+  assets/                     viewer assets with upstream license
+  templates/                  versioned design templates
+  src/tools.js                composition root: registration, locks, trace
+  src/legacy/                 original mesh and template workflow
+  src/industrial/
+    tools.js                  industrial tool definitions
+    math/                     thin Python math bridge and numerical verification
+    product/                  Product IR, evidence and parameter review
+    workflow/                 feedback, event journal and revision transitions
+    gateway/                  host job/receipt orchestration; Python provider routing
+    connections/
+      models/                 AI model API adapters
+      software/               host viewer adapter; OpenCV documentation only
+      data/                   sourced data interfaces
+      hardware/               equipment profiles
+  requirements/                reviewed Python dependencies
   third_party/mcp/              optional pinned local checkout, ignored by Git
   build/, dist/                 generated build/install artifacts, ignored
 ```
 
-Runtime projects, temporary development fixtures, verification logs and generated artifacts are outside source control. The following is the runtime layout, not tracked project data. CLI/MCP defaults to ~/.image2project/runs; DSH retains its configured root. An existing run keeps its legacy paths.
+Run `npm run build:packages` to assemble the portable plugin, standalone Skill, Doubao connector and self-contained `dist/dsh-image2project/` package. The DSH adapter imports the shared registry from the root; generated bundles preserve the same relative layout. Install DSH from its generated package. Runtime projects, temporary development fixtures, verification logs and generated artifacts are outside source control. The following is the runtime layout, not tracked project data. CLI/MCP defaults to ~/.image2project/runs; DSH retains its configured root. An existing run keeps its legacy paths.
 
 ```text
 <runs>/<run_id>/

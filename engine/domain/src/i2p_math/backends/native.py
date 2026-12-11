@@ -17,7 +17,7 @@ def resolve_kernel():
     here=Path(__file__).resolve()
     if len(here.parents)<6 or here.parents[3].name!="domain" or here.parents[4].name!="engine":return None
     root=here.parents[5];binary="i2p-native.exe" if os.name=="nt" else "i2p-native"
-    candidates=[root/"native/bin"/binary,root.parent.parent/"build/native"/binary,root.parent.parent/"build/native/Release"/binary]
+    candidates=[root/"native/bin"/binary,root/"build/native"/binary,root/"build/native/Release"/binary]
     return next((p for p in candidates if p.is_file()),None)
 
 def file_sha256(file):

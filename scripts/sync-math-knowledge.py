@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-directory = ROOT / "packages/image2project/engine/domain/src/i2p_math/knowledge"
+directory = ROOT / "engine/domain/src/i2p_math/knowledge"
 metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
 order = metadata.pop("entry_order")
 paths = metadata.pop("category_files")
