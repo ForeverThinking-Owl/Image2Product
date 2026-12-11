@@ -78,23 +78,27 @@ export async function executeProvider(store,args,config,signal){
 }
 const intakeDescribe=(store,signal,selector={})=>runApplication('external_intake_describe',selector,{...store.domainOptions,signal});
 const reportId='reports/external-validation.json';
-const artifactIds=contract=>({sourceId:contract.source_path??'inputs/external-panel-schedule.csv',outputId:contract.output_path??'engineering/panel-schedule.csv',outputKind:contract.output_kind??'nominal_panel_schedule'});
+const artifactIds=contract=>({sourceId:contract.source_path??'inputs/external-panel-schedule.csv',outputId:contract.output_path??'engineering/panel-schedule.csv',outputKind:contract.output_kind??'nominal_panel_schedule',outputAuthority:contract.output_authority??'ENGINEERING_DRAFT'});
 const same=(a,b)=>bytes(a).equals(bytes(b));
 async function validateIntake(store,jobDir,revision,fields,contract,data,config,signal){
  if(contract.artifact_type==='nominal_cabinet_assembly_step'){
   const configured={...config,pythonPath:config?.pythonPath||store.domainOptions?.configured};
   return runConnector('validate_external_step',{root:store.root,run_id:store.runId,job_id:path.basename(jobDir),revision_sha256:revision,configuration_values:configuration(configured)},options(configured,signal));
  }
- if(contract.artifact_type!=='nominal_panel_schedule_csv')throw Error('EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED');
- return runApplication('external_intake_validate',{root:store.root,run_id:store.runId,revision_sha256:revision,artifact_type:fields.artifact_type,source_sha256:fields.source_sha256,provenance:fields.provenance,content_base64:data.toString('base64')},{...store.domainOptions,signal});
+ if(!['nominal_panel_schedule_csv','nominal_cabinet_appearance_glb','nominal_cabinet_prototype_stl'].includes(contract.artifact_type))throw Error('EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED');
+ return runApplication('external_intake_validate',{root:store.root,run_id:store.runId,revision_sha256:revision,artifact_type:fields.artifact_type,source_sha256:fields.source_sha256,provenance:fields.provenance,content_base64:data.toString('base64'),...(Object.hasOwn(fields,'print_scale')?{print_scale:fields.print_scale}:{}),...(Object.hasOwn(fields,'source_units')?{source_units:fields.source_units}:{})},{...store.domainOptions,signal});
 }
 export async function importExternalArtifact(store,args,signal,config){
  const contract=await intakeDescribe(store,signal,{artifact_type:args.artifact_type});
  if(args.artifact_type!==contract.artifact_type)throw Error('EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED');
  if(!digest(args.source_sha256)||!digest(args.revision_sha256))throw Error('explicit source and revision SHA256 required');
- if(typeof args.filename!=='string'||!new RegExp(contract.filename_pattern).test(args.filename)||/[\r\n]/.test(args.filename)||/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])\.(?:csv|step|stp)$/i.test(args.filename))throw Error('invalid staged artifact filename');
- const {sourceId,outputId,outputKind}=artifactIds(contract);
+ if(typeof args.filename!=='string'||!new RegExp(contract.filename_pattern).test(args.filename)||/[\r\n]/.test(args.filename)||/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])\.(?:csv|step|stp|glb|stl)$/i.test(args.filename))throw Error('invalid staged artifact filename');
+ const {sourceId,outputId,outputKind,outputAuthority}=artifactIds(contract);
  const fields={artifact_type:args.artifact_type,source_sha256:args.source_sha256,provenance:args.provenance,filename:args.filename};
+ if(contract.print_scale_required){
+  if(typeof args.print_scale!=='number'||!Number.isFinite(args.print_scale)||args.print_scale<0.01||args.print_scale>1||args.source_units!=='mm')throw Error('STL requires explicit print_scale 0.01..1 and source_units mm');
+  fields.print_scale=args.print_scale;fields.source_units=args.source_units;
+ }else if(Object.hasOwn(args,'print_scale')||Object.hasOwn(args,'source_units'))throw Error('units and scale are fixed by the intake contract');
  return revisionJob(store,args.revision_sha256,contract.provider,contract.capability_id,{external_intake:fields},signal,async({rev,jobDir,receipt,save})=>{
   const inbox=await safeDir(store.root,path.join(store.root,contract.input_directory));
   const data=await readRegular(store.root,path.join(inbox,args.filename),contract.max_bytes);
@@ -110,17 +114,17 @@ export async function importExternalArtifact(store,args,signal,config){
   if(report.blocked)return {blocked:report.blocked};
   if(report.artifact_type!==contract.artifact_type||report.source_sha256!==args.source_sha256||report.revision_sha256!==rev.revision||!same(report.validator,contract.provider)||report.authority!=='ENGINEERING_DRAFT'||report.production_release!=='NONE')throw Error('external validation report identity mismatch');
   if(!(await readRegular(store.root,source,contract.max_bytes)).equals(data))throw Error('archived source changed');
-  await safeDir(store.root,path.join(jobDir,'engineering'));
+  await safeDir(store.root,path.dirname(path.join(jobDir,outputId)));
   await safeDir(store.root,path.join(jobDir,'reports'));
   await fs.writeFile(path.join(jobDir,outputId),data,{flag:'wx'});
   await fs.writeFile(path.join(jobDir,reportId),bytes(report),{flag:'wx'});
-  return {files:[[outputId,outputKind,'ENGINEERING_DRAFT'],[reportId,'external_validation_report','VERIFIED_DIGITAL_ARTIFACT']],checks:report.checks,warnings:report.warnings};
+  return {files:[[outputId,outputKind,outputAuthority],[reportId,'external_validation_report','VERIFIED_DIGITAL_ARTIFACT']],checks:report.checks,warnings:report.warnings};
  });
 }
 async function verifyExternal(store,jobDir,r,contract,config,signal){
  if(!same(r.provider,contract.provider)||r.capability_id!==contract.capability_id)throw Error('invalid external intake receipt binding');
  if(r.status!=='SUCCEEDED')return;
- const {sourceId,outputId,outputKind}=artifactIds(contract);
+ const {sourceId,outputId,outputKind,outputAuthority}=artifactIds(contract);
  const expectedInputs=['inputs/product-ir.json','inputs/request.json','inputs/design-review.json',sourceId];
  const expectedOutputs=[outputId,reportId,'delivery-index.json'];
  const expectedPath=id=>path.relative(store.root,path.join(jobDir,id)).split(path.sep).join('/');
@@ -135,7 +139,7 @@ async function verifyExternal(store,jobDir,r,contract,config,signal){
  if(request.run_id!==store.runId||request.revision_sha256!==r.input_revision_sha256||sha(archived)!==r.input_revision_sha256||!same(request.product_ir,archivedDoc.product_ir)||archivedReview.run_id!==store.runId||archivedReview.revision_sha256!==r.input_revision_sha256||archivedReview.confirmed!==true||archivedReview.scope!=='NOMINAL_DESIGN_ONLY'||!source.equals(output)||!fields||fields.artifact_type!==contract.artifact_type||sha(source)!==fields.source_sha256)throw Error('external intake input/output binding mismatch');
  const report=await validateIntake(store,jobDir,r.input_revision_sha256,fields,contract,source,config,signal);
  if(report.blocked)throw Error(report.blocked);
- const authorities={[sourceId]:'EXTERNAL_REFERENCE',[outputId]:'ENGINEERING_DRAFT',[reportId]:'VERIFIED_DIGITAL_ARTIFACT'};
+ const authorities={[sourceId]:'EXTERNAL_REFERENCE',[outputId]:outputAuthority,[reportId]:'VERIFIED_DIGITAL_ARTIFACT'};
  for(const a of [...r.inputs,...r.outputs])if(authorities[a.id]&&a.authority!==authorities[a.id])throw Error('external intake authority mismatch');
  if(r.outputs.find(a=>a.id===outputId).kind!==outputKind)throw Error('external intake artifact kind mismatch');
  if(!bytes(report).equals(await read(reportId))||!same(r.checks,report.checks)||!same(r.warnings,report.warnings)||!bytes(indexFor(r,r.outputs.filter(a=>a.id!=='delivery-index.json'),request.plugin_version)).equals(await read('delivery-index.json')))throw Error('external validation report or delivery index mismatch');

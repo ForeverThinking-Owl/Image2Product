@@ -17,6 +17,9 @@ Image2Project/
     domain/                   Python distribution, pyproject and source bootstrap
       src/i2p_domain/         pure domain modules and shared contracts
         external_artifacts.py fixed external artifact validation contract
+        mesh_artifacts.py    GLB/STL intake descriptors and reports
+        mesh_formats.py      bounded static GLB and binary STL parsing
+        mesh_geometry.py     nominal orthogonal surface coverage and topology checks
       src/i2p_application/    reviewed revision service and storage port
       src/i2p_storage/        local file repository implementation
       src/i2p_interfaces/     host-only application composition/stdio
@@ -62,7 +65,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
   manifest.json
   original/, recognition/, prompt/, prompt_card/
   submissions/, models/, web/, print/, engineering/, reports/, logs/, work/
-    work/external/<name>.csv or .step/.stp    host-staged external files, not deliveries
+    work/external/<name>.csv, .step/.stp, .glb or .stl    host-staged external files, not deliveries
   industrial/
     HEAD.json
     revisions/<sha256>.json
