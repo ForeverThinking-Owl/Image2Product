@@ -77,14 +77,14 @@ export function browserShapeRefresh(ratios,anchorField,known,tracked={}){
  return {updates,tracked:nextTracked,stale};
 }
 
-export async function evaluateShape(evidence,known,{signal,execute=executePreferredAlgorithm}={}){
+export async function evaluateShape(evidence,known,{signal,configured,execute=executePreferredAlgorithm}={}){
  const anchor_field=evidence.request.anchor_field,anchor_mm=known[anchor_field];
  const result={state:'NEED_ANCHOR',anchor_field,anchor_mm:inRange(anchor_mm)?anchor_mm:null,nominal_predictions:{},suggestions:{},filled_fields:[],conflicts:[],warnings:[],calculations:[],candidate_parameters:{...known}};
  if(!inRange(anchor_mm))return result;
  result.state='SCALED_NOMINAL_CANDIDATE';
  for(const id of shapeDimensions.filter(id=>id!==anchor_field)){
   const input={anchor_mm,target_ratio:evidence.ratios[id],anchor_ratio:evidence.ratios[anchor_field]};
-  const c=await execute(algorithm,input,{signal});
+  const c=await execute(algorithm,input,{signal,configured});
   if(!c.ok||c.result?.authority!=='GENERATED_SHAPE_NOMINAL_SUGGESTION')throw Error('shape ratio calculation blocked: '+(c.error??'invalid result'));
   const v=c.result.value_mm;
   result.nominal_predictions[id]=v;

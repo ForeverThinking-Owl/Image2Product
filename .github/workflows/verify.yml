@@ -42,6 +42,8 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements/runtime-py312.txt && python -m pip check
       - run: node --version && python --version && python -m pip freeze
+      - name: Test Python and compatibility fallbacks before building C++
+        run: node --test test/native-dispatch.test.mjs
       - run: cmake -S packages/dsh-image2project/native -B build/native -DCMAKE_BUILD_TYPE=Release && cmake --build build/native --parallel 2
       - run: |
           export I2P_NATIVE_KERNEL="$PWD/build/native/i2p-native"
@@ -63,12 +65,12 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
-      - run: python -B test/python-domain.test.py && python -B test/python-application.test.py
+      - run: python -B test/python-domain.test.py && python -B test/python-application.test.py && python -B test/python-math.test.py
       - run: |
           cp -R packages/dsh-image2project/engine/domain "$RUNNER_TEMP/i2p-domain-src"
           python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/i2p-wheel" "$RUNNER_TEMP/i2p-domain-src"
           python -m pip install --no-deps --target "$RUNNER_TEMP/i2p-installed" "$RUNNER_TEMP"/i2p-wheel/*.whl
-          python -I -B -c 'import os,sys; sys.path.insert(0,os.path.join(os.environ["RUNNER_TEMP"],"i2p-installed")); from i2p_domain import protocol,contracts; assert protocol.dispatch({"protocol":protocol.PROTOCOL,"operation":"probe","arguments":{}})["domain_protocol"]==protocol.PROTOCOL; assert len(contracts.DOMAINS)==6; from i2p_interfaces import revision_stdio; assert revision_stdio.dispatch({"protocol":revision_stdio.PROTOCOL,"operation":"probe","arguments":{}})["application_protocol"]==revision_stdio.PROTOCOL'
+          python -I -B -c 'import os,sys; sys.path.insert(0,os.path.join(os.environ["RUNNER_TEMP"],"i2p-installed")); from i2p_domain import protocol,contracts; assert protocol.dispatch({"protocol":protocol.PROTOCOL,"operation":"probe","arguments":{}})["domain_protocol"]==protocol.PROTOCOL; assert len(contracts.DOMAINS)==6; from i2p_interfaces import revision_stdio; assert revision_stdio.dispatch({"protocol":revision_stdio.PROTOCOL,"operation":"probe","arguments":{}})["application_protocol"]==revision_stdio.PROTOCOL; from i2p_math.execution import algorithms; from i2p_math.precision import format_number; assert len(algorithms()["algorithms"])==17; assert len(algorithms()["knowledge"]["entries"])==30; assert format_number(1/3)=="0.33333333"'
   cabinet-cad:
     runs-on: ubuntu-latest
     timeout-minutes: 20

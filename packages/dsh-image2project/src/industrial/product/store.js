@@ -117,14 +117,14 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
    const input={image_width_px:info.width,image_height_px:info.height,observation,known_parameters};
    const context=await normalizeHostAnnotations(annotation_context,binding,info,{...domainOptions,signal:signal??domainOptions.signal});
    const calculation=calculateReference(input);
-   const rectification_checks=await checkReferenceRectification(input,calculation.analysis,{signal});
+   const rectification_checks=await checkReferenceRectification(input,calculation.analysis,{...domainOptions,signal:signal??domainOptions.signal});
    if(canonical(await source())!==canonical(binding))throw Error('reference source changed during calculation');
    const doc={schema_version:'i2p-reference-analysis/1.0',run_id:runId,subject_id,source_binding:binding,input,...calculation,annotation_authority:'HOST_OR_USER_ANNOTATIONS_NOT_AUTOMATIC_DETECTION',...(context?{annotation_context:context}:{}),rectification_checks};
    const payload=bytes(doc),id=sha(payload);
    await safeDir(root,references);
    const file=path.join(references,id+'.json');
    try{await fs.writeFile(file,payload,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,file))!==id)throw Error('reference evidence file changed')}
-   const check=calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?await executePreferredAlgorithm('furniture.open_cabinet_preflight',{parameters:calculation.analysis.candidate_parameters},{signal}):null;
+   const check=calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?await executePreferredAlgorithm('furniture.open_cabinet_preflight',{parameters:calculation.analysis.candidate_parameters},{...domainOptions,signal:signal??domainOptions.signal}):null;
    if(check&&!check.ok)return {ok:false,error:'CABINET_PREFLIGHT_BLOCKED',detail:check.error,reference_sha256:id,production_release:'NONE'};
    const preflight=check?.result??null;
    return {ok:true,run_id:runId,reference_sha256:id,source_binding_sha256:sha(bytes(binding)),subject:{id:subject_id,name:subject.name??null,category:subject.category??null},analysis:calculation.analysis,annotation_context:context,rectification_checks,preflight,preflight_backend:check?.execution_backend??null,file,next_action:calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?'REVIEW_REFERENCE_AND_SOLVE_PARAMETERS':'OBTAIN_PROFILE_EVIDENCE_OR_REPORT_UNSUPPORTED',production_release:'NONE'};
@@ -190,7 +190,7 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
    if(sha(bytes(binding))!==source_binding_sha256)throw Error('source changed; regenerate parameter form');
    if(approval?.confirmed!==true||typeof approval.user_answer!=='string'||!approval.user_answer.trim()||approval.user_answer.length>4000)throw Error('explicit user confirmation of nominal targets required');
    if(['replicate','redesign'].includes(intent)&&!binding.recognition_sha256)return {ok:false,error:'RECOGNITION_REQUIRED',next_action:'RECOGNIZE_REFERENCE_PRODUCT',expected_revision,source_binding_sha256};
-   const check=await executePreferredAlgorithm('furniture.open_cabinet_preflight',{parameters},{signal});
+   const check=await executePreferredAlgorithm('furniture.open_cabinet_preflight',{parameters},{...domainOptions,signal:signal??domainOptions.signal});
    if(!check.ok)return {ok:false,error:'CABINET_PREFLIGHT_BLOCKED',detail:check.error,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
    const preflight=check.result;
    if(preflight.state!=='MATH_SOLVED')return {ok:false,error:'CABINET_PARAMETERS_NOT_SOLVED',preflight,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
@@ -202,10 +202,10 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
     referenceBinding={reference_sha256,subject_id:ref.subject_id,algorithm_id:ref.algorithm_id,algorithm_version:ref.algorithm_version,scope:'PHOTO_REFERENCE_NOT_MEASUREMENT',
      parameters:Object.keys(parameters).sort().map(id=>({id,authority:'USER_CONFIRMED_NOMINAL_TARGET',initial_reference_suggestion:Object.hasOwn(suggested,id)?suggested[id]:null,initial_suggestion_adopted:Object.hasOwn(suggested,id)&&parameters[id]===suggested[id]}))};
    }
-   const shapeBinding=shape_reference?await buildShapeBinding(await loadShapeReference(shape_reference,binding),parameters,{signal}):null;
-   const computed=await executePreferredAlgorithm('furniture.open_cabinet',parameters,{signal});
+   const shapeBinding=shape_reference?await buildShapeBinding(await loadShapeReference(shape_reference,binding),parameters,{...domainOptions,signal:signal??domainOptions.signal}):null;
+   const computed=await executePreferredAlgorithm('furniture.open_cabinet',parameters,{...domainOptions,signal:signal??domainOptions.signal});
    if(!computed.ok)return {ok:false,error:'CABINET_COMPUTE_BLOCKED',detail:computed.error,preflight,expected_revision,source_binding_sha256,parameters,production_release:'NONE'};
-   const contacts=await executePreferredAlgorithm('geometry.face_contacts',{parts:computed.result.parts},{signal});
+   const contacts=await executePreferredAlgorithm('geometry.face_contacts',{parts:computed.result.parts},{...domainOptions,signal:signal??domainOptions.signal});
    if(!contacts.ok)return {ok:false,error:'CABINET_CONTACT_CHECK_BLOCKED',detail:contacts.error,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
    const ir=await buildCabinetIR(parameters,binding.title,intent,design_proposals,parameter_sources,computed,contacts,{...domainOptions,signal:signal??domainOptions.signal});
    const calculation_backends={preflight:check.execution_backend,geometry:computed.execution_backend,contacts:contacts.execution_backend};

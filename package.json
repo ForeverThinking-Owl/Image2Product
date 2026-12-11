@@ -23,7 +23,7 @@
     ]
   },
   "scripts": {
-    "test": "npm run check:knowledge && npm run check:english && npm run check:release && node scripts/sync-dsh-skill.mjs --check && node --test test/portable.test.mjs && npm run test:math && npm run test:cabinet && npm run test:solve && npm run test:reference && npm run test:python-domain && npm run test:python-application && npm run test:design && npm run test:iteration && npm run test:history && npm run test:sources && npm run test:knowledge && npm run test:native-dispatch",
+    "test": "npm run check:knowledge && npm run check:english && npm run check:release && node scripts/sync-dsh-skill.mjs --check && node --test test/portable.test.mjs && npm run test:math && npm run test:cabinet && npm run test:solve && npm run test:reference && npm run test:python-domain && npm run test:python-application && npm run test:python-math && npm run test:design && npm run test:iteration && npm run test:history && npm run test:sources && npm run test:knowledge && npm run test:native-dispatch",
     "test:core": "node packages/dsh-image2project/test/smoke.mjs && node packages/dsh-image2project/test/tools.mjs && node packages/dsh-image2project/test/tripo.mjs",
     "test:model": "node packages/dsh-image2project/test/model.mjs",
     "build:packages": "node scripts/package.mjs",
@@ -48,7 +48,8 @@
     "check:knowledge": "python3 scripts/sync-math-knowledge.py",
     "sync:knowledge": "python3 scripts/sync-math-knowledge.py --write",
     "test:python-domain": "python3 -B test/python-domain.test.py && node --test test/python-domain.test.mjs",
-    "test:python-application": "python3 -B test/python-application.test.py"
+    "test:python-application": "python3 -B test/python-application.test.py",
+    "test:python-math": "python3 -B test/python-math.test.py"
   },
   "files": [
     "plugin.json",

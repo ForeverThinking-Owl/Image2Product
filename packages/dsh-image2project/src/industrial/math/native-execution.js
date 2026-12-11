@@ -58,10 +58,11 @@ export async function executePreferredAlgorithm(id,inputs,options={}){
  const command=commands.get(id);
  try{
   exact(inputs,entry.input_fields,'algorithm inputs');
-  const request={algorithm_id:id,inputs};
+  let request={algorithm_id:id,inputs};
   if(entry.input_adapter==='host_native'){
    if(!command)throw Error('missing reviewed host native adapter');
-   request.native_values=command.args(inputs);
+   // Preserve the typed legacy adapter without duplicating deep cut-tree JSON.
+   request={algorithm_id:id,host_fields:Object.keys(inputs),native_values:command.args(inputs)};
   }
   const routed=await runMath('execute',request,options);
   if(routed.route==='blocked')return {ok:false,error:routed.error,algorithm_id:id,algorithm_version:entry.version};
