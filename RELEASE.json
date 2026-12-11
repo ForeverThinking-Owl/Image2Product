@@ -4,7 +4,7 @@
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 35,
-  "algorithms": 19,
+  "algorithms": 21,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture.open_cabinet",
@@ -15,26 +15,27 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.4.0",
+    "catalog_version": "1.5.0",
     "kinds": 9,
-    "entries": 32,
+    "entries": 34,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 3
+    "python_only": 5
   },
   "external_artifact_intake": {
-    "contracts": 6,
+    "contracts": 7,
     "formats": [
       "nominal_panel_schedule_csv",
       "nominal_cabinet_assembly_step",
       "nominal_cabinet_appearance_glb",
       "nominal_cabinet_prototype_stl",
       "nominal_cabinet_bom_dxf",
-      "cabinet_hole_group_inspection_json"
+      "cabinet_hole_group_inspection_json",
+      "cabinet_surface_inspection_json"
     ],
     "authority": "ENGINEERING_DRAFT"
   },
@@ -75,5 +76,17 @@
       "authority": "ENGINEERING_DRAFT",
       "production_release": false
     }
+  },
+  "surface_inspection": {
+    "schema_version": "i2p-cabinet-surface/1.0",
+    "algorithms": [
+      "engineering.sampled_plane_fit",
+      "engineering.sampled_direction_zone"
+    ],
+    "datum_method": "ORDERED_LS_PANEL_ABC",
+    "max_points_per_face": 256,
+    "max_total_points": 8192,
+    "authority": "ENGINEERING_DRAFT",
+    "production_release": false
   }
 }

@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.4.0",
+  "catalog_version": "1.5.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -487,6 +487,37 @@
       ],
       "algorithms": [
         "engineering.straight_axis_zone"
+      ]
+    },
+    {
+      "id": "algorithm.sampled_plane_fit",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Unweighted orthogonal least-squares plane",
+      "statement": "Center the samples and minimize mean squared normal distance using the smallest covariance eigenvector. Use bounded scaled symmetric Jacobi rotations and reject ill-conditioned eigenspaces. Exact rational covariance supplies a strict lower certificate for sampled minimum width; exact normalized projection width along a candidate direction supplies an upper certificate.",
+      "assumptions": [
+        "Distinct uniformly weighted labelled samples; weighting and full physical coverage are not verified",
+        "Numerical eigenvector residual and separation checks; decisions use rational width and positive definiteness certificates, not rounded eigenvalues"
+      ],
+      "algorithms": [
+        "engineering.sampled_plane_fit"
+      ],
+      "source": "https://www.nist.gov/publications/theory-and-algorithms-weighted-total-least-squares-fitting-lines-planes-and-parallel"
+    },
+    {
+      "id": "formula.sampled_plane_width",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Sampled parallel-plane width and flatness bounds",
+      "statement": "For unit n, w(n)=max(n dot p)-min(n dot p). Popoviciu's variance inequality gives w(n)>=2 sqrt(n^T C n)>=2 sqrt(lambda_min(C)); the minimum width over all unit directions is no greater than any candidate w(n). A per-point projection error e can change a width by at most 2e.",
+      "assumptions": [
+        "Finite Cartesian point set; covariance uses population divisor N",
+        "Fixed direction for orientation; minimum width for sampled flatness; no extrapolation to unmeasured surface",
+        "Point error bound is deterministic and declared, not a statistical confidence interval"
+      ],
+      "algorithms": [
+        "engineering.sampled_plane_fit",
+        "engineering.sampled_direction_zone"
       ]
     }
   ]

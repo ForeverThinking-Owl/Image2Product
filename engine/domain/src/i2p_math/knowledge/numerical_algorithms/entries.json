@@ -52,5 +52,20 @@
     "algorithms": [
       "linear.solve_dense"
     ]
+  },
+  {
+    "id": "algorithm.sampled_plane_fit",
+    "kind": "numerical_algorithm",
+    "version": "1.0.0",
+    "title": "Unweighted orthogonal least-squares plane",
+    "statement": "Center the samples and minimize mean squared normal distance using the smallest covariance eigenvector. Use bounded scaled symmetric Jacobi rotations and reject ill-conditioned eigenspaces. Exact rational covariance supplies a strict lower certificate for sampled minimum width; exact normalized projection width along a candidate direction supplies an upper certificate.",
+    "assumptions": [
+      "Distinct uniformly weighted labelled samples; weighting and full physical coverage are not verified",
+      "Numerical eigenvector residual and separation checks; decisions use rational width and positive definiteness certificates, not rounded eigenvalues"
+    ],
+    "algorithms": [
+      "engineering.sampled_plane_fit"
+    ],
+    "source": "https://www.nist.gov/publications/theory-and-algorithms-weighted-total-least-squares-fitting-lines-planes-and-parallel"
   }
 ]
