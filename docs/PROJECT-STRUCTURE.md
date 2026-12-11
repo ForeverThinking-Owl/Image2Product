@@ -21,6 +21,7 @@ Image2Project/
         mesh_formats.py      bounded static GLB and binary STL parsing
         mesh_geometry.py     nominal orthogonal surface coverage and topology checks
         material_plan.py     reviewed material declarations
+        joinery.py           nominal connector, blind-hole and assembly constraints
         bom_dxf.py           paired BOM and nominal drawing verification
       src/i2p_application/    reviewed revision service and storage port
       src/i2p_storage/        local file repository implementation
@@ -85,7 +86,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
       logs/                     execution status and output hashes
       web/                      interactive appearance and GLB
       print/                    scaled STL and prototype record
-      engineering/              STEP assembly/parts, nominal schedule, drawing or paired BOM/DXF
+      engineering/              STEP assembly/parts, nominal schedule, drawing, paired BOM/DXF or joinery-model.json
       receipt.json, receipt.sha256, delivery-index.json
 ```
 
