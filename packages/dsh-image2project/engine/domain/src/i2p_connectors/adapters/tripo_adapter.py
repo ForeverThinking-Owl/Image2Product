@@ -353,15 +353,34 @@ def validate_glb(file, size):
         require(stream.tell() == size, "invalid GLB length")
 
 
-def download(url, run_dir, variant, task_id):
+def download(key, run_dir, variant, task_id, lock_token, configured_base=None):
+    """Resolve the download from the recorded task, never from a caller URL."""
+    deadline = time.monotonic()+300
     root = run_root(run_dir)
     identifier(variant, "variant", 64)
     identifier(task_id, "Tripo task id")
-    record = json.loads(read_bounded(checked_path(root, root / "submissions" / (variant + ".json")), MAX_JSON))
-    require(record.get("task_id") == task_id and record.get("run_id") == root.name and record.get("variant", variant) == variant,
+    require(isinstance(lock_token, str) and re.fullmatch(r"[a-f0-9]{32}", lock_token),
+            "invalid status lock token")
+    lock = root / "submissions/.submit.lock"
+    record_file = root / "submissions" / (variant + ".json")
+
+    def current_record():
+        require(read_bounded(checked_path(root, lock), 128).decode("ascii") == lock_token, "status lock not owned")
+        return json.loads(read_bounded(checked_path(root, record_file), MAX_JSON))
+
+    record = current_record()
+    require(record.get("task_id") == task_id and record.get("run_id") == root.name and record.get("variant") == variant,
             "download does not belong to recorded task")
+    base = record.get("api_base")
+    if not base:
+        require(record.get("domain") in BASES, "missing recorded Tripo account site")
+        base = BASES[record["domain"]]
+    task = poll(base, key, task_id, configured_base)
+    url = task.get("modelUrl")
+    require(task.get("status") == "success" and task.get("taskId") == task_id and url,
+            "recorded task has no available model")
+    require(current_record() == record, "task record changed before download")
     dest = checked_path(root, root / "models" / variant / ("tripo-" + task_id + ".glb"), output=True)
-    deadline = time.monotonic()+300
     for _ in range(6):
         require(time.monotonic() < deadline, "model download timed out")
         connection, response = request(url, timeout=min(30, deadline-time.monotonic()))
@@ -393,6 +412,7 @@ def download(url, run_dir, variant, task_id):
                     os.fsync(stream.fileno())
                 require(declared is None or int(declared) == size, "model download length mismatch")
                 validate_glb(Path(temp), size)
+                require(current_record() == record, "task record changed during download")
                 checked_path(root, dest, output=True)
                 os.replace(temp, dest)
                 return {"path": str(dest), "bytes": size, "sha256": sha.hexdigest()}
@@ -410,7 +430,11 @@ def execute(operation, arguments):
     require(isinstance(operation, str) and operation in OPERATIONS and isinstance(arguments, dict), "unregistered Tripo operation")
     methods = {"connect": connect, "balance": balance, "upload": upload, "submit": submit, "poll": poll, "download": download}
     try:
-        return {"ok": True, "result": methods[operation](**arguments)}
+        result = methods[operation](**arguments)
+        if operation == "poll":
+            # The host only needs readiness, not a potentially signed storage URL.
+            result["model_available"] = bool(result.pop("modelUrl", None))
+        return {"ok": True, "result": result}
     except TripoError as error:
         return {"ok": False, "error": str(error), "code": error.code, "status": error.status, "definitive": error.definitive}
     except (ValueError, TypeError, OSError, KeyError, AttributeError, OverflowError, http.client.HTTPException):

@@ -58,6 +58,8 @@ See [platform installation](docs/PLATFORMS.md). Actual host installation and per
 
 ## Connections
 
+**Documentation-first, host-first integration.** Image2Project is an engineering capability plugin, not a universal vendor driver. Prefer an already configured, trusted host tool with a verified operation schema. For an unconnected provider, give the agent reviewed setup references, required capabilities, units, input/output contracts and acceptance checks; do not ship a placeholder adapter. Write a small Python adapter only if a required capability is unavailable through the host, or an essential deterministic execution, consent, transaction, safety or artifact-validation boundary cannot otherwise be enforced. Retain the active CadQuery, Blender and Tripo routes for environments that need them; do not duplicate them. Host-direct outputs are external evidence/drafts until accepted by an implemented validation/import route. Hardware discovery, fit checks and documentation are preferred; actual machine actions are outside the current executable scope.
+
 AI models prefer official APIs; engineering software prefers trusted MCP, then API, SDK or CLI. Data services and hardware are independent. Discover registered providers using i2p_capabilities and refresh the chosen provider using i2p_connections_refresh. Upstream changes require review, not automatic upgrades. See [local MCP](mcp/README.md) and the authoritative `engine/domain/src/i2p_connectors/inventory.json` inside the shared core. Capability discovery and the live CadQuery gateway use the same Python connector service.
 
 ## Project organization and packaging
