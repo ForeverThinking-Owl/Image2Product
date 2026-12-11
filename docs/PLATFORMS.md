@@ -42,7 +42,7 @@ https://open.doubao.com/document/plugin-docs-center/getting-started/what-is-plug
 ## DeepSeek Harness
 
 ~~~sh
-dsh plugin --profile desktop add ./packages/dsh-image2project
+dsh plugin --profile desktop add ./packages/image2project
 ~~~
 DSH >=0.2.0 <0.4.0. The package retains native registration and generated shared Skill; ordinary DeepSeek chat does not imply local execution. See the package README.
 

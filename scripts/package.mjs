@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(root, 'dist')
 const skill = path.join(root, 'skills', 'image2project')
-const core = path.join(root, 'packages', 'dsh-image2project')
+const core = path.join(root, 'packages', 'image2project')
 const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
 const version = manifest.version
 const writeJSON = (file, value) => fs.writeFile(file, JSON.stringify(value, null, 2) + '\n')

@@ -10,7 +10,7 @@ Image2Project/
   platforms/                    host-specific manifests
   mcp/                          local engineering MCP configuration
   scripts/                      source synchronization, packaging, vendoring
-  packages/dsh-image2project/
+  packages/image2project/
     native/                     C++17 kernel and CMake build
     engine/                     fixed Python/professional software adapters
       domain/                   Python distribution, pyproject and source bootstrap

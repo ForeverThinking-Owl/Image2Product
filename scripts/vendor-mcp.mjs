@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
-const root=fileURLToPath(new URL('../',import.meta.url)),lock=JSON.parse(await fs.readFile(path.join(root,'packages/dsh-image2project/engine/domain/src/i2p_connectors/inventory.json'),'utf8')).connection_lock;
+const root=fileURLToPath(new URL('../',import.meta.url)),lock=JSON.parse(await fs.readFile(path.join(root,'packages/image2project/engine/domain/src/i2p_connectors/inventory.json'),'utf8')).connection_lock;
 const id=process.argv[2],p=lock.providers.find(x=>x.checkout_id===id&&x.source.type==='github');
 if(process.argv.length!==3||!p)throw Error('Choose a registered checkout id: '+lock.providers.filter(x=>x.checkout_id).map(x=>x.checkout_id).join(', '));
 if(!/^[a-z0-9-]+$/.test(id)||!/^[-\w.]+\/[-\w.]+$/.test(p.source.repo)||!/^[a-f0-9]{40}$/.test(p.source.reviewed_head))throw Error('invalid lock');
