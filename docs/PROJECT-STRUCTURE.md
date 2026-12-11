@@ -20,6 +20,8 @@ Image2Project/
         mesh_artifacts.py    GLB/STL intake descriptors and reports
         mesh_formats.py      bounded static GLB and binary STL parsing
         mesh_geometry.py     nominal orthogonal surface coverage and topology checks
+        material_plan.py     reviewed material declarations
+        bom_dxf.py           paired BOM and nominal drawing verification
       src/i2p_application/    reviewed revision service and storage port
       src/i2p_storage/        local file repository implementation
       src/i2p_interfaces/     host-only application composition/stdio
@@ -65,7 +67,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
   manifest.json
   original/, recognition/, prompt/, prompt_card/
   submissions/, models/, web/, print/, engineering/, reports/, logs/, work/
-    work/external/<name>.csv, .step/.stp, .glb or .stl    host-staged external files, not deliveries
+    work/external/<name>.csv, .step/.stp, .glb, .stl or .dxf    host-staged external files, not deliveries
   industrial/
     HEAD.json
     revisions/<sha256>.json
@@ -83,7 +85,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
       logs/                     execution status and output hashes
       web/                      interactive appearance and GLB
       print/                    scaled STL and prototype record
-      engineering/              STEP assembly/parts, nominal schedule, drawing
+      engineering/              STEP assembly/parts, nominal schedule, drawing or paired BOM/DXF
       receipt.json, receipt.sha256, delivery-index.json
 ```
 
