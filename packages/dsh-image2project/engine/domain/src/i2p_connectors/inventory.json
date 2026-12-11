@@ -312,13 +312,22 @@
               "network"
             ],
             "reference": "https://developers.tripo3d.ai/en/mcp",
-            "notes": "Existing single-image generation, polling and download; CLI/MCP and multiview extensions not bound.",
+            "notes": "Fixed Python single-image REST transport. Paid submission requires an owned run lock, approved intent and exclusive dispatch claim. No automatic retries or model switch.",
             "provider_kind": "ai_model",
-            "execution_route": "legacy_tools",
+            "execution_route": "connector_tools",
             "tool_names": [
               "i2p_tripo_balance",
               "i2p_tripo_submit",
               "i2p_tripo_status"
+            ],
+            "adapter_id": "tripo",
+            "operations": [
+              "connect",
+              "balance",
+              "upload",
+              "submit",
+              "poll",
+              "download"
             ]
           },
           {
@@ -1569,7 +1578,7 @@
           "P1-20260311"
         ],
         "model_id_pattern": "(?:v[0-9]+\\.[0-9]+-[0-9]{8}|P[0-9]+-[0-9]{8})",
-        "notes": "Existing single-image generation only; no automatic model switch."
+        "notes": "Python REST adapter; single-image generation only. Account site is recorded; no automatic model switch."
       },
       {
         "id": "meshy",

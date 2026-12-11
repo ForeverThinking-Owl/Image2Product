@@ -1,10 +1,11 @@
 """Single live provider registry and typed host-only operations."""
 from . import registry
 from .contracts import configuration
-from .adapters import cadquery_adapter as cadquery, blender_adapter as blender
+from .adapters import cadquery_adapter as cadquery, blender_adapter as blender, tripo_adapter as tripo
 
 _ADAPTERS = {cadquery.provider_id: ("gateway", cadquery),
-             blender.provider_id: ("connector_tools", blender)}
+             blender.provider_id: ("connector_tools", blender),
+             tripo.provider_id: ("connector_tools", tripo)}
 
 
 def providers():
@@ -37,6 +38,8 @@ def probe(provider_id, configuration_values=None):
         value = adapter(provider_id, "connector_tools")
         if value is None:
             return describe(provider_id)
+        if value is tripo:
+            return {"ok": False, "error": "Use i2p_tripo_balance for the credential-aware live account probe."}
         registry.tool_declaration(value.provider_id, "render_views")
     return {"ok": True, **value.probe(configuration(configuration_values))}
 
@@ -55,6 +58,18 @@ def execute_mesh(provider_id, operation, run_root, input_path, input_sha256, out
     value = adapter(provider_id, "connector_tools")
     if value is None:
         raise ValueError("PROVIDER_NOT_IMPLEMENTED")
-    registry.tool_declaration(provider_id, operation)
+    declaration = registry.tool_declaration(provider_id, operation)
+    if declaration["provider_kind"] != "engineering_software" or value is not blender:
+        raise ValueError("PROVIDER_OPERATION_NOT_IMPLEMENTED")
     return value.execute_mesh(operation, run_root, input_path, input_sha256, output_path, parameters,
                               configuration(configuration_values))
+
+
+def execute_model(provider_id, operation, arguments):
+    value = adapter(provider_id, "connector_tools")
+    if value is not tripo:
+        raise ValueError("PROVIDER_NOT_IMPLEMENTED")
+    declaration = registry.tool_declaration(provider_id, operation)
+    if declaration["provider_kind"] != "ai_model":
+        raise ValueError("PROVIDER_OPERATION_NOT_IMPLEMENTED")
+    return value.execute(operation, arguments)
