@@ -25,7 +25,6 @@
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "compatibility_only": 0,
-    "python_only": 1
+    "compatibility_only": 1
   }
 }

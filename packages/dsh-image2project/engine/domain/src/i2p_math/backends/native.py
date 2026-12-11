@@ -97,6 +97,8 @@ def _stock_values(inputs):
     return values
 
 def _verify_values(inputs):
+    checked=verify_guillotine(inputs)
+    require(checked["ok"],checked.get("error","invalid cut tree"))
     values=_stock_values(inputs);s,p,trees=inputs["stock"],inputs["pieces"],inputs["sheets"]
     require(isinstance(trees,list) and 1<=len(trees)<=s["max_sheets"],"invalid sheet count")
     ids={x["id"]:i for i,x in enumerate(p)};seen=set();values.append(len(trees))
@@ -140,6 +142,11 @@ def _decode_plan(raw,inputs):
             return dict(r,kind="cut",axis="u" if key==0 else "v",offset_mm=value,kerf_mm=kerf,children=[walk(depth+1),walk(depth+1)])
         tree=walk(0);require(cursor==len(rows),"trailing native cut nodes");sheets.append({"sheet_id":i+1,"tree":tree})
     report=_verify_report(raw.get("report",{}));require(report["sheets"]==len(sheets) and report["pieces"]==len(inputs["pieces"]),"native inventory mismatch")
+    independent=verify_guillotine({"stock":inputs["stock"],"pieces":inputs["pieces"],"sheets":sheets})
+    require(independent["ok"],"Python cut-tree verification failed: "+independent.get("error","unknown"))
+    for key in ("cut_count","part_area_mm2","kerf_area_mm2","free_area_mm2","trim_area_mm2","utilization"):
+        a,b=report[key],independent[key]
+        require(abs(a-b)<=1e-7*max(1,abs(b)),"native/Python cutting report mismatch: "+key)
     return {"schema_version":"i2p-guillotine/1.0","stock":inputs["stock"],"pieces":inputs["pieces"],"sheets":sheets,
             "report":report,"authority":"ENGINEERING_DRAFT","production_release":"NONE",
             "note":"Deterministic greedy full-length cuts inside trimmed stock; no optimality guarantee, saw handling/sequence, clamping, safety or machine execution validation."}

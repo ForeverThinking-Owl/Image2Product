@@ -22,7 +22,8 @@ const examples=[
  ['manufacturing.panel_blank',{finished_u_mm:100,finished_v_mm:200,bands:{uMin:1,uMax:2,vMin:3,vMax:4}}],
  ['manufacturing.panel_metrics',{u_mm:100,v_mm:200,thickness_mm:18,density_kg_m3:700}],
  ['engineering.shelf_beam',{span_mm:600,depth_mm:300,thickness_mm:18,total_load_N:100,elastic_modulus_MPa:2500}],
- ['furniture.open_cabinet',{width_mm:800.125,height_mm:1200.25,depth_mm:350.375,panel_mm:18.125,back_mm:5.125,shelf_count:3}]
+ ['furniture.open_cabinet',{width_mm:800.125,height_mm:1200.25,depth_mm:350.375,panel_mm:18.125,back_mm:5.125,shelf_count:3}],
+ ['furniture.open_cabinet_reference_fit',{image_width_px:1000,image_height_px:1000,observation:{front_quad_px:[[100,100],[900,100],[900,900],[100,900]],features:{open_front:true,rectangular:true,full_height_sides:true,inset_horizontal_panels:true,doors:false,drawers:false,vertical_dividers:false,coplanar_front_edges:false,back:'unknown'},camera:{mode:'unknown'}},known_parameters:{width_mm:800}}]
 ];
 function equal(a,b){
  if(typeof b==='number'){assert.ok(typeof a==='number'&&Math.abs(a-b)<=1e-12*Math.max(1,Math.abs(b)),a+' != '+b);return}
