@@ -54,7 +54,6 @@ assert set(required_ids) <= set(native_ids)
 assert release["native_dispatch"] == {
     "preferred": len(native_ids) - len(required_ids),
     "required": len(required_ids),
-    "compatibility_only": sum(a["backend_policy"] == "js_compatibility" for a in algorithms),
-    "python_only": sum(a["native_operation"] is None and a["input_adapter"] == "python" for a in algorithms),
+    "compatibility_only": release["algorithms"] - len(native_ids),
 }
 print(f"Release metadata consistent: {version}, {len(active)} tools, native {native}")

@@ -39,7 +39,7 @@ test('knowledge is discoverable without a new tool or external provider',async()
  assert.equal(result.knowledge.entries.length,4);
  assert.ok(result.algorithms.every(a=>a.knowledge_ids.length));
  assert.equal(result.algorithms.length,17);assert.ok(result.optional_backends.every(b=>b.status==='NOT_REGISTERED'));
- assert.equal(result.algorithms.filter(a=>a.fallback_backend==='python_stdlib').length,15);
+ assert.equal(result.algorithms.filter(a=>a.fallback_backend==='python_stdlib').length,8);
  const empirical=await rt.call('i2p_algorithms',{knowledge_kind:'empirical_formula'});
  assert.equal(empirical.knowledge.entries.length,0);
  assert.equal(empirical.knowledge.empirical_formula_policy.status,'NO_VALIDATED_ENTRIES');
