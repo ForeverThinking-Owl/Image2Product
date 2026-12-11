@@ -6,7 +6,8 @@ from i2p_transport.json_stdio import serve
 PROTOCOL = "i2p-python-connectors/1.0"
 OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry.connection_lock,
               "providers": service.providers, "describe": service.describe, "probe": service.probe, "execute": service.execute,
-              "execute_mesh": service.execute_mesh, "execute_model": service.execute_model}
+              "execute_mesh": service.execute_mesh, "execute_model": service.execute_model,
+              "validate_external_step": service.validate_external_step}
 
 
 def dispatch(request):

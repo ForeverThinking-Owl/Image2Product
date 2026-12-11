@@ -5,7 +5,7 @@ import {bytes,sha,digest,safeDir,readRegular} from '../product/store.js';
 import {providerResult} from '../gateway/index.js';
 import {planIteration} from './iteration-policy.js';
 
-export async function recordIterationFeedback(store,args){
+export async function recordIterationFeedback(store,args,config,signal){
  const {revision_sha256,job_id,source_stage,feedback_kind,channel,detail}=args;
  if(!digest(revision_sha256))throw Error('valid revision_sha256 required');
  const plan=await planIteration({source_stage,feedback_kind,channel,detail},store.domainOptions);
@@ -15,7 +15,7 @@ export async function recordIterationFeedback(store,args){
   try{await store.current(revision_sha256);current=true}catch(e){currentError=String(e.message||e)}
   let jobBinding=null;
   if(job_id!==undefined&&job_id!==null){
-   const result=await providerResult(store,job_id);
+   const result=await providerResult(store,job_id,config,signal);
    if(result.receipt.input_revision_sha256!==revision_sha256)throw Error('feedback job/revision mismatch');
    jobBinding={job_id,provider_id:result.receipt.provider.id,job_status:result.receipt.status,integrity_ok:result.integrity_ok};
   }

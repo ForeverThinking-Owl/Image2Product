@@ -2,6 +2,7 @@
 from . import registry
 from .contracts import configuration
 from .adapters import cadquery_adapter as cadquery, blender_adapter as blender, tripo_adapter as tripo
+from .adapters import step_intake
 
 _ADAPTERS = {cadquery.provider_id: ("gateway", cadquery),
              blender.provider_id: ("connector_tools", blender),
@@ -73,3 +74,7 @@ def execute_model(provider_id, operation, arguments):
     if declaration["provider_kind"] != "ai_model":
         raise ValueError("PROVIDER_OPERATION_NOT_IMPLEMENTED")
     return value.execute(operation, arguments)
+
+
+def validate_external_step(root, run_id, job_id, revision_sha256, configuration_values=None):
+    return step_intake.validate(root, run_id, job_id, revision_sha256, configuration(configuration_values))
