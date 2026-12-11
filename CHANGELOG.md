@@ -2,6 +2,7 @@
 
 ## 0.14.0-alpha.1 — development baseline
 
+- Shape-first workflow and explicit early Web candidate mode: immutable GLB/HTML snapshot and source-bound receipt, optional real static mesh proportion inspection, no final acceptance or Product IR change. Tripo is implemented; Meshy remains planned.
 - One portable tool registry for seven agent hosts; industrial and legacy registration modules separated without changing tool names.
 - Iterative Product IR design, source and parameter evidence, explicit design proposals, revision history, feedback routing and pipeline records.
 - Open cabinet reference fitting and nominal math; CadQuery assembly, three digital draft channels, segregated inputs, scripts, reports, logs and artifact index.

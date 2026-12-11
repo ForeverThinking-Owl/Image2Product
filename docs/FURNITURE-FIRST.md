@@ -11,3 +11,7 @@ Call i2p_connections_refresh and i2p_provider_probe for cadquery.assembly; confi
 Test fixture: 800 × 1200 × 350 mm, 18 mm panels, 5 mm back and 3 shelves; eight panels, 764 mm internal width, 277.5 mm clear opening.
 
 Future work: automated landmark/feature extraction; multi-column cabinets, doors, drawers and actual hardware; material and tolerance model; edging, stock/grain/kerf/trim and saw-specific cut sequence; joinery and drilling, load/deflection/racking/stability, full drawings and quality records. The registered native greedy guillotine planner and independent verifier check declared stock, pieces, rotation, trim, kerf and area conservation. They are a start, not a proven optimum or optimized machine control. Production release remains blocked by applicable engineering data and validation.
+
+## Shape-first exploration
+
+For image-led designs, prefer an authorized specialist 3D candidate and unapproved early Web review before final parameter confirmation. Use i2p_web_deliverable purpose=candidate after the actual model download; its independent receipt and static-mesh ratio report preserve the generated shape evidence. Confirm semantic axes and a real or desired anchor; candidate ratios are not original-object measurements. Final geometry and manufacturing documents still require a reviewed Product IR. Meshy is a planned connection; Tripo is the available dedicated REST route. Direct CAD remains suitable for already specified parametric designs or when generation is declined/unavailable.

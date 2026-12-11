@@ -4,6 +4,8 @@ Every artifact must identify its project, reviewed Product IR revision, job, int
 
 ## 1. Web appearance
 
+Early candidate review may precede the engineering revision. Call i2p_web_deliverable with purpose=candidate to archive an unapproved GLB/HTML snapshot, source and model hashes, and optional generated-shape proportion report. Keep the snapshot separate from final deliverables; no final lock or Product IR change occurs. A generated proportion is a design candidate; confirm orientation, independent scale and applicable constraints before adopting it. The default final Web route still requires a reviewed locked model (legacy route) or reviewed Product IR (CAD route).
+
 Interactive HTML/GLB or equivalent for reviewing shape, proportion, color/material/finish, parts and assembly. Generative mesh, CAD-derived mesh or hybrid scenes are allowed when their authority is explicit. Rotation, zoom, exploded views and comparison are useful where implemented. The parameter review page is auxiliary to design, not a fourth channel. Appearance acceptance is not production approval.
 
 ## 2. 3D-print prototype

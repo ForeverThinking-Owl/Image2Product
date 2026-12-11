@@ -4,7 +4,7 @@ Read VERSION, RELEASE.json, CHANGELOG.md, docs/PROJECT-STRUCTURE.md and the shar
 
 ## Product boundaries
 - A domain plugin for DeepSeek Harness, Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, not a general-purpose agent.
-- Recognize; solve and complete the design; execute specialist models/software; deliver; optionally connect hardware. Solve, execute and deliver form a bidirectional loop. Revisit recognition or hardware when evidence requires it.
+- Shape-first design: recognize the reference and design intent; after explicit external-transfer/payment authorization, use a registered specialist shape model (Tripo or Meshy where integrated) to obtain a provisional shape and relative proportions; show an early unapproved Web preview before nominal parameter review. Then solve, confirm essential parameters and iterate recognition, candidate generation and deterministic engineering. A reviewed Product IR is required for final engineering execution, not for initial appearance candidates. A CAD-only route remains an explicit option for exact parametric designs, unavailable model access or declined fees.
 - Exactly three delivery channels: Web appearance, 3D-print prototype and engineering documents. Digital checks do not constitute production release.
 - First supported industrial profile: open rectangular panel-furniture cabinet. Do not force unsupported products into this profile.
 
@@ -13,7 +13,7 @@ Read VERSION, RELEASE.json, CHANGELOG.md, docs/PROJECT-STRUCTURE.md and the shar
 - Keep category-specific math knowledge records and the generated catalog synchronized with npm run sync:knowledge. New empirical entries require validated evidence; an empty category is acceptable.
 - Default human-readable numerical precision is at most eight fractional decimal places, without unnecessary zeros. Preserve exact symbolic definitions, unit conversions, input evidence and full precision in internal C/C++ calculations and machine interchange; use scientific notation for tiny nonzero values. Never round intermediate calculations or change engineering tolerances merely to meet a display rule.
 - Use registered deterministic algorithms, with explicit units, domains, assumptions, versions and tests. New numerical/geometry algorithms prefer C/C++; use Python or native SDKs for software adapters. Keep JavaScript to the existing compatibility/host/UI layer; migrate only with parity tests.
-- Reuse user constraints, project history, observations and mathematical deductions. Proactively retrieve relevant official product/material/part specifications; retain source, variant, location, units, date and applicability. Similar-product references are not measurements.
+- Reuse user constraints, project history, original observations, reviewed generated-shape proportions and mathematical deductions. A mesh-derived ratio is a design hypothesis until reviewed; confirm semantic axes, use an independent measured or desired anchor and preserve conflicts with reliable evidence. Proactively retrieve relevant official product/material/part specifications; retain source, variant, location, units, date and applicability. Similar-product references are not measurements.
 - Agents may propose creative nominal designs, hidden structures and missing values with rationale. Do not overwrite established constraints. Ask only essential unresolved choices, preferably one consolidated web review.
 - Missing algorithms enter a separate engineering research, implementation, verification and registration process. Never execute arbitrary generated code or invent formulas, source evidence or approvals.
 
@@ -27,7 +27,7 @@ Read VERSION, RELEASE.json, CHANGELOG.md, docs/PROJECT-STRUCTURE.md and the shar
 - Code and runtime projects are separate. Never commit customer photos, run data, keys, generated jobs or unreviewed dependencies.
 - One immutable content-addressed Product IR revision and review chain per project; HEAD is a pointer. Changes to design require a new reviewed revision; new executions receive independent job IDs. Use i2p_iteration_feedback and i2p_project_history.
 - Each new cabinet job stores inputs/, scripts/, reports/, logs/, web/, print/ and engineering/. Use receipt.json and delivery-index.json, verify current revision and hashes, never mix jobs. An interrupted pipeline event is unknown, not success.
-- Preserve existing paths for legacy runs; no destructive migration. Document any format migration and compatibility boundary.
+- Store pre-approval Web and GLB candidate snapshots under industrial/shape-candidates/<preview_id>/web/ with a separate receipt; never treat them as accepted final deliverables or mutate Product IR HEAD. Preserve existing paths for legacy runs; no destructive migration. Document any format migration and compatibility boundary.
 
 ## Maintenance and tests
 - One tool composition root, one shared Skill. Run npm run sync:dsh-skill after editing Skill or workflow. Avoid duplicate core implementations per host.
