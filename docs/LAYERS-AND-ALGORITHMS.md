@@ -2,7 +2,8 @@
 
 The shared plugin is a domain layer beneath seven general-purpose hosts. Its architectural dependencies are distinct from the bidirectional workflow.
 
-- Host interfaces: Skill, MCP, CLI, DSH; understanding, proposals and minimal user interaction.
+- Host interfaces: Skill, MCP, CLI, DSH; understanding, proposals and minimal user interaction. Keep the required Node/JavaScript transport and browser code thin.
+- Python-first domain implementation: prefer Python for new evidence validation, product transformations, workflow orchestration, provider adapters and reports. Use C/C++ for deterministic numerical and geometric kernels, with versioned typed calls from Python or existing host bridges. Migrate legacy JS only behind compatibility and parity tests; avoid duplicate business logic across languages.
 - Native mathematics: prefer C/C++ for new numerical and geometric kernels, with explicit units, domains, formulas, provenance and tests. C++17 native kernel 0.5.0 is the preferred backend for fourteen algorithm contracts, and required for two additional algorithms. A missing binary permits explicitly marked compatibility execution only for supported legacy contracts; an installed but failed or mismatched native binary blocks the calculation. Full cabinet reference fitting remains JS-only. Cabinet layout and contact results must match the historical geometry contract exactly; the Product IR revision records preflight, geometry and contact execution backends. Standalone planar rectification is native-preferred; the full image-reference fitting algorithm still uses the compatibility implementation. Keep math pure; do not invoke external tools or arbitrary expressions from it.
 - Industry rules: deterministic composition of math into nominal parts and assemblies, currently panel furniture.
 - Product layer: requirements, evidence, immutable Product IR, parameter review and version transitions.
