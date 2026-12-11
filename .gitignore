@@ -1,14 +1,21 @@
-# 运行产物不属于代码
+# Runtime projects, local evidence, generated outputs and credentials
 runs/
+i2p-runs/
 *.tmp
 *.part
+secrets/
+.env
+tripo_api_key.txt
+.mcp.local.json
 
-# 依赖与本地环境
+# Dependencies and generated packages
 node_modules/
 .venv/
 __pycache__/
 *.pyc
-
-# 本地密钥绝不入库
-secrets/
-.env
+*.egg-info/
+/build/
+/dist/
+**/native/build/
+*.tgz
+/third_party/mcp/

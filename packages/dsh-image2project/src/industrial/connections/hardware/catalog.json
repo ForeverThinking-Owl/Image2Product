@@ -1,0 +1,89 @@
+{
+  "schema_version": "i2p-hardware-catalog/1.0",
+  "policy": "Device profiles and read-only import/probe targets. No automatic machine operation. No live connector implemented.",
+  "devices": [
+    {
+      "type": "camera",
+      "role": "Original photographic and calibration inputs",
+      "interface_candidates": [
+        "file import",
+        "camera SDK"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "scanner",
+      "role": "Point cloud and measurement references",
+      "interface_candidates": [
+        "point-cloud files",
+        "vendor SDK"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "measuring_tool",
+      "role": "Measured critical dimensions",
+      "interface_candidates": [
+        "manual entry with evidence",
+        "vendor export"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "compute",
+      "role": "Local GPU/CPU, memory and engine resources",
+      "interface_candidates": [
+        "OS inventory",
+        "vendor runtime"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "printer",
+      "role": "Physical prototype equipment",
+      "interface_candidates": [
+        "verified slicer profile",
+        "vendor status API"
+      ],
+      "state": "profile_only",
+      "fit_checker": true
+    },
+    {
+      "type": "panel_saw",
+      "role": "Sheet cutting envelope, kerf and minimum part",
+      "interface_candidates": [
+        "manufacturer profile",
+        "approved CAM file exchange"
+      ],
+      "state": "profile_only",
+      "fit_checker": true
+    },
+    {
+      "type": "cnc_router",
+      "role": "Machining envelope and tool constraints",
+      "interface_candidates": [
+        "machine profile",
+        "approved CAM postprocessor"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "edge_bander",
+      "role": "Edge-band and panel-thickness limits",
+      "interface_candidates": [
+        "machine profile",
+        "file exchange"
+      ],
+      "state": "profile_only"
+    },
+    {
+      "type": "drilling_machine",
+      "role": "Drilling capability",
+      "interface_candidates": [
+        "machine profile",
+        "approved CAM file exchange"
+      ],
+      "state": "profile_only"
+    }
+  ]
+}

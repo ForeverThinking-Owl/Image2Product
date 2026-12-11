@@ -1,0 +1,25 @@
+# Mathematical knowledge and numerical precision
+
+Policy version: 1.0.0. The executable registry answers how to compute; the knowledge catalog answers what mathematical or engineering basis is used, under which assumptions, with what evidence. Do not conflate the two.
+
+| Kind | Meaning |
+|---|---|
+| theorem | Proved mathematical statement |
+| mathematical_formula | Exact identity or relation within explicit assumptions |
+| mathematical_constant | Universal value defined symbolically; e.g. pi |
+| exact_conversion | Exact units/defined ratios; e.g. mm^3 to m^3 |
+| empirical_formula | Data-fitted relation with coefficients, source, range and uncertainty |
+| engineering_model | Idealized physical or design relationship with assumptions |
+| numerical_algorithm | Computational method and numerical error checks |
+| heuristic | Practical rule without proof of general optimality or empirical calibration |
+| numerical_tolerance | Computational comparison/convergence threshold, not process tolerance |
+
+Catalog sources: the category-specific directories under packages/dsh-image2project/engine/domain/src/i2p_math/knowledge/, with metadata.json and the generated catalog.json index. Edit category entries and run npm run sync:knowledge. Each entry has a stable ID, version, kind, statement, applicability and links to the executable algorithms. All 17 registered algorithms have knowledge links. Use i2p_algorithms with knowledge_kind to retrieve a category. Empirical formulas currently have zero validated entries; add them only with experimental/published data, units, fit method, coefficient provenance, applicability range, uncertainty and tests. Material properties and machine settings are sourced engineering parameters, not mathematical constants.
+
+## Eight fractional decimal places
+
+Default human-readable numerical representation uses at most eight digits after the decimal point, with trailing zeros removed. Examples: 3.14159265, 2.71828183, 1.41421356, 1.61803399, 0.33333333, 277.5, 18. The symbolic definitions remain authoritative for constants. The rounded values are presentation approximations, not substitutes for full-precision constants in computation.
+
+Keep full native double precision in numerical algorithms, iterative calculation, residual checks, geometry and machine-readable interchange. Preserve original user/source data and immutable revision hashes. Never round every operation. Distinguish numeric precision from physical tolerance and observed accuracy; use fewer digits when appropriate. Nonzero quantities that would display as zero, such as the exact cubic millimetre conversion factor 1e-9, use scientific notation with no more than eight fractional mantissa digits. Large values (absolute value >= 1e21) may also use scientific notation. This is a display policy, not a change to SI conversion, solver thresholds or manufacturing tolerances.
+
+Python presentation formatting lives in i2p_math/precision.py. C++ formatting and constants remain in native/numeric_policy.hpp. The compatible cabinet parameter-form summary uses product/display-number.js. Machine-readable solver outputs and CAD geometry retain full precision. The cabinet review, new human-readable verification summary and drawing dimensions use the display rule. Legacy and third-party artifacts may retain other presentation formats; do not rewrite historical evidence. Existing solver algorithm versions remain unchanged for this metadata/presentation change.

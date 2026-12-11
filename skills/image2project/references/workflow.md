@@ -1,0 +1,82 @@
+# Image2Project tool workflow (34 active tools)
+
+The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
+
+## Early shape exploration
+
+After recognition/subject confirmation and required transfer/payment consent, use an actually connected Tripo/Meshy model. Tripo is currently executable; Meshy is not connected. After i2p_tripo_status downloads a candidate, call i2p_web_deliverable with purpose=candidate and variant. No final lock is required. A separate receipt and GLB/HTML snapshot are archived. Optional local mesh inspection reports generated-scene ratios with unconfirmed semantic axes and absolute scale. Confirm orientation and an independent anchor before proposing nominal dimensions; do not treat the ratios as measurements of the original. Compare each meaningful new variant with the source and revised design. Keep existing paid consent and unknown-task gates. CAD-only is an explicit route when suitable and chosen.
+
+Pass shape_reference to i2p_furniture_parameters with the actual preview_id and receipt_sha256, axis_map (width_mm, height_mm, depth_mm mapped to distinct x/y/z axes), axis_review (confirmed=true and actual user_answer) and anchor_field (width_mm, height_mm or depth_mm). Choose an independent real or desired nominal anchor; supply it if known, or let the user enter it and fill empty overall dimensions in the form. The registered geometry.shape_ratio_scale algorithm reuses the native ratio kernel. Existing user-confirmed, image-derived and applicable sourced values take precedence; shape ratios fill only remaining overall dimensions, before general design proposals. Show differences; do not silently override. Refresh untouched generated suggestions after anchor edits, or explicitly retain them as nominal targets before exporting; preserve independently supplied dimensions. Preserve shape_reference on export/import. The save path revalidates source, receipt and artifact hashes, recalculates from the final confirmed anchor, and records actual adopted or changed dimensions and calculation provenance in the revision shape_binding. A shape reference is not permission to manufacture or pay for another generation.
+
+## Industrial cabinet route
+
+1. i2p_capabilities, i2p_doctor; inspect real providers and local capabilities, including the Python domain/application/math core (Python 3.8+, no additional package for migrated core functions). Archive input via i2p_create_project, inspect actual image in host and record i2p_save_recognition.
+2. Optional i2p_furniture_reference for host/user pixel annotations and a supported cabinet profile; pass annotation_context with source hash, original raster dimensions, origin, coordinate space and limitations. Native-preferred numerical rectification checks do not validate the visual labels; review the overlay. Retain reference_sha256. i2p_calculate with run_id, furniture.open_cabinet_preflight and partial parameters.
+3. Reuse known/derived parameters, search actual applicable manufacturer/model/material specifications, record parameter_sources, and propose missing nominal choices via design_proposals. i2p_furniture_parameters creates an offline review HTML with proposals and conflicts. Obtain actual user confirmation/returned JSON; i2p_furniture_save recalculates and records a reviewed Product IR. Resolve conflicts without discarding good values.
+4. i2p_connections_refresh and i2p_provider_probe for cadquery.assembly; i2p_provider_execute with capability_id geometry.assembly, revision_sha256 and desired print scale. Use i2p_provider_result to verify all actual artifact hashes, revision and receipt; present Web, prototype and engineering drafts separately.
+5. Optional i2p_hardware_check for declared hardware compatibility, not live machine connection.
+
+Use i2p_algorithms before selecting a calculation; inspect linked knowledge_ids and optionally filter knowledge_kind. The knowledge catalog separates theorems, exact formulas, constants, conversions, empirical formulas, models, numerical algorithms, heuristics and computational tolerances. Default human-readable values have at most eight fractional decimal places; preserve full computational/interchange precision and source evidence.  ALGORITHM_NOT_REGISTERED means a separate research/implementation task, not permission to invent code. i2p_capabilities supports capability, group, binding, provider_kind and details. Existing adapter is not live readiness. Models prefer API; software prefers MCP then API/SDK/CLI. The current Tripo route is REST, not the unified gateway; current CAD is the cabinet adapter. No paid operation or actual machine action without separate authorization.
+
+## Original mesh and pattern route
+
+| Step | Tool | Contract |
+|---|---|---|
+| 0 | i2p_doctor / i2p_capabilities | Inspect actual prerequisites |
+| 1 | i2p_create_project | title, absolute image_path; PNG/JPEG/WebP up to 20 MB |
+| 2 | Host vision | Inspect actual image, not filename |
+| 3 | i2p_save_recognition | run_id, observation, recognition |
+| 4 | i2p_confirm | run_id, subject_ids, mode, actual user_answer |
+| 5 | i2p_build_prompt | Present constraint text |
+| 6 | i2p_prompt_card | Review actual text card |
+| 7 | i2p_connections_refresh / i2p_tripo_balance | Check public metadata, configured model and balance |
+| 8 | i2p_tripo_submit | Explicit current paid approval; default crop, whole image only with approval |
+| 9 | i2p_tripo_status | Poll same task; variant, wait_seconds |
+| 10 | i2p_fallback_model | Alternative silhouette relief, not equivalent reconstruction |
+| 11 | i2p_render_views | Review rendered views |
+| 11a | i2p_web_deliverable (purpose=candidate) | Early unapproved Web and generated shape proportions; may run immediately after download |
+| 12 | i2p_lock_model | Actual acceptance of exact candidate after review and iteration |
+| 13 | i2p_set_size | target_mm and axis x/y/z; desired or measured size |
+| 14 | i2p_web_deliverable (purpose=final, default) | Final accepted model HTML and external GLB where needed |
+| 15 | i2p_print_deliverable | STL and mesh checks, not physical approval |
+| 16 | i2p_engineering_deliverable | Nominal scaled A3 PNG/PDF, not production drawing |
+| 17 | i2p_pattern_templates | List real templates |
+| 18 | i2p_build_pattern | template, seam_mm (default 8), optional run_id |
+| Any | i2p_status | Verify actual recorded files |
+
+Steps 7–9 and 10 are alternative routes. Pattern generation can run independently of mesh. Built-in teddy-bear-v7 has a 200 mm reference height and is not recovered from a photo; custom templates are designer-provided JSON. Retired i2p_save_parts, i2p_build_parts and i2p_patterns are not registered. Never clear an uncertain paid-task journal to retry.
+
+## Recognition contract
+
+Example structure only; fill with actual observations, not invented facts.
+
+~~~json
+{
+  "object_category": ["toy"],
+  "subject_scope": {"description":"Subject description","bbox_normalized":[0.1,0.1,0.9,0.9],"confidence":"medium"},
+  "subjects":[{"id":"S1","name":"Subject","category":"toy","is_manmade":true,"must_keep":true,"bbox_normalized":[0.1,0.1,0.9,0.9],"components":[{"id":"C1","name":"Component","type":"part","must_keep":true}]}],
+  "spatial_relations":[],
+  "key_structures":[],
+  "feature_evidence":[],
+  "visible_colors_textures":[],
+  "simplifiable":[],
+  "background_to_ignore":[],
+  "unknown_or_invisible":[]
+}
+~~~
+
+Boxes use normalized 0..1 coordinates with x0<x1, y0<y1. Label each distinct subject; mark genuine single_object_assembly. Bind features to subject_id when selecting a subset. Use VISIBLE, OCCLUDED, INFERRED, UNKNOWN or UNVERIFIED. Engine owns source hash, pixels, run ID and provenance. Real humans, animals, plants and scenery are outside the admitted artificial-object scope. Tripo currently receives image input, not the reviewed constraint text as a native text condition; crop is not pixel-level segmentation.
+
+## CLI examples
+
+~~~sh
+image2project tools
+image2project doctor
+image2project call i2p_pattern_templates
+image2project call i2p_build_pattern --input args.json
+image2project mcp-config
+~~~
+
+Pattern input example: {"template":"teddy-bear-v7","seam_mm":8}. Inspect cuttable, mismatches, assembly and page completeness. Use 100% print scale and measure calibration square. Geometry checks are not physical sewing tests.
+
+Math dispatch uses the Python registry and reviewed backends. Check execution_backend and declared assumptions; a missing native kernel may select an explicitly registered fallback, but a failed native kernel must not silently downgrade. Optional NumPy, SciPy and SymPy inventory is not executable registration.

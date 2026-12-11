@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.16)
+project(i2p_native VERSION 0.5.0 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_executable(i2p-native main.cpp)
+# Match ordinary binary64 evaluation; do not fuse geometry arithmetic silently.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(i2p-native PRIVATE -ffp-contract=off)
+elseif(MSVC)
+  target_compile_options(i2p-native PRIVATE /fp:strict)
+endif()
+install(TARGETS i2p-native RUNTIME DESTINATION bin)

@@ -10,29 +10,29 @@ const ALLOWED_TERMS = [
   'equipment', 'device', 'machine', 'instrument', 'product', 'industrial', 'container', 'cup', 'mug', 'vase',
   'bottle', 'sculpture', 'artificial', 'manufactured', 'manmade', 'man-made', 'craft', 'ceramic', 'porcelain',
   'glassware', 'utensil',
-  '建筑', '楼', '房屋', '玩偶', '毛绒', '公仔', '手办', '摆件', '雕塑', '家具', '椅', '桌', '柜', '设备', '仪器',
-  '产品', '工业', '容器', '杯', '马克杯', '瓶', '花瓶', '陶', '瓷', '器皿', '工艺品', '人工制品',
+  '\u5efa\u7b51', '\u697c', '\u623f\u5c4b', '\u73a9\u5076', '\u6bdb\u7ed2', '\u516c\u4ed4', '\u624b\u529e', '\u6446\u4ef6', '\u96d5\u5851', '\u5bb6\u5177', '\u6905', '\u684c', '\u67dc', '\u8bbe\u5907', '\u4eea\u5668',
+  '\u4ea7\u54c1', '\u5de5\u4e1a', '\u5bb9\u5668', '\u676f', '\u9a6c\u514b\u676f', '\u74f6', '\u82b1\u74f6', '\u9676', '\u74f7', '\u5668\u76bf', '\u5de5\u827a\u54c1', '\u4eba\u5de5\u5236\u54c1',
 ]
 
 const NATURAL_TERMS = [
   'mountain', 'mountains', 'landscape', 'terrain', 'peak', 'ridge', 'cloud', 'sky', 'river', 'lake', 'sea',
   'forest', 'woodland', 'grassland', 'field', 'nature', 'scenery', 'scene',
-  '山体', '山峰', '山脉', '自然景观', '风景区', '风景', '地貌', '校园', '园区', '城市街景', '街景', '纯场景',
+  '\u5c71\u4f53', '\u5c71\u5cf0', '\u5c71\u8109', '\u81ea\u7136\u666f\u89c2', '\u98ce\u666f\u533a', '\u98ce\u666f', '\u5730\u8c8c', '\u6821\u56ed', '\u56ed\u533a', '\u57ce\u5e02\u8857\u666f', '\u8857\u666f', '\u7eaf\u573a\u666f',
 ]
 
 const PERSON_ANIMAL_PLANT = [
   'person', 'people', 'human', 'man', 'woman', 'child', 'portrait', 'body',
   'animal', 'dog', 'cat', 'bird', 'horse', 'wildlife',
   'plant', 'tree', 'flower', 'vegetation', 'leaf', 'leaves',
-  '真人', '人物', '人像', '人体', '真实动物', '野生动物', '动物', '植物', '树木', '花草', '植被',
+  '\u771f\u4eba', '\u4eba\u7269', '\u4eba\u50cf', '\u4eba\u4f53', '\u771f\u5b9e\u52a8\u7269', '\u91ce\u751f\u52a8\u7269', '\u52a8\u7269', '\u690d\u7269', '\u6811\u6728', '\u82b1\u8349', '\u690d\u88ab',
 ]
 
 const ARTIFICIAL_HINTS = [
-  '玩偶', '公仔', '手办', '摆件', '雕塑', '玩具', 'toy', 'doll', 'plush', 'figurine', 'sculpture',
+  '\u73a9\u5076', '\u516c\u4ed4', '\u624b\u529e', '\u6446\u4ef6', '\u96d5\u5851', '\u73a9\u5177', 'toy', 'doll', 'plush', 'figurine', 'sculpture',
   'artificial', 'manufactured', 'manmade', 'man-made',
 ]
 
-const CATEGORY_UNKNOWN = new Set(['', 'unknown', '未知', '不确定'])
+const CATEGORY_UNKNOWN = new Set(['', 'unknown', '\u672a\u77e5', '\u4e0d\u786e\u5b9a'])
 const REGEX_SPECIAL = '.+*?^$()[]{}|\\'
 
 function escapeRegExp(value) {
@@ -119,25 +119,25 @@ export function classify(recognition, selectedIds) {
   let reason
   if (unknownIds.length > 0) {
     status = 'NEED_USER_SELECTION'
-    reason = '所选主体不在识别结果中，请重新选择：' + unknownIds.join('、')
+    reason = 'Selected subjects are missing; select again:' + unknownIds.join(', ')
   } else if (subjects.length === 0) {
     status = 'NEED_USER_SELECTION'
-    reason = '识别结果没有可用主体；请选择或补充目标实物。'
+    reason = 'Recognition contains no eligible subject; select or identify the target object.'
   } else if (kinds.size === 1 && kinds.has('excluded')) {
     status = 'REJECT_OUT_OF_SCOPE'
-    reason = '选定主体是自然物、真人、真实动物或植物；只处理人工制造/建造的实物。'
+    reason = 'Only manufactured or built physical objects are supported, not natural or living subjects.'
   } else if (subjects.length > 1 && recognition?.subject_scope?.single_object_assembly !== true) {
     status = 'NEED_USER_SELECTION'
-    reason = '存在多个目标；请选择一个实物。紧密组件组合需明确记录为单一装配对象。'
+    reason = 'Multiple targets; select one object or explicitly record one assembly.'
   } else if (kinds.size === 1 && kinds.has('artificial')) {
     status = 'ACCEPT'
-    reason = '选定主体的识别记录属于人工实物；背景不参与准入判定。'
+    reason = 'Selected recognition describes a manufactured object; background is excluded.'
   } else if (kinds.has('excluded')) {
     status = 'NEED_USER_SELECTION'
-    reason = '选定目标中仍有自然物或真实生命体，请缩小到人工实物。'
+    reason = 'Selection includes natural or living subjects; narrow it to manufactured objects.'
   } else {
     status = 'NEED_USER_SELECTION'
-    reason = '对象类别不足以确认是否为人工实物；请人工确认或补充说明。'
+    reason = 'Object category is insufficient to establish manufactured origin; request confirmation.'
   }
 
   return {
@@ -157,7 +157,7 @@ export function classify(recognition, selectedIds) {
     requires_target_crop: status === 'ACCEPT' && subjects.length < allSubjects.length,
     subject_evidence: evidence,
     evidence_status: 'INFERRED_FROM_RECOGNITION_RECORD',
-    note: '规则检查不等于视觉识别已核实，仍需核对原图与识别记录。',
+    note: 'Rule checks do not independently verify vision; review the image and recognition.',
     user_confirmation_required: status !== 'REJECT_OUT_OF_SCOPE',
   }
 }

@@ -1,0 +1,7 @@
+# Repository-local MCP
+
+software.json is the first-party engineering software MCP configuration template. Replace REPOSITORY_ROOT with the actual absolute local path. Alternatively run node skills/image2project/scripts/software-mcp.mjs. It exposes a guarded subset of the shared registry; avoid duplicate registration with the full MCP.
+
+Models prefer official APIs; engineering software prefers trusted MCP, then API/SDK/CLI. See the reviewed connection lock in the core. Run i2p_connections_refresh to inspect upstream metadata and local CadQuery dependencies. A public document change is not a verified new callable tool. Third-party software MCP candidates require explicit review of license, tools/list, schemas, permissions and actual outputs.
+
+npm run vendor:mcp -- freecad-mcp or blender-mcp checks out the reviewed commit locally, without installing or enabling it. Source remains outside distribution. No automatic update or execution of downloaded code.

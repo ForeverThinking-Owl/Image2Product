@@ -1,0 +1,139 @@
+[
+  {
+    "id": "formula.planar_ratio",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Planar scale",
+    "statement": "L = L_ref * p / p_ref.",
+    "assumptions": [
+      "Nonzero reference; same plane; corrected uniform scale."
+    ],
+    "algorithms": [
+      "geometry.planar_ratio"
+    ]
+  },
+  {
+    "id": "formula.equal_opening",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Equal openings",
+    "statement": "clear = (span - n*t)/(n+1).",
+    "assumptions": [
+      "Equal thickness and spacing; positive opening."
+    ],
+    "algorithms": [
+      "geometry.even_openings",
+      "furniture.open_cabinet",
+      "furniture.open_cabinet_preflight"
+    ]
+  },
+  {
+    "id": "formula.centered_row",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Centered positions",
+    "statement": "x_i = (span-(n-1)*pitch)/2 + i*pitch.",
+    "assumptions": [
+      "Positive pitch, positive count, row fits span."
+    ],
+    "algorithms": [
+      "geometry.centered_row"
+    ]
+  },
+  {
+    "id": "formula.projected_box",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Orthographic box projection",
+    "statement": "Keep the two axes of the projection plane; discard the normal coordinate.",
+    "assumptions": [
+      "Axis-aligned box; not hidden-line removal."
+    ],
+    "algorithms": [
+      "geometry.orthographic_box"
+    ]
+  },
+  {
+    "id": "formula.interval_overlap",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Interval overlap",
+    "statement": "l = min(a_max,b_max)-max(a_min,b_min); face area = l_u*l_v for positive in-plane lengths.",
+    "assumptions": [
+      "Axis-aligned intervals; numerical contact policy applies."
+    ],
+    "algorithms": [
+      "geometry.face_contacts",
+      "furniture.open_cabinet"
+    ]
+  },
+  {
+    "id": "formula.edging",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Panel blank with additive edges",
+    "statement": "U_blank = U_finished-b_uMin-b_uMax; analogous for V.",
+    "assumptions": [
+      "Additive edge bands; no automatic trimming or machining allowance."
+    ],
+    "algorithms": [
+      "manufacturing.panel_blank"
+    ]
+  },
+  {
+    "id": "formula.rectangular_panel",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Rectangular panel quantities",
+    "statement": "A=u*v; P=2*(u+v); V=u*v*t; m=rho*V*10^-9 for mm and kg/m^3.",
+    "assumptions": [
+      "Uniform rectangular panel; actual density is sourced engineering input."
+    ],
+    "algorithms": [
+      "manufacturing.panel_metrics"
+    ]
+  },
+  {
+    "id": "formula.projective_mapping",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Planar homography",
+    "statement": "p ~ H*[u,v,1]^T; with valid zero-skew intrinsics K and orthogonal physical axes, the metric aspect is the ratio of norms of the first two columns of K^-1*H.",
+    "assumptions": [
+      "Nondegenerate coplanar points; calibrated camera required for metric aspect unless valid front-parallel evidence exists."
+    ],
+    "algorithms": [
+      "vision.rectify_plane",
+      "furniture.open_cabinet_reference_fit"
+    ],
+    "source": "https://docs.opencv.org/4.x/d9/dab/tutorial_homography.html"
+  },
+  {
+    "id": "formula.vector_metrics",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Cartesian vector metrics",
+    "statement": "a dot b = sum(a_i*b_i); cross product from determinant; norm = sqrt(sum(a_i^2)); distance = norm(a-b).",
+    "assumptions": [
+      "Cartesian coordinates and consistent units"
+    ],
+    "algorithms": [
+      "geometry.vector3_metrics"
+    ]
+  },
+  {
+    "id": "formula.generated_shape_scale",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Uniform scaling of generated shape ratios",
+    "statement": "L_target = L_anchor * r_target / r_anchor; ratios are dimensionless and normalized to the largest extent.",
+    "assumptions": [
+      "Positive independent nominal or measured-reference anchor",
+      "Reviewed semantic axis mapping",
+      "Uniform scaling of generated candidate, not recovery of actual original dimensions"
+    ],
+    "algorithms": [
+      "geometry.shape_ratio_scale"
+    ]
+  }
+]

@@ -1,0 +1,20 @@
+{
+  "name": "image2project-local",
+  "interface": {
+    "displayName": "Image2Project Local"
+  },
+  "plugins": [
+    {
+      "name": "image2project",
+      "source": {
+        "source": "local",
+        "path": "./dist/image2project-plugin"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

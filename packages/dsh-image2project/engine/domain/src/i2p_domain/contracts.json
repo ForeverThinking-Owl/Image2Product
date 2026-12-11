@@ -1,0 +1,178 @@
+{
+  "cabinet_fields": [
+    [
+      "width_mm",
+      "Overall width",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "height_mm",
+      "Overall height",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "depth_mm",
+      "Overall depth (including back)",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "panel_mm",
+      "Common panel thickness",
+      "mm",
+      0.000001,
+      100000
+    ],
+    [
+      "back_mm",
+      "Applied back thickness (0 means none)",
+      "mm",
+      0,
+      100000
+    ],
+    [
+      "shelf_count",
+      "Fixed equally spaced shelves",
+      "count",
+      0,
+      50
+    ]
+  ],
+  "stages": [
+    "RECOGNIZE",
+    "SOLVE",
+    "PROFESSIONAL_EXECUTION",
+    "DELIVER",
+    "CONNECT_HARDWARE"
+  ],
+  "feedback": {
+    "recognition_mismatch": {
+      "target": "RECOGNIZE",
+      "recheck": [
+        "recognition",
+        "product_ir",
+        "web",
+        "print",
+        "engineering"
+      ],
+      "revision_required": true,
+      "reason": "Correct source observations, profile or selected subject; do not overwrite evidence."
+    },
+    "design_change": {
+      "target": "SOLVE",
+      "recheck": [
+        "math",
+        "product_ir",
+        "web",
+        "print",
+        "engineering"
+      ],
+      "revision_required": true,
+      "reason": "Recalculate only changed constraints and derive the rest; confirm new nominal targets."
+    },
+    "mathematical_conflict": {
+      "target": "SOLVE",
+      "recheck": [
+        "math",
+        "product_ir",
+        "web",
+        "print",
+        "engineering"
+      ],
+      "revision_required": true,
+      "reason": "Resolve the explicit constraint conflict with registered algorithms and new evidence."
+    },
+    "manufacturing_constraint": {
+      "target": "SOLVE",
+      "recheck": [
+        "math",
+        "product_ir",
+        "web",
+        "print",
+        "engineering"
+      ],
+      "revision_required": true,
+      "reason": "Bring actual material/process/device constraints back into design; revise only if design changes."
+    },
+    "provider_output_mismatch": {
+      "target": "PROFESSIONAL_EXECUTION",
+      "recheck": [
+        "provider_result",
+        "web",
+        "print",
+        "engineering"
+      ],
+      "revision_required": false,
+      "reason": "Regenerate or verify a candidate against the unchanged reviewed design; if constraints change, route to SOLVE."
+    },
+    "presentation_only": {
+      "target": "DELIVER",
+      "recheck": [
+        "web"
+      ],
+      "revision_required": false,
+      "reason": "Only view, camera, display or presentation format. Actual product appearance or CMF changes are design_change."
+    },
+    "prototype_scale_only": {
+      "target": "PROFESSIONAL_EXECUTION",
+      "recheck": [
+        "print"
+      ],
+      "revision_required": false,
+      "reason": "Change only the physical preview scale or prototype preparation, not product dimensions."
+    },
+    "engineering_export_only": {
+      "target": "DELIVER",
+      "recheck": [
+        "engineering"
+      ],
+      "revision_required": false,
+      "reason": "Correct export, drawing representation or document packaging; engineering data changes require SOLVE."
+    },
+    "provider_dependency": {
+      "target": "PROFESSIONAL_EXECUTION",
+      "recheck": [
+        "provider_availability"
+      ],
+      "revision_required": false,
+      "reason": "Resolve dependency/authorization or select another registered provider, not new product dimensions."
+    },
+    "artifact_integrity": {
+      "target": "PROFESSIONAL_EXECUTION",
+      "recheck": [
+        "provider_result",
+        "web",
+        "print",
+        "engineering"
+      ],
+      "revision_required": false,
+      "reason": "Check original receipt and regenerate affected digital outputs; never edit released hashes."
+    },
+    "device_connection": {
+      "target": "CONNECT_HARDWARE",
+      "recheck": [
+        "hardware_profile",
+        "hardware_connection"
+      ],
+      "revision_required": false,
+      "reason": "Resolve the optional device connection or authorization; machine limits that change design route to SOLVE."
+    },
+    "needs_triage": {
+      "target": null,
+      "recheck": [],
+      "revision_required": null,
+      "reason": "Clarify the engineering impact before deciding which stage to revisit."
+    }
+  },
+  "source_kinds": [
+    "EXACT_MODEL_SPEC",
+    "REFERENCE_PRODUCT_SPEC",
+    "MATERIAL_OR_COMPONENT_SPEC",
+    "ENGINEERING_REFERENCE"
+  ]
+}
