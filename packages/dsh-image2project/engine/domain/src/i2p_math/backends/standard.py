@@ -1,12 +1,9 @@
 """Python mathematical backend; deterministic formulas and domain algorithms."""
-import math
-from ..contracts import exact,finite,finite_tree,integer,require,vector
+from ..contracts import exact,finite,finite_tree,require,vector
 from ..units import mm,count
-from ..geometry.spatial import orthographic_box,contact_rectangles
+from ..geometry.spatial import contact_rectangles
 from ..geometry.projective import rectify_plane
-from ..manufacturing.panels import panel_blank,panel_metrics
 from ..manufacturing.guillotine import guillotine_plan,verify_guillotine
-from ..structures.beam import simply_supported_shelf
 from ..industries.furniture.cabinet import derive_cabinet,solve_open_cabinet
 from ..industries.furniture.reference_fit import fit_cabinet_reference
 from ..registry import cabinet_fields
@@ -15,7 +12,6 @@ STANDARD_IDS={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.eve
 "geometry.orthographic_box","geometry.face_contacts","manufacturing.panel_blank","manufacturing.panel_metrics",
 "engineering.shelf_beam","manufacturing.guillotine_plan","manufacturing.guillotine_verify","furniture.open_cabinet",
 "furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit"}
-TYPED_IDS=set(STANDARD_IDS)
 
 def prepare(algorithm,a):
     if algorithm=="geometry.planar_ratio":

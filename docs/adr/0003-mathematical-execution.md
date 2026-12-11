@@ -13,8 +13,8 @@ The execution service owns backend selection and calls only manifest-registered 
 ## Compatibility boundary
 
 - All 17 existing algorithm IDs, version 1.0.0, result shapes, native 0.5.0 and public tools remain unchanged.
-- Ten have Python-owned typed input/output adapters, including eight with standard-library fallback when the native kernel is absent and two native-required algorithms (dense solve, vector metrics).
-- Six preserve existing typed host-native codecs (face contacts, rectification, cabinet geometry/preflight, guillotine plan/verify). The host checks structured inputs and sends a bounded flat numeric stream through the private math bridge; Python chooses and executes the native backend. The host decodes the versioned result. This avoids serializing deep cut trees twice and preserves existing bounds. A seventh algorithm, composite reference fitting, remains explicitly host compatibility. Historical synchronous JS verification and offline browser suggestions remain; they are not the new primary backend.
+- All seventeen algorithms have Python-owned interfaces. Fourteen prefer C++ and have standard-library fallbacks, two require C++ (dense solve, vector metrics), and full cabinet reference fitting is Python-only.
+- Remove the superseded JavaScript registry implementations, native codecs and mathematical facades. Retain only host transport, input shape checks and offline browser suggestions. Explicit standard-library verification uses a private typed operation rather than an alternate public calculation route. Archived evidence is revalidated against the registered math; a mismatch requires regeneration rather than rewriting stored bytes.
 - Native-preferred algorithms keep their existing preference to avoid numerical drift in new revisions. Python fallback is recorded as python_stdlib. Missing native-required algorithms or strict I2P_REQUIRE_NATIVE mode block execution. A failed/changed/mismatched native binary never triggers fallback. Cabinet geometry and face contacts retain exact historical parity checks; stored revision bytes are not changed.
 - No changes to the physical measurement or production-release scope.
 

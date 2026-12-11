@@ -1,18 +1,8 @@
 """Axis-aligned spatial calculations and nominal contact analysis."""
-import math
 import re
 from ..contracts import exact, finite, require
 
 AXES=("x","y","z")
-
-def orthographic_box(inputs):
-    origin,size=inputs["origin_mm"],inputs["size_mm"]
-    exact(origin,AXES,"origin");exact(size,AXES,"size")
-    o={k:finite(origin[k],k,-100000,100000) for k in AXES}
-    s={k:finite(size[k],k,1e-6,100000) for k in AXES}
-    face=lambda u,v:{"u_mm":o[u],"v_mm":o[v],"width_mm":s[u],"height_mm":s[v]}
-    return {"front":face("x","z"),"right":face("y","z"),"top":face("x","y"),
-            "authority":"CALCULATED","note":"Axis-aligned orthographic projected bounds, not hidden-line removal or a released drawing."}
 
 def contact_rectangles(inputs):
     parts=inputs["parts"]

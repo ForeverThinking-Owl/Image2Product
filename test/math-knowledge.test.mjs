@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import {algorithmCatalog,executeAlgorithm} from '../packages/dsh-image2project/src/industrial/math/registry.js';
+import {runMath} from '../packages/dsh-image2project/src/industrial/python-domain.js';
+import {executeStandardAlgorithm} from '../packages/dsh-image2project/src/industrial/math/native-execution.js';
 import {formatEngineeringNumber} from '../packages/dsh-image2project/src/industrial/product/display-number.js';
 import {createRuntime} from '../skills/image2project/scripts/runtime.mjs';
 const catalog=JSON.parse(await fs.readFile(new URL('../packages/dsh-image2project/engine/domain/src/i2p_math/knowledge/catalog.json',import.meta.url),'utf8'));
-test('knowledge kinds are distinct, and all executable algorithms are mapped',()=>{
- const ids=new Set(algorithmCatalog().map(a=>a.id));
+test('knowledge kinds are distinct, and all executable algorithms are mapped',async()=>{
+ const ids=new Set((await runMath('algorithms')).algorithms.map(a=>a.id));
  const knowledgeIds=new Set();
  for(const entry of catalog.entries){
   assert.ok(Object.hasOwn(catalog.kinds,entry.kind));
@@ -19,7 +20,7 @@ test('knowledge kinds are distinct, and all executable algorithms are mapped',()
  assert.ok(catalog.entries.some(e=>e.id==='model.shelf_beam'&&e.kind==='engineering_model'));
  assert.ok(catalog.entries.some(e=>e.id==='heuristic.guillotine_best_fit'&&e.kind==='heuristic'));
 });
-test('eight fractional places are a presentation policy, not solver precision',()=>{
+test('eight fractional places are a presentation policy, not solver precision',async()=>{
  const values=[Math.PI,Math.E,Math.SQRT2,(1+Math.sqrt(5))/2];
  const constants=catalog.entries.filter(e=>e.kind==='mathematical_constant');
  assert.deepEqual(values.map(v=>formatEngineeringNumber(v)),constants.map(e=>e.decimal_8));
@@ -27,7 +28,7 @@ test('eight fractional places are a presentation policy, not solver precision',(
  assert.equal(formatEngineeringNumber(1/3,2),'0.33');
  assert.throws(()=>formatEngineeringNumber(1,9));
  assert.throws(()=>formatEngineeringNumber(Infinity));
- const r=executeAlgorithm('geometry.even_openings',{span_mm:100,thickness_mm:10,divider_count:2});
+ const r=await executeStandardAlgorithm('geometry.even_openings',{span_mm:100,thickness_mm:10,divider_count:2});
  assert.equal(r.result.value_mm,80/3);
  assert.notEqual(r.result.value_mm,Number(formatEngineeringNumber(r.result.value_mm)));
 });

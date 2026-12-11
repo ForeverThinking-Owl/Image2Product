@@ -27,3 +27,20 @@ def execute(algorithm_id,inputs):
         return {"route":"blocked","error":"NATIVE_KERNEL_REQUIRED"}
     result=standard.execute(algorithm_id,inputs)
     return {"route":"result","result":result,"execution_backend":{"kind":"python_stdlib","reason":"native kernel not installed" if spec["native_operation"] else "registered Python implementation"}}
+
+
+def execute_standard(algorithm_id, inputs):
+    """Explicit standard-library verification, not an automatic fallback."""
+    spec=lookup(algorithm_id)
+    exact(inputs,spec["input_fields"]);finite_tree(inputs)
+    if spec["fallback_backend"]!="python_stdlib":
+        return {"route":"blocked","error":"NATIVE_KERNEL_REQUIRED"}
+    result=standard.execute(algorithm_id,inputs)
+    finite_tree(result)
+    return {"route":"result","result":result,"execution_backend":{"kind":"python_stdlib","reason":"explicit numerical verification"}}
+
+
+def validate_stock_pieces(stock,pieces):
+    from .manufacturing.guillotine import validate_stock,validate_pieces
+    validate_stock(stock);validate_pieces(pieces,stock)
+    return {"ok":True}

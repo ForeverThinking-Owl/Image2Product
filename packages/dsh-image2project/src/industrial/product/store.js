@@ -5,7 +5,6 @@ import {createHash,randomUUID} from 'node:crypto';
 import {runDirOf} from '../../paths.js';
 import {sniffImage,MAX_IMAGE_BYTES} from '../../image.js';
 import {classify} from '../../scope.js';
-import {executeAlgorithm} from '../math/registry.js';
 import {executePreferredAlgorithm} from '../math/native-execution.js';
 
 import {runDomain,runApplication} from '../python-domain.js';
@@ -105,9 +104,8 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   if(!['ACCEPT','ACCEPT_WITH_CROP'].includes(scope.status))throw Error('recognized subject is outside admitted artificial objects: '+scope.reason);
   return subjects.find(s=>String(s.id)===subjectId);
  }
- async function calculateReference(input,{legacy=false}={}){
-  const r=legacy?executeAlgorithm('furniture.open_cabinet_reference_fit',input):
-    await executePreferredAlgorithm('furniture.open_cabinet_reference_fit',input,domainOptions);
+ async function calculateReference(input,options=domainOptions){
+  const r=await executePreferredAlgorithm('furniture.open_cabinet_reference_fit',input,options);
   if(!r.ok)throw Error(r.error);
   return {algorithm_id:r.algorithm_id,algorithm_version:r.algorithm_version,analysis:r.result,
           ...(r.execution_backend?{execution_backend:r.execution_backend}:{})};
@@ -118,7 +116,7 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
    const {info}=await referenceImage(binding);
    const input={image_width_px:info.width,image_height_px:info.height,observation,known_parameters};
    const context=await normalizeHostAnnotations(annotation_context,binding,info,{...domainOptions,signal:signal??domainOptions.signal});
-   const calculation=await calculateReference(input);
+   const calculation=await calculateReference(input,{...domainOptions,signal:signal??domainOptions.signal});
    const rectification_checks=await checkReferenceRectification(input,calculation.analysis,{...domainOptions,signal:signal??domainOptions.signal});
    if(canonical(await source())!==canonical(binding))throw Error('reference source changed during calculation');
    const doc={schema_version:'i2p-reference-analysis/1.0',run_id:runId,subject_id,source_binding:binding,input,...calculation,annotation_authority:'HOST_OR_USER_ANNOTATIONS_NOT_AUTOMATIC_DETECTION',...(context?{annotation_context:context}:{}),rectification_checks};
@@ -142,7 +140,7 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   const {info}=await referenceImage(binding);
   if(doc.input.image_width_px!==info.width||doc.input.image_height_px!==info.height)throw Error('reference raster dimensions changed');
   if(doc.annotation_context!==undefined)await normalizeHostAnnotations(doc.annotation_context,binding,info,domainOptions);
-  const recomputed=await calculateReference(doc.input,{legacy:!doc.execution_backend});
+  const recomputed=await calculateReference(doc.input);
   if(recomputed.algorithm_id!==doc.algorithm_id||recomputed.algorithm_version!==doc.algorithm_version||canonical(recomputed.analysis)!==canonical(doc.analysis))throw Error('reference calculation changed; regenerate with the current registered algorithm');
   return {...doc,reference_sha256:id,file};
  }
@@ -168,7 +166,7 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   if(canonical(ir)!==canonical(rebuilt))throw Error('Product IR geometry differs from current registered algorithms; regenerate revision');
   if(doc.shape_binding){
    const shape=await loadShapeReference(doc.shape_binding.request,doc.source_binding,{current:false});
-   await verifyHistoricalShapeBinding(shape,ir.nominal_geometry.nominal_inputs,doc.shape_binding);
+   await verifyHistoricalShapeBinding(shape,ir.nominal_geometry.nominal_inputs,doc.shape_binding,domainOptions);
   }
   return {doc,file,revision:rev};
  }

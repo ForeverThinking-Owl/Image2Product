@@ -67,7 +67,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     description:'Validate an explicit sourced hardware profile, optionally check printer or panel-saw fit against declared limits. No machine control or claims of connectivity.',
     parameters:{type:'object',additionalProperties:false,required:['profile'],properties:{run_id:{type:'string'},profile:{type:'object',additionalProperties:true},job:{type:'object',additionalProperties:true}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
-    async execute(args){try{return args.job===undefined?inspectHardwareProfile(args.profile):checkHardwareFit({profile:args.profile,job:args.job})}catch(e){return {ok:false,error:String(e.message||e)}}},
+    async execute(args,exec){try{return args.job===undefined?inspectHardwareProfile(args.profile):await checkHardwareFit({profile:args.profile,job:args.job},{configured:config.pythonPath,signal:exec?.signal})}catch(e){return {ok:false,error:String(e.message||e)}}},
   })
 
   // ---------------------------------------------------------- first industrial workflow

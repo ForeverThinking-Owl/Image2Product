@@ -69,7 +69,7 @@ export async function execute({jobDir,request,rev,configuration,signal,environme
   ['reports/geometry-report.json','geometry_report','VERIFIED_DIGITAL_ARTIFACT'],['reports/summary.md','human_readable_summary','ENGINEERING_DRAFT'],
   ['scripts/cadquery_cabinet.py','rebuild_adapter','ENGINEERING_DRAFT'],['reports/native-kernel-check.json','native_kernel_check','ENGINEERING_DRAFT'],['logs/execution-status.json','execution_log','ENGINEERING_DRAFT']
  ],checks:[
-  {id:'native_kernel_parity',status:native.status==='PASS'?'PASS':'NOT_RUN',method:native.kernel_version??'compatibility JS path',scope:native.scope??native.reason},
+  {id:'native_kernel_parity',status:native.status==='PASS'?'PASS':'NOT_RUN',method:native.kernel_version??'native kernel not available',scope:native.scope??native.reason},
   {id:'step_roundtrip',status:'PASS',method:'CadQuery B-Rep validity and readback; independently calculated dimensions and volume',scope:'assembly and each rectangular panel'},
   {id:'glb_bounds',status:'PASS',method:'trimesh scene bounds and expected axes/scale',scope:'digital appearance preview'},
   {id:'prototype_mesh',status:'PASS',method:'trimesh watertightness, winding, connectivity, bounds and volume',scope:'digital mesh only; no slicer or printer test'},

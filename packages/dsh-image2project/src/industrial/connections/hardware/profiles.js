@@ -1,5 +1,5 @@
 import {finite,exact,identifier,positive} from '../../math/contracts.js';
-import {validateStock,validatePieces} from '../../math/manufacturing/guillotine.js';
+import {runMath} from '../../python-domain.js';
 
 function inspectHardwareProfile(profile){
  exact(profile,["schema_version","device_id","device_type","manufacturer","model","source","limits"],"profile");
@@ -27,7 +27,7 @@ function inspectHardwareProfile(profile){
  return {ok:true,profile,connection_state:"PROFILE_ONLY",authority:profile.source.type,live_probe:"NOT_RUN",machine_execution:"DISABLED",note:"Validates profile shape and ranges, not manufacturer claims, calibration or connectivity."};
 }
 
-function checkHardwareFit({profile,job}){
+async function checkHardwareFit({profile,job},options={}){
  const h=inspectHardwareProfile(profile).profile,l=h.limits,checks=[];
  const add=(id,actual,limit,pass)=>checks.push({id,actual,limit,pass});
  if(h.device_type==="printer"){
@@ -35,7 +35,7 @@ function checkHardwareFit({profile,job}){
   for(const a of ["x","y","z"]){const x=positive(job.bbox_mm[a],a),m=l["build_"+a+"_mm"];add("build_"+a,x,m,x<=m);}
   const f=positive(job.min_feature_mm,"min_feature_mm");add("minimum_feature",f,l.minimum_feature_mm,f>=l.minimum_feature_mm);
  }else if(h.device_type==="panel_saw"){
-  exact(job,["stock","pieces"],"saw job");validateStock(job.stock);validatePieces(job.pieces,job.stock);
+  exact(job,["stock","pieces"],"saw job");await runMath('validate_stock_pieces',{stock:job.stock,pieces:job.pieces},options);
   const s=job.stock;add("stock_u",s.u_mm,l.max_sheet_u_mm,s.u_mm<=l.max_sheet_u_mm);add("stock_v",s.v_mm,l.max_sheet_v_mm,s.v_mm<=l.max_sheet_v_mm);
   add("thickness",s.thickness_mm,[l.min_thickness_mm,l.max_thickness_mm],s.thickness_mm>=l.min_thickness_mm&&s.thickness_mm<=l.max_thickness_mm);
   add("kerf",s.kerf_mm,l.kerf_mm,Math.abs(s.kerf_mm-l.kerf_mm)<=1e-7);
