@@ -26,7 +26,8 @@
         "not_connected": "Candidate, not integrated.",
         "connector_tools": "Existing guarded tools execute through a registered Python connector; not the revision-bound CAD gateway."
       },
-      "stage_scope": "Provider kind is independent of capability group, transport and workflow stage. Models propose candidates; registered mathematics and engineering checks establish reproducible results."
+      "stage_scope": "Provider kind is independent of capability group, transport and workflow stage. Models propose candidates; registered mathematics and engineering checks establish reproducible results.",
+      "host_direct": "Reuse an actually configured and authorized host MCP/API/SDK/CLI capability where it meets the required operation and engineering contract. Planned entries are not executable through this plugin. External host outputs are separate evidence/drafts until an implemented intake validates identity, units, files and checks. Add adapter code only for a demonstrated missing boundary."
     },
     "capabilities": [
       {

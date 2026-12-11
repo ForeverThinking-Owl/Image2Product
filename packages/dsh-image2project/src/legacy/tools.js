@@ -1307,7 +1307,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         : 'status unavailable: ' + value.error),
     },
     timeoutMs: 750000,
-    async execute(args, exec) {
+    async execute(args, exec, lockToken) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const runId = String(args.run_id)
       const runDir = runDirOf(runsRoot, runId)
@@ -1373,15 +1373,14 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         return { ok: false, error: 'Tripo task ended as ' + status, task_id: submission.task_id, status }
       }
 
-      const url = task.modelUrl
-      if (!url) {
+      if (task.model_available!==true) {
         submission.status = 'success_no_model_url'
         submission.model_output = null
         await writeJson(submissionPathAbs, submission)
         return { ok: false, error: 'Tripo reported success but returned no model URL', task_id: submission.task_id, status }
       }
 
-      const downloaded = await tripoCall('download',{url,run_dir:runDir,variant,task_id:submission.task_id},exec.signal)
+      const downloaded = await tripoCall('download',{key:found.key,configured_base:configuredBase(),lock_token:lockToken,run_dir:runDir,variant,task_id:submission.task_id},exec.signal)
       const after = await tripoCall('balance',remote,exec.signal).catch(() => null)
       let paidCredits = null
       if (after?.ok && typeof submission.balance_before === 'number' && typeof after.balance === 'number') {
