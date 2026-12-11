@@ -13,6 +13,8 @@ Image2Project/
   packages/dsh-image2project/
     native/                     C++17 kernel and CMake tests
     engine/                     fixed Python/professional software adapters
+      domain/                   Python distribution, pyproject and source bootstrap
+        src/i2p_domain/         pure domain modules and shared contracts
     assets/                     viewer assets with upstream license
     templates/                  versioned design templates
     src/tools.js                composition root: registration, locks, trace

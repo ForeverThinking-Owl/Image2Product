@@ -17,7 +17,7 @@ Use a process-specific engineering route; do not funnel every request through Tr
 - Otherwise use the installed command: image2project tools; image2project call TOOL --input /absolute/path/arguments.json.
 - If the command is not on PATH, find this SKILL.md's directory and invoke its own scripts/image2project.mjs with Node 20+ using the absolute script path. The generated skill bundle includes its runtime. Do not guess file paths or execute commands in a different environment.
 - Use the host's image-reading, user-question and file-delivery tools. If the environment cannot read an image, run local commands or access the same file system as the engine, explain the missing capability and stop at the supported boundary. Do not pretend the engine ran.
-- Run i2p_doctor before a new workflow. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
+- Run i2p_doctor before a new workflow. The migrated industrial domain operations require Python 3.8+ standard library; check python-domain readiness. If unavailable, report the dependency rather than improvising or duplicating JS business logic. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
 
 ## Canonical five-stage workflow (iterative)
 

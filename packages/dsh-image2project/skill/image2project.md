@@ -16,7 +16,7 @@ Use a process-specific engineering route; do not funnel every request through Tr
 - Otherwise use the installed command: image2project tools; image2project call TOOL --input /absolute/path/arguments.json.
 - If the command is not on PATH, find this SKILL.md's directory and invoke its own scripts/image2project.mjs with Node 20+ using the absolute script path. The generated skill bundle includes its runtime. Do not guess file paths or execute commands in a different environment.
 - Use the host's image-reading, user-question and file-delivery tools. If the environment cannot read an image, run local commands or access the same file system as the engine, explain the missing capability and stop at the supported boundary. Do not pretend the engine ran.
-- Run i2p_doctor before a new workflow. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
+- Run i2p_doctor before a new workflow. The migrated industrial domain operations require Python 3.8+ standard library; check python-domain readiness. If unavailable, report the dependency rather than improvising or duplicating JS business logic. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
 
 ## Canonical five-stage workflow (iterative)
 
@@ -98,7 +98,7 @@ Pass shape_reference to i2p_furniture_parameters with the actual preview_id and 
 
 ## Industrial cabinet route
 
-1. i2p_capabilities, i2p_doctor; inspect the real registered providers and local capabilities. Archive input via i2p_create_project, inspect actual image in host and record i2p_save_recognition.
+1. i2p_capabilities, i2p_doctor; inspect real providers and local capabilities, including the Python domain core (Python 3.8+, no additional package for migrated domain functions). Archive input via i2p_create_project, inspect actual image in host and record i2p_save_recognition.
 2. Optional i2p_furniture_reference for host/user pixel annotations and a supported cabinet profile; pass annotation_context with source hash, original raster dimensions, origin, coordinate space and limitations. Native-preferred numerical rectification checks do not validate the visual labels; review the overlay. Retain reference_sha256. i2p_calculate with run_id, furniture.open_cabinet_preflight and partial parameters.
 3. Reuse known/derived parameters, search actual applicable manufacturer/model/material specifications, record parameter_sources, and propose missing nominal choices via design_proposals. i2p_furniture_parameters creates an offline review HTML with proposals and conflicts. Obtain actual user confirmation/returned JSON; i2p_furniture_save recalculates and records a reviewed Product IR. Resolve conflicts without discarding good values.
 4. i2p_connections_refresh and i2p_provider_probe for cadquery.assembly; i2p_provider_execute with capability_id geometry.assembly, revision_sha256 and desired print scale. Use i2p_provider_result to verify all actual artifact hashes, revision and receipt; present Web, prototype and engineering drafts separately.
