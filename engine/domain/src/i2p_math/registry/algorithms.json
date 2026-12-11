@@ -403,6 +403,28 @@
       "native_transport": "argv",
       "input_adapter": "python",
       "fallback_backend": null
+    },
+    {
+      "id": "engineering.worst_case_linear_chain",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "terms"
+      ],
+      "description": "Exact worst-case linear dimension chain",
+      "formula": "lower=sum(min(k_i*l_i,k_i*u_i)); upper=sum(max(k_i*l_i,k_i*u_i))",
+      "assumptions": [
+        "independent bounded decimal mm terms",
+        "combine coefficients of repeated physical variables before calculation",
+        "worst-case deterministic bounds, not statistical tolerance or process approval"
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     }
   ],
   "cabinet_fields": [

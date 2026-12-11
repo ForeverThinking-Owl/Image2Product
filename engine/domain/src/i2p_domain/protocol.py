@@ -9,6 +9,7 @@ from .evidence import normalize_annotations
 from .feedback import plan_iteration
 from .product import build_cabinet_ir
 from .joinery import build_joinery_model
+from .fit import build_fit_model
 
 PROTOCOL = "i2p-python-domain/1.0"
 MAX_INPUT = 2 * 1024 * 1024
@@ -24,7 +25,7 @@ OPERATIONS = {
     "design_record": design_record, "normalize_sources": normalize_sources, "fill_sources": fill_sources,
     "source_record": source_record, "normalize_annotations": normalize_annotations,
     "plan_iteration": plan_iteration, "build_cabinet_ir": build_cabinet_ir,
-    "build_joinery_model": build_joinery_model
+    "build_joinery_model": build_joinery_model, "build_fit_model": build_fit_model
 }
 
 

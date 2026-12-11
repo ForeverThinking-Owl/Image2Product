@@ -7,11 +7,12 @@ from ..manufacturing.guillotine import guillotine_plan,verify_guillotine
 from ..industries.furniture.cabinet import derive_cabinet,solve_open_cabinet
 from ..industries.furniture.reference_fit import fit_cabinet_reference
 from ..registry import cabinet_fields
+from ..tolerance import ALGORITHM as LINEAR_CHAIN, linear_chain
 
 STANDARD_IDS={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
 "geometry.orthographic_box","geometry.face_contacts","manufacturing.panel_blank","manufacturing.panel_metrics",
 "engineering.shelf_beam","manufacturing.guillotine_plan","manufacturing.guillotine_verify","furniture.open_cabinet",
-"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit"}
+"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN}
 
 def prepare(algorithm,a):
     if algorithm=="geometry.planar_ratio":
@@ -104,6 +105,8 @@ def decorate(algorithm,r,inputs):
 
 def validate_inputs(algorithm,inputs):
     # Validate domains before deciding whether the native backend is available.
+    if algorithm==LINEAR_CHAIN:
+        linear_chain(inputs);return
     simple={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
             "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam",
             "linear.solve_dense","geometry.vector3_metrics"}
@@ -132,6 +135,7 @@ def validate_inputs(algorithm,inputs):
 
 
 def execute(algorithm,inputs):
+    if algorithm==LINEAR_CHAIN:return linear_chain(inputs)
     if algorithm in ("geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
                      "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam"):
         return decorate(algorithm,calculate(algorithm,prepare(algorithm,inputs)),inputs)

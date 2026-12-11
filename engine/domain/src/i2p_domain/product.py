@@ -4,9 +4,10 @@ from .proposals import design_record
 from .sources import source_record
 from .material_plan import normalize_material_plan, inventory_status
 from .joinery import build_joinery_model
+from .fit import build_fit_model
 
 
-def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, contacts, material_plan=None, joinery_plan=None):
+def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, contacts, material_plan=None, joinery_plan=None, tolerance_plan=None):
     # Registered math results are supplied by the host; no duplicated formulas.
     require(isinstance(name, str) and trim(name) and length(name) <= 500 and
             intent in ("replicate", "redesign", "new_design", "concept"), "invalid product title/intent")
@@ -41,6 +42,11 @@ def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, conta
         result["joinery_plan"] = joinery.pop("plan")
         result["joinery_model"] = joinery
         result["evidence"].append({"id": "joinery-plan", "type": "USER_DEFINED", "note": "Reviewed connector declarations and derived nominal holes; not machining, fit, strength or assembly-motion approval."})
+    if tolerance_plan is not None:
+        fit = build_fit_model(geometry, result.get("joinery_plan"), result.get("joinery_model"), tolerance_plan)
+        result["tolerance_plan"] = fit.pop("plan")
+        result["fit_model"] = fit
+        result["evidence"].append({"id": "tolerance-plan", "type": "USER_DEFINED", "note": "Reviewed declared intervals and conditional nominal fit analysis; not measured or physical conformance."})
     if completion:
         result["design_completion"] = completion
     if research:

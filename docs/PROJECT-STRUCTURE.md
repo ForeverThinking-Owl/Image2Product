@@ -22,6 +22,7 @@ Image2Project/
         mesh_geometry.py     nominal orthogonal surface coverage and topology checks
         material_plan.py     reviewed material declarations
         joinery.py           nominal connector, blind-hole and assembly constraints
+        fit.py               declared worst-case dowel fit and axial interval checks
         bom_dxf.py           paired BOM and nominal drawing verification
       src/i2p_application/    reviewed revision service and storage port
       src/i2p_storage/        local file repository implementation
@@ -34,6 +35,7 @@ Image2Project/
         geometry/            spatial and projective calculations
         manufacturing/       material and cutting-tree validation
         industries/furniture/ cabinet geometry and reference fitting
+        tolerance.py         exact worst-case linear interval algorithm
         execution.py         closed mathematical execution service
       src/i2p_connectors/     connector registry, typed port and active adapters
         inventory.json        authoritative capability declarations and provider pins
@@ -90,6 +92,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
       print/                    scaled STL and prototype record
       engineering/              nominal STEP/parts, schedule, drawing, paired BOM/DXF or joinery-model.json
         machined/               explicit machined mode only: assembly.step, parts/, connectors/
+        fit-analysis.json       machined mode with reviewed tolerance_plan only
       receipt.json, receipt.sha256, delivery-index.json
 ```
 
