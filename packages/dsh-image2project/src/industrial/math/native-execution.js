@@ -1,8 +1,10 @@
-// Thin Node host bridge. Python owns algorithm contracts, codecs and backend selection.
+// Host transport for the single Python math registry; no JavaScript calculations.
+import {readFileSync} from 'node:fs';
 import {runMath} from '../python-domain.js';
-import {mathDefinition,executeAlgorithm,NATIVE_VERSION} from './registry.js';
-export {NATIVE_VERSION};
-export function backendPolicy(id){return mathDefinition(id)?.backend_policy??'unregistered'}
+const manifest=JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_math/registry/algorithms.json',import.meta.url),'utf8'));
+const definitions=new Map(manifest.algorithms.map(a=>[a.id,a]));
+if(definitions.size!==manifest.algorithms.length)throw Error('duplicate mathematical algorithm id');
+export function mathDefinition(id){const record=definitions.get(id);return record?structuredClone(record):null}
 export async function resolveNativeKernel(options={}){return (await runMath('native_probe',{},options)).path}
 export async function runNative(operation,args,signal,options={}){
  if(operation!=='open-cabinet')throw Error('unsupported independent native check');
@@ -12,11 +14,11 @@ function finiteTree(value){
  if(typeof value==='number'&&!Number.isFinite(value))throw Error('nonfinite mathematical result');
  if(value&&typeof value==='object')for(const item of Object.values(value))finiteTree(item);
 }
-export async function executePreferredAlgorithm(id,inputs,options={}){
+async function execute(operation,id,inputs,options){
  const entry=mathDefinition(id);
- if(!entry)return executeAlgorithm(id,inputs);
+ if(!entry)return {ok:false,error:'ALGORITHM_NOT_REGISTERED',algorithm_id:id,next:'Request a missing capability with the engineering inputs and evidence; do not invent a formula or execute generated code. Research is a separate development workflow.'};
  try{
-  const routed=await runMath('execute',{algorithm_id:id,inputs},options);
+  const routed=await runMath(operation,{algorithm_id:id,inputs},options);
   if(routed.route==='blocked')return {ok:false,error:routed.error,algorithm_id:id,algorithm_version:entry.version};
   if(routed.route!=='result'||!routed.execution_backend)throw Error('invalid Python math execution response');
   finiteTree(routed.result);
@@ -27,3 +29,6 @@ export async function executePreferredAlgorithm(id,inputs,options={}){
           execution_backend:{kind:'python_math_execution_blocked'}};
  }
 }
+export const executePreferredAlgorithm=(id,inputs,options={})=>execute('execute',id,inputs,options);
+// Internal verification only: the public calculate tool never selects this route.
+export const executeStandardAlgorithm=(id,inputs,options={})=>execute('execute_standard',id,inputs,options);

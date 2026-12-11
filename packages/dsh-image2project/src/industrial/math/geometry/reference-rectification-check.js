@@ -1,8 +1,7 @@
 // Run the existing native-preferred projective kernel on the actual annotated
-// plane and independently compare with the historical compatibility calculation.
+// plane and independently compare with the Python standard-library calculation.
 // This does not establish that the host's pixel labels are semantically correct.
-import {executeAlgorithm} from '../registry.js';
-import {executePreferredAlgorithm} from '../native-execution.js';
+import {executePreferredAlgorithm,executeStandardAlgorithm} from '../native-execution.js';
 
 const algorithm='vision.rectify_plane';
 function compare(a,b){
@@ -24,8 +23,8 @@ export async function checkReferenceRectification(input,analysis,{signal,configu
  const checks=[];
  for(const [face,quad,points] of planes){
   const args={image_width_px:w,image_height_px:h,quad_px:quad,points_px:points};
-  const expected=executeAlgorithm(algorithm,args);
-  if(!expected.ok)throw Error('reference rectification compatibility check failed: '+expected.error);
+  const expected=await executeStandardAlgorithm(algorithm,args,{signal,configured});
+  if(!expected.ok)throw Error('reference rectification standard-library check failed: '+expected.error);
   const actual=await execute(algorithm,args,{signal,configured});
   if(!actual.ok)throw Error('reference rectification execution blocked: '+actual.error);
   for(const key of ['rectified_uv','unit_to_image_matrix','corner_mapping_error_px','authority','note'])compare(actual.result[key],expected.result[key]);

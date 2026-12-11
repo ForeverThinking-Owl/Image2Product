@@ -3,13 +3,14 @@ import sys
 from subprocess import TimeoutExpired
 
 from i2p_math.contracts import require
-from i2p_math.execution import algorithms, execute, native_probe, native_check
+from i2p_math.execution import algorithms, execute, execute_standard, validate_stock_pieces, native_probe, native_check
 from i2p_math.precision import format_number
 from i2p_transport.json_stdio import serve
 
 PROTOCOL = "i2p-python-math/1.0"
 OPERATIONS = {"algorithms": algorithms, "execute": execute, "native_probe": native_probe,
-              "native_check": native_check, "format_number": format_number}
+              "native_check": native_check, "format_number": format_number,
+              "execute_standard": execute_standard, "validate_stock_pieces": validate_stock_pieces}
 
 
 def dispatch(request):

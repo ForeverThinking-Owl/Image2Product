@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {executeAlgorithm,mathDefinition} from '../packages/dsh-image2project/src/industrial/math/registry.js';
-import {executePreferredAlgorithm,resolveNativeKernel} from '../packages/dsh-image2project/src/industrial/math/native-execution.js';
+import {executePreferredAlgorithm,executeStandardAlgorithm,mathDefinition,resolveNativeKernel} from '../packages/dsh-image2project/src/industrial/math/native-execution.js';
 import {browserShapeRefresh} from '../packages/dsh-image2project/src/industrial/product/shape-reference.js';
 import {checkReferenceRectification} from '../packages/dsh-image2project/src/industrial/math/geometry/reference-rectification-check.js';
 const examples=[
@@ -34,7 +33,7 @@ test('native preferred execution preserves registered contracts',async()=>{
  const native=await resolveNativeKernel();
  if(!native&&process.env.I2P_REQUIRE_NATIVE==='1')assert.fail('required native executable missing');
  for(const [id,input] of examples){
-  const a=await executePreferredAlgorithm(id,input),b=executeAlgorithm(id,input);
+  const a=await executePreferredAlgorithm(id,input),b=await executeStandardAlgorithm(id,input);
   assert.equal(a.ok,true,JSON.stringify(a));assert.equal(a.execution_backend.kind,native&&mathDefinition(id).native_operation?'native_cpp':mathDefinition(id).fallback_backend);equal(a.result,b.result);
  }
  const invalid=await executePreferredAlgorithm('geometry.even_openings',{span_mm:'100',thickness_mm:10,divider_count:2});
@@ -66,7 +65,7 @@ test('rectification rejects degenerate and out-of-image points',async()=>{
 });
 
 
-test('native guillotine planning, independent verification and legacy parity',async()=>{
+test('native guillotine planning, independent verification and Python parity',async()=>{
  const stock={material_id:'M18',thickness_mm:18,u_mm:1000,v_mm:600,kerf_mm:3,trim_mm:{uMin:5,uMax:5,vMin:5,vMax:5},max_sheets:5};
  const pieces=[{id:'B',u_mm:400,v_mm:250},{id:'a',u_mm:400,v_mm:250},{id:'C',u_mm:500,v_mm:200,allow_rotate:true}].map(p=>({material_id:'M18',thickness_mm:18,allow_rotate:false,...p}));
  const a={stock,pieces};
@@ -74,14 +73,14 @@ test('native guillotine planning, independent verification and legacy parity',as
  assert.equal(r.ok,true,JSON.stringify(r).slice(0,500));
  const native=await resolveNativeKernel();
  assert.equal(r.execution_backend.kind,native?'native_cpp':'python_stdlib');
- equal(r.result,executeAlgorithm('manufacturing.guillotine_plan',a).result);
+ equal(r.result,(await executeStandardAlgorithm('manufacturing.guillotine_plan',a)).result);
  equal((await executePreferredAlgorithm('manufacturing.guillotine_plan',a)).result,r.result);
  const verify={...a,sheets:r.result.sheets};
  const v=await executePreferredAlgorithm('manufacturing.guillotine_verify',verify);
  assert.equal(v.ok,true,JSON.stringify(v).slice(0,500));
  assert.equal(v.execution_backend.kind,native?'native_cpp':'python_stdlib');
  equal(v.result,r.result.report);
- equal(v.result,executeAlgorithm('manufacturing.guillotine_verify',verify).result);
+ equal(v.result,(await executeStandardAlgorithm('manufacturing.guillotine_verify',verify)).result);
  const changed=structuredClone(verify);changed.sheets[0].tree.kerf_mm=0;
  assert.equal((await executePreferredAlgorithm('manufacturing.guillotine_verify',changed)).ok,false);
  const absent=structuredClone(verify);absent.pieces.push({...pieces[0],id:'missing'});
@@ -119,6 +118,6 @@ test('shape refresh only updates untouched generated dimensions and blanks',()=>
 test('reference rectification parity gate refuses mismatched native result',async()=>{
  const input={image_width_px:1000,image_height_px:1000,observation:{front_quad_px:[[100,100],[900,100],[900,900],[100,900]]}};
  const analysis={geometry:{thickness_fractions:[]},rectified_shelf_rows:[]};
- const fake=async(id,args)=>{const r=executeAlgorithm(id,args);r.result.rectified_uv[0][0]=.2;return r};
+ const fake=async(id,args)=>{const r=await executeStandardAlgorithm(id,args);r.result.rectified_uv[0][0]=.2;return r};
  await assert.rejects(checkReferenceRectification(input,analysis,{execute:fake}),/backend disagreement/);
 });

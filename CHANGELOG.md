@@ -2,7 +2,7 @@
 
 ## Unreleased — P0 host evidence and shape/math integration
 
-- Centralize all 17 registered algorithm definitions and the unchanged 30-entry mathematical knowledge catalog inside the Python math package. Route calculation and discovery through Python with standard-library, native C++ and explicit host compatibility routes. Ten algorithms have Python-owned typed adapters; eight have a standard-library fallback. Retain six historical native codecs and the composite reference fit for compatibility. Keep the existing native version, algorithm identities, result contracts and precision policy. Add standard-library, native mismatch, dependency, installed-wheel and no-native/native parity tests; optional NumPy/SciPy/SymPy metadata does not register executable functions.
+- Centralize all 17 registered algorithm definitions and the unchanged 30-entry mathematical knowledge catalog inside the Python math package. Route all seventeen algorithms through Python with reviewed standard-library and native C++ backends. Delete superseded JavaScript math implementations, codecs and facades. Fourteen algorithms prefer C++ with Python fallback, two require C++, and one uses Python only. Keep the existing native version, algorithm identities, result contracts and precision policy. Add standard-library, native mismatch, dependency, installed-wheel and no-native/native parity tests; optional NumPy/SciPy/SymPy metadata does not register executable functions.
 
 - Add a Python application service, typed revision repository port, file storage adapter and host-only application stdio interface. Migrate revision reads, review/transition validation, atomic HEAD publication and history traversal without reserializing historical SHA256 bytes. Retain the existing host lock and require its ownership token; bound commit requests and check the complete parent HEAD. Add interruption, stale-head, legacy review, tamper, symlink and dependency-direction tests, plus installed-package verification.
 
@@ -11,7 +11,7 @@
 - Adopt a Python-first policy for new domain and engineering code; retain C/C++ kernels and necessary thin JavaScript host/transport/UI adapters. Document incremental migration and historical compatibility requirements. This policy change does not itself port existing runtime code.
 
 - Add optional original-raster host/user annotation context, source validation and review-page disclosure; no new vision engine or provider.
-- Compare native-preferred projective plane results with the established compatibility implementation on actual reference inputs; retain numerical backend provenance and historical reference compatibility.
+- Compare native-preferred projective plane results with the Python standard-library implementation on actual reference inputs; retain numerical backend provenance and historical reference compatibility.
 - Track and refresh only unedited shape-derived dimensions when the nominal anchor changes, with explicit retention and stale-export protection. Preserve independently supplied values.
 - Add analytic C++ perspective and JS contract/parity/refresh regression tests. No new native executable operation or version change.
 
@@ -22,7 +22,7 @@
 - One portable tool registry for seven agent hosts; industrial and legacy registration modules separated without changing tool names.
 - Iterative Product IR design, source and parameter evidence, explicit design proposals, revision history, feedback routing and pipeline records.
 - Open cabinet reference fitting and nominal math; CadQuery assembly, three digital draft channels, segregated inputs, scripts, reports, logs and artifact index.
-- C++17 kernel 0.5.0: fourteen native-preferred algorithm contracts and two native-only algorithms, including face contacts, planar rectification, cabinet preflight, guillotine planning and independent cut-tree verification. The cabinet form and save route record native preflight, geometry and contact provenance. Full cabinet reference fitting remains compatibility-only. Exact historical geometry checks remain in place.
+- C++17 kernel 0.5.0: fourteen native-preferred algorithm contracts and two native-only algorithms, including face contacts, planar rectification, cabinet preflight, guillotine planning and independent cut-tree verification. The cabinet form and save route record native preflight, geometry and contact provenance. Full cabinet reference fitting is implemented in Python. Exact historical geometry checks remain in place.
 - Separately versioned mathematical knowledge taxonomy with nine physical category directories and a generated index, symbolic/decimal constants and exact conversions; default eight-decimal presentation with scientific notation for small nonzero values. No changes to established calculation results or historical Product IR hashes.
 - Model API-first and engineering software MCP-first connection policy, local software MCP, pinned connection inventory and pre-use discovery snapshots. Third-party adapters remain limited.
 - Automated native, runtime, mock provider, package and CAD verification.

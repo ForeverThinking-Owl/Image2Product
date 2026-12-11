@@ -37,7 +37,6 @@ assert len(knowledge["entries"]) == release["math_knowledge"]["entries"]
 assert sum(e["kind"] == "empirical_formula" for e in knowledge["entries"]) == release["math_knowledge"]["empirical_formulas"]
 assert knowledge["precision"]["max_decimal_places"] == release["math_knowledge"]["max_display_decimal_places"] == 8
 native = release["native_kernel"]
-dispatch_source = (core / "industrial/math/native-execution.js").read_text()
 assert math_registry["native_version"] == f"i2p-native/{native}"
 native_build = (ROOT / "packages/dsh-image2project/native/CMakeLists.txt").read_text()
 assert f"VERSION {native}" in native_build
@@ -47,8 +46,7 @@ lock = json.loads((core / "industrial/connections/lock.json").read_text())
 assert f'"native_kernel": "{native}"' in json.dumps(lock)
 native_ids = [a["id"] for a in algorithms if a["native_operation"] is not None]
 required_ids = [a["id"] for a in algorithms if a["backend_policy"] == "native_required"]
-host_ids = set(re.findall(r"^\s*\['([^']+)',\{op:", dispatch_source, re.M))
-assert host_ids == {a["id"] for a in algorithms if a["input_adapter"] == "host_native"}
+assert all(a["input_adapter"] == "python" for a in algorithms)
 assert set(required_ids) <= set(native_ids)
 assert release["native_dispatch"] == {
     "preferred": len(native_ids) - len(required_ids),

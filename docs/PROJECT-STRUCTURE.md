@@ -23,6 +23,9 @@ Image2Project/
           registry/            authoritative algorithm and backend manifest
           knowledge/           categorized knowledge and generated catalog
           backends/            standard-library, native and optional library inventory
+          geometry/            spatial and projective calculations
+          manufacturing/       material and cutting-tree validation
+          industries/furniture/ cabinet geometry and reference fitting
           execution.py         closed mathematical execution service
     assets/                     viewer assets with upstream license
     templates/                  versioned design templates
@@ -30,8 +33,7 @@ Image2Project/
     src/legacy/                 original mesh and template workflow
     src/industrial/
       tools.js                  industrial tool definitions
-      math/                     thin Python math bridge and historical JS codecs/compatibility
-      industries/furniture/     deterministic industry rules
+      math/                     thin Python math bridge and numerical verification
       product/                  Product IR, evidence and parameter review
       workflow/                 feedback, event journal and revision transitions
       gateway/                  provider routing and artifact receipts
@@ -41,7 +43,7 @@ Image2Project/
         data/                   sourced data interfaces
         hardware/               equipment profiles
         lock.json               reviewed provider pins
-      furniture/                research inventory and compatibility facade
+      furniture/                research inventory
     test/                       legacy/core regression tests
   test/                         portable and industrial integration tests
   third_party/mcp/              optional pinned local checkout, ignored by Git

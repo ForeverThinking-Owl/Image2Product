@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runDomain,domainContracts} from '../packages/dsh-image2project/src/industrial/python-domain.js';
-import {cabinetParameterFields} from '../packages/dsh-image2project/src/industrial/industries/furniture/parameter-solver.js';
-import {executeAlgorithm} from '../packages/dsh-image2project/src/industrial/math/registry.js';
+import {executeStandardAlgorithm} from '../packages/dsh-image2project/src/industrial/math/native-execution.js';
 import {buildCabinetIR,bytes,sha} from '../packages/dsh-image2project/src/industrial/product/store.js';
 
 test('Python transport is bounded, cancellable and has no silent JavaScript fallback',async()=>{
  const probe=await runDomain('probe');
  assert.equal(probe.domain_protocol,'i2p-python-domain/1.0');
- assert.deepEqual(cabinetParameterFields(),domainContracts.cabinet_fields);
+ const preflight=await executeStandardAlgorithm('furniture.open_cabinet_preflight',{parameters:{}});
+ assert.equal(preflight.ok,true,JSON.stringify(preflight));
+ assert.deepEqual(preflight.result.missing_parameters,domainContracts.cabinet_fields.map(([id,label,unit])=>({id,label,unit})));
  await assert.rejects(runDomain('arbitrary_command'),/unknown Python domain operation/);
  await assert.rejects(runDomain('probe',{}, {configured:'/nonexistent-i2p-python'}),/Python domain unavailable/);
  const ctl=new AbortController();ctl.abort();
@@ -16,13 +17,13 @@ test('Python transport is bounded, cancellable and has no silent JavaScript fall
  await assert.rejects(runDomain('normalize_proposals',{proposals:{depth_mm:{value:Infinity,reason:'bad'}}}),/nonfinite/);
 });
 
-test('Python Product IR matches the historical JavaScript document and digest',async()=>{
+test('Python Product IR preserves the established document contract and digest',async()=>{
  const parameters={width_mm:800.125,height_mm:1200.25,depth_mm:350.375,panel_mm:18.125,back_mm:5.125,shelf_count:3};
  const name='Synthetic cabinet',intent='new_design';
  const proposals={depth_mm:{value:350,reason:'Candidate depth'}};
  const datum={value:18,unit:'mm',kind:'REFERENCE_PRODUCT_SPEC',url:'https://example.com/spec',title:'Fixture',publisher:'Publisher',locator:'Page 1',accessed_on:'2026-12-10',applicability:'Reference only'};
  const sources={panel_mm:datum};
- const solved=executeAlgorithm('furniture.open_cabinet',parameters),contacts=executeAlgorithm('geometry.face_contacts',{parts:solved.result.parts});
+ const solved=await executeStandardAlgorithm('furniture.open_cabinet',parameters),contacts=await executeStandardAlgorithm('geometry.face_contacts',{parts:solved.result.parts});
  assert.equal(solved.ok,true);assert.equal(contacts.ok,true);
  // Frozen pre-migration object contract; the existing host owns canonical bytes.
  const historical={schema_version:'i2p-product/1.0',profile_id:solved.result.profile_id,
