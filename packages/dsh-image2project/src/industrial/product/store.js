@@ -8,7 +8,7 @@ import {classify} from '../../scope.js';
 import {executeAlgorithm} from '../math/registry.js';
 import {executePreferredAlgorithm} from '../math/native-execution.js';
 
-import {runDomain} from '../python-domain.js';
+import {runDomain,runApplication} from '../python-domain.js';
 import {readShapeEvidence,buildShapeBinding,verifyHistoricalShapeBinding} from './shape-reference.js';
 import {normalizeHostAnnotations} from './host-annotations.js';
 import {checkReferenceRectification} from '../math/geometry/reference-rectification-check.js';
@@ -54,7 +54,8 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
  const domainOptions={configured:pythonPath,signal};
  const declared=runDirOf(runsRoot,runId),root=await fs.realpath(declared),runs=await fs.realpath(runsRoot);
  if(path.dirname(root)!==runs||(await fs.lstat(declared)).isSymbolicLink())throw Error('invalid run root');
- const dir=path.join(root,'industrial'),revisions=path.join(dir,'revisions'),reviews=path.join(dir,'reviews'),references=path.join(dir,'references');
+ const dir=path.join(root,'industrial'),revisions=path.join(dir,'revisions'),references=path.join(dir,'references');
+ const app=(operation,args={},options=domainOptions)=>runApplication(operation,{root,run_id:runId,...args},options);
  async function manifest(){return JSON.parse(await readRegular(root,path.join(root,'manifest.json')))}
  async function source(){
   const m=await manifest();
@@ -143,23 +144,17 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   if(recomputed.algorithm_id!==doc.algorithm_id||recomputed.algorithm_version!==doc.algorithm_version||canonical(recomputed.analysis)!==canonical(doc.analysis))throw Error('reference calculation changed; regenerate with the current registered algorithm');
   return {...doc,reference_sha256:id,file};
  }
- async function headRecord(){
-  try{const h=JSON.parse(await readRegular(root,path.join(dir,'HEAD.json')));if(!digest(h.revision_sha256)||h.transition_sha256!==undefined&&!digest(h.transition_sha256))throw Error('invalid Product IR HEAD');return h}
-  catch(e){if(e.code==='ENOENT')return null;throw e}
- }
+ async function headRecord(){return app('revision_head')}
  async function head(){return (await headRecord())?.revision_sha256??null}
  async function locked(fn){
   await safeDir(root,dir);
   const file=path.join(dir,'.product.lock');let lock;
   try{lock=await fs.open(file,'wx')}catch(e){if(e.code==='EEXIST')throw Error('industrial run busy or interrupted; inspect before clearing lock');throw e}
-  try{return await fn()}finally{await lock.close();await fs.rm(file,{force:true})}
+  try{const lockToken=randomUUID();await lock.writeFile(lockToken,'utf8');return await fn(lockToken)}finally{await lock.close();await fs.rm(file,{force:true})}
  }
  async function load(rev){
   if(!digest(rev))throw Error('invalid revision SHA256');
-  const file=path.join(revisions,rev+'.json'),data=await readRegular(root,file);
-  if(sha(data)!==rev)throw Error('Product IR hash mismatch');
-  const doc=JSON.parse(data);
-  if(doc.run_id!==runId||doc.schema_version!=='i2p-product-revision/1.0')throw Error('invalid revision identity');
+  const file=path.join(revisions,rev+'.json'),doc=await app('revision_read',{revision:rev});
   const ir=doc.product_ir,rebuilt=await buildCabinetIR(ir.nominal_geometry.nominal_inputs,ir.product.name,ir.product.intent,ir.design_completion?.proposals??{},ir.parameter_research?.sources??{},null,null,domainOptions);
   if(canonical(ir)!==canonical(rebuilt))throw Error('Product IR geometry differs from current registered algorithms; regenerate revision');
   if(doc.shape_binding){
@@ -168,19 +163,7 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   }
   return {doc,file,revision:rev};
  }
- async function review(rev){
-  const h=await headRecord();
-  let r;
-  if(h?.revision_sha256===rev&&h.transition_sha256){
-   const data=await readRegular(root,path.join(dir,'history',h.transition_sha256+'.json'));
-   if(sha(data)!==h.transition_sha256)throw Error('revision transition hash mismatch');
-   const transition=JSON.parse(data);
-   if(transition.run_id!==runId||transition.to_revision!==rev)throw Error('revision transition identity mismatch');
-   r=transition.review;
-  }else r=JSON.parse(await readRegular(root,path.join(reviews,rev+'.json')));
-  if(r.run_id!==runId||r.revision_sha256!==rev||r.confirmed!==true||typeof r.user_answer!=='string'||!r.user_answer.trim()||r.scope!=='NOMINAL_DESIGN_ONLY')throw Error('invalid user review');
-  return r;
- }
+ async function review(rev){return app('revision_review',{revision:rev})}
  async function current(rev){
   if(await head()!==rev)throw Error('Product IR revision is not current');
   const loaded=await load(rev),binding=await source();
@@ -191,7 +174,7 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   return {...loaded,review:await review(rev)};
  }
  async function save(args,{signal}={}){
-  return locked(async()=>{
+  return locked(async lockToken=>{
    const {expected_revision,source_binding_sha256,parameters,intent,approval,reference_sha256,shape_reference,design_proposals={},parameter_sources={}}=args;
    if(expected_revision!==null&&!digest(expected_revision))throw Error('expected_revision must be null or SHA256');
    const previous=await headRecord();
@@ -221,15 +204,18 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
    const calculation_backends={preflight:check.execution_backend,geometry:computed.execution_backend,contacts:contacts.execution_backend};
    const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,calculation_backend:computed.execution_backend,calculation_backends,...(referenceBinding?{reference_binding:referenceBinding}:{}),...(shapeBinding?{shape_binding:shapeBinding}:{})};
    const payload=bytes(doc),revision=sha(payload),file=path.join(revisions,revision+'.json');
-   await safeDir(root,revisions);await safeDir(root,reviews);
-   try{await fs.writeFile(file,payload,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,file))!==revision)throw Error('revision file changed')}
    const reviewed={run_id:runId,revision_sha256:revision,confirmed:true,user_answer:approval.user_answer,reviewed_at:new Date().toISOString(),scope:'NOMINAL_DESIGN_ONLY'};
-   const history=await safeDir(root,path.join(dir,'history'));
    const transition={schema_version:'i2p-revision-transition/1.0',run_id:runId,from_revision:previous?.revision_sha256??null,to_revision:revision,previous_transition_sha256:previous?.transition_sha256??null,review:reviewed};
-   const transitionBytes=bytes(transition),transitionSha=sha(transitionBytes),transitionFile=path.join(history,transitionSha+'.json');
-   try{await fs.writeFile(transitionFile,transitionBytes,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,transitionFile))!==transitionSha)throw Error('history record changed')}
-   await atomic(path.join(reviews,revision+'.json'),bytes(reviewed));
-   await atomic(path.join(dir,'HEAD.json'),bytes({revision_sha256:revision,transition_sha256:transitionSha}));
+   const transitionBytes=bytes(transition),transitionSha=sha(transitionBytes);
+   if(canonical(await source())!==canonical(binding))throw Error('source changed; regenerate parameter form');
+   if((signal??domainOptions.signal)?.aborted)throw Error('revision save cancelled before commit');
+   // Once commit starts, let the bounded local transaction finish even if the
+   // host cancels. If the transport fails, inspect HEAD before any retry.
+   let committed;
+   try{
+    committed=await app('revision_commit',{expected_head:previous,lock_token:lockToken,revision_text:payload.toString('utf8'),review_text:bytes(reviewed).toString('utf8'),transition_text:transitionBytes.toString('utf8'),head_text:bytes({revision_sha256:revision,transition_sha256:transitionSha}).toString('utf8')},{configured:pythonPath});
+   }catch(e){throw Error('Revision commit not confirmed; inspect i2p_product_get before retrying: '+e.message)}
+   if(committed.revision_sha256!==revision||committed.transition_sha256!==transitionSha||committed.parent_revision_sha256!==(previous?.revision_sha256??null))throw Error('Revision commit response mismatch; inspect HEAD before retrying');
    return {ok:true,revision_sha256:revision,parent_revision_sha256:previous?.revision_sha256??null,transition_sha256:transitionSha,product_ir:ir,calculation_backend:computed.execution_backend,calculation_backends,reference_binding:referenceBinding,shape_binding:shapeBinding,file,production_release:'NONE'};
   });
  }
