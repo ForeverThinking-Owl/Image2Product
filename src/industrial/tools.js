@@ -149,8 +149,8 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_execute',
-    description:'Generate three local draft deliveries from a current reviewed Product IR. Supported provider cadquery.assembly, capability geometry.assembly, open cabinet only. Default print scale 0.1; this is a digital prototype, no machine commands or production release.',
-    parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},print_scale:{type:'number',minimum:0.01,maximum:1}}},
+    description:'Generate local drafts from a current reviewed cabinet Product IR using cadquery.assembly / geometry.assembly. Default cad_mode nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
+    parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},cad_mode:{type:'string',enum:['nominal','machined_joinery']},print_scale:{type:'number',minimum:0.01,maximum:1}}},
     output:industrialOutput,timeoutMs:420000,async execute(args,exec){return safeResult(async()=>executeProvider(await productStore(args,exec),args,config,exec?.signal))},
   })
   register({
@@ -161,7 +161,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_result',
-    description:'Read an industrial provider receipt and recheck all artifact hashes, current product revision and source. usable_as_draft is not production release.',
+    description:'Read an industrial provider receipt and recheck all artifact hashes, current revision and source. Machined STEP jobs rerun actual geometry validation using the reviewed CAD runtime. usable_as_draft is not production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','job_id'],properties:{run_id:runIdSchema,job_id:{type:'string'}}},
     output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:240000,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id,config,exec?.signal))},
   })

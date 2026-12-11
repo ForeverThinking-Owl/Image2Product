@@ -41,6 +41,8 @@ Image2Project/
           blender_scripts/    packaged rendering, STL export and relief scripts
           step_intake.py      revision-bound STEP validation adapter
           step_validation_engine.py fixed OCCT nominal-solid validator
+          machined_intake.py  revision-bound generation and independent STEP recheck
+          machined_step.py    fixed OCCT drilled-panel and nominal-dowel worker
   assets/                     viewer assets with upstream license
   templates/                  versioned design templates
   src/tools.js                composition root: registration, locks, trace
@@ -86,7 +88,8 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
       logs/                     execution status and output hashes
       web/                      interactive appearance and GLB
       print/                    scaled STL and prototype record
-      engineering/              STEP assembly/parts, nominal schedule, drawing, paired BOM/DXF or joinery-model.json
+      engineering/              nominal STEP/parts, schedule, drawing, paired BOM/DXF or joinery-model.json
+        machined/               explicit machined mode only: assembly.step, parts/, connectors/
       receipt.json, receipt.sha256, delivery-index.json
 ```
 

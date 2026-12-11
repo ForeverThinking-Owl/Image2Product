@@ -134,6 +134,12 @@
       "items": {
         "type": "string"
       }
+    },
+    "cad_mode": {
+      "enum": [
+        "machined_joinery"
+      ],
+      "description": "Present for the explicit engineering-only drilled panel and cylindrical dowel STEP mode; absent for legacy nominal jobs and external intake."
     }
   },
   "$defs": {

@@ -44,6 +44,19 @@
     ],
     "max_connectors": 512,
     "authority": "ENGINEERING_DRAFT",
-    "production_release": false
+    "production_release": false,
+    "machined_step": {
+      "schema_version": "i2p-machined-step/1.0",
+      "cad_mode": "machined_joinery",
+      "max_connectors": 64,
+      "channels": [
+        "engineering"
+      ],
+      "runtime": {
+        "cadquery": "2.8.0",
+        "ocp": "7.9.3.1"
+      },
+      "authority": "ENGINEERING_DRAFT"
+    }
   }
 }
