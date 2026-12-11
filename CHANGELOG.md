@@ -2,11 +2,12 @@
 
 ## 0.14.0-alpha.1 — development baseline
 
+- Structured shape-to-parameter bridge: shape_reference and versioned shape_binding, reviewed axis mapping, independent anchor, native-preferred dimension suggestions, source priority, conflict display and receipt/artifact revalidation. No new 3D model training.
 - Shape-first workflow and explicit early Web candidate mode: immutable GLB/HTML snapshot and source-bound receipt, optional real static mesh proportion inspection, no final acceptance or Product IR change. Tripo is implemented; Meshy remains planned.
 - One portable tool registry for seven agent hosts; industrial and legacy registration modules separated without changing tool names.
 - Iterative Product IR design, source and parameter evidence, explicit design proposals, revision history, feedback routing and pipeline records.
 - Open cabinet reference fitting and nominal math; CadQuery assembly, three digital draft channels, segregated inputs, scripts, reports, logs and artifact index.
-- C++17 kernel 0.5.0: thirteen native-preferred algorithms and two native-only algorithms, including face contacts, planar rectification, cabinet preflight, guillotine planning and independent cut-tree verification. The cabinet form and save route record native preflight, geometry and contact provenance. Full cabinet reference fitting remains compatibility-only. Exact historical geometry checks remain in place.
+- C++17 kernel 0.5.0: fourteen native-preferred algorithm contracts and two native-only algorithms, including face contacts, planar rectification, cabinet preflight, guillotine planning and independent cut-tree verification. The cabinet form and save route record native preflight, geometry and contact provenance. Full cabinet reference fitting remains compatibility-only. Exact historical geometry checks remain in place.
 - Separately versioned mathematical knowledge taxonomy with nine physical category directories and a generated index, symbolic/decimal constants and exact conversions; default eight-decimal presentation with scientific notation for small nonzero values. No changes to established calculation results or historical Product IR hashes.
 - Model API-first and engineering software MCP-first connection policy, local software MCP, pinned connection inventory and pre-use discovery snapshots. Third-party adapters remain limited.
 - Automated native, runtime, mock provider, package and CAD verification.

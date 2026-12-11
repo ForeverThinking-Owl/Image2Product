@@ -120,5 +120,20 @@
     "algorithms": [
       "geometry.vector3_metrics"
     ]
+  },
+  {
+    "id": "formula.generated_shape_scale",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Uniform scaling of generated shape ratios",
+    "statement": "L_target = L_anchor * r_target / r_anchor; ratios are dimensionless and normalized to the largest extent.",
+    "assumptions": [
+      "Positive independent nominal or measured-reference anchor",
+      "Reviewed semantic axis mapping",
+      "Uniform scaling of generated candidate, not recovery of actual original dimensions"
+    ],
+    "algorithms": [
+      "geometry.shape_ratio_scale"
+    ]
   }
 ]

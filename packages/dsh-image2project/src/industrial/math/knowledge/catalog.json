@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.1.0",
+  "catalog_version": "1.2.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -442,6 +442,21 @@
       ],
       "algorithms": [
         "linear.solve_dense"
+      ]
+    },
+    {
+      "id": "formula.generated_shape_scale",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Uniform scaling of generated shape ratios",
+      "statement": "L_target = L_anchor * r_target / r_anchor; ratios are dimensionless and normalized to the largest extent.",
+      "assumptions": [
+        "Positive independent nominal or measured-reference anchor",
+        "Reviewed semantic axis mapping",
+        "Uniform scaling of generated candidate, not recovery of actual original dimensions"
+      ],
+      "algorithms": [
+        "geometry.shape_ratio_scale"
       ]
     }
   ]

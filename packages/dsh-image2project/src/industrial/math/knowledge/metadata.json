@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.1.0",
+  "catalog_version": "1.2.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -64,7 +64,8 @@
     "tolerance.projective",
     "formula.vector_metrics",
     "algorithm.scaled_dense_solve",
-    "tolerance.dense_solve"
+    "tolerance.dense_solve",
+    "formula.generated_shape_scale"
   ],
   "category_files": {
     "theorem": "theorems/entries.json",

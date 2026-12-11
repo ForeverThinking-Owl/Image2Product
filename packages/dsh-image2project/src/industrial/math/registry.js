@@ -1,5 +1,6 @@
 // Auditable, closed registry: no eval, dynamic code, web search or LLM arithmetic.
 import {exact} from './contracts.js';
+import {scaleShapeRatio} from './geometry/shape-scale.js';
 import {scalePlanarRatio,evenOpenings,centeredRow} from './geometry/planar.js';
 import {orthographicBox,contactRectangles} from './geometry/boxes.js';
 import {panelBlank} from './manufacturing/board.js';
@@ -16,6 +17,7 @@ function add(id,group,keys,description,formula,assumptions,fn,source=null){
  registry.set(id,{id,group,version:'1.0.0',status:'implemented',input_fields:keys,description,formula,assumptions,source,fn});
 }
 add('geometry.planar_ratio','vision',['anchor_mm','observed_px','anchor_px'],'Same-plane proportional dimension suggestion','L=Lref*p/pref',['same plane','perspective corrected','not calibrated measurement'],a=>scalePlanarRatio(a.anchor_mm,a.observed_px,a.anchor_px),'https://www.robots.ox.ac.uk/~vgg/publications/2000/Criminisi00a/');
+add('geometry.shape_ratio_scale','geometry',['anchor_mm','target_ratio','anchor_ratio'],'Scale a reviewed generated-shape ratio from an independent dimension','L = L_anchor * r_target / r_anchor',['normalized positive ratios in [1e-6,1]','semantic axes reviewed','uniform design scaling; not a measurement of the original'],scaleShapeRatio);
 add('geometry.even_openings','geometry',['span_mm','thickness_mm','divider_count'],'Equal clear openings','clear=(span-n*t)/(n+1)',['parallel equal-thickness dividers'],a=>({value_mm:evenOpenings(a.span_mm,a.thickness_mm,a.divider_count)}));
 add('geometry.centered_row','geometry',['span_mm','pitch_mm','count'],'Centered hole row','x_i=(span-(n-1)*pitch)/2+i*pitch',['center distances only','no edge-strength guarantee'],a=>({positions_mm:centeredRow(a.span_mm,a.pitch_mm,a.count)}));
 add('geometry.orthographic_box','geometry',['origin_mm','size_mm'],'Three orthographic projections of an axis-aligned box','(x,z),(y,z),(x,y)',['axis-aligned boxes','not hidden-line drawing'],orthographicBox);
