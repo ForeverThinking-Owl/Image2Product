@@ -14,7 +14,7 @@ Acquire parameters proactively: existing requirements and project history, actua
 
 ## Implementation direction
 
-Prefer Python for new domain logic, engineering workflows and software adapters; retain C/C++ for mathematical kernels. Keep JavaScript for necessary host/transport/browser integration and historical compatibility. Existing JS modules are migrated incrementally with parity tests rather than rewritten wholesale. See AGENTS.md and docs/ARCHITECTURE.md. The current local installation still requires Node.js for existing host interfaces. Migrated domain operations require Python 3.8+ with no additional runtime package. Use I2P_PYTHON or DSH pythonPath; the doctor probes the actual domain protocol. The domain source package has its own pyproject.toml, internal module boundaries and wheel build check. The Python application layer now manages reviewed revision persistence, HEAD and transition history through a typed file repository port. Existing host canonical bytes and hashes remain unchanged. See docs/adr/0001-python-modular-core.md.
+Prefer Python for new domain logic, engineering workflows and software adapters; use the Python math registry and reviewed standard-library, scientific or C/C++ backends as appropriate. Keep JavaScript for necessary host/transport/browser integration and historical compatibility. Existing JS modules are migrated incrementally with parity tests rather than rewritten wholesale. See AGENTS.md and docs/ARCHITECTURE.md. The current local installation still requires Node.js for existing host interfaces. Migrated domain operations require Python 3.8+ with no additional runtime package. Use I2P_PYTHON or DSH pythonPath; the doctor probes the actual domain protocol. The domain source package has its own pyproject.toml, internal module boundaries and wheel build check. The Python application layer now manages reviewed revision persistence, HEAD and transition history through a typed file repository port. Existing host canonical bytes and hashes remain unchanged. See docs/adr/0001-python-modular-core.md.
 
 ## Current scope
 
@@ -25,7 +25,7 @@ Prefer Python for new domain logic, engineering workflows and software adapters;
 
 ## Local installation
 
-Install Node.js 20 or newer. Python 3, Pillow, a suitable font, Blender, CadQuery and trimesh are required only for their relevant capabilities. Build the optional C++17 kernel with CMake. Install from an authorized local checkout of this private repository.
+Install Node.js 20 or newer. Python 3.8+ is required for the migrated domain, application and mathematical services. Pillow, a suitable font, Blender, CadQuery and trimesh are required only for their relevant capabilities. Build the optional C++17 kernel with CMake. Install from an authorized local checkout of this private repository.
 
 ~~~sh
 npm install -g .
@@ -37,7 +37,7 @@ npm run build:native
 npm run test:native
 ~~~
 
-The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables the C++-preferred dispatcher. Fourteen algorithm contracts prefer C++, two require it, and one remains JavaScript-only (full image-to-cabinet reference fitting). Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Cabinet preflight, layout and nominal face contacts prefer native execution; actual backend provenance is recorded for each calculation. Layout and contacts retain exact compatibility checks for stored revisions. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in requirements/. See [native kernel](packages/dsh-image2project/native/README.md).
+The Python math execution service owns registry-driven backend selection and native binary version/hash verification. The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables existing native-preferred routes. Python standard-library fallback is implemented for eight simple algorithms when the native binary is absent. Ten algorithms have Python-owned typed input/output adapters (including two native-required algorithms); six retain typed host/native compatibility codecs, and the composite reference fit remains host compatibility. NumPy, SciPy and SymPy appear as optional metadata only, not executable backends. See [ADR 0003](docs/adr/0003-mathematical-execution.md). Fourteen algorithm contracts prefer C++, two require it, and one remains JavaScript-only (full image-to-cabinet reference fitting). Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Cabinet preflight, layout and nominal face contacts prefer native execution; actual backend provenance is recorded for each calculation. Layout and contacts retain exact compatibility checks for stored revisions. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in requirements/. See [native kernel](packages/dsh-image2project/native/README.md).
 
 ## Host adapters
 
