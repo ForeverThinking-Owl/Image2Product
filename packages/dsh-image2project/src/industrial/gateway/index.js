@@ -8,13 +8,13 @@ import {sha,bytes,digest,safeDir,readRegular,atomic} from '../product/store.js';
 import {runConnector} from '../python-domain.js';
 import {writeCadViewer} from '../connections/software/cadquery.js';
 const options=(config,signal)=>({configured:config?.pythonPath,signal});
-const configuration=config=>({pythonPath:config?.pythonPath??'',cadPythonPath:config?.cadPythonPath??''});
+const configuration=config=>({pythonPath:config?.pythonPath??'',cadPythonPath:config?.cadPythonPath??'',blenderPath:config?.blenderPath??''});
 export const providers=(config,signal)=>runConnector('providers',{},options(config,signal));
 const describe=(id,config,signal)=>runConnector('describe',{provider_id:id},options(config,signal));
 const probe=(id,config,signal)=>runConnector('probe',{provider_id:id,configuration_values:configuration(config)},options(config,signal));
 export async function probeProvider(id,config,signal){
  const p=await probe(id,config,signal);if(!p.ok)return p;
- return {ok:true,provider_id:id,available:p.available,version:p.version,mesh_validator:p.mesh_validator??null,reason:p.reason??null};
+ return {ok:true,provider_id:id,available:p.available,version:p.version,mesh_validator:p.mesh_validator??null,reason:p.reason??null,...(p.scope?{scope:p.scope}:{})};
 }
 async function artifact(root,file,id,kind,authority){
  const data=await readRegular(root,file);

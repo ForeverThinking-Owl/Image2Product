@@ -25,7 +25,7 @@ function checkSourceUrls(operation,result){
   if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!url.hostname||url.hostname==='localhost')throw Error('public HTTP(S) source URL required');
  }
 }
-const connectorOperations=new Set(['capabilities','connection_lock','providers','describe','probe','execute']);
+const connectorOperations=new Set(['capabilities','connection_lock','providers','describe','probe','execute','execute_mesh']);
 async function callPython(channel,operation,args={},options={}){
  const application=channel==='application',math=channel==='math',connector=channel==='connector';
  const allowed=connector?connectorOperations:math?mathOperations:application?applicationOperations:operations;
@@ -45,7 +45,7 @@ async function callPython(channel,operation,args={},options={}){
   if(options.signal?.aborted)throw Error('domain call cancelled');
   let output;
   try{
-   const running=exec(python,['-I','-B',entry],{signal:options.signal,timeout:connector?(operation==='execute'?300000:operation==='probe'?70000:15000):math?35000:application?30000:15000,maxBuffer:outputLimit,windowsHide:true,encoding:'utf8'});
+   const running=exec(python,['-I','-B',entry],{signal:options.signal,timeout:connector?(operation==='execute_mesh'?390000:operation==='execute'?300000:operation==='probe'?70000:15000):math?35000:application?30000:15000,maxBuffer:outputLimit,windowsHide:true,encoding:'utf8'});
    running.child.stdin.on('error',()=>{});
    running.child.stdin.end(payload,'utf8');
    output=await running;

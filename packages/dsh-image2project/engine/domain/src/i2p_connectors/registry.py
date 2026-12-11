@@ -61,3 +61,18 @@ def gateway_declaration(provider_id, capability_id):
     return {"id": provider_id, "capability_id": capability_id,
             "provider_kind": provider["provider_kind"], "transport": "cli",
             "side_effects": "local files only"}
+
+
+def tool_declaration(provider_id, operation):
+    matches = [(c, p) for c in _CATALOG["capabilities"] for p in c["providers"]
+               if p.get("adapter_id") == provider_id and p["execution_route"] == "connector_tools"
+               and operation in p.get("operations", [])]
+    pins = [p for p in _LOCK["providers"] if p["id"] == provider_id]
+    if len(matches) != 1 or len(pins) != 1:
+        raise ValueError("PROVIDER_OPERATION_NOT_IMPLEMENTED")
+    capability, provider = matches[0]
+    pin = pins[0]
+    if provider["binding"] != "existing_adapter" or pin["binding"] != "existing_adapter" or provider["provider_kind"] != pin["kind"]:
+        raise ValueError("provider operation binding mismatch")
+    return {"id": provider_id, "capability_id": capability["id"], "operation": operation,
+            "provider_kind": provider["provider_kind"], "transport": provider["transport"]}

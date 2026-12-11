@@ -29,7 +29,8 @@ Image2Project/
           execution.py         closed mathematical execution service
         src/i2p_connectors/     connector registry, typed port and active adapters
           inventory.json        authoritative capability declarations and provider pins
-          adapters/             fixed CadQuery process and result validation
+          adapters/             fixed CadQuery and Blender processes and result validation
+            blender_scripts/    packaged rendering, STL export and relief scripts
     assets/                     viewer assets with upstream license
     templates/                  versioned design templates
     src/tools.js                composition root: registration, locks, trace

@@ -6,7 +6,7 @@
  * schema is hand-written JSON Schema so no host package has to resolve.
  */
 import { execFile } from 'node:child_process'
-import { runDomain } from '../industrial/python-domain.js'
+import { runDomain, runConnector } from '../industrial/python-domain.js'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -32,7 +32,6 @@ import {
   baseUrlFor, downloadModel, getTask, imageToModel, modelUrlFromOutput, resolveDomain, TERMINAL_STATES,
   tryBalance, uploadFile,
 } from '../industrial/connections/models/tripo.js'
-import { findBlender, renderViews, runBlenderScript } from '../blender.js'
 import { buildWebPage, INLINE_MODEL_LIMIT, loadViewerAssets, VIEWER_ASSETS } from '../web.js'
 import { formatEngineeringNumber } from '../industrial/product/display-number.js'
 import { buildCandidatePreview } from '../industrial/connections/models/candidate-preview.js'
@@ -44,15 +43,12 @@ const TEXT = (value) => [{ type: 'text', text: value }]
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CARD_SCRIPT = path.join(HERE, '..', 'engine', 'card.py')
 const SHEET_SCRIPT = path.join(HERE, '..', 'engine', 'sheet.py')
-const VIEWS_SCRIPT = path.join(HERE, '..', 'engine', 'render_views.py')
-const STL_SCRIPT = path.join(HERE, '..', 'engine', 'export_stl.py')
 const DRAWING_SCRIPT = path.join(HERE, '..', 'engine', 'drawing.py')
 const MASK_SCRIPT = path.join(HERE, '..', 'engine', 'mask.py')
 const CROP_SCRIPT = path.join(HERE, '..', 'engine', 'crop.py')
 const PATTERN_SCRIPT = path.join(HERE, '..', 'engine', 'pattern.py')
 const SHEET_PDF_SCRIPT = path.join(HERE, '..', 'engine', 'sheetpdf.py')
 const ASSEMBLY_SCRIPT = path.join(HERE, '..', 'engine', 'assembly.py')
-const RELIEF_SCRIPT = path.join(HERE, '..', 'engine', 'relief.py')
 const VIEWER_ASSET_DIR = path.join(HERE, '..', 'assets', 'three')
 const VIEW_ORDER = ['front', 'right', 'top', 'back', 'left', 'axon']
 const VIEW_HINT = {
@@ -136,6 +132,11 @@ async function tryExec(file, args, timeoutMs) {
 }
 
 export function registerLegacyTools({register,resolveEnv,config}) {
+  const connectorConfig=()=>({pythonPath:config.pythonPath??'',blenderPath:config.blenderPath??''})
+  const blenderCall=(operation,args,signal)=>runConnector(operation,{provider_id:'blender',configuration_values:connectorConfig(),...args},{configured:config.pythonPath,signal})
+  const blenderExecute=(operation,run_root,input_path,input_sha256,output_path,parameters,signal)=>
+    blenderCall('execute_mesh',{operation,run_root,input_path,input_sha256,output_path,parameters},signal)
+
   async function findPython() {
     const candidates = []
     if (config.pythonPath) candidates.push(config.pythonPath)
@@ -281,8 +282,10 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         })
       }
 
-      const blender = await findBlender({ configured: config.blenderPath, signal: exec.signal })
-      if (blender) {
+      let blender
+      try { blender = await blenderCall('probe',{},exec.signal) }
+      catch (error) { if (exec.signal?.aborted) throw error; blender={available:false,reason:error.message} }
+      if (blender?.available) {
         checks.push({ id: 'blender', status: 'ok', detail: blender.path + ' | ' + blender.version })
         capabilities.views = true
         capabilities.print = true
@@ -290,8 +293,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         checks.push({
           id: 'blender',
           status: 'warn',
-          detail: 'Blender not found. Six views, the STL export and the drawing sheet need it; '
-            + 'set blenderPath or put blender on PATH. Everything before the model still works.',
+          detail: blender?.reason || 'Blender unavailable. Configure Blender and the Python connector before rendering or exporting.',
         })
       }
 
@@ -1512,7 +1514,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const runId = String(args.run_id)
       const variant = checkedVariant(args.variant)
-      const size = Math.min(Math.max(Number(args.size || 900), 256), 2000)
+      const size = Math.trunc(Math.min(Math.max(Number(args.size || 900), 256), 2000))
       const manifest = await loadManifest(runsRoot, runId)
       const candidate = manifest.models?.[variant]
       if (!candidate?.file) {
@@ -1524,21 +1526,11 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         return { ok: false, error: 'model file no longer matches its recorded sha256; refusing to render a different file' }
       }
 
-      const blender = await findBlender({ configured: config.blenderPath, signal: exec.signal })
-      if (!blender) {
-        return {
-          ok: false,
-          error: 'Blender not found. Install Blender 4.x/5.x, put it on PATH, or set blenderPath in the plugin config. Views are the review evidence, so this step cannot be skipped.',
-        }
-      }
-
       const runDir = runDirOf(runsRoot, runId)
       const viewsDir = path.join(runDir, 'models', variant, 'qa', 'views')
       const tmpDir = path.join(runDir, 'models', variant, 'qa', 'views-tmp')
       await fs.rm(tmpDir, { recursive: true, force: true })
-      const rendered = await renderViews({
-        blender: blender.path, script: VIEWS_SCRIPT, glb: modelAbs, outDir: tmpDir, size, signal: exec.signal,
-      })
+      const rendered = await blenderExecute('render_views',runDir,modelAbs,modelSha,tmpDir,{size},exec.signal)
       const missing = VIEW_ORDER.filter((name) => !rendered.views.some((view) => view.view === name))
       if (missing.length > 0) {
         return { ok: false, error: 'Blender returned an incomplete set; missing ' + missing.join(', ') }
@@ -1587,7 +1579,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         sheet: sheetFile,
         sheet_error: sheetError,
         size,
-        blender_version: blender.version,
+        blender_version: rendered.blender_version,
         bounds: rendered.bounds ?? null,
         meshes: rendered.meshes ?? null,
         rendered_at: at,
@@ -1608,7 +1600,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         views: record.files,
         sheet_file: sheetFile,
         bounds: rendered.bounds ?? null,
-        blender_version: blender.version,
+        blender_version: rendered.blender_version,
       }
     },
   })
@@ -1934,22 +1926,11 @@ export function registerLegacyTools({register,resolveEnv,config}) {
       if (modelSha !== lock.sha256) {
         return { ok: false, error: 'the locked model no longer matches its sha256; re-lock it first' }
       }
-      const blender = await findBlender({ configured: config.blenderPath, signal: exec.signal })
-      if (!blender) {
-        return { ok: false, error: 'Blender not found; the STL export needs it. Set blenderPath or install Blender 4.x/5.x.' }
-      }
-
       const runDir = runDirOf(runsRoot, runId)
       const outDir = path.join(runDir, 'deliverables', 'print')
       await fs.mkdir(outDir, { recursive: true })
       const stlPath = path.join(outDir, 'model.stl')
-      const result = await runBlenderScript({
-        blender: blender.path,
-        script: STL_SCRIPT,
-        args: ['--glb', modelAbs, '--stl', stlPath, '--target-mm', String(targetMm), '--axis', declared.axis],
-        timeoutMs: 300000,
-        signal: exec.signal,
-      })
+      const result = await blenderExecute('export_stl',runDir,modelAbs,modelSha,stlPath,{target_mm:targetMm,axis:declared.axis},exec.signal)
 
       const stlSha = await sha256File(stlPath)
       const at = nowIso()
@@ -2278,7 +2259,7 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         ? boxes.reduce((a,b) => [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[1,1,0,0])
         : context.recognition.subject_scope?.bbox_normalized
       const thickness = Math.min(Math.max(Number(args.thickness || 0.22), 0.05), 0.6)
-      const segments = Math.min(Math.max(Number(args.segments || 320), 96), 640)
+      const segments = Math.trunc(Math.min(Math.max(Number(args.segments || 320), 96), 640))
       const tolerance = Math.min(Math.max(Number(args.tolerance || 26), 4), 90)
 
       const runDir = runDirOf(runsRoot, runId)
@@ -2302,21 +2283,12 @@ export function registerLegacyTools({register,resolveEnv,config}) {
         }
       }
 
-      const blender = await findBlender({ configured: config.blenderPath, signal: exec.signal })
-      if (!blender) return { ok: false, error: 'Blender not found; the relief is built with it. Set blenderPath or install Blender 4.x/5.x.' }
-
       const glbPath = path.join(workDir, 'fallback-relief.glb')
-      const colour = (mask.average_colour || [200, 200, 200]).join(',')
-      const relief = await runBlenderScript({
-        blender: blender.path,
-        script: RELIEF_SCRIPT,
-        args: ['--mask', maskPath, '--glb', glbPath, '--thickness', String(thickness), '--segments', String(segments), '--colour', colour],
-        timeoutMs: 300000,
-        signal: exec.signal,
-      })
+      const colour = (mask.average_colour || [200, 200, 200]).map(v=>Math.round(v))
+      const maskSha = await sha256File(maskPath)
+      const relief = await blenderExecute('silhouette_relief',runDir,maskPath,maskSha,glbPath,{thickness,segments,colour},exec.signal)
 
       const modelSha = await sha256File(glbPath)
-      const maskSha = await sha256File(maskPath)
       const at = nowIso()
       const record = {
         variant: 'A',
