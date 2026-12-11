@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 async function loadCore() {
-  for (const base of [path.resolve(here, '../runtime'), path.resolve(here, '../../../packages/dsh-image2project')]) {
+  for (const base of [path.resolve(here, '../runtime'), path.resolve(here, '../../../packages/image2project')]) {
     // Use pathToFileURL rather than hand-building URLs: paths can contain #, spaces and Unicode.
     const { pathToFileURL } = await import('node:url')
     const entry = path.join(base, 'src', 'tools.js')
