@@ -1,9 +1,9 @@
 // Independent nominal-geometry check before professional CAD execution.
 import {runNative} from '../../math/native-execution.js';
 const near=(a,b)=>typeof a==='number'&&Number.isFinite(a)&&Math.abs(a-b)<=1e-7*Math.max(1,Math.abs(b));
-export async function checkNativeCabinet(model,signal){
+export async function checkNativeCabinet(model,signal,options={}){
  const p=model.nominal_inputs;
- const native=await runNative('open-cabinet',['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count'].map(k=>p[k]),signal);
+ const native=await runNative('open-cabinet',['width_mm','height_mm','depth_mm','panel_mm','back_mm','shelf_count'].map(k=>p[k]),signal,options);
  if(!native){
   if(process.env.I2P_REQUIRE_NATIVE==='1')throw Error('NATIVE_KERNEL_REQUIRED');
   return {status:'COMPATIBILITY_JS_ONLY',reason:'Native kernel not installed; native parity not checked.'};

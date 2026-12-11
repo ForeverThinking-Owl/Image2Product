@@ -12,6 +12,7 @@ license = {text = "MIT"}
 
 [project.scripts]
 i2p-domain = "i2p_domain.protocol:main"
+i2p-math = "i2p_interfaces.math_stdio:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

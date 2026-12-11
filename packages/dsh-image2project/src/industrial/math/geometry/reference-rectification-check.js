@@ -14,7 +14,7 @@ function compare(a,b){
  }else if(a!==b)throw Error('reference rectification backend metadata mismatch');
 }
 
-export async function checkReferenceRectification(input,analysis,{signal,execute=executePreferredAlgorithm}={}){
+export async function checkReferenceRectification(input,analysis,{signal,configured,execute=executePreferredAlgorithm}={}){
  const {image_width_px:w,image_height_px:h,observation:o}=input;
  const front=o.front_quad_px,side=o.right_quad_px;
  // Only compare edge points actually accepted by the reference fit.
@@ -26,7 +26,7 @@ export async function checkReferenceRectification(input,analysis,{signal,execute
   const args={image_width_px:w,image_height_px:h,quad_px:quad,points_px:points};
   const expected=executeAlgorithm(algorithm,args);
   if(!expected.ok)throw Error('reference rectification compatibility check failed: '+expected.error);
-  const actual=await execute(algorithm,args,{signal});
+  const actual=await execute(algorithm,args,{signal,configured});
   if(!actual.ok)throw Error('reference rectification execution blocked: '+actual.error);
   for(const key of ['rectified_uv','unit_to_image_matrix','corner_mapping_error_px','authority','note'])compare(actual.result[key],expected.result[key]);
   checks.push({face,algorithm_id:actual.algorithm_id,algorithm_version:actual.algorithm_version,point_count:points.length,execution_backend:actual.execution_backend,authority:'NUMERICAL_PARITY_ONLY_NOT_PIXEL_ACCURACY'});

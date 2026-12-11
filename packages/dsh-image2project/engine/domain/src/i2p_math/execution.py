@@ -24,11 +24,21 @@ def native_check(algorithm_id, native_values):
     return native.execute(algorithm_id, native_values, file) if file else None
 
 
-def execute(algorithm_id, inputs, native_values=None):
+def execute(algorithm_id, inputs=None, native_values=None, host_fields=None):
     spec = lookup(algorithm_id)
-    exact(inputs, spec["input_fields"])
-    finite_tree(inputs)
     adapter = spec["input_adapter"]
+    if adapter == "host_native":
+        # The existing typed host codec validates the structured input and sends
+        # a bounded flat numeric stream. Do not send a deep cut tree across JSON
+        # twice or silently reduce the original native tree-depth limit.
+        require(inputs is None and isinstance(host_fields, list) and
+                all(isinstance(key, str) for key in host_fields) and
+                sorted(host_fields) == sorted(spec["input_fields"]),
+                "reviewed host input fields required")
+    else:
+        require(host_fields is None, "unexpected host input fields")
+        exact(inputs, spec["input_fields"])
+        finite_tree(inputs)
     if adapter == "host_compatibility":
         require(native_values is None, "unexpected native values")
         return {"route": "compatibility", "reason": "native port not implemented"}
