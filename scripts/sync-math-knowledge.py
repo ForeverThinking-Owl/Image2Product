@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-directory = ROOT / "packages/dsh-image2project/src/industrial/math/knowledge"
+directory = ROOT / "packages/dsh-image2project/engine/domain/src/i2p_math/knowledge"
 metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
 order = metadata.pop("entry_order")
 paths = metadata.pop("category_files")

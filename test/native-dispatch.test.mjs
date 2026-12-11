@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {executeAlgorithm} from '../packages/dsh-image2project/src/industrial/math/registry.js';
+import {executeAlgorithm,mathDefinition} from '../packages/dsh-image2project/src/industrial/math/registry.js';
 import {executePreferredAlgorithm,resolveNativeKernel} from '../packages/dsh-image2project/src/industrial/math/native-execution.js';
 import {browserShapeRefresh} from '../packages/dsh-image2project/src/industrial/product/shape-reference.js';
 import {checkReferenceRectification} from '../packages/dsh-image2project/src/industrial/math/geometry/reference-rectification-check.js';
@@ -34,7 +34,7 @@ test('native preferred execution preserves registered contracts',async()=>{
  if(!native&&process.env.I2P_REQUIRE_NATIVE==='1')assert.fail('required native executable missing');
  for(const [id,input] of examples){
   const a=await executePreferredAlgorithm(id,input),b=executeAlgorithm(id,input);
-  assert.equal(a.ok,true,JSON.stringify(a));assert.equal(a.execution_backend.kind,native?'native_cpp':'js_compatibility');equal(a.result,b.result);
+  assert.equal(a.ok,true,JSON.stringify(a));assert.equal(a.execution_backend.kind,native?'native_cpp':mathDefinition(id).fallback_backend);equal(a.result,b.result);
  }
  const invalid=await executePreferredAlgorithm('geometry.even_openings',{span_mm:'100',thickness_mm:10,divider_count:2});
  assert.equal(invalid.ok,false);
