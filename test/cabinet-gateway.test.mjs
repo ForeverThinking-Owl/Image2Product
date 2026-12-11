@@ -33,10 +33,10 @@ test('versioned cabinet parameters, restricted provider, optional CAD three-chan
  const missing=await store.save({...args,parameters:{width_mm:800}});
  assert.equal(missing.preflight.state,'NEED_PARAMETERS');
  assert.equal(await store.head(),null);
- const saved=await store.save({...args,design_proposals:proposal});assert.equal(saved.product_ir.nominal_geometry.parts.length,8);
+ const saved=await store.save({...args,design_proposals:proposal});assert.equal(saved.ok,true,JSON.stringify(saved));assert.equal(saved.product_ir.nominal_geometry.parts.length,8);
  assert.deepEqual(Object.keys(saved.calculation_backends).sort(),['contacts','geometry','preflight']);
  for(const backend of Object.values(saved.calculation_backends)){
-  assert.ok(['native_cpp','js_compatibility'].includes(backend.kind));
+  assert.ok(['native_cpp','python_stdlib'].includes(backend.kind));
   if(process.env.I2P_REQUIRE_NATIVE==='1'||process.env.I2P_NATIVE_KERNEL)assert.equal(backend.kind,'native_cpp');
  }
  assert.deepEqual((await store.get()).calculation_backends,saved.calculation_backends);
