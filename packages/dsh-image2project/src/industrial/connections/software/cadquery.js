@@ -28,7 +28,7 @@ const close=(a,b)=>typeof a==='number'&&Number.isFinite(a)&&Math.abs(a-b)<=Math.
 const vector=(a,b)=>Array.isArray(a)&&a.length===b.length&&a.every((x,i)=>close(x,b[i]));
 export async function execute({jobDir,request,rev,configuration,signal,environment,printScale}){
  const ir=rev.doc.product_ir,m=ir.nominal_geometry,n=m.nominal_inputs;
- const native=await checkNativeCabinet(m,signal,{configured:configuration.pythonPath});
+ const native=await checkNativeCabinet(m,signal,{configured:configuration?.pythonPath});
  for(const folder of ['scripts','reports','logs'])await fs.mkdir(path.join(jobDir,folder));
  const snapshot=path.join(jobDir,'scripts','cadquery_cabinet.py');
  await fs.copyFile(script,snapshot,fs.constants.COPYFILE_EXCL);
