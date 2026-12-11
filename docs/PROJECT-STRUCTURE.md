@@ -27,6 +27,9 @@ Image2Project/
           manufacturing/       material and cutting-tree validation
           industries/furniture/ cabinet geometry and reference fitting
           execution.py         closed mathematical execution service
+        src/i2p_connectors/     connector registry, typed port and active adapters
+          inventory.json        authoritative capability declarations and provider pins
+          adapters/             fixed CadQuery process and result validation
     assets/                     viewer assets with upstream license
     templates/                  versioned design templates
     src/tools.js                composition root: registration, locks, trace
@@ -36,13 +39,12 @@ Image2Project/
       math/                     thin Python math bridge and numerical verification
       product/                  Product IR, evidence and parameter review
       workflow/                 feedback, event journal and revision transitions
-      gateway/                  provider routing and artifact receipts
+      gateway/                  host job/receipt orchestration; Python provider routing
       connections/
         models/                 AI model API adapters
-        software/               engineering software adapters
+        software/               host viewer adapter; OpenCV documentation only
         data/                   sourced data interfaces
         hardware/               equipment profiles
-        lock.json               reviewed provider pins
   third_party/mcp/              optional pinned local checkout, ignored by Git
   build/, dist/                 generated build/install artifacts, ignored
 ```

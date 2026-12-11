@@ -1,0 +1,24 @@
+"""Private, bounded connector protocol. Not an arbitrary filesystem or shell API."""
+import subprocess
+from i2p_connectors import registry, service
+from i2p_transport.json_stdio import serve
+
+PROTOCOL = "i2p-python-connectors/1.0"
+OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry.connection_lock,
+              "providers": service.providers, "describe": service.describe, "probe": service.probe, "execute": service.execute}
+
+
+def dispatch(request):
+    if not isinstance(request, dict) or set(request) != {"protocol", "operation", "arguments"} or request["protocol"] != PROTOCOL:
+        raise ValueError("invalid connector request")
+    operation, args = request["operation"], request["arguments"]
+    if not isinstance(operation, str) or operation not in OPERATIONS or not isinstance(args, dict):
+        raise ValueError("unknown connector operation")
+    try:
+        return OPERATIONS[operation](**args)
+    except subprocess.TimeoutExpired:
+        raise ValueError("professional software execution timed out") from None
+
+
+def main():
+    serve(PROTOCOL, dispatch, 2 * 1024 * 1024, 4 * 1024 * 1024)

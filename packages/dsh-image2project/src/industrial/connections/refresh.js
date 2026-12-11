@@ -2,7 +2,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {bytes,sha,safeDir,readRegular} from '../product/store.js';
-export async function connectionLock(){return JSON.parse(await fs.readFile(new URL('./lock.json',import.meta.url),'utf8'))}
+import {runConnector} from '../python-domain.js';
+export const connectionLock=(options={})=>runConnector('connection_lock',{},options);
 async function readPublic(url,signal){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000),abort=()=>controller.abort();
  if(signal?.aborted)controller.abort();else signal?.addEventListener('abort',abort,{once:true});
@@ -14,8 +15,8 @@ async function readPublic(url,signal){
   return {data:Buffer.concat(chunks),etag:r.headers.get('etag')};
  }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
-export async function refreshConnection(providerId,{online=true,signal,probe=null}={}){
- const lock=await connectionLock(),p=lock.providers.find(x=>x.id===providerId);
+export async function refreshConnection(providerId,{online=true,signal,probe=null,configured}={}){
+ const lock=await connectionLock({configured,signal}),p=lock.providers.find(x=>x.id===providerId);
  if(!p)return {ok:false,error:'NO_REGISTERED_REFRESH_SOURCE',provider_id:providerId,known_providers:lock.providers.map(x=>x.id)};
  let upstream={status:'OFFLINE_NOT_CHECKED'};
  if(online&&process.env.I2P_OFFLINE!=='1'){

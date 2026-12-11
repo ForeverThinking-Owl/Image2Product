@@ -1,6 +1,6 @@
 # Image2Project — repository instructions
 
-Read VERSION, RELEASE.json, docs/PROJECT-STRUCTURE.md and the shared skills/image2project/SKILL.md before modifying the project. Use English for all authored documentation, code comments, interfaces and generated default labels. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
+Read the execution checklist in README.md, VERSION, RELEASE.json, docs/PROJECT-STRUCTURE.md and the shared skills/image2project/SKILL.md before modifying the project. Use English for all authored documentation, code comments, interfaces and generated default labels. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
 
 ## Product boundaries
 - A domain plugin for DeepSeek Harness, Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, not a general-purpose agent or a new 3D generative foundation model. Integrate specialist shape-generation providers; concentrate local development on evidence, ratios, parameterized design, deterministic engineering, iteration, verification and delivery.
@@ -29,7 +29,7 @@ Read VERSION, RELEASE.json, docs/PROJECT-STRUCTURE.md and the shared skills/imag
 ## Connections and verification
 - AI models: official API first, then MCP, then local SDK. Engineering software: trusted MCP first, then official API, native SDK or CLI. Data and hardware are distinct connection types.
 - Discover actual routes via i2p_capabilities. Refresh selected providers before use; inspect actual versions/tools and public upstream changes. No unreviewed automatic upgrades. Only enabled, validated adapters may execute.
-- Current Tripo REST tools remain separate from the unified gateway; CadQuery is the first gateway adapter. Local MCP lives in mcp/ and skills/image2project/scripts/. Third-party source checkout is explicit, pinned and disabled until reviewed.
+- Current Tripo REST tools remain separate from the unified gateway; CadQuery is the first Python gateway adapter. Use i2p_connectors/inventory.json for capability declarations and reviewed connection pins; the Python service controls admitted execution routes. The host retains receipt and browser orchestration until those responsibilities migrate. Local MCP lives in mcp/ and skills/image2project/scripts/. Third-party source checkout is explicit, pinned and disabled until reviewed.
 - Never expose secrets, automatically retry ambiguous paid tasks, upload confidential inputs without permission, or operate machinery without separate authorization.
 
 ## Storage and revisions
@@ -41,4 +41,4 @@ Read VERSION, RELEASE.json, docs/PROJECT-STRUCTURE.md and the shared skills/imag
 ## Repository maintenance
 - One tool composition root, one shared Skill. Run npm run sync:dsh-skill after editing Skill or workflow. Avoid duplicate core implementations per host.
 - Keep only current product source, required resources, operational configuration, build/package tooling and current documentation. Review platform-specific dependency locks under requirements/. Build and verify the actual runtime outside the tracked repository. Do not keep development-history documents, standalone test code, example run data or obsolete experiments in the source tree.
-- Update VERSION, RELEASE.json and all package/plugin manifests together. Report actual verification scope and limitations. Do not publish or claim production readiness without the required engineering validation.
+- Update the README execution checklist only when the stated completion criteria are met. Update VERSION, RELEASE.json and all package/plugin manifests together. Report actual verification scope and limitations. Do not publish or claim production readiness without the required engineering validation.

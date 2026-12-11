@@ -9,6 +9,7 @@ const exec=promisify(execFile);
 const script=fileURLToPath(new URL('../../engine/domain/core.py',import.meta.url));
 const applicationScript=fileURLToPath(new URL('../../engine/domain/application.py',import.meta.url));
 const mathScript=fileURLToPath(new URL('../../engine/domain/mathematics.py',import.meta.url));
+const connectorScript=fileURLToPath(new URL('../../engine/domain/connectors.py',import.meta.url));
 export const domainContracts=JSON.parse(readFileSync(new URL('../../engine/domain/src/i2p_domain/contracts.json',import.meta.url),'utf8'));
 const protocol='i2p-python-domain/1.0';
 const operations=new Set(['probe','normalize_proposals','complete_design','design_record','normalize_sources','fill_sources','source_record','normalize_annotations','plan_iteration','build_cabinet_ir']);
@@ -24,11 +25,12 @@ function checkSourceUrls(operation,result){
   if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!url.hostname||url.hostname==='localhost')throw Error('public HTTP(S) source URL required');
  }
 }
+const connectorOperations=new Set(['capabilities','connection_lock','providers','describe','probe','execute']);
 async function callPython(channel,operation,args={},options={}){
- const application=channel==='application',math=channel==='math';
- const allowed=math?mathOperations:application?applicationOperations:operations;
- const wireProtocol=math?'i2p-python-math/1.0':application?'i2p-python-application/1.0':protocol;
- const entry=math?mathScript:application?applicationScript:script;
+ const application=channel==='application',math=channel==='math',connector=channel==='connector';
+ const allowed=connector?connectorOperations:math?mathOperations:application?applicationOperations:operations;
+ const wireProtocol=connector?'i2p-python-connectors/1.0':math?'i2p-python-math/1.0':application?'i2p-python-application/1.0':protocol;
+ const entry=connector?connectorScript:math?mathScript:application?applicationScript:script;
  const inputLimit=(math?16:application?8:2)*1024*1024;
  const outputLimit=(math?48:application?16:4)*1024*1024+4096;
  if(!allowed.has(operation))throw Error('unknown Python '+channel+' operation');
@@ -43,7 +45,7 @@ async function callPython(channel,operation,args={},options={}){
   if(options.signal?.aborted)throw Error('domain call cancelled');
   let output;
   try{
-   const running=exec(python,['-I','-B',entry],{signal:options.signal,timeout:math?35000:application?30000:15000,maxBuffer:outputLimit,windowsHide:true,encoding:'utf8'});
+   const running=exec(python,['-I','-B',entry],{signal:options.signal,timeout:connector?(operation==='execute'?300000:operation==='probe'?70000:15000):math?35000:application?30000:15000,maxBuffer:outputLimit,windowsHide:true,encoding:'utf8'});
    running.child.stdin.on('error',()=>{});
    running.child.stdin.end(payload,'utf8');
    output=await running;
@@ -57,7 +59,7 @@ async function callPython(channel,operation,args={},options={}){
   if(!reply||reply.protocol!==wireProtocol||typeof reply.ok!=='boolean')throw Error('invalid Python domain protocol response');
   if(!reply.ok)throw Error(typeof reply.error==='string'?reply.error:'Python domain validation failed');
   if(!Object.hasOwn(reply,'result'))throw Error('missing Python domain result');
-  if(!application&&!math)checkSourceUrls(operation,reply.result);
+  if(!application&&!math&&!connector)checkSourceUrls(operation,reply.result);
   return reply.result;
  }
  throw Error('Python domain unavailable; install Python 3.8+ or configure I2P_PYTHON or pythonPath');
@@ -67,3 +69,5 @@ export const runDomain=(operation,args={},options={})=>callPython('domain',opera
 export const runApplication=(operation,args={},options={})=>callPython('application',operation,args,options);
 
 export const runMath=(operation,args={},options={})=>callPython('math',operation,args,options);
+
+export const runConnector=(operation,args={},options={})=>callPython('connector',operation,args,options);
