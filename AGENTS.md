@@ -8,6 +8,10 @@ Read VERSION, RELEASE.json, CHANGELOG.md, docs/PROJECT-STRUCTURE.md and the shar
 - Exactly three delivery channels: Web appearance, 3D-print prototype and engineering documents. Digital checks do not constitute production release.
 - First supported industrial profile: open rectangular panel-furniture cabinet. Do not force unsupported products into this profile.
 
+## Host visual evidence
+- Use the host multimodal model (or actual user observations) for recognition, semantic parts, and reliable pixel annotations. Do not introduce a required local detector, duplicate vision model, or OpenCV dependency. For cabinet reference fitting, provide annotation_context with original raster identity and limitations where supported; omit uncertain landmarks rather than fabricating coordinates. Numerical rectification checks are not visual recognition or measurement accuracy.
+- Recompute only unconfirmed generated-shape suggestions when the anchor changes. Retain independent user, source and previous reviewed values unless explicitly edited. The parameter form requires stale suggestions to be refreshed or consciously kept before export.
+
 ## Mathematics and parameter acquisition
 - Classify knowledge separately as theorem, mathematical formula, mathematical constant, exact conversion, empirical formula, engineering model, numerical algorithm, heuristic or numerical tolerance. Do not relabel empirical fits or software thresholds as universal laws. Record empirical evidence, calibration range and uncertainty. See docs/MATH-KNOWLEDGE-AND-PRECISION.md.
 - Keep category-specific math knowledge records and the generated catalog synchronized with npm run sync:knowledge. New empirical entries require validated evidence; an empty category is acceptable.

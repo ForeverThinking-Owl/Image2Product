@@ -12,6 +12,10 @@ Recognition → specialist 3D candidate and early unapproved Web review → math
 
 Acquire parameters proactively: existing requirements and project history, actual image evidence, registered mathematical deductions, manufacturer/standard-part/material references, then reasoned design proposals. Ask only unresolved important decisions and consolidate confirmation. Never fabricate measurement facts or engineering formulas.
 
+## P0 development increment
+
+Host-provided reference annotations can now declare original raster identity, origin and limitations. The reference route checks native-preferred projective rectification against the established compatibility calculation; it does not add a vision detector or claim measured accuracy. The offline parameter form refreshes stale generated-shape suggestions after anchor edits without overriding independently supplied values. These changes retain the existing algorithm, tool and release contract versions.
+
 ## Current scope
 
 - First industrial profile: open rectangular panel-furniture cabinet, fixed equally spaced shelves, optional applied back. Annotated photograph fitting, six independent nominal dimensions, offline HTML review, CAD assembly/parts, GLB/HTML, scaled STL, nominal panel schedule and projection SVG. No automatic image landmark detector, complete production drawings, validated joinery/material/load, or production release.

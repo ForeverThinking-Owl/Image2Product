@@ -11,6 +11,8 @@ import {executePreferredAlgorithm} from '../math/native-execution.js';
 import {designCompletionRecord} from './design-completion.js';
 import {parameterSourceRecord} from './parameter-sources.js';
 import {readShapeEvidence,buildShapeBinding,verifyHistoricalShapeBinding} from './shape-reference.js';
+import {normalizeHostAnnotations} from './host-annotations.js';
+import {checkReferenceRectification} from '../math/geometry/reference-rectification-check.js';
 
 export const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
@@ -115,13 +117,16 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   if(!r.ok)throw Error(r.error);
   return {algorithm_id:r.algorithm_id,algorithm_version:r.algorithm_version,analysis:r.result};
  }
- async function analyzeReference({subject_id,observation,known_parameters={}},{signal}={}){
+ async function analyzeReference({subject_id,observation,known_parameters={},annotation_context},{signal}={}){
   return locked(async()=>{
    const binding=await source(),subject=await referenceSubject(binding,subject_id);
    const {info}=await referenceImage(binding);
    const input={image_width_px:info.width,image_height_px:info.height,observation,known_parameters};
+   const context=normalizeHostAnnotations(annotation_context,binding,info);
    const calculation=calculateReference(input);
-   const doc={schema_version:'i2p-reference-analysis/1.0',run_id:runId,subject_id,source_binding:binding,input,...calculation,annotation_authority:'HOST_OR_USER_ANNOTATIONS_NOT_AUTOMATIC_DETECTION'};
+   const rectification_checks=await checkReferenceRectification(input,calculation.analysis,{signal});
+   if(canonical(await source())!==canonical(binding))throw Error('reference source changed during calculation');
+   const doc={schema_version:'i2p-reference-analysis/1.0',run_id:runId,subject_id,source_binding:binding,input,...calculation,annotation_authority:'HOST_OR_USER_ANNOTATIONS_NOT_AUTOMATIC_DETECTION',...(context?{annotation_context:context}:{}),rectification_checks};
    const payload=bytes(doc),id=sha(payload);
    await safeDir(root,references);
    const file=path.join(references,id+'.json');
@@ -129,7 +134,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
    const check=calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?await executePreferredAlgorithm('furniture.open_cabinet_preflight',{parameters:calculation.analysis.candidate_parameters},{signal}):null;
    if(check&&!check.ok)return {ok:false,error:'CABINET_PREFLIGHT_BLOCKED',detail:check.error,reference_sha256:id,production_release:'NONE'};
    const preflight=check?.result??null;
-   return {ok:true,run_id:runId,reference_sha256:id,source_binding_sha256:sha(bytes(binding)),subject:{id:subject_id,name:subject.name??null,category:subject.category??null},analysis:calculation.analysis,preflight,preflight_backend:check?.execution_backend??null,file,next_action:calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?'REVIEW_REFERENCE_AND_SOLVE_PARAMETERS':'OBTAIN_PROFILE_EVIDENCE_OR_REPORT_UNSUPPORTED',production_release:'NONE'};
+   return {ok:true,run_id:runId,reference_sha256:id,source_binding_sha256:sha(bytes(binding)),subject:{id:subject_id,name:subject.name??null,category:subject.category??null},analysis:calculation.analysis,annotation_context:context,rectification_checks,preflight,preflight_backend:check?.execution_backend??null,file,next_action:calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?'REVIEW_REFERENCE_AND_SOLVE_PARAMETERS':'OBTAIN_PROFILE_EVIDENCE_OR_REPORT_UNSUPPORTED',production_release:'NONE'};
   });
  }
  async function loadReference(id,binding){
@@ -141,6 +146,7 @@ export async function openProductStore({runsRoot,repoRoot,runId}){
   await referenceSubject(binding,doc.subject_id);
   const {info}=await referenceImage(binding);
   if(doc.input.image_width_px!==info.width||doc.input.image_height_px!==info.height)throw Error('reference raster dimensions changed');
+  if(doc.annotation_context!==undefined)normalizeHostAnnotations(doc.annotation_context,binding,info);
   const recomputed=calculateReference(doc.input);
   if(recomputed.algorithm_id!==doc.algorithm_id||recomputed.algorithm_version!==doc.algorithm_version||canonical(recomputed.analysis)!==canonical(doc.analysis))throw Error('reference calculation changed; regenerate with the current registered algorithm');
   return {...doc,reference_sha256:id,file};

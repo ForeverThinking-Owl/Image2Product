@@ -59,6 +59,24 @@ export function browserShapeSuggestions(ratios,anchorField,known){
  return suggestions;
 }
 
+// Recompute only untouched shape-generated fields and blanks; preserve user edits,
+// sourced values and previous reviewed revisions. Self-contained for offline HTML.
+export function browserShapeRefresh(ratios,anchorField,known,tracked={}){
+ const updates={},nextTracked={},stale=[];
+ const a=known[anchorField],r=ratios[anchorField];
+ const anchorValid=typeof a==='number'&&Number.isFinite(a)&&a>=1e-6&&a<=100000&&r>=1e-6&&r<=1;
+ for(const id of ['width_mm','height_mm','depth_mm']){
+  if(id===anchorField)continue;
+  const old=known[id],owned=Object.hasOwn(tracked,id)&&old===tracked[id];
+  if(!owned&&old!==null&&old!==undefined)continue;
+  const v=anchorValid?a*ratios[id]/r:null;
+  const valid=typeof v==='number'&&Number.isFinite(v)&&v>=1e-6&&v<=100000;
+  if(valid){updates[id]=v;nextTracked[id]=v;if(owned&&Math.abs(v-old)>1e-12*Math.max(1,Math.abs(old)))stale.push(id);}
+  else if(owned){updates[id]=null;stale.push(id);}
+ }
+ return {updates,tracked:nextTracked,stale};
+}
+
 export async function evaluateShape(evidence,known,{signal,execute=executePreferredAlgorithm}={}){
  const anchor_field=evidence.request.anchor_field,anchor_mm=known[anchor_field];
  const result={state:'NEED_ANCHOR',anchor_field,anchor_mm:inRange(anchor_mm)?anchor_mm:null,nominal_predictions:{},suggestions:{},filled_fields:[],conflicts:[],warnings:[],calculations:[],candidate_parameters:{...known}};
