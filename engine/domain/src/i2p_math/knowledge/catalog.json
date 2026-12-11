@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.5.0",
+  "catalog_version": "1.6.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -519,6 +519,51 @@
         "engineering.sampled_plane_fit",
         "engineering.sampled_direction_zone"
       ]
+    },
+    {
+      "id": "algorithm.projected_circle_fit",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Projected three-dimensional circle candidate",
+      "statement": "Fit the orthogonal least-squares plane, project centered coordinates, solve the conditioned two-dimensional algebraic seed and refine the radial residual sum with bounded local Gauss-Newton steps and decreasing-cost backtracking. Reject ambiguous, incomplete-arc or nonconverged fits.",
+      "assumptions": [
+        "Labelled transverse ring samples; equal sample weights",
+        "No global optimality, unmeasured surface, calibration or standard-conformity claim"
+      ],
+      "algorithms": [
+        "engineering.sampled_circle_fit"
+      ]
+    },
+    {
+      "id": "algorithm.section_cylinder_fit",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Section-center cylinder candidate",
+      "statement": "Fit each transverse section circle, then fit the orthogonal line of the centers using the largest covariance eigenvector. Use the mean radial distance of all wall samples to that line as the radius. Guard ring station separation, relative plane orientation and angular coverage.",
+      "assumptions": [
+        "Section-center weighting is equal per ring, not a general all-point cylinder minimizer",
+        "Use a single candidate axis for every sample; bounded labelled sampling only"
+      ],
+      "algorithms": [
+        "engineering.section_cylinder_fit"
+      ]
+    },
+    {
+      "id": "formula.radial_envelope",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Radial envelope and exact guarded comparison",
+      "statement": "For nonzero d, squared distance to line o+t*d is ||p-o||^2-((p-o) dot d)^2/(d dot d). For min/max squared distances L,H and nonnegative b, sqrt(H)-sqrt(L)<=b iff H-L-b^2<=0 or (H-L-b^2)^2<=4 b^2 L. Any concrete center or axis gives an upper bound on the corresponding sampled minimum-zone radial width. A point perturbation bounded by e changes fixed-line distance by at most e and width by at most 2e.",
+      "assumptions": [
+        "Candidate projection/reference held fixed for the certificate; finite sampled points",
+        "No general minimum-zone lower certificate or physical form acceptance",
+        "Reference literature distinguishes least-squares and Chebyshev fits"
+      ],
+      "algorithms": [
+        "engineering.sampled_circle_fit",
+        "engineering.section_cylinder_fit"
+      ],
+      "source": "https://www.nist.gov/publications/reference-algorithms-chebyshev-and-one-sided-data-fitting-coordinate-metrology"
     }
   ]
 }

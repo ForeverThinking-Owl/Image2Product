@@ -501,6 +501,57 @@
         "declared deterministic projection error includes reference uncertainty where applicable"
       ],
       "source": null
+    },
+    {
+      "id": "engineering.sampled_circle_fit",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "points_mm",
+        "section_plane_limit_mm",
+        "roundness_limit_mm",
+        "point_error_bound_mm"
+      ],
+      "description": "Projected 3D circle fit with bounded local radial least squares and sampled radial envelope",
+      "formula": "project to fitted plane; minimize sum((r_i-mean(r))^2) locally; width=max(r_i)-min(r_i)",
+      "assumptions": [
+        "6..128 distinct labelled decimal mm points from one transverse ring",
+        "bounded conditioned local fit with angular coverage guard; no global minimizer claim",
+        "candidate radial width is a sampled minimum-zone upper certificate only; projected ring and declared deterministic error"
+      ],
+      "source": null
+    },
+    {
+      "id": "engineering.section_cylinder_fit",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "sections",
+        "section_plane_limit_mm",
+        "roundness_limit_mm",
+        "cylindricity_limit_mm",
+        "point_error_bound_mm"
+      ],
+      "description": "Multi-ring cylinder candidate and common-axis sampled radial envelope",
+      "formula": "orthogonal line through fitted section centers; radius=mean(distance(p_i,line)); width=max(r_i)-min(r_i)",
+      "assumptions": [
+        "3..16 labelled transverse rings, 6..128 points per ring; independent section fits",
+        "axis is a section-center line, not a globally optimal all-point cylinder",
+        "exact guarded candidate radial width; no minimum-zone failure claim from one axis"
+      ],
+      "source": null
     }
   ],
   "cabinet_fields": [

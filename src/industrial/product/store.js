@@ -41,13 +41,13 @@ export async function atomic(file,data){
  try{await fs.writeFile(tmp,data,{flag:'wx'});await fs.rename(tmp,file)}finally{await fs.rm(tmp,{force:true})}
 }
 export const intents=['replicate','redesign','new_design','concept'];
-export async function buildCabinetIR(parameters,name,intent,designProposals={},parameterSources={},computed=null,computedContacts=null,options={},materialPlan=null,joineryPlan=null,tolerancePlan=null,gdtPlan=null,surfacePlan=null){
+export async function buildCabinetIR(parameters,name,intent,designProposals={},parameterSources={},computed=null,computedContacts=null,options={},materialPlan=null,joineryPlan=null,tolerancePlan=null,gdtPlan=null,surfacePlan=null,borePlan=null){
  const solved=computed??await executePreferredAlgorithm('furniture.open_cabinet',parameters,options);
  if(!solved.ok)throw Error(solved.error);
  const contacts=computedContacts??await executePreferredAlgorithm('geometry.face_contacts',{parts:solved.result.parts},options);
  if(!contacts.ok)throw Error(contacts.error);
  // Math and canonical serialization remain unchanged.
- return runDomain('build_cabinet_ir',{parameters,name,intent,proposals:designProposals,sources:parameterSources,solved,contacts,...(materialPlan!==null?{material_plan:materialPlan}:{}),...(joineryPlan!==null?{joinery_plan:joineryPlan}:{}),...(tolerancePlan!==null?{tolerance_plan:tolerancePlan}:{}),...(gdtPlan!==null?{gdt_plan:gdtPlan}:{}),...(surfacePlan!==null?{surface_plan:surfacePlan}:{})},options);
+ return runDomain('build_cabinet_ir',{parameters,name,intent,proposals:designProposals,sources:parameterSources,solved,contacts,...(materialPlan!==null?{material_plan:materialPlan}:{}),...(joineryPlan!==null?{joinery_plan:joineryPlan}:{}),...(tolerancePlan!==null?{tolerance_plan:tolerancePlan}:{}),...(gdtPlan!==null?{gdt_plan:gdtPlan}:{}),...(surfacePlan!==null?{surface_plan:surfacePlan}:{}),...(borePlan!==null?{bore_plan:borePlan}:{})},options);
 }
 export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signal}){
  const domainOptions={configured:pythonPath,signal};
@@ -162,7 +162,7 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
  async function load(rev){
   if(!digest(rev))throw Error('invalid revision SHA256');
   const file=path.join(revisions,rev+'.json'),doc=await app('revision_read',{revision:rev});
-  const ir=doc.product_ir,rebuilt=await buildCabinetIR(ir.nominal_geometry.nominal_inputs,ir.product.name,ir.product.intent,ir.design_completion?.proposals??{},ir.parameter_research?.sources??{},null,null,domainOptions,ir.material_plan??null,ir.joinery_plan??null,ir.tolerance_plan??null,ir.gdt_plan??null,ir.surface_plan??null);
+  const ir=doc.product_ir,rebuilt=await buildCabinetIR(ir.nominal_geometry.nominal_inputs,ir.product.name,ir.product.intent,ir.design_completion?.proposals??{},ir.parameter_research?.sources??{},null,null,domainOptions,ir.material_plan??null,ir.joinery_plan??null,ir.tolerance_plan??null,ir.gdt_plan??null,ir.surface_plan??null,ir.bore_plan??null);
   if(canonical(ir)!==canonical(rebuilt))throw Error('Product IR geometry differs from current registered algorithms; regenerate revision');
   if(doc.shape_binding){
    const shape=await loadShapeReference(doc.shape_binding.request,doc.source_binding,{current:false});
@@ -186,9 +186,9 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
    if(expected_revision!==null&&!digest(expected_revision))throw Error('expected_revision must be null or SHA256');
    const previous=await headRecord();
    if((previous?.revision_sha256??null)!==expected_revision)throw Error('HEAD changed; regenerate parameter form');
-   if(previous&&['material_plan','joinery_plan','tolerance_plan','gdt_plan','surface_plan'].some(key=>!Object.hasOwn(args,key))){
+   if(previous&&['material_plan','joinery_plan','tolerance_plan','gdt_plan','surface_plan','bore_plan'].some(key=>!Object.hasOwn(args,key))){
     const prior=(await app('revision_read',{revision:previous.revision_sha256})).product_ir;
-    for(const key of ['material_plan','joinery_plan','tolerance_plan','gdt_plan','surface_plan'])if(prior[key]!==undefined&&!Object.hasOwn(args,key))throw Error('Review the existing '+key+' explicitly, or supply null to remove it');
+    for(const key of ['material_plan','joinery_plan','tolerance_plan','gdt_plan','surface_plan','bore_plan'])if(prior[key]!==undefined&&!Object.hasOwn(args,key))throw Error('Review the existing '+key+' explicitly, or supply null to remove it');
    }
    const binding=await source();
    if(sha(bytes(binding))!==source_binding_sha256)throw Error('source changed; regenerate parameter form');
@@ -211,7 +211,7 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
    if(!computed.ok)return {ok:false,error:'CABINET_COMPUTE_BLOCKED',detail:computed.error,preflight,expected_revision,source_binding_sha256,parameters,production_release:'NONE'};
    const contacts=await executePreferredAlgorithm('geometry.face_contacts',{parts:computed.result.parts},{...domainOptions,signal:signal??domainOptions.signal});
    if(!contacts.ok)return {ok:false,error:'CABINET_CONTACT_CHECK_BLOCKED',detail:contacts.error,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
-   const ir=await buildCabinetIR(parameters,binding.title,intent,design_proposals,parameter_sources,computed,contacts,{...domainOptions,signal:signal??domainOptions.signal},args.material_plan??null,args.joinery_plan??null,args.tolerance_plan??null,args.gdt_plan??null,args.surface_plan??null);
+   const ir=await buildCabinetIR(parameters,binding.title,intent,design_proposals,parameter_sources,computed,contacts,{...domainOptions,signal:signal??domainOptions.signal},args.material_plan??null,args.joinery_plan??null,args.tolerance_plan??null,args.gdt_plan??null,args.surface_plan??null,args.bore_plan??null);
    const calculation_backends={preflight:check.execution_backend,geometry:computed.execution_backend,contacts:contacts.execution_backend};
    const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,calculation_backend:computed.execution_backend,calculation_backends,...(referenceBinding?{reference_binding:referenceBinding}:{}),...(shapeBinding?{shape_binding:shapeBinding}:{})};
    const payload=bytes(doc),revision=sha(payload),file=path.join(revisions,revision+'.json');

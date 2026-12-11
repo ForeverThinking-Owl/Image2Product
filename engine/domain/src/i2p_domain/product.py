@@ -7,9 +7,10 @@ from .joinery import build_joinery_model
 from .fit import build_fit_model
 from .gdt import build_gdt_model
 from .surface_inspection import build_surface_model
+from .bore_inspection import build_bore_model
 
 
-def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, contacts, material_plan=None, joinery_plan=None, tolerance_plan=None, gdt_plan=None, surface_plan=None):
+def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, contacts, material_plan=None, joinery_plan=None, tolerance_plan=None, gdt_plan=None, surface_plan=None, bore_plan=None):
     # Registered math results are supplied by the host; no duplicated formulas.
     require(isinstance(name, str) and trim(name) and length(name) <= 500 and
             intent in ("replicate", "redesign", "new_design", "concept"), "invalid product title/intent")
@@ -59,6 +60,11 @@ def build_cabinet_ir(parameters, name, intent, proposals, sources, solved, conta
         result["surface_plan"] = surface.pop("plan")
         result["surface_model"] = surface
         result["evidence"].append({"id": "surface-plan", "type": "USER_DEFINED", "note": "Reviewed nominal sampled-surface and datum requirements; measurements NOT_RUN."})
+    if bore_plan is not None:
+        bore = build_bore_model(result.get("gdt_model"), bore_plan)
+        result["bore_plan"] = bore.pop("plan")
+        result["bore_model"] = bore
+        result["evidence"].append({"id": "bore-plan", "type": "USER_DEFINED", "note": "Reviewed nominal bore form and sampling requirements; measurements NOT_RUN."})
     if completion:
         result["design_completion"] = completion
     if research:
