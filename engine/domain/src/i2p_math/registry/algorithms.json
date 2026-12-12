@@ -661,6 +661,32 @@
         "Full-domain error bound and physical correspondence require independent external evidence; finite residuals do not prove them"
       ],
       "source": null
+    },
+    {
+      "id": "engineering.common_dowel_pose",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "parts",
+        "joints",
+        "anchor_part_id",
+        "candidates"
+      ],
+      "description": "Exact finite common rigid-pose witnesses for opposed blind cylindrical dowels and panel boxes",
+      "formula": "p'=o+R(p-o)+t; k=v·w; end-cap axial reach=r sqrt(1-k²); clip pin stations and bound transverse distance; exact separating-axis box tests",
+      "assumptions": [
+        "Ideal rigid orthogonal panel boxes with fixed reviewed dimensions and straight cylindrical dowels centered and fixed in the from-side bore",
+        "One explicit shared rigid pose per connected panel; anchored finite candidate search only",
+        "Sufficient receiving radial and foreign pin box certificates; uncertain overlaps do not establish actual interference",
+        "No measured dimensions, tolerance-domain proof, continuous pose search, insertion motion, deformation or production qualification"
+      ],
+      "source": null
     }
   ],
   "cabinet_fields": [

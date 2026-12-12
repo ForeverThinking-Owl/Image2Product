@@ -16,10 +16,12 @@ from ..material_condition import ALGORITHM as MATERIAL_CONDITION, RADIAL_FIT, ma
 
 from ..geometry.datum_registration import ALGORITHM as DATUM_REGISTRATION, check as datum_registration_check
 
+from ..geometry.assembly_pose import ALGORITHM as ASSEMBLY_POSE, parse as parse_assembly_pose, solve as common_dowel_pose
+
 STANDARD_IDS={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
 "geometry.orthographic_box","geometry.face_contacts","manufacturing.panel_blank","manufacturing.panel_metrics",
 "engineering.shelf_beam","manufacturing.guillotine_plan","manufacturing.guillotine_verify","furniture.open_cabinet",
-"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE,CIRCLE,CYLINDER,RADIAL_ZONES,MATERIAL_CONDITION,RADIAL_FIT,DATUM_REGISTRATION}
+"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE,CIRCLE,CYLINDER,RADIAL_ZONES,MATERIAL_CONDITION,RADIAL_FIT,DATUM_REGISTRATION,ASSEMBLY_POSE}
 
 def prepare(algorithm,a):
     if algorithm=="geometry.planar_ratio":
@@ -132,6 +134,8 @@ def validate_inputs(algorithm,inputs):
         measured_radial_clearance(inputs);return
     if algorithm==DATUM_REGISTRATION:
         datum_registration_check(inputs);return
+    if algorithm==ASSEMBLY_POSE:
+        parse_assembly_pose(inputs);return
     simple={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
             "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam",
             "linear.solve_dense","geometry.vector3_metrics"}
@@ -170,6 +174,7 @@ def execute(algorithm,inputs):
     if algorithm==MATERIAL_CONDITION:return material_condition_allowance(inputs)
     if algorithm==RADIAL_FIT:return measured_radial_clearance(inputs)
     if algorithm==DATUM_REGISTRATION:return datum_registration_check(inputs)
+    if algorithm==ASSEMBLY_POSE:return common_dowel_pose(inputs)
     if algorithm in ("geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
                      "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam"):
         return decorate(algorithm,calculate(algorithm,prepare(algorithm,inputs)),inputs)

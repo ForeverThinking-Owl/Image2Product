@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.9.0",
+  "catalog_version": "1.10.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -637,6 +637,35 @@
       ],
       "algorithms": [
         "geometry.datum_registration_check"
+      ]
+    },
+    {
+      "id": "formula.rigid_dowel_pose_projection",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Rigid pose and finite cylindrical end-cap projection",
+      "statement": "For nonzero quaternion q=(w,x,y,z), use its standard quadratic rotation matrix divided by q·q; the resulting R has RᵀR=I and det(R)=1. A point in a panel with fixed reference origin o transforms as o+R(p−o)+t. For pin direction w_hat and receiving unit axis v, k=v·w_hat, the axial projection of a circular radius-r cap has half extent r sqrt(1−k²). Its squared radial center distance to the receiving line is a convex quadratic along the straight pin center segment. Over a closed station interval the maximum is attained at an endpoint; adding r gives a conservative radius for the projected disks.",
+      "assumptions": [
+        "Exact rational quaternion matrix and rigid Euclidean coordinates",
+        "Circular finite cylinder and straight receiving bore; projection/triangle bound is sufficient, not exact for arbitrary tilted disk containment"
+      ],
+      "algorithms": [
+        "engineering.common_dowel_pose"
+      ]
+    },
+    {
+      "id": "algorithm.common_dowel_pose_certificate",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Finite shared rigid-pose and static separation certificates",
+      "statement": "Use one transform per connected panel and one fixed anchor for each explicit candidate. Check angular direction, gap and entry offset; compare axial cap margins to squared support bounds exactly; enclose the potentially embedded center stations with an outward square-root bound and compare the maximum radial center distance plus pin radius to the receiving radius. For orthogonal boxes test separation on each of the two sets of three face normals and the nine nonzero edge-direction cross products. Pin bounding boxes supply sufficient separation certificates from unrelated panels and other pins. Accept a candidate only if every joint and spatial constraint passes together; select a deterministic witness among the finite supplied candidates.",
+      "assumptions": [
+        "Ideal boxes and cylinders, contact without positive-volume overlap allowed",
+        "Failure of a sufficient containment or envelope separation test may be indeterminate; no witness does not exclude other poses",
+        "No actual measurement, swept-volume or insertion-path result"
+      ],
+      "algorithms": [
+        "engineering.common_dowel_pose"
       ]
     }
   ]
