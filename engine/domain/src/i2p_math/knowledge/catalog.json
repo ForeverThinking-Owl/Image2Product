@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.14.0",
+  "catalog_version": "1.15.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -756,6 +756,22 @@
       "algorithms": [
         "engineering.cabinet_load_path_check"
       ]
+    },
+    {
+      "id": "model.vertical_member_gross_strength",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Gross vertical-member section resultants and ideal elastic buckling reference",
+      "statement": "For a prismatic vertical rectangular member with centered uniformly distributed self-weight W and vertical point forces, section compression N equals W times the height fraction above the cut minus the sum of the upward point forces above it. Point force eccentricities give the two bending moments about the section centroid. Between distinct load elevations N is affine and bending moments are constant; both one-sided limits at all elevations and ends bound peak first-order compressive/tensile stress, and trapezoidal integration of N/(EA) yields exact ideal signed end shortening. Elastic Euler reference Pcr=pi^2 E I/L_eff^2 is checked in both directions using an exact rational enclosure of pi and the reviewed elastic compression limit; the factored maximum compressive force is a conservative constant-demand reference. An eccentric compression member cannot obtain a passing combined stability decision from these independent first-order and ideal Euler checks.",
+      "assumptions": [
+        "Explicit source-reviewed effective lengths, gross rectangular section, directional elastic properties and applicable stress/service allowables; not a normative member-design formula",
+        "Exact vertical equilibrium, centered uniform mass, no horizontal forces or distributed bending loads; no local material loss or actual contact-pressure field",
+        "No nonlinear combined stability, lateral restraint or racking qualification, local/plate buckling, fatigue or production release"
+      ],
+      "algorithms": [
+        "engineering.vertical_member_strength_check"
+      ],
+      "source": "https://eng.libretexts.org/Under_Construction/Aerospace_Structures_%28Johnson%29/11%3A_Buckling_of_columns_and_plates"
     }
   ]
 }

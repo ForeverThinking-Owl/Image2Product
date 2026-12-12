@@ -34,6 +34,7 @@ Image2Project/
         assembly_motion.py    reviewed staged motion and tool envelope scenario
         assembly_sequence.py  reviewed bounded order, route and workspace scenario
         structural_load.py    reviewed material, load and capacity scenario
+        vertical_strength.py  reviewed side/back strength and Euler reference extension
         quality_control.py   quality finding projection and deterministic corrective case replay
         bom_dxf.py           paired BOM and nominal drawing verification
       src/i2p_application/    reviewed revision service and storage port
@@ -123,6 +124,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
         assembly-motion-scenario.json reviewed path and tool envelope scenario
         assembly-sequence-scenario.json reviewed bounded path search and workspace scenario
         structural-load-scenario.json reviewed load and capacity scenario
+        vertical-panel-strength-scenario.json reviewed load scenario plus vertical member properties
       receipt.json, receipt.sha256, delivery-index.json
 ```
 

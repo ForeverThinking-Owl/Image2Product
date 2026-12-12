@@ -834,6 +834,33 @@
         "Conditional beam check only for reviewed full-span UDL and symmetric supported horizontal panels; actual engineering data are not default constants"
       ],
       "source": "https://research.fs.usda.gov/treesearch/62251"
+    },
+    {
+      "id": "engineering.vertical_member_strength_check",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "origin_mm",
+        "size_mm",
+        "uniform_self_weight_N",
+        "point_forces",
+        "properties"
+      ],
+      "description": "Exact first-order gross vertical member stress and axial change with guarded two-axis elastic Euler references",
+      "formula": "N(z)=W(H-z)/H-sum(F_z above); sigma=N/A +/- |M_x|/Z_x +/- |M_y|/Z_y; axial shortening=integral N/(EA) dz; ideal Euler Pcr=pi^2 E I/L_eff^2",
+      "assumptions": [
+        "Prismatic gross rectangular section along global Z, uniform centered self-weight, balanced vertical point-resultant forces only; exact section-cut envelopes and signed axial change",
+        "Source-reviewed longitudinal elasticity, allowables, proportional/elastic limits, effective length and restraint assumptions; no default material strengths or bracing",
+        "Conservative peak-compression ideal Euler comparison with rational pi enclosures; short/inelastic or eccentric compression stability remains incomplete",
+        "No local bearing, plate buckling, net sections, racking, nonlinear stability, creep or rated load"
+      ],
+      "source": "https://eng.libretexts.org/Under_Construction/Aerospace_Structures_%28Johnson%29/11%3A_Buckling_of_columns_and_plates"
     }
   ],
   "cabinet_fields": [
