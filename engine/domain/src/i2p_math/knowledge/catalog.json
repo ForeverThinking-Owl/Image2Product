@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.8.0",
+  "catalog_version": "1.9.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -623,6 +623,20 @@
       "algorithms": [
         "engineering.measured_radial_clearance",
         "engineering.worst_case_linear_chain"
+      ]
+    },
+    {
+      "id": "algorithm.guarded_datum_registration",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Guarded independent datum correspondence",
+      "statement": "For an approximately orthonormal right-handed row basis R, compare independent corresponding observations by the residual norm ||R(p-o)-q||. The checked matrix has operator norm below two; a conservative Euclidean error is twice the instrument observation bound plus the fixed-frame observation bound plus three times the per-axis datum projection bound. Exact rational squared comparisons establish conditional pass or fail; report outward-rounded intervals and separately require an independently declared full-domain bound. Noncoplanar observations test three-dimensional correspondence without estimating uncertainty from residuals.",
+      "assumptions": [
+        "Fixed previously fitted frame and independently identified physical observations; no best fit to nominal holes",
+        "Bounds cover the declared error sources and are justified independently; no full-domain error proof from sampled residuals"
+      ],
+      "algorithms": [
+        "geometry.datum_registration_check"
       ]
     }
   ]
