@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.11.0",
+  "catalog_version": "1.12.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -680,6 +680,20 @@
       ],
       "algorithms": [
         "engineering.coaxial_translation_search"
+      ]
+    },
+    {
+      "id": "algorithm.continuous_translation_envelope",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Continuous translation overlap intervals and guarded bore/tool access",
+      "statement": "For a moving axis-aligned box with interval endpoints al, ah and a second box with endpoints bl, bh, intersect the three strict inequalities al+vt<bh and bl<ah+vt with [0,1], using relative velocity per coordinate. Positive length of the intersection means positive-interior box overlap occurs continuously over the indicated interval; boundary-only contact is excluded. On the closure of a pin envelope overlap with its receiving panel, the axial coordinates are affine in time and the squared transverse distance is convex, so their maxima occur at interval endpoints. Require the pin base outside the receiving entry, tip reach within depth minus clearance, and the radial center bound no greater than the squared nonnegative bore-minus-pin radius margin. Foreign pin and tool boxes provide sufficient separation certificates only. Final seated geometry is independently rechecked.",
+      "assumptions": [
+        "Fixed axis-aligned ideal geometry, one moving panel or one declared tool at a time, exact rational input and time arithmetic",
+        "No physical process or continuous rotational search; failed sufficient containment or envelope overlap is not proof of actual interference"
+      ],
+      "algorithms": [
+        "engineering.assembly_translation_motion"
       ]
     }
   ]

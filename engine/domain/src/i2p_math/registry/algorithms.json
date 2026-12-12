@@ -712,6 +712,34 @@
         "Negative cycle or dimensional contradiction excludes only the restricted coaxial graph, not general rigid assembly or motion"
       ],
       "source": null
+    },
+    {
+      "id": "engineering.assembly_translation_motion",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "parts",
+        "joints",
+        "anchor_part_id",
+        "initial_translations_mm",
+        "steps",
+        "tool_access"
+      ],
+      "description": "Exact continuous fixed-orientation assembly translation and conservative declared tool envelope access",
+      "formula": "Intersect strict relative swept AABB inequalities over t in [0,1]; bound parallel bore depth and squared radial offset on the closure of overlap intervals",
+      "assumptions": [
+        "All ideal panels staged from start; straight dowels preinstalled and centered in from-side bores",
+        "One translating panel per linear segment, all orientations fixed to identity, anchor fixed",
+        "Panel stock-box positive overlap fails the model criterion; unrelated pin and tool envelope overlaps are indeterminate",
+        "Sourced tool box moves normally to a declared face point and back at a stationary checkpoint; no fixture/workspace, force, actual tool operation, arbitrary motion search or production qualification"
+      ],
+      "source": null
     }
   ],
   "cabinet_fields": [
