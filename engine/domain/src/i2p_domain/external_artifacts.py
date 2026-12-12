@@ -12,7 +12,7 @@ import re
 from decimal import Decimal, localcontext
 
 from .contracts import require
-from . import mesh_artifacts, bom_dxf, gdt, surface_inspection, bore_inspection, radial_inspection, functional_inspection, quality_inspection, assembly_feasibility, assembly_translation, assembly_motion
+from . import mesh_artifacts, bom_dxf, gdt, surface_inspection, bore_inspection, radial_inspection, functional_inspection, quality_inspection, assembly_feasibility, assembly_translation, assembly_motion, assembly_sequence
 
 MAX_BYTES = 128 * 1024
 HEADER = ["part_id", "role", "finished_u_mm", "finished_v_mm", "thickness_mm",
@@ -23,6 +23,8 @@ STEP_TYPE = "nominal_cabinet_assembly_step"
 
 
 def describe(artifact_type=TYPE):
+    if artifact_type == assembly_sequence.TYPE:
+        return assembly_sequence.describe()
     if artifact_type == assembly_motion.TYPE:
         return assembly_motion.describe()
     if artifact_type == assembly_translation.TYPE:
@@ -69,7 +71,7 @@ def describe(artifact_type=TYPE):
 
 
 def descriptors():
-    return [describe(kind) for kind in (TYPE, STEP_TYPE, *mesh_artifacts.TYPES, bom_dxf.TYPE, gdt.TYPE, surface_inspection.TYPE, bore_inspection.TYPE, radial_inspection.TYPE, functional_inspection.TYPE, quality_inspection.TYPE, assembly_feasibility.TYPE, assembly_translation.TYPE, assembly_motion.TYPE)]
+    return [describe(kind) for kind in (TYPE, STEP_TYPE, *mesh_artifacts.TYPES, bom_dxf.TYPE, gdt.TYPE, surface_inspection.TYPE, bore_inspection.TYPE, radial_inspection.TYPE, functional_inspection.TYPE, quality_inspection.TYPE, assembly_feasibility.TYPE, assembly_translation.TYPE, assembly_motion.TYPE, assembly_sequence.TYPE)]
 
 
 def describe_provider(provider_id):
@@ -93,7 +95,7 @@ def normalize_provenance(value, revision):
 
 
 def validate(revision, product_ir, artifact_type, source_sha256, content_base64, provenance, print_scale=None, source_units=None, drawing_sha256=None, drawing_content_base64=None):
-    require(artifact_type in (TYPE, bom_dxf.TYPE, gdt.TYPE, surface_inspection.TYPE, bore_inspection.TYPE, radial_inspection.TYPE, functional_inspection.TYPE, quality_inspection.TYPE, assembly_feasibility.TYPE, assembly_translation.TYPE, assembly_motion.TYPE, *mesh_artifacts.TYPES), "EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED")
+    require(artifact_type in (TYPE, bom_dxf.TYPE, gdt.TYPE, surface_inspection.TYPE, bore_inspection.TYPE, radial_inspection.TYPE, functional_inspection.TYPE, quality_inspection.TYPE, assembly_feasibility.TYPE, assembly_translation.TYPE, assembly_motion.TYPE, assembly_sequence.TYPE, *mesh_artifacts.TYPES), "EXTERNAL_ARTIFACT_TYPE_NOT_IMPLEMENTED")
     maximum = describe(artifact_type)["max_bytes"]
     require(isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{64}", revision),
             "invalid revision SHA256")
@@ -133,6 +135,9 @@ def validate(revision, product_ir, artifact_type, source_sha256, content_base64,
     if artifact_type == radial_inspection.TYPE:
         require(print_scale is None and source_units is None, "bounded bore inspection units and scale are fixed")
         return radial_inspection.validate(revision, product_ir, raw, source_sha256, provenance)
+    if artifact_type == assembly_sequence.TYPE:
+        require(print_scale is None and source_units is None, "assembly sequence units and scale are fixed")
+        return assembly_sequence.validate(revision, product_ir, raw, source_sha256, provenance)
     if artifact_type == assembly_motion.TYPE:
         require(print_scale is None and source_units is None, "assembly motion units and scale are fixed")
         return assembly_motion.validate(revision, product_ir, raw, source_sha256, provenance)

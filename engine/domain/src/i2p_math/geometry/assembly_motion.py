@@ -120,18 +120,24 @@ def segment(panels,pins,current,mover,delta):
     return {'status':aggregate([x['status'] for x in conflicts+receiving]),'pair_checks':tested,'conflicts':conflicts,'receiving_bore_checks':receiving}
 
 
-def tool_check(tool,panels,pins,current):
-    tid,checkpoint,pid,i,sign,target,size,approach=tool
+def tool_trajectory(tool,current):
+    _,_,pid,i,sign,target,size,approach=tool
     target=add(target,current[pid]);outward=mul(UNIT[i],sign)
     # Front face of the bounding box contains the working point at its center.
     low=tuple(target[k]-(size[k] if sign<0 else 0) if k==i else target[k]-size[k]/2 for k in range(3))
     end=box_at(low,size);travel=mul(outward,approach);start=shifted(end,travel)
+    return target,start,end,mul(travel,-1)
+
+
+def tool_check(tool,panels,pins,current):
+    tid,checkpoint,pid=tool[:3]
+    target,start,_,velocity=tool_trajectory(tool,current)
     conflicts=[]
     for part,box in sorted(panels.items()):
-        iv=swept_overlap(start,shifted(box,current[part]),mul(travel,-1))
+        iv=swept_overlap(start,shifted(box,current[part]),velocity)
         if iv is not None:conflicts.append({'kind':'TOOL_PANEL_ENVELOPE_OVERLAP','id':part,'time_interval':interval_wire(iv)})
     for jid,pin in sorted(pins.items()):
-        iv=swept_overlap(start,shifted(pin[-1],current[pin[0][0]]),mul(travel,-1))
+        iv=swept_overlap(start,shifted(pin[-1],current[pin[0][0]]),velocity)
         if iv is not None:conflicts.append({'kind':'TOOL_PIN_ENVELOPE_OVERLAP','id':jid,'time_interval':interval_wire(iv)})
     return {'id':tid,'checkpoint':checkpoint,'part_id':pid,'status':'INDETERMINATE' if conflicts else 'PASS',
             'target_mm':[rational(x) for x in target],'conflicts':conflicts,

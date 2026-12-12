@@ -740,6 +740,39 @@
         "Sourced tool box moves normally to a declared face point and back at a stationary checkpoint; no fixture/workspace, force, actual tool operation, arbitrary motion search or production qualification"
       ],
       "source": null
+    },
+    {
+      "id": "engineering.assembly_sequence_search",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "parts",
+        "joints",
+        "anchor_part_id",
+        "initial_translations_mm",
+        "final_translations_mm",
+        "route_policy",
+        "precedence",
+        "workspace_mm",
+        "fixtures",
+        "tool_access",
+        "max_search_checks"
+      ],
+      "description": "Bounded assembly order and continuous path search with stationary tool and fixture envelopes",
+      "formula": "State S is the set of panels at final translations; expand precedence-ready panels along direct or monotone axis-permutation segments using exact swept overlap and bore certificates; memoize dead states",
+      "assumptions": [
+        "All panels staged, preinstalled from-side dowels, identity rotations and fixed anchor; a panel moves to its declared final translation once, with one to three straight segments",
+        "Finite route family and bounded deterministic search; fixtures stationary enclosing boxes, workspace closed enclosing domain",
+        "All listed tool operations checked at initial, final or after-placement checkpoints without changing the state; no list means NOT_RUN",
+        "No general path or physical interference proof from exhausted search, no actual installation, tooling operation or production release"
+      ],
+      "source": null
     }
   ],
   "cabinet_fields": [

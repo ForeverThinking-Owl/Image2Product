@@ -19,11 +19,12 @@ from ..geometry.datum_registration import ALGORITHM as DATUM_REGISTRATION, check
 from ..geometry.assembly_pose import ALGORITHM as ASSEMBLY_POSE, parse as parse_assembly_pose, solve as common_dowel_pose
 from ..geometry.assembly_translation import ALGORITHM as COAXIAL_TRANSLATION, difference_bounds, solve as coaxial_translation_search
 from ..geometry.assembly_motion import ALGORITHM as ASSEMBLY_MOTION, parse_inputs as parse_assembly_motion, solve as assembly_translation_motion
+from ..geometry.assembly_sequence import ALGORITHM as ASSEMBLY_SEQUENCE, parse_inputs as parse_assembly_sequence, solve as assembly_sequence_search
 
 STANDARD_IDS={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
 "geometry.orthographic_box","geometry.face_contacts","manufacturing.panel_blank","manufacturing.panel_metrics",
 "engineering.shelf_beam","manufacturing.guillotine_plan","manufacturing.guillotine_verify","furniture.open_cabinet",
-"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE,CIRCLE,CYLINDER,RADIAL_ZONES,MATERIAL_CONDITION,RADIAL_FIT,DATUM_REGISTRATION,ASSEMBLY_POSE,COAXIAL_TRANSLATION,ASSEMBLY_MOTION}
+"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE,CIRCLE,CYLINDER,RADIAL_ZONES,MATERIAL_CONDITION,RADIAL_FIT,DATUM_REGISTRATION,ASSEMBLY_POSE,COAXIAL_TRANSLATION,ASSEMBLY_MOTION,ASSEMBLY_SEQUENCE}
 
 def prepare(algorithm,a):
     if algorithm=="geometry.planar_ratio":
@@ -142,6 +143,8 @@ def validate_inputs(algorithm,inputs):
         difference_bounds(inputs);return
     if algorithm==ASSEMBLY_MOTION:
         parse_assembly_motion(inputs);return
+    if algorithm==ASSEMBLY_SEQUENCE:
+        parse_assembly_sequence(inputs);return
     simple={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
             "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam",
             "linear.solve_dense","geometry.vector3_metrics"}
@@ -183,6 +186,7 @@ def execute(algorithm,inputs):
     if algorithm==ASSEMBLY_POSE:return common_dowel_pose(inputs)
     if algorithm==COAXIAL_TRANSLATION:return coaxial_translation_search(inputs)
     if algorithm==ASSEMBLY_MOTION:return assembly_translation_motion(inputs)
+    if algorithm==ASSEMBLY_SEQUENCE:return assembly_sequence_search(inputs)
     if algorithm in ("geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
                      "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam"):
         return decorate(algorithm,calculate(algorithm,prepare(algorithm,inputs)),inputs)
