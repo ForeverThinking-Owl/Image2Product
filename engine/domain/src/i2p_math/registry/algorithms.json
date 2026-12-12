@@ -894,6 +894,31 @@
         "First-order drift and diagonal projections only; no general FE, panel bending/normal strain, local/second-order buckling, nonlinear contact, actual load rating or physical qualification"
       ],
       "source": "https://eng.libretexts.org/Under_Construction/Aerospace_Structures_%28Johnson%29/15%3A_Direct_stiffness_method"
+    },
+    {
+      "id": "manufacturing.process_route_check",
+      "group": "manufacturing",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "machines",
+        "tools",
+        "setups",
+        "features",
+        "operations"
+      ],
+      "description": "Bounded cabinet process operation DAG and source-declared panel saw, edge-bander, drilling and CNC tool envelope checks",
+      "formula": "Deterministic topological sort; bind each derived panel-cut, edge-band and dowel-hole feature to one machine/tool/setup; check declared device limits, tool ranges, workholding, datums, axes and required cut-before-secondary-operation precedence",
+      "assumptions": [
+        "Reviewed fixed cabinet feature inventory and explicit source-bound machine/tool/setup profiles; operation durations and machine state are not inferred",
+        "Only panel cutting, edge-banding and cylindrical dowel drilling; fixture collision, clamp placement, CAM/postprocessor, guarding, machine control and production qualification are outside scope"
+      ],
+      "source": null
     }
   ],
   "cabinet_fields": [

@@ -4,6 +4,7 @@ from ..units import mm,count
 from ..geometry.spatial import contact_rectangles
 from ..geometry.projective import rectify_plane
 from ..manufacturing.guillotine import guillotine_plan,verify_guillotine
+from ..manufacturing.process import ALGORITHM as PROCESS_ROUTE, validate_inputs as validate_process_route, execute as execute_process_route
 from ..industries.furniture.cabinet import derive_cabinet,solve_open_cabinet
 from ..industries.furniture.reference_fit import fit_cabinet_reference
 from ..registry import cabinet_fields
@@ -24,7 +25,7 @@ from ..structural_load import BEAM as BEAM_SERVICE, ALGORITHM as STRUCTURAL_LOAD
 from ..vertical_strength import ALGORITHM as VERTICAL_STRENGTH, parse as parse_vertical_strength, solve as vertical_member_strength_check
 from ..structural_stiffness import ALGORITHM as STRUCTURAL_STIFFNESS, parse_inputs as parse_structural_stiffness, solve as cabinet_stiffness_racking_check
 
-STANDARD_IDS={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
+STANDARD_IDS={PROCESS_ROUTE,"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
 "geometry.orthographic_box","geometry.face_contacts","manufacturing.panel_blank","manufacturing.panel_metrics",
 "engineering.shelf_beam","manufacturing.guillotine_plan","manufacturing.guillotine_verify","furniture.open_cabinet",
 "furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE,CIRCLE,CYLINDER,RADIAL_ZONES,MATERIAL_CONDITION,RADIAL_FIT,DATUM_REGISTRATION,ASSEMBLY_POSE,COAXIAL_TRANSLATION,ASSEMBLY_MOTION,ASSEMBLY_SEQUENCE,BEAM_SERVICE,STRUCTURAL_LOAD,VERTICAL_STRENGTH,STRUCTURAL_STIFFNESS}
@@ -156,6 +157,8 @@ def validate_inputs(algorithm,inputs):
         parse_vertical_strength(inputs);return
     if algorithm==STRUCTURAL_STIFFNESS:
         parse_structural_stiffness(inputs);return
+    if algorithm==PROCESS_ROUTE:
+        validate_process_route(inputs);return
     simple={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
             "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam",
             "linear.solve_dense","geometry.vector3_metrics"}
@@ -202,6 +205,7 @@ def execute(algorithm,inputs):
     if algorithm==STRUCTURAL_LOAD:return cabinet_load_path_check(inputs)
     if algorithm==VERTICAL_STRENGTH:return vertical_member_strength_check(inputs)
     if algorithm==STRUCTURAL_STIFFNESS:return cabinet_stiffness_racking_check(inputs)
+    if algorithm==PROCESS_ROUTE:return execute_process_route(inputs)
     if algorithm in ("geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
                      "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam"):
         return decorate(algorithm,calculate(algorithm,prepare(algorithm,inputs)),inputs)

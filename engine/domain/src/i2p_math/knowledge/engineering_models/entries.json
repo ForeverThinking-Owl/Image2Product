@@ -106,5 +106,21 @@
       "engineering.cabinet_stiffness_racking_check"
     ],
     "source": "https://eng.libretexts.org/Under_Construction/Aerospace_Structures_%28Johnson%29/15%3A_Direct_stiffness_method"
+  },
+  {
+    "id": "model.cabinet_manufacturing_process_capability",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Cabinet panel cutting, edge-banding and dowel-drilling capability envelope",
+    "statement": "Map reviewed rectangular panel blanks, four-edge banding declarations and nominal cylindrical dowel holes to source-declared panel saw, edge-bander, drilling-machine or CNC-router profiles. Compare stock and blank dimensions, thickness, kerf, band thickness, hole diameter/depth and signed local drilling axis against the machine/tool limits and declared workholding/datum setup. A process route is a finite precedence graph; machine and tool declarations are not authenticated by the software and do not establish connectivity, fixture clearance, guarding, operator safety or permission to execute.",
+    "assumptions": [
+      "Current open rectangular cabinet profile and reviewed material, nominal joinery and declared fit; fixed operation feature inventory",
+      "Only machine profile fields already present in the Image2Project hardware catalog plus separately declared operation/workholding/datum/axis capabilities",
+      "No finishing, general CNC milling, CAM, cycle-time, machine execution or manufacturing qualification"
+    ],
+    "algorithms": [
+      "manufacturing.process_route_check"
+    ],
+    "source": null
   }
 ]

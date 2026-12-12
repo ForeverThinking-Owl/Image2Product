@@ -47,7 +47,7 @@ Image2Project/
         knowledge/           categorized knowledge and generated catalog
         backends/            standard-library, native and optional library inventory
         geometry/            spatial and projective calculations
-        manufacturing/       material and cutting-tree validation
+        manufacturing/       guillotine planning and process-route/machine-envelope verification
         industries/furniture/ cabinet geometry and reference fitting
         tolerance.py         exact worst-case linear interval algorithm
         position.py          exact straight-axis cylindrical zone and error-bound checks
@@ -139,3 +139,5 @@ Version dimensions: plugin semantic version, schema versions, algorithm versions
 `industrial/shape-candidates/<preview_id>/web/index.html`, `web/model.glb` and `receipt.json` are separate unapproved candidate snapshots, tied to actual model and recognition hashes. Each preview receives a new ID. The optional inspection record describes static generated-scene extents and ratios; absolute size and semantic axes are unconfirmed. These files are never mistaken for final Web delivery or a reviewed engineering revision.
 
 Cabinet parameter review accepts shape_reference with preview receipt identity, reviewed semantic axes and independent anchor field. Each approved revision stores shape_binding with source and model digests, candidate ratios, native-preferred calculations and actual confirmed dimensions. Read historical revisions against their archived receipt, and require current source/recognition/prompt when applying a candidate to a new revision. Never replace a confirmed dimension silently.
+
+Manufacturing process implementation: engine/domain/src/i2p_math/manufacturing/process.py (operation DAG and declared machine/tool envelope checker); engine/domain/src/i2p_domain/manufacturing_process.py (reviewed Product IR feature reconstruction and revision-bound process intake). The accepted report is engineering/manufacturing-process-scenario.json; source bytes are archived as inputs/external-manufacturing-process.json.
