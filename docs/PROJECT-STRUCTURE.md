@@ -29,6 +29,7 @@ Image2Project/
         radial_inspection.py bounded radial optimization over reviewed bore search domains
         functional_inspection.py identified size/envelope/pose evidence and paired radial checks
         quality_inspection.py integrated same-specimen datum and quality evidence
+        quality_control.py   quality finding projection and deterministic corrective case replay
         bom_dxf.py           paired BOM and nominal drawing verification
       src/i2p_application/    reviewed revision service and storage port
       src/i2p_storage/        local file repository implementation
@@ -64,7 +65,7 @@ Image2Project/
     tools.js                  industrial tool definitions
     math/                     thin Python math bridge and numerical verification
     product/                  Product IR, evidence and parameter review
-    workflow/                 feedback, event journal and revision transitions
+    workflow/                 feedback, quality case storage/orchestration, event journal and revision transitions
     gateway/                  shared job/receipt orchestration; Python provider routing and external intake
     connections/
       models/                 AI model API adapters
@@ -92,6 +93,8 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
     references/<sha256>.json
     forms/<uuid>.html
     feedback/<sha256>.json
+    quality-control/<initial-job-id>/HEAD.json
+    quality-control/<initial-job-id>/<event-sha256>.json
     connections/snapshots/<sha256>.json
     pipeline/events/<uuid>/{start.json,finish.json}
     jobs/<uuid>/

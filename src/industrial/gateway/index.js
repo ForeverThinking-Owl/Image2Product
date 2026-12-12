@@ -7,6 +7,7 @@ import {refreshConnection} from '../connections/refresh.js';
 import {sha,bytes,digest,safeDir,readRegular,atomic} from '../product/store.js';
 import {runConnector,runApplication} from '../python-domain.js';
 import {writeCadViewer} from '../connections/software/cadquery.js';
+import {checkReinspectionBinding,verifyReinspectionGate} from '../workflow/quality-records.js';
 const options=(config,signal)=>({configured:config?.pythonPath,signal});
 const configuration=config=>({pythonPath:config?.pythonPath??'',cadPythonPath:config?.cadPythonPath??'',blenderPath:config?.blenderPath??''});
 export const providers=(config,signal)=>runConnector('providers',{},options(config,signal));
@@ -107,6 +108,7 @@ const artifactFiles=contract=>[
 ];
 const same=(a,b)=>bytes(a).equals(bytes(b));
 function checkIntakeFiles(fields,contract){
+ checkReinspectionBinding(fields,contract.artifact_type);
  for(const spec of artifactFiles(contract)){
   const name=fields[spec.filenameKey];
   if(typeof name!=='string'||!new RegExp(spec.filenamePattern).test(name)||/[\r\n]/.test(name)||/^(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])\.(?:csv|step|stp|glb|stl|dxf|json)$/i.test(name))throw Error('invalid staged artifact filename');
@@ -129,12 +131,14 @@ export async function importExternalArtifact(store,args,signal,config){
  checkIntakeFiles(args,contract);
  const specs=artifactFiles(contract);
  const fields={artifact_type:args.artifact_type,source_sha256:args.source_sha256,provenance:args.provenance,filename:args.filename};
+ if(Object.hasOwn(args,'quality_reinspection'))fields.quality_reinspection=args.quality_reinspection;
  if(contract.companion){fields.drawing_filename=args.drawing_filename;fields.drawing_sha256=args.drawing_sha256}
  if(contract.print_scale_required){
   if(typeof args.print_scale!=='number'||!Number.isFinite(args.print_scale)||args.print_scale<0.01||args.print_scale>1||args.source_units!=='mm')throw Error('STL requires explicit print_scale 0.01..1 and source_units mm');
   fields.print_scale=args.print_scale;fields.source_units=args.source_units;
  }else if(Object.hasOwn(args,'print_scale')||Object.hasOwn(args,'source_units'))throw Error('units and scale are fixed by the intake contract');
  return revisionJob(store,args.revision_sha256,contract.provider,contract.capability_id,{external_intake:fields},signal,async({rev,jobDir,receipt,save})=>{
+  await verifyReinspectionGate(store,fields,rev.revision,signal);
   const inbox=await safeDir(store.root,path.join(store.root,contract.input_directory));
   const data=[];
   for(const spec of specs){

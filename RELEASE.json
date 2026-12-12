@@ -3,7 +3,7 @@
   "version": "0.14.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 35,
+  "tools": 36,
   "algorithms": 27,
   "provider_inventory": 63,
   "hardware_profiles": 9,
@@ -139,6 +139,17 @@
     "max_bytes": 1048576,
     "min_pairs": 4,
     "max_pairs": 16,
+    "authority": "ENGINEERING_DRAFT",
+    "production_release": false
+  },
+  "manufacturing_quality_control": {
+    "schema_version": "i2p-quality-event/1.0",
+    "tool": "i2p_quality_control",
+    "max_events_per_case": 24,
+    "max_case_record_bytes": 1048576,
+    "max_case_history_bytes": 5242880,
+    "reinspection_type": "cabinet_integrated_quality_inspection_json",
+    "specimen_policy": "SAME_PREVIOUSLY_IDENTIFIED_SPECIMENS",
     "authority": "ENGINEERING_DRAFT",
     "production_release": false
   }
