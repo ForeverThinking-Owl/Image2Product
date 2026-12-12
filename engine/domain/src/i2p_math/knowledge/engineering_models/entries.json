@@ -27,5 +27,20 @@
       "furniture.open_cabinet_preflight",
       "furniture.open_cabinet_reference_fit"
     ]
+  },
+  {
+    "id": "model.measured_parallel_envelope_fit",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Paired cylindrical envelope radial clearance",
+    "statement": "For a declared inscribed bore envelope H and circumscribed shaft envelope P covering the evaluated span, with parallel axes at radial separation e, the diametral clearance is H-P and the containment margin of these ideal cylinders is H-P-2e. Use independent interval extrema for the declared bounds.",
+    "assumptions": [
+      "Same physical specimens and declared common seated pose; valid external envelope size and axis relation evidence",
+      "No cap/bottom, insertion, tilt, deformation, simultaneous assembly motion or functional gauge qualification; criterion failure is not universal physical interference"
+    ],
+    "algorithms": [
+      "engineering.measured_radial_clearance",
+      "engineering.worst_case_linear_chain"
+    ]
   }
 ]

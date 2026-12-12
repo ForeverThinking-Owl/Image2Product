@@ -4,7 +4,7 @@
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 35,
-  "algorithms": 24,
+  "algorithms": 26,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture.open_cabinet",
@@ -15,19 +15,19 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.7.0",
+    "catalog_version": "1.8.0",
     "kinds": 9,
-    "entries": 39,
+    "entries": 41,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 8
+    "python_only": 10
   },
   "external_artifact_intake": {
-    "contracts": 9,
+    "contracts": 10,
     "formats": [
       "nominal_panel_schedule_csv",
       "nominal_cabinet_assembly_step",
@@ -37,7 +37,8 @@
       "cabinet_hole_group_inspection_json",
       "cabinet_surface_inspection_json",
       "cabinet_bore_inspection_json",
-      "cabinet_bounded_bore_zone_inspection_json"
+      "cabinet_bounded_bore_zone_inspection_json",
+      "cabinet_functional_size_inspection_json"
     ],
     "authority": "ENGINEERING_DRAFT"
   },
@@ -75,6 +76,23 @@
       "datum": "PANEL_LOCAL_MIN_CORNER_ABC",
       "max_holes": 1024,
       "inspection": "cabinet_hole_group_inspection_json",
+      "authority": "ENGINEERING_DRAFT",
+      "production_release": false
+    },
+    "functional_size_inspection": {
+      "schema_version": "i2p-functional-size-inspection/1.0",
+      "algorithms": [
+        "engineering.material_condition_allowance",
+        "engineering.measured_radial_clearance",
+        "engineering.straight_axis_zone"
+      ],
+      "position_modifiers": [
+        "RFS",
+        "MMC",
+        "LMC"
+      ],
+      "max_readings_per_feature": 128,
+      "max_total_readings": 8192,
       "authority": "ENGINEERING_DRAFT",
       "production_release": false
     }
