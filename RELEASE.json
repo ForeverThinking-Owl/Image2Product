@@ -4,7 +4,7 @@
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 36,
-  "algorithms": 29,
+  "algorithms": 30,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture.open_cabinet",
@@ -15,19 +15,19 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.11.0",
+    "catalog_version": "1.12.0",
     "kinds": 9,
-    "entries": 45,
+    "entries": 46,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 13
+    "python_only": 14
   },
   "external_artifact_intake": {
-    "contracts": 13,
+    "contracts": 14,
     "formats": [
       "nominal_panel_schedule_csv",
       "nominal_cabinet_assembly_step",
@@ -41,7 +41,8 @@
       "cabinet_functional_size_inspection_json",
       "cabinet_integrated_quality_inspection_json",
       "cabinet_static_assembly_feasibility_json",
-      "cabinet_coaxial_translation_search_json"
+      "cabinet_coaxial_translation_search_json",
+      "cabinet_assembly_motion_json"
     ],
     "authority": "ENGINEERING_DRAFT"
   },
@@ -174,6 +175,18 @@
     "max_generated_candidates": 9,
     "max_bytes": 524288,
     "search_scope": "FIXED_ROTATION_EXACT_COAXIAL_BOUNDED_TRANSLATION",
+    "authority": "ENGINEERING_DRAFT",
+    "production_release": false
+  },
+  "assembly_motion": {
+    "schema_version": "i2p-assembly-motion/1.0",
+    "algorithm": "engineering.assembly_translation_motion",
+    "max_parts": 16,
+    "max_connectors": 64,
+    "max_steps": 32,
+    "max_tool_accesses": 32,
+    "max_bytes": 524288,
+    "search_scope": "FIXED_ROTATION_SINGLE_PANEL_LINEAR_SEGMENTS_PREINSTALLED_DOWELS",
     "authority": "ENGINEERING_DRAFT",
     "production_release": false
   }
