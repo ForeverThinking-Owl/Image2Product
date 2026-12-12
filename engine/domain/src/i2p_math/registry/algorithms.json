@@ -861,6 +861,39 @@
         "No local bearing, plate buckling, net sections, racking, nonlinear stability, creep or rated load"
       ],
       "source": "https://eng.libretexts.org/Under_Construction/Aerospace_Structures_%28Johnson%29/11%3A_Buckling_of_columns_and_plates"
+    },
+    {
+      "id": "engineering.cabinet_stiffness_racking_check",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "parts",
+        "joints",
+        "supports",
+        "gravity_m_s2",
+        "min_tipping_margin_mm",
+        "load_cases",
+        "panel_compliance",
+        "joint_stiffness",
+        "support_stiffness",
+        "limits",
+        "gauges"
+      ],
+      "description": "Exact small-motion panel spring/shear stiffness, compatible connector load redistribution and first-order racking gauge checks",
+      "formula": "d=t+theta cross r+optional uniform symmetric shear; K=sum k b^T b + diagonal GV; Kq=f; joint/support force=-k delta; 2U=q^T f",
+      "assumptions": [
+        "Six rigid-motion DOFs per panel, optional single uniform engineering in-plane shear DOF with gross elastic G and volume V; sourced model applicability",
+        "Explicit linear zero-preload axial/radial dowel and XYZ floor springs, fixed nominal point locations; no assumed equal load sharing, artificial restraints or arbitrary free-mode solution",
+        "Exact rational elimination, energy identity and independent original load-path equilibrium/capacity checks; floor uplift or sliding invalidates the bilateral trial",
+        "First-order drift and diagonal projections only; no general FE, panel bending/normal strain, local/second-order buckling, nonlinear contact, actual load rating or physical qualification"
+      ],
+      "source": "https://eng.libretexts.org/Under_Construction/Aerospace_Structures_%28Johnson%29/15%3A_Direct_stiffness_method"
     }
   ],
   "cabinet_fields": [

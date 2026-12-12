@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.15.0",
+  "catalog_version": "1.16.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -86,7 +86,8 @@
     "model.rectangular_beam_service",
     "model.declared_cabinet_load_path",
     "algorithm.unique_vertical_reaction_elimination",
-    "model.vertical_member_gross_strength"
+    "model.vertical_member_gross_strength",
+    "model.cabinet_panel_spring_shear_stiffness"
   ],
   "category_files": {
     "theorem": "theorems/entries.json",

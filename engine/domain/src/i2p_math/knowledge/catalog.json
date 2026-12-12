@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.15.0",
+  "catalog_version": "1.16.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -772,6 +772,22 @@
         "engineering.vertical_member_strength_check"
       ],
       "source": "https://eng.libretexts.org/Under_Construction/Aerospace_Structures_%28Johnson%29/11%3A_Buckling_of_columns_and_plates"
+    },
+    {
+      "id": "model.cabinet_panel_spring_shear_stiffness",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Small-motion cabinet point-spring and uniform panel shear stiffness",
+      "statement": "For a point on a panel with centroid-relative vector r, its first-order rigid displacement is t plus theta cross r. An optional symmetric engineering shear mode in axes i,j adds gamma*r_j/2 to component i and gamma*r_i/2 to component j. Each point-spring displacement component is a sparse linear row b times the generalized displacement vector q; add k times the outer product b^T b to the global stiffness. The uniform shear mode contributes G times gross panel volume to its diagonal entry, from the elastic shear energy. Assemble external generalized forces by virtual work at the same nominal points and solve Kq=f using exact bounded elimination. Recover point forces from the linear spring law, verify equilibrium and 2U=q^T f, and compare declared slip, rotation, panel shear and first-order relative drift/diagonal criteria. A singular consistent system has unresolved mechanisms; a singular inconsistent system has no equilibrium in this restricted linear model. No free modes are suppressed. Check the original floor compression/friction model and declare uplift/sliding results trial responses rather than real contact solutions.",
+      "assumptions": [
+        "Source-reviewed small-motion, zero-preload spring and optional uniform shear basis; all excluded deformation/contact modes remain excluded",
+        "Fixed nominal coordinates and static loads; zero stiffness is an explicit released direction, missing stiffness is unresolved",
+        "No general panel deformation, geometric stiffness, post-buckling, active-set contact, anchorage, process or physical structural qualification"
+      ],
+      "algorithms": [
+        "engineering.cabinet_stiffness_racking_check"
+      ],
+      "source": "https://eng.libretexts.org/Under_Construction/Aerospace_Structures_%28Johnson%29/15%3A_Direct_stiffness_method"
     }
   ]
 }
