@@ -81,7 +81,7 @@ def checked_inputs(ir,data):
             'min_tipping_margin_mm':data['min_tipping_margin_mm'],'load_cases':cases},fit['status'],source_rows
 
 
-def validate(revision,ir,raw,source_sha256,provenance):
+def prepare_scenario(revision,ir,raw,source_sha256):
     require(0<len(raw)<=MAX_BYTES and hashlib.sha256(raw).hexdigest()==source_sha256,'structural load scenario size or digest mismatch')
     data=json.loads(raw.decode('utf-8'),object_pairs_hook=unique,parse_int=invalid_number,parse_float=invalid_number,parse_constant=invalid_number)
     exact(data,('schema_version','revision_sha256','units','scenario_authority','review','gravity_m_s2','min_tipping_margin_mm',
@@ -91,6 +91,11 @@ def validate(revision,ir,raw,source_sha256,provenance):
     require(review['confirmed'] is True and isinstance(answer,str) and trim(answer) and length(answer)<=4000,'actual explicit load scenario review required')
     locator=known_text(data['scenario_source_locator']);applicability=known_text(data['scenario_applicability'])
     inputs,fit_status,sources=checked_inputs(ir,data)
+    return data,inputs,fit_status,sources,locator,applicability
+
+
+def validate(revision,ir,raw,source_sha256,provenance):
+    _,inputs,fit_status,sources,locator,applicability=prepare_scenario(revision,ir,raw,source_sha256)
     solved=execute_standard(ALGORITHM,inputs);require(solved.get('route')=='result','registered structural load calculation blocked')
     r=solved['result'];status=r['status']
     require(r['scope']==LOAD_SCOPE and status in ('PASS','FAIL','INCOMPLETE') and r['structural_qualification_status']=='NOT_RUN' and r['production_release']=='NONE','invalid structural load calculation result')
