@@ -139,5 +139,19 @@
     "algorithms": [
       "engineering.common_dowel_pose"
     ]
+  },
+  {
+    "id": "algorithm.coaxial_difference_constraints",
+    "kind": "numerical_algorithm",
+    "version": "1.0.0",
+    "title": "Exact bounded coaxial translation difference constraints",
+    "statement": "For fixed rotations and exact coaxial opposed bores, tangential translations obey equality of the transverse entry coordinates and axial translation differences obey the intersection of the declared gap, embedding and bottom-clearance intervals. Encode l <= t_b-t_a <= u as edges a to b with weight u and b to a with weight -l. Summing any directed cycle of inequalities yields 0 <= sum of edge weights, so a negative cycle is a contradiction. With finite domains linked to a fixed anchor and no negative cycle, shortest paths from the anchor give feasible componentwise upper potentials; negated reverse-graph distances give feasible lower potentials. Enumerate the three axes' extremal combinations and an admissible identity pose; independently verify every candidate against the existing static geometry tests.",
+    "assumptions": [
+      "Exact rational arithmetic on admitted decimal dimensions and bounds; fixed identity rotations and exact coaxiality",
+      "Bounds describe linear joint constraints, not the nonlinear collision-free region; a finite candidate set cannot establish its absence"
+    ],
+    "algorithms": [
+      "engineering.coaxial_translation_search"
+    ]
   }
 ]
