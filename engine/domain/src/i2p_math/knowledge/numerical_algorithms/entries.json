@@ -124,5 +124,20 @@
     "algorithms": [
       "geometry.datum_registration_check"
     ]
+  },
+  {
+    "id": "algorithm.common_dowel_pose_certificate",
+    "kind": "numerical_algorithm",
+    "version": "1.0.0",
+    "title": "Finite shared rigid-pose and static separation certificates",
+    "statement": "Use one transform per connected panel and one fixed anchor for each explicit candidate. Check angular direction, gap and entry offset; compare axial cap margins to squared support bounds exactly; enclose the potentially embedded center stations with an outward square-root bound and compare the maximum radial center distance plus pin radius to the receiving radius. For orthogonal boxes test separation on each of the two sets of three face normals and the nine nonzero edge-direction cross products. Pin bounding boxes supply sufficient separation certificates from unrelated panels and other pins. Accept a candidate only if every joint and spatial constraint passes together; select a deterministic witness among the finite supplied candidates.",
+    "assumptions": [
+      "Ideal boxes and cylinders, contact without positive-volume overlap allowed",
+      "Failure of a sufficient containment or envelope separation test may be indeterminate; no witness does not exclude other poses",
+      "No actual measurement, swept-volume or insertion-path result"
+    ],
+    "algorithms": [
+      "engineering.common_dowel_pose"
+    ]
   }
 ]

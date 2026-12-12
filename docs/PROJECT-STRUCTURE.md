@@ -29,6 +29,7 @@ Image2Project/
         radial_inspection.py bounded radial optimization over reviewed bore search domains
         functional_inspection.py identified size/envelope/pose evidence and paired radial checks
         quality_inspection.py integrated same-specimen datum and quality evidence
+        assembly_feasibility.py reviewed static assembly scenario and candidate report
         quality_control.py   quality finding projection and deterministic corrective case replay
         bom_dxf.py           paired BOM and nominal drawing verification
       src/i2p_application/    reviewed revision service and storage port
@@ -113,6 +114,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
         bounded-bore-zone-evidence.json separate bounded radial optimization evidence
         functional-size-evidence.json separate local size, envelope and paired pose evidence
         integrated-quality-evidence.json same-specimen measurement and registration bundle
+        static-assembly-scenario.json reviewed ideal dimension and pose scenario
       receipt.json, receipt.sha256, delivery-index.json
 ```
 

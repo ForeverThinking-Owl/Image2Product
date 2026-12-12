@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.9.0",
+  "catalog_version": "1.10.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -77,7 +77,9 @@
     "formula.bounded_axis_distance",
     "formula.material_condition_allowance",
     "model.measured_parallel_envelope_fit",
-    "algorithm.guarded_datum_registration"
+    "algorithm.guarded_datum_registration",
+    "formula.rigid_dowel_pose_projection",
+    "algorithm.common_dowel_pose_certificate"
   ],
   "category_files": {
     "theorem": "theorems/entries.json",

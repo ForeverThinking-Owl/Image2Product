@@ -228,5 +228,19 @@
       "engineering.material_condition_allowance"
     ],
     "source": "https://www.asme.org/codes-standards/find-codes-standards/dimensioning-and-tolerancing"
+  },
+  {
+    "id": "formula.rigid_dowel_pose_projection",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Rigid pose and finite cylindrical end-cap projection",
+    "statement": "For nonzero quaternion q=(w,x,y,z), use its standard quadratic rotation matrix divided by q·q; the resulting R has RᵀR=I and det(R)=1. A point in a panel with fixed reference origin o transforms as o+R(p−o)+t. For pin direction w_hat and receiving unit axis v, k=v·w_hat, the axial projection of a circular radius-r cap has half extent r sqrt(1−k²). Its squared radial center distance to the receiving line is a convex quadratic along the straight pin center segment. Over a closed station interval the maximum is attained at an endpoint; adding r gives a conservative radius for the projected disks.",
+    "assumptions": [
+      "Exact rational quaternion matrix and rigid Euclidean coordinates",
+      "Circular finite cylinder and straight receiving bore; projection/triangle bound is sufficient, not exact for arbitrary tilted disk containment"
+    ],
+    "algorithms": [
+      "engineering.common_dowel_pose"
+    ]
   }
 ]
