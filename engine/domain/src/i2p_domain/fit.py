@@ -6,6 +6,7 @@ from .material_plan import exact, known_text
 from i2p_math.tolerance import ALGORITHM, mm, decimal_text
 from i2p_math.execution import execute_standard
 from i2p_math.registry import lookup
+from i2p_math.material_condition import MODIFIERS
 
 BANDS = ('pin_diameter', 'pin_length', 'from_bore_diameter', 'to_bore_diameter',
          'from_depth', 'to_depth', 'from_embed', 'from_stock_span', 'to_stock_span',
@@ -52,8 +53,21 @@ def contained(v,limits):
     return v[0]>=limits[0] and v[1]<=limits[1]
 
 
+def normalize_size_inspection(value):
+    if value is None:return None
+    exact(value,('source_locator','applicability','from_position_modifier','to_position_modifier',
+                 'min_span_fraction','max_from_axis_offset_mm'),'measured size declaration')
+    require(all(value[k] in MODIFIERS for k in ('from_position_modifier','to_position_modifier')),'invalid position material modifier')
+    span=mm(value['min_span_fraction']);offset=mm(value['max_from_axis_offset_mm'])
+    require(0<span<=1 and 0<=offset<=100000,'invalid measured size coverage or offset limit')
+    return {**value,'source_locator':known_text(value['source_locator']),'applicability':known_text(value['applicability']),
+            'min_span_fraction':decimal_text(span),'max_from_axis_offset_mm':decimal_text(offset)}
+
+
 def normalize(spec):
-    exact(spec, ('source_locator','applicability','datum','max_relative_axis_offset_mm','max_face_gap_mm',*BANDS), 'fit declaration')
+    fields=('source_locator','applicability','datum','max_relative_axis_offset_mm','max_face_gap_mm',*BANDS)
+    has_size=isinstance(spec,dict) and 'size_inspection' in spec
+    exact(spec, (*fields,'size_inspection') if has_size else fields, 'fit declaration')
     require(spec['datum']=='PARALLEL_AXES_PIN_CENTERED_FROM','unsupported assembly datum assumption')
     values={key:band(spec[key]) for key in BANDS}
     offset=mm(spec['max_relative_axis_offset_mm']); gap=mm(spec['max_face_gap_mm'])
@@ -61,6 +75,7 @@ def normalize(spec):
     result={'source_locator':known_text(spec['source_locator']),'applicability':known_text(spec['applicability']),'datum':spec['datum'],
             'max_relative_axis_offset_mm':decimal_text(offset),'max_face_gap_mm':decimal_text(gap),
             **{key:wire(v) for key,v in values.items()}}
+    if has_size:result['size_inspection']=normalize_size_inspection(spec['size_inspection'])
     return result,values,offset,gap
 
 

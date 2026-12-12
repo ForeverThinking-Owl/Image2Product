@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.7.0",
+  "catalog_version": "1.8.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -593,6 +593,36 @@
       ],
       "algorithms": [
         "engineering.bounded_radial_zones"
+      ]
+    },
+    {
+      "id": "formula.material_condition_allowance",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Conditional cylindrical material-condition departure",
+      "statement": "For hole limits l,u, MMC=l and LMC=u; for shaft limits l,u, MMC=u and LMC=l. With the declared appropriate envelope size s within the limits, bonus is s-l (hole MMC), u-s (shaft MMC or hole LMC), or s-l (shaft LMC). Add the departure to the stated position diameter. The theoretical material boundary at MMC is hole l-T or shaft u+T, and at LMC hole u+T or shaft l-T.",
+      "assumptions": [
+        "Conditional arithmetic on the independently supplied appropriate envelope operator and associated axis; no standard certification, datum shift, reciprocity or surface-boundary conformance",
+        "RFS provides no bonus; size interval must lie entirely in the reviewed limits before crediting bonus"
+      ],
+      "algorithms": [
+        "engineering.material_condition_allowance"
+      ],
+      "source": "https://www.asme.org/codes-standards/find-codes-standards/dimensioning-and-tolerancing"
+    },
+    {
+      "id": "model.measured_parallel_envelope_fit",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Paired cylindrical envelope radial clearance",
+      "statement": "For a declared inscribed bore envelope H and circumscribed shaft envelope P covering the evaluated span, with parallel axes at radial separation e, the diametral clearance is H-P and the containment margin of these ideal cylinders is H-P-2e. Use independent interval extrema for the declared bounds.",
+      "assumptions": [
+        "Same physical specimens and declared common seated pose; valid external envelope size and axis relation evidence",
+        "No cap/bottom, insertion, tilt, deformation, simultaneous assembly motion or functional gauge qualification; criterion failure is not universal physical interference"
+      ],
+      "algorithms": [
+        "engineering.measured_radial_clearance",
+        "engineering.worst_case_linear_chain"
       ]
     }
   ]

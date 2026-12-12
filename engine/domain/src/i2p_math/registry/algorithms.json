@@ -582,6 +582,58 @@
         "Deterministic finite computation budget; no unrestricted global or physical inner/outer solid claim"
       ],
       "source": null
+    },
+    {
+      "id": "engineering.material_condition_allowance",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "feature_kind",
+        "modifier",
+        "size_limits_mm",
+        "effective_size",
+        "position_diameter_mm"
+      ],
+      "description": "Conditional material-condition diameter allowance and theoretical boundary",
+      "formula": "MMC hole=min, shaft=max; LMC hole=max, shaft=min; allowance=base+departure toward opposite limit",
+      "assumptions": [
+        "Explicit internal/external cylindrical feature and source-reviewed size limits",
+        "MMC uses declared unrelated mating envelope; LMC uses declared unrelated minimum material envelope; RFS has no bonus",
+        "Do not credit out-of-limit or uncertain envelope size; no normative surface-boundary verification"
+      ],
+      "source": "https://www.asme.org/codes-standards/find-codes-standards/dimensioning-and-tolerancing"
+    },
+    {
+      "id": "engineering.measured_radial_clearance",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "hole_mating_diameter_mm",
+        "shaft_mating_diameter_mm",
+        "axis_offset_mm",
+        "max_axis_offset_mm",
+        "clearance_limits_mm"
+      ],
+      "description": "Guarded paired radial clearance for independently reported mating envelope intervals",
+      "formula": "C=H-P; M=C-2e; bound the independent intervals exactly",
+      "assumptions": [
+        "Declared full-span inscribed hole and circumscribed shaft envelopes with parallel axes in one seated pose",
+        "Offset and diameters carry deterministic error bounds; criterion only, not physical assembly motion or general fit",
+        "Negative margin fails the declared conservative clearance criterion, not proof of all possible physical interference"
+      ],
+      "source": null
     }
   ],
   "cabinet_fields": [
