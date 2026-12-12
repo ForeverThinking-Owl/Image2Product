@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.16.0",
+  "catalog_version": "1.17.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -788,6 +788,36 @@
         "engineering.cabinet_stiffness_racking_check"
       ],
       "source": "https://eng.libretexts.org/Under_Construction/Aerospace_Structures_%28Johnson%29/15%3A_Direct_stiffness_method"
+    },
+    {
+      "id": "algorithm.manufacturing_process_route_graph",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Bounded manufacturing operation precedence and machine-envelope verification",
+      "statement": "Represent each declared manufacturing operation as a directed graph vertex and each predecessor as a directed edge. Use deterministic Kahn topological sorting to produce a stable executable-independent operation order or report a directed cycle. For each operation, bind its derived product feature, machine profile, tool and setup; evaluate the exact declared dimensional ranges, operation compatibility, workholding method, datum scheme, local-to-machine axis mapping and cut-before-edge-band/drill precedence. Return PASS only when every required feature has one compatible operation and every declared constraint is satisfied; missing profiles/operations remain INCOMPLETE and violated limits/cycles FAIL.",
+      "assumptions": [
+        "Finite bounded operation DAG and source-declared static machine/tool/setup profiles; no runtime machine state, cycle-time model, CAM, fixture collision or actual safety assessment",
+        "Panel cutting, edge-banding and straight cylindrical dowel drilling only; no unmodeled finishing or arbitrary milling operations"
+      ],
+      "algorithms": [
+        "manufacturing.process_route_check"
+      ]
+    },
+    {
+      "id": "model.cabinet_manufacturing_process_capability",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Cabinet panel cutting, edge-banding and dowel-drilling capability envelope",
+      "statement": "Map reviewed rectangular panel blanks, four-edge banding declarations and nominal cylindrical dowel holes to source-declared panel saw, edge-bander, drilling-machine or CNC-router profiles. Compare stock and blank dimensions, thickness, kerf, band thickness, hole diameter/depth and signed local drilling axis against the machine/tool limits and declared workholding/datum setup. A process route is a finite precedence graph; machine and tool declarations are not authenticated by the software and do not establish connectivity, fixture clearance, guarding, operator safety or permission to execute.",
+      "assumptions": [
+        "Current open rectangular cabinet profile and reviewed material, nominal joinery and declared fit; fixed operation feature inventory",
+        "Only machine profile fields already present in the Image2Project hardware catalog plus separately declared operation/workholding/datum/axis capabilities",
+        "No finishing, general CNC milling, CAM, cycle-time, machine execution or manufacturing qualification"
+      ],
+      "algorithms": [
+        "manufacturing.process_route_check"
+      ],
+      "source": null
     }
   ]
 }
