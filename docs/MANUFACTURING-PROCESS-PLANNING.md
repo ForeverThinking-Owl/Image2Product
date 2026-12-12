@@ -30,7 +30,7 @@ Use \`cabinet_manufacturing_process_json\` with a UTF-8 JSON document no larger 
 - \`machine_profiles\`: 0–16 sourced machine profiles
 - \`tools\`: 0–128 sourced tool profiles
 - \`setups\`: 0–256 sourced part/machine setup records
-- \`operations\`: 0–512 sourced process operations
+- \`operations\`: 0–2048 sourced process operations
 
 The external JSON parser rejects duplicate keys, non-finite values and numeric JSON tokens. Dimensions, limits, tool settings and tolerances are decimal strings. Booleans and identifiers retain their normal JSON types.
 

@@ -279,7 +279,7 @@ def _panel_specs(rows, parts, material, stocks):
 
 
 def _operations(rows):
-    require(isinstance(rows, list) and len(rows) <= 512, "operation inventory outside 0..512")
+    require(isinstance(rows, list) and len(rows) <= 2048, "operation inventory outside 0..2048")
     result = []
     seen = set()
     sources = {}
@@ -291,7 +291,7 @@ def _operations(rows):
         seen.add(oid)
         require(row["kind"] in KINDS, oid + ": unsupported operation kind")
         predecessors = row["predecessors"]
-        require(isinstance(predecessors, list) and len(predecessors) <= 512 and
+        require(isinstance(predecessors, list) and len(predecessors) <= 2048 and
                 len(predecessors) == len(set(predecessors)), oid + ": invalid predecessor list")
         for pred in predecessors:
             _identifier(pred, oid + ".predecessor")

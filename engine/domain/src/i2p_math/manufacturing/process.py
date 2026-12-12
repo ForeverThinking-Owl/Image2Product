@@ -10,7 +10,7 @@ SCOPE = ("Declared cabinet panel cutting, edge-banding and cylindrical-hole dril
 AXES = ("u", "v", "n")
 MACHINE_AXES = ("+X", "-X", "+Y", "-Y", "+Z", "-Z")
 KINDS = ("PANEL_CUT", "EDGE_BAND", "DRILL_HOLE")
-MAX_MACHINES, MAX_TOOLS, MAX_SETUPS, MAX_FEATURES, MAX_OPERATIONS = 16, 128, 256, 1024, 512
+MAX_MACHINES, MAX_TOOLS, MAX_SETUPS, MAX_FEATURES, MAX_OPERATIONS = 16, 128, 256, 2048, 2048
 EPS = 1e-7
 
 
