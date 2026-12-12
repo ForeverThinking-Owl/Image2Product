@@ -687,6 +687,31 @@
         "No measured dimensions, tolerance-domain proof, continuous pose search, insertion motion, deformation or production qualification"
       ],
       "source": null
+    },
+    {
+      "id": "engineering.coaxial_translation_search",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "parts",
+        "joints",
+        "anchor_part_id",
+        "translation_bounds_mm"
+      ],
+      "description": "Exact bounded fixed-rotation coaxial translation synthesis and static witness verification",
+      "formula": "For each axis l <= t_b-t_a <= u, add directed upper bounds; a negative directed cycle contradicts feasibility. Shortest-path upper and lower potentials bound all feasible translations.",
+      "assumptions": [
+        "Identity rotations, exact coaxial axes, declared ideal fixed dimensions and explicit bounded translations with fixed anchor",
+        "Linear graph excludes spatial collision inequalities; independently check at most nine unique finite generated poses with existing static certificate",
+        "Negative cycle or dimensional contradiction excludes only the restricted coaxial graph, not general rigid assembly or motion"
+      ],
+      "source": null
     }
   ],
   "cabinet_fields": [
