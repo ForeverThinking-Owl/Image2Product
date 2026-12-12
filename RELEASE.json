@@ -4,7 +4,7 @@
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 36,
-  "algorithms": 33,
+  "algorithms": 34,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture.open_cabinet",
@@ -15,19 +15,19 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.14.0",
+    "catalog_version": "1.15.0",
     "kinds": 9,
-    "entries": 50,
+    "entries": 51,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 17
+    "python_only": 18
   },
   "external_artifact_intake": {
-    "contracts": 16,
+    "contracts": 17,
     "formats": [
       "nominal_panel_schedule_csv",
       "nominal_cabinet_assembly_step",
@@ -44,7 +44,8 @@
       "cabinet_coaxial_translation_search_json",
       "cabinet_assembly_motion_json",
       "cabinet_assembly_sequence_search_json",
-      "cabinet_structural_load_json"
+      "cabinet_structural_load_json",
+      "cabinet_vertical_panel_strength_json"
     ],
     "authority": "ENGINEERING_DRAFT"
   },
@@ -221,6 +222,18 @@
     "max_unknown_vertical_reactions": 64,
     "max_bytes": 1048576,
     "scope": "IDEAL_NOMINAL_RIGID_BODY_EQUILIBRIUM_AND_DECLARED_CAPACITY_SCREEN",
+    "structural_qualification_status": "NOT_RUN",
+    "authority": "ENGINEERING_DRAFT",
+    "production_release": false
+  },
+  "vertical_panel_strength": {
+    "schema_version": "i2p-vertical-panel-strength/1.0",
+    "algorithm": "engineering.vertical_member_strength_check",
+    "max_vertical_panels": 3,
+    "max_point_forces_per_member": 704,
+    "max_load_cases": 8,
+    "max_bytes": 1048576,
+    "scope": "GROSS_VERTICAL_MEMBER_SECTION_AND_IDEAL_EULER_SCREEN",
     "structural_qualification_status": "NOT_RUN",
     "authority": "ENGINEERING_DRAFT",
     "production_release": false
