@@ -773,6 +773,67 @@
         "No general path or physical interference proof from exhausted search, no actual installation, tooling operation or production release"
       ],
       "source": null
+    },
+    {
+      "id": "engineering.rectangular_beam_service_check",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "span_mm",
+        "width_mm",
+        "thickness_mm",
+        "total_load_N",
+        "elastic_modulus_MPa",
+        "shear_modulus_MPa",
+        "shear_correction_factor",
+        "allowable_bending_MPa",
+        "allowable_shear_MPa",
+        "max_deflection_mm",
+        "min_span_to_thickness",
+        "max_deflection_to_span"
+      ],
+      "description": "Exact conditional gross rectangular beam strength and elastic serviceability under full-span UDL",
+      "formula": "I=bh^3/12; Z=bh^2/6; V=W/2; M=WL/8; stress=M/Z; shear=3V/(2bh); deflection=5WL^3/(384EI)+WL/(8 k G b h)",
+      "assumptions": [
+        "Simply supported prismatic gross rectangular section, full-span uniformly distributed static load, effective directional E and G and explicitly declared shear correction factor",
+        "Reviewed allowable stress and serviceability limits; small-deflection model guard; no default material values, creep, local bearing, cutouts or plate behavior",
+        "Conditional engineering screening, not structural qualification"
+      ],
+      "source": "https://research.fs.usda.gov/treesearch/62251"
+    },
+    {
+      "id": "engineering.cabinet_load_path_check",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "parts",
+        "joints",
+        "supports",
+        "gravity_m_s2",
+        "min_tipping_margin_mm",
+        "load_cases"
+      ],
+      "description": "Exact declared cabinet load-path equilibrium, unique vertical reaction solve, joint/beam/floor screening",
+      "formula": "Sum forces=0 and sum r cross F=0 per panel; allowable axial plus radial utilization <=1; compression-only friction cones; floor center of pressure=(M_y/W,-M_x/W); exact support hull margin",
+      "assumptions": [
+        "Nominal rigid boxes, declared mass and center, point-resultant force transfers at known dowel centers; explicit full load cases and support contacts",
+        "Optional vertical-only exact linear solve returns reactions only for unique equilibrium; no invented free-variable solution or stiffness compatibility",
+        "Source-declared allowable joint interaction, horizontal compression-only floor and friction; no anchoring, racking, local failure or physical qualification",
+        "Conditional beam check only for reviewed full-span UDL and symmetric supported horizontal panels; actual engineering data are not default constants"
+      ],
+      "source": "https://research.fs.usda.gov/treesearch/62251"
     }
   ],
   "cabinet_fields": [

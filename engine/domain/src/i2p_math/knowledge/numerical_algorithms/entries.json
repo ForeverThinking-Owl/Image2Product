@@ -182,5 +182,19 @@
     "algorithms": [
       "engineering.assembly_sequence_search"
     ]
+  },
+  {
+    "id": "algorithm.unique_vertical_reaction_elimination",
+    "kind": "numerical_algorithm",
+    "version": "1.0.0",
+    "title": "Exact unique vertical reaction equilibrium solve",
+    "statement": "Use three equations per panel (vertical force and moments about X and Y) with columns for explicitly designated unknown vertical point reactions. Reduce the augmented rational matrix to echelon form; a zero coefficient row with a nonzero right side is inconsistent, and rank below the number of unknowns leaves a free-variable family unresolved. Return only a unique bounded solution and recheck the original equations and all declared screening criteria.",
+    "assumptions": [
+      "Vertical-only point forces, no joint couples; all remaining loads/reactions are explicit",
+      "Bound matrix size and rational growth; no arbitrary free-variable choice or physical stiffness model"
+    ],
+    "algorithms": [
+      "engineering.cabinet_load_path_check"
+    ]
   }
 ]

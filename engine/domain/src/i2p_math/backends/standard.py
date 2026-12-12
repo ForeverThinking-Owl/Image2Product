@@ -20,11 +20,12 @@ from ..geometry.assembly_pose import ALGORITHM as ASSEMBLY_POSE, parse as parse_
 from ..geometry.assembly_translation import ALGORITHM as COAXIAL_TRANSLATION, difference_bounds, solve as coaxial_translation_search
 from ..geometry.assembly_motion import ALGORITHM as ASSEMBLY_MOTION, parse_inputs as parse_assembly_motion, solve as assembly_translation_motion
 from ..geometry.assembly_sequence import ALGORITHM as ASSEMBLY_SEQUENCE, parse_inputs as parse_assembly_sequence, solve as assembly_sequence_search
+from ..structural_load import BEAM as BEAM_SERVICE, ALGORITHM as STRUCTURAL_LOAD, beam as beam_service_check, parse_inputs as parse_structural_load, solve as cabinet_load_path_check
 
 STANDARD_IDS={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
 "geometry.orthographic_box","geometry.face_contacts","manufacturing.panel_blank","manufacturing.panel_metrics",
 "engineering.shelf_beam","manufacturing.guillotine_plan","manufacturing.guillotine_verify","furniture.open_cabinet",
-"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE,CIRCLE,CYLINDER,RADIAL_ZONES,MATERIAL_CONDITION,RADIAL_FIT,DATUM_REGISTRATION,ASSEMBLY_POSE,COAXIAL_TRANSLATION,ASSEMBLY_MOTION,ASSEMBLY_SEQUENCE}
+"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE,CIRCLE,CYLINDER,RADIAL_ZONES,MATERIAL_CONDITION,RADIAL_FIT,DATUM_REGISTRATION,ASSEMBLY_POSE,COAXIAL_TRANSLATION,ASSEMBLY_MOTION,ASSEMBLY_SEQUENCE,BEAM_SERVICE,STRUCTURAL_LOAD}
 
 def prepare(algorithm,a):
     if algorithm=="geometry.planar_ratio":
@@ -145,6 +146,10 @@ def validate_inputs(algorithm,inputs):
         parse_assembly_motion(inputs);return
     if algorithm==ASSEMBLY_SEQUENCE:
         parse_assembly_sequence(inputs);return
+    if algorithm==BEAM_SERVICE:
+        beam_service_check(inputs);return
+    if algorithm==STRUCTURAL_LOAD:
+        parse_structural_load(inputs);return
     simple={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
             "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam",
             "linear.solve_dense","geometry.vector3_metrics"}
@@ -187,6 +192,8 @@ def execute(algorithm,inputs):
     if algorithm==COAXIAL_TRANSLATION:return coaxial_translation_search(inputs)
     if algorithm==ASSEMBLY_MOTION:return assembly_translation_motion(inputs)
     if algorithm==ASSEMBLY_SEQUENCE:return assembly_sequence_search(inputs)
+    if algorithm==BEAM_SERVICE:return beam_service_check(inputs)
+    if algorithm==STRUCTURAL_LOAD:return cabinet_load_path_check(inputs)
     if algorithm in ("geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
                      "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam"):
         return decorate(algorithm,calculate(algorithm,prepare(algorithm,inputs)),inputs)

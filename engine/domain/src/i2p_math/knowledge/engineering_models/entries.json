@@ -42,5 +42,37 @@
       "engineering.measured_radial_clearance",
       "engineering.worst_case_linear_chain"
     ]
+  },
+  {
+    "id": "model.rectangular_beam_service",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Gross rectangular simply supported beam service screen",
+    "statement": "For total full-span uniformly distributed load W and span L, use R=V=W/2, M=WL/8, I=bh^3/12, Z=bh^2/6, bending stress M/Z and maximum rectangular-section shear 3V/(2bh). Integrate linear elastic curvature and shear strain to obtain midspan deflection 5WL^3/(384EI)+WL/(8 k G b h). Compare exact rational results to explicit allowable values and declared small-deflection applicability.",
+    "assumptions": [
+      "Constant prismatic gross section, ideal simple supports, uniform load and effective directional elastic/shear properties; shear correction factor and allowable limits are declared inputs",
+      "No plate/torsion behavior, local bearing, holes, long-term deformation, load rating or standard certification"
+    ],
+    "algorithms": [
+      "engineering.rectangular_beam_service_check",
+      "engineering.cabinet_load_path_check"
+    ],
+    "source": "https://research.fs.usda.gov/treesearch/62251"
+  },
+  {
+    "id": "model.declared_cabinet_load_path",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Declared cabinet static equilibrium and support screening",
+    "statement": "Apply equal and opposite point forces at each connector and verify every panel's sum of forces and sum of moments. Compare axial and radial demand with the declared linear allowable interaction; compare floor reactions with compression-only, normal-capacity and Coulomb friction constraints. About the floor origin, for net downward force W>0 and external moments M_x,M_y, the required normal-reaction center is (M_y/W,-M_x/W); test the declared positive inward margin at each convex support-hull edge.",
+    "assumptions": [
+      "Explicit reviewed nominal geometry, mass/center and complete load/reaction declarations; no automatic strength database or inferred equal sharing",
+      "Linear joint interaction must be independently justified for the actual material/connector and load basis; not a universal joint strength law",
+      "Rigid-body equilibrium is necessary, not stiffness, stability against every load, or structural qualification"
+    ],
+    "algorithms": [
+      "engineering.cabinet_load_path_check"
+    ],
+    "source": "https://research.fs.usda.gov/treesearch/62251"
   }
 ]
