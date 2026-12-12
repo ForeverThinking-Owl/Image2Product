@@ -263,8 +263,8 @@
     "max_machines": 16,
     "max_tools": 128,
     "max_setups": 256,
-    "max_features": 1024,
-    "max_operations": 512,
+    "max_features": 2048,
+    "max_operations": 2048,
     "max_bytes": 1048576,
     "operations": [
       "PANEL_CUT",
