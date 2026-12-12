@@ -4,7 +4,7 @@
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 35,
-  "algorithms": 26,
+  "algorithms": 27,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture.open_cabinet",
@@ -15,19 +15,19 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.8.0",
+    "catalog_version": "1.9.0",
     "kinds": 9,
-    "entries": 41,
+    "entries": 42,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 10
+    "python_only": 11
   },
   "external_artifact_intake": {
-    "contracts": 10,
+    "contracts": 11,
     "formats": [
       "nominal_panel_schedule_csv",
       "nominal_cabinet_assembly_step",
@@ -38,7 +38,8 @@
       "cabinet_surface_inspection_json",
       "cabinet_bore_inspection_json",
       "cabinet_bounded_bore_zone_inspection_json",
-      "cabinet_functional_size_inspection_json"
+      "cabinet_functional_size_inspection_json",
+      "cabinet_integrated_quality_inspection_json"
     ],
     "authority": "ENGINEERING_DRAFT"
   },
@@ -130,5 +131,15 @@
       "authority": "ENGINEERING_DRAFT",
       "production_release": false
     }
+  },
+  "integrated_quality_inspection": {
+    "schema_version": "i2p-integrated-quality/1.0",
+    "algorithm": "geometry.datum_registration_check",
+    "registration": "FIXED_FITTED_FRAME_PAIRED_CHECK",
+    "max_bytes": 1048576,
+    "min_pairs": 4,
+    "max_pairs": 16,
+    "authority": "ENGINEERING_DRAFT",
+    "production_release": false
   }
 }

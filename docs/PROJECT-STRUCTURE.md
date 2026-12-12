@@ -28,6 +28,7 @@ Image2Project/
         bore_inspection.py   reviewed bore controls and measured wall-ring evidence
         radial_inspection.py bounded radial optimization over reviewed bore search domains
         functional_inspection.py identified size/envelope/pose evidence and paired radial checks
+        quality_inspection.py integrated same-specimen datum and quality evidence
         bom_dxf.py           paired BOM and nominal drawing verification
       src/i2p_application/    reviewed revision service and storage port
       src/i2p_storage/        local file repository implementation
@@ -108,6 +109,7 @@ Run `npm run build:packages` to assemble the portable plugin, standalone Skill, 
         bore-inspection-evidence.json separately imported labelled wall-ring point evidence
         bounded-bore-zone-evidence.json separate bounded radial optimization evidence
         functional-size-evidence.json separate local size, envelope and paired pose evidence
+        integrated-quality-evidence.json same-specimen measurement and registration bundle
       receipt.json, receipt.sha256, delivery-index.json
 ```
 

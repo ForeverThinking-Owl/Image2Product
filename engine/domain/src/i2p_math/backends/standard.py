@@ -14,10 +14,12 @@ from ..circular import CIRCLE, CYLINDER, sampled_circle_fit, section_cylinder_fi
 from ..radial_zone import ALGORITHM as RADIAL_ZONES, parse as parse_radial_zones, bounded_radial_zones
 from ..material_condition import ALGORITHM as MATERIAL_CONDITION, RADIAL_FIT, material_condition_allowance, measured_radial_clearance
 
+from ..geometry.datum_registration import ALGORITHM as DATUM_REGISTRATION, check as datum_registration_check
+
 STANDARD_IDS={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
 "geometry.orthographic_box","geometry.face_contacts","manufacturing.panel_blank","manufacturing.panel_metrics",
 "engineering.shelf_beam","manufacturing.guillotine_plan","manufacturing.guillotine_verify","furniture.open_cabinet",
-"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE,CIRCLE,CYLINDER,RADIAL_ZONES,MATERIAL_CONDITION,RADIAL_FIT}
+"furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE,CIRCLE,CYLINDER,RADIAL_ZONES,MATERIAL_CONDITION,RADIAL_FIT,DATUM_REGISTRATION}
 
 def prepare(algorithm,a):
     if algorithm=="geometry.planar_ratio":
@@ -128,6 +130,8 @@ def validate_inputs(algorithm,inputs):
         material_condition_allowance(inputs);return
     if algorithm==RADIAL_FIT:
         measured_radial_clearance(inputs);return
+    if algorithm==DATUM_REGISTRATION:
+        datum_registration_check(inputs);return
     simple={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
             "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam",
             "linear.solve_dense","geometry.vector3_metrics"}
@@ -165,6 +169,7 @@ def execute(algorithm,inputs):
     if algorithm==RADIAL_ZONES:return bounded_radial_zones(inputs)
     if algorithm==MATERIAL_CONDITION:return material_condition_allowance(inputs)
     if algorithm==RADIAL_FIT:return measured_radial_clearance(inputs)
+    if algorithm==DATUM_REGISTRATION:return datum_registration_check(inputs)
     if algorithm in ("geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
                      "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam"):
         return decorate(algorithm,calculate(algorithm,prepare(algorithm,inputs)),inputs)

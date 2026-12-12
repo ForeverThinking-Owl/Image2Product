@@ -634,6 +634,33 @@
         "Negative margin fails the declared conservative clearance criterion, not proof of all possible physical interference"
       ],
       "source": null
+    },
+    {
+      "id": "geometry.datum_registration_check",
+      "group": "geometry",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "origin_instrument_mm",
+        "basis_instrument",
+        "pairs",
+        "datum_projection_error_bound_mm",
+        "max_discrepancy_mm",
+        "full_domain_error_bound_mm"
+      ],
+      "description": "Guard an existing right-handed fitted datum with independent paired observations",
+      "formula": "r=||R(p-o)-q||; e=2e_instrument+e_fixed+3e_datum; compare exact squared residuals with guarded limits",
+      "assumptions": [
+        "Fixed fitted frame, not alignment to nominal feature positions",
+        "4..16 distinct paired physical observations spanning three dimensions in both declared frames",
+        "Full-domain error bound and physical correspondence require independent external evidence; finite residuals do not prove them"
+      ],
+      "source": null
     }
   ],
   "cabinet_fields": [
