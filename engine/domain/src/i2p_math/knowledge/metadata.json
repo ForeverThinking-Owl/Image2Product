@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.12.0",
+  "catalog_version": "1.13.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -81,7 +81,8 @@
     "formula.rigid_dowel_pose_projection",
     "algorithm.common_dowel_pose_certificate",
     "algorithm.coaxial_difference_constraints",
-    "algorithm.continuous_translation_envelope"
+    "algorithm.continuous_translation_envelope",
+    "algorithm.bounded_assembly_sequence_search"
   ],
   "category_files": {
     "theorem": "theorems/entries.json",
