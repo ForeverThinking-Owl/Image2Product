@@ -2,7 +2,7 @@
 import sys
 
 from i2p_domain.contracts import require
-from i2p_domain import external_artifacts
+from i2p_domain import external_artifacts, quality_control
 from i2p_storage.revisions import FileRevisionRepository
 from i2p_application.revisions import RevisionService
 from i2p_transport.json_stdio import serve
@@ -29,6 +29,10 @@ def dispatch(request):
             return external_artifacts.describe_provider(args["provider_id"])
         require(set(args) <= {"artifact_type"}, "unexpected intake description arguments")
         return external_artifacts.describe(**args)
+    if operation == "quality_snapshot":
+        return quality_control.snapshot(**args)
+    if operation == "quality_case_replay":
+        return quality_control.replay(**args)
     require(operation in OPERATIONS or operation == "external_intake_validate", "unknown application operation")
     # The trusted host supplies the configured project root, never a tool argument.
     args = dict(args)

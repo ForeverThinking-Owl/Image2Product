@@ -12,7 +12,7 @@ for(const [stage,names] of Object.entries({
  SOLVE:['furniture_reference','furniture_parameters','furniture_save','calculate','set_size','build_prompt','prompt_card'],
  PROFESSIONAL_EXECUTION:['provider_probe','provider_execute','external_artifact_import','tripo_balance','tripo_submit','tripo_status','render_views','lock_model','fallback_model','connections_refresh'],
  DELIVER:['provider_result','web_deliverable','print_deliverable','engineering_deliverable','build_pattern'],
- CONNECT_HARDWARE:['hardware_check'],FEEDBACK:['iteration_feedback']
+ CONNECT_HARDWARE:['hardware_check'],FEEDBACK:['iteration_feedback','quality_control']
 }))for(const n of names)STAGES.set('i2p_'+n,stage);
 export const tracedStage=name=>STAGES.get(name)??null;
 const hashJSON=v=>createHash('sha256').update(JSON.stringify(v)??'null').digest('hex');
@@ -33,18 +33,19 @@ async function state(root){
 }
 // Restrict duplicated data to engineering inputs and identifiers. No API keys,
 // raw provider payloads, signed download URLs, or full conversation transcripts.
-const inputKeys=['run_id','revision_sha256','expected_revision','reference_sha256','source_binding_sha256','algorithm_id','parameters','known_parameters','suggestions','design_proposals','parameter_sources','shape_reference','intent','provider_id','capability_id','provider_kind','artifact_type','source_sha256','drawing_sha256','cad_mode','print_scale','source_units','job_id','source_stage','feedback_kind','channel','subject_id','subject_ids','mode','variant','purpose','inspect_proportions','target_mm','axis','seam_mm','online'];
-const outputKeys=['revision_sha256','parent_revision_sha256','transition_sha256','reference_sha256','feedback_sha256','algorithm_id','algorithm_version','execution_backend','calculation_backend','calculation_backends','preflight_backend','state','status','preflight','current_revision','integrity_ok','usable_as_draft','available','version','provider_id','snapshot_sha256','delivery_index','purpose','preview_id','receipt_sha256','model_sha256','proportions','shape_fit','shape_binding','production_release'];
+const inputKeys=['run_id','revision_sha256','expected_revision','reference_sha256','source_binding_sha256','algorithm_id','parameters','known_parameters','suggestions','design_proposals','parameter_sources','shape_reference','intent','provider_id','capability_id','provider_kind','artifact_type','source_sha256','drawing_sha256','cad_mode','print_scale','source_units','job_id','case_id','expected_case_sha256','operation','source_stage','feedback_kind','channel','subject_id','subject_ids','mode','variant','purpose','inspect_proportions','target_mm','axis','seam_mm','online'];
+const outputKeys=['revision_sha256','parent_revision_sha256','transition_sha256','reference_sha256','feedback_sha256','case_id','quality_case_sha256','algorithm_id','algorithm_version','execution_backend','calculation_backend','calculation_backends','preflight_backend','state','status','preflight','current_revision','integrity_ok','usable_as_draft','available','version','provider_id','snapshot_sha256','delivery_index','purpose','preview_id','receipt_sha256','model_sha256','proportions','shape_fit','shape_binding','production_release'];
 function inputSummary(name,args){
  const selected=Object.fromEntries(inputKeys.filter(k=>Object.hasOwn(args,k)).map(k=>[k,args[k]]));
  if(name==='i2p_calculate')selected.inputs=args.inputs;
- return {sha256:hashJSON(args),selected,approval_present:args.approval?.confirmed===true};
+ return {sha256:hashJSON(args),selected,approval_present:args.approval?.confirmed===true||args.action?.approval?.confirmed===true};
 }
 function outputSummary(name,result){
  const r=result&&typeof result==='object'?result:{};
  const selected=Object.fromEntries(outputKeys.filter(k=>Object.hasOwn(r,k)).map(k=>[k,r[k]]));
  if(name==='i2p_calculate'&&r.ok===true)selected.calculation=r.result;
  if(r.receipt)selected.job={job_id:r.receipt.job_id,provider:r.receipt.provider,status:r.receipt.status,output_count:r.receipt.outputs?.length??0};
+ if(name==='i2p_quality_control'&&r.state)selected.quality_case={phase:r.state.phase,cycle:r.state.cycle,revision_sha256:r.state.revision_sha256};
  if(r.record?.plan)selected.feedback_route={return_to:r.record.plan.return_to,recheck:r.record.plan.recheck};
  return {sha256:hashJSON(result),ok:r.ok!==false,selected,error_present:!!(r.error||r.errors)};
 }
@@ -96,7 +97,7 @@ export async function projectHistory(runsRoot,runId,{limit=50,pythonPath,signal}
  events.sort((a,b)=>String(b.started_at??'').localeCompare(String(a.started_at??''))||a.event_id.localeCompare(b.event_id));
  const head=current.revision_sha256?{revision_sha256:current.revision_sha256,...(current.transition_sha256?{transition_sha256:current.transition_sha256}:{})}:null;
  const {transitions,more_transitions}=head?await runApplication('revision_history',{root,run_id:runId,head,limit},{configured:pythonPath,signal}):{transitions:[],more_transitions:false};
- const dirs=['original','recognition','industrial/revisions','industrial/reviews','industrial/references','industrial/forms','industrial/shape-candidates','industrial/feedback','industrial/history','industrial/jobs','industrial/pipeline/events','models','web','print','engineering','reports','logs','submissions','patterns'];
+ const dirs=['original','recognition','industrial/revisions','industrial/reviews','industrial/references','industrial/forms','industrial/shape-candidates','industrial/feedback','industrial/quality-control','industrial/history','industrial/jobs','industrial/pipeline/events','models','web','print','engineering','reports','logs','submissions','patterns'];
  const directories=[];
  for(const d of dirs)if(await fs.stat(path.join(root,d)).then(s=>s.isDirectory(),()=>false))directories.push(d);
  return {ok:true,run_id:runId,run_dir:root,current,total_events:events.length,events:events.slice(0,limit),transitions,more_transitions,directories,history_scope:'Project-bound tool calls since journal introduction; legacy files remain in place, no fabricated historical events.',production_release:'NONE'};
