@@ -10,6 +10,7 @@ from ..manufacturing.nesting import OPTIMIZE as NESTING_OPTIMIZE, VERIFY as NEST
 from ..industries.furniture import rotating_corner_shelf as shelf, rotating_shelf_pivot as pivot
 from ..industries.furniture import rotating_shelf_stack as stack
 from ..industries.furniture import rotating_shelf_joinery as shelf_joints, rotating_shelf_catalog as sleeves
+from ..industries.furniture import parametric_structure as structure
 from ..industries.furniture import rotating_shelf_materials as materials
 from ..industries.furniture import rotating_shelf_stock as stock, rotating_shelf_hub as hub
 from ..industries.furniture.cabinet import derive_cabinet,solve_open_cabinet
@@ -32,7 +33,8 @@ from ..structural_load import BEAM as BEAM_SERVICE, ALGORITHM as STRUCTURAL_LOAD
 from ..vertical_strength import ALGORITHM as VERTICAL_STRENGTH, parse as parse_vertical_strength, solve as vertical_member_strength_check
 from ..structural_stiffness import ALGORITHM as STRUCTURAL_STIFFNESS, parse_inputs as parse_structural_stiffness, solve as cabinet_stiffness_racking_check
 
-SHELF_OPERATIONS = {
+FURNITURE_OPERATIONS = {
+    structure.ALGORITHM: structure.solve,
     shelf.PREFLIGHT: shelf.preflight,
     shelf.GEOMETRY: shelf.derive,
     shelf.MOTION: shelf.motion,
@@ -45,7 +47,7 @@ SHELF_OPERATIONS = {
     hub.ALGORITHM: hub.solve,
 }
 
-STANDARD_IDS={*SHELF_OPERATIONS,PROCESS_ROUTE,"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
+STANDARD_IDS={*FURNITURE_OPERATIONS,PROCESS_ROUTE,"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
 "geometry.orthographic_box","geometry.face_contacts","manufacturing.panel_blank","manufacturing.panel_metrics",
 "engineering.shelf_beam","manufacturing.guillotine_plan","manufacturing.guillotine_verify","furniture.open_cabinet",
 "furniture.open_cabinet_preflight","vision.rectify_plane","furniture.open_cabinet_reference_fit",LINEAR_CHAIN,AXIS_ZONE,PLANE_FIT,DIRECTION_ZONE,CIRCLE,CYLINDER,RADIAL_ZONES,MATERIAL_CONDITION,RADIAL_FIT,DATUM_REGISTRATION,ASSEMBLY_POSE,COAXIAL_TRANSLATION,ASSEMBLY_MOTION,ASSEMBLY_SEQUENCE,BEAM_SERVICE,STRUCTURAL_LOAD,VERTICAL_STRENGTH,STRUCTURAL_STIFFNESS}
@@ -141,8 +143,8 @@ def decorate(algorithm,r,inputs):
 
 def validate_inputs(algorithm,inputs):
     # Validate domains before deciding whether the native backend is available.
-    if algorithm in SHELF_OPERATIONS:
-        SHELF_OPERATIONS[algorithm](**inputs)
+    if algorithm in FURNITURE_OPERATIONS:
+        FURNITURE_OPERATIONS[algorithm](**inputs)
         return
     if algorithm==LINEAR_CHAIN:
         linear_chain(inputs);return
@@ -216,8 +218,8 @@ def validate_inputs(algorithm,inputs):
 
 
 def execute(algorithm,inputs):
-    if algorithm in SHELF_OPERATIONS:
-        return SHELF_OPERATIONS[algorithm](**inputs)
+    if algorithm in FURNITURE_OPERATIONS:
+        return FURNITURE_OPERATIONS[algorithm](**inputs)
     if algorithm==LINEAR_CHAIN:return linear_chain(inputs)
     if algorithm==AXIS_ZONE:return straight_axis_zone(inputs)
     if algorithm==PLANE_FIT:return sampled_plane_fit(inputs)

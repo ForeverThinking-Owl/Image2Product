@@ -4,6 +4,7 @@ import {runDomain} from '../python-domain.js'
 import {bytes, sha} from './store.js'
 
 const book = JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/discovery.json',import.meta.url),'utf8'))
+const layouts = JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/structure_layouts.json',import.meta.url),'utf8'))
 const object = (properties,required=[]) => ({type:'object',additionalProperties:false,properties,required})
 const list = (items,maxItems,minItems=0) => ({type:'array',items,minItems,maxItems})
 const string = (maxLength=128) => ({type:'string',minLength:1,maxLength})
@@ -29,6 +30,22 @@ const subject = object({
   parts:list(part,48),relations:list(relation,96),labels:list(label,8)
 },['id','name'])
 
+const triplet = items => list(items,3,3)
+const member = object({
+  id:string(40),kind:choice(['panel','post','rail','block']),role:choice(Object.keys(book.roles)),
+  size:triplet(string()),relative_to:string(40),align:triplet(choice(['min','center','max','before','after'])),
+  offset:triplet(string())
+},['id','kind','role','size','relative_to','align','offset'])
+const endpoints = {from:string(40),to:string(40)}
+const definition = object({
+  members:list(member,64,2),
+  connections:list(object({...endpoints,relation:choice(['supported_by','attached_to'])},['from','to','relation']),256,1),
+  clearances:list(object({...endpoints,axis:choice(['x','y','z']),minimum:string()},['from','to','axis','minimum']),128)
+},['members','connections','clearances'])
+const dimensions = {type:'object',maxProperties:64,additionalProperties:object({
+  value_mm:{type:'number',minimum:0,maximum:100000},basis:choice(['USER_TARGET','DESIGN_PROPOSAL']),reason:string(240)
+},['value_mm','basis','reason']),description:'Named nominal dimensions. Omit unresolved keys. Never promote unverified labels to targets.'}
+
 export function registerDiscovery({register,config,productStore,output,safeResult,runIdSchema}) {
   function expose(operation, description, parameters) {
     register({
@@ -42,7 +59,7 @@ export function registerDiscovery({register,config,productStore,output,safeResul
           if(run_id!==undefined){
             store=await productStore(args,exec)
             input.source=await store.discoverySource()
-            if(operation==='product_analysis'&&source_binding_sha256!==input.source.source_binding_sha256)
+            if(operation!=='recognition_guide'&&source_binding_sha256!==input.source.source_binding_sha256)
               throw Error('Missing or stale source binding. Refresh i2p_recognition_guide.')
           }else if(source_binding_sha256!==undefined)throw Error('Source binding requires run_id')
           const result=await runDomain(operation,input,{configured:config.pythonPath,signal:exec?.signal})
@@ -53,15 +70,20 @@ export function registerDiscovery({register,config,productStore,output,safeResul
       }
     })
   }
+  const binding = {...string(64),minLength:64,pattern:'^[0-9a-f]{64}$'}
   expose('host_capabilities',
     'Choose how to gather product evidence from session capabilities. Declarations only. Does not probe tools, send files or grant consent.',
     object({host}))
   expose('recognition_guide',
     'Get part roles, relation types, alternative structures and questions for one family or the full catalog. With run_id, read the current archived image identity and recognition scope.',
     object({host,run_id:runIdSchema,family}))
+  expose('structure_draft',
+    'Draft a rectangular concept. Start with layout alone for required parameters and an editable definition. Use custom with a definition to recompose. A run requires one subject, host and current guide binding. No CAD or revision.',
+    object({layout:choice([...Object.keys(layouts),'custom']),definition,parameters:dimensions,
+      subject,host,run_id:runIdSchema,source_binding_sha256:binding},['layout']))
   expose('product_analysis',
     'Review one or more products before selecting a furniture profile. Supply parts, links and verbatim labels. VISIBLE requires host.inspect_image=true, run_id and the current guide binding. Use USER_REPORTED for actual user statements. Returns evidence gaps and candidate structures only.',
     object({host,run_id:runIdSchema,
-      source_binding_sha256:{...string(64),minLength:64,pattern:'^[0-9a-f]{64}$'},
+      source_binding_sha256:binding,
       subjects:list(subject,16,1)},['subjects']))
 }

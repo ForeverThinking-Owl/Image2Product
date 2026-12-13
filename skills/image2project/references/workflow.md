@@ -1,4 +1,4 @@
-# Image2Project tool workflow (39 active tools)
+# Image2Project tool workflow (40 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,16 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Structure drafts
+
+Call i2p_structure_draft with just a layout name (panel_on_posts, panel_on_pedestal or deck_on_frame). Read missing and the editable definition. To change the topology pass layout "custom" with the edited definition. Add parameters as a map, for example `{"width":{"value_mm":1500,"basis":"DESIGN_PROPOSAL","reason":"Compare a wider surface"}}`. Use USER_TARGET only for actual user constraints. Keep unresolved values absent and preserve confirmed inputs. Submit the entire updated map on each call.
+
+For a subject from i2p_product_analysis, inspect draft_layouts. Supply one original evidence object as subject, repeat host and include run_id and the current guide source_binding_sha256 when using the archive. Compare reported minima with proposed quantities. A missing direct role, an unconfirmed label or a hidden joint remains unresolved.
+
+Definitions contain members, connections and clearances. Size and offset are X/Y/Z arrays of signed sums of named dimensions or "0". Align each axis with min, center, max, before or after relative to the envelope or a member. Use supported_by from upper to lower member or attached_to across contacting faces. Check directed clearances from the first high face to the second low face.
+
+NEED_PARAMETERS requests missing inputs. REVISE requires geometry changes. REVIEW_CONTACTS reports unaccounted face contacts. READY_FOR_REVIEW invites concept review only. Never submit this nominal schedule for machining. Use the registered engineering profile for actual execution.
 
 ## Early shape exploration
 

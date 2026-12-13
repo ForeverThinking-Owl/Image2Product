@@ -1,6 +1,6 @@
 # Industrial plugin architecture
 
-Current version **0.20.0-alpha.1**. Image2Project gives general-purpose agents a common way to describe a product, apply engineering rules and verify deliverables. The host coordinates the task. The user decides the design intent, confirms the nominal design and authorizes external actions.
+Current version **0.21.0-alpha.1**. Image2Project gives general-purpose agents a common way to describe a product, apply engineering rules and verify deliverables. The host coordinates the task. The user decides the design intent, confirms the nominal design and authorizes external actions.
 
 ## Architecture
 
@@ -43,6 +43,8 @@ Adapt to the evidence and tools available in the current session. Check whether 
 For example, on a furniture poster the host can associate a printed size with the dining table while leaving its unit unconfirmed. A perspective view may suggest tapered supports. Their count behind the tabletop, joint design and internal material can remain unknown. A proposed mounting plate is a design decision. A generated mesh cannot turn that proposal into evidence of the original construction.
 
 Today the reviewed furniture routes cover the open cabinet and [rotating corner shelf](ROTATING-CORNER-SHELF.md). Use `i2p_furniture_reference` for supported observations and `i2p_furniture_parameters` to review the proposed design before `i2p_furniture_save`. A shelf still can show two wings without establishing how they move. Record the intended motion separately. A dining table or sofa has no registered furniture engineering route yet. Keep the observations and describe the missing capability instead of forcing a cabinet or shelf match.
+
+For a concept outside a registered engineering profile, the host can propose a [parametric assembly](PARAMETRIC-STRUCTURE.md). The shared Python solver checks the nominal geometry. Keep observations and proposed members separate, including when they use the same role.
 
 ## Capability contracts
 

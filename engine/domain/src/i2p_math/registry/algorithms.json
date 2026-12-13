@@ -1216,6 +1216,28 @@
       "native_transport": null,
       "input_adapter": "python",
       "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "furniture.parametric_structure",
+      "group": "furniture",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "definition",
+        "values_mm"
+      ],
+      "description": "Parametric layout and contact review for rectangular furniture assemblies",
+      "formula": "Resolve signed dimension sums and relative placements in dependency order. Check overall spans, face contacts, directed supports, ground connectivity and minimum axial gaps.",
+      "assumptions": [
+        "Axis-aligned solid boxes in millimetres, z up. The 1e-7 mm numerical boundary is shared with nominal face contacts.",
+        "Connections describe geometry only. No material, load, stability, joint strength, manufacturing tolerance or execution approval."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     }
   ],
   "cabinet_fields": [

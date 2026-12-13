@@ -38,7 +38,7 @@ export async function createRuntime({ env = process.env } = {}) {
     tools: { register(def) { if (registry.has(def.name)) throw new Error('duplicate tool: ' + def.name); registry.set(def.name, def) } },
     get(name) { return name === 'workingDirectory' ? { ensure: async () => workspaceRoot } : undefined },
   }, config)
-  const readOnly = new Set(['i2p_host_capabilities', 'i2p_recognition_guide', 'i2p_product_analysis', 'i2p_status', 'i2p_tripo_balance', 'i2p_pattern_templates', 'i2p_capabilities', 'i2p_algorithms', 'i2p_calculate', 'i2p_hardware_catalog', 'i2p_hardware_check', 'i2p_product_get', 'i2p_provider_probe', 'i2p_provider_result', 'i2p_project_history'])
+  const readOnly = new Set(['i2p_host_capabilities', 'i2p_recognition_guide', 'i2p_product_analysis', 'i2p_structure_draft', 'i2p_status', 'i2p_tripo_balance', 'i2p_pattern_templates', 'i2p_capabilities', 'i2p_algorithms', 'i2p_calculate', 'i2p_hardware_catalog', 'i2p_hardware_check', 'i2p_product_get', 'i2p_provider_probe', 'i2p_provider_result', 'i2p_project_history'])
   const list = () => [...registry.values()].map(def => ({
     name: def.name, description: def.description, inputSchema: def.parameters,
     annotations: { readOnlyHint: readOnly.has(def.name), openWorldHint: ['i2p_tripo_submit','i2p_tripo_balance','i2p_tripo_status'].includes(def.name) },

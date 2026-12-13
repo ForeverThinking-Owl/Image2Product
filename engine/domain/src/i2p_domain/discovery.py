@@ -6,6 +6,7 @@ from pathlib import Path
 from .contracts import number, require, text
 
 BOOK = json.loads(Path(__file__).with_name("discovery.json").read_text(encoding="utf-8"))
+LAYOUTS = json.loads(Path(__file__).with_name("structure_layouts.json").read_text(encoding="utf-8"))
 FAMILIES = BOOK["families"]
 DIRECT = ("VISIBLE", "USER_REPORTED")
 
@@ -66,7 +67,9 @@ def recognition_guide(source=None, **args):
         "EXISTING_EVIDENCE_ONLY": "Use supplied facts only. Leave missing observations UNKNOWN."
     }
     families = {family: FAMILIES[family]} if family else FAMILIES
-    return _result(host=host, source=source, instruction=prompts[host["observation_route"]],
+    variants = {v for card in families.values() for v in card["variants"]}
+    layouts = {k: v["description"] for k, v in LAYOUTS.items() if v["variant"] in variants}
+    return _result(host=host, source=source, draft_layouts=layouts, instruction=prompts[host["observation_route"]],
                    families=deepcopy(families), roles=dict(BOOK["roles"]), states=list(BOOK["states"]),
                    relations=list(BOOK["relations"]), next_tool="i2p_product_analysis",
                    required_context="For VISIBLE facts use an archived run and its current source_binding_sha256.",
@@ -265,7 +268,9 @@ def _analyze(subject, source, host):
     if verdict["action"] == "CHECK_REFERENCE":
         verdict["arguments_needed"] = {"run_id": source["run_id"], "subject_id": key,
                                         "profile_id": card["profile"], "observation_fields": card["reference_fields"]}
-    return {"subject_id": key, "evidence": subject, "family": family, "matched_signals": matches,
+    layouts = [k for k, v in LAYOUTS.items() if not conflicts and not missing
+               and v["variant"] in card.get("variants", {})]
+    return {"draft_layouts": layouts, "subject_id": key, "evidence": subject, "family": family, "matched_signals": matches,
             "missing": missing, "conflicts": sorted(set(conflicts)), "label_issues": label_issues,
             "questions": questions,
             "structures": [] if conflicts or not card else _variants(card, parts, subject.get("relations", [])),

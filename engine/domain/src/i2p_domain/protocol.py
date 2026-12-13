@@ -3,6 +3,7 @@ import sys
 from i2p_transport.json_stdio import serve
 
 from .contracts import require
+from .structure import structure_draft
 from .discovery import host_capabilities, recognition_guide, product_analysis
 from .proposals import normalize_proposals, complete_design, design_record
 from .sources import normalize_sources, fill_sources, source_record
@@ -29,6 +30,7 @@ OPERATIONS = {
     "host_capabilities": host_capabilities,
     "recognition_guide": recognition_guide,
     "product_analysis": product_analysis,
+    "structure_draft": structure_draft,
     "probe": probe, "normalize_proposals": normalize_proposals, "complete_design": complete_design,
     "design_record": design_record, "normalize_sources": normalize_sources, "fill_sources": fill_sources,
     "source_record": source_record, "normalize_annotations": normalize_annotations,

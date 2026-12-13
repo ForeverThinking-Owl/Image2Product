@@ -17,6 +17,8 @@ Image2Project/
     domain/                   Python distribution, pyproject and source bootstrap
       src/i2p_domain/         pure domain modules and shared contracts
         discovery.json        shared product families, part roles and relationship rules
+        structure_layouts.json reusable nominal assembly definitions
+        structure.py          discovery comparison and dimension provenance
         discovery.py          advisory classification, structure review and next actions
         external_artifacts.py fixed external artifact validation contract
         mesh_artifacts.py    GLB/STL intake descriptors and reports
@@ -51,6 +53,7 @@ Image2Project/
         backends/            standard-library, native and optional library inventory
         geometry/            spatial and projective calculations
         manufacturing/       guillotine planning and process-route/machine-envelope verification
+        industries/furniture/parametric_structure.py  rectangular layout and connection solver
         industries/furniture/ cabinet geometry and reference fitting, rotating shelf layout and motion
         tolerance.py         exact worst-case linear interval algorithm
         position.py          exact straight-axis cylindrical zone and error-bound checks

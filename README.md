@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.20.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.21.0-alpha.1` is the development baseline.
 
 ## Who does what
 
@@ -21,6 +21,10 @@ The three delivery channels are **Web appearance preview**, **3D-print prototype
 Start with `i2p_host_capabilities` for the current session, `i2p_recognition_guide` for observations to gather and `i2p_product_analysis` to compare structures. These read-only tools accept partial observations, separate visible parts from hypotheses and identify missing information for each product. On a furniture poster, coffee and dining tables can share structural rules while keeping their size labels separate.
 
 The [discovery guide](docs/PRODUCT-DISCOVERY.md) covers tables, seating, beds, cabinets and rotating shelves. Only the open cabinet and rotating shelf have registered furniture engineering workflows. The host or user supplies observations. Provider discovery and approval remain separate.
+
+## Parametric structure drafts
+
+Use [parametric structure drafts](docs/PARAMETRIC-STRUCTURE.md) to compare rectangular assemblies. Call `i2p_structure_draft` with a layout name to collect missing dimensions, then recalculate with user targets or reasoned proposals. Reuse a top on posts, a pedestal or a deck on a perimeter frame, or compose a custom layout. The solver checks relative placement, contact, interference, ground connectivity and gaps. Drafts remain separate from engineering revisions and production release.
 
 ## Iterative workflow
 
@@ -100,7 +104,7 @@ image2project call i2p_capabilities
 npm run build:native
 ~~~
 
-The Python math execution service owns registry-driven backend selection and native binary version/hash verification. The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables existing native-preferred routes. All 49 algorithms have Python-owned typed interfaces. Fourteen native-preferred contracts have a standard-library fallback when the binary is absent. Superseded JavaScript math implementations and native codecs are deleted. NumPy, SciPy and SymPy appear as optional metadata only, not executable backends. See [runtime architecture](docs/ARCHITECTURE.md). Fourteen algorithm contracts prefer C++, two require it, and thirty-three are Python-only. Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Cabinet preflight, layout and nominal face contacts prefer native execution; actual backend provenance is recorded for each calculation. Layout and contacts retain exact compatibility checks for stored revisions. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in requirements/. See [native kernel](native/README.md).
+The Python math execution service owns registry-driven backend selection and native binary version/hash verification. The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables existing native-preferred routes. All 50 algorithms have Python-owned typed interfaces. Fourteen native-preferred contracts have a standard-library fallback when the binary is absent. Superseded JavaScript math implementations and native codecs are deleted. NumPy, SciPy and SymPy appear as optional metadata only, not executable backends. See [runtime architecture](docs/ARCHITECTURE.md). Fourteen algorithm contracts prefer C++, two require it, and thirty-four are Python-only. Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Cabinet preflight, layout and nominal face contacts prefer native execution; actual backend provenance is recorded for each calculation. Layout and contacts retain exact compatibility checks for stored revisions. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in requirements/. See [native kernel](native/README.md).
 
 ## Host adapters
 

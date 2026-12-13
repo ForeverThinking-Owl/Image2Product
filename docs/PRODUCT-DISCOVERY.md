@@ -45,6 +45,8 @@ Each structure lists reported part IDs by role, unresolved roles and proposed or
 
 Follow each `next_action`. Unknown families need evidence. Conflicting inputs need review. A supported `profile_candidate` can lead to an archive, a recognition record, explicit target selection or a reference check. A multi-target selection cannot enter a single-product reference check. The `arguments_needed` field names the data to collect. Never submit it as a completed observation. A candidate cannot bypass the normal reference, preflight, revision and job checks. A changed source invalidates the previous binding.
 
+For a rectangular study, inspect the subject's `draft_layouts`. A [parametric structure draft](PARAMETRIC-STRUCTURE.md) rechecks the original subject and reports the proposed member counts separately. It cannot satisfy a missing profile check or turn an observed label into a parameter.
+
 ## Extend and verify
 
 Add a shared role or family rule only when it represents a reusable feature. Use catalog signals, required role counts, exclusions, questions and subject-independent role links. Keep executable profile registration and CAD validation separate. Changes to the catalog are shipped with the Python domain package. The host bridge reads the same vocabulary to declare the tool input schemas.

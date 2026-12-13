@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.23.0",
+  "catalog_version": "1.24.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -1024,6 +1024,21 @@
       ],
       "algorithms": [
         "furniture.rotating_shelf_hub"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.parametric_structure",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Parametric layout and contact review for rectangular furniture assemblies",
+      "statement": "Resolve signed dimension sums and relative placements in dependency order. Check overall spans, face contacts, directed supports, ground connectivity and minimum axial gaps.",
+      "assumptions": [
+        "Axis-aligned solid boxes in millimetres, z up. The 1e-7 mm numerical boundary is shared with nominal face contacts.",
+        "Connections describe geometry only. No material, load, stability, joint strength, manufacturing tolerance or execution approval."
+      ],
+      "algorithms": [
+        "furniture.parametric_structure"
       ],
       "source": null
     }

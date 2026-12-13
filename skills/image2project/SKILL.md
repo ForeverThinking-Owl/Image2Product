@@ -33,6 +33,10 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+## Parametric concept review
+
+Use i2p_structure_draft for nominal rectangular members, relative placements and connection checks. Follow the structure draft section of references/workflow.md. Keep proposals separate from observations. A draft cannot create a revision, approve a profile or authorize CAD.
+
 ## Host visual evidence contract
 
 Use the host's own multimodal image understanding, not a separate image recognition engine. Read the actual archived original; preserve visible, inferred, occluded and unknown distinctions. For i2p_furniture_reference, pass annotation_context with origin (HOST_MODEL or USER), image_sha256, image_width_px, image_height_px, coordinate_space=ORIGINAL_RASTER_PIXELS and limitations (an array of actual caveats). Use the archived raster dimensions, not the host preview dimensions; map reliable coordinates back to the original or omit the fit. Never infer calibration or precise physical dimensions from a model's visual guess. The plugin validates the declared source and compares rectification mathematics with the native-preferred kernel; it cannot establish semantic accuracy of the annotations. Review the overlay and use direct nominal design/CAD if reliable coordinates are unavailable.

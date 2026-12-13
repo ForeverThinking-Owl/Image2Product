@@ -32,6 +32,10 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+## Parametric concept review
+
+Use i2p_structure_draft for nominal rectangular members, relative placements and connection checks. Follow the structure draft section of references/workflow.md. Keep proposals separate from observations. A draft cannot create a revision, approve a profile or authorize CAD.
+
 ## Host visual evidence contract
 
 Use the host's own multimodal image understanding, not a separate image recognition engine. Read the actual archived original; preserve visible, inferred, occluded and unknown distinctions. For i2p_furniture_reference, pass annotation_context with origin (HOST_MODEL or USER), image_sha256, image_width_px, image_height_px, coordinate_space=ORIGINAL_RASTER_PIXELS and limitations (an array of actual caveats). Use the archived raster dimensions, not the host preview dimensions; map reliable coordinates back to the original or omit the fit. Never infer calibration or precise physical dimensions from a model's visual guess. The plugin validates the declared source and compares rectification mathematics with the native-preferred kernel; it cannot establish semantic accuracy of the annotations. Review the overlay and use direct nominal design/CAD if reliable coordinates are unavailable.
@@ -132,7 +136,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (39 active tools)
+# Image2Project tool workflow (40 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -166,6 +170,16 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Structure drafts
+
+Call i2p_structure_draft with just a layout name (panel_on_posts, panel_on_pedestal or deck_on_frame). Read missing and the editable definition. To change the topology pass layout "custom" with the edited definition. Add parameters as a map, for example `{"width":{"value_mm":1500,"basis":"DESIGN_PROPOSAL","reason":"Compare a wider surface"}}`. Use USER_TARGET only for actual user constraints. Keep unresolved values absent and preserve confirmed inputs. Submit the entire updated map on each call.
+
+For a subject from i2p_product_analysis, inspect draft_layouts. Supply one original evidence object as subject, repeat host and include run_id and the current guide source_binding_sha256 when using the archive. Compare reported minima with proposed quantities. A missing direct role, an unconfirmed label or a hidden joint remains unresolved.
+
+Definitions contain members, connections and clearances. Size and offset are X/Y/Z arrays of signed sums of named dimensions or "0". Align each axis with min, center, max, before or after relative to the envelope or a member. Use supported_by from upper to lower member or attached_to across contacting faces. Check directed clearances from the first high face to the second low face.
+
+NEED_PARAMETERS requests missing inputs. REVISE requires geometry changes. REVIEW_CONTACTS reports unaccounted face contacts. READY_FOR_REVIEW invites concept review only. Never submit this nominal schedule for machining. Use the registered engineering profile for actual execution.
 
 ## Early shape exploration
 
