@@ -34,6 +34,7 @@ Image2Project/
         assembly_motion.py    reviewed staged motion and tool envelope scenario
         assembly_sequence.py  reviewed bounded order, route and workspace scenario
         structural_load.py    reviewed material, load and capacity scenario
+        rotating_shelf.py    shelf observation, source and nominal IR contracts
         vertical_strength.py  reviewed side/back strength and Euler reference extension
         structural_stiffness.py reviewed linear stiffness and racking scenario
         quality_control.py   quality finding projection and deterministic corrective case replay
@@ -48,7 +49,7 @@ Image2Project/
         backends/            standard-library, native and optional library inventory
         geometry/            spatial and projective calculations
         manufacturing/       guillotine planning and process-route/machine-envelope verification
-        industries/furniture/ cabinet geometry and reference fitting
+        industries/furniture/ cabinet geometry and reference fitting, rotating shelf layout and motion
         tolerance.py         exact worst-case linear interval algorithm
         position.py          exact straight-axis cylindrical zone and error-bound checks
         surface.py           orthogonal plane fitting and exact sampled-width certificates
@@ -62,6 +63,7 @@ Image2Project/
           blender_scripts/    packaged rendering, STL export and relief scripts
           step_intake.py      revision-bound STEP validation adapter
           step_validation_engine.py fixed OCCT nominal-solid validator
+          rotating_shelf_*.py nominal STEP and GLB workers, schedules and replay
           machined_intake.py  revision-bound generation and independent STEP recheck
           machined_step.py    fixed OCCT drilled-panel and nominal-dowel worker
   assets/                     viewer assets with upstream license

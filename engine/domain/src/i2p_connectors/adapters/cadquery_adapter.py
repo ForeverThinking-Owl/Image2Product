@@ -43,9 +43,10 @@ def candidates(configuration):
     return result
 
 
-def run_process(python, script, arguments, timeout, cwd=None):
+def run_process(python, script, arguments, timeout, cwd=None, isolated=False):
     with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
-        child = subprocess.Popen([python, "-B", str(script), *arguments], cwd=cwd,
+        flags = ["-I", "-B"] if isolated else ["-B"]
+        child = subprocess.Popen([python, *flags, str(script), *arguments], cwd=cwd,
                                  stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         try:
@@ -61,7 +62,15 @@ def run_process(python, script, arguments, timeout, cwd=None):
         require(len(out) <= MAX_PROCESS_OUTPUT and len(err) <= MAX_PROCESS_OUTPUT,
                 "CAD process output exceeds size limit")
         if child.returncode != 0:
-            raise ValueError("CAD process failed with exit code " + str(child.returncode))
+            message = "CAD process failed with exit code " + str(child.returncode)
+            if isolated:
+                try:
+                    detail = parse_report(out).get("error")
+                    if isinstance(detail, str):
+                        message += " (" + detail[:500] + ")"
+                except (ValueError, IndexError):
+                    pass
+            raise ValueError(message)
         return out, err
 
 
@@ -190,7 +199,12 @@ def execute(job_dir, revision_sha256, configuration, environment):
     ir = document["product_ir"]
     require(data.get("revision_sha256") == revision_sha256 and data.get("product_ir") == ir
             and data.get("run_id") == document.get("run_id"), "CAD request revision mismatch")
-    model, scale = ir["nominal_geometry"], data["print_scale"]
+    model = ir["nominal_geometry"]
+    require(ir.get("profile_id") == model.get("profile_id"), "CAD product and geometry profiles disagree")
+    if ir["profile_id"] == "rotating_corner_shelf":
+        from . import rotating_shelf_adapter
+        return rotating_shelf_adapter.execute(root, revision_sha256, environment)
+    scale = data["print_scale"]
     require(type(scale) in (float, int) and 0.01 <= scale <= 1 and
             model["profile_id"] == "frameless_open_equal_shelves", "unsupported CAD profile or print scale")
     native = check_native(model)

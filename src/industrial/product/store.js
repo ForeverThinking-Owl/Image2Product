@@ -185,13 +185,14 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
  }
  async function review(rev){return app('revision_review',{revision:rev})}
  async function current(rev){
-  if(await head()!==rev)throw Error('Product IR revision is not current');
+  const record=await headRecord();
+  if(record?.revision_sha256!==rev)throw Error('Product IR revision is not current');
   const loaded=await load(rev),binding=await source();
   if(canonical(binding)!==canonical(loaded.doc.source_binding))throw Error('source changed; review a new Product IR revision');
   if(['replicate','redesign'].includes(loaded.doc.product_ir.product.intent)&&!binding.recognition_sha256)throw Error('RECOGNITION_REQUIRED: archive and recognize the reference product before software execution');
   if(loaded.doc.reference_binding)await loadReference(loaded.doc.reference_binding.reference_sha256,binding,profileForIR(loaded.doc.product_ir));
   if(loaded.doc.shape_binding)await loadShapeReference(loaded.doc.shape_binding.request,binding);
-  return {...loaded,review:await review(rev)};
+  return {...loaded,review:await review(rev),transition_sha256:record.transition_sha256};
  }
  async function save(args,{signal}={}){
   return locked(async lockToken=>{

@@ -8,6 +8,7 @@ OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry
               "providers": service.providers, "describe": service.describe, "probe": service.probe, "execute": service.execute,
               "execute_mesh": service.execute_mesh, "execute_model": service.execute_model,
               "validate_external_step": service.validate_external_step,
+              "verify_rotating_shelf": service.verify_rotating_shelf,
               "execute_machined_step": service.execute_machined_step, "verify_machined_step": service.verify_machined_step}
 
 

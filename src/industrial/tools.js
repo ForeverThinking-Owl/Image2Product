@@ -176,13 +176,13 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_probe',
-    description:'Probe a registered local software adapter. CadQuery checks CadQuery and trimesh dependencies; Blender checks its configured executable and version, not rendering readiness. No software installation or external service.',
-    parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'}}},
-    output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:120000,async execute(args,exec){return safeResult(()=>probeProvider(args.provider_id,config,exec?.signal))},
+    description:'Probe a registered local software adapter. CadQuery checks cabinet dependencies by default. Set profile_id to rotating_corner_shelf for the static shelf CAD runtime. Blender checks its configured executable and version, not rendering readiness. No software installation or external service.',
+    parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'},profile_id:profileSchema}},
+    output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:120000,async execute(args,exec){return safeResult(()=>probeProvider(args.provider_id,config,exec?.signal,args.profile_id))},
   })
   register({
     name:'i2p_provider_execute',
-    description:'Generate local drafts from a current reviewed cabinet Product IR using cadquery.assembly / geometry.assembly. Default cad_mode nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
+    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Rotating shelves support nominal static Web and STEP drafts only. Omit print_scale for shelves. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},cad_mode:{type:'string',enum:['nominal','machined_joinery']},print_scale:{type:'number',minimum:0.01,maximum:1}}},
     output:industrialOutput,timeoutMs:420000,async execute(args,exec){return safeResult(async()=>executeProvider(await productStore(args,exec),args,config,exec?.signal))},
   })
