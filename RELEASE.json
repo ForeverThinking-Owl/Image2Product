@@ -4,7 +4,7 @@
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 36,
-  "algorithms": 36,
+  "algorithms": 39,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture.open_cabinet",
@@ -15,19 +15,19 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.17.0",
+    "catalog_version": "1.18.0",
     "kinds": 9,
-    "entries": 54,
+    "entries": 59,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 20
+    "python_only": 23
   },
   "external_artifact_intake": {
-    "contracts": 19,
+    "contracts": 20,
     "formats": [
       "nominal_panel_schedule_csv",
       "nominal_cabinet_assembly_step",
@@ -47,7 +47,8 @@
       "cabinet_structural_load_json",
       "cabinet_vertical_panel_strength_json",
       "cabinet_structural_stiffness_json",
-      "cabinet_manufacturing_process_json"
+      "cabinet_manufacturing_process_json",
+      "cabinet_cutting_optimization_json"
     ],
     "authority": "ENGINEERING_DRAFT"
   },
@@ -281,6 +282,42 @@
     "fixture_collision_clearance": "NOT_RUN",
     "cam_postprocessor_validation": "NOT_RUN",
     "machine_execution": "DISABLED",
+    "production_release": false,
+    "algorithms": [
+      "manufacturing.process_route_check",
+      "manufacturing.fixture_access_check"
+    ],
+    "integrated_nesting": true,
+    "integrated_fixture_access": true,
+    "fixture_access": {
+      "algorithm": "manufacturing.fixture_access_check",
+      "max_sheet_fixtures": 12000,
+      "max_panel_fixture_groups": 256,
+      "max_fixtures": 2048,
+      "max_features": 2048,
+      "geometry": "2D_AXIS_ALIGNED_RECTANGLES_AND_DRILL_CIRCLES",
+      "three_dimensional_collision": "NOT_RUN",
+      "holding_force_capacity": "NOT_RUN",
+      "machine_execution": "DISABLED",
+      "production_release": false
+    }
+  },
+  "cutting_optimization": {
+    "schema_version": "i2p-cabinet-cutting/1.0",
+    "algorithms": [
+      "manufacturing.nesting_optimize",
+      "manufacturing.nesting_verify"
+    ],
+    "max_panels": 55,
+    "max_pieces": 512,
+    "max_stock_options": 12,
+    "max_sheets_per_option": 1000,
+    "max_search_evaluations": 100000,
+    "max_cut_tree_nodes": 8192,
+    "max_bytes": 1048576,
+    "objective": "MIN_COST_THEN_NEW_SHEETS_THEN_TOTAL_SHEETS_THEN_WASTE_THEN_CUTS",
+    "search_scope": "BOUNDED_MULTI_START_GREEDY_RECTANGULAR_GUILLOTINE",
+    "authority": "ENGINEERING_DRAFT",
     "production_release": false
   }
 }

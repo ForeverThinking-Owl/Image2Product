@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.17.0",
+  "catalog_version": "1.18.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -816,6 +816,79 @@
       ],
       "algorithms": [
         "manufacturing.process_route_check"
+      ],
+      "source": null
+    },
+    {
+      "id": "algorithm.multi_stock_guillotine_nesting",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Bounded multi-start multi-stock guillotine nesting",
+      "statement": "Group rectangular pieces by exact material and thickness. For each of six deterministic orderings, place pieces in existing free guillotine leaves by minimum residual area; when no current leaf fits, choose an available stock option by incremental sheet cost, gross area and residual waste. Enforce per-option sheet inventory and transform piece grain U/V under 90-degree rotation. Verify each complete candidate with the independent multi-stock cutting-tree verifier, then select lexicographically by incremental cost, new sheets, total sheets, unrecoverable free/kerf/trim waste and cut count. A declared evaluation budget bounds the strategy search; a feasible result is not globally optimal.",
+      "assumptions": [
+        "Rectangular pieces and sheets, one material/thickness group per sheet, fixed full-length guillotine cuts, explicit stock and remnant records, kerf, trim and grain direction",
+        "Deterministic greedy strategy family; no irregular/free-form nesting, arbitrary cut-tree search or proof of global optimum",
+        "Remnant outputs are candidate rectangles requiring physical inspection and remeasurement; cost of remnant stock is zero incremental cost only"
+      ],
+      "algorithms": [
+        "manufacturing.nesting_optimize"
+      ]
+    },
+    {
+      "id": "algorithm.independent_multi_stock_cutting_verification",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Independent multi-stock guillotine plan and offcut verification",
+      "statement": "Reconstruct each sheet's full-length recursive cut tree from its declared trimmed stock rectangle and kerf offsets. Check every piece exactly once, material and thickness compatibility, rotated grain direction, stock availability and each stock-specific cut tree with the original independent verifier. Derive a deterministic depth-first cut sequence and candidate rectangular free leaves from the verified tree. Reconcile raw/usable stock area, parts, kerf, trim and free area; report per-stock and per-material utilization, incremental cost and candidate offcut recovery.",
+      "assumptions": [
+        "Same restricted rectangular guillotine tree as the existing verifier; no machine handling or actual cut execution",
+        "Source-declared inventory/cost and grain rules require independent procurement/production evidence; offcut candidates require remeasurement"
+      ],
+      "algorithms": [
+        "manufacturing.nesting_verify"
+      ]
+    },
+    {
+      "id": "model.cabinet_stock_utilization_and_offcut_recovery",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Cabinet board stock utilization, incremental cost and candidate offcut recovery",
+      "statement": "For each selected stock option and material/thickness group, reconcile gross stock area into trim, usable region, saw kerf, placed part area and remaining free area. Report gross and usable utilization separately. Candidate offcut recovery is the sum of rectangular free leaves meeting declared minimum dimensions, divided by total free area; it is a planning yield, not verified physical reusable inventory. Incremental material cost sums declared per-sheet prices for new stock; an existing remnant has zero incremental cost in this job, not zero historical acquisition cost. Keep unlike material groups separate and retain source locators for stock size, price and availability.",
+      "assumptions": [
+        "Rectangular guillotine cut tree and declared sheet cost/availability; no transport, tax, labour, disposal, supplier minimum or edge-band cost",
+        "Candidate remnant dimensions are nominal cut-tree envelopes and must be inspected and remeasured before reuse"
+      ],
+      "algorithms": [
+        "manufacturing.nesting_optimize",
+        "manufacturing.nesting_verify"
+      ]
+    },
+    {
+      "id": "algorithm.fixture_and_clamp_access_exclusion",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Planar fixture and clamp access exclusion against cutting and panel features",
+      "statement": "Represent clamps and supports by axis-aligned rectangular footprints with explicit nonnegative clearance. Inflate fixture footprints by the declared clearance and test positive-area overlap with each verified nested panel rectangle and each full-length guillotine kerf corridor. For panel-local drilled holes, test the minimum squared distance from the hole center to the fixture rectangle against the squared drill radius plus clearance. For each edge-band feature, test the corresponding panel-edge strip against fixture footprints. Return FAIL for a represented geometric overlap, INCOMPLETE for missing panel/sheet fixture declarations, otherwise PASS within this 2D model.",
+      "assumptions": [
+        "Static orthogonal rectangles and circular drill access sections in explicitly declared stock or panel-local coordinate frames; no 3D geometry",
+        "Fixture clearances are supplied source-bound declarations; no holding-force, vacuum, deflection, fixture collision above/below datum, feed roller or operator safety validation"
+      ],
+      "algorithms": [
+        "manufacturing.fixture_access_check"
+      ]
+    },
+    {
+      "id": "model.cabinet_planar_fixture_access",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Cabinet stock/panel planar workholding and tool-access exclusion",
+      "statement": "Screen declared stock-sheet clamp/support footprints against independently verified rectangular guillotine cut corridors and nested blank rectangles. Screen panel-local fixture footprints against edge-band access strips and nominal cylindrical dowel drill access circles. This is a conservative two-dimensional exclusion check with declared planar clearances, not a 3D fixture simulation or structural workholding calculation.",
+      "assumptions": [
+        "Axis-aligned static rectangles, full-length guillotine cuts, nominal panel-local hole centers and explicit fixture clearance",
+        "No clamp force, friction, vacuum integrity, panel deflection, support stiffness, edge-bander pressure rollers, spindle/holder swept volume, operator reach, guarding or machine execution"
+      ],
+      "algorithms": [
+        "manufacturing.fixture_access_check"
       ],
       "source": null
     }

@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.17.0",
+  "catalog_version": "1.18.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -89,7 +89,12 @@
     "model.vertical_member_gross_strength",
     "model.cabinet_panel_spring_shear_stiffness",
     "algorithm.manufacturing_process_route_graph",
-    "model.cabinet_manufacturing_process_capability"
+    "model.cabinet_manufacturing_process_capability",
+    "algorithm.multi_stock_guillotine_nesting",
+    "algorithm.independent_multi_stock_cutting_verification",
+    "model.cabinet_stock_utilization_and_offcut_recovery",
+    "algorithm.fixture_and_clamp_access_exclusion",
+    "model.cabinet_planar_fixture_access"
   ],
   "category_files": {
     "theorem": "theorems/entries.json",

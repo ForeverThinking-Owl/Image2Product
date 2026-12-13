@@ -919,6 +919,80 @@
         "Only panel cutting, edge-banding and cylindrical dowel drilling; fixture collision, clamp placement, CAM/postprocessor, guarding, machine control and production qualification are outside scope"
       ],
       "source": null
+    },
+    {
+      "id": "manufacturing.nesting_optimize",
+      "group": "manufacturing",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "stock_options",
+        "pieces",
+        "currency_code",
+        "max_search_evaluations"
+      ],
+      "description": "Bounded multi-start multi-stock guillotine optimization with grain, cost, inventory and candidate offcuts",
+      "formula": "Six deterministic piece-order strategies; best-fit existing free leaves; cost/area-ranked new stock; lexicographic cost, new sheets, total sheets, unrecoverable waste and cuts",
+      "assumptions": [
+        "Rectangular full-length guillotine cuts, one material/thickness group per sheet, explicit stock and remnant inventory, grain, trim and kerf",
+        "Bounded greedy strategies, not a global optimum; candidate offcuts require physical inspection and remeasurement",
+        "No saw machine program, clamping, edge-banding application, safety or production release"
+      ],
+      "source": null
+    },
+    {
+      "id": "manufacturing.nesting_verify",
+      "group": "validation",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "stock_options",
+        "pieces",
+        "sheets",
+        "currency_code"
+      ],
+      "description": "Independent multi-stock cutting-tree, grain, inventory, area, cost and remnant verification",
+      "formula": "Reconstruct each stock-specific guillotine tree; verify unique piece inventory and grain transform, availability, trim/kerf area conservation, cut sequence and offcut candidates",
+      "assumptions": [
+        "The same bounded rectangular full-length cut-tree geometry as the existing independent guillotine verifier",
+        "Declared costs and inventory are not independently authenticated; candidate offcuts are not physical stock until remeasured",
+        "Not a machine-safety or process validation"
+      ],
+      "source": null
+    },
+    {
+      "id": "manufacturing.fixture_access_check",
+      "group": "manufacturing",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "cutting_plan",
+        "panel_features",
+        "sheet_fixtures",
+        "panel_fixtures"
+      ],
+      "description": "Bounded 2D clamp/support footprint exclusion checks against verified guillotine cut corridors, nested blanks, edge-band access strips and dowel-hole drill circles",
+      "formula": "Axis-aligned rectangle overlap with explicit clearance inflation; circle-to-rectangle nearest-point distance for drill access; deterministic issue aggregation",
+      "assumptions": [
+        "Verified rectangular guillotine placements and full-length kerf corridors; source-declared planar fixture footprints in stock/panel-local frames",
+        "No 3D fixture collision, clamp force/capacity, vacuum integrity, edge-bander feed/pressure-roller restraint, tool-holder reach or operator safety qualification"
+      ],
+      "source": null
     }
   ],
   "cabinet_fields": [

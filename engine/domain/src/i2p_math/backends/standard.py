@@ -5,6 +5,8 @@ from ..geometry.spatial import contact_rectangles
 from ..geometry.projective import rectify_plane
 from ..manufacturing.guillotine import guillotine_plan,verify_guillotine
 from ..manufacturing.process import ALGORITHM as PROCESS_ROUTE, validate_inputs as validate_process_route, execute as execute_process_route
+from ..manufacturing.fixtures import ALGORITHM as FIXTURE_ACCESS, validate_inputs as validate_fixture_access, execute as execute_fixture_access
+from ..manufacturing.nesting import OPTIMIZE as NESTING_OPTIMIZE, VERIFY as NESTING_VERIFY, nesting_optimize, verify_nesting
 from ..industries.furniture.cabinet import derive_cabinet,solve_open_cabinet
 from ..industries.furniture.reference_fit import fit_cabinet_reference
 from ..registry import cabinet_fields
@@ -159,6 +161,12 @@ def validate_inputs(algorithm,inputs):
         parse_structural_stiffness(inputs);return
     if algorithm==PROCESS_ROUTE:
         validate_process_route(inputs);return
+    if algorithm==FIXTURE_ACCESS:
+        validate_fixture_access(inputs);return
+    if algorithm==NESTING_OPTIMIZE:
+        nesting_optimize(inputs);return
+    if algorithm==NESTING_VERIFY:
+        verify_nesting(inputs);return
     simple={"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
             "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam",
             "linear.solve_dense","geometry.vector3_metrics"}
@@ -206,6 +214,9 @@ def execute(algorithm,inputs):
     if algorithm==VERTICAL_STRENGTH:return vertical_member_strength_check(inputs)
     if algorithm==STRUCTURAL_STIFFNESS:return cabinet_stiffness_racking_check(inputs)
     if algorithm==PROCESS_ROUTE:return execute_process_route(inputs)
+    if algorithm==FIXTURE_ACCESS:return execute_fixture_access(inputs)
+    if algorithm==NESTING_OPTIMIZE:return nesting_optimize(inputs)
+    if algorithm==NESTING_VERIFY:return verify_nesting(inputs)
     if algorithm in ("geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
                      "geometry.orthographic_box","manufacturing.panel_blank","manufacturing.panel_metrics","engineering.shelf_beam"):
         return decorate(algorithm,calculate(algorithm,prepare(algorithm,inputs)),inputs)

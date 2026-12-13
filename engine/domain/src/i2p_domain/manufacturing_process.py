@@ -8,6 +8,9 @@ from .material_plan import exact, code, known_text, normalize_material_plan, inv
 from .gdt import unique, invalid_number
 from .joinery import build_joinery_model
 from .fit import build_fit_model
+from .cutting_optimization import _stock_options as normalize_cut_stock_options
+from i2p_math.manufacturing.nesting import verify_nesting
+from i2p_math.manufacturing.fixtures import ALGORITHM as FIXTURE_ACCESS
 from i2p_math.execution import execute_standard
 from i2p_math.registry import lookup
 
@@ -33,7 +36,7 @@ def describe():
             "source_path": "inputs/external-manufacturing-process.json",
             "output_path": "engineering/manufacturing-process-scenario.json",
             "output_kind": "reviewed_manufacturing_process_scenario", "units": "mm",
-            "requires": "Current reviewed cabinet Product IR, complete material plan, explicit panel process/stock rules, source-bound machine/tool/setup profiles and feature operations",
+            "requires": "Current reviewed cabinet Product IR and material plan, explicit panel process/stock rules, independently verified cutting_plan, sheet/panel fixture_plan, source-bound machine/tool/setup profiles and complete feature operations",
             "authority": "ENGINEERING_DRAFT", "production_release": "NONE"}
 
 
@@ -327,7 +330,7 @@ def validate(revision, product_ir, raw, source_sha256, provenance):
     data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_int=invalid_number,
                       parse_float=invalid_number, parse_constant=invalid_number)
     exact(data, ("schema_version", "revision_sha256", "units", "scenario_authority", "review",
-                "panel_process_specs", "stock_options", "machine_profiles", "tools", "setups", "operations"),
+                "panel_process_specs", "stock_options", "cutting_plan", "fixture_plan", "machine_profiles", "tools", "setups", "operations"),
           "manufacturing process scenario")
     require(data["schema_version"] == "i2p-cabinet-process/1.0" and data["revision_sha256"] == revision and
             data["units"] == "mm" and data["scenario_authority"] == AUTHORITY,
@@ -384,7 +387,9 @@ def validate(revision, product_ir, raw, source_sha256, provenance):
                                                 "hole_diameter_mm": float(hole["diameter_mm"]),
                                                 "hole_depth_mm": float(hole["depth_mm"]),
                                                 "hole_axis_local": local_axis,
-                                                "hole_direction_sign": int(direction[local_axis])}})
+                                                "hole_direction_sign": int(direction[local_axis]),
+                                                "hole_u_mm": float(hole["local_entry_mm"]["u"]),
+                                                "hole_v_mm": float(hole["local_entry_mm"]["v"])}})
     else:
         blockers.append({"code": "JOINERY_NOT_REVIEWED", "message": "A complete reviewed joinery plan is required to establish the drilling feature inventory."})
     if joinery_model and joinery_model["status"] == "NOMINAL_CONNECTIONS_COMPLETE":
@@ -400,6 +405,72 @@ def validate(revision, product_ir, raw, source_sha256, provenance):
             fit_status = fit["status"]
             if fit_status != "PASS":
                 blockers.append({"code": "DECLARED_FIT_NOT_PASSING", "message": "Declared fit status is " + fit_status})
+    # Reconstruct the multi-stock guillotine plan from reviewed blanks; never trust supplied utilization.
+    cutting = data["cutting_plan"]
+    exact(cutting, ("stock_options", "sheets_json", "currency_code"), "integrated cutting plan")
+    require(isinstance(cutting["currency_code"], str) and re.fullmatch(r"[A-Z]{3}", cutting["currency_code"]),
+            "cutting plan currency must be an uppercase three-letter code")
+    cut_options, cut_sources = normalize_cut_stock_options(cutting["stock_options"], material_by_code)
+    cut_pieces = []
+    panel_feature_map = {x["part_id"]: x for x in features if x["kind"] == "PANEL_CUT"}
+    for part in parts:
+        pid = part["id"]
+        feature = panel_feature_map[pid]
+        d = feature["dimensions"]
+        cut_pieces.append({"id": pid, "u_mm": d["u_mm"], "v_mm": d["v_mm"],
+                           "thickness_mm": d["thickness_mm"], "material_id": material["panels"][pid]["code"],
+                           "allow_rotate": False, "grain_axis": d["grain_axis"]})
+    require(isinstance(cutting["sheets_json"], str) and 0 < len(cutting["sheets_json"]) <= 768 * 1024,
+            "integrated cutting sheet tree JSON outside size limit")
+    cutting_sheets = json.loads(cutting["sheets_json"], object_pairs_hook=unique)
+    require(isinstance(cutting_sheets, list), "integrated cutting sheets must be a JSON array")
+    cut_verified = verify_nesting({"stock_options": cut_options, "pieces": cut_pieces,
+                                   "sheets": cutting_sheets, "currency_code": cutting["currency_code"]})
+    placement_map = cut_verified["report"]["piece_placements"]
+    require(set(placement_map) == part_ids, "cutting plan does not cover the reviewed panel inventory")
+    for pid, placement in placement_map.items():
+        sid = panel_sources[pid]["stock_id"]
+        require(placement["stock_id"] == sid and not placement["rotated"],
+                "cutting stock/orientation differs from reviewed panel process specification: " + pid)
+        cut_stock = cut_options[sid]["stock"]; process_stock = stocks[sid]
+        require(abs(cut_stock["u_mm"]-process_stock["u_mm"]) <= 1e-7 and
+                abs(cut_stock["v_mm"]-process_stock["v_mm"]) <= 1e-7 and
+                abs(cut_stock["kerf_mm"]-process_stock["kerf_mm"]) <= 1e-7 and
+                cut_options[sid]["grain_axis"] == process_stock["grain_axis"],
+                "cutting stock dimensions/kerf/grain differ from machine process stock profile: " + sid)
+    fixture_plan = data["fixture_plan"]
+    exact(fixture_plan, ("sheet_fixtures", "panel_fixtures"), "fixture plan")
+    sheet_fixture_rows = []
+    for row in fixture_plan["sheet_fixtures"]:
+        exact(row, ("sheet_id", "stock_id", "fixtures"), "sheet fixture declaration")
+        stock_option = cut_options.get(row["stock_id"])
+        require(stock_option is not None, "fixture references unknown stock option")
+        sheet_fixture_rows.append({"sheet_id": str(row["sheet_id"]), "stock_id": row["stock_id"],
+                                   "stock_u_mm": stock_option["stock"]["u_mm"],
+                                   "stock_v_mm": stock_option["stock"]["v_mm"], "fixtures": row["fixtures"]})
+    panel_fixture_rows = fixture_plan["panel_fixtures"]
+    fixture_features = []
+    for feature in features:
+        d = feature["dimensions"]
+        fixture_features.append({"feature_id": feature["feature_id"], "kind": feature["kind"],
+                                  "part_id": feature["part_id"],
+                                  "panel_u_mm": d.get("panel_u_mm", next(p for p in parts if p["id"] == feature["part_id"])["finished_panel_mm"]["u"]),
+                                  "panel_v_mm": d.get("panel_v_mm", next(p for p in parts if p["id"] == feature["part_id"])["finished_panel_mm"]["v"]),
+                                  "hole_u_mm": d.get("hole_u_mm", 0), "hole_v_mm": d.get("hole_v_mm", 0),
+                                  "hole_diameter_mm": d.get("hole_diameter_mm", 0),
+                                  "band_thickness_mm": d.get("band_thickness_mm", 0)})
+    fixture_math_input = {"cutting_plan": {"cut_sequence": cut_verified["cut_sequence"],
+                                           "piece_placements": list(placement_map.values()),
+                                           "stock_options": cut_options},
+                          "panel_features": fixture_features, "sheet_fixtures": sheet_fixture_rows,
+                          "panel_fixtures": panel_fixture_rows}
+    fixture_result = execute_standard(FIXTURE_ACCESS, fixture_math_input)
+    require(fixture_result.get("route") == "result", "registered fixture access checker blocked")
+    fixture_report = fixture_result["result"]
+    if fixture_report["status"] != "PASS":
+        blockers.extend({"code": issue["code"], "message": issue.get("message", issue["code"]),
+                         "feature_id": issue.get("feature_id"), "fixture_id": issue.get("fixture_id")}
+                        for issue in fixture_report["issues"])
     machines = _machine_profiles(data["machine_profiles"])
     machine_map = {m["machine_id"]: m for m in machines}
     tools = _tools(data["tools"], machine_map)
@@ -412,7 +483,7 @@ def validate(revision, product_ir, raw, source_sha256, provenance):
     blockers.extend({"code": issue["code"], "message": issue.get("message", issue["code"]),
                      "operation_id": issue.get("operation_id"), "feature_id": issue.get("feature_id")}
                     for issue in route["issues"] if issue["status"] == "INCOMPLETE")
-    status = "FAIL" if route["status"] == "FAIL" or fit_status == "FAIL" else "INCOMPLETE" if blockers or route["status"] == "INCOMPLETE" else "PASS"
+    status = "FAIL" if route["status"] == "FAIL" or fit_status == "FAIL" or fixture_report["status"] == "FAIL" else "INCOMPLETE" if blockers or route["status"] == "INCOMPLETE" or fixture_report["status"] == "INCOMPLETE" else "PASS"
     review_status = "FAIL" if fit_status == "FAIL" else "INCOMPLETE" if fit_status in ("INCOMPLETE", "NOT_REVIEWED") else "PASS"
     checks = [
         {"id": "external_digest", "status": "PASS", "method": "SHA256 and current revision binding", "scope": "Artifact identity only."},
@@ -425,8 +496,8 @@ def validate(revision, product_ir, raw, source_sha256, provenance):
         {"id": "machine_tool_setup_constraints", "status": route["status"],
          "method": "Declared machine limits, tool limits, setup datum/workholding and operation precedence",
          "scope": "Profile declarations only; no live probe, calibration verification or machine control."},
-        {"id": "fixture_collision_clearance", "status": "NOT_RUN", "method": "No fixture solid/envelope model",
-         "scope": "Clamp geometry, fixture interference, operator reach and guarding."},
+        {"id": "fixture_access_exclusion", "status": fixture_report["status"], "method": "2D clamp/support footprints against verified cut corridors, panel blanks and nominal drill access circles",
+         "scope": "Axis-aligned planar exclusion only; 3D collision, holding force, edge-bander restraint and operator safety remain NOT_RUN."},
         {"id": "cam_postprocessor_validation", "status": "NOT_RUN", "method": "No CAM/postprocessor adapter",
          "scope": "No executable machine toolpath or G-code."},
         {"id": "finishing_process", "status": "INCOMPLETE" if material["categories"]["finish"]["state"] == "DECLARED" else "PASS",
@@ -443,11 +514,15 @@ def validate(revision, product_ir, raw, source_sha256, provenance):
               "machine_profiles": machines, "tools": tools, "setups": setups,
               "algorithm": {"id": ALGORITHM, "version": lookup(ALGORITHM)["version"]},
               "tool_count": len(tools), "setup_count": len(setups), "process_route": route,
+              "cutting_plan": {"report": cut_verified["report"], "cut_sequence": cut_verified["cut_sequence"],
+                               "piece_placements": placement_map, "candidate_remnants": cut_verified["candidate_remnants"],
+                               "source_locators": cut_sources},
+              "fixture_access": fixture_report,
               "blockers": blockers, "provenance": provenance,
               "provenance_authority": "HOST_DECLARED_NOT_INDEPENDENTLY_VERIFIED",
               "checks": checks,
               "warnings": ["Machine profile and tool declarations are not independently authenticated or live-probed.",
-                           "Fixture collision, clamp placement, guarding, operator reach, cycle time, CAM/postprocessor and machine execution are NOT_RUN.",
+                           "3D fixture collision, holding-force capacity, edge-bander workholding, guarding, operator reach, cycle time, CAM/postprocessor and machine execution are NOT_RUN.",
                            "Only panel cutting, declared edge-banding and reviewed cylindrical dowel drilling are modeled; finishing and other machining remain outside this route.",
                            "A PASS is a conditional digital process-route and declared capability-envelope check, not permission to manufacture."],
               "scope": SCOPE, "authority": "ENGINEERING_DRAFT", "production_release": "NONE"}
