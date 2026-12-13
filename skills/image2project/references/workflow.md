@@ -8,6 +8,36 @@ After recognition/subject confirmation and required transfer/payment consent, us
 
 Pass shape_reference to i2p_furniture_parameters with the actual preview_id and receipt_sha256, axis_map (width_mm, height_mm, depth_mm mapped to distinct x/y/z axes), axis_review (confirmed=true and actual user_answer) and anchor_field (width_mm, height_mm or depth_mm). Choose an independent real or desired nominal anchor; supply it if known, or let the user enter it and fill empty overall dimensions in the form. The registered geometry.shape_ratio_scale algorithm reuses the native ratio kernel. Existing user-confirmed, image-derived and applicable sourced values take precedence; shape ratios fill only remaining overall dimensions, before general design proposals. Show differences; do not silently override. Refresh untouched generated suggestions after anchor edits, or explicitly retain them as nominal targets before exporting; preserve independently supplied dimensions. Preserve shape_reference on export/import. The save path revalidates source, receipt and artifact hashes, recalculates from the final confirmed anchor, and records actual adopted or changed dimensions and calculation provenance in the revision shape_binding. A shape reference is not permission to manufacture or pay for another generation.
 
+## Rotating shelf review
+
+Use the same run and set `profile_id` to `rotating_corner_shelf` on all three furniture calls. Leave the profile out for existing open cabinets. Switching profiles requires a fresh run. No generated mesh or Tripo account is required.
+
+1. Archive the primary image, save recognition and select one admitted subject. For replicate or redesign, call `i2p_furniture_reference` with the real `subject_id` and an `observation` like the example below. Omit unknown features. A false structural flag or an unsupported opening count blocks this profile. Use `known_parameters` only for supplied dimensions. No pixel quadrilateral or absolute scale is inferred.
+2. Give `i2p_furniture_parameters` the returned `reference_sha256`, intent and any proposed values. For a new design in an existing run use `intent` equal to `new_design` and provide the desired `motion_intent`. The example's eight input names are height_mm, opening_count, wing_depth_mm, pivot_to_divider_mm, panel_mm, level_offset_mm, shaft_diameter_mm and bore_diameter_mm. Enter targets as `suggestions`, cited specifications as `parameter_sources` and reasoned alternatives as `design_proposals`. Specifications fill gaps before proposals. Only count uses count units. All other fields use mm.
+3. Show the returned local HTML. The plan views depict nominal 90°, 180° and 270° poses. A change to dimensions requires returning the recalculation JSON to the parameter tool. Without reported pose changes require an explicit statement of the user's intended movement. A solved layout still requires the user's confirmation.
+4. Pass the confirmed form JSON unchanged to `i2p_furniture_save`. On source change, regenerate evidence and review again. On revision conflict, reopen with `i2p_product_get` and recreate the form. A new form reuses unchanged targets only from the current revision and the same reference. A draft never changes HEAD.
+
+Example observation for reported movement. Timestamps describe one selected subject. Pose names are qualitative, not angle measurements.
+
+```json
+{
+  "origin": "HOST_MODEL",
+  "two_wings": true,
+  "common_vertical_axis": true,
+  "staggered_levels": true,
+  "opening_count": 4,
+  "poses": [
+    {"time_s": 0.5, "pose": "STRAIGHT"},
+    {"time_s": 3.0, "pose": "INNER"},
+    {"time_s": 6.3, "pose": "OUTER"},
+    {"time_s": 7.4, "pose": "STRAIGHT"}
+  ],
+  "limitations": ["No verified dimensions, bearing design or mechanical limits."]
+}
+```
+
+For a still, omit poses. Record only what is visible. For optional supporting files, stage authorized bytes in the run's `work/external/` directory. Add top-level `motion_media` to the reference call. Pass one VIDEO entry for an MP4 or up to 32 FRAME entries for supported images. Each entry requires `kind`, a plain ASCII basename in `filename` and the actual lowercase `sha256`. Each FRAME also requires a unique `time_s` matching a pose. The combined limit is 64 MiB. The store checks file signatures and hashes and rechecks the archived bytes on replay. It does not decode video, verify frame content or infer motion. Without local files leave the array empty. Reported observations retain their declared origin and never acquire a verified video digest.
+
 ## Industrial cabinet route
 
 1. i2p_capabilities, i2p_doctor; inspect real providers and local capabilities, including the Python domain/application/math core (Python 3.8+, no additional package for migrated core functions). Archive input via i2p_create_project, inspect actual image in host and record i2p_save_recognition.

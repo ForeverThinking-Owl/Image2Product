@@ -4,7 +4,8 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {safeDir,intents} from './store.js';
 import {runDomain} from '../python-domain.js';
-import {furnitureProfile,requireSameProfile} from './profiles.js';
+import {shelfParameterForm} from './rotating-shelf.js';
+import {furnitureProfile,requireSameProfile,requestProfile,shelf} from './profiles.js';
 import {executePreferredAlgorithm} from '../math/native-execution.js';
 import {normalizeDesignProposals,completeDesignParameters} from './design-completion.js';
 import {normalizeParameterSources,fillFromSources} from './parameter-sources.js';
@@ -54,7 +55,13 @@ async function referenceEstimate(profile,ref,known_parameters,options){
  return r.result;
 }
 const escape=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-export async function parameterForm(store,{profile_id,suggestions={},intent='replicate',reference_sha256=null,shape_reference,design_proposals,parameter_sources,material_plan,joinery_plan,tolerance_plan,gdt_plan,surface_plan,bore_plan}={},{signal}={}){
+export async function parameterForm(store,args={},options={}){
+ const profile=requestProfile(args);
+ if(profile===shelf)return shelfParameterForm(store,args,options);
+ return cabinetForm(store,args,options);
+}
+
+async function cabinetForm(store,{profile_id,suggestions={},intent='replicate',reference_sha256=null,shape_reference,design_proposals,parameter_sources,material_plan,joinery_plan,tolerance_plan,gdt_plan,surface_plan,bore_plan}={},{signal}={}){
  if(!intents.includes(intent)||!suggestions||typeof suggestions!=='object'||Array.isArray(suggestions))throw Error('invalid suggestions/intent');
  const domainOptions={...store.domainOptions,signal:signal??store.domainOptions?.signal};
  const profile=furnitureProfile(profile_id),{fields}=profile;

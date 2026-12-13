@@ -32,14 +32,18 @@ def source_date(value):
 
 
 def normalize_sources(sources):
+    return checked_sources(sources, {k: v[0] for k, v in DOMAINS.items()}, valid_parameter)
+
+
+def checked_sources(sources, units, valid):
     require(isinstance(sources, dict), "parameter_sources must be an object")
     required = {"value", "unit", "kind", "url", "title", "publisher", "locator", "accessed_on", "applicability"}
     result = {}
     for key in sorted(sources):
         entry = sources[key]
-        require(key in DOMAINS and isinstance(entry, dict) and set(entry) == required,
+        require(key in units and isinstance(entry, dict) and set(entry) == required,
                 "invalid parameter source: " + key)
-        require(entry["unit"] == DOMAINS[key][0] and valid_parameter(key, entry["value"]),
+        require(entry["unit"] == units[key] and valid(key, entry["value"]),
                 "invalid source value or unit: " + key)
         require(entry["kind"] in SOURCE_KINDS, "invalid source kind: " + key)
         url, date = source_url(entry["url"]), source_date(entry["accessed_on"])
@@ -54,7 +58,10 @@ def normalize_sources(sources):
 
 def fill_sources(known, sources):
     require(isinstance(known, dict), "known parameters must be an object")
-    normalized = normalize_sources(sources)
+    return apply_sources(known, normalize_sources(sources))
+
+
+def apply_sources(known, normalized):
     candidate, filled, conflicts = dict(known), [], []
     for key, entry in normalized.items():
         if candidate.get(key) is None:
@@ -69,7 +76,10 @@ def fill_sources(known, sources):
 
 
 def source_record(parameters, sources):
-    normalized = normalize_sources(sources)
+    return source_decisions(parameters, normalize_sources(sources))
+
+
+def source_decisions(parameters, normalized):
     if not normalized:
         return None
     return {"authority": "HOST_REPORTED_SOURCE_REFERENCE_NOT_VERIFIED",
