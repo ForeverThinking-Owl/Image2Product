@@ -993,6 +993,72 @@
         "No 3D fixture collision, clamp force/capacity, vacuum integrity, edge-bander feed/pressure-roller restraint, tool-holder reach or operator safety qualification"
       ],
       "source": null
+    },
+    {
+      "id": "furniture.rotating_corner_shelf_preflight",
+      "group": "furniture",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "parameters"
+      ],
+      "description": "Check partial rotating shelf parameters, report missing fields, clashes and derived dimensions",
+      "formula": "pitch=(H-6-4-T-O)/N, paired gap=O-T, next gap=pitch-O-T, radial gap=(B-S)/2",
+      "assumptions": [
+        "Eight nominal inputs in parameters: height_mm, opening_count (1..8), wing_depth_mm, pivot_to_divider_mm, panel_mm, level_offset_mm, shaft_diameter_mm and bore_diameter_mm.",
+        "Omitted or null parameters are unknown. Positive gaps are nominal only."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "furniture.rotating_corner_shelf",
+      "group": "furniture",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "parameters"
+      ],
+      "description": "Derive mirrored shelf footprints, part placements, rigid groups and pivot poses",
+      "formula": "Four uprights plus four panels at each of N+1 levels, a shaft and two cap placeholders",
+      "assumptions": [
+        "Eight nominal inputs in parameters: height_mm, opening_count (1..8), wing_depth_mm, pivot_to_divider_mm, panel_mm, level_offset_mm, shaft_diameter_mm and bore_diameter_mm.",
+        "Equal wing depths, one vertical pivot and a quarter-circle end radius equal to wing depth.",
+        "90 degree reference frame in mm. Mathematical draft only, with no reviewed revision or CAD job."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "furniture.rotating_corner_shelf_motion",
+      "group": "furniture",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "parameters",
+        "scenario"
+      ],
+      "description": "Check nominal symmetric rotation and optional clearance to an inside corner over the entire path",
+      "formula": "Maximize X*sin(t)+Y*cos(t)+f at the endpoints and atan2(X,Y) if in range. t is the rotation of one wing.",
+      "assumptions": [
+        "Eight nominal inputs in parameters: height_mm, opening_count (1..8), wing_depth_mm, pivot_to_divider_mm, panel_mm, level_offset_mm, shaft_diameter_mm and bore_diameter_mm.",
+        "scenario requires path=SYMMETRIC, start_deg=90 and end_deg in [90,270]. Optional inside_corner_axis_distance_mm is the nonnegative perpendicular distance to both walls.",
+        "Fixed axis, equal inside wall distances and ideal rigid wings. No check of hardware, deformation or stability."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     }
   ],
   "cabinet_fields": [

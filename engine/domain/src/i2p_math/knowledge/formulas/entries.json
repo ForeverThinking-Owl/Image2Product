@@ -242,5 +242,19 @@
     "algorithms": [
       "engineering.common_dowel_pose"
     ]
+  },
+  {
+    "id": "formula.rounded_corner_sweep",
+    "kind": "mathematical_formula",
+    "version": "1.0.0",
+    "title": "Maximum projection of a rotating rounded corner",
+    "statement": "For X=L+D-f, Y=D/2-f and f=1.8 mm, wall support at angle t is X sin(t)+Y cos(t)+f. Its derivative X cos(t)-Y sin(t) vanishes at atan2(X,Y). Check this point within the interval and both endpoints. Equal wall distance deficit times sqrt(2) gives the shift along the bisector.",
+    "assumptions": [
+      "L is pivot to divider, D is wing depth and f is the outer back corner radius.",
+      "Fixed pivot equally far from perpendicular walls, both wings rotate symmetrically through t in [0, pi/2] from the 90 degree reference."
+    ],
+    "algorithms": [
+      "furniture.rotating_corner_shelf_motion"
+    ]
   }
 ]
