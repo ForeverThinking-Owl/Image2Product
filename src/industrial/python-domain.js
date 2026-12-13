@@ -12,14 +12,14 @@ const mathScript=fileURLToPath(new URL('../../engine/domain/mathematics.py',impo
 const connectorScript=fileURLToPath(new URL('../../engine/domain/connectors.py',import.meta.url));
 export const domainContracts=JSON.parse(readFileSync(new URL('../../engine/domain/src/i2p_domain/contracts.json',import.meta.url),'utf8'));
 const protocol='i2p-python-domain/1.0';
-const operations=new Set(['probe','normalize_proposals','complete_design','design_record','normalize_sources','fill_sources','source_record','normalize_annotations','plan_iteration','build_cabinet_ir','build_joinery_model','build_fit_model','build_gdt_model','build_surface_model','build_bore_model']);
+const operations=new Set(['probe','normalize_proposals','complete_design','design_record','normalize_sources','fill_sources','source_record','normalize_annotations','plan_iteration','build_cabinet_ir','build_rotating_shelf_ir','rotating_shelf_inputs','rotating_shelf_reference','build_joinery_model','build_fit_model','build_gdt_model','build_surface_model','build_bore_model']);
 const applicationOperations=new Set(['probe','revision_head','revision_read','revision_review','revision_history','revision_commit','external_intake_describe','external_intake_validate','quality_snapshot','quality_case_replay']);
 const mathOperations=new Set(['algorithms','execute','native_probe','native_check','format_number','execute_standard','validate_stock_pieces']);
 
 function checkSourceUrls(operation,result){
  const records=operation==='normalize_sources'?result:
-   ['fill_sources','source_record'].includes(operation)?result?.sources:
-   operation==='build_cabinet_ir'?result?.parameter_research?.sources:null;
+   ['fill_sources','source_record','rotating_shelf_inputs'].includes(operation)?result?.sources:
+   ['build_cabinet_ir','build_rotating_shelf_ir'].includes(operation)?result?.parameter_research?.sources:null;
  for(const entry of Object.values(records??{})){
   const url=new URL(entry.url);
   if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!url.hostname||url.hostname==='localhost')throw Error('public HTTP(S) source URL required');

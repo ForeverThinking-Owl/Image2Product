@@ -8,6 +8,7 @@ from .sources import normalize_sources, fill_sources, source_record
 from .evidence import normalize_annotations
 from .feedback import plan_iteration
 from .product import build_cabinet_ir
+from .rotating_shelf import build_rotating_shelf_ir, rotating_shelf_inputs, rotating_shelf_reference
 from .joinery import build_joinery_model
 from .fit import build_fit_model
 from .gdt import build_gdt_model
@@ -28,6 +29,8 @@ OPERATIONS = {
     "design_record": design_record, "normalize_sources": normalize_sources, "fill_sources": fill_sources,
     "source_record": source_record, "normalize_annotations": normalize_annotations,
     "plan_iteration": plan_iteration, "build_cabinet_ir": build_cabinet_ir,
+    "rotating_shelf_reference": rotating_shelf_reference, "rotating_shelf_inputs": rotating_shelf_inputs,
+    "build_rotating_shelf_ir": build_rotating_shelf_ir,
     "build_joinery_model": build_joinery_model, "build_fit_model": build_fit_model, "build_gdt_model": build_gdt_model, "build_surface_model": build_surface_model, "build_bore_model": build_bore_model
 }
 
