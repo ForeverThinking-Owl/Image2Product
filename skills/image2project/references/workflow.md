@@ -42,13 +42,15 @@ For a still, omit poses. Record only what is visible. For optional supporting fi
 
 Use the current confirmed revision. Call i2p_provider_probe with provider_id cadquery.assembly and profile_id rotating_corner_shelf. The shelf worker requires CadQuery and OCP in the Python installation selected with I2P_CAD_PYTHON. The cabinet probe has different prerequisites. The plugin never installs dependencies.
 
-Call i2p_provider_execute with run_id, revision_sha256, provider_id cadquery.assembly and capability_id geometry.assembly. Use nominal mode and omit print_scale. Cabinet external imports and machined_joinery cannot be used for a shelf.
+Call i2p_provider_execute with run_id, revision_sha256, provider_id cadquery.assembly and capability_id geometry.assembly. Use nominal mode. The optional print_scale is a number from 0.01 to 1 and defaults to 0.1. It affects only the display STL. Cabinet external imports and machined_joinery cannot be used for a shelf.
 
 The optional motion_scenario specifies a symmetric path from 90° to end_deg, inclusive, up to 270°. Supply inside_corner_axis_distance_mm only for two perpendicular walls at equal perpendicular distances from the pivot. Do not infer the distance from a photograph. The default checks the full ideal wing path with walls NOT_RUN. To compare placements, keep the confirmed revision and execute a new job for each scenario. Changing a viewing angle needs no job or revision.
 
 Call i2p_provider_result with run_id and job_id. Require SUCCEEDED, current_revision, integrity_ok and usable_as_draft before presenting drafts. Inspect shelf_self_clearance, shelf_wall_clearance and shelf_hardware separately. A successful job can show FAIL for a wall collision. Report the checked interval, peak required distance, opening at the peak and any required outward shift. NOT_RUN leaves the issue open. The model excludes hardware travel limits, loads, baseboards and physical validation.
 
-Open web/index.html locally. Use the angle slider, play/pause or 90°/180°/270° presets. Top changes the camera only. Reset restores the initial view. Compare Peak with Show end when the maximum occurs inside the path. Set up another check exports a JSON request for i2p_provider_execute. It leaves the displayed report unchanged. Use a fresh review after a design change. The print prototype remains NOT_RUN.
+Open web/index.html locally. Use the angle slider, play/pause or 90°/180°/270° presets. Top changes the camera only. Reset restores the initial view. Compare Peak with Show end when the maximum occurs inside the path. Set up another check exports a JSON request for i2p_provider_execute. It leaves the displayed report unchanged. Use a fresh review after a design change. Keep the same revision and execute another job to change the prototype scale.
+
+Read the three channels in delivery-index.json. Open the Web page for movement. Use the STEP files and CSV schedules for nominal part review. Present print/prototype.stl in mm only after print_prototype passes. Read print/prototype.json for the scale, bounds, geometry changes and mesh checks. Only this 90° print copy thickens the shaft to fill the bores and fuses the solids. It cannot rotate. Report physical_print and device_fit as NOT_RUN. Check supports, clearances, minimum features, material and printer capacity separately before a trial. Legacy jobs without a print channel require a new execution to generate an STL. Never combine outputs from different jobs.
 
 ## Industrial cabinet route
 

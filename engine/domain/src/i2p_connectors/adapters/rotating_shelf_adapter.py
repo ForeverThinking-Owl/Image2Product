@@ -11,12 +11,18 @@ from i2p_storage.revisions import FileRevisionRepository
 from i2p_math.execution import execute_standard
 from i2p_math.industries.furniture.rotating_corner_shelf import GEOMETRY, PROFILE_ID
 from .cadquery_adapter import candidates, digest, parse_report, regular, require, run_process, write_json
+from .rotating_shelf_mesh import MAX_BYTES as MAX_STL_BYTES, validate_prototype
 from .rotating_shelf_motion import motion_report
 from .rotating_shelf_schedules import glb_report, schedules
 
 ENGINE = "rotating_shelf_engine.py"
 VALIDATOR = "rotating_shelf_validation.py"
 SCRIPTS = (ENGINE, VALIDATOR)
+PRINT_WORKER = "rotating_shelf_print.py"
+PRINT_CHECK = "rotating_shelf_mesh.py"
+PROTOTYPE = "print/prototype.stl"
+PRINT_REPORT = "print/prototype.json"
+ASSEMBLY = "engineering/assembly-90.step"
 BUILD = "reports/geometry-report.json"
 VALIDATION = "reports/shelf-step-validation.json"
 LOG = "logs/execution-status.json"
@@ -59,7 +65,7 @@ def probe(configuration):
             reply = parse_report(out)
             if reply.get("ok") is True and reply.get("mesh_validator") == MESH and reply.get("version"):
                 return {"available": True, "version": reply["version"], "python": python, "mesh_validator": MESH,
-                        "scope": "Articulated shelf Web preview, nominal clearance and independent STEP validation."}
+                        "scope": "Articulated shelf preview, fixed display STL, nominal clearance and independent STEP validation."}
         except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
             continue
     return {"available": False, "version": "unavailable",
@@ -74,6 +80,17 @@ def bound_inputs(job, revision, recheck):
         require(isinstance(request["motion_scenario"], dict), "invalid motion scenario")
     else:
         require(recheck, "shelf execution requires a motion scenario")
+    if "print_scale" in request:
+        expected.add("print_scale")
+        scale = request["print_scale"]
+        require("motion_scenario" in request and type(scale) in (int, float)
+                and math.isfinite(scale) and 0.01 <= scale <= 1, "invalid shelf prototype scale")
+    else:
+        # Static and articulated jobs from the preceding alpha predate the
+        # print channel. Never synthesize a print result for those archives.
+        require(recheck and request.get("plugin_version") == "0.14.0-alpha.1"
+                and not (job / "print").exists() and not (job / "print").is_symlink(),
+                "shelf print request missing")
     require(set(request) == expected and request["job_id"] == job.name
             and request["revision_sha256"] == revision and is_digest(revision)
             and isinstance(request["plugin_version"], str), "unexpected rotating shelf request")
@@ -97,13 +114,13 @@ def bound_inputs(job, revision, recheck):
             and model["schema_version"] == "i2p-rotating-corner-shelf/1.0"
             and execute_standard(GEOMETRY, {"parameters": model["nominal_inputs"]})["result"] == model,
             "shelf IR differs from the registered geometry")
-    return model, request.get("motion_scenario")
+    return model, request.get("motion_scenario"), request.get("print_scale")
 
 
-def worker(job, python, name, timeout):
+def worker(job, python, name, timeout, *options):
     # Run the fixed installed copy with Python's isolated import path. Job
     # snapshots are evidence only, even for a historical recheck.
-    out, _ = run_process(python, installed(name), [str(job / "inputs/request.json")],
+    out, _ = run_process(python, installed(name), [str(job / "inputs/request.json"), *options],
                          timeout, cwd=str(job), isolated=True)
     return parse_report(out)
 
@@ -149,7 +166,7 @@ def execute(job, revision, environment):
         raise
 
 
-def motion_checks(report):
+def motion_checks(report, prototype=None):
     result = report["result"]
     checks = [
         CHECKS[0],
@@ -167,18 +184,86 @@ def motion_checks(report):
          "move_out_along_bisector_mm": result.get("move_out_along_bisector_mm")},
         {"id": "shelf_hardware", "status": result["hardware_check"],
          "method": "Requires physical specifications", "scope": "Bearings, support and stops."},
-        CHECKS[2], dict(CHECKS[3], scope="Actual room, travel, hardware, stability, loads and manufacturing.")
     ]
     warnings = ["Motion assumes ideal symmetric wings. The three STEP assemblies are static.", *WARNINGS[1:]]
     if result["wall_check"] == "FAIL":
         warnings.insert(0, "Wall collision on the checked path. Do not use this placement.")
     elif result["wall_check"] == "NOT_RUN":
         warnings.insert(0, "Wall clearance unknown. Supply the pivot distance to both walls.")
+    if prototype:
+        checks.append({"id": "print_prototype", "status": "PASS",
+                       "method": "Fused CAD solid and independent binary STL readback",
+                       "scope": "One outward, closed and connected surface at the declared scale. Display only.",
+                       "report_artifact_id": PRINT_REPORT})
+        checks.append({"id": "physical_print", "status": "NOT_RUN", "method": "Requires printer and material tests",
+                       "scope": "Build volume, supports, resolution, strength and physical printability."})
+        warnings[-1] = ("The STL is a fixed 90-degree display piece. The shaft fills the pivot bores. "
+                        "No articulation, physical print test, machining or production approval.")
+    else:
+        checks.append(CHECKS[2])
+    checks.append(dict(CHECKS[3], scope="Actual room, travel, hardware, stability, loads and manufacturing."))
     return checks, warnings
 
 
+def prototype_report(job, python, model, scale, revision, version, assembly_sha, recheck):
+    # Rebuild from the independently checked 90-degree STEP on both paths.
+    # Replay compares the regenerated mesh without writing to the job.
+    if recheck:
+        regular(job, PROTOTYPE, MAX_STL_BYTES)
+    flags = ["--verify"] if recheck else []
+    build = worker(job, python, PRINT_WORKER, 60, *flags)
+    raw = regular(job, PROTOTYPE, MAX_STL_BYTES)
+    require(build.get("ok") is True and build["schema_version"] == "i2p-shelf-print-build/1.0"
+            and build["job_id"] == job.name and build["revision_sha256"] == revision
+            and build["print_scale"] == scale and build["opening_deg"] == 90 and build["version"] == version
+            and build["part_count"] == len(model["parts"]) and build["assembly_sha256"] == assembly_sha
+            and build["stl_sha256"] == digest(raw) and build["production_release"] == "NONE",
+            "shelf print identity mismatch")
+    n = model["nominal_inputs"]
+    shaft = next(p for p in model["parts"] if p["id"] == "C-01")
+    added = math.pi / 4 * (n["bore_diameter_mm"]**2 - shaft["diameter_mm"]**2) * shaft["extrude_z_mm"]
+    require(math.isclose(build["unscaled_fill_mm3"], added, rel_tol=1e-8, abs_tol=1e-6),
+            "shelf prototype fill volume mismatch")
+    mesh = validate_prototype(raw, model, scale, build["volume_mm3"])
+    return {
+        "schema_version": "i2p-rotating-shelf-prototype/1.0", "profile_id": PROFILE_ID,
+        "revision_sha256": revision, "job_id": job.name, "purpose": "FIXED_DISPLAY_ONLY",
+        "source_assembly": ASSEMBLY, "source_assembly_sha256": assembly_sha, "source_parts": len(model["parts"]),
+        "opening_deg": 90, "scale": scale, "units": "mm", "coordinate_system": "STEP axes, Z up, pivot at origin",
+        "stl_sha256": digest(raw), **mesh,
+        "scaled_panel_mm": n["panel_mm"] * scale, "scaled_overlap_gap_mm": model["derived"]["overlap_gap_mm"] * scale,
+        "geometry_changes": [
+            {"operation": "FILL_SHAFT_CLEARANCE", "shaft_id": shaft["id"],
+             "source_diameter_mm": shaft["diameter_mm"], "display_diameter_mm": n["bore_diameter_mm"] * scale,
+             "unscaled_length_mm": shaft["extrude_z_mm"], "includes_exposed_shaft": True,
+             "unscaled_bore_diameter_mm": n["bore_diameter_mm"], "unscaled_fill_mm3": added,
+             "arm_ids": [p["id"] for p in model["parts"] if p.get("footprint") == "arm"]},
+            {"operation": "FUSE_FIXED_POSE", "output_solids": 1, "preserve_level_offsets": True},
+            {"operation": "UNIFORM_SCALE", "factor": scale}
+        ],
+        "articulated": False, "physical_print": "NOT_RUN", "device_fit": "NOT_RUN",
+        "authority": DRAFT, "production_release": "NONE"
+    }
+
+
+def delivery_channels(motion, prototype):
+    # The index categories hold the individual file hashes. These three
+    # entries explain what the respective artifacts establish.
+    return {
+        "web": {"entry": "web/index.html", "model": "web/model.glb", "units": "m",
+                "motion_report": MOTION_REPORT, "scenario_sha256": motion["scenario_sha256"],
+                "wall_check": motion["result"]["wall_check"], "hardware_check": "NOT_RUN"},
+        "print": {"entry": PROTOTYPE, "report": PRINT_REPORT, "units": "mm",
+                  "purpose": prototype["purpose"], "opening_deg": prototype["opening_deg"],
+                  "scale": prototype["scale"], "mesh_check": "PASS", "physical_print": "NOT_RUN"},
+        "engineering": {"assemblies": [f"engineering/assembly-{a}.step" for a in ANGLES],
+                        "step_validation": VALIDATION, "parts": prototype["source_parts"],
+                        "units": "mm", "authority": DRAFT}
+    }
+
+
 def run(job, revision, environment, recheck=False):
-    model, scenario = bound_inputs(job, revision, recheck)
+    model, scenario, scale = bound_inputs(job, revision, recheck)
     motion = motion_report(model, scenario, revision, job.name) if scenario is not None else None
     require(environment.get("mesh_validator") == MESH, "probe the shelf runtime first")
     python, version = environment["python"], environment["version"]
@@ -195,6 +280,10 @@ def run(job, revision, environment, recheck=False):
         require(digest(snapshot.replace(b"\r\n", b"\n")) == STATIC_ENGINE_SHA,
                 "unexpected static shelf exporter")
         scripts["scripts/" + ENGINE] = snapshot
+    if scale is not None:
+        for name, kind in ((PRINT_WORKER, "prototype_builder"), (PRINT_CHECK, "prototype_validator")):
+            scripts["scripts/" + name] = installed(name).read_bytes()
+            files.append(["scripts/" + name, kind, DRAFT])
     if not recheck:
         for name in ("scripts", "reports", "logs"):
             (job / name).mkdir()
@@ -218,9 +307,14 @@ def run(job, revision, environment, recheck=False):
             "shelf build or static appearance mismatch")
     validation = worker(job, python, VALIDATOR, 130)
     validate_report(validation, version, revision, len(ids))
+    prototype = None
+    if scale is not None:
+        prototype = prototype_report(job, python, model, scale, revision, version, hashes[ASSEMBLY], recheck)
+        hashes[PROTOTYPE] = prototype["stl_sha256"]
+        files.extend([[PROTOTYPE, "STL", DRAFT], [PRINT_REPORT, "print_report", DRAFT]])
     require(all(digest(regular(job, p)) == value for p, value in hashes.items()),
             "shelf geometry changed during validation")
-    require((model, scenario) == bound_inputs(job, revision, recheck), "shelf input changed")
+    require((model, scenario, scale) == bound_inputs(job, revision, recheck), "shelf input changed")
     status = {"status": "RETURNED", "job_id": job.name, "revision_sha256": revision,
               "runtime": validation["runtime"], "geometry_sha256": hashes,
               "script_sha256": {p: digest(data) for p, data in scripts.items()}}
@@ -229,19 +323,25 @@ def run(job, revision, environment, recheck=False):
     if motion:
         reports[MOTION_REPORT] = motion
         status["scenario_sha256"] = motion["scenario_sha256"]
-        checks, warnings = motion_checks(motion)
+        checks, warnings = motion_checks(motion, prototype)
+    if prototype:
+        reports[PRINT_REPORT] = prototype
+        status["print_scale"] = scale
     for path, report in reports.items():
         if not recheck:
             write_json(job / path, report)
         actual = decode(regular(job, path))
-        if path == MOTION_REPORT:
+        if path in (MOTION_REPORT, PRINT_REPORT):
             # Numeric quaternion components and boolean evidence flags have
             # distinct types even when Python would equate True with 1.
             require(json.dumps(actual, sort_keys=True) == json.dumps(report, sort_keys=True),
-                    "shelf motion record changed")
+                    "shelf evidence changed: " + path)
         else:
             require(actual == report, "shelf report changed: " + path)
-    return {"ok": True, "version": version, "files": files, "checks": checks, "warnings": warnings}
+    result = {"ok": True, "version": version, "files": files, "checks": checks, "warnings": warnings}
+    if prototype:
+        result["channels"] = delivery_channels(motion, prototype)
+    return result
 
 
 def verify(root, run_id, job_id, revision, configuration):

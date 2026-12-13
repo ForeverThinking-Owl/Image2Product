@@ -1,6 +1,6 @@
 # Image2Project
 
-**Version: 0.14.0-alpha.1 — development baseline.** An industrial design and manufacturing plugin for general-purpose agents, not a new general-purpose agent or a CAD/CAM replacement.
+**Version: 0.15.0-alpha.1 — development baseline.** An industrial design and manufacturing plugin for general-purpose agents, not a new general-purpose agent or a CAD/CAM replacement.
 
 The central assets are the deterministic mathematical library, classified mathematical knowledge catalog, versioned Product IR and provider gateway. See [mathematical knowledge and precision](docs/MATH-KNOWLEDGE-AND-PRECISION.md) for the nine knowledge kinds and eight-decimal presentation policy. The host can interpret images, retrieve technical specifications and propose creative designs. The plugin computes, records and verifies engineering data and actual artifacts.
 
@@ -23,7 +23,8 @@ Host-provided reference annotations declare original raster identity, origin and
 ## Current scope
 
 - First industrial profile: open rectangular panel-furniture cabinet, fixed equally spaced shelves, optional applied back. Annotated photograph fitting, six independent nominal dimensions, offline HTML review, CAD assembly/parts, GLB/HTML, scaled STL, nominal panel schedule and projection SVG. No automatic image landmark detector, complete production drawings, validated joinery/material/load, or production release.
-- [Rotating corner shelf](docs/ROTATING-CORNER-SHELF.md): standalone preflight, curved panel layout and symmetric wall sweep via `i2p_calculate`. Use the rotating_corner_shelf profile for source-bound observations, three offline plan views and reviewed nominal revisions. The nominal CadQuery route provides an offline joint viewer and rechecked STEP drafts. Supply motion_scenario to check continuous wall clearance separately from the endpoint. Hardware and print remain unchecked.
+- [Rotating corner shelf](docs/ROTATING-CORNER-SHELF.md) supports a local workflow without a shape provider. Use the explicit `rotating_corner_shelf` profile to review archived observations, design intent, eight parameters and three plan views. After confirmation, `cadquery.assembly` generates an offline articulated Web view, a fixed display STL and separate STEP assemblies at 90°, 180° and 270° with part files and schedules. A four-opening example has 24 panels and three axial placeholders.
+- For each shelf job, read `delivery-index.json` and recheck with `i2p_provider_result`. The optional `motion_scenario` checks a continuous symmetric path. A fitting endpoint can hide an earlier wall collision. The optional `print_scale` ranges from 0.01 to 1 and defaults to 0.1. Only the 90° print copy fills the shaft clearance and fuses the solids. Mesh validation covers topology, orientation, size and volume. Hardware, actual printing and production remain unverified.
 - Shape-to-parameter bridge: verified preview receipts, reviewed semantic axes and an independent anchor provide native-preferred overall dimension suggestions; current input, image and specification evidence takes priority. The saved cabinet revision records the shape reference and the confirmed-versus-predicted dimensions.
 - Shape-first mesh route: archived images, reviewed recognition and constraints, guarded Tripo API, immediate unapproved Web candidate preview with optional local static-mesh proportion inspection, then iterative review, six Blender views, accepted model and final HTML/STL/A3 overview. Meshy remains unconnected. Template-based sewing patterns are separate; the built-in teddy-bear-v7 is not automatic photo-to-pattern reconstruction.
 - The Python connector inventory describes 63 provider entries, not 63 connected services. Tripo's existing tools use the registered Python REST adapter; cadquery.assembly is the first revision-bound Python gateway adapter. The host retains job/receipt orchestration and browser delivery while Python handles CAD probing, execution and engineering validation. Blender rendering, STL export and silhouette relief now call fixed operations through the same Python connector service; a version probe does not prove rendering readiness. Hardware profiles and fit checks do not connect or control actual machinery.
@@ -66,7 +67,7 @@ The `cabinet_cutting_optimization_json` contract supplies the independently veri
 
 ## Local installation
 
-Install Node.js 20 or newer. Python 3.8+ is required for the migrated domain, application, mathematical and connector services. Pillow, a suitable font, Blender, CadQuery and trimesh are required only for their relevant capabilities. Build the optional C++17 kernel with CMake. Install from an authorized local checkout of this private repository.
+Install Node.js 20 or newer. Python 3.8+ is required for the migrated domain, application, mathematical and connector services. Pillow, a suitable font, Blender, CadQuery and trimesh are required only for their relevant capabilities. Shelf CAD uses CadQuery with OCP and a built-in mesh reader. Probe with the shelf profile because the default cabinet checks different dependencies. Build the optional C++17 kernel with CMake. Install from an authorized local checkout of this private repository.
 
 ~~~sh
 npm install -g .
