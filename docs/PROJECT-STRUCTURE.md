@@ -63,7 +63,7 @@ Image2Project/
           blender_scripts/    packaged rendering, STL export and relief scripts
           step_intake.py      revision-bound STEP validation adapter
           step_validation_engine.py fixed OCCT nominal-solid validator
-          rotating_shelf_*.py nominal STEP and GLB workers, schedules and replay
+          rotating_shelf_*.py nominal STEP and grouped GLB workers, motion reports, schedules and replay
           machined_intake.py  revision-bound generation and independent STEP recheck
           machined_step.py    fixed OCCT drilled-panel and nominal-dowel worker
   assets/                     viewer assets with upstream license

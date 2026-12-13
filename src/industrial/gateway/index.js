@@ -32,8 +32,12 @@ async function revisionJob(store,revision,provider,capability,fields,signal,exec
    if(provider.id!=='cadquery.assembly'||capability!=='geometry.assembly'||fields.cad_mode||fields.external_intake)
     throw Error('Rotating shelves require nominal CadQuery execution. Cabinet imports and machining are unsupported.');
    if(Object.hasOwn(fields,'print_scale'))throw Error('Rotating shelf print prototypes are unavailable. Omit print_scale.');
-   fields={job_id:jobId,transition_sha256:rev.transition_sha256};
-  }else if(!fields.cad_mode&&!fields.external_intake)fields={print_scale:fields.print_scale??0.1};
+   const scenario=Object.hasOwn(fields,'motion_scenario')?fields.motion_scenario:{path:'SYMMETRIC',start_deg:90,end_deg:270};
+   const preflight=await shelf.motion(rev.doc.product_ir.nominal_geometry.nominal_inputs,scenario,store.domainOptions);
+   if(!preflight.ok)throw Error(preflight.error||'Invalid shelf motion scenario');
+   fields={job_id:jobId,transition_sha256:rev.transition_sha256,motion_scenario:scenario};
+  }else if(Object.hasOwn(fields,'motion_scenario'))throw Error('motion_scenario requires a rotating shelf revision');
+  else if(!fields.cad_mode&&!fields.external_intake)fields={print_scale:fields.print_scale??0.1};
   const jobs=await safeDir(store.root,path.join(store.dir,'jobs')),jobDir=path.join(jobs,jobId);
   await fs.mkdir(jobDir);
   const inputs=await safeDir(store.root,path.join(jobDir,'inputs'));
@@ -75,6 +79,7 @@ export async function executeProvider(store,args,config,signal){
  const mode=args.cad_mode??'nominal';
  if(!['nominal','machined_joinery'].includes(mode))throw Error('unsupported CAD mode');
  if(mode==='machined_joinery'){
+  if(Object.hasOwn(args,'motion_scenario'))throw Error('motion_scenario requires nominal shelf CAD');
   if(args.provider_id!=='cadquery.assembly'||args.capability_id!=='geometry.assembly')throw Error('machined STEP provider/capability mismatch');
   if(Object.hasOwn(args,'print_scale'))throw Error('machined STEP is an engineering-only mode; no print_scale');
   const configured={...config,pythonPath:config?.pythonPath||store.domainOptions?.configured};
@@ -91,7 +96,9 @@ export async function executeProvider(store,args,config,signal){
  }
  const printScale=args.print_scale??0.1;
  if(typeof printScale!=='number'||!Number.isFinite(printScale)||printScale<0.01||printScale>1)throw Error('print_scale must be 0.01..1');
- return revisionJob(store,args.revision_sha256,{id:args.provider_id,version:'unknown',transport:adapter.transport},args.capability_id,Object.hasOwn(args,'print_scale')?{print_scale:printScale}:{},signal,async({rev,jobDir,inputs,receipt})=>{
+ const fields=Object.hasOwn(args,'print_scale')?{print_scale:printScale}:{};
+ if(Object.hasOwn(args,'motion_scenario'))fields.motion_scenario=args.motion_scenario;
+ return revisionJob(store,args.revision_sha256,{id:args.provider_id,version:'unknown',transport:adapter.transport},args.capability_id,fields,signal,async({rev,jobDir,inputs,receipt})=>{
   const isShelf=rev.doc.product_ir.profile_id===shelf.id;
   const environment=await probe(args.provider_id,config,signal,isShelf?shelf.id:undefined);if(!environment.ok)throw Error(environment.error);receipt.provider.version=environment.version;
   const capabilitySnapshot=await refreshConnection(args.provider_id,{online:false,configured:config?.pythonPath,signal,probe:async()=>environment});
@@ -101,7 +108,7 @@ export async function executeProvider(store,args,config,signal){
   const result=await runConnector('execute',{provider_id:args.provider_id,capability_id:args.capability_id,job_dir:jobDir,revision_sha256:rev.revision,configuration_values:configuration(config),environment},options(config,signal));
   if(signal?.aborted)throw Error('cancelled');
   if(isShelf&&(result.ok!==true||result.version!==environment.version))throw Error('Invalid rotating shelf execution result');
-  await writeCadViewer({jobDir,rev});
+  await writeCadViewer({jobDir,rev,articulated:isShelf});
   result.files.splice(1,0,['web/index.html','web_preview','CONCEPT']);
   if(rev.doc.product_ir.joinery_model){
    const model={schema_version:'i2p-joinery-draft/1.0',revision_sha256:rev.revision,run_id:store.runId,joinery_plan:rev.doc.product_ir.joinery_plan,joinery_model:rev.doc.product_ir.joinery_model,production_release:'NONE'};
@@ -238,7 +245,7 @@ async function verifyShelf(store,jobDir,r,rev,request,config,signal){
  if(result.blocked)throw Error(result.blocked);
  if(result.ok!==true||result.version!==r.provider.version||!same(result.checks,r.checks)||!same(result.warnings,r.warnings))
   throw Error('Shelf check or runtime mismatch');
- const html=await cadViewerHtml({jobDir,rev:{...rev,review}});
+ const html=await cadViewerHtml({jobDir,rev:{...rev,review},articulated:Object.hasOwn(request,'motion_scenario')});
  if(!Buffer.from(html).equals(await read('web/index.html')))throw Error('Shelf preview changed');
  const specs=[['inputs/product-ir.json','product_ir','ENGINEERING_DRAFT'],['inputs/request.json','provider_request','ENGINEERING_DRAFT'],
   ['inputs/design-review.json','nominal_design_review','ENGINEERING_DRAFT'],['inputs/provider-capability.json','capability_snapshot','EXTERNAL_REFERENCE']];

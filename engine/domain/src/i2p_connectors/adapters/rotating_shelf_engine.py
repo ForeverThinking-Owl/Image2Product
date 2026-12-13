@@ -65,7 +65,7 @@ def reference_parts(cq, model):
     return solids
 
 
-def export_geometry(cq, model, root):
+def export_geometry(cq, model, root, articulated=False):
     parts = reference_parts(cq, model)
     engineering, web = root / "engineering", root / "web"
     engineering.mkdir()
@@ -79,6 +79,7 @@ def export_geometry(cq, model, root):
     colors = {"L": cq.Color(0.66, 0.39, 0.18), "R": cq.Color(0.74, 0.46, 0.23),
               "C": cq.Color(0.17, 0.16, 0.15)}
     scene = cq.Assembly(name="shelf")
+    groups = {key: cq.Assembly(name=key) for key in colors} if articulated else {}
     for preset in model["pose_convention"]["presets"]:
         opening = preset["opening_deg"]
         assembly = cq.Assembly(name="shelf_" + str(opening))
@@ -90,8 +91,12 @@ def export_geometry(cq, model, root):
             if opening == 180:
                 # Align L to -X. CadQuery converts +Z up to glTF +Y up on export.
                 aligned = solid.rotate(*axis, -135).scale(0.001)
-                scene.add(aligned, name=name, color=colors[group])
+                groups.get(group, scene).add(aligned, name=name, color=colors[group])
         assembly.export(str(engineering / ("assembly-%d.step" % opening)))
+    # The meshes share the pivot as their local origin. Keep every parent
+    # transform at identity in the straight pose, including the fixed axis.
+    for group in groups.values():
+        scene.add(group)
     target = web / "model.glb"
     scene.export(str(target), tolerance=0.0001, angularTolerance=0.12)
     return target
@@ -109,11 +114,67 @@ def accessor_rows(doc, data, accessor, fmt):
     return struct.iter_unpack(fmt, data[base + offset:base + offset + size])
 
 
-def read_appearance(target, model):
+def check_hierarchy(doc, model, articulated):
+    """Accept exactly the reviewed parent links and identity bind transforms."""
+    parts = model["parts"]
+    root, *children = doc["nodes"]
+    expected = []
+    parents = []
+    groups = {}
+    if articulated:
+        require(model["pivot"] == {"origin_mm": [0, 0, 0], "axis": [0, 0, 1]}
+                and set(model["rigid_groups"]) == {"L", "R", "C"}
+                and model["rigid_groups"]["C"]["fixed"] is True
+                and root["name"] == "shelf", "unexpected shelf pivot")
+        for group in ("L", "R", "C"):
+            members = [(i, p["id"]) for i, p in enumerate(parts) if p["rigid_group"] == group]
+            require(members and all(name.startswith(group + "-") for _, name in members),
+                    "invalid shelf group membership")
+            groups[group] = [name for _, name in members]
+            parent = len(expected) + 1
+            parents.append(parent)
+            expected.append({"name": group, "children": list(range(parent + 1, parent + 1 + len(members)))})
+            expected.extend({"mesh": i, "name": name} for i, name in members)
+    else:
+        parents = list(range(1, len(parts) + 1))
+        expected = [{"mesh": i, "name": part["id"]} for i, part in enumerate(parts)]
+    require(doc["asset"]["version"] == "2.0" and doc.get("scene", 0) == 0
+            and doc["scenes"] == [{"nodes": [0]}] and root["children"] == parents
+            and set(root) == {"name", "rotation", "children"}
+            and math.dist(root["rotation"], [-math.sqrt(0.5), 0, 0, math.sqrt(0.5)]) < 1e-7
+            and len(doc["meshes"]) == len(parts) and children == expected,
+            "shelf GLB scene, axes or part inventory mismatch")
+    return groups
+
+
+def check_bind_pose(model, part, lo, hi, radii):
+    """Verify placement from actual mesh vertices, independently of node names."""
+    def near(value, mm):
+        return math.isclose(value, mm / 1000, rel_tol=1e-6, abs_tol=1e-7)
+
+    z = part["base_z_mm"]
+    require(near(lo[2], z) and near(hi[2], z + part["extrude_z_mm"]), "shelf part elevation mismatch")
+    if part["rigid_group"] == "C":
+        require(all(near(r, part["diameter_mm"] / 2) for r in radii), "off-axis shelf cylinder")
+        return
+    # In the straight bind pose, +U points out along each wing, +V faces
+    # forward (-Y before the root conversion). The arm nose is a tessellated
+    # semicircle, so only use exact line/arc endpoints for these comparisons.
+    outline = model["footprints_mm"][part["footprint"]]
+    u, v = zip(*(seg["to"] for seg in outline["segments"]))
+    outer = -lo[0] if part["rigid_group"] == "L" else hi[0]
+    require(near(outer, max(u)) and near(-hi[1], min(v)) and near(-lo[1], max(v)),
+            "shelf wing bind pose mismatch")
+    for hole in outline.get("through_holes", []):
+        require(near(radii[0], hole["diameter"] / 2), "shelf pivot bore mismatch")
+
+
+def read_appearance(target, model, articulated=False):
     """Check the fixed OCCT export layout and actual vertex buffers, in metres.
 
     This is a local output sanity check, not an external GLB intake contract.
-    The single root maps (x, y, z) to (x, z, -y). No child has a transform.
+    The single root maps (x, y, z) to (x, z, -y). All bind transforms below
+    it are identity. Only the viewer rotates L and R about their local +Z.
     """
     limit = 18 * 1024 * 1024
     with target.open("rb") as stream:
@@ -128,21 +189,23 @@ def read_appearance(target, model):
     require(kind == b"BIN\x00" and nbytes == len(data)
             and doc["buffers"] == [{"byteLength": nbytes}]
             and not any(k in doc for k in ("animations", "images", "skins", "extensions")),
-            "expected a self-contained static GLB")
-    names = [part["id"] for part in model["parts"]]
-    root, *nodes = doc["nodes"]
-    require(doc["asset"]["version"] == "2.0" and doc.get("scene", 0) == 0
-            and doc["scenes"] == [{"nodes": [0]}] and root["children"] == list(range(1, len(names) + 1))
-            and set(root) == {"name", "rotation", "children"}
-            and math.dist(root["rotation"], [-math.sqrt(0.5), 0, 0, math.sqrt(0.5)]) < 1e-7
-            and len(doc["meshes"]) == len(names)
-            and nodes == [{"mesh": n, "name": name} for n, name in enumerate(names)],
-            "shelf GLB scene, axes or part inventory mismatch")
+            "expected a self-contained shelf GLB")
+    groups = check_hierarchy(doc, model, articulated)
+    if articulated:
+        # A loader must see the same vertices as the raw buffer check. The
+        # rigid export uses no sparse overrides, compression or morph targets.
+        require(not doc.get("extensionsUsed") and not doc.get("extensionsRequired")
+                and all("sparse" not in a for a in doc["accessors"])
+                and all("extensions" not in v for v in doc["bufferViews"])
+                and all("weights" not in m and all("targets" not in p and "extensions" not in p
+                                                   for p in m["primitives"]) for m in doc["meshes"]),
+                "unexpected geometry override in shelf GLB")
     lo, hi = [math.inf] * 3, [-math.inf] * 3
     # Bound cumulative work during a receipt recheck even for aliased views.
     remaining = nbytes
-    for name, mesh in zip(names, doc["meshes"]):
-        require(mesh["name"] == name and 0 < len(mesh["primitives"]) <= 32, "invalid shelf mesh")
+    for part, mesh in zip(model["parts"], doc["meshes"]):
+        require(mesh["name"] == part["id"] and 0 < len(mesh["primitives"]) <= 32, "invalid shelf mesh")
+        part_lo, part_hi, radii = [math.inf] * 3, [-math.inf] * 3, [math.inf, 0]
         for primitive in mesh["primitives"]:
             pos = doc["accessors"][primitive["attributes"]["POSITION"]]
             indices = doc["accessors"][primitive["indices"]]
@@ -158,8 +221,15 @@ def read_appearance(target, model):
             for xyz in accessor_rows(doc, data, pos, "<3f"):
                 for i, value in enumerate(xyz):
                     require(math.isfinite(value), "non-finite shelf mesh position")
-                    lo[i] = min(lo[i], value)
-                    hi[i] = max(hi[i], value)
+                    part_lo[i] = min(part_lo[i], value)
+                    part_hi[i] = max(part_hi[i], value)
+                if articulated:
+                    r = math.hypot(xyz[0], xyz[1])
+                    radii = [min(radii[0], r), max(radii[1], r)]
+        if articulated:
+            check_bind_pose(model, part, part_lo, part_hi, radii)
+        lo = list(map(min, lo, part_lo))
+        hi = list(map(max, hi, part_hi))
     bounds = [hi[i] - lo[i] for i in (0, 2, 1)]
     w, d, h = model["derived"]["straight_aligned_mm"]
     # The straight outer edges, base and top are represented by mesh vertices.
@@ -167,7 +237,10 @@ def read_appearance(target, model):
     require(all(math.isclose(value, ref / 1000, rel_tol=1e-6, abs_tol=1e-7)
                 for value, ref in zip(lo + hi, [-w/2, -d/2, 0, w/2, d/2, h])),
             "shelf GLB alignment or extents mismatch")
-    return {"nodes": len(nodes), "bbox_m": bounds, "opening_deg": 180}
+    report = {"nodes": len(model["parts"]), "bbox_m": bounds, "opening_deg": 180}
+    if articulated:
+        report["groups"] = groups
+    return report
 
 
 def main(args):
@@ -187,11 +260,12 @@ def main(args):
             and 15 <= len(model["parts"]) == model["derived"]["solids"] <= 43
             and [p["opening_deg"] for p in model["pose_convention"]["presets"]] == [90, 180, 270],
             "unsupported rotating shelf geometry")
-    path = export_geometry(cq, model, root)
+    articulated = "motion_scenario" in request
+    path = export_geometry(cq, model, root, articulated)
     return {**result, "schema_version": "i2p-rotating-shelf-build/1.0",
             "revision_sha256": request["revision_sha256"],
             "parts": [p["id"] for p in model["parts"]], "poses": [90, 180, 270],
-            "glb": read_appearance(path, model)}
+            "glb": read_appearance(path, model, articulated)}
 
 
 if __name__ == "__main__":
