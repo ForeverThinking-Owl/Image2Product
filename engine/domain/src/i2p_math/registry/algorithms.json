@@ -1238,6 +1238,31 @@
       "native_transport": null,
       "input_adapter": "python",
       "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "manufacturing.member_stock",
+      "group": "manufacturing",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "member",
+        "normal_axis",
+        "form",
+        "trim_mm",
+        "edge_build_mm"
+      ],
+      "description": "Member core envelopes, rough stock and band runs",
+      "formula": "Subtract additive edge builds in the local panel plane. Sum straight lengths and circular arcs on the finished outer perimeter. Add twice the trim to in-plane dimensions or bar length.",
+      "assumptions": [
+        "Millimetres. Flat stock, vertical extrusions or Z-directed circular bar. V edges are covered by U edges.",
+        "Nominal outer lengths exclude splices, bending, waste, stock availability, nesting and tool compensation."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     }
   ],
   "cabinet_fields": [

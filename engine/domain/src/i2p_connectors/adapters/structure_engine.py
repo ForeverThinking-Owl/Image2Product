@@ -71,8 +71,8 @@ def contacts(solids, expected):
     return result
 
 
-def read_step(cq, originals):
-    remaining = list(cq.importers.importStep("assembly.step").solids().vals())
+def read_step(cq, originals, filename="assembly.step"):
+    remaining = list(cq.importers.importStep(filename).solids().vals())
     check(len(remaining) == len(originals), "STEP solid count mismatch")
     matched = {}
     for key, reference in originals.items():

@@ -1,4 +1,4 @@
-"""Nominal coaxial dowel rows on reviewed cabinet contacts; no machining or load approval."""
+"""Nominal coaxial dowel rows on declared contacts; no machining or load approval."""
 from collections import defaultdict
 from decimal import Decimal
 import math
@@ -73,7 +73,7 @@ def normalize_specs(plan, material):
         exact(spec, ('kind','source_locator','applicability','compatible_material_codes',*SPEC_MM), 'connector spec')
         require(spec['kind'] == 'CYLINDRICAL_DOWEL', 'unsupported connector kind')
         codes = spec['compatible_material_codes']
-        require(isinstance(codes,list) and 1 <= len(codes) <= 55 and all(isinstance(c,str) and c in assigned_codes for c in codes) and len(set(codes)) == len(codes), 'invalid compatible material codes')
+        require(isinstance(codes,list) and 1 <= len(codes) <= len(assigned_codes) and all(isinstance(c,str) and c in assigned_codes for c in codes) and len(set(codes)) == len(codes), 'invalid compatible material codes')
         row = {'kind': spec['kind'], 'source_locator': known_text(spec['source_locator']),
                'applicability': known_text(spec['applicability']), 'compatible_material_codes': sorted(codes)}
         row.update({k:positive_mm(spec[k]) for k in SPEC_MM})
@@ -116,6 +116,14 @@ def build_joinery_model(geometry, contacts, material_plan, joinery_plan):
     require(geometry.get('profile_id') == 'frameless_open_equal_shelves', 'unsupported joinery profile')
     require(material_plan is not None, 'REVIEWED_MATERIAL_PLAN_REQUIRED')
     parts_list=geometry['parts']; material=normalize_material_plan(parts_list, material_plan)
+    model = solve_joint_rows(parts_list, contacts, material, joinery_plan, geometry['coordinate_system'])
+    return {'schema_version':'i2p-cabinet-joinery/1.0', **model,
+            'scope':'Nominal declared cylindrical dowel geometry and conservative hole-envelope checks; no source verification, fit/tolerance, strength, assembly sequence, tool access, machining or manufacturing approval. Existing CAD/mesh/drawing artifacts remain unmachined nominal geometry.',
+            'authority':'ENGINEERING_DRAFT','production_release':'NONE'}
+
+
+def solve_joint_rows(parts_list, contacts, material, joinery_plan, coordinate_system):
+    """Shared local frames, row placement, embedment, web and hardware checks."""
     parts={p['id']:p for p in parts_list}
     exact(joinery_plan, ('connector_specs','contacts'), 'joinery plan')
     index=contact_index(parts,contacts)
@@ -185,12 +193,10 @@ def build_joinery_model(geometry, contacts, material_plan, joinery_plan):
     connected=len(visited)==len(parts)
     if not connected:unresolved.append('Nominal connector graph is disconnected')
     status='NOMINAL_CONNECTIONS_COMPLETE' if not unresolved else 'INCOMPLETE'
-    return {'schema_version':'i2p-cabinet-joinery/1.0','status':status,
+    return {'status':status,
             'plan':{'connector_specs':specs,'contacts':[normalized[k] for k in sorted(normalized)]},
             'row_algorithm':{'id':'geometry.centered_row','version':lookup('geometry.centered_row')['version'],'backend':'python_stdlib_explicit_canonical'},
-            'coordinate_system':geometry['coordinate_system'],'connector_count':len(connectors),'hole_count':len(holes),
+            'coordinate_system':coordinate_system,'connector_count':len(connectors),'hole_count':len(holes),
             'connectors':sorted(connectors,key=lambda r:r['connector_id']),'holes':sorted(holes,key=lambda r:r['hole_id']),
             'assembly_constraints':sorted(constraints,key=lambda r:r['connector_id']),'hardware_reconciliation':counts,
-            'connection_graph_connected':connected,'unresolved':sorted(unresolved),
-            'scope':'Nominal declared cylindrical dowel geometry and conservative hole-envelope checks; no source verification, fit/tolerance, strength, assembly sequence, tool access, machining or manufacturing approval. Existing CAD/mesh/drawing artifacts remain unmachined nominal geometry.',
-            'authority':'ENGINEERING_DRAFT','production_release':'NONE'}
+            'connection_graph_connected':connected,'unresolved':sorted(unresolved)}

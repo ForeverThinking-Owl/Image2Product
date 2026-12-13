@@ -10,7 +10,7 @@ const STAGES=new Map();
 for(const [stage,names] of Object.entries({
  RECOGNIZE:['create_project','save_recognition','confirm'],
  SOLVE:['furniture_reference','furniture_parameters','furniture_save','calculate','set_size','build_prompt','prompt_card'],
- PROFESSIONAL_EXECUTION:['structure_cad','provider_probe','provider_execute','external_artifact_import','tripo_balance','tripo_submit','tripo_status','render_views','lock_model','fallback_model','connections_refresh'],
+ PROFESSIONAL_EXECUTION:['structure_cad','structure_process','provider_probe','provider_execute','external_artifact_import','tripo_balance','tripo_submit','tripo_status','render_views','lock_model','fallback_model','connections_refresh'],
  DELIVER:['provider_result','web_deliverable','print_deliverable','engineering_deliverable','build_pattern'],
  CONNECT_HARDWARE:['hardware_check'],FEEDBACK:['iteration_feedback','quality_control']
 }))for(const n of names)STAGES.set('i2p_'+n,stage);
@@ -34,7 +34,7 @@ async function state(root){
 // Restrict duplicated data to engineering inputs and identifiers. No API keys,
 // raw provider payloads, signed download URLs, or full conversation transcripts.
 const inputKeys=['run_id','profile_id','revision_sha256','expected_revision','reference_sha256','source_binding_sha256','algorithm_id','parameters','known_parameters','suggestions','design_proposals','parameter_sources','shape_reference','intent','provider_id','capability_id','provider_kind','artifact_type','source_sha256','drawing_sha256','cad_mode','motion_scenario','print_scale','source_units','job_id','case_id','expected_case_sha256','operation','source_stage','feedback_kind','channel','subject_id','subject_ids','mode','variant','purpose','inspect_proportions','target_mm','axis','seam_mm','online'];
-const outputKeys=['revision_sha256','parent_revision_sha256','transition_sha256','reference_sha256','feedback_sha256','case_id','quality_case_sha256','algorithm_id','algorithm_version','execution_backend','calculation_backend','calculation_backends','preflight_backend','state','status','preflight','current_revision','integrity_ok','usable_as_draft','available','version','provider_id','snapshot_sha256','delivery_index','purpose','preview_id','receipt_sha256','model_sha256','proportions','shape_fit','shape_binding','production_release'];
+const outputKeys=['revision_sha256','parent_revision_sha256','transition_sha256','reference_sha256','feedback_sha256','case_id','quality_case_sha256','algorithm_id','algorithm_version','execution_backend','calculation_backend','calculation_backends','preflight_backend','state','status','preflight','current_revision','integrity_ok','usable_as_draft','available','version','provider_id','snapshot_sha256','delivery_index','purpose','preview_id','receipt_sha256','study_id','study_sha256','model_sha256','proportions','shape_fit','shape_binding','production_release'];
 function inputSummary(name,args){
  const selected=Object.fromEntries(inputKeys.filter(k=>Object.hasOwn(args,k)).map(k=>[k,args[k]]));
  if(name==='i2p_calculate')selected.inputs=args.inputs;

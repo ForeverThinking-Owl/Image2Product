@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.22.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.23.0-alpha.1` is the development baseline.
 
 ## Who does what
 
@@ -29,6 +29,10 @@ Use [parametric structure drafts](docs/PARAMETRIC-STRUCTURE.md) to compare recta
 ## Local concept CAD
 
 Use [structure CAD](docs/STRUCTURE-CAD.md) to generate a separate solid for each member of a complete parametric proposal. Keep the original boxes or specify round columns, circular tops, rounded corners or polygon outlines. The local CadQuery worker exports a STEP assembly, a grouped GLB, an exploded SVG and a self-contained 3D preview. Check the returned receipt with `i2p_structure_cad_check` before sharing a saved candidate. This path leaves the reviewed Product IR and final delivery jobs unchanged.
+
+## Material and connection studies
+
+Use [structure process studies](docs/STRUCTURE-PROCESS.md) with a pinned local CAD candidate. Start without a plan to list its members and contacts. Compare explicit stock, grain, trim, bands and dowel layouts. Inspect drilled substrate solids, net material estimates and schedules separately from the original finished assembly.
 
 ## Iterative workflow
 
@@ -108,7 +112,7 @@ image2project call i2p_capabilities
 npm run build:native
 ~~~
 
-The Python math execution service owns registry-driven backend selection and native binary version/hash verification. The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables existing native-preferred routes. All 50 algorithms have Python-owned typed interfaces. Fourteen native-preferred contracts have a standard-library fallback when the binary is absent. Superseded JavaScript math implementations and native codecs are deleted. NumPy, SciPy and SymPy appear as optional metadata only, not executable backends. See [runtime architecture](docs/ARCHITECTURE.md). Fourteen algorithm contracts prefer C++, two require it, and thirty-four are Python-only. Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Cabinet preflight, layout and nominal face contacts prefer native execution; actual backend provenance is recorded for each calculation. Layout and contacts retain exact compatibility checks for stored revisions. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in requirements/. See [native kernel](native/README.md).
+The Python math execution service owns registry-driven backend selection and native binary version/hash verification. The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables existing native-preferred routes. All 51 algorithms have Python-owned typed interfaces. Fourteen native-preferred contracts have a standard-library fallback when the binary is absent. Superseded JavaScript math implementations and native codecs are deleted. NumPy, SciPy and SymPy appear as optional metadata only, not executable backends. See [runtime architecture](docs/ARCHITECTURE.md). Fourteen algorithm contracts prefer C++, two require it, and thirty-five are Python-only. Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Cabinet preflight, layout and nominal face contacts prefer native execution; actual backend provenance is recorded for each calculation. Layout and contacts retain exact compatibility checks for stored revisions. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in requirements/. See [native kernel](native/README.md).
 
 ## Host adapters
 

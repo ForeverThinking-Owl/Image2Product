@@ -3,6 +3,7 @@ from ..contracts import exact,finite,finite_tree,require,vector
 from ..units import mm,count
 from ..geometry.spatial import contact_rectangles
 from ..geometry.projective import rectify_plane
+from ..manufacturing import member_stock
 from ..manufacturing.guillotine import guillotine_plan,verify_guillotine
 from ..manufacturing.process import ALGORITHM as PROCESS_ROUTE, validate_inputs as validate_process_route, execute as execute_process_route
 from ..manufacturing.fixtures import ALGORITHM as FIXTURE_ACCESS, validate_inputs as validate_fixture_access, execute as execute_fixture_access
@@ -34,6 +35,7 @@ from ..vertical_strength import ALGORITHM as VERTICAL_STRENGTH, parse as parse_v
 from ..structural_stiffness import ALGORITHM as STRUCTURAL_STIFFNESS, parse_inputs as parse_structural_stiffness, solve as cabinet_stiffness_racking_check
 
 FURNITURE_OPERATIONS = {
+    member_stock.ALGORITHM: member_stock.solve,
     structure.ALGORITHM: structure.solve,
     shelf.PREFLIGHT: shelf.preflight,
     shelf.GEOMETRY: shelf.derive,
@@ -97,7 +99,7 @@ def calculate(algorithm,v):
         u,v,ul,ur,vl,vr=v;u-=ul+ur;v-=vl+vr;require(u>0 and v>0,"edge bands consume panel")
         return {"blank_u_mm":u,"blank_v_mm":v}
     if algorithm=="manufacturing.panel_metrics":
-        u,v,t,rho=v;return {"face_area_mm2":u*v,"perimeter_mm":2*(u+v),"volume_mm3":u*v*t,"mass_kg":u*v*t*rho*1e-9}
+        u,v,t,rho=v;return {"face_area_mm2":u*v,"perimeter_mm":2*(u+v),"volume_mm3":u*v*t,"mass_kg":member_stock.mass_kg(u*v*t,rho)}
     if algorithm=="engineering.shelf_beam":
         L,b,t,load,E=v;I=b*t**3/12;w=load/L
         return {"second_moment_mm4":I,"uniform_load_N_per_mm":w,

@@ -288,5 +288,20 @@
       "furniture.parametric_structure"
     ],
     "source": null
+  },
+  {
+    "id": "model.member_stock",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Member core envelopes, rough stock and band runs",
+    "statement": "Subtract additive edge builds in the local panel plane. Sum straight lengths and circular arcs on the finished outer perimeter. Add twice the trim to in-plane dimensions or bar length.",
+    "assumptions": [
+      "Millimetres. Flat stock, vertical extrusions or Z-directed circular bar. V edges are covered by U edges.",
+      "Nominal outer lengths exclude splices, bending, waste, stock availability, nesting and tool compensation."
+    ],
+    "algorithms": [
+      "manufacturing.member_stock"
+    ],
+    "source": null
   }
 ]

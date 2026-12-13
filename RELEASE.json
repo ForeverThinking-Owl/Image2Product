@@ -1,9 +1,9 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.22.0-alpha.1",
+  "version": "0.23.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 42,
+  "tools": 44,
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -31,7 +31,16 @@
     "production_release": "NONE",
     "machine_execution": "DISABLED"
   },
-  "algorithms": 50,
+  "structure_process": {
+    "schema_version": "i2p-structure-process/1.0",
+    "tools": ["i2p_structure_process", "i2p_structure_process_check"],
+    "algorithm": "manufacturing.member_stock",
+    "connector": "CYLINDRICAL_DOWEL",
+    "authority": "CONCEPT_ONLY",
+    "production_release": "NONE",
+    "machine_execution": "DISABLED"
+  },
+  "algorithms": 51,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture",
@@ -98,16 +107,16 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.24.0",
+    "catalog_version": "1.25.0",
     "kinds": 9,
-    "entries": 69,
+    "entries": 70,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 34
+    "python_only": 35
   },
   "external_artifact_intake": {
     "contracts": 20,

@@ -12,7 +12,7 @@ const assetsDir=fileURLToPath(new URL('../../../../assets/three/',import.meta.ur
 const artifacts=['request.json','draft.json','geometry.json','assembly.step','model.glb','exploded.svg','report.json','index.html']
 const schema='i2p-structure-candidate/1.0'
 
-async function scope(store,runsRoot,create){
+export async function scope(store,runsRoot,create){
   if(create&&!store)await fs.mkdir(runsRoot,{recursive:true})
   const root=store?.root??await fs.realpath(runsRoot)
   const parent=path.join(store?.dir??path.join(root,'.concepts'),'structure-candidates')
@@ -25,7 +25,7 @@ async function current(store,binding){
   if((store?sha(bytes(await store.source())):null)!==binding)throw Error('Stale structure source binding')
 }
 
-async function inspect(folder,id,pin,store){
+export async function inspect(folder,id,pin,store){
   if(!digest(pin)||await fs.realpath(folder)!==folder)throw Error('Invalid candidate path or digest')
   const data=await readRegular(folder,path.join(folder,'receipt.json'),32768)
   if(sha(data)!==pin)throw Error('Candidate receipt mismatch')

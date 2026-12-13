@@ -1,6 +1,7 @@
-// Read-only host transport. The same vocabulary drives the tool schemas and the Python rules.
+// Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
 import {structureCad} from '../connections/software/structure-cad.js'
+import {structureProcess} from '../connections/software/structure-process.js'
 import {runDomain} from '../python-domain.js'
 import {bytes, sha} from './store.js'
 
@@ -84,15 +85,16 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     radius_mm:{type:'number',minimum:0.01},points_mm:list(list({type:'number'},2,2),32,3)},['type'])
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
-  function cadTool(check,description,parameters) {
-    register({name:check?'i2p_structure_cad_check':'i2p_structure_cad',description,parameters,output,
-      isConcurrencySafe:()=>check,timeoutMs:260000,
+  function cadTool(check,description,parameters,handler=structureCad) {
+    const name=handler===structureCad?'i2p_structure_cad':'i2p_structure_process'
+    register({name:check?name+'_check':name,description,parameters,output,
+      isConcurrencySafe:()=>check,timeoutMs:handler===structureCad?260000:350000,
       async execute(args,exec){
         return safeResult(async()=>{
           if(Object.keys(args).some(k=>!Object.hasOwn(parameters.properties,k)))throw Error('Unexpected structure CAD input')
           const store=args.run_id===undefined?null:await productStore(args,exec)
           const {runsRoot}=await resolveEnv(exec)
-          const run=()=>structureCad({args,check,config,store,runsRoot,signal:exec?.signal})
+          const run=()=>handler({args,check,config,store,runsRoot,signal:exec?.signal})
           return store&&!check?store.locked(run):run()
         })
       }
@@ -102,6 +104,33 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object({...proposal,profiles},['layout','parameters']))
   cadTool(true,'Verify the pinned receipt and all local candidate files against the current source. No CAD execution.',
     object({run_id:runIdSchema,preview_id:string(32),receipt_sha256:binding},['preview_id','receipt_sha256']))
+  const mapOf=items=>({type:'object',additionalProperties:items})
+  const all=fields=>object(fields,Object.keys(fields))
+  const positive={type:'number',exclusiveMinimum:0}
+  const axis=choice(['x','y','z'])
+  const mm={...string(19),description:'Positive decimal string in mm, up to 8 decimal places.'}
+  const inventory={specification:string(240),source:string(240)}
+  const spec=object({kind:choice(['CYLINDRICAL_DOWEL','ACCESSORY']),source_locator:string(240),
+    description:string(240),applicability:string(240),compatible_material_codes:list(string(60),64,1),
+    diameter_mm:mm,length_mm:mm,min_embed_mm:mm,min_axial_clearance_mm:mm,min_edge_web_mm:mm,
+    min_bottom_web_mm:mm,min_between_holes_mm:mm},['kind','source_locator'])
+  const decision=object({from:string(),to:string(),state:choice(['DOWEL_ROW','NO_CONNECTOR','UNRESOLVED']),
+    note:string(500),hardware_item_id:string(60),row_axis:axis,count:{type:'integer',minimum:1,maximum:16},
+    pitch_mm:mm,depth_from_mm:mm,depth_to_mm:mm,embed_from_mm:mm,embed_to_mm:mm},['from','to','state','note'])
+  const plan=all({
+    materials:mapOf(all({...inventory,form:choice(['PANEL','ROUND_BAR']),grade:string(240),
+      gauge_mm:positive,density_kg_m3:positive})),
+    bands:mapOf(all({...inventory,thickness_mm:positive,width_mm:positive})),
+    members:mapOf(all({material:string(60),normal_axis:axis,grain_axis:choice(['none','x','y','z']),
+      trim_mm:{type:'number',minimum:0},edges:mapOf(string(60))})),
+    hardware:mapOf(all({quantity:{type:'integer',minimum:1},part_ids:list(string(),64,1),spec})),
+    contacts:list(decision,160)
+  })
+  const candidate={run_id:runIdSchema,preview_id:string(32),receipt_sha256:binding}
+  cadTool(false,'Omit plan for the member and contact template. Supply declared stock, bands, hardware and all contact decisions for local drilled-core STEP and CSV studies. No approval.',
+    object({...candidate,plan},['preview_id','receipt_sha256']),structureProcess)
+  cadTool(true,'Check both pinned receipts, the current source and all CAD and study artifacts. No new geometry calculation.',
+    object({...candidate,study_id:string(32),study_sha256:binding},['preview_id','receipt_sha256','study_id','study_sha256']),structureProcess)
   expose('structure_draft',
     'Draft a rectangular concept. Start with layout alone for required parameters and an editable definition. Use custom with a definition to recompose. A run requires one subject, host and current guide binding. No CAD or revision.',
     object(proposal,['layout']))
