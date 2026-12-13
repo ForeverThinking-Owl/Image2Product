@@ -1,6 +1,6 @@
 # Rotating corner shelf calculations
 
-Use `i2p_calculate` for a standalone design study. All three operations run in the Python standard library with no credentials, network, CAD installation or project required. The returned data has `production_release: "NONE"`. A calculation does not create a reviewed product revision. The furniture form, save and CAD routes continue to support the open cabinet only.
+Use `i2p_calculate` for a standalone design study. All three operations run in the Python standard library with no credentials, network, CAD installation or project required. The returned data has `production_release: "NONE"`. A calculation does not create a reviewed product revision. For a persistent design use the review workflow below. Shelf provider execution remains disabled.
 
 ## Calculate the wall envelope
 
@@ -61,3 +61,33 @@ Over this directed range the cosine of the opening is nonpositive. The forward p
 For the optional room test, both perpendicular walls remain fixed and equally far from the vertical axis. With rear fillet f = 1.8, X = L + D − f and Y = D/2 − f, the rear corner's projected reach is X sin(t) + Y cos(t) + f for the rotation t of one wing in radians. Compare the endpoints and the stationary point atan2(X,Y) when in range. Boundary contact is allowed. The reported outward shift equals the nonnegative deficit times √2. The three presets describe the cabinet orientation, independent of whether that orientation can be reached in a given room.
 
 These checks exclude baseboards, asymmetric motion, arbitrary room geometry, installed hardware, friction, loads, manufacturing tolerances and stability.
+
+## Rotating shelf review
+
+Use the same run and set `profile_id` to `rotating_corner_shelf` on all three furniture calls. Leave the profile out for existing open cabinets. Switching profiles requires a fresh run. No generated mesh or Tripo account is required.
+
+1. Archive the primary image, save recognition and select one admitted subject. For replicate or redesign, call `i2p_furniture_reference` with the real `subject_id` and an `observation` like the example below. Omit unknown features. A false structural flag or an unsupported opening count blocks this profile. Use `known_parameters` only for supplied dimensions. No pixel quadrilateral or absolute scale is inferred.
+2. Give `i2p_furniture_parameters` the returned `reference_sha256`, intent and any proposed values. For a new design in an existing run use `intent` equal to `new_design` and provide the desired `motion_intent`. The example's eight input names are height_mm, opening_count, wing_depth_mm, pivot_to_divider_mm, panel_mm, level_offset_mm, shaft_diameter_mm and bore_diameter_mm. Enter targets as `suggestions`, cited specifications as `parameter_sources` and reasoned alternatives as `design_proposals`. Specifications fill gaps before proposals. Only count uses count units. All other fields use mm.
+3. Show the returned local HTML. The plan views depict nominal 90°, 180° and 270° poses. A change to dimensions requires returning the recalculation JSON to the parameter tool. Without reported pose changes require an explicit statement of the user's intended movement. A solved layout still requires the user's confirmation.
+4. Pass the confirmed form JSON unchanged to `i2p_furniture_save`. On source change, regenerate evidence and review again. On revision conflict, reopen with `i2p_product_get` and recreate the form. A new form reuses unchanged targets only from the current revision and the same reference. A draft never changes HEAD.
+
+Example observation for reported movement. Timestamps describe one selected subject. Pose names are qualitative, not angle measurements.
+
+```json
+{
+  "origin": "HOST_MODEL",
+  "two_wings": true,
+  "common_vertical_axis": true,
+  "staggered_levels": true,
+  "opening_count": 4,
+  "poses": [
+    {"time_s": 0.5, "pose": "STRAIGHT"},
+    {"time_s": 3.0, "pose": "INNER"},
+    {"time_s": 6.3, "pose": "OUTER"},
+    {"time_s": 7.4, "pose": "STRAIGHT"}
+  ],
+  "limitations": ["No verified dimensions, bearing design or mechanical limits."]
+}
+```
+
+For a still, omit poses. Record only what is visible. For optional supporting files, stage authorized bytes in the run's `work/external/` directory. Add top-level `motion_media` to the reference call. Pass one VIDEO entry for an MP4 or up to 32 FRAME entries for supported images. Each entry requires `kind`, a plain ASCII basename in `filename` and the actual lowercase `sha256`. Each FRAME also requires a unique `time_s` matching a pose. The combined limit is 64 MiB. The store checks file signatures and hashes and rechecks the archived bytes on replay. It does not decode video, verify frame content or infer motion. Without local files leave the array empty. Reported observations retain their declared origin and never acquire a verified video digest.

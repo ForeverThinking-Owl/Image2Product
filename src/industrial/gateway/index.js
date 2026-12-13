@@ -25,7 +25,9 @@ const categoriesFor=(receipt,outputs)=>Object.fromEntries(['web','print','engine
 const indexFor=(receipt,outputs,pluginVersion=PLUGIN_VERSION)=>({schema_version:'i2p-delivery-index/1.0',run_id:receipt.run_id,job_id:receipt.job_id,revision_sha256:receipt.input_revision_sha256,plugin_version:pluginVersion,...(receipt.cad_mode?{cad_mode:receipt.cad_mode}:{}),provider:receipt.provider,categories:categoriesFor(receipt,outputs),checks:receipt.checks,warnings:receipt.warnings,production_release:'NONE'});
 async function revisionJob(store,revision,provider,capability,fields,signal,execute){
  return store.locked(async()=>{
-  const rev=await store.current(revision),jobId=randomUUID(),jobs=await safeDir(store.root,path.join(store.dir,'jobs')),jobDir=path.join(jobs,jobId);
+  const rev=await store.current(revision);
+  if(rev.doc.product_ir.profile_id==='rotating_corner_shelf')throw Error('Rotating shelf provider execution unavailable');
+  const jobId=randomUUID(),jobs=await safeDir(store.root,path.join(store.dir,'jobs')),jobDir=path.join(jobs,jobId);
   await fs.mkdir(jobDir);
   const inputs=await safeDir(store.root,path.join(jobDir,'inputs'));
   const request=path.join(inputs,'request.json'),receiptFile=path.join(jobDir,'receipt.json');
