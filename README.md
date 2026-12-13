@@ -1,14 +1,26 @@
 # Image2Project
 
-**Version: 0.19.0-alpha.1 — development baseline.** An industrial design and manufacturing plugin for general-purpose agents, not a new general-purpose agent or a CAD/CAM replacement.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.19.0-alpha.1` is the development baseline.
 
-The central assets are the deterministic mathematical library, classified mathematical knowledge catalog, versioned Product IR and provider gateway. See [mathematical knowledge and precision](docs/MATH-KNOWLEDGE-AND-PRECISION.md) for the nine knowledge kinds and eight-decimal presentation policy. The host can interpret images, retrieve technical specifications and propose creative designs. The plugin computes, records and verifies engineering data and actual artifacts.
+## Who does what
 
-Exactly three delivery channels: **Web appearance preview, 3D-print prototype, and engineering documents.** The parameter-review page is an auxiliary interface, not a fourth delivery. A digital check is not manufacturing approval.
+| Participant | Role in a project |
+|---|---|
+| General-purpose agent | Understand the request, inspect available references, propose a structure, coordinate tools and ask the user for decisions. |
+| **Image2Project** | Apply domain rules and [registered mathematics](docs/MATH-KNOWLEDGE-AND-PRECISION.md), record the reviewed product design in Product IR and verify engineering results. |
+| Specialist AI model | Generate an optional shape candidate for visual review. Tripo has a guarded adapter. Meshy remains planned. |
+| Engineering software | Perform specific operations such as CadQuery solid modeling or Blender rendering. The plugin checks the resulting artifacts within each operation's scope. |
+| Hardware | Produce or measure physical parts under separate control. The plugin currently checks declared equipment limits and accepts supported measurement evidence. Machine control is disabled. |
+
+Choose tools by their actual capabilities and permissions. A host that can inspect a photo may propose parts directly. With partial evidence, use supported observations, preflight findings and user review. Every host must meet the same engineering checks. See [how the five participants work together](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md#architecture).
+
+The three delivery channels are **Web appearance preview**, **3D-print prototype** and **engineering documents**. The parameter form supports design review. Digital checks alone cannot authorize manufacturing.
 
 ## Iterative workflow
 
-Recognition → specialist 3D candidate and early unapproved Web review → mathematical solving and parameter confirmation ⇄ renewed recognition, model generation and engineering software ⇄ three final deliveries → optional hardware connection. User, software and hardware feedback may return to an earlier stage. Preserve unchanged inputs; use i2p_iteration_feedback and i2p_project_history. A changed design creates a reviewed Product IR revision; re-execution creates another job.
+For image-led work, prefer an early Web preview of a provisional shape when generation is useful and authorized. A fully specified parametric design can proceed directly to calculation and review. For example, the rotating shelf can use local CadQuery without a shape service or a connected machine.
+
+Confirm the design before final engineering execution. Return to earlier decisions when evidence changes. Preserve unchanged inputs. Record feedback with `i2p_iteration_feedback` and inspect earlier decisions with `i2p_project_history`. A design change needs a new reviewed revision. Repeating the same design creates a new job.
 
 Acquire parameters proactively: existing requirements and project history, actual image evidence, registered mathematical deductions, manufacturer/standard-part/material references, then reasoned design proposals. Ask only unresolved important decisions and consolidate confirmation. Never fabricate measurement facts or engineering formulas.
 

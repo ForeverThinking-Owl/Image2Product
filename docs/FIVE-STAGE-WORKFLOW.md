@@ -1,6 +1,6 @@
 # Five-stage iterative workflow
 
-The five stages describe responsibilities, not a one-way state machine. Start with recognition, obtain a provisional 3D shape from a registered specialist AI model, inspect its proportions and show an unapproved Web preview. RECOGNIZE ⇄ SOLVE ⇄ PROFESSIONAL_EXECUTION ⇄ DELIVER form a design loop. Early model generation and Web review can occur before parameter confirmation; final engineering execution and delivery require a reviewed revision.
+The stages describe how a project progresses. See [the five participants](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#architecture) for who supplies evidence, performs work and checks the results. RECOGNIZE ⇄ SOLVE ⇄ PROFESSIONAL_EXECUTION ⇄ DELIVER form a design loop. For image-led work, prefer an authorized provisional shape and early Web review when useful. A specified parametric design can proceed directly to solving. Final engineering execution and delivery require a reviewed revision. Hardware is optional.
 
 | Feedback | Return stage | Version rule |
 |---|---|---|
@@ -48,7 +48,7 @@ Web appearance, a physical-shape prototype file, and production-oriented enginee
 
 ## 5. Optional hardware
 
-Known equipment profiles can constrain earlier design and process planning. Actual hardware connection, status/calibration and machine-specific preparation belong here. Actual device operation, external transfer, paid actions and production release require separate authorization and applicable engineering validation. Current profiles and printer/panel-saw fit checks do not connect, issue G-code, order or release production. A real physical result may trigger a new design iteration.
+Known equipment profiles can constrain earlier design and process planning. Use `i2p_hardware_catalog` and `i2p_hardware_check` for declared capabilities and job fit. Live device access, calibration and machine commands are outside the current plugin. External transfer, paid actions, device operation and production release each require their own authorization and applicable checks. Independently acquired measurements can inform the next design iteration.
 
 See [project layout](PROJECT-STRUCTURE.md), [delivery contract](DELIVERY-CONTRACT.md) and [reference fitting](../skills/image2project/references/furniture-reference.md).
 
