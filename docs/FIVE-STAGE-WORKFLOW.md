@@ -16,6 +16,8 @@ Use i2p_iteration_feedback with the actual revision, feedback kind, observation 
 
 ## 1. Recognize
 
+For partial or multi-product evidence, use [product discovery](PRODUCT-DISCOVERY.md). Start with the host's actual capabilities, review the guide, then analyze subject-specific observations. Refresh the binding after recognition or selection changes. The tools leave the project untouched.
+
 Archive original image and its hash; inspect actual content. Identify category, visible parts, target subject, relationships and design intent. Record visible, inferred and unknown details separately. Select a registered industry profile; do not force a match. Replication/redesign requires image-bound recognition. Explicit new designs may select a profile directly. The host multimodal model/user supplies semantic classification and reliable visual annotations. No separate detector is required. Optional annotation_context binds the original raster identity, coordinate space, origin and limitations; numerical rectification parity checks are not semantic or metrological verification.
 
 ### Early shape exploration and Web review

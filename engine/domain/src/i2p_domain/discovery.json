@@ -1,0 +1,90 @@
+{
+  "schema_version": "i2p-discovery/1.0",
+  "capabilities": ["inspect_image", "decompose_structure", "ask_user", "exchange_files"],
+  "states": ["VISIBLE", "USER_REPORTED", "INFERRED", "OCCLUDED", "UNKNOWN"],
+  "relations": ["part_of", "above", "supported_by", "attached_to", "pivots_on"],
+  "roles": {
+    "tabletop": "Working surface of a table",
+    "leg": "Individual load-bearing support",
+    "pedestal": "Central or continuous support",
+    "base": "Ground contact or foundation",
+    "frame": "Supporting framework",
+    "seat": "Seating surface",
+    "backrest": "Back support",
+    "armrest": "Arm support",
+    "cushion": "Soft padding or cushion",
+    "cover": "Outer covering",
+    "mattress": "Sleeping surface",
+    "headboard": "Head-end board or pad",
+    "bed_rail": "Bed perimeter member",
+    "deck": "Platform below the mattress",
+    "side_panel": "Upright side",
+    "top_panel": "Upper horizontal panel",
+    "bottom_panel": "Lower horizontal panel",
+    "back_panel": "Rear panel",
+    "shelf": "Horizontal storage surface",
+    "door": "Door leaf",
+    "drawer": "Sliding storage unit",
+    "divider": "Internal partition",
+    "wing": "One side of a folding or turning assembly",
+    "pivot": "Rotational support",
+    "fastener": "Attachment hardware",
+    "other": "Describe a role outside this vocabulary in name"
+  },
+  "families": {
+    "table": {
+      "label": "Tables, including coffee and dining tables",
+      "signals": ["tabletop"],
+      "questions": ["Which top belongs to which base?", "Which supports are visible and which might be hidden?", "What establishes the top material and attachment?"],
+      "variants": {
+        "individual_legs": [["tabletop", "supported_by", "leg"]],
+        "central_base": [["tabletop", "supported_by", "pedestal"], ["pedestal", "attached_to", "base"]]
+      }
+    },
+    "seating": {
+      "label": "Chairs, lounge seats and sofas",
+      "signals": ["seat", "backrest", "armrest"],
+      "questions": ["Is the seat continuous or divided into modules?", "Can you distinguish loose cushions from fixed upholstery?", "Is any load-bearing frame visible?"],
+      "variants": {
+        "framed_seat": [["seat", "supported_by", "frame"], ["backrest", "attached_to", "frame"]],
+        "upholstered_seat": [["cover", "attached_to", "cushion"], ["cushion", "supported_by", "seat"], ["seat", "supported_by", "base"]]
+      }
+    },
+    "bed": {
+      "label": "Beds and bed frames",
+      "signals": ["mattress", "headboard", "bed_rail"],
+      "questions": ["Which dimensions refer to the mattress and which to the overall frame?", "Is the sleeping surface supported by a deck or by a separate frame?", "How is the headboard supported?"],
+      "variants": {
+        "platform": [["mattress", "supported_by", "deck"], ["deck", "supported_by", "base"]],
+        "rail_frame": [["mattress", "supported_by", "frame"], ["bed_rail", "part_of", "frame"], ["headboard", "attached_to", "frame"]]
+      }
+    },
+    "cabinet": {
+      "label": "Cabinet with horizontal panels",
+      "signals": ["side_panel", "top_panel", "bottom_panel", "drawer", "door"],
+      "shared_signals_when": {"wing": ["side_panel", "top_panel", "bottom_panel"]},
+      "questions": ["Is the front open and rectangular?", "Are both sides full height with inset horizontal panels?", "Check doors, drawers, vertical partitions, shelf spacing and back construction."],
+      "profile": "frameless_open_equal_shelves",
+      "excluded": ["door", "drawer", "divider"],
+      "requirements": [{"role": "side_panel", "missing": "CONFIRM_SIDE_PANELS"}],
+      "reference_fields": ["front_quad_px", "features"],
+      "variants": {
+        "fixed_panels": [["top_panel", "attached_to", "side_panel"], ["bottom_panel", "attached_to", "side_panel"], ["shelf", "supported_by", "side_panel"]]
+      }
+    },
+    "rotating_shelf": {
+      "label": "Two-wing rotating shelf",
+      "signals": ["wing"],
+      "requirements": [
+        {"role": "shelf", "missing": "CONFIRM_STORAGE_SURFACES"},
+        {"role": "wing", "count": 2, "missing": "CONFIRM_TWO_WINGS", "conflict": "CHECK_WING_COUNT"}
+      ],
+      "questions": ["Can you distinguish both wings and the staggered levels?", "What establishes a shared vertical axis?", "Is motion reported in multiple poses or explicitly requested by the user?"],
+      "profile": "rotating_corner_shelf",
+      "reference_fields": ["origin", "two_wings", "common_vertical_axis", "staggered_levels"],
+      "variants": {
+        "common_pivot": [["shelf", "part_of", "wing"], ["wing", "pivots_on", "pivot"]]
+      }
+    }
+  }
+}

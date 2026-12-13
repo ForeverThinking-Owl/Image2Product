@@ -80,18 +80,39 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   if(!info||!Number.isInteger(info.width)||!Number.isInteger(info.height)||info.width<16||info.height<16)throw Error('unsupported or too small reference raster');
   return {data,info};
  }
- async function referenceSubject(binding,subjectId){
-  if(!binding.recognition_sha256)throw Error('RECOGNITION_REQUIRED: recognize the archived reference first');
-  if(typeof subjectId!=='string'||!subjectId.trim()||subjectId.length>128)throw Error('explicit recognized subject_id required');
+ async function recognizedSource(binding){
   const m=await manifest(),recFile=m.recognition?.file;
   if(typeof recFile!=='string')throw Error('recognition missing');
   const file=path.isAbsolute(recFile)?recFile:path.resolve(repoRoot,recFile),data=await readRegular(root,file);
   if(sha(data)!==binding.recognition_sha256)throw Error('recognition hash mismatch');
   const doc=JSON.parse(data);
   if(doc.run_id!==runId||doc.source?.sha256!==binding.image_sha256)throw Error('recognition identity mismatch');
-  const subjects=doc.subjects??[];
-  if(!Array.isArray(subjects)||subjects.filter(s=>String(s.id)===subjectId).length!==1)throw Error('subject_id not found uniquely in recognition');
   const selection=m.object_selection?.subject_ids??[];
+  if(!Array.isArray(selection)||!Array.isArray(doc.subjects))throw Error('invalid recognition scope');
+  return {doc,subjects:doc.subjects,selection};
+ }
+ async function discoverySource(){
+  const binding=await source(),{info}=await referenceImage(binding);
+  const snapshot={run_id:runId,source_binding_sha256:sha(bytes(binding)),
+   image_sha256:binding.image_sha256,width_px:info.width,height_px:info.height,
+   recognition_sha256:binding.recognition_sha256,selection:[],subjects:[]};
+  if(!binding.recognition_sha256)return snapshot;
+  const {doc,subjects,selection}=await recognizedSource(binding);
+  if(subjects.length>256||new Set(subjects.map(s=>s.id)).size!==subjects.length)
+    throw Error('Invalid or oversized subject inventory');
+  snapshot.selection=selection;
+  snapshot.subjects=subjects.map(s=>({
+    id:s.id,name:s.name,category:s.category,
+    admitted:['ACCEPT','ACCEPT_WITH_CROP'].includes(classify(doc,[s.id]).status),
+    ...(s.bbox_normalized?{bbox_normalized:s.bbox_normalized}:{})
+  }));
+  return snapshot;
+ }
+ async function referenceSubject(binding,subjectId){
+  if(!binding.recognition_sha256)throw Error('RECOGNITION_REQUIRED: recognize the archived reference first');
+  if(typeof subjectId!=='string'||!subjectId.trim()||subjectId.length>128)throw Error('explicit recognized subject_id required');
+  const {doc,subjects,selection}=await recognizedSource(binding);
+  if(subjects.filter(s=>String(s.id)===subjectId).length!==1)throw Error('subject_id not found uniquely in recognition');
   if(selection.length){if(selection.length!==1||String(selection[0])!==subjectId)throw Error('reference subject differs from selected target')}
   else if(subjects.length!==1)throw Error('multiple recognized subjects: first obtain user selection and record it with i2p_confirm');
   const scope=classify(doc,[subjectId]);
@@ -264,5 +285,5 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   if(matches&&loaded.doc.reference_binding)await loadReference(loaded.doc.reference_binding.reference_sha256,binding,profileForIR(loaded.doc.product_ir));
   return {...base,status:!matches?'STALE_SOURCE':needsRecognition?'NEEDS_RECOGNITION':'CURRENT',product_ir:loaded.doc.product_ir,calculation_backend:loaded.doc.calculation_backend??null,calculation_backends:loaded.doc.calculation_backends??null,reference_binding:loaded.doc.reference_binding??null,shape_binding:loaded.doc.shape_binding??null,review:await review(rev),file:loaded.file,production_release:'NONE'};
  }
- return {root,dir,runId,domainOptions,source,head,locked,load,current,save,get,analyzeReference,loadReference,referenceImage,loadShapeReference};
+ return {root,dir,runId,domainOptions,source,head,locked,load,current,save,get,analyzeReference,loadReference,referenceImage,loadShapeReference,discoverySource};
 }

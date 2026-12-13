@@ -3,6 +3,7 @@ import { listIndustrialCapabilities } from './capabilities.js'
 import { executePreferredAlgorithm } from './math/native-execution.js'
 import { runMath } from './python-domain.js'
 import { inspectHardwareProfile, checkHardwareFit } from './connections/hardware/profiles.js'
+import { registerDiscovery } from './product/discovery.js'
 import { openProductStore } from './product/store.js'
 import { furnitureProfile, furnitureProfileIds } from './product/profiles.js'
 import { parameterForm } from './product/parameter-form.js'
@@ -221,6 +222,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   const boreRequirementSchema={type:['object','null'],additionalProperties:false,required:['source_locator','applicability','section_plane_limit_mm','roundness_limit_mm','cylindricity_limit_mm','min_span_fraction'],properties:{source_locator:materialText,applicability:materialText,section_plane_limit_mm:{type:'string'},roundness_limit_mm:{type:'string'},cylindricity_limit_mm:{type:'string'},min_span_fraction:{type:'string'},zone_search:zoneSearchSchema}};
   const borePlanSchema={type:['object','null'],additionalProperties:false,description:'Reviewed form and sampling requirement per nominal GD&T hole ID. Null hole means unresolved; requires gdt_plan. Source-bound positive decimal limits in mm and minimum span fraction (0,1]. Optional zone_search gives reviewed continuous bounded domain, gap, budget and nullable sample diameter requirements. No measurement approval.',required:['holes'],properties:{holes:{type:'object',additionalProperties:boreRequirementSchema}}};
   const safeResult=async fn=>{try{return await fn()}catch(e){return {ok:false,error:String(e.message||e)}}};
+  registerDiscovery({register,config,productStore,output:industrialOutput,safeResult,runIdSchema})
   const furnitureNumeric=Object.fromEntries(furnitureFields.map(([id,,unit])=>[id,{type:[unit==='count'?'integer':'number','null']}]));
   const axisName={type:'string',enum:['x','y','z']};
   const shapeReferenceSchema={type:['object','null'],additionalProperties:false,required:['preview_id','receipt_sha256','axis_map','axis_review','anchor_field'],properties:{

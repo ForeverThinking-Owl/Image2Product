@@ -1,6 +1,6 @@
 # Industrial plugin architecture
 
-Current version **0.19.0-alpha.1**. Image2Project gives general-purpose agents a common way to describe a product, apply engineering rules and verify deliverables. The host coordinates the task. The user decides the design intent, confirms the nominal design and authorizes external actions.
+Current version **0.20.0-alpha.1**. Image2Project gives general-purpose agents a common way to describe a product, apply engineering rules and verify deliverables. The host coordinates the task. The user decides the design intent, confirms the nominal design and authorizes external actions.
 
 ## Architecture
 
@@ -29,6 +29,8 @@ Solid arrows show the information each participant contributes. Dashed arrows sh
 The shared core owns the engineering rules across Codex, Pi, WorkBuddy, DeepSeek Harness, Claude Code, QwenWork and Doubao. Keep host installation and transport differences in the [host adapters](PLATFORMS.md). See the [runtime architecture](ARCHITECTURE.md) for the implementation split.
 
 ## From an image to a proposed structure
+
+[Product discovery](PRODUCT-DISCOVERY.md) implements the advisory handoff. The host declares current capabilities and supplies evidence. The plugin checks source binding, subject scope and structural consistency before proposing next steps. Only the established engineering workflows can save reviewed designs.
 
 Adapt to the evidence and tools available in the current session. Check whether the host can inspect this image, read project files and invoke the required operations. Judge the proposed structure by its evidence, regardless of which agent produced it. A single complete proposal and a guided review over several turns must meet the same engineering checks.
 

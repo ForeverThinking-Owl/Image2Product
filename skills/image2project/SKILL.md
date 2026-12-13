@@ -1,6 +1,6 @@
 ---
 name: image2project
-description: Industrial design and manufacturing capability plugin for general-purpose agents: understand product images, discover engineering tool providers, build reviewed geometry and production document packages as implemented capabilities allow.
+description: Help general-purpose agents review product images, compare candidate structures, discover engineering tools and prepare validated geometry and manufacturing documents for supported designs.
 ---
 
 # Image2Project
@@ -28,6 +28,10 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 3. Execute specialist AI models and engineering software via actual authorized host connections or existing registered plugin routes, with optional sourced data services. Query i2p_capabilities using provider_kind (ai_model, engineering_software, data_service), execution_route and tool_names. These describe real routing, not live readiness. Tripo's existing i2p_tripo_* tools use the guarded Python REST adapter; Blender uses fixed Python mesh operations; cadquery.assembly is the revision-bound gateway adapter. Use models for appearance/shape/texture candidates, software and registered algorithms for engineering geometry, validation and export. Prefer shape exploration first for image-led design. Choose CAD-only when the design is already precisely parameterized, the user declines generative costs, or the model is unavailable. Revisit recognition and compare regenerated candidate shape against the mathematical design after meaningful changes; mix per component where supported. Meshy is not integrated into the plugin. A separately configured host tool may exist; do not simulate a provider call or treat external outputs as integrated artifacts without validated intake. Tripo single-image inputs do not enforce text-only parameter changes. Do not repeat unchanged paid requests. A model result is not verified engineering geometry. If either route finds a genuine contradiction with reviewed constraints, return to stage 2; missing dependencies do not justify changing good dimensions. Never silently use paid model calls or invent tool results.
 4. Deliver three distinct channels from the same reviewed revision: Web appearance, 3D-print shape prototype, engineering manufacturing documents. Verify actual artifact files, hashes, purpose and limitations. A nominal engineering draft is not production release.
 5. Connect hardware only as an optional, separately authorized downstream step after delivery. Known equipment profiles may constrain stage 2 or software planning earlier, but a profile is not live connectivity and a valid file is not authorization to operate machinery. Current hardware functions are profile-only checks; actual machine connections/commands are not implemented.
+
+## Product discovery
+
+For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
 ## Host visual evidence contract
 

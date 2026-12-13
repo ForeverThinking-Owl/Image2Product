@@ -1,6 +1,37 @@
-# Image2Project tool workflow (36 active tools)
+# Image2Project tool workflow (39 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
+
+## Product discovery before engineering
+
+Use this read-only workflow when the host has partial evidence, several products share an image or the product profile is uncertain. These tools work without a specialist model. They never create a design revision or authorize a provider. A host with a known supported product can continue using its existing reference workflow.
+
+1. Call `i2p_host_capabilities` with a `host` object. Declare `inspect_image`, `decompose_structure`, `ask_user` and `exchange_files` as true, false or null. Unknown values may be omitted. Repeat the relevant declaration on each call. The plugin remembers no session permissions.
+2. Call `i2p_recognition_guide` with `host`, an optional `family` and, for an archived image, `run_id`. Inspect the available roles, links, questions and source. A guide reads the raster header and verifies the archived bytes. The host inspects the pixels.
+3. Call `i2p_product_analysis` with `host` and 1–16 `subjects`. For a run, also supply `run_id` and the guide's `source.source_binding_sha256`. Refresh the guide after saving recognition or changing the selection. Use the saved subject IDs and respect the selection. Before recognition, local IDs are provisional. Never use scene-wide labels for a single selected item.
+4. Keep the returned observations, hypotheses, unresolved roles, label issues and conflicts separate. Act on each subject's `next_action`. On a conflict, revisit the subject and resubmit the corrected observations. For a partial host, ask only about missing facts. For an unsupported family, present the candidate structure and unresolved work. Do not call cabinet tools by default.
+5. For a supported reference use actual observations with `i2p_furniture_reference` when directed. Collect any missing image or motion evidence first. Keep the existing recognition, explicit subject selection, nominal review, provider consent and delivery checks. A candidate never grants permission to execute CAD.
+
+A text-only host can try the following call to `i2p_product_analysis` when the user reports a round tabletop and legs. Omit any claim the user did not make.
+
+```json
+{
+  "host": {"inspect_image": false, "ask_user": true},
+  "subjects": [{
+    "id": "item-1", "name": "Round table",
+    "parts": [
+      {"id": "top", "role": "tabletop", "state": "USER_REPORTED"},
+      {"id": "legs", "role": "leg", "state": "USER_REPORTED"}
+    ],
+    "relations": [
+      {"from": "top", "relation": "supported_by", "to": "legs", "state": "INFERRED"}
+    ],
+    "labels": [{"text": "130*75", "unit": "unknown", "state": "USER_REPORTED"}]
+  }]
+}
+```
+
+The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
 
 ## Early shape exploration
 

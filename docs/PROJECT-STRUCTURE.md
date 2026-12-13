@@ -16,6 +16,8 @@ Image2Project/
   engine/                     fixed Python/professional software adapters
     domain/                   Python distribution, pyproject and source bootstrap
       src/i2p_domain/         pure domain modules and shared contracts
+        discovery.json        shared product families, part roles and relationship rules
+        discovery.py          advisory classification, structure review and next actions
         external_artifacts.py fixed external artifact validation contract
         mesh_artifacts.py    GLB/STL intake descriptors and reports
         mesh_formats.py      bounded static GLB and binary STL parsing

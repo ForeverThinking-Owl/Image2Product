@@ -29,6 +29,8 @@ For shelf stock use the registered material cards and compensated substrate oper
 
 ## Host visual evidence
 
+Keep product discovery read-only and driven by the shared discovery.json vocabulary. Separate declared host capabilities, provider readiness and actual user permissions. Validate subject-local evidence, source identity and selection. Use i2p_product_analysis to guide the next step. Never use a discovery result as proof of recognition, dimensions, a reviewed revision or permission to execute. See [product discovery](docs/PRODUCT-DISCOVERY.md).
+
 - Separate image observation from structural design. If the host reports only partial evidence, use profile requirements and preflight findings to request the missing observations. If it cannot see the source, use actual user observations where supported or leave recognition incomplete. Keep proposed parts and connections distinct from visible facts. Do not force an unsupported product into an existing profile.
 - Use the host multimodal model (or actual user observations) for recognition, semantic parts, and reliable pixel annotations. Do not introduce a required local detector, duplicate vision model, or OpenCV dependency. For cabinet reference fitting, provide annotation_context with original raster identity and limitations where supported; omit uncertain landmarks rather than fabricating coordinates. Numerical rectification checks are not visual recognition or measurement accuracy.
 - Recompute only unconfirmed generated-shape suggestions when the anchor changes. Retain independent user, source and previous reviewed values unless explicitly edited. The parameter form requires stale suggestions to be refreshed or consciously kept before export.

@@ -1,9 +1,17 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.19.0-alpha.1",
+  "version": "0.20.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 36,
+  "tools": 39,
+  "product_discovery": {
+    "schema_version": "i2p-discovery/1.0",
+    "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
+    "authority": "ADVISORY_ONLY",
+    "read_only": true,
+    "automatic_vision": false,
+    "machine_execution": "DISABLED"
+  },
   "algorithms": 49,
   "provider_inventory": 63,
   "hardware_profiles": 9,

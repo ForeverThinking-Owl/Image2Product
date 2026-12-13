@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.19.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.20.0-alpha.1` is the development baseline.
 
 ## Who does what
 
@@ -15,6 +15,12 @@
 Choose tools by their actual capabilities and permissions. A host that can inspect a photo may propose parts directly. With partial evidence, use supported observations, preflight findings and user review. Every host must meet the same engineering checks. See [how the five participants work together](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md#architecture).
 
 The three delivery channels are **Web appearance preview**, **3D-print prototype** and **engineering documents**. The parameter form supports design review. Digital checks alone cannot authorize manufacturing.
+
+## Product discovery
+
+Start with `i2p_host_capabilities` for the current session, `i2p_recognition_guide` for observations to gather and `i2p_product_analysis` to compare structures. These read-only tools accept partial observations, separate visible parts from hypotheses and identify missing information for each product. On a furniture poster, coffee and dining tables can share structural rules while keeping their size labels separate.
+
+The [discovery guide](docs/PRODUCT-DISCOVERY.md) covers tables, seating, beds, cabinets and rotating shelves. Only the open cabinet and rotating shelf have registered furniture engineering workflows. The host or user supplies observations. Provider discovery and approval remain separate.
 
 ## Iterative workflow
 
