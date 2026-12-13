@@ -1,4 +1,4 @@
-# Platform installation — 0.15.0-alpha.1
+# Platform installation — 0.16.0-alpha.1
 
 All seven hosts use the same 36-tool registry. CLI/MCP defaults to ~/.image2project/runs; share I2P_HOME, I2P_RUNS_ROOT and I2P_WORKSPACE deliberately. Do not concurrently write legacy runs from DSH and portable hosts. Configure the original workspace for old relative references and verify hashes.
 
@@ -49,4 +49,4 @@ DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registr
 
 ## Build outputs
 
-Run npm run build:packages. The three local ZIPs in dist/ are image2project-plugin-0.15.0-alpha.1.zip, image2project-skill-0.15.0-alpha.1.zip and image2project-doubao-0.15.0-alpha.1.zip. The latter is a CLI connector, not a remote MCP. The same build produces the installable `dist/dsh-image2project/` folder for DSH. These are development packages, not store releases. Do not distribute credentials or run data.
+Run npm run build:packages. The three local ZIPs in dist/ are image2project-plugin-0.16.0-alpha.1.zip, image2project-skill-0.16.0-alpha.1.zip and image2project-doubao-0.16.0-alpha.1.zip. The latter is a CLI connector, not a remote MCP. The same build produces the installable `dist/dsh-image2project/` folder for DSH. These are development packages, not store releases. Do not distribute credentials or run data.

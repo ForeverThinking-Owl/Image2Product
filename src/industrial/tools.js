@@ -13,6 +13,29 @@ import { iterationKinds, iterationStages } from './workflow/iteration-policy.js'
 import { refreshConnection, saveConnectionSnapshot } from './connections/refresh.js'
 import { projectHistory } from './workflow/journal.js'
 import { readJson } from '../paths.js'
+const pivotRange=(description,minimum=0.000001)=>({
+  type:'array',minItems:2,maxItems:2,items:{type:'number',minimum,maximum:100000},description
+})
+const pivotSpec={
+  type:'object',additionalProperties:false,
+  description:'Rotating shelf only. One unflanged sleeve per arm. Closed [min,max] ranges in mm. Supply source-backed limits or omit the entire candidate for a missing-data report.',
+  required:['type','candidate_id','source','shaft_od_mm','finished_bore_mm','sleeve_od_mm','installed_id_mm','sleeve_length_mm',
+    'panel_thickness_mm','running_clearance_mm','housing_clearance_mm','min_wall_mm'],
+  properties:{
+    type:{type:'string',enum:['UNFLANGED_SLEEVE']},candidate_id:{type:'string',minLength:1,maxLength:120},
+    source:{type:'object',additionalProperties:false,required:['locator','applicability'],
+      properties:{locator:{type:'string',minLength:1,maxLength:500},applicability:{type:'string',minLength:1,maxLength:500}}},
+    shaft_od_mm:pivotRange('Shaft OD including its nominal diameter.'),
+    finished_bore_mm:pivotRange('Finished board bore including its nominal diameter.'),
+    sleeve_od_mm:pivotRange('Free sleeve outside diameter.'),
+    installed_id_mm:pivotRange('Installed sleeve inside diameter.'),
+    sleeve_length_mm:pivotRange('Sleeve length from the lower arm face.'),
+    panel_thickness_mm:pivotRange('Finished thickness including nominal thickness.'),
+    running_clearance_mm:pivotRange('Acceptable installed ID minus shaft OD.'),
+    housing_clearance_mm:pivotRange('Acceptable finished bore minus free sleeve OD. Signed diametral gap.',-100000),
+    min_wall_mm:{type:'number',minimum:0.000001,maximum:100000}
+  }
+}
 const TEXT = value => [{ type:'text', text:value }]
 
 export function registerIndustrialTools({register,resolveEnv,config}) {
@@ -176,20 +199,21 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_probe',
-    description:'Probe a registered local software adapter. CadQuery checks cabinet dependencies by default. Set profile_id to rotating_corner_shelf for the static shelf CAD runtime. Blender checks its configured executable and version, not rendering readiness. No software installation or external service.',
+    description:'Probe a registered local software adapter. CadQuery checks cabinet dependencies by default. Set profile_id to rotating_corner_shelf for the rotating shelf CAD runtime. Blender checks its configured executable and version, not rendering readiness. No software installation or external service.',
     parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'},profile_id:profileSchema}},
     output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:120000,async execute(args,exec){return safeResult(()=>probeProvider(args.provider_id,config,exec?.signal,args.profile_id))},
   })
   register({
     name:'i2p_provider_execute',
-    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Shelf jobs include a joint viewer and three static STEP poses. For a new wall check on the same revision supply motion_scenario. Inspect shelf_wall_clearance separately from job success. Shelf print_scale (0.01..1, default 0.1) creates a fixed 90-degree display STL with shaft clearance filled. Mesh checks do not establish printability. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
+    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Shelf jobs include a joint viewer, three STEP poses, per-panel DXFs and a printable review. Supply pivot_spec to check one candidate. Check shelf_pivot_dimensions independently of job status. For a new wall check on the same revision supply motion_scenario. Inspect shelf_wall_clearance separately from job success. Shelf print_scale (0.01..1, default 0.1) creates a fixed 90-degree display STL with shaft clearance filled. Mesh checks do not establish printability. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},cad_mode:{type:'string',enum:['nominal','machined_joinery']},
+      pivot_spec:pivotSpec,
       motion_scenario:{type:'object',additionalProperties:false,required:['path','start_deg','end_deg'],
         description:'Rotating shelf only. Default 90 to 270 degrees with walls unchecked. Provide equal perpendicular wall distance in mm to check the continuous path.',
         properties:{path:{type:'string',enum:['SYMMETRIC']},start_deg:{type:'number',minimum:90,maximum:90},
           end_deg:{type:'number',minimum:90,maximum:270},inside_corner_axis_distance_mm:{type:'number',minimum:0}}},
       print_scale:{type:'number',minimum:0.01,maximum:1}}},
-    output:industrialOutput,timeoutMs:420000,async execute(args,exec){return safeResult(async()=>executeProvider(await productStore(args,exec),args,config,exec?.signal))},
+    output:industrialOutput,timeoutMs:500000,async execute(args,exec){return safeResult(async()=>executeProvider(await productStore(args,exec),args,config,exec?.signal))},
   })
   register({
     name:'i2p_external_artifact_import',
@@ -199,9 +223,9 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_result',
-    description:'Rebuild and verify the fixed display STL for shelf jobs that include it. Read an industrial provider receipt and recheck all artifact hashes, current revision and source. Shelf jobs recheck the motion report, scene and STEP solids. Inspect the wall result separately from draft usability. Machined STEP jobs rerun actual geometry validation using the reviewed CAD runtime. usable_as_draft is not production release.',
+    description:'Rebuild and verify the fixed display STL for shelf jobs that include it. Read an industrial provider receipt and recheck all artifact hashes, current revision and source. Shelf jobs recheck the motion report, scene, STEP solids and any nominal drawings and sleeve calculations. Inspect the wall result separately from draft usability. Machined STEP jobs rerun actual geometry validation using the reviewed CAD runtime. usable_as_draft is not production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','job_id'],properties:{run_id:runIdSchema,job_id:{type:'string'}}},
-    output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:280000,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id,config,exec?.signal))},
+    output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:360000,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id,config,exec?.signal))},
   })
 
   register({

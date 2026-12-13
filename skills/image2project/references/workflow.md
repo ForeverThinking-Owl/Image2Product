@@ -52,6 +52,32 @@ Open web/index.html locally. Use the angle slider, play/pause or 90°/180°/270�
 
 Read the three channels in delivery-index.json. Open the Web page for movement. Use the STEP files and CSV schedules for nominal part review. Present print/prototype.stl in mm only after print_prototype passes. Read print/prototype.json for the scale, bounds, geometry changes and mesh checks. Only this 90° print copy thickens the shaft to fill the bores and fuses the solids. It cannot rotate. Report physical_print and device_fit as NOT_RUN. Check supports, clearances, minimum features, material and printer capacity separately before a trial. Legacy jobs without a print channel require a new execution to generate an STL. Never combine outputs from different jobs.
 
+### Review panels and a pivot candidate
+
+After a successful current-job recheck, open `engineering/shelf-review.html`. The first sheet links to the nominal panel contours and the second gives elevations, overlap gaps and pivot checks. Use `engineering/panel-register.csv` to match each physical panel, its local axes, bore and STEP file. The status of `shelf_panel_drawings` covers the digital profiles only. Keep the files together when sharing a review.
+
+For a first study call `i2p_calculate` with `algorithm_id` set to `furniture.rotating_shelf_pivot_fit`. Pass the eight confirmed shelf values in `inputs.parameters` and `inputs.pivot_spec` set to `null`. Read the shaft, available radial space, arm IDs, cap faces, required sleeve count and missing fields. For the 1200 mm example, ten Ø32 bores surround a nominal Ø30 shaft. Only 1 mm per side is available before running clearance, sleeve wall and housing fit are considered. This does not identify a suitable bearing.
+
+Use the following fields only for a documented coaxial unflanged sleeve proposal. Supply the complete object as `inputs.pivot_spec` for the calculation or as `pivot_spec` at the top level of `i2p_provider_execute` for a fresh nominal shelf job. Omit the provider field entirely when the data are unavailable. Do not use it for cabinet or machined jobs.
+
+| Candidate field | Required evidence |
+|---|---|
+| `type`, `candidate_id` | `UNFLANGED_SLEEVE` and a traceable part or proposal ID |
+| `source` | Object with nonempty `locator` and `applicability` identifying the drawing or data sheet, revision, fit conditions and applicable manufacturing limits |
+| `shaft_od_mm`, `finished_bore_mm`, `panel_thickness_mm` | Closed [minimum, maximum] ranges containing the nominal shaft OD, finished board bore and board thickness respectively |
+| `sleeve_od_mm`, `installed_id_mm`, `sleeve_length_mm` | Closed ranges for the free OD, ID after installation under the declared conditions, and axial length |
+| `running_clearance_mm` | Positive allowed range for installed ID minus shaft OD, measured across the diameter |
+| `housing_clearance_mm` | Signed allowed range for finished bore minus free OD. Negative values represent interference |
+| `min_wall_mm` | Positive minimum acceptable radial wall thickness |
+
+All lengths and interval endpoints are finite numbers in mm. The source is recorded as supplied. Verify it independently. Missing or malformed limits must be resolved with the supplier and fabricator. Do not substitute a free ID for the installed ID.
+
+The model holds the lower faces of all arms and the two end-cap planes fixed. One sleeve starts flush with each lower face. The check bounds running clearance, housing clearance, estimated wall, sleeve recess, radial cap overlap, both arm gaps and both end clearances. A top arm exactly touching the cap has zero nominal upper margin. An increase in its thickness can cause interference even when the two wings clear each other. The model does not solve deformation, retention, coaxial alignment, support or actual rotation.
+
+Read `reports/shelf-manufacturing.json` for the candidate, per-check intervals, limits, margins, affected IDs and unresolved work. `NEED_DATA` maps to `shelf_pivot_dimensions` = `NOT_RUN` in the receipt. A `FAIL` rules out the proposal under the stated assumptions. `PASS` covers only the declared dimensional envelope. A valid job may document a failed candidate. `shelf_hardware` and physical validation remain `NOT_RUN`. A new wall-check request from the Web view does not transmit candidate data. Resupply any candidate explicitly.
+
+Keep drawings at 1:1 in mm. `OUTLINE` is a closed face boundary. `BORE_THRU` is a separate circle to subtract through each arm. Horizontal views use X and Y at 90° with the lower left of the bounds as the drawing origin. Uprights use V,Z for dividers and U,Z for backs. A back rectangle is the flat blank only. Read its offset `SECTION` separately for the rounded vertical edge. Exclude `NOTES` and the section view from the outline. Resolve material, grain, edge treatment, joints, fasteners, machine compensation and inspection before preparing any process. Machine execution is disabled and production release is `NONE`.
+
 ## Industrial cabinet route
 
 1. i2p_capabilities, i2p_doctor; inspect real providers and local capabilities, including the Python domain/application/math core (Python 3.8+, no additional package for migrated core functions). Archive input via i2p_create_project, inspect actual image in host and record i2p_save_recognition.

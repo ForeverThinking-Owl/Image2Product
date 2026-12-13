@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.19.0",
+  "catalog_version": "1.20.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -921,6 +921,21 @@
       "algorithms": [
         "furniture.rotating_corner_shelf_motion"
       ]
+    },
+    {
+      "id": "model.rotating_shelf_pivot_fit",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Worst-case dimensions of a coaxial sleeve in staggered shelf arms",
+      "statement": "For independent closed intervals A and B, the range of A minus B is [A.min - B.max, A.max - B.min]. Apply this to installed ID minus shaft OD and to finished bore minus sleeve OD. Estimate radial wall using half the difference between the smaller of sleeve OD and bore, and the installed ID. With lower faces fixed, the larger of panel thickness and sleeve length determines the occupied height.",
+      "assumptions": [
+        "Circular coaxial diameters, one unflanged sleeve per arm seated flush at its lower face. All limits use millimetres.",
+        "Declared clearance windows are diametral. A negative housing gap indicates interference. No deformation, retention, alignment, load or wear model."
+      ],
+      "algorithms": [
+        "furniture.rotating_shelf_pivot_fit"
+      ],
+      "source": null
     }
   ]
 }

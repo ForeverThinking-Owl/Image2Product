@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.19.0",
+  "catalog_version": "1.20.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -96,7 +96,8 @@
     "algorithm.fixture_and_clamp_access_exclusion",
     "model.cabinet_planar_fixture_access",
     "model.rotating_corner_shelf",
-    "formula.rounded_corner_sweep"
+    "formula.rounded_corner_sweep",
+    "model.rotating_shelf_pivot_fit"
   ],
   "category_files": {
     "theorem": "theorems/entries.json",

@@ -4,6 +4,8 @@ import {formatEngineeringNumber} from '../../product/display-number.js'
 
 export function shelfPage(payload, helpers, modules) {
   const prototype=payload.meta.prototype
+  const pivot=payload.meta.pivotDimensions
+  const verdict={PASS:'Within limits',FAIL:'Outside limits',NEED_DATA:'Data needed'}[pivot]
   // Preserve the original page bytes when rechecking pre-STL receipts.
   const mount=prototype?mountShelf.toString():mountShelf.toString().replace(',print_scale:meta.prototype.scale','')
   const printNote=prototype?'The separate 90° display STL is fixed at '+formatEngineeringNumber(prototype.scale)+
@@ -15,11 +17,11 @@ export function shelfPage(payload, helpers, modules) {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8">'+
     '<meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob:; style-src \'unsafe-inline\'; img-src data: blob:; connect-src blob:; base-uri \'none\'; form-action \'none\'">'+
-    '<title>Rotating shelf · Motion review</title><style>'+styles+'</style></head><body>'+markup(printNote)+
+    '<title>Rotating shelf · Motion review</title><style>'+styles+'</style></head><body>'+markup(printNote,verdict)+
     '<script id="i2p-data" type="application/json">'+data+'</script><script type="module">'+boot+'</script></body></html>'
 }
 
-const markup = printNote => `
+const markup = (printNote,verdict) => `
 <header>
   <svg class="logo" width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true">
     <path d="m2 9 13-7 13 7-13 7z" fill="#c36139"/><path d="m2 15 13 7 13-7M2 21l13 7 13-7" stroke="currentColor" stroke-width="2.5"/>
@@ -87,7 +89,7 @@ const markup = printNote => `
         <button id="end">Show end</button>
       </div>
       <button id="change">Set up another check <span aria-hidden="true">↗</span></button>
-    </section>
+    </section>${verdict?'<p>Pivot dimensions · <b>'+verdict+'</b><br><a style="color:var(--pine)" href="../engineering/shelf-review.html">Open panel drawings &amp; pivot review ↗</a></p>':''}
     <details>
       <summary>Design &amp; evidence</summary>
       <dl id="details"></dl>
@@ -102,7 +104,7 @@ const markup = printNote => `
     <p>Use the same reviewed shelf. Supply the perpendicular distance from the pivot to each wall of a right-angle corner. Both distances must be equal.</p>
     <label>Distance to each wall (mm)<input type="number" min="0" step="any" id="distance" placeholder="Leave blank to skip"></label>
     <label>Check from 90° to<input type="number" min="90" max="270" step="any" id="until" required></label>
-    <p>Return the downloaded JSON to your agent for a new calculation. This page keeps its original results.</p>
+    <p>Return the downloaded JSON to your agent for a new calculation. This page keeps its original results.${verdict?' This export covers placement only. Supply any pivot candidate separately.':''}</p>
     <div class="actions"><button id="cancel" type="button">Cancel</button><button type="submit" class="solid">Export request</button></div>
   </form>
 </dialog>`

@@ -1059,6 +1059,29 @@
       "native_transport": null,
       "input_adapter": "python",
       "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "furniture.rotating_shelf_pivot_fit",
+      "group": "furniture",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "parameters",
+        "pivot_spec"
+      ],
+      "description": "Check a proposed unflanged pivot sleeve against the rotating shelf arms and cap faces using declared worst-case limits",
+      "formula": "Running gap = installed ID - shaft OD. Housing gap = finished bore - sleeve OD. Subtract opposing interval endpoints. Check wall, seating, adjacent arms and cap clearance.",
+      "assumptions": [
+        "Use the eight rotating shelf parameters. Pass pivot_spec as null for nominal space and missing data, or supply a documented candidate in mm.",
+        "One coaxial unflanged sleeve per arm, flush at the lower face. Fixed base elevations and end-cap faces. Independent ranges.",
+        "Dimensional screen only. Retention, support, assembly, loads and physical fit remain unresolved."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     }
   ],
   "cabinet_fields": [

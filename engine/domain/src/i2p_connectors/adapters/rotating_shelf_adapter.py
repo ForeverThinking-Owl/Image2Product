@@ -11,6 +11,7 @@ from i2p_storage.revisions import FileRevisionRepository
 from i2p_math.execution import execute_standard
 from i2p_math.industries.furniture.rotating_corner_shelf import GEOMETRY, PROFILE_ID
 from .cadquery_adapter import candidates, digest, parse_report, regular, require, run_process, write_json
+from . import rotating_shelf_manufacturing as manufacturing
 from .rotating_shelf_mesh import MAX_BYTES as MAX_STL_BYTES, validate_prototype
 from .rotating_shelf_motion import motion_report
 from .rotating_shelf_schedules import glb_report, schedules
@@ -55,19 +56,25 @@ def installed(name):
 
 
 def probe(configuration):
-    deadline = time.monotonic() + 45
+    deadline = time.monotonic() + 55
+    timed_out = False
     for python in candidates(configuration):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
         try:
-            out, _ = run_process(python, installed(ENGINE), ["--probe"], min(30, remaining), isolated=True)
+            out, _ = run_process(python, installed(ENGINE), ["--probe"], remaining, isolated=True)
             reply = parse_report(out)
             if reply.get("ok") is True and reply.get("mesh_validator") == MESH and reply.get("version"):
                 return {"available": True, "version": reply["version"], "python": python, "mesh_validator": MESH,
-                        "scope": "Articulated shelf preview, fixed display STL, nominal clearance and independent STEP validation."}
-        except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+                        "scope": "Shelf Web review, display STL, nominal STEP and panel DXF readback, and optional sleeve dimensions."}
+        except subprocess.TimeoutExpired:
+            timed_out = True
+        except (OSError, ValueError, IndexError):
             continue
+    if timed_out:
+        return {"available": False, "version": "unavailable",
+                "reason": "Shelf CAD probe timed out. Check runtime load and I2P_CAD_PYTHON before retrying."}
     return {"available": False, "version": "unavailable",
             "reason": "Shelf CAD requires CadQuery and OCP in I2P_CAD_PYTHON. No automatic installation."}
 
@@ -91,6 +98,20 @@ def bound_inputs(job, revision, recheck):
         require(recheck and request.get("plugin_version") == "0.14.0-alpha.1"
                 and not (job / "print").exists() and not (job / "print").is_symlink(),
                 "shelf print request missing")
+    # Rebuild old receipts under their original artifact contracts. A new
+    # request must opt in to the complete drawing inventory even without a SKU.
+    legacy = request.get("plugin_version") in ("0.14.0-alpha.1", "0.15.0-alpha.1")
+    if legacy:
+        require(recheck and not any((job / path).exists() or (job / path).is_symlink() for path in (
+            manufacturing.FOLDER, manufacturing.REPORT, manufacturing.SHEET, manufacturing.REGISTER)),
+            "unexpected shelf manufacturing artifacts on historical job")
+    else:
+        expected.add("manufacturing_schema")
+        require(request.get("manufacturing_schema") == manufacturing.SCHEMA and "print_scale" in request,
+                "missing shelf manufacturing request")
+        if "pivot_spec" in request:
+            expected.add("pivot_spec")
+            require(isinstance(request["pivot_spec"], dict), "invalid shelf pivot declaration")
     require(set(request) == expected and request["job_id"] == job.name
             and request["revision_sha256"] == revision and is_digest(revision)
             and isinstance(request["plugin_version"], str), "unexpected rotating shelf request")
@@ -114,7 +135,7 @@ def bound_inputs(job, revision, recheck):
             and model["schema_version"] == "i2p-rotating-corner-shelf/1.0"
             and execute_standard(GEOMETRY, {"parameters": model["nominal_inputs"]})["result"] == model,
             "shelf IR differs from the registered geometry")
-    return model, request.get("motion_scenario"), request.get("print_scale")
+    return model, request.get("motion_scenario"), request.get("print_scale"), not legacy, request.get("pivot_spec")
 
 
 def worker(job, python, name, timeout, *options):
@@ -211,7 +232,7 @@ def prototype_report(job, python, model, scale, revision, version, assembly_sha,
     if recheck:
         regular(job, PROTOTYPE, MAX_STL_BYTES)
     flags = ["--verify"] if recheck else []
-    build = worker(job, python, PRINT_WORKER, 60, *flags)
+    build = worker(job, python, PRINT_WORKER, 90, *flags)
     raw = regular(job, PROTOTYPE, MAX_STL_BYTES)
     require(build.get("ok") is True and build["schema_version"] == "i2p-shelf-print-build/1.0"
             and build["job_id"] == job.name and build["revision_sha256"] == revision
@@ -263,7 +284,8 @@ def delivery_channels(motion, prototype):
 
 
 def run(job, revision, environment, recheck=False):
-    model, scenario, scale = bound_inputs(job, revision, recheck)
+    bound = bound_inputs(job, revision, recheck)
+    model, scenario, scale, with_drawings, candidate = bound
     motion = motion_report(model, scenario, revision, job.name) if scenario is not None else None
     require(environment.get("mesh_validator") == MESH, "probe the shelf runtime first")
     python, version = environment["python"], environment["version"]
@@ -284,6 +306,10 @@ def run(job, revision, environment, recheck=False):
         for name, kind in ((PRINT_WORKER, "prototype_builder"), (PRINT_CHECK, "prototype_validator")):
             scripts["scripts/" + name] = installed(name).read_bytes()
             files.append(["scripts/" + name, kind, DRAFT])
+    if with_drawings:
+        for name in ("rotating_shelf_drawings.py", "rotating_shelf_sheet.py", "rotating_shelf_manufacturing.py"):
+            scripts["scripts/" + name] = installed(name).read_bytes()
+            files.append(["scripts/" + name, "drawing_adapter", DRAFT])
     if not recheck:
         for name in ("scripts", "reports", "logs"):
             (job / name).mkdir()
@@ -312,9 +338,12 @@ def run(job, revision, environment, recheck=False):
         prototype = prototype_report(job, python, model, scale, revision, version, hashes[ASSEMBLY], recheck)
         hashes[PROTOTYPE] = prototype["stl_sha256"]
         files.extend([[PROTOTYPE, "STL", DRAFT], [PRINT_REPORT, "print_report", DRAFT]])
+    if with_drawings:
+        extra, review = manufacturing.packet(job, model, candidate, revision, motion, hashes, recheck)
+        files.extend(extra)
     require(all(digest(regular(job, p)) == value for p, value in hashes.items()),
             "shelf geometry changed during validation")
-    require((model, scenario, scale) == bound_inputs(job, revision, recheck), "shelf input changed")
+    require(bound == bound_inputs(job, revision, recheck), "shelf input changed")
     status = {"status": "RETURNED", "job_id": job.name, "revision_sha256": revision,
               "runtime": validation["runtime"], "geometry_sha256": hashes,
               "script_sha256": {p: digest(data) for p, data in scripts.items()}}
@@ -327,11 +356,13 @@ def run(job, revision, environment, recheck=False):
     if prototype:
         reports[PRINT_REPORT] = prototype
         status["print_scale"] = scale
+    if with_drawings:
+        reports[manufacturing.REPORT] = review
     for path, report in reports.items():
         if not recheck:
             write_json(job / path, report)
         actual = decode(regular(job, path))
-        if path in (MOTION_REPORT, PRINT_REPORT):
+        if path in (MOTION_REPORT, PRINT_REPORT, manufacturing.REPORT):
             # Numeric quaternion components and boolean evidence flags have
             # distinct types even when Python would equate True with 1.
             require(json.dumps(actual, sort_keys=True) == json.dumps(report, sort_keys=True),
@@ -341,6 +372,8 @@ def run(job, revision, environment, recheck=False):
     result = {"ok": True, "version": version, "files": files, "checks": checks, "warnings": warnings}
     if prototype:
         result["channels"] = delivery_channels(motion, prototype)
+    if with_drawings:
+        manufacturing.attach_review(result, review)
     return result
 
 

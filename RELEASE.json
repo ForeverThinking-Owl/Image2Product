@@ -1,10 +1,10 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.15.0-alpha.1",
+  "version": "0.16.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 36,
-  "algorithms": 42,
+  "algorithms": 43,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture",
@@ -14,6 +14,14 @@
     "motion_algorithm": "furniture.rotating_corner_shelf_motion",
     "web_opening_range_deg": [90, 270],
     "step_poses_deg": [90, 180, 270],
+    "manufacturing_review": {
+      "schema_version": "i2p-shelf-manufacturing/1.0",
+      "pivot_algorithm": "furniture.rotating_shelf_pivot_fit",
+      "candidate_type": "UNFLANGED_SLEEVE",
+      "outputs": ["panel_dxf_mm", "panel_register_csv", "shelf_review_html", "dimensional_report_json"],
+      "authority": "ENGINEERING_DRAFT",
+      "machine_execution": "DISABLED"
+    },
     "prototype": {
       "schema_version": "i2p-rotating-shelf-prototype/1.0",
       "purpose": "FIXED_DISPLAY_ONLY",
@@ -31,9 +39,9 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.19.0",
+    "catalog_version": "1.20.0",
     "kinds": 9,
-    "entries": 61,
+    "entries": 62,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },

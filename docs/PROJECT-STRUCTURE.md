@@ -66,6 +66,9 @@ Image2Project/
           rotating_shelf_*.py nominal STEP, grouped GLB, motion, schedules, fixed STL and replay
           rotating_shelf_print.py  isolated fusion and deterministic display mesh export
           rotating_shelf_mesh.py   independent binary STL topology and metric checks
+          rotating_shelf_drawings.py  local panel frames, DXF export and readback
+          rotating_shelf_sheet.py     printable profile and level review
+          rotating_shelf_manufacturing.py  panel register and revision-bound packet
           machined_intake.py  revision-bound generation and independent STEP recheck
           machined_step.py    fixed OCCT drilled-panel and nominal-dowel worker
   assets/                     viewer assets with upstream license

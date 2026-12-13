@@ -135,6 +135,32 @@ The installed worker imports a copy of the independently checked 90° assembly a
 
 A separate reader checks binary STL framing, finite facets, winding, normals, closed manifold edges and vertex fans, a single connected component and positive signed volume. It compares all six bounds with the scaled 90° design and the mesh volume with the fused CAD volume (relative tolerance 0.0005). On replay the installed worker regenerates the mesh in temporary storage and compares its bytes. A missing file, different scale or failed check prevents reuse. Replaying a different CAD runtime can also invalidate evidence. Preserve the original job and create a new one after a runtime change.
 
+### Review panels and a pivot candidate
+
+After a successful current-job recheck, open `engineering/shelf-review.html`. The first sheet links to the nominal panel contours and the second gives elevations, overlap gaps and pivot checks. Use `engineering/panel-register.csv` to match each physical panel, its local axes, bore and STEP file. The status of `shelf_panel_drawings` covers the digital profiles only. Keep the files together when sharing a review.
+
+For a first study call `i2p_calculate` with `algorithm_id` set to `furniture.rotating_shelf_pivot_fit`. Pass the eight confirmed shelf values in `inputs.parameters` and `inputs.pivot_spec` set to `null`. Read the shaft, available radial space, arm IDs, cap faces, required sleeve count and missing fields. For the 1200 mm example, ten Ø32 bores surround a nominal Ø30 shaft. Only 1 mm per side is available before running clearance, sleeve wall and housing fit are considered. This does not identify a suitable bearing.
+
+Use the following fields only for a documented coaxial unflanged sleeve proposal. Supply the complete object as `inputs.pivot_spec` for the calculation or as `pivot_spec` at the top level of `i2p_provider_execute` for a fresh nominal shelf job. Omit the provider field entirely when the data are unavailable. Do not use it for cabinet or machined jobs.
+
+| Candidate field | Required evidence |
+|---|---|
+| `type`, `candidate_id` | `UNFLANGED_SLEEVE` and a traceable part or proposal ID |
+| `source` | Object with nonempty `locator` and `applicability` identifying the drawing or data sheet, revision, fit conditions and applicable manufacturing limits |
+| `shaft_od_mm`, `finished_bore_mm`, `panel_thickness_mm` | Closed [minimum, maximum] ranges containing the nominal shaft OD, finished board bore and board thickness respectively |
+| `sleeve_od_mm`, `installed_id_mm`, `sleeve_length_mm` | Closed ranges for the free OD, ID after installation under the declared conditions, and axial length |
+| `running_clearance_mm` | Positive allowed range for installed ID minus shaft OD, measured across the diameter |
+| `housing_clearance_mm` | Signed allowed range for finished bore minus free OD. Negative values represent interference |
+| `min_wall_mm` | Positive minimum acceptable radial wall thickness |
+
+All lengths and interval endpoints are finite numbers in mm. The source is recorded as supplied. Verify it independently. Missing or malformed limits must be resolved with the supplier and fabricator. Do not substitute a free ID for the installed ID.
+
+The model holds the lower faces of all arms and the two end-cap planes fixed. One sleeve starts flush with each lower face. The check bounds running clearance, housing clearance, estimated wall, sleeve recess, radial cap overlap, both arm gaps and both end clearances. A top arm exactly touching the cap has zero nominal upper margin. An increase in its thickness can cause interference even when the two wings clear each other. The model does not solve deformation, retention, coaxial alignment, support or actual rotation.
+
+Read `reports/shelf-manufacturing.json` for the candidate, per-check intervals, limits, margins, affected IDs and unresolved work. `NEED_DATA` maps to `shelf_pivot_dimensions` = `NOT_RUN` in the receipt. A `FAIL` rules out the proposal under the stated assumptions. `PASS` covers only the declared dimensional envelope. A valid job may document a failed candidate. `shelf_hardware` and physical validation remain `NOT_RUN`. A new wall-check request from the Web view does not transmit candidate data. Resupply any candidate explicitly.
+
+Keep drawings at 1:1 in mm. `OUTLINE` is a closed face boundary. `BORE_THRU` is a separate circle to subtract through each arm. Horizontal views use X and Y at 90° with the lower left of the bounds as the drawing origin. Uprights use V,Z for dividers and U,Z for backs. A back rectangle is the flat blank only. Read its offset `SECTION` separately for the rounded vertical edge. Exclude `NOTES` and the section view from the outline. Resolve material, grain, edge treatment, joints, fasteners, machine compensation and inspection before preparing any process. Machine execution is disabled and production release is `NONE`.
+
 ### Inspect a completed job
 
 Open `delivery-index.json` in the returned job directory. Follow `channels` for the three entry points and `categories` for file digests. Evidence, scripts, inputs and logs support the three channels. A draft never changes `production_release` from `NONE`. Treat the three assemblies as alternative placements of the same physical parts. Never add the three counts together.
@@ -144,6 +170,10 @@ Open `delivery-index.json` in the returned job directory. Follow `channels` for 
 | `engineering/assembly-{90,180,270}.step` | Complete assemblies in mm about the shared vertical Z axis |
 | `engineering/parts/<ID>.step` | Individual solids in the 90° assembly coordinates |
 | `engineering/panel-schedule.csv` | One nominal row per board, including local spans, thickness and bore information |
+| `engineering/panels/<ID>.dxf` | Individual nominal panel drawings with closed outlines, true circular arcs and separate through bores |
+| `engineering/panel-register.csv` | Board IDs, drawing axes, extent, thickness, unresolved decisions and matching STEP files |
+| `engineering/shelf-review.html` | Printable profiles, levels and pivot review |
+| `reports/shelf-manufacturing.json` | Revision, job, source STEP and drawing hashes, validation summary and dimensional checks |
 | `engineering/axis-placeholders.csv` | Placeholder shaft and two caps, without hardware specifications |
 | `web/index.html`, `web/model.glb` | Interactive offline view with the grouped straight-pose model in metres, Y up |
 | `print/prototype.stl` | Fixed binary display mesh in mm, Z up |
