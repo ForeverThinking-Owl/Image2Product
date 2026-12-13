@@ -1,13 +1,29 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.14.0-alpha.1",
+  "version": "0.15.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 36,
   "algorithms": 42,
   "provider_inventory": 63,
   "hardware_profiles": 9,
-  "active_industry": "panel_furniture.open_cabinet",
+  "active_industry": "panel_furniture",
+  "active_profiles": ["frameless_open_equal_shelves", "rotating_corner_shelf"],
+  "rotating_corner_shelf": {
+    "channels": ["web", "print", "engineering"],
+    "motion_algorithm": "furniture.rotating_corner_shelf_motion",
+    "web_opening_range_deg": [90, 270],
+    "step_poses_deg": [90, 180, 270],
+    "prototype": {
+      "schema_version": "i2p-rotating-shelf-prototype/1.0",
+      "purpose": "FIXED_DISPLAY_ONLY",
+      "opening_deg": 90,
+      "default_scale": 0.1,
+      "scale_range": [0.01, 1],
+      "physical_print": "NOT_RUN"
+    },
+    "production_release": "NONE"
+  },
   "production_release": false,
   "schemas": {
     "run": "i2p-run/1.0",

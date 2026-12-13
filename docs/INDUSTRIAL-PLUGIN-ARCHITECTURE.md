@@ -1,12 +1,14 @@
 # Industrial plugin architecture
 
-Current version: 0.14.0-alpha.1. The host is DeepSeek Harness, Pi, Claude Code, Codex, WorkBuddy, QwenWork or Doubao. It handles conversation, visual understanding, intent, creative proposals, permissions and task coordination. Image2Project owns engineering semantics, deterministic computation, versioned Product IR, capability contracts, evidence, iteration, validation and delivery. It neither replaces the host nor recreates all CAD/CAE/CAM/EDA engines.
+Current version: 0.15.0-alpha.1. The host is DeepSeek Harness, Pi, Claude Code, Codex, WorkBuddy, QwenWork or Doubao. It handles conversation, visual understanding, intent, creative proposals, permissions and task coordination. Image2Project owns engineering semantics, deterministic computation, versioned Product IR, capability contracts, evidence, iteration, validation and delivery. It neither replaces the host nor recreates all CAD/CAE/CAM/EDA engines.
 
 ## Architecture
 
 Host → shared Skill/CLI/MCP/DSH → product, workflow and math core → existing authorized host tools or restricted local provider gateway → validated artifacts → three delivery channels → optional hardware. Workflow is iterative: solve, execute and deliver may return to each other; hardware and recognition provide feedback. See [five-stage workflow](FIVE-STAGE-WORKFLOW.md).
 
 AI models supply observations, concepts and candidate meshes, not dimensionally authoritative geometry. Calibrated real observations may form measurement references with known limitations. Engineering software handles precise solids, surfaces, assemblies, coordinate systems, drawing, simulation and manufacturing processes. Simulation requires real loads/boundaries; manufacturing requires material, process, tooling and device data. Product IR connects the representations without treating one GLB as a universal production model.
+
+Local panel furniture supports the default open cabinet and the explicit [rotating shelf](ROTATING-CORNER-SHELF.md). The shelf adapter generates a grouped Web view, a validated fixed display STL and separate nominal STEP drafts. Its placement scenario and print scale belong to individual jobs. Cabinet machining and external intake remain profile-specific.
 
 ## Capability contracts
 

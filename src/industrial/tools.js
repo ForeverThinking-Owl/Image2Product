@@ -182,7 +182,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_execute',
-    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Shelf jobs include a joint viewer and three static STEP poses. For a new wall check on the same revision supply motion_scenario. Inspect shelf_wall_clearance separately from job success. Omit print_scale for shelves. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
+    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Shelf jobs include a joint viewer and three static STEP poses. For a new wall check on the same revision supply motion_scenario. Inspect shelf_wall_clearance separately from job success. Shelf print_scale (0.01..1, default 0.1) creates a fixed 90-degree display STL with shaft clearance filled. Mesh checks do not establish printability. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},cad_mode:{type:'string',enum:['nominal','machined_joinery']},
       motion_scenario:{type:'object',additionalProperties:false,required:['path','start_deg','end_deg'],
         description:'Rotating shelf only. Default 90 to 270 degrees with walls unchecked. Provide equal perpendicular wall distance in mm to check the continuous path.',
@@ -199,9 +199,9 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_result',
-    description:'Read an industrial provider receipt and recheck all artifact hashes, current revision and source. Shelf jobs recheck the motion report, scene and STEP solids. Inspect the wall result separately from draft usability. Machined STEP jobs rerun actual geometry validation using the reviewed CAD runtime. usable_as_draft is not production release.',
+    description:'Rebuild and verify the fixed display STL for shelf jobs that include it. Read an industrial provider receipt and recheck all artifact hashes, current revision and source. Shelf jobs recheck the motion report, scene and STEP solids. Inspect the wall result separately from draft usability. Machined STEP jobs rerun actual geometry validation using the reviewed CAD runtime. usable_as_draft is not production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','job_id'],properties:{run_id:runIdSchema,job_id:{type:'string'}}},
-    output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:240000,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id,config,exec?.signal))},
+    output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:280000,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id,config,exec?.signal))},
   })
 
   register({

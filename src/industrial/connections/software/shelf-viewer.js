@@ -1,18 +1,25 @@
 // Self-contained shelf review. The connector owns geometry, poses and
 // continuous extrema. The page only interpolates quaternions for display.
+import {formatEngineeringNumber} from '../../product/display-number.js'
+
 export function shelfPage(payload, helpers, modules) {
+  const prototype=payload.meta.prototype
+  // Preserve the original page bytes when rechecking pre-STL receipts.
+  const mount=prototype?mountShelf.toString():mountShelf.toString().replace(',print_scale:meta.prototype.scale','')
+  const printNote=prototype?'The separate 90° display STL is fixed at '+formatEngineeringNumber(prototype.scale)+
+    '× scale with the shaft clearance filled. Physical printing is untested.':'Print prototype not run.'
   const data=JSON.stringify(payload).replaceAll('<','\\u003c')
   const boot=helpers+'\nasync function boot(){\n'+modules+
-    'await ('+mountShelf.toString()+')({THREE,GLTFLoaderClass,OrbitControlsClass,payload,dec});\n}\n'+
+    'await ('+mount+')({THREE,GLTFLoaderClass,OrbitControlsClass,payload,dec});\n}\n'+
     'boot().catch(error=>{const el=document.getElementById("loading"); el.hidden=false; el.textContent="Unable to load preview. "+error.message;});'
   return '<!doctype html><html lang="en"><head><meta charset="utf-8">'+
     '<meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob:; style-src \'unsafe-inline\'; img-src data: blob:; connect-src blob:; base-uri \'none\'; form-action \'none\'">'+
-    '<title>Rotating shelf · Motion review</title><style>'+styles+'</style></head><body>'+markup+
+    '<title>Rotating shelf · Motion review</title><style>'+styles+'</style></head><body>'+markup(printNote)+
     '<script id="i2p-data" type="application/json">'+data+'</script><script type="module">'+boot+'</script></body></html>'
 }
 
-const markup = `
+const markup = printNote => `
 <header>
   <svg class="logo" width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true">
     <path d="m2 9 13-7 13 7-13 7z" fill="#c36139"/><path d="m2 15 13 7 13-7M2 21l13 7 13-7" stroke="currentColor" stroke-width="2.5"/>
@@ -84,7 +91,7 @@ const markup = `
     <details>
       <summary>Design &amp; evidence</summary>
       <dl id="details"></dl>
-      <p>Ideal rigid wings with equal turns. Wall contact is allowed. Bearings, stops, baseboards, loads and stability are unverified. Print prototype not run. No production release.</p>
+      <p>Ideal rigid wings with equal turns. Wall contact is allowed. Bearings, stops, baseboards, loads and stability are unverified. ${printNote} No production release.</p>
     </details>
     <small>Drag to orbit · Scroll or pinch to zoom</small>
   </aside>
@@ -257,7 +264,7 @@ async function mountShelf({THREE,GLTFLoaderClass,OrbitControlsClass,payload,dec}
     const next={path:scenario.path,start_deg:scenario.start_deg,end_deg:el('until').valueAsNumber}
     if(el('distance').value!=='')next.inside_corner_axis_distance_mm=el('distance').valueAsNumber
     const request={run_id:meta.runId,revision_sha256:motion.revision_sha256,provider_id:'cadquery.assembly',
-      capability_id:'geometry.assembly',motion_scenario:next}
+      capability_id:'geometry.assembly',motion_scenario:next,print_scale:meta.prototype.scale}
     const link=document.createElement('a')
     link.href=URL.createObjectURL(new Blob([JSON.stringify(request,null,2)],{type:'application/json'}))
     link.download='shelf-wall-check.json'
