@@ -1,6 +1,6 @@
 # Rotating corner shelf calculations
 
-Use `i2p_calculate` for a standalone design study. All three operations run in the Python standard library with no credentials, network, CAD installation or project required. The returned data has `production_release: "NONE"`. A calculation does not create a reviewed product revision. For a persistent design use the review workflow below. The nominal CAD adapter produces static engineering drafts after review.
+Use `i2p_calculate` for a standalone design study. All three operations run in the Python standard library with no credentials, network, CAD installation or project required. The returned data has `production_release: "NONE"`. A calculation does not create a reviewed product revision. For a persistent design use the review workflow below. The nominal CAD adapter produces an interactive review and static STEP drafts after confirmation.
 
 ## Calculate the wall envelope
 
@@ -92,13 +92,38 @@ Example observation for reported movement. Timestamps describe one selected subj
 
 For a still, omit poses. Record only what is visible. For optional supporting files, stage authorized bytes in the run's `work/external/` directory. Add top-level `motion_media` to the reference call. Pass one VIDEO entry for an MP4 or up to 32 FRAME entries for supported images. Each entry requires `kind`, a plain ASCII basename in `filename` and the actual lowercase `sha256`. Each FRAME also requires a unique `time_s` matching a pose. The combined limit is 64 MiB. The store checks file signatures and hashes and rechecks the archived bytes on replay. It does not decode video, verify frame content or infer motion. Without local files leave the array empty. Reported observations retain their declared origin and never acquire a verified video digest.
 
-### Static shelf CAD after review
+### Shelf CAD and motion review
 
-Use the current confirmed revision only. Call i2p_provider_probe with provider_id cadquery.assembly and profile_id rotating_corner_shelf. The cabinet probe has different prerequisites. The shelf worker requires a Python installation with CadQuery and OCP, selectable with I2P_CAD_PYTHON. It uses a built-in static GLB check. The plugin never installs dependencies.
+Use the current confirmed revision. Call i2p_provider_probe with provider_id cadquery.assembly and profile_id rotating_corner_shelf. The shelf worker requires CadQuery and OCP in the Python installation selected with I2P_CAD_PYTHON. The cabinet probe has different prerequisites. The plugin never installs dependencies.
 
-Call i2p_provider_execute with run_id, revision_sha256, provider_id cadquery.assembly and capability_id geometry.assembly. Use the default nominal mode and omit print_scale. The archived revision selects the profile. Cabinet external imports and machined_joinery cannot be used for a shelf.
+Call i2p_provider_execute with run_id, revision_sha256, provider_id cadquery.assembly and capability_id geometry.assembly. Use nominal mode and omit print_scale. Cabinet external imports and machined_joinery cannot be used for a shelf.
 
-Call i2p_provider_result with run_id and job_id. Require SUCCEEDED, current_revision, integrity_ok and usable_as_draft before presenting drafts. A historical job stays tied to its original review. Regenerate after a design change. Report missing dependencies or failed rechecks explicitly. The Web page shows a single straight pose. Print, interactive movement, clearance in the actual room, hardware selection, loads and production approval are outside this route.
+The optional motion_scenario specifies a symmetric path from 90° to end_deg, inclusive, up to 270°. Supply inside_corner_axis_distance_mm only for two perpendicular walls at equal perpendicular distances from the pivot. Do not infer the distance from a photograph. The default checks the full ideal wing path with walls NOT_RUN. To compare placements, keep the confirmed revision and execute a new job for each scenario. Changing a viewing angle needs no job or revision.
+
+Call i2p_provider_result with run_id and job_id. Require SUCCEEDED, current_revision, integrity_ok and usable_as_draft before presenting drafts. Inspect shelf_self_clearance, shelf_wall_clearance and shelf_hardware separately. A successful job can show FAIL for a wall collision. Report the checked interval, peak required distance, opening at the peak and any required outward shift. NOT_RUN leaves the issue open. The model excludes hardware travel limits, loads, baseboards and physical validation.
+
+Open web/index.html locally. Use the angle slider, play/pause or 90°/180°/270° presets. Top changes the camera only. Reset restores the initial view. Compare Peak with Show end when the maximum occurs inside the path. Set up another check exports a JSON request for i2p_provider_execute. It leaves the displayed report unchanged. Use a fresh review after a design change. The print prototype remains NOT_RUN.
+
+#### Example placement check
+
+After saving the 1200 mm design, add this field to the nominal job arguments. Use the run ID and revision returned by the store.
+
+```json
+{
+  "motion_scenario": {
+    "path": "SYMMETRIC",
+    "start_deg": 90,
+    "end_deg": 270,
+    "inside_corner_axis_distance_mm": 595
+  }
+}
+```
+
+Open the offline HTML in a WebGL 2 browser. The page embeds the checked GLB, motion record and viewer assets. A model larger than 18 MiB is rejected. With the example above, the end pose fits at 270° yet the path fails near 246.34°. Increase the distance to 610 mm and run a second job. The wall check passes for that ideal case. Omitting the distance yields NOT_RUN. None of these jobs changes the design or invalidates another placement study on the same confirmed revision.
+
+The STEP poses remain discrete. The Web model uses a straight 180° bind pose with three named groups. L and R each rotate around the common local Z axis while C stays fixed. The root maps model coordinates to glTF Y up, with lengths in metres. The Python adapter uses the registered motion algorithm to generate relative unit quaternions and to evaluate the continuous envelope. The display samples include every whole degree, the requested endpoint and the exact peak. Outside a shortened interval the viewer still moves and marks the pose as unchecked. The plot and interpolation never decide the path verdict.
+
+Each record carries the job ID, design revision, normalized scenario and its SHA-256. The digest covers sorted compact ASCII JSON with integral numbers normalized to integers and a trailing newline. On replay the adapter reconstructs the record and checks group membership, vertex placement, the receipt, the offline page and the STEP files. Earlier static shelf jobs keep their original viewer and scope. An updated design or review makes earlier results historical.
 
 ### Inspect a completed job
 
@@ -110,8 +135,9 @@ Open the delivery index in the returned job directory. Treat the three assemblie
 | `engineering/parts/<ID>.step` | Individual solids in the 90° assembly coordinates |
 | `engineering/panel-schedule.csv` | One nominal row per board, including local spans, thickness and bore information |
 | `engineering/axis-placeholders.csv` | Placeholder shaft and two caps, without hardware specifications |
-| `web/index.html`, `web/model.glb` | Offline view and embedded source model in metres, straight pose, Y up |
+| `web/index.html`, `web/model.glb` | Interactive offline view with the grouped straight-pose model in metres, Y up |
 | `reports/geometry-report.json` | Build identity, part order, poses and GLB bounds |
+| `reports/shelf-motion.json` | Scenario identity, registered verdicts, poses, wall transforms and opening angles |
 | `reports/shelf-step-validation.json` | Independent solid counts, clearance and interference results per pose |
 | `scripts/`, `logs/execution-status.json` | Archived worker code, runtime identity and file digests |
 
