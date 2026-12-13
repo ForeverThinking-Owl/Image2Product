@@ -634,6 +634,14 @@
             ],
             "reference": "https://cadquery.readthedocs.io/en/stable/",
             "notes": "For rotating_corner_shelf, probe that profile for an offline articulated Web preview and independently rechecked STEP drafts. Use motion_scenario for the ideal wall check. Inspect wall status separately from job success. Shelf print_scale (0.01..1, default 0.1) controls a fixed 90-degree display STL. Only the print copy fills the pivot clearance. Physical printing is untested. Check the nominal DXF and sleeve review separately. Supply pivot_spec for a sourced dimensional check. No material, fastening or process approval. The open cabinet provides nominal STEP assembly/parts, GLB, fused scaled STL, panel schedule and projected-bound SVG. Explicit machined_joinery mode creates drilled-panel and nominal cylindrical dowel STEP engineering drafts with fresh readback; no general mating solver or production release. Probe before use.",
+            "structure_package": {
+              "tool": "i2p_structure_package",
+              "integrity_check": "i2p_structure_package_check",
+              "requires": "Pinned process study, declared stock and verification scenario, CadQuery and ezdxf",
+              "formats": ["DXF", "STEP", "CSV", "JSON", "HTML", "ZIP"],
+              "authority": "CONCEPT_ONLY",
+              "execution_route": "local_candidate"
+            },
             "structure_process": {
               "tool": "i2p_structure_process",
               "integrity_check": "i2p_structure_process_check",
@@ -695,6 +703,8 @@
               "i2p_structure_process",
               "i2p_structure_process_check",
               "i2p_structure_verify",
+              "i2p_structure_package",
+              "i2p_structure_package_check",
               "i2p_structure_cad",
               "i2p_structure_cad_check"
             ]

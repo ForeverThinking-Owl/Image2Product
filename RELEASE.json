@@ -1,9 +1,9 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.24.0-alpha.1",
+  "version": "0.25.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 45,
+  "tools": 47,
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -45,6 +45,15 @@
     "tool": "i2p_structure_verify",
     "algorithms": ["engineering.assembly_sequence_search", "engineering.rigid_body_stability", "engineering.cabinet_load_path_check"],
     "read_only": true,
+    "authority": "CONCEPT_ONLY",
+    "production_release": "NONE",
+    "machine_execution": "DISABLED"
+  },
+  "structure_package": {
+    "schema_version": "i2p-structure-package/1.0",
+    "tools": ["i2p_structure_package", "i2p_structure_package_check"],
+    "algorithms": ["manufacturing.nesting_optimize", "manufacturing.nesting_verify"],
+    "formats": ["DXF", "STEP", "CSV", "JSON", "HTML", "ZIP"],
     "authority": "CONCEPT_ONLY",
     "production_release": "NONE",
     "machine_execution": "DISABLED"

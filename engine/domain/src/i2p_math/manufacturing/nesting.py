@@ -43,7 +43,9 @@ def _grain_allows(piece,stock,rotated):
 
 
 def _orientations(piece,stock):
-    rows=[False,True] if piece['allow_rotate'] and piece['u_mm']!=piece['v_mm'] else [False]
+    # A square can still need a quarter-turn to satisfy the specified grain.
+    distinct = piece['u_mm'] != piece['v_mm'] or not _grain_allows(piece, stock, False)
+    rows=[False,True] if piece['allow_rotate'] and distinct else [False]
     return [r for r in rows if _grain_allows(piece,stock,r)]
 
 

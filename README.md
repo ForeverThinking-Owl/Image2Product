@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.24.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.25.0-alpha.1` is the development baseline.
 
 ## Who does what
 
@@ -37,6 +37,10 @@ Use [structure process studies](docs/STRUCTURE-PROCESS.md) with a pinned local C
 ## Engineering screens for concept studies
 
 Use [structure verification](docs/STRUCTURE-VERIFICATION.md) to test staged assembly, static tipping and conditional force balance on a pinned process study. Start with `i2p_structure_verify` using both receipt pairs. Keep nonunique load sharing and unverified strength unresolved. The tool reads existing snapshots and leaves Product IR unchanged.
+
+## Manufacturing review packages
+
+Use [manufacturing review packages](docs/STRUCTURE-PACKAGE.md) to compare declared inventory with actual rough blanks. The plugin rechecks the process study and verification scenario, verifies the cut layout and exports an offline review page and ZIP with dimensioned drawings, per-face DXFs, STEP, schedules, a BOM and proposed operation dependencies. These files remain on hold.
 
 ## Iterative workflow
 

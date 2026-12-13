@@ -31,8 +31,8 @@ def locations(config, study):
     return points
 
 
-def verify(folder, receipt_sha256, study_id, study_sha256, scenario, configuration):
-    model, _ = snapshot(folder, receipt_sha256)
+def load_study(folder, receipt_sha256, study_id, study_sha256):
+    model, step = snapshot(folder, receipt_sha256)
     require(isinstance(study_id, str) and re.fullmatch("[0-9a-f]{32}", study_id), "Invalid study ID")
     root = Path(folder).parent.parent / "structure-studies" / study_id
     require(root.resolve(strict=True) == root, "Invalid study path")
@@ -54,6 +54,15 @@ def verify(folder, receipt_sha256, study_id, study_sha256, scenario, configurati
     require(study["status"] == "NEED_CAD_CHECK" and saved["status"] == "READY_FOR_REVIEW"
             and all(study[k] == saved[k] for k in ("members", "joinery", "hardware")),
             "Recreate the process study with the current geometry and joint solver")
+    return model, study, plan, read, step
+
+
+def verify(folder, receipt_sha256, study_id, study_sha256, scenario, configuration):
+    model, study, plan, read, _ = load_study(folder, receipt_sha256, study_id, study_sha256)
+    return review(model, study, plan, read, scenario, configuration)
+
+
+def review(model, study, plan, read, scenario, configuration):
     if scenario is None:
         return guide(model, study)
     require(isinstance(scenario, dict), "Expected a scenario")

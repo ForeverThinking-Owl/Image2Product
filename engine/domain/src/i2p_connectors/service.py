@@ -78,6 +78,12 @@ def structure_verify(folder, receipt_sha256, study_id, study_sha256, scenario, c
     return verify(folder, receipt_sha256, study_id, study_sha256, scenario, configuration(configuration_values))
 
 
+def structure_package(folder, receipt_sha256, study_id, study_sha256, stock, scenario, directory, configuration_values=None):
+    from .adapters.structure_delivery import generate
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return generate(folder, receipt_sha256, study_id, study_sha256, stock, scenario, directory, configuration(configuration_values))
+
+
 def execute_mesh(provider_id, operation, run_root, input_path, input_sha256, output_path,
                  parameters, configuration_values=None):
     value = adapter(provider_id, "connector_tools")

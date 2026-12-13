@@ -2,6 +2,7 @@
 import {readFileSync} from 'node:fs'
 import {structureCad} from '../connections/software/structure-cad.js'
 import {structureProcess,structureVerify} from '../connections/software/structure-process.js'
+import {structurePackage} from '../connections/software/structure-package.js'
 import {runDomain} from '../python-domain.js'
 import {bytes, sha} from './store.js'
 
@@ -86,10 +87,11 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const base=handler===structureCad?'i2p_structure_cad':'i2p_structure_process'
-    const name=handler===structureVerify?'i2p_structure_verify':base+(check?'_check':'')
+    const names=new Map([[structureCad,'i2p_structure_cad'],[structureProcess,'i2p_structure_process'],
+      [structureVerify,'i2p_structure_verify'],[structurePackage,'i2p_structure_package']])
+    const name=names.get(handler)+(check&&handler!==structureVerify?'_check':'')
     register({name,description,parameters,output,
-      isConcurrencySafe:()=>check,timeoutMs:handler===structureCad?260000:350000,
+      isConcurrencySafe:()=>check,timeoutMs:handler===structurePackage?420000:handler===structureCad?260000:350000,
       async execute(args,exec){
         return safeResult(async()=>{
           if(Object.keys(args).some(k=>!Object.hasOwn(parameters.properties,k)))throw Error('Unexpected structure CAD input')
@@ -151,6 +153,17 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   cadTool(true,'Omit scenario for a template. Check staged assembly and/or static tipping on pinned G3 cores. Optional resistance checks reaction balance and declared limits. No rating or release.',
     object({...candidate,study_id:string(32),study_sha256:binding,scenario},
       ['preview_id','receipt_sha256','study_id','study_sha256']),structureVerify)
+  const option=all({id:string(60),material:string(60),gauge_mm:positive,u_mm:positive,v_mm:positive,
+    kerf_mm:{type:'number',minimum:0},trim_mm:{type:'number',minimum:0},grain_axis:choice(['U','V','NONE']),
+    available:{type:'integer',minimum:1,maximum:1000},unit_cost:string(19),kind:choice(['NEW_STOCK','REMNANT']),
+    source:string(240)})
+  const stock=all({options:list(option,12,1),currency_code:string(3),allow_rotate:mapOf({type:'boolean'})})
+  const study={...candidate,study_id:string(32),study_sha256:binding}
+  const pins=['preview_id','receipt_sha256','study_id','study_sha256']
+  cadTool(false,'Request a stock template with both receipt pairs. Supply stock plus G4 assembly and stability for a local draft DXF, BOM, cutting and operation review ZIP. Always on hold.',
+    object({...study,stock,scenario},pins),structurePackage)
+  cadTool(true,'Verify package, study, CAD and source pins. No regeneration or release.',
+    object({...study,package_id:string(32),package_sha256:binding},[...pins,'package_id','package_sha256']),structurePackage)
   expose('structure_draft',
     'Draft a rectangular concept. Start with layout alone for required parameters and an editable definition. Use custom with a definition to recompose. A run requires one subject, host and current guide binding. No CAD or revision.',
     object(proposal,['layout']))

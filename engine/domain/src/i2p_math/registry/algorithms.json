@@ -923,7 +923,7 @@
     {
       "id": "manufacturing.nesting_optimize",
       "group": "manufacturing",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "implemented",
       "backend_policy": "python_preferred",
       "native_operation": null,
