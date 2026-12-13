@@ -1,4 +1,4 @@
-# Image2Project tool workflow (40 active tools)
+# Image2Project tool workflow (42 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -42,6 +42,14 @@ For a subject from i2p_product_analysis, inspect draft_layouts. Supply one origi
 Definitions contain members, connections and clearances. Size and offset are X/Y/Z arrays of signed sums of named dimensions or "0". Align each axis with min, center, max, before or after relative to the envelope or a member. Use supported_by from upper to lower member or attached_to across contacting faces. Check directed clearances from the first high face to the second low face.
 
 NEED_PARAMETERS requests missing inputs. REVISE requires geometry changes. REVIEW_CONTACTS reports unaccounted face contacts. READY_FOR_REVIEW invites concept review only. Never submit this nominal schedule for machining. Use the registered engineering profile for actual execution.
+
+## Structure CAD
+
+When a local CAD study is requested, call i2p_structure_cad with the full original i2p_structure_draft arguments. The tool recalculates the draft and requires READY_FOR_REVIEW. Repeat the original subject, host, run_id and current source_binding_sha256 for a run. Use an independent proposal for a standalone design. Never submit a draft response as trusted geometry.
+
+Optional profiles map member IDs to local XY outlines extruded along Z. Default box. Use {"type":"cylinder"} for a square footprint, {"type":"rounded_rectangle","radius_mm":30} for vertical corner fillets, or {"type":"polygon","points_mm":[[0,0],[400,0],[400,240],[0,200]]} for a simple outline spanning its entire 400 by 240 mm envelope. After changing a profile recheck all contacts. A missing interface requires a revised proposal.
+
+Keep the returned preview_id and receipt_sha256. Call i2p_structure_cad_check with both values and the original run_id if present. Open index.html offline to inspect the actual GLB, isolate members and separate them. Use assembly.step for solid review and exploded.svg for the drawing. Report candidate status, assumptions and limitations. No machine execution, physical qualification, final provider job or revision is implied.
 
 ## Early shape exploration
 

@@ -1,6 +1,6 @@
 # Industrial plugin architecture
 
-Current version **0.21.0-alpha.1**. Image2Project gives general-purpose agents a common way to describe a product, apply engineering rules and verify deliverables. The host coordinates the task. The user decides the design intent, confirms the nominal design and authorizes external actions.
+Current version **0.22.0-alpha.1**. Image2Project gives general-purpose agents a common way to describe a product, apply engineering rules and verify deliverables. The host coordinates the task. The user decides the design intent, confirms the nominal design and authorizes external actions.
 
 ## Architecture
 
@@ -45,6 +45,8 @@ For example, on a furniture poster the host can associate a printed size with th
 Today the reviewed furniture routes cover the open cabinet and [rotating corner shelf](ROTATING-CORNER-SHELF.md). Use `i2p_furniture_reference` for supported observations and `i2p_furniture_parameters` to review the proposed design before `i2p_furniture_save`. A shelf still can show two wings without establishing how they move. Record the intended motion separately. A dining table or sofa has no registered furniture engineering route yet. Keep the observations and describe the missing capability instead of forcing a cabinet or shelf match.
 
 For a concept outside a registered engineering profile, the host can propose a [parametric assembly](PARAMETRIC-STRUCTURE.md). The shared Python solver checks the nominal geometry. Keep observations and proposed members separate, including when they use the same role.
+
+[Structure CAD](STRUCTURE-CAD.md) uses the local CadQuery interpreter to generate concept files for a complete proposal. Its receipt covers a single unapproved preview. The revision-bound cabinet and shelf gateway remains the route for engineering delivery.
 
 ## Capability contracts
 

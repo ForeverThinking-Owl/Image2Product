@@ -93,7 +93,8 @@ def parse_glb(raw):
     return doc,raw[28+n:]
 
 
-def glb_panels(raw):
+def glb_panels(raw, *, max_meshes=55, max_triangles=MAX_TRIANGLES):
+    """Keep external intake limits by default. Local curved CAD uses a separate budget."""
     doc,bin_data=parse_glb(raw)
     fields(doc,'asset scene scenes nodes meshes accessors bufferViews buffers materials',('asset','scenes','nodes','meshes','accessors','bufferViews','buffers'))
     fields(doc['asset'],'version generator copyright minVersion',('version',))
@@ -112,7 +113,7 @@ def glb_panels(raw):
         if key in cache: return cache[key]
         a=accessors[index]; fields(a,'bufferView byteOffset componentType count type min max name',('bufferView','componentType','count','type'))
         j=integer(a['bufferView'],0,len(views)-1); view=views[j]; used_accessors.add(index); used_views.add(j)
-        count=integer(a['count'],1,MAX_TRIANGLES*3); component=a['componentType']
+        count=integer(a['count'],1,max_triangles*3); component=a['componentType']
         if position or normal:
             require(component==5126 and a['type']=='VEC3' and view.get('target',34962)==34962,"unsupported GLB vertex accessor"); fmt='<3f'
         else:
@@ -136,7 +137,7 @@ def glb_panels(raw):
         color=vector(pbr.get('baseColorFactor',[1,1,1,1]),4)
         require(all(0<=x<=1 for x in color) and color[3]==1 and all(0<=number(pbr.get(k,1))<=1 for k in ('metallicFactor','roughnessFactor')),"invalid GLB opaque color/material")
         require(all(0<=x<=1 for x in vector(m.get('emissiveFactor',[0,0,0]),3)),"invalid GLB emissive factor")
-    meshes=array(doc['meshes'],55); nodes=array(doc['nodes'],512); scenes=array(doc['scenes'],1,1)
+    meshes=array(doc['meshes'],max_meshes); nodes=array(doc['nodes'],512); scenes=array(doc['scenes'],1,1)
     integer(doc.get('scene',0),0,0); fields(scenes[0],'name nodes',('nodes',))
     roots=array(scenes[0]['nodes'],512); seen=set(); used_meshes=set(); groups=[]; total=0
     pending=[(i,identity(),0) for i in roots]
@@ -147,18 +148,18 @@ def glb_panels(raw):
         if 'children' in node: pending.extend((i,world,depth+1) for i in array(node['children'],512,0))
         if 'mesh' not in node: continue
         j=integer(node['mesh'],0,len(meshes)-1); used_meshes.add(j); mesh=meshes[j]; fields(mesh,'name primitives',('primitives',)); triangles=[]
-        for p in array(mesh['primitives'],MAX_TRIANGLES):
+        for p in array(mesh['primitives'],max_triangles):
             fields(p,'attributes indices material mode',('attributes','indices')); require(p.get('mode',4)==4,"only GLB triangle primitives supported")
             attr=p['attributes']; fields(attr,'POSITION NORMAL',('POSITION',)); positions=read_accessor(attr['POSITION'],position=True)
             if 'NORMAL' in attr: require(len(read_accessor(attr['NORMAL'],normal=True))==len(positions),"GLB normal count mismatch")
             if 'material' in p: integer(p['material'],0,len(materials)-1)
             indices=[v[0] for v in read_accessor(p['indices'])]; require(len(indices)%3==0 and set(indices)==set(range(len(positions))),"GLB invalid or unused vertex indices")
-            total+=len(indices)//3; require(total<=MAX_TRIANGLES,"GLB triangle limit exceeded")
+            total+=len(indices)//3; require(total<=max_triangles,"GLB triangle limit exceeded")
             verts=[]
             for pos in positions:
                 x,y,z=[number(math.fsum(world[i][k]*(*pos,1)[k] for k in range(4))) for i in range(3)]
                 verts.append((1000*x,-1000*z,1000*y))  # glTF +Y up, +Z front, metres -> cabinet mm
             triangles.extend(tuple(verts[k] for k in indices[i:i+3]) for i in range(0,len(indices),3))
-        groups.append(triangles); require(len(groups)<=55,"too many GLB mesh instances")
+        groups.append(triangles); require(len(groups)<=max_meshes,"too many GLB mesh instances")
     require(len(seen)==len(nodes) and len(used_meshes)==len(meshes) and len(used_accessors)==len(accessors) and len(used_views)==len(views),"unreferenced GLB scene or buffer objects")
     return groups

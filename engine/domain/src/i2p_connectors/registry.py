@@ -34,6 +34,7 @@ def capabilities(capability=None, group=None, details=False, binding=None, provi
             row["providers"] = [
                 dict({key: p[key] for key in ("id", "label", "transport", "binding", "availability",
                                          "provider_kind", "execution_route", "tool_names")},
+                     **({"structure_candidate": p["structure_candidate"]} if "structure_candidate" in p else {}),
                      **({"cad_modes": p["cad_modes"]} if "cad_modes" in p else {}))
                 for p in providers
             ]

@@ -10,7 +10,7 @@ const STAGES=new Map();
 for(const [stage,names] of Object.entries({
  RECOGNIZE:['create_project','save_recognition','confirm'],
  SOLVE:['furniture_reference','furniture_parameters','furniture_save','calculate','set_size','build_prompt','prompt_card'],
- PROFESSIONAL_EXECUTION:['provider_probe','provider_execute','external_artifact_import','tripo_balance','tripo_submit','tripo_status','render_views','lock_model','fallback_model','connections_refresh'],
+ PROFESSIONAL_EXECUTION:['structure_cad','provider_probe','provider_execute','external_artifact_import','tripo_balance','tripo_submit','tripo_status','render_views','lock_model','fallback_model','connections_refresh'],
  DELIVER:['provider_result','web_deliverable','print_deliverable','engineering_deliverable','build_pattern'],
  CONNECT_HARDWARE:['hardware_check'],FEEDBACK:['iteration_feedback','quality_control']
 }))for(const n of names)STAGES.set('i2p_'+n,stage);

@@ -1,9 +1,9 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.21.0-alpha.1",
+  "version": "0.22.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 40,
+  "tools": 42,
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -20,6 +20,16 @@
     "authority": "CONCEPT_ONLY",
     "read_only": true,
     "production_release": "NONE"
+  },
+  "structure_cad": {
+    "schema_version": "i2p-structure-candidate/1.0",
+    "tools": ["i2p_structure_cad", "i2p_structure_cad_check"],
+    "provider": "cadquery.assembly",
+    "profiles": ["box", "cylinder", "rounded_rectangle", "polygon"],
+    "outputs": ["assembly.step", "model.glb", "exploded.svg", "index.html"],
+    "authority": "CONCEPT_ONLY",
+    "production_release": "NONE",
+    "machine_execution": "DISABLED"
   },
   "algorithms": 50,
   "provider_inventory": 63,

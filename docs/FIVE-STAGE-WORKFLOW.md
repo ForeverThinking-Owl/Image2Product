@@ -24,6 +24,8 @@ Archive original image and its hash; inspect actual content. Identify category, 
 
 After identifying and confirming the subject and obtaining any required image-transfer/payment authorization, prefer a registered Tripo or Meshy shape-generation route. Use i2p_capabilities and i2p_connections_refresh. Today Tripo has a REST adapter; Meshy remains a planned provider, not an executable route. Download a candidate and call i2p_web_deliverable with purpose=candidate before model locking. The separate Web snapshot is explicitly unapproved and does not update the final delivery or Product IR HEAD. Local trimesh inspection measures static generated-scene axis-aligned extents and ratios; if unavailable, the Web preview may still be shown with proportions marked unavailable. Confirm semantic width/height/depth axes from actual views. Generated proportions are not measurements of the original. Use a real or desired reference dimension to propose remaining nominal dimensions; retain image and specification conflicts. Early Web review is a provisional use of the existing Web channel, not a fourth delivery.
 
+An independent [geometry candidate](STRUCTURE-CAD.md) can be requested after solving a complete parametric structure. If a profile removes a contact, return to the layout and adjust the proposal. Preserve the source binding through review.
+
 ## 2. Solve and complete the design
 
 For early rectangular assemblies, use [parametric drafts](PARAMETRIC-STRUCTURE.md) to compare dimensions and contacts. Return to recognition if the proposed parts conflict with the selected object. Preserve the separate profile and revision checks for engineering work.

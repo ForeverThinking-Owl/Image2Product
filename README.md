@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.21.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.22.0-alpha.1` is the development baseline.
 
 ## Who does what
 
@@ -25,6 +25,10 @@ The [discovery guide](docs/PRODUCT-DISCOVERY.md) covers tables, seating, beds, c
 ## Parametric structure drafts
 
 Use [parametric structure drafts](docs/PARAMETRIC-STRUCTURE.md) to compare rectangular assemblies. Call `i2p_structure_draft` with a layout name to collect missing dimensions, then recalculate with user targets or reasoned proposals. Reuse a top on posts, a pedestal or a deck on a perimeter frame, or compose a custom layout. The solver checks relative placement, contact, interference, ground connectivity and gaps. Drafts remain separate from engineering revisions and production release.
+
+## Local concept CAD
+
+Use [structure CAD](docs/STRUCTURE-CAD.md) to generate a separate solid for each member of a complete parametric proposal. Keep the original boxes or specify round columns, circular tops, rounded corners or polygon outlines. The local CadQuery worker exports a STEP assembly, a grouped GLB, an exploded SVG and a self-contained 3D preview. Check the returned receipt with `i2p_structure_cad_check` before sharing a saved candidate. This path leaves the reviewed Product IR and final delivery jobs unchanged.
 
 ## Iterative workflow
 

@@ -48,6 +48,10 @@ Identifiers and parameter names start with a lowercase ASCII letter, followed by
 
 For each axis, `min`, `center` and `max` align the corresponding faces or centres. `before` places the high face on the reference low face. `after` places the low face on the reference high face. Apply the signed offset last. Reference order is free. Cycles and unknown IDs are rejected.
 
+## Optional geometry review
+
+For a complete proposal, pass the original inputs to [structure CAD](STRUCTURE-CAD.md). It recalculates the rectangular envelopes, applies the requested outlines and checks actual contact areas. A refinement can remove a support that appeared valid in the envelope model.
+
 ## Interpret results
 
 The registered [solver](../engine/domain/src/i2p_math/industries/furniture/parametric_structure.py) checks actual outer spans, interference, face contact, directed support, connectedness, a declared path to ground and axial clearances. The numerical boundary is 0.0000001 mm. This does not specify fabrication tolerances. A path can cross an attachment in either direction and follow a support downwards. It establishes connectivity only.

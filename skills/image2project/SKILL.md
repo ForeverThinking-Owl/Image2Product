@@ -35,7 +35,7 @@ For uncertain products or multi-object images, follow the product discovery sect
 
 ## Parametric concept review
 
-Use i2p_structure_draft for nominal rectangular members, relative placements and connection checks. Follow the structure draft section of references/workflow.md. Keep proposals separate from observations. A draft cannot create a revision, approve a profile or authorize CAD.
+Use i2p_structure_draft for nominal rectangular members, relative placements and connection checks. Follow the structure draft section of references/workflow.md. Keep proposals separate from observations. A draft cannot create a revision, approve a profile or authorize CAD. For requested concept files, use i2p_structure_cad with complete original inputs. Verify the resulting snapshot with i2p_structure_cad_check. Keep this candidate separate from reviewed jobs.
 
 ## Host visual evidence contract
 

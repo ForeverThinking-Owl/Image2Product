@@ -60,6 +60,12 @@ def execute(provider_id, capability_id, job_dir, revision_sha256, configuration_
     return value.execute(job_dir, revision_sha256, configuration(configuration_values), environment)
 
 
+def structure_cad(directory, inputs, profiles, configuration_values=None):
+    from .adapters.structure_cad import generate
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return generate(directory, inputs, profiles, configuration(configuration_values))
+
+
 def execute_mesh(provider_id, operation, run_root, input_path, input_sha256, output_path,
                  parameters, configuration_values=None):
     value = adapter(provider_id, "connector_tools")

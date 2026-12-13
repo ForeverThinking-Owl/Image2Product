@@ -630,10 +630,18 @@
             "availability": "not_probed",
             "requires": [
               "CadQuery and OCP in I2P_CAD_PYTHON, plus trimesh for cabinet nominal meshes",
-              "reviewed open-cabinet or rotating corner shelf Product IR"
+              "reviewed open-cabinet or rotating corner shelf Product IR for gateway jobs, a complete structure proposal for concept CAD"
             ],
             "reference": "https://cadquery.readthedocs.io/en/stable/",
             "notes": "For rotating_corner_shelf, probe that profile for an offline articulated Web preview and independently rechecked STEP drafts. Use motion_scenario for the ideal wall check. Inspect wall status separately from job success. Shelf print_scale (0.01..1, default 0.1) controls a fixed 90-degree display STL. Only the print copy fills the pivot clearance. Physical printing is untested. Check the nominal DXF and sleeve review separately. Supply pivot_spec for a sourced dimensional check. No material, fastening or process approval. The open cabinet provides nominal STEP assembly/parts, GLB, fused scaled STL, panel schedule and projected-bound SVG. Explicit machined_joinery mode creates drilled-panel and nominal cylindrical dowel STEP engineering drafts with fresh readback; no general mating solver or production release. Probe before use.",
+            "structure_candidate": {
+              "tool": "i2p_structure_cad",
+              "integrity_check": "i2p_structure_cad_check",
+              "profiles": ["box", "cylinder", "rounded_rectangle", "polygon"],
+              "formats": ["STEP", "GLB", "SVG", "HTML"],
+              "authority": "CONCEPT_ONLY",
+              "execution_route": "local_candidate"
+            },
             "cad_modes": {
               "nominal": {
                 "default": true,
@@ -674,7 +682,9 @@
             "tool_names": [
               "i2p_provider_probe",
               "i2p_provider_execute",
-              "i2p_provider_result"
+              "i2p_provider_result",
+              "i2p_structure_cad",
+              "i2p_structure_cad_check"
             ]
           },
           {
