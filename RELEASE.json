@@ -1,10 +1,10 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.16.0-alpha.1",
+  "version": "0.17.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 36,
-  "algorithms": 43,
+  "algorithms": 44,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture",
@@ -21,6 +21,16 @@
       "outputs": ["panel_dxf_mm", "panel_register_csv", "shelf_review_html", "dimensional_report_json"],
       "authority": "ENGINEERING_DRAFT",
       "machine_execution": "DISABLED"
+    },
+    "pivot_stack": {
+      "schema_version": "i2p-shelf-pivot-stack/1.0",
+      "algorithm": "furniture.rotating_shelf_pivot_stack",
+      "candidate_type": "THREE_THRUST_WASHERS",
+      "inputs": ["pivot_spec", "stack_spec"],
+      "outputs": ["pivot_review_html", "pivot_stack_report_json"],
+      "on_dimensional_pass": ["pivot_components_csv", "pivot_stack_step"],
+      "authority": "ENGINEERING_DRAFT",
+      "production_release": "NONE"
     },
     "prototype": {
       "schema_version": "i2p-rotating-shelf-prototype/1.0",
@@ -39,16 +49,16 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.20.0",
+    "catalog_version": "1.21.0",
     "kinds": 9,
-    "entries": 62,
+    "entries": 63,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 26
+    "python_only": 28
   },
   "external_artifact_intake": {
     "contracts": 20,

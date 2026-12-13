@@ -161,6 +161,35 @@ Read `reports/shelf-manufacturing.json` for the candidate, per-check intervals, 
 
 Keep drawings at 1:1 in mm. `OUTLINE` is a closed face boundary. `BORE_THRU` is a separate circle to subtract through each arm. Horizontal views use X and Y at 90° with the lower left of the bounds as the drawing origin. Uprights use V,Z for dividers and U,Z for backs. A back rectangle is the flat blank only. Read its offset `SECTION` separately for the rounded vertical edge. Exclude `NOTES` and the section view from the outline. Resolve material, grain, edge treatment, joints, fasteners, machine compensation and inspection before preparing any process. Machine execution is disabled and production release is `NONE`.
 
+### Compare a three-washer pivot
+
+Use this optional study to evaluate a different cap and shaft arrangement without moving any nominal board, changing a hole or changing the total nominal height. The Web scene, full assemblies, original pivot report and display STL retain the baseline. The engineering channel holds a separate 90° subassembly of the bored arms and proposed hardware envelopes. Never combine the two sets of axial parts.
+
+For a calculation call `i2p_calculate` with `algorithm_id` equal to `furniture.rotating_shelf_pivot_stack`. Supply `inputs.parameters`, `inputs.pivot_spec` as specified above and `inputs.stack_spec` as below. For a reviewed shelf CAD job pass both specifications as top-level fields of `i2p_provider_execute`. Omit the stack when its design limits are unavailable. A stack alone, missing limits, extra fields or a change to a nominal datum will be rejected. Supply both specifications again for each new job.
+
+| Field in `stack_spec` | Meaning |
+|---|---|
+| `type` | `THREE_THRUST_WASHERS` |
+| `candidate_id`, `source` | Proposal ID and an object with nonempty `locator` and `applicability`. Record the drawing or specification revision and its applicable conditions. |
+| `shaft_length_mm` | Inner cap face separation, equal to shaft length |
+| `lower_cap_mm`, `upper_cap_mm` | Solid end cap thicknesses at the original diameter |
+| `lower_washer_mm`, `thrust_washer_mm`, `upper_washer_mm` | Washer thicknesses below the left bottom arm, between the two bottom arms and above the right top arm |
+| `washer_od_mm`, `washer_id_mm` | Common outer and inner diameters for each washer |
+| `end_play_mm` | Permitted positive axial play as [minimum, maximum] |
+| `min_land_mm` | Required minimum supported radial washer width as one positive number |
+
+The eight length, thickness and diameter fields use **[minimum, nominal, maximum]** in millimetres. Use ordered positive limits. The original sleeve input continues to use two-element ranges. The source strings record declarations. Independently check the actual evidence, including the sleeve ID after installation.
+
+At nominal size the lower cap and lower washer must total 6 mm. The middle thrust washer must equal the right-wing lift minus the panel thickness. Both caps plus the shaft must equal the reviewed height. The upper washer and remaining play share the original 4 mm budget with the new upper cap. The shaft ends at the inner faces of the caps. The component list uses the actual nominal shaft diameter, midpoint sleeve length and installed ID, and the smaller of nominal bore and midpoint sleeve OD for the representative sleeve envelope.
+
+The model seats the left wing on the lower washer and the right wing on the middle washer. It assumes horizontal contact, coaxial washers, rigid wing pitches and independent part sizes. Subtract the lower washer, bottom left arm, middle washer, right-wing span, top right arm and upper washer from the inner cap spacing. Check both ends of the resulting play interval. At full relative lift, the bottom left thickness and middle washer cancel from the relative offset. The lifted gap check accounts for that dependency.
+
+Keep three conclusions separate after `i2p_provider_result` succeeds for the current revision.
+
+- `shelf_pivot_dimensions` describes the original fixed cap faces. Its failure stays visible even when the proposed stack passes.
+- `shelf_pivot_stack` describes the proposed arrangement. On failure read the limits and margins in `reports/pivot-stack.json` and `engineering/pivot-review.html`. A failed proposal has no alternative STEP or component CSV. A passing proposal adds both and requires `shelf_pivot_stack_step` to pass independent solid readback.
+- `shelf_hardware` remains `NOT_RUN`. The nominal side panels reach the same floor plane as the lower cap. Resolve support and floor clearance, actual tolerance data, attachments, wear, stiffness, loading, stability and assembly before fabrication. No production release or machine action is available.
+
 ### Inspect a completed job
 
 Open `delivery-index.json` in the returned job directory. Follow `channels` for the three entry points and `categories` for file digests. Evidence, scripts, inputs and logs support the three channels. A draft never changes `production_release` from `NONE`. Treat the three assemblies as alternative placements of the same physical parts. Never add the three counts together.
@@ -174,6 +203,8 @@ Open `delivery-index.json` in the returned job directory. Follow `channels` for 
 | `engineering/panel-register.csv` | Board IDs, drawing axes, extent, thickness, unresolved decisions and matching STEP files |
 | `engineering/shelf-review.html` | Printable profiles, levels and pivot review |
 | `reports/shelf-manufacturing.json` | Revision, job, source STEP and drawing hashes, validation summary and dimensional checks |
+| `engineering/pivot-review.html`, `reports/pivot-stack.json` | Optional comparison, declared intervals, checks, unresolved work and evidence |
+| `engineering/pivot-components.csv`, `engineering/pivot-stack.step` | Only for a passing stack. One shaft, two caps, three washers and a sleeve at each arm, with the arms shown for context in the STEP. |
 | `engineering/axis-placeholders.csv` | Placeholder shaft and two caps, without hardware specifications |
 | `web/index.html`, `web/model.glb` | Interactive offline view with the grouped straight-pose model in metres, Y up |
 | `print/prototype.stl` | Fixed binary display mesh in mm, Z up |

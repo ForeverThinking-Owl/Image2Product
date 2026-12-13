@@ -46,7 +46,7 @@ async function callPython(channel,operation,args={},options={}){
   if(options.signal?.aborted)throw Error('domain call cancelled');
   let output;
   try{
-   const running=exec(python,['-I','-B',entry],{signal:options.signal,timeout:connector?(operation==='execute_model'?modelTimeout:operation==='validate_external_step'?150000:operation==='execute_machined_step'?270000:operation==='verify_rotating_shelf'?310000:operation==='verify_machined_step'?175000:operation==='execute_mesh'?390000:operation==='execute'?370000:operation==='probe'?70000:15000):math?35000:application?30000:15000,maxBuffer:outputLimit,windowsHide:true,encoding:'utf8'});
+   const running=exec(python,['-I','-B',entry],{signal:options.signal,timeout:connector?(operation==='execute_model'?modelTimeout:operation==='validate_external_step'?150000:operation==='execute_machined_step'?270000:operation==='verify_rotating_shelf'?335000:operation==='verify_machined_step'?175000:operation==='execute_mesh'?390000:operation==='execute'?410000:operation==='probe'?70000:15000):math?35000:application?30000:15000,maxBuffer:outputLimit,windowsHide:true,encoding:'utf8'});
    running.child.stdin.on('error',()=>{});
    running.child.stdin.end(payload,'utf8');
    output=await running;

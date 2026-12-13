@@ -36,6 +36,21 @@ const pivotSpec={
     min_wall_mm:{type:'number',minimum:0.000001,maximum:100000}
   }
 }
+const stackDimensions=['shaft_length_mm','lower_cap_mm','upper_cap_mm','lower_washer_mm','thrust_washer_mm',
+  'upper_washer_mm','washer_od_mm','washer_id_mm']
+const stackSpec={
+  type:'object',additionalProperties:false,
+  description:'Optional rotating shelf proposal. Requires pivot_spec. Each dimension uses [minimum, nominal, maximum] in mm. Supply sources and explicit end play limits.',
+  required:['type','candidate_id','source',...stackDimensions,'end_play_mm','min_land_mm'],
+  properties:{
+    type:{type:'string',enum:['THREE_THRUST_WASHERS']},
+    candidate_id:pivotSpec.properties.candidate_id,source:pivotSpec.properties.source,
+    ...Object.fromEntries(stackDimensions.map(key=>[key,{type:'array',minItems:3,maxItems:3,
+      items:{type:'number',minimum:0.000001,maximum:100000}}])),
+    end_play_mm:pivotRange('Permitted positive axial play [minimum, maximum].'),
+    min_land_mm:{type:'number',minimum:0.000001,maximum:100000,description:'Minimum supported radial bearing width.'}
+  }
+}
 const TEXT = value => [{ type:'text', text:value }]
 
 export function registerIndustrialTools({register,resolveEnv,config}) {
@@ -205,9 +220,9 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_execute',
-    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Shelf jobs include a joint viewer, three STEP poses, per-panel DXFs and a printable review. Supply pivot_spec to check one candidate. Check shelf_pivot_dimensions independently of job status. For a new wall check on the same revision supply motion_scenario. Inspect shelf_wall_clearance separately from job success. Shelf print_scale (0.01..1, default 0.1) creates a fixed 90-degree display STL with shaft clearance filled. Mesh checks do not establish printability. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
+    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Shelf jobs include a joint viewer, three STEP poses, per-panel DXFs and a printable review. Supply pivot_spec for the original cap layout. Add stack_spec to check a separate washer stack. Inspect shelf_pivot_dimensions and shelf_pivot_stack separately from job status. For a new wall check on the same revision supply motion_scenario. Inspect shelf_wall_clearance separately from job success. Shelf print_scale (0.01..1, default 0.1) creates a fixed 90-degree display STL with shaft clearance filled. Mesh checks do not establish printability. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},cad_mode:{type:'string',enum:['nominal','machined_joinery']},
-      pivot_spec:pivotSpec,
+      pivot_spec:pivotSpec,stack_spec:stackSpec,
       motion_scenario:{type:'object',additionalProperties:false,required:['path','start_deg','end_deg'],
         description:'Rotating shelf only. Default 90 to 270 degrees with walls unchecked. Provide equal perpendicular wall distance in mm to check the continuous path.',
         properties:{path:{type:'string',enum:['SYMMETRIC']},start_deg:{type:'number',minimum:90,maximum:90},

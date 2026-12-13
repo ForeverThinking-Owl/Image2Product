@@ -1082,6 +1082,30 @@
       "native_transport": null,
       "input_adapter": "python",
       "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "furniture.rotating_shelf_pivot_stack",
+      "group": "furniture",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "parameters",
+        "pivot_spec",
+        "stack_spec"
+      ],
+      "description": "Check a two-wing pivot with three thrust washers, plain sleeves and revised end caps inside the reviewed nominal height",
+      "formula": "End play = shaft span - lower washer - bottom left arm thickness - thrust washer - rigid wing span - top right arm thickness - upper washer. Cancel shared dimensions before bounding lifted arm gaps.",
+      "assumptions": [
+        "Use the reviewed eight dimensions, an unflanged sleeve declaration and a three-washer candidate. All dimensions in mm.",
+        "Rigid wings, exact pitches and independent closed limits. Gravity seats the assembly. The washers remain concentric.",
+        "The separate candidate keeps nominal board positions. No load, friction, retention, alignment or installation qualification."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     }
   ],
   "cabinet_fields": [

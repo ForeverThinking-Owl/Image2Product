@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.20.0",
+  "catalog_version": "1.21.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -934,6 +934,21 @@
       ],
       "algorithms": [
         "furniture.rotating_shelf_pivot_fit"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.rotating_shelf_pivot_stack",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Seated and lifted limits for a two-wing shelf pivot",
+      "statement": "Let S be the inner cap spacing, B and U the outer washer thicknesses, D the bottom left arm thickness plus the inter-wing washer, P the rigid span between the first and last arm bases on one wing, and T the top right thickness. Seated end play is S - B - D - P - T - U. Maximum possible relative wing offset is D plus that play. Cancel D before bounding the latter. Subtract opposing interval endpoints to bound all clearances.",
+      "assumptions": [
+        "One common axis, horizontal faces, coaxial sleeves and washers, rigid wings and independent sizes for distinct components. All dimensions in millimetres.",
+        "Shaft ends at inner cap faces. Positive end play and arm clearances are dimensional constraints. Real supports, floor clearance, wear and fastening remain unresolved."
+      ],
+      "algorithms": [
+        "furniture.rotating_shelf_pivot_stack"
       ],
       "source": null
     }

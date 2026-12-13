@@ -12,6 +12,7 @@ from i2p_math.execution import execute_standard
 from i2p_math.industries.furniture.rotating_corner_shelf import GEOMETRY, PROFILE_ID
 from .cadquery_adapter import candidates, digest, parse_report, regular, require, run_process, write_json
 from . import rotating_shelf_manufacturing as manufacturing
+from . import rotating_shelf_stack_review as pivot_stack
 from .rotating_shelf_mesh import MAX_BYTES as MAX_STL_BYTES, validate_prototype
 from .rotating_shelf_motion import motion_report
 from .rotating_shelf_schedules import glb_report, schedules
@@ -67,7 +68,7 @@ def probe(configuration):
             reply = parse_report(out)
             if reply.get("ok") is True and reply.get("mesh_validator") == MESH and reply.get("version"):
                 return {"available": True, "version": reply["version"], "python": python, "mesh_validator": MESH,
-                        "scope": "Shelf Web review, display STL, nominal STEP and panel DXF readback, and optional sleeve dimensions."}
+                        "scope": "Shelf Web review, display STL, nominal STEP and panel DXF readback, and optional sleeve and thrust washer proposals."}
         except subprocess.TimeoutExpired:
             timed_out = True
         except (OSError, ValueError, IndexError):
@@ -112,6 +113,10 @@ def bound_inputs(job, revision, recheck):
         if "pivot_spec" in request:
             expected.add("pivot_spec")
             require(isinstance(request["pivot_spec"], dict), "invalid shelf pivot declaration")
+        if "stack_spec" in request:
+            expected.add("stack_spec")
+            require("pivot_spec" in expected and isinstance(request["stack_spec"], dict)
+                    and request.get("plugin_version") != "0.16.0-alpha.1", "invalid pivot stack request")
     require(set(request) == expected and request["job_id"] == job.name
             and request["revision_sha256"] == revision and is_digest(revision)
             and isinstance(request["plugin_version"], str), "unexpected rotating shelf request")
@@ -135,7 +140,8 @@ def bound_inputs(job, revision, recheck):
             and model["schema_version"] == "i2p-rotating-corner-shelf/1.0"
             and execute_standard(GEOMETRY, {"parameters": model["nominal_inputs"]})["result"] == model,
             "shelf IR differs from the registered geometry")
-    return model, request.get("motion_scenario"), request.get("print_scale"), not legacy, request.get("pivot_spec")
+    return (model, request.get("motion_scenario"), request.get("print_scale"), not legacy,
+            request.get("pivot_spec"), request.get("stack_spec"))
 
 
 def worker(job, python, name, timeout, *options):
@@ -285,7 +291,9 @@ def delivery_channels(motion, prototype):
 
 def run(job, revision, environment, recheck=False):
     bound = bound_inputs(job, revision, recheck)
-    model, scenario, scale, with_drawings, candidate = bound
+    model, scenario, scale, with_drawings, candidate, spec = bound
+    stack = pivot_stack.plan(job, model, candidate, spec)
+    proposal = pivot_stack.worker_argument(stack)
     motion = motion_report(model, scenario, revision, job.name) if scenario is not None else None
     require(environment.get("mesh_validator") == MESH, "probe the shelf runtime first")
     python, version = environment["python"], environment["version"]
@@ -310,12 +318,17 @@ def run(job, revision, environment, recheck=False):
         for name in ("rotating_shelf_drawings.py", "rotating_shelf_sheet.py", "rotating_shelf_manufacturing.py"):
             scripts["scripts/" + name] = installed(name).read_bytes()
             files.append(["scripts/" + name, "drawing_adapter", DRAFT])
+    if stack:
+        for name in pivot_stack.SCRIPTS:
+            scripts["scripts/" + name] = installed(name).read_bytes()
+            files.append(["scripts/" + name, "pivot_adapter", DRAFT])
     if not recheck:
         for name in ("scripts", "reports", "logs"):
             (job / name).mkdir()
         for path, data in scripts.items():
             write_bytes(job / path, data)
-        build = worker(job, python, ENGINE, 115)
+        build = (worker(job, python, pivot_stack.WORKER, 125, "--build", proposal)
+                 if proposal else worker(job, python, ENGINE, 115))
         for path, data in csv.items():
             write_bytes(job / path, data)
     else:
@@ -331,7 +344,12 @@ def run(job, revision, environment, recheck=False):
                       "schema_version": "i2p-rotating-shelf-build/1.0", "revision_sha256": revision,
                       "parts": ids, "poses": ANGLES, "glb": glb},
             "shelf build or static appearance mismatch")
-    validation = worker(job, python, VALIDATOR, 130)
+    if proposal:
+        step_hash = digest(regular(job, pivot_stack.STEP, 18 * 1024 * 1024))
+        validation = worker(job, python, pivot_stack.WORKER, 160, "--validate", proposal)
+    else:
+        validation = worker(job, python, VALIDATOR, 150)
+    pivot_validation = validation.pop("pivot_stack", None)
     validate_report(validation, version, revision, len(ids))
     prototype = None
     if scale is not None:
@@ -341,6 +359,12 @@ def run(job, revision, environment, recheck=False):
     if with_drawings:
         extra, review = manufacturing.packet(job, model, candidate, revision, motion, hashes, recheck)
         files.extend(extra)
+    if stack:
+        if proposal:
+            hashes[pivot_stack.STEP] = step_hash
+        evidence, comparison = pivot_stack.packet(job, model, stack, review, pivot_validation,
+                                                   revision, hashes, recheck)
+        files.extend(evidence)
     require(all(digest(regular(job, p)) == value for p, value in hashes.items()),
             "shelf geometry changed during validation")
     require(bound == bound_inputs(job, revision, recheck), "shelf input changed")
@@ -358,11 +382,13 @@ def run(job, revision, environment, recheck=False):
         status["print_scale"] = scale
     if with_drawings:
         reports[manufacturing.REPORT] = review
+    if stack:
+        reports[pivot_stack.REPORT] = comparison
     for path, report in reports.items():
         if not recheck:
             write_json(job / path, report)
         actual = decode(regular(job, path))
-        if path in (MOTION_REPORT, PRINT_REPORT, manufacturing.REPORT):
+        if path in (MOTION_REPORT, PRINT_REPORT, manufacturing.REPORT, pivot_stack.REPORT):
             # Numeric quaternion components and boolean evidence flags have
             # distinct types even when Python would equate True with 1.
             require(json.dumps(actual, sort_keys=True) == json.dumps(report, sort_keys=True),
@@ -374,6 +400,8 @@ def run(job, revision, environment, recheck=False):
         result["channels"] = delivery_channels(motion, prototype)
     if with_drawings:
         manufacturing.attach_review(result, review)
+    if stack:
+        pivot_stack.attach(result, comparison)
     return result
 
 

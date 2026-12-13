@@ -8,6 +8,7 @@ from ..manufacturing.process import ALGORITHM as PROCESS_ROUTE, validate_inputs 
 from ..manufacturing.fixtures import ALGORITHM as FIXTURE_ACCESS, validate_inputs as validate_fixture_access, execute as execute_fixture_access
 from ..manufacturing.nesting import OPTIMIZE as NESTING_OPTIMIZE, VERIFY as NESTING_VERIFY, nesting_optimize, verify_nesting
 from ..industries.furniture import rotating_corner_shelf as shelf, rotating_shelf_pivot as pivot
+from ..industries.furniture import rotating_shelf_stack as stack
 from ..industries.furniture.cabinet import derive_cabinet,solve_open_cabinet
 from ..industries.furniture.reference_fit import fit_cabinet_reference
 from ..registry import cabinet_fields
@@ -33,6 +34,7 @@ SHELF_OPERATIONS = {
     shelf.GEOMETRY: shelf.derive,
     shelf.MOTION: shelf.motion,
     pivot.ALGORITHM: pivot.screen,
+    stack.ALGORITHM: stack.solve,
 }
 
 STANDARD_IDS={*SHELF_OPERATIONS,PROCESS_ROUTE,"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",
