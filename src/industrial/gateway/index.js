@@ -6,15 +6,16 @@ import {PLUGIN_VERSION} from '../../manifest.js';
 import {refreshConnection} from '../connections/refresh.js';
 import {sha,bytes,digest,safeDir,readRegular,atomic} from '../product/store.js';
 import {runConnector,runApplication} from '../python-domain.js';
-import {writeCadViewer} from '../connections/software/cadquery.js';
+import {shelf} from '../product/profiles.js';
+import {writeCadViewer,cadViewerHtml} from '../connections/software/cadquery.js';
 import {checkReinspectionBinding,verifyReinspectionGate} from '../workflow/quality-records.js';
 const options=(config,signal)=>({configured:config?.pythonPath,signal});
 const configuration=config=>({pythonPath:config?.pythonPath??'',cadPythonPath:config?.cadPythonPath??'',blenderPath:config?.blenderPath??''});
 export const providers=(config,signal)=>runConnector('providers',{},options(config,signal));
 const describe=(id,config,signal)=>runConnector('describe',{provider_id:id},options(config,signal));
-const probe=(id,config,signal)=>runConnector('probe',{provider_id:id,configuration_values:configuration(config)},options(config,signal));
-export async function probeProvider(id,config,signal){
- const p=await probe(id,config,signal);if(!p.ok)return p;
+const probe=(id,config,signal,profile_id)=>runConnector('probe',{provider_id:id,profile_id,configuration_values:configuration(config)},options(config,signal));
+export async function probeProvider(id,config,signal,profile_id){
+ const p=await probe(id,config,signal,profile_id);if(!p.ok)return p;
  return {ok:true,provider_id:id,available:p.available,version:p.version,mesh_validator:p.mesh_validator??null,reason:p.reason??null,...(p.scope?{scope:p.scope}:{})};
 }
 async function artifact(root,file,id,kind,authority){
@@ -26,8 +27,14 @@ const indexFor=(receipt,outputs,pluginVersion=PLUGIN_VERSION)=>({schema_version:
 async function revisionJob(store,revision,provider,capability,fields,signal,execute){
  return store.locked(async()=>{
   const rev=await store.current(revision);
-  if(rev.doc.product_ir.profile_id==='rotating_corner_shelf')throw Error('Rotating shelf provider execution unavailable');
-  const jobId=randomUUID(),jobs=await safeDir(store.root,path.join(store.dir,'jobs')),jobDir=path.join(jobs,jobId);
+  const jobId=randomUUID();
+  if(rev.doc.product_ir.profile_id===shelf.id){
+   if(provider.id!=='cadquery.assembly'||capability!=='geometry.assembly'||fields.cad_mode||fields.external_intake)
+    throw Error('Rotating shelves require nominal CadQuery execution. Cabinet imports and machining are unsupported.');
+   if(Object.hasOwn(fields,'print_scale'))throw Error('Rotating shelf print prototypes are unavailable. Omit print_scale.');
+   fields={job_id:jobId,transition_sha256:rev.transition_sha256};
+  }else if(!fields.cad_mode&&!fields.external_intake)fields={print_scale:fields.print_scale??0.1};
+  const jobs=await safeDir(store.root,path.join(store.dir,'jobs')),jobDir=path.join(jobs,jobId);
   await fs.mkdir(jobDir);
   const inputs=await safeDir(store.root,path.join(jobDir,'inputs'));
   const request=path.join(inputs,'request.json'),receiptFile=path.join(jobDir,'receipt.json');
@@ -84,13 +91,16 @@ export async function executeProvider(store,args,config,signal){
  }
  const printScale=args.print_scale??0.1;
  if(typeof printScale!=='number'||!Number.isFinite(printScale)||printScale<0.01||printScale>1)throw Error('print_scale must be 0.01..1');
- return revisionJob(store,args.revision_sha256,{id:args.provider_id,version:'unknown',transport:adapter.transport},args.capability_id,{print_scale:printScale},signal,async({rev,jobDir,inputs,receipt})=>{
-  const environment=await probe(args.provider_id,config,signal);if(!environment.ok)throw Error(environment.error);receipt.provider.version=environment.version;
+ return revisionJob(store,args.revision_sha256,{id:args.provider_id,version:'unknown',transport:adapter.transport},args.capability_id,Object.hasOwn(args,'print_scale')?{print_scale:printScale}:{},signal,async({rev,jobDir,inputs,receipt})=>{
+  const isShelf=rev.doc.product_ir.profile_id===shelf.id;
+  const environment=await probe(args.provider_id,config,signal,isShelf?shelf.id:undefined);if(!environment.ok)throw Error(environment.error);receipt.provider.version=environment.version;
   const capabilitySnapshot=await refreshConnection(args.provider_id,{online:false,configured:config?.pythonPath,signal,probe:async()=>environment});
+  if(isShelf&&!capabilitySnapshot.ok)throw Error('Missing shelf runtime snapshot');
   if(capabilitySnapshot.ok){const file=path.join(inputs,'provider-capability.json');await fs.writeFile(file,bytes(capabilitySnapshot.snapshot),{flag:'wx'});receipt.inputs.push(await artifact(store.root,file,'inputs/provider-capability.json','capability_snapshot','EXTERNAL_REFERENCE'))}
   if(!environment.available)return {blocked:environment.reason||'Provider unavailable'};
   const result=await runConnector('execute',{provider_id:args.provider_id,capability_id:args.capability_id,job_dir:jobDir,revision_sha256:rev.revision,configuration_values:configuration(config),environment},options(config,signal));
   if(signal?.aborted)throw Error('cancelled');
+  if(isShelf&&(result.ok!==true||result.version!==environment.version))throw Error('Invalid rotating shelf execution result');
   await writeCadViewer({jobDir,rev});
   result.files.splice(1,0,['web/index.html','web_preview','CONCEPT']);
   if(rev.doc.product_ir.joinery_model){
@@ -211,6 +221,35 @@ async function verifyMachined(store,jobDir,r,request,config,signal){
  if(!same(inputs,r.inputs)||!same([...outputs,...await describeFiles([['delivery-index.json','delivery_index','ENGINEERING_DRAFT']])],r.outputs))throw Error('machined STEP receipt file inventory mismatch');
  if(!bytes(indexFor(r,outputs,request.plugin_version)).equals(await readRegular(store.root,path.join(jobDir,'delivery-index.json'))))throw Error('machined STEP delivery index mismatch');
 }
+async function verifyShelf(store,jobDir,r,rev,request,config,signal){
+ if(r.cad_mode!==undefined||r.provider.id!=='cadquery.assembly'||r.capability_id!=='geometry.assembly'||
+    request.job_id!==r.job_id||request.run_id!==store.runId||request.revision_sha256!==rev.revision||
+    !same(request.product_ir,rev.doc.product_ir)||typeof request.plugin_version!=='string')
+  throw Error('Shelf request or receipt binding mismatch');
+ const read=id=>readRegular(store.root,path.join(jobDir,id));
+ const review=JSON.parse(await read('inputs/design-review.json'));
+ const snapshot=JSON.parse(await read('inputs/provider-capability.json'));
+ if(snapshot.provider_id!==r.provider.id||snapshot.installed?.version!==r.provider.version||
+    snapshot.installed.status!=='AVAILABLE'||snapshot.installed.mesh_validator!=='builtin-glb/1.0'||
+    snapshot.production_release!=='NONE')throw Error('Shelf capability record mismatch');
+ const configured={...config,pythonPath:config?.pythonPath||store.domainOptions?.configured};
+ const result=await runConnector('verify_rotating_shelf',{root:store.root,run_id:store.runId,job_id:r.job_id,
+  revision_sha256:rev.revision,configuration_values:configuration(configured)},options(configured,signal));
+ if(result.blocked)throw Error(result.blocked);
+ if(result.ok!==true||result.version!==r.provider.version||!same(result.checks,r.checks)||!same(result.warnings,r.warnings))
+  throw Error('Shelf check or runtime mismatch');
+ const html=await cadViewerHtml({jobDir,rev:{...rev,review}});
+ if(!Buffer.from(html).equals(await read('web/index.html')))throw Error('Shelf preview changed');
+ const specs=[['inputs/product-ir.json','product_ir','ENGINEERING_DRAFT'],['inputs/request.json','provider_request','ENGINEERING_DRAFT'],
+  ['inputs/design-review.json','nominal_design_review','ENGINEERING_DRAFT'],['inputs/provider-capability.json','capability_snapshot','EXTERNAL_REFERENCE']];
+ result.files.splice(1,0,['web/index.html','web_preview','CONCEPT']);
+ const describeFiles=files=>Promise.all(files.map(([file,kind,authority])=>artifact(store.root,path.join(jobDir,file),file,kind,authority)));
+ const inputs=await describeFiles(specs),outputs=await describeFiles(result.files);
+ const index=await artifact(store.root,path.join(jobDir,'delivery-index.json'),'delivery-index.json','delivery_index','ENGINEERING_DRAFT');
+ if(!same(inputs,r.inputs)||!same([...outputs,index],r.outputs)||
+    !bytes(indexFor(r,outputs,request.plugin_version)).equals(await read('delivery-index.json')))
+  throw Error('Shelf file inventory or delivery index mismatch');
+}
 export async function providerResult(store,jobId,config,signal){
  if(typeof jobId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(jobId))throw Error('invalid job_id');
  const jobDir=path.join(store.dir,'jobs',jobId),payload=await readRegular(store.root,path.join(jobDir,'receipt.json')),saved=(await readRegular(store.root,path.join(jobDir,'receipt.sha256'))).toString().trim();
@@ -225,14 +264,28 @@ export async function providerResult(store,jobId,config,signal){
   const declaration=await describe(r.provider.id,config,signal);
   if(!declaration.ok||declaration.provider.capability_id!==r.capability_id||declaration.provider.transport!==r.provider.transport)throw Error('invalid receipt provider binding');
  }
- let current=true,reason=null;
- try{await store.current(r.input_revision_sha256)}catch(e){current=false;reason=e.message}
+ let current=true,reason=null,rev;
+ try{rev=await store.current(r.input_revision_sha256)}catch(e){current=false;reason=e.message}
  const mismatch=[];
  for(const a of [...r.inputs,...r.outputs]){
   try{if(typeof a.path!=='string'||path.isAbsolute(a.path)||!digest(a.sha256)||sha(await readRegular(store.root,path.resolve(store.root,a.path)))!==a.sha256)throw Error('artifact changed')}
   catch{mismatch.push(a.id)}
  }
- if(external&&mismatch.length===0){
+ if(r.status==='SUCCEEDED'&&!rev&&mismatch.length===0){
+  try{rev=await store.load(r.input_revision_sha256)}catch(e){mismatch.push('revision: '+e.message)}
+ }
+ // Dispatch by the rebuilt archived revision, never by a mutable request
+ // or the presence of a check in the receipt.
+ if(rev?.doc.product_ir.profile_id===shelf.id&&r.status==='SUCCEEDED'&&mismatch.length===0){
+  try{
+   const request=JSON.parse(await readRegular(store.root,path.join(jobDir,'inputs/request.json')));
+   await verifyShelf(store,jobDir,r,rev,request,config,signal);
+   try{
+    const latest=await store.current(r.input_revision_sha256);
+    if(latest.transition_sha256!==request.transition_sha256)throw Error('Shelf review is no longer current');
+   }catch(e){current=false;reason=e.message}
+  }catch(e){mismatch.push('shelf_validation: '+String(e.message||e).slice(0,500))}
+ }else if(external&&mismatch.length===0){
   try{if(r.cad_mode!==undefined)throw Error('unexpected CAD mode on external receipt');await verifyExternal(store,jobDir,r,external,config,signal);try{await store.current(r.input_revision_sha256)}catch(e){current=false;reason=e.message}}catch(e){mismatch.push('external_validation: '+String(e.message||e).slice(0,500))}
  }else if(!external&&r.status==='SUCCEEDED'&&mismatch.length===0){
   try{

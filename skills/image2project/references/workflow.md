@@ -38,6 +38,14 @@ Example observation for reported movement. Timestamps describe one selected subj
 
 For a still, omit poses. Record only what is visible. For optional supporting files, stage authorized bytes in the run's `work/external/` directory. Add top-level `motion_media` to the reference call. Pass one VIDEO entry for an MP4 or up to 32 FRAME entries for supported images. Each entry requires `kind`, a plain ASCII basename in `filename` and the actual lowercase `sha256`. Each FRAME also requires a unique `time_s` matching a pose. The combined limit is 64 MiB. The store checks file signatures and hashes and rechecks the archived bytes on replay. It does not decode video, verify frame content or infer motion. Without local files leave the array empty. Reported observations retain their declared origin and never acquire a verified video digest.
 
+### Static shelf CAD after review
+
+Use the current confirmed revision only. Call i2p_provider_probe with provider_id cadquery.assembly and profile_id rotating_corner_shelf. The cabinet probe has different prerequisites. The shelf worker requires a Python installation with CadQuery and OCP, selectable with I2P_CAD_PYTHON. It uses a built-in static GLB check. The plugin never installs dependencies.
+
+Call i2p_provider_execute with run_id, revision_sha256, provider_id cadquery.assembly and capability_id geometry.assembly. Use the default nominal mode and omit print_scale. The archived revision selects the profile. Cabinet external imports and machined_joinery cannot be used for a shelf.
+
+Call i2p_provider_result with run_id and job_id. Require SUCCEEDED, current_revision, integrity_ok and usable_as_draft before presenting drafts. A historical job stays tied to its original review. Regenerate after a design change. Report missing dependencies or failed rechecks explicitly. The Web page shows a single straight pose. Print, interactive movement, clearance in the actual room, hardware selection, loads and production approval are outside this route.
+
 ## Industrial cabinet route
 
 1. i2p_capabilities, i2p_doctor; inspect real providers and local capabilities, including the Python domain/application/math core (Python 3.8+, no additional package for migrated core functions). Archive input via i2p_create_project, inspect actual image in host and record i2p_save_recognition.

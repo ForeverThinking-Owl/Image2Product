@@ -629,14 +629,21 @@
             "binding": "existing_adapter",
             "availability": "not_probed",
             "requires": [
-              "CadQuery and trimesh in I2P_CAD_PYTHON",
-              "reviewed open-cabinet Product IR"
+              "CadQuery and OCP in I2P_CAD_PYTHON, plus trimesh for cabinet nominal meshes",
+              "reviewed open-cabinet or rotating corner shelf Product IR"
             ],
             "reference": "https://cadquery.readthedocs.io/en/stable/",
-            "notes": "Implemented limited open rectangular cabinet adapter: nominal STEP assembly/parts, GLB, fused scaled STL, panel schedule and projected-bound SVG. Explicit machined_joinery mode creates drilled-panel and nominal cylindrical dowel STEP engineering drafts with fresh readback; no general mating solver or production release. Probe before use.",
+            "notes": "For rotating_corner_shelf, probe that profile for static Web and independently rechecked STEP drafts only. Omit print_scale. The open cabinet provides nominal STEP assembly/parts, GLB, fused scaled STL, panel schedule and projected-bound SVG. Explicit machined_joinery mode creates drilled-panel and nominal cylindrical dowel STEP engineering drafts with fresh readback; no general mating solver or production release. Probe before use.",
             "cad_modes": {
-              "nominal": {"default": true, "channels": ["web", "print", "engineering"]},
-              "machined_joinery": {"default": false, "channels": ["engineering"], "requires": "Complete reviewed nominal joinery; 1..64 connectors; CadQuery 2.8.0/OCP 7.9.3.1", "availability": "not_probed", "production_release": "NONE"}
+              "nominal": {
+                "default": true,
+                "channels": ["web", "print", "engineering"],
+                "profiles": {
+                  "frameless_open_equal_shelves": {"channels": ["web", "print", "engineering"]},
+                  "rotating_corner_shelf": {"channels": ["web", "engineering"], "static_poses_deg": [90, 180, 270], "production_release": "NONE"}
+                }
+              },
+              "machined_joinery": {"default": false, "channels": ["engineering"], "requires": "Open cabinet only. Complete reviewed nominal joinery; 1..64 connectors; CadQuery 2.8.0/OCP 7.9.3.1", "availability": "not_probed", "production_release": "NONE"}
             },
             "provider_kind": "engineering_software",
             "execution_route": "gateway",
