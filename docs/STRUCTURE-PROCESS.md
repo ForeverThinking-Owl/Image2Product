@@ -65,3 +65,5 @@ Each successful study has a separate receipt beside the candidate collection und
 | drilled-cores.step | Separate bored substrates at assembly positions. Excludes applied bands, connectors and accessories. The original finished assembly is unchanged. |
 
 No allowances for kerf, nesting, splices, bending losses or tool paths are included. Verify supplier limits, tolerance, load, stability, joining sequence, machine access and physical samples separately. Never use these schedules as machine instructions.
+
+Use both receipt pairs with [structure verification](STRUCTURE-VERIFICATION.md) for separate staged motion, tipping and conditional load-path checks.

@@ -273,6 +273,13 @@ def vertical_reactions(parts,joints,supports,g,case):
     return info,(udl,loads,jf,sr,None)
 
 
+def tipping(ext,em,polygon,margin):
+    weight=-ext[2];center=None;edges=[];tip='FAIL'
+    if weight>0:
+        center=(em[1]/weight,-em[0]/weight);edges=edge_margins(polygon,center,margin);tip=aggregate([r['status'] for r in edges])
+    return tip,center,edges
+
+
 def case_check(parts,joints,supports,g,margin,floor,polygon,case):
     udl,loads,jforces,reactions,_=case
     external=external_loads(parts,udl,loads,g);transfers={p:[] for p in parts};ground={p:[] for p in parts}
@@ -305,9 +312,7 @@ def case_check(parts,joints,supports,g,margin,floor,polygon,case):
         prows[pid]=row
     origin=(F(0),F(0),floor);ext,em=sums([r for v in external.values() for r in v],origin)
     reaction,rm=sums([r for v in ground.values() for r in v],origin)
-    weight=-ext[2];center=None;edges=[];tip='FAIL'
-    if weight>0:
-        center=(em[1]/weight,-em[0]/weight);edges=edge_margins(polygon,center,margin);tip=aggregate([r['status'] for r in edges])
+    tip,center,edges=tipping(ext,em,polygon,margin)
     eq=aggregate([r['equilibrium_status'] for r in prows.values()]+[passed(add(ext,reaction)==ZERO and add(em,rm)==ZERO)])
     joint=aggregate([r['status'] for r in jrows.values()]);floor_status=aggregate([r['status'] for r in srows.values()])
     beams=[r['beam_status'] for r in prows.values() if r['beam_status']!='NOT_RUN'];beam_status=aggregate(beams) if beams else 'NOT_RUN'

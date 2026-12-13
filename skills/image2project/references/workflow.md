@@ -1,4 +1,4 @@
-# Image2Project tool workflow (44 active tools)
+# Image2Project tool workflow (45 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -58,6 +58,16 @@ Call i2p_structure_process with the verified preview_id, receipt_sha256 and orig
 Assign PANEL or ROUND_BAR stock, gauge, density, grain, trim per side and explicit edges. Use uMin, uMax, vMin, vMax for boxes or perimeter for round or rounded panels. Declare hardware quantities and member IDs. ACCESSORY is inventory only. CYLINDRICAL_DOWEL requires declared compatible materials, embedding, axial clearance, bottom, edge and between-hole limits. Use positive decimal strings for connector and row lengths. Each DOWEL_ROW uses all placement fields. NO_CONNECTOR and UNRESOLVED use only from, to, state and note.
 
 Resolve REVISE_PLAN before sharing files. For READY_FOR_REVIEW repeat the original pins plus study_id and study_sha256 with i2p_structure_process_check. Review drilled-cores.step and CSV schedules separately from the unchanged finished assembly. Report unmodelled accessories, uncertainties and missing physical checks. Never present a study as a production job.
+
+## Verify a structure study
+
+Use i2p_structure_verify with preview_id, receipt_sha256, study_id, study_sha256 and the original run_id if present. Omit scenario to retrieve member and connector IDs and a template. This tool is read-only. Use decimal strings in mm, N and m/s². Declare scenario assumptions explicitly.
+
+- For assembly specify one fixed anchor at zero, every other initial translation, workspace lower and upper points, DIRECT_ONLY or DIRECT_AND_AXIS_ORDER and a search budget of "1" to "128". Treat a witness as a staged translation path starting with from-side pins. Report any initial pin contacts, unknown tool access and ideal zero clearance. A bounded search without a witness leaves feasibility open.
+- For stability declare a source, gravity, a positive margin, distinct support points on the actual floor cores and named load cases. Use an empty point_loads array for gravity alone. The worker rechecks drilled STEP cores and measures homogeneous volume centroids. Accessories, pins and edge mass are excluded.
+- For optional resistance declare sourced allowable limits per dowel code and per support. Give each case either a full force ledger or null for a unique vertical solve. Never average redundant reactions. Missing limits, horizontal forces without a ledger and nonunique reactions leave capacity unresolved.
+
+Report assembly, each tipping margin and each load path separately. REVIEW_REQUIRED and individual PASS values grant no load rating, machining permission or physical qualification.
 
 ## Early shape exploration
 

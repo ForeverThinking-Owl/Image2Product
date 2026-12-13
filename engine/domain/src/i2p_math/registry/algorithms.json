@@ -1263,6 +1263,31 @@
       "native_transport": null,
       "input_adapter": "python",
       "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "engineering.rigid_body_stability",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "bodies",
+        "gravity_m_s2",
+        "min_tipping_margin_mm",
+        "supports",
+        "load_cases"
+      ],
+      "description": "Rigid-body static tipping under gravity and point forces",
+      "formula": "Sum forces and moments about the floor origin. Divide pitch and negative roll moments by downward load. Compare each signed support edge distance to the required inset.",
+      "assumptions": [
+        "Fixed bodies, level floor at Z zero, compression supports and exact decimal inputs.",
+        "Required center of pressure only. Sliding, support capacity, flexibility, impacts and structural qualification are separate."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     }
   ],
   "cabinet_fields": [

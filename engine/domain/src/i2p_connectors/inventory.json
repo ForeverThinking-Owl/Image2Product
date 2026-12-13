@@ -637,6 +637,7 @@
             "structure_process": {
               "tool": "i2p_structure_process",
               "integrity_check": "i2p_structure_process_check",
+              "verification": "i2p_structure_verify",
               "requires": "Pinned local structure candidate and explicit material and joint declarations",
               "formats": ["STEP", "CSV", "JSON"],
               "authority": "CONCEPT_ONLY",
@@ -693,6 +694,7 @@
               "i2p_provider_result",
               "i2p_structure_process",
               "i2p_structure_process_check",
+              "i2p_structure_verify",
               "i2p_structure_cad",
               "i2p_structure_cad_check"
             ]

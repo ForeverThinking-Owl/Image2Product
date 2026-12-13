@@ -303,5 +303,20 @@
       "manufacturing.member_stock"
     ],
     "source": null
+  },
+  {
+    "id": "model.rigid_body_stability",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Rigid-body static tipping under gravity and point forces",
+    "statement": "Sum forces and moments about the floor origin. Divide pitch and negative roll moments by downward load. Compare each signed support edge distance to the required inset.",
+    "assumptions": [
+      "Fixed bodies, level floor at Z zero, compression supports and exact decimal inputs.",
+      "Required center of pressure only. Sliding, support capacity, flexibility, impacts and structural qualification are separate."
+    ],
+    "algorithms": [
+      "engineering.rigid_body_stability"
+    ],
+    "source": null
   }
 ]

@@ -67,3 +67,18 @@ export async function structureProcess({args,check,config,store,runsRoot,signal}
     await fs.rm(pending,{recursive:true,force:true})
   }
 }
+
+export async function structureVerify(context){
+  const {args,store,runsRoot,config,signal}=context
+  const {preview_id,receipt_sha256,study_id,study_sha256,scenario}=args
+  if(scenario===null)throw Error('Omit scenario to request a template')
+  const validate=()=>structureProcess({...context,check:true})
+  await validate()
+  const folder=path.join(await scope(store,runsRoot,false),preview_id)
+  const result=await runConnector('structure_verify',{folder,receipt_sha256,study_id,study_sha256,
+    scenario:scenario??null,configuration_values:{pythonPath:config.pythonPath??'',cadPythonPath:config.cadPythonPath??''}},
+    {configured:config.pythonPath,signal})
+  await validate()
+  return {...result,preview_id,receipt_sha256,study_id,study_sha256,run_id:store?.runId??null,
+    scenario_sha256:scenario===undefined?null:sha(bytes(scenario))}
+}

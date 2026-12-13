@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.25.0",
+  "catalog_version": "1.26.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -105,7 +105,8 @@
     "model.rotating_shelf_stock",
     "model.rotating_shelf_hub",
     "model.parametric_structure",
-    "model.member_stock"
+    "model.member_stock",
+    "model.rigid_body_stability"
   ],
   "category_files": {
     "theorem": "theorems/entries.json",

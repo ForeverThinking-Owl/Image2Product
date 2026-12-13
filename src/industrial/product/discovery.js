@@ -1,7 +1,7 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
 import {structureCad} from '../connections/software/structure-cad.js'
-import {structureProcess} from '../connections/software/structure-process.js'
+import {structureProcess,structureVerify} from '../connections/software/structure-process.js'
 import {runDomain} from '../python-domain.js'
 import {bytes, sha} from './store.js'
 
@@ -86,8 +86,9 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const name=handler===structureCad?'i2p_structure_cad':'i2p_structure_process'
-    register({name:check?name+'_check':name,description,parameters,output,
+    const base=handler===structureCad?'i2p_structure_cad':'i2p_structure_process'
+    const name=handler===structureVerify?'i2p_structure_verify':base+(check?'_check':'')
+    register({name,description,parameters,output,
       isConcurrencySafe:()=>check,timeoutMs:handler===structureCad?260000:350000,
       async execute(args,exec){
         return safeResult(async()=>{
@@ -131,6 +132,25 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object({...candidate,plan},['preview_id','receipt_sha256']),structureProcess)
   cadTool(true,'Check both pinned receipts, the current source and all CAD and study artifacts. No new geometry calculation.',
     object({...candidate,study_id:string(32),study_sha256:binding},['preview_id','receipt_sha256','study_id','study_sha256']),structureProcess)
+  const scalar={...string(38),description:'Signed decimal string. Use mm, newtons or m/s² as indicated.'}
+  const vector=triplet(scalar)
+  const assembly=all({anchor_part_id:string(40),initial_translations_mm:mapOf(vector),
+    workspace_mm:all({lower_mm:vector,upper_mm:vector}),route_policy:choice(['DIRECT_ONLY','DIRECT_AND_AXIS_ORDER']),
+    max_search_checks:{...string(3),description:'Integer string from 1 to 128.'}})
+  const location={id:string(120),part_id:string(40),point_mm:vector}
+  const stability=all({source:string(240),gravity_m_s2:scalar,min_tipping_margin_mm:scalar,
+    supports:list(all(location),64,3),load_cases:list(all({id:string(120),
+      point_loads:list(all({...location,force_N:vector}),32)}),8,1)})
+  const forces=mapOf(triplet(string(194)))
+  const reactions={...all({joint_forces_on_from_N:forces,support_reactions_N:forces}),type:['object','null'],
+    description:'Null requests a unique vertical solution. Otherwise declare every XYZ reaction in N.'}
+  const resistance=all({source:string(240),reactions:mapOf(reactions),
+    joint_limits:mapOf(all({tension_allowable_N:scalar,compression_allowable_N:scalar,shear_allowable_N:scalar})),
+    support_limits:mapOf(all({friction_coefficient:scalar,normal_allowable_N:scalar}))})
+  const scenario={...object({assembly,stability,resistance}),minProperties:1}
+  cadTool(true,'Omit scenario for a template. Check staged assembly and/or static tipping on pinned G3 cores. Optional resistance checks reaction balance and declared limits. No rating or release.',
+    object({...candidate,study_id:string(32),study_sha256:binding,scenario},
+      ['preview_id','receipt_sha256','study_id','study_sha256']),structureVerify)
   expose('structure_draft',
     'Draft a rectangular concept. Start with layout alone for required parameters and an editable definition. Use custom with a definition to recompose. A run requires one subject, host and current guide binding. No CAD or revision.',
     object(proposal,['layout']))

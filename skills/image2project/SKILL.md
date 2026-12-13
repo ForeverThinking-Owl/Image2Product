@@ -39,6 +39,8 @@ Use i2p_structure_draft for nominal rectangular members, relative placements and
 
 For materials and connections on a pinned CAD concept, follow Materials and joints in the workflow. Start i2p_structure_process without a plan and verify the separate study with i2p_structure_process_check. Treat all stock, accessory and dowel inputs as declarations.
 
+Use i2p_structure_verify for a pinned process study. Follow Verify a structure study in the workflow and report assembly paths, tipping and force balance independently. No physical load rating is implied.
+
 ## Host visual evidence contract
 
 Use the host's own multimodal image understanding, not a separate image recognition engine. Read the actual archived original; preserve visible, inferred, occluded and unknown distinctions. For i2p_furniture_reference, pass annotation_context with origin (HOST_MODEL or USER), image_sha256, image_width_px, image_height_px, coordinate_space=ORIGINAL_RASTER_PIXELS and limitations (an array of actual caveats). Use the archived raster dimensions, not the host preview dimensions; map reliable coordinates back to the original or omit the fit. Never infer calibration or precise physical dimensions from a model's visual guess. The plugin validates the declared source and compares rectification mathematics with the native-preferred kernel; it cannot establish semantic accuracy of the annotations. Review the overlay and use direct nominal design/CAD if reliable coordinates are unavailable.
