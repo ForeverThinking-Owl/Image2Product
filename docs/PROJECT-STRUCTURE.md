@@ -69,6 +69,9 @@ Image2Project/
           rotating_shelf_drawings.py  local panel frames, DXF export and readback
           rotating_shelf_sheet.py     printable profile and level review
           rotating_shelf_manufacturing.py  panel register and revision-bound packet
+          rotating_shelf_joinery_review.py  separate bored-panel and connector evidence
+          rotating_shelf_joinery_step.py    isolated drilling and independent STEP validation
+          rotating_shelf_joinery_sheet.py   staggered stations and paired bore schedule
           rotating_shelf_stack_review.py   separate candidate and evidence inventory
           rotating_shelf_stack_step.py     isolated pivot STEP export and readback
           rotating_shelf_stack_sheet.py    cross sections and interval report

@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.21.0",
+  "catalog_version": "1.22.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -949,6 +949,36 @@
       ],
       "algorithms": [
         "furniture.rotating_shelf_pivot_stack"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.rotating_shelf_joinery",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Paired blind dowels on staggered shelf joints",
+      "statement": "Pair opposed face and edge bores at the same wing-local datum. Bound each cutter by its radius and depth. Check remaining cover, webs, end gaps and the squared far-corner radius on the curved sector.",
+      "assumptions": [
+        "Three paired seams per level and wing. Stations are relative to the rear edge or divider datum. Separate opposing face rows.",
+        "Nominal straight cylindrical bores in millimetres. No tool runout, assembly sequence, glue, substrate or strength qualification."
+      ],
+      "algorithms": [
+        "furniture.rotating_shelf_joinery"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.rotating_shelf_sleeve_catalog",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Nominal housing and shaft changes for catalog sleeve candidates",
+      "statement": "Subtract current shaft and bore diameters from required nominal sizes. Subtract the widest stated seating diameter from the washer ID endpoints. A flange requires a separate seat design.",
+      "assumptions": [
+        "Declared nominal dimensions in millimetres. Supply a washer ID range or null. No tolerance fit is inferred from a catalog size.",
+        "The comparison never changes the design or qualifies a part. A housing bore is distinct from the free outside diameter."
+      ],
+      "algorithms": [
+        "furniture.rotating_shelf_sleeve_catalog"
       ],
       "source": null
     }

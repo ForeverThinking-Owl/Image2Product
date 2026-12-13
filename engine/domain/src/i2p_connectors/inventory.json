@@ -648,6 +648,9 @@
                     "engineering_review": {
                       "panel_drawings": "DXF_R2000_MM",
                       "candidate_input": "pivot_spec",
+                      "optional_joinery_input": "joinery_spec",
+                      "joinery_algorithm": "furniture.rotating_shelf_joinery",
+                      "joinery_step": "SEPARATE_BORED_PANELS_ON_GEOMETRY_PASS",
                       "optional_stack_input": "stack_spec",
                       "stack_algorithm": "furniture.rotating_shelf_pivot_stack",
                       "stack_step": "SEPARATE_CANDIDATE_ON_DIMENSIONAL_PASS",

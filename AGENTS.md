@@ -13,6 +13,8 @@ Read the execution checklist in README.md, VERSION, RELEASE.json, docs/PROJECT-S
 
 For the optional three-washer proposal use furniture.rotating_shelf_pivot_stack with both declarations. Reuse the original sleeve checks. Keep the alternative cap arrangement in its own engineering review. Only a dimensional pass may produce a separate pivot STEP and parts list. Verify that STEP independently. Never replace the original full assemblies or qualify actual supports from a digital result.
 
+For shelf connections keep joinery_spec separate from cabinet plans. Use the registered paired-dowel solver and independent bored-panel STEP readback. A failed pattern provides no drilling list or alternative assembly. Keep catalog sleeve comparison distinct from sourced fit checks. Never infer panel retention or physical approval from nominal geometry.
+
 ## Host visual evidence
 - Use the host multimodal model (or actual user observations) for recognition, semantic parts, and reliable pixel annotations. Do not introduce a required local detector, duplicate vision model, or OpenCV dependency. For cabinet reference fitting, provide annotation_context with original raster identity and limitations where supported; omit uncertain landmarks rather than fabricating coordinates. Numerical rectification checks are not visual recognition or measurement accuracy.
 - Recompute only unconfirmed generated-shape suggestions when the anchor changes. Retain independent user, source and previous reviewed values unless explicitly edited. The parameter form requires stale suggestions to be refreshed or consciously kept before export.

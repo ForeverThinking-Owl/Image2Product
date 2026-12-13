@@ -1,10 +1,10 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.17.0-alpha.1",
+  "version": "0.18.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 36,
-  "algorithms": 44,
+  "algorithms": 46,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture",
@@ -21,6 +21,17 @@
       "outputs": ["panel_dxf_mm", "panel_register_csv", "shelf_review_html", "dimensional_report_json"],
       "authority": "ENGINEERING_DRAFT",
       "machine_execution": "DISABLED"
+    },
+    "sleeve_catalog_algorithm": "furniture.rotating_shelf_sleeve_catalog",
+    "joinery_review": {
+      "schema_version": "i2p-shelf-joinery/1.0",
+      "algorithm": "furniture.rotating_shelf_joinery",
+      "input": "joinery_spec",
+      "candidate_type": "PAIRED_BLIND_DOWELS",
+      "outputs": ["joinery_review_html", "shelf_joinery_report_json"],
+      "on_geometry_pass": ["blind_holes_csv", "blind_holes_json", "connectors_csv", "bored_panels_step"],
+      "authority": "ENGINEERING_DRAFT",
+      "production_release": "NONE"
     },
     "pivot_stack": {
       "schema_version": "i2p-shelf-pivot-stack/1.0",
@@ -49,16 +60,16 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.21.0",
+    "catalog_version": "1.22.0",
     "kinds": 9,
-    "entries": 63,
+    "entries": 65,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 28
+    "python_only": 30
   },
   "external_artifact_intake": {
     "contracts": 20,

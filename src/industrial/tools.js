@@ -51,6 +51,23 @@ const stackSpec={
     min_land_mm:{type:'number',minimum:0.000001,maximum:100000,description:'Minimum supported radial bearing width.'}
   }
 }
+const joinerySizes=['dowel_diameter_mm','dowel_length_mm','hole_diameter_mm','face_depth_mm','edge_depth_mm','face_embed_mm']
+const jointDimensions=[...joinerySizes,'min_cover_mm','min_web_mm','min_end_clearance_mm']
+const jointRows=['arm_stations_mm','sector_stations_mm','back_stations_mm']
+const shelfJoinerySpec={
+  type:'object',additionalProperties:false,
+  description:'Rotating shelf only. Staggered pairs of dowels, distances in mm. Optional limits must cover all six sizes.',
+  required:['type','candidate_id','source',...jointDimensions,...jointRows],
+  properties:{
+    type:{type:'string',enum:['PAIRED_BLIND_DOWELS']},
+    candidate_id:pivotSpec.properties.candidate_id,source:pivotSpec.properties.source,
+    ...Object.fromEntries(jointDimensions.map(key=>[key,{type:'number',minimum:0.000001,maximum:100000}])),
+    ...Object.fromEntries(jointRows.map(key=>[key,pivotRange(key==='back_stations_mm'?
+      'Increasing U stations from the divider datum.':'Increasing V stations from the rear edge.')])),
+    limits:{type:'object',additionalProperties:false,required:joinerySizes,
+      properties:Object.fromEntries(joinerySizes.map(key=>[key,pivotRange('Closed [minimum, maximum] including nominal.')]))}
+  }
+}
 const TEXT = value => [{ type:'text', text:value }]
 
 export function registerIndustrialTools({register,resolveEnv,config}) {
@@ -220,9 +237,9 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_execute',
-    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Shelf jobs include a joint viewer, three STEP poses, per-panel DXFs and a printable review. Supply pivot_spec for the original cap layout. Add stack_spec to check a separate washer stack. Inspect shelf_pivot_dimensions and shelf_pivot_stack separately from job status. For a new wall check on the same revision supply motion_scenario. Inspect shelf_wall_clearance separately from job success. Shelf print_scale (0.01..1, default 0.1) creates a fixed 90-degree display STL with shaft clearance filled. Mesh checks do not establish printability. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
+    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Shelf jobs include a joint viewer, three STEP poses, per-panel DXFs and a printable review. Supply joinery_spec independently for a paired dowel proposal and separate bored-panel STEP on geometry pass. Supply pivot_spec for the original cap layout. Add stack_spec to check a separate washer stack. Inspect shelf_pivot_dimensions and shelf_pivot_stack separately from job status. For a new wall check on the same revision supply motion_scenario. Inspect shelf_wall_clearance separately from job success. Shelf print_scale (0.01..1, default 0.1) creates a fixed 90-degree display STL with shaft clearance filled. Mesh checks do not establish printability. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},cad_mode:{type:'string',enum:['nominal','machined_joinery']},
-      pivot_spec:pivotSpec,stack_spec:stackSpec,
+      pivot_spec:pivotSpec,stack_spec:stackSpec,joinery_spec:shelfJoinerySpec,
       motion_scenario:{type:'object',additionalProperties:false,required:['path','start_deg','end_deg'],
         description:'Rotating shelf only. Default 90 to 270 degrees with walls unchecked. Provide equal perpendicular wall distance in mm to check the continuous path.',
         properties:{path:{type:'string',enum:['SYMMETRIC']},start_deg:{type:'number',minimum:90,maximum:90},

@@ -107,6 +107,32 @@ Keep three conclusions separate after `i2p_provider_result` succeeds for the cur
 - `shelf_pivot_stack` describes the proposed arrangement. On failure read the limits and margins in `reports/pivot-stack.json` and `engineering/pivot-review.html`. A failed proposal has no alternative STEP or component CSV. A passing proposal adds both and requires `shelf_pivot_stack_step` to pass independent solid readback.
 - `shelf_hardware` remains `NOT_RUN`. The nominal side panels reach the same floor plane as the lower cap. Resolve support and floor clearance, actual tolerance data, attachments, wear, stiffness, loading, stability and assembly before fabrication. No production release or machine action is available.
 
+### Compare catalog sleeves before specifying a fit
+
+Call `i2p_calculate` with `algorithm_id` set to `furniture.rotating_shelf_sleeve_catalog`. Supply `inputs.parameters`, `inputs.washer_id_mm` (positive [minimum, maximum] or null when no washer is being considered) and `inputs.candidates` (1 to 32 objects). Each entry has a unique `candidate_id`, `source` with `locator` and `applicability`, nominal `shaft_mm`, required `housing_bore_mm`, catalog `length_mm`, and `flange`. Use null for a plain sleeve or an object with `od_mm` and `thickness_mm` for a flange.
+
+A signed change is the required dimension minus the reviewed one. With a washer, the calculation subtracts the larger seating diameter from its ID bounds. A flange needs a new axial study even when the nominal shaft and housing match. Treat `REDESIGN` as a list of dimensional conflicts and `NEEDS_FIT_DATA` as an unresolved candidate. Neither result changes the design. Housing bore, free sleeve OD and installed ID are distinct. Check the source's housing material and tolerances before transferring any sizes to the fit calculator. A changed board bore or shaft requires a new confirmed revision.
+
+### Review paired shelf dowels
+
+For `i2p_calculate`, select `furniture.rotating_shelf_joinery` and pass `inputs.parameters` and `inputs.joinery_spec`. To create the separate proposal on a reviewed shelf, supply `joinery_spec` at the top level of `i2p_provider_execute` for nominal CadQuery assembly. It works independently of `pivot_spec` and `stack_spec`. Cabinet plans, external intake and the cabinet machining mode stay separate.
+
+| Field in `joinery_spec` | Meaning |
+|---|---|
+| `type`, `candidate_id`, `source` | `PAIRED_BLIND_DOWELS`, a traceable ID and an object with nonempty `locator` and `applicability`. Distinguish supplier sizes, board properties and proposed shop limits. |
+| `dowel_diameter_mm`, `dowel_length_mm`, `hole_diameter_mm` | Nominal round pin diameter, pin length and common blind bore diameter |
+| `face_depth_mm`, `edge_depth_mm`, `face_embed_mm` | Flat-bottom depths in the upright face and horizontal edge, and the length seated in the upright. The rest of the pin seats in the horizontal edge. |
+| `min_cover_mm`, `min_web_mm`, `min_end_clearance_mm` | Required positive backing cover, separating material and free space at each blind end |
+| `arm_stations_mm`, `sector_stations_mm` | Two strictly increasing centres on each divider face, measured from the rear edge in +V. Stagger the opposing rows. |
+| `back_stations_mm` | Two strictly increasing centres in +U from the arm-side plane of the divider. Subtract panel thickness for distance from the actual back end. |
+| Optional `limits` | All six size and depth fields from the second and third rows as closed positive [minimum, maximum] arrays containing their nominal sizes. Omit the whole object for a nominal study. |
+
+Each wing has one more board level than openings. Each level has two dowels per seam at arm to divider, sector to divider and sector to back. The back touches the divider without a direct fastener. This produces 12 dowels and 24 blind holes per level across both wings. The holes meet in pairs at the joint plane. Their axes point into the parts. Left U,V correspond to world X,Y at 90°. Right U,V correspond to world Y,X. Z points up. CSV positions use the common pivot as the planar origin. Preserve the full precision coordinate JSON for digital comparison.
+
+The model bounds pin contact, end gaps and cover with independent size intervals when provided. Check the largest tools against the curved sector, back fillet, pivot strip, staggered rows and crossing holes. The conservative projection checks may exclude patterns that need a more detailed study. Panel size, hole location and squareness remain nominal. A zero minimum diametral clearance means possible contact. Maximum acceptable glue gap, drilling accuracy, tooling access, adhesive selection, clamping and pull-out strength need independent review.
+
+Malformed declarations fail before job creation. A well-formed geometric failure returns a review and reasons with empty hole and dowel sets. It issues no bored STEP or drilling schedules. After `i2p_provider_result` confirms a current job, inspect `shelf_joinery` and `shelf_joinery_step` independently of the job status. Only the alternative 90° STEP shows the blind holes. The full assemblies, pivot proposal, nominal DXFs, Web appearance and display mesh remain separate. Never count the proposed panels a second time. No production approval or machine execution follows from these checks.
+
 ## Industrial cabinet route
 
 1. i2p_capabilities, i2p_doctor; inspect real providers and local capabilities, including the Python domain/application/math core (Python 3.8+, no additional package for migrated core functions). Archive input via i2p_create_project, inspect actual image in host and record i2p_save_recognition.

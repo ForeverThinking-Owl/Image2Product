@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.21.0",
+  "catalog_version": "1.22.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -98,7 +98,9 @@
     "model.rotating_corner_shelf",
     "formula.rounded_corner_sweep",
     "model.rotating_shelf_pivot_fit",
-    "model.rotating_shelf_pivot_stack"
+    "model.rotating_shelf_pivot_stack",
+    "model.rotating_shelf_joinery",
+    "model.rotating_shelf_sleeve_catalog"
   ],
   "category_files": {
     "theorem": "theorems/entries.json",
