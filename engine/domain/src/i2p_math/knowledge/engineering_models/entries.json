@@ -152,5 +152,21 @@
       "manufacturing.fixture_access_check"
     ],
     "source": null
+  },
+  {
+    "id": "model.rotating_corner_shelf",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Staggered pivot shelf with two rigid wings",
+    "statement": "For N openings, the board pitch is (H-6-4-T-O)/N with panel thickness T and level offset O. Positive O-T and pitch-O-T separate the two sets of bored arms. At directed openings from 90 to 270 degrees, each opposite wing projects at most half the depth along the other. A divider farther from the pivot clears this sweep.",
+    "assumptions": [
+      "Equal depths, semicircular arm ends, bore larger than shaft and smaller than 44 mm cap. Nominal end allowances of 6 and 4 mm.",
+      "Plate and cap contact is allowed. Actual bearings, fits, floor, loads and stops are unresolved."
+    ],
+    "algorithms": [
+      "furniture.rotating_corner_shelf_preflight",
+      "furniture.rotating_corner_shelf",
+      "furniture.rotating_corner_shelf_motion"
+    ]
   }
 ]
