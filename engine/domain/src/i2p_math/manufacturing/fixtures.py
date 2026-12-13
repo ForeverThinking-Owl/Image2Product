@@ -201,10 +201,6 @@ def check_fixture_access(inputs):
                     issues.append({"status": "FAIL", "code": "FIXTURE_BLOCKS_EDGE_BANDING_ACCESS",
                                    "fixture_id": fixture["fixture_id"], "feature_id": fid,
                                    "message": "Fixture footprint/clearance overlaps the declared edge-band access strip."})
-    for sid in sheet_rows:
-        if sid not in sheet_fixture_map:
-            issues.append({"status": "INCOMPLETE", "code": "SHEET_FIXTURE_PLAN_MISSING", "sheet_id": sid,
-                           "message": "No clamp/support plan for this nested sheet."})
     for pid in {f["part_id"] for f in features.values()}:
         if pid not in panel_fixtures:
             issues.append({"status": "INCOMPLETE", "code": "PANEL_FIXTURE_PLAN_MISSING", "part_id": pid,

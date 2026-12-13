@@ -1,4 +1,4 @@
-# Image2Project tool workflow (47 active tools)
+# Image2Project tool workflow (48 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -76,6 +76,12 @@ Use i2p_structure_package with the pinned preview_id, receipt_sha256, study_id, 
 Submit stock with the full G4 assembly and stability scenario and optional resistance. REVISE_STOCK has no package. A feasible layout still requires review. Read holds, assembly, load cases and assumptions before sharing. Use the standalone index.html and review.zip. Keep package_id and package_sha256 and check all six pins with i2p_structure_package_check before reuse. A file match grants no permission to manufacture.
 
 The DXF profile shows the unbanded core. Each separate bore face uses the same positive assembly axes measured from the core minimum. MIN bores enter in the positive direction and MAX bores in the negative direction. Read the depth and original hole ID from drawing-index.csv. Never treat DATUM rectangles as profiles. BOM cost covers raw panels and bars only. No CAM, machine capability, tool clearance, fixture, tolerance or physical approval is provided.
+
+## Manufacturing preflight
+
+Call i2p_structure_preflight with the six G2 through G5 identifiers and original run_id when present. Omit profile and trial for requirements. Copy template to profile. Fill sheets, faces, ordered contact tolerances and dowel lots from applicable sources. Preserve unresolved decisions as null. Use the exact input schema and docs/STRUCTURE-PREFLIGHT.md. Report setup, fixture, fit and hardware findings individually.
+
+For actual first-article size comparisons, retain the exact profile and binding_sha256. Use only measured trial_targets_mm keys and justified error bounds with matching provenance. Never substitute targets for readings. Report missing, indeterminate and failed checks, all inherited holds and unassessed operations. Neither NEED_TRIAL nor REVIEW_REQUIRED authorizes a physical test or release.
 
 ## Early shape exploration
 

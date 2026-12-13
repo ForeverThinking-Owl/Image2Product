@@ -25,7 +25,7 @@ function checkSourceUrls(operation,result){
   if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!url.hostname||url.hostname==='localhost')throw Error('public HTTP(S) source URL required');
  }
 }
-const connectorOperations=new Set(['capabilities','connection_lock','providers','describe','probe','execute','structure_cad','structure_process','structure_verify','structure_package','execute_mesh','execute_model','validate_external_step','execute_machined_step','verify_machined_step','verify_rotating_shelf']);
+const connectorOperations=new Set(['capabilities','connection_lock','providers','describe','probe','execute','structure_cad','structure_process','structure_verify','structure_package','structure_preflight','execute_mesh','execute_model','validate_external_step','execute_machined_step','verify_machined_step','verify_rotating_shelf']);
 async function callPython(channel,operation,args={},options={}){
  const application=channel==='application',math=channel==='math',connector=channel==='connector';
  const allowed=connector?connectorOperations:math?mathOperations:application?applicationOperations:operations;

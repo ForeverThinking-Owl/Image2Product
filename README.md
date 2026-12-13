@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.25.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.26.0-alpha.1` is the development baseline.
 
 ## Who does what
 
@@ -41,6 +41,10 @@ Use [structure verification](docs/STRUCTURE-VERIFICATION.md) to test staged asse
 ## Manufacturing review packages
 
 Use [manufacturing review packages](docs/STRUCTURE-PACKAGE.md) to compare declared inventory with actual rough blanks. The plugin rechecks the process study and verification scenario, verifies the cut layout and exports an offline review page and ZIP with dimensioned drawings, per-face DXFs, STEP, schedules, a BOM and proposed operation dependencies. These files remain on hold.
+
+## Manufacturing preflight
+
+Use [manufacturing preflight](docs/STRUCTURE-PREFLIGHT.md) to screen a pinned review package against declared equipment limits, fixture footprints, drill access, dowel lots and worst-case fit. Compare first-article dimensions with their error bounds. Retain all prior holds.
 
 ## Iterative workflow
 

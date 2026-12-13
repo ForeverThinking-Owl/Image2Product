@@ -68,3 +68,16 @@ export async function structurePackage(context){
     await fs.rm(pending,{recursive:true,force:true})
   }
 }
+
+export async function structurePreflight(context){
+  const {args,store,runsRoot,signal,config}=context
+  const {preview_id,receipt_sha256,study_id,study_sha256,package_id,package_sha256,profile,trial}=args
+  const pins={receipt_sha256,study_id,study_sha256,package_id,package_sha256}
+  const validate=()=>structurePackage({...context,check:true})
+  await validate()
+  const folder=path.join(await scope(store,runsRoot,false),preview_id)
+  const result=await runConnector('structure_preflight',{folder,...pins,profile:profile??null,trial:trial??null},
+    {configured:config.pythonPath,signal})
+  await validate()
+  return {...result,...pins,preview_id,run_id:store?.runId??null}
+}

@@ -78,6 +78,12 @@ def structure_verify(folder, receipt_sha256, study_id, study_sha256, scenario, c
     return verify(folder, receipt_sha256, study_id, study_sha256, scenario, configuration(configuration_values))
 
 
+def structure_preflight(folder, receipt_sha256, study_id, study_sha256, package_id, package_sha256, profile, trial):
+    from .adapters.structure_preflight_intake import preflight
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return preflight(folder, receipt_sha256, study_id, study_sha256, package_id, package_sha256, profile, trial)
+
+
 def structure_package(folder, receipt_sha256, study_id, study_sha256, stock, scenario, directory, configuration_values=None):
     from .adapters.structure_delivery import generate
     registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)

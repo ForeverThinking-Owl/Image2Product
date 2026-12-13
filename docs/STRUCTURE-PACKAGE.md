@@ -49,3 +49,5 @@ Each archive includes the following files. Review source labels, prices, assumpt
 The CORE layer holds the nominal profile. DATUM shows reference extents only. BLIND circles locate entries and REVIEW contains notes. The two named drawing axes always increase right and up relative to the core bounding-box minimum. Opposite faces retain identical reference axes without mirroring. MIN enters along the positive normal and MAX along the negative normal. Use the hole table for depth. The HTML scales to the display.
 
 These schedules are proposed feature dependencies. Machine capability, clamps, tooling, tolerances, cutting forces, physical assembly and safety qualification remain open. This route never emits G-code or runs machinery.
+
+Use the [read-only manufacturing preflight](STRUCTURE-PREFLIGHT.md) for machine and tool declarations, fixture checks, sourced dowel lots, fit intervals and guarded first-article size comparisons. Keep the original package and every hold.

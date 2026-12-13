@@ -88,6 +88,12 @@ def build_fit_model(geometry, joinery_plan, joinery_model, tolerance_plan):
 def _build(geometry, plan, model, tolerance):
     require(geometry.get('profile_id')=='frameless_open_equal_shelves' and isinstance(plan,dict) and
             isinstance(model,dict) and model.get('schema_version')=='i2p-cabinet-joinery/1.0','REVIEWED_JOINERY_REQUIRED')
+    result = solve_dowel_fit(geometry['parts'], plan, model, tolerance)
+    return {'schema_version':'i2p-cabinet-fit/1.0', **result, 'authority':'ENGINEERING_DRAFT','production_release':'NONE'}
+
+
+def solve_dowel_fit(parts, plan, model, tolerance):
+    """Shared interval calculation on reconstructed contacts and axial spans."""
     exact(tolerance,('contacts',),'tolerance plan')
     rows={(r['from'],r['to']):r for r in plan['contacts'] if r['state']=='DOWEL_ROW'}
     raw=tolerance['contacts'];require(isinstance(raw,list) and len(raw)==len(rows)<=160,'one tolerance decision per dowel row required')
@@ -100,7 +106,7 @@ def _build(geometry, plan, model, tolerance):
         configs[key]=None if spec is None else normalize(spec)
         entries[key]={'from':key[0],'to':key[1],'spec':None if spec is None else configs[key][0]}
     require(set(entries)==set(rows),'incomplete tolerance contact inventory')
-    parts={p['id']:p for p in geometry['parts']}; holes={h['hole_id']:h for h in model['holes']}
+    parts={p['id']:p for p in parts}; holes={h['hole_id']:h for h in model['holes']}
     results=[]; missing=[]; failed=[]; seen=set(); hardware_bands={}; stock_bands={}
     require(0<=len(model['connectors'])<=512,'unsupported fit connector inventory')
     for pin in model['connectors']:
@@ -144,9 +150,8 @@ def _build(geometry, plan, model, tolerance):
     require(len(seen)==model['connector_count'],'fit connector count mismatch')
     complete=model['status']=='NOMINAL_CONNECTIONS_COMPLETE' and bool(seen) and not missing
     status='FAIL' if failed else 'PASS' if complete else 'INCOMPLETE'
-    return {'schema_version':'i2p-cabinet-fit/1.0','status':status,'plan':{'contacts':[entries[k] for k in sorted(entries)]},
+    return {'status':status,'plan':{'contacts':[entries[k] for k in sorted(entries)]},
             'algorithm':{'id':ALGORITHM,'version':lookup(ALGORITHM)['version'],'backend':'python_stdlib_explicit_canonical'},
             'connector_count':len(seen),'evaluated_count':len(results),'missing_connector_ids':sorted(missing),'failed_connector_ids':sorted(failed),
             'nominal_joinery_complete':model['status']=='NOMINAL_CONNECTIONS_COMPLETE','results':sorted(results,key=lambda r:r['connector_id']),
-            'scope':'Independent declared intervals; parallel axes, pin centered in from bore, declared radial offset bound and insertion/gap datum. No angular/form errors, tolerance of edge/inter-hole webs, material deformation, multi-pin assembly motion, cabinet closure, measured conformance, load or process qualification.',
-            'authority':'ENGINEERING_DRAFT','production_release':'NONE'}
+            'scope':'Independent declared intervals; parallel axes, pin centered in from bore, declared radial offset bound and insertion/gap datum. No angular/form errors, tolerance of edge/inter-hole webs, material deformation, multi-pin assembly motion, cabinet closure, measured conformance, load or process qualification.'}

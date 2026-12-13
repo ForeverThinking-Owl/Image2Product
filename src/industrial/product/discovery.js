@@ -2,7 +2,7 @@
 import {readFileSync} from 'node:fs'
 import {structureCad} from '../connections/software/structure-cad.js'
 import {structureProcess,structureVerify} from '../connections/software/structure-process.js'
-import {structurePackage} from '../connections/software/structure-package.js'
+import {structurePackage,structurePreflight} from '../connections/software/structure-package.js'
 import {runDomain} from '../python-domain.js'
 import {bytes, sha} from './store.js'
 
@@ -88,8 +88,9 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
     const names=new Map([[structureCad,'i2p_structure_cad'],[structureProcess,'i2p_structure_process'],
-      [structureVerify,'i2p_structure_verify'],[structurePackage,'i2p_structure_package']])
-    const name=names.get(handler)+(check&&handler!==structureVerify?'_check':'')
+      [structureVerify,'i2p_structure_verify'],[structurePackage,'i2p_structure_package'],
+      [structurePreflight,'i2p_structure_preflight']])
+    const name=names.get(handler)+(check&&[structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
     register({name,description,parameters,output,
       isConcurrencySafe:()=>check,timeoutMs:handler===structurePackage?420000:handler===structureCad?260000:350000,
       async execute(args,exec){
@@ -164,6 +165,35 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object({...study,stock,scenario},pins),structurePackage)
   cadTool(true,'Verify package, study, CAD and source pins. No regeneration or release.',
     object({...study,package_id:string(32),package_sha256:binding},[...pins,'package_id','package_sha256']),structurePackage)
+  const nullable=schema=>({...schema,type:['object','null']})
+  const interval=all({lower_mm:scalar,upper_mm:scalar})
+  const provenance={source_locator:string(240),applicability:string(240)}
+  const materials=list(string(60),64,1)
+  const nonnegative={type:'number',minimum:0}
+  const footprint=all({u_min_mm:nonnegative,u_max_mm:positive,v_min_mm:nonnegative,v_max_mm:positive})
+  const fixtures=list(all({...provenance,fixture_id:string(120),kind:choice(['CLAMP','SUPPORT']),
+    footprint,clearance_mm:nonnegative}),16,2)
+  const setup={...provenance,machine_id:string(240),capacity_mm:triplet(positive),materials,fixtures}
+  const drill=all({tool_id:string(240),source_locator:string(240),diameter_mm:positive,
+    usable_depth_mm:positive,access_diameter_mm:positive,bore_deviation:interval,depth_deviation:interval,
+    axis_error_mm:scalar})
+  const fit=nullable(all({...provenance,datum:choice(['PARALLEL_AXES_PIN_CENTERED_FROM']),
+    max_relative_axis_offset_mm:scalar,max_face_gap_mm:scalar,pin_diameter:interval,pin_length:interval,
+    from_bore_diameter:interval,to_bore_diameter:interval,from_depth:interval,to_depth:interval,
+    from_embed:interval,from_stock_span:interval,to_stock_span:interval,face_gap:interval,
+    from_clearance_limits:interval,to_clearance_limits:interval}))
+  const lot=all({...provenance,manufacturer:string(240),part_number:string(240),lot_id:string(240),
+    available:{type:'integer',minimum:0,maximum:1000000},materials,diameter:interval,length:interval})
+  const preflight=all({
+    sheets:mapOf(nullable(all({...setup,kerf_mm:positive,form:choice(['PANEL','ROUND_BAR'])}))),
+    faces:mapOf(nullable(all({...setup,tools:mapOf(drill)}))),lots:mapOf(nullable(lot)),
+    contacts:list(all({...endpoints,spec:fit}),160)
+  })
+  const trial=all({...provenance,binding_sha256:binding,specimen_id:string(240),setup_id:string(240),
+    instrument_id:string(240),calibration_ref:string(240),readings:mapOf(all({value_mm:scalar,error_bound_mm:scalar}))})
+  cadTool(true,'Omit profile for G5 setup and tolerance requirements. Screen declared machines, tool access, fixtures, dowel lots and fit. Optional bound trial readings. Read only, always HOLD.',
+    object({...study,package_id:string(32),package_sha256:binding,profile:preflight,trial},
+      [...pins,'package_id','package_sha256']),structurePreflight)
   expose('structure_draft',
     'Draft a rectangular concept. Start with layout alone for required parameters and an editable definition. Use custom with a definition to recompose. A run requires one subject, host and current guide binding. No CAD or revision.',
     object(proposal,['layout']))
