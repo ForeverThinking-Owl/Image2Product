@@ -110,10 +110,11 @@ def _solved(parameters):
     return known, metrics
 
 
-def _footprints(d, length, t, bore):
-    """Shared wing-local UV paths. Each segment runs from the prior endpoint."""
+def _footprints(d, length, t, bore, band_mm=0):
+    """Shared wing-local UV paths. Only exposed banded edges move inward."""
     r = d/2
-    reach = math.sqrt(d*d - t*t)
+    nose, sector = r - band_mm, d - band_mm
+    reach = math.sqrt(sector*sector - t*t)
     x = length + d
 
     def line(u, v):
@@ -125,7 +126,7 @@ def _footprints(d, length, t, bore):
     return {
         "divider": {
             "start": [length, -r],
-            "segments": [line(length+t, -r), line(length+t, r), line(length, r), line(length, -r)],
+            "segments": [line(length+t, -r), line(length+t, nose), line(length, nose), line(length, -r)],
         },
         "back": {
             "start": [length+t, -r],
@@ -133,13 +134,13 @@ def _footprints(d, length, t, bore):
                          line(x, -r+t), line(length+t, -r+t), line(length+t, -r)],
         },
         "arm": {
-            "start": [length, -r],
-            "segments": [line(length, r), line(0, r), arc(0, 0, r, 0, -r), line(length, -r)],
+            "start": [length, -nose],
+            "segments": [line(length, nose), line(0, nose), arc(0, 0, nose, 0, -nose), line(length, -nose)],
             "through_holes": [{"center": [0, 0], "diameter": bore}],
         },
         "sector": {
             "start": [length+t, -r+t],
-            "segments": [line(length+reach, -r+t), arc(length, -r, d, length+t, -r+reach),
+            "segments": [line(length+reach, -r+t), arc(length, -r, sector, length+t, -r+reach),
                          line(length+t, -r+t)],
         },
     }

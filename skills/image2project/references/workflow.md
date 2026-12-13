@@ -133,6 +133,12 @@ The model bounds pin contact, end gaps and cover with independent size intervals
 
 Malformed declarations fail before job creation. A well-formed geometric failure returns a review and reasons with empty hole and dowel sets. It issues no bored STEP or drilling schedules. After `i2p_provider_result` confirms a current job, inspect `shelf_joinery` and `shelf_joinery_step` independently of the job status. Only the alternative 90° STEP shows the blind holes. The full assemblies, pivot proposal, nominal DXFs, Web appearance and display mesh remain separate. Never count the proposed panels a second time. No production approval or machine execution follows from these checks.
 
+### Compare sheet formats and a separate housing
+
+For a shelf call `i2p_calculate` with `furniture.rotating_shelf_materials` and the reviewed `parameters`. Show the selected card, source basis, grain, actual overall thickness and edge allowances. Use `furniture.rotating_shelf_stock` with `parameters` and `stock_spec` for individual blank fit. Use `furniture.rotating_shelf_hub` with `parameters` and `hub_spec` for a proposed recessed steel seat. Retrieve the field contracts from the nominal provider tool. Supply the optional declarations again at the top level of `i2p_provider_execute`.
+
+Open `engineering/stock-review.html` and recheck the current job. Read the results for stock, DXFs, hub, STEP, dowel web and pocket web independently. The substrate drawings retain the original bore. The local housing detail requires a new confirmed design and washer study before adoption. A failed interaction prevents combining two passing proposals. Report any missing checks, supplier assumptions and physical work. Do not infer nesting, purchasing quantities, joint strength or production release.
+
 ## Industrial cabinet route
 
 1. i2p_capabilities, i2p_doctor; inspect real providers and local capabilities, including the Python domain/application/math core (Python 3.8+, no additional package for migrated core functions). Archive input via i2p_create_project, inspect actual image in host and record i2p_save_recognition.

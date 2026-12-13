@@ -68,6 +68,39 @@ const shelfJoinerySpec={
       properties:Object.fromEntries(joinerySizes.map(key=>[key,pivotRange('Closed [minimum, maximum] including nominal.')]))}
   }
 }
+const grainAxes=(...axes)=>({type:'string',enum:[...axes,'NONE']})
+const shelfSize={type:'number',minimum:0.000001,maximum:100000}
+const shelfAllowance={...shelfSize,minimum:0}
+const shelfStockSpec={
+  type:'object',additionalProperties:false,
+  description:'One sheet format for the shelf. Use furniture.rotating_shelf_materials for IDs. Grain follows sheet length. Use NONE on plain sheets.',
+  required:['material_id','source','band_mm','trim_mm','band_trim_mm','grain'],
+  properties:{
+    material_id:{type:'string',minLength:1,maxLength:120},source:pivotSpec.properties.source,
+    band_mm:{...shelfSize,description:'Installed edge build including glue in mm.'},
+    trim_mm:{...shelfAllowance,description:'Allowance at each blank edge in mm.'},
+    band_trim_mm:{...shelfAllowance,description:'Allowance at each band end in mm.'},
+    grain:{type:'object',additionalProperties:false,required:['arm','sector','divider','back'],
+      properties:{arm:grainAxes('U','V'),sector:grainAxes('U','V'),divider:grainAxes('V','Z'),back:grainAxes('U','Z')}}
+  }
+}
+const hubLimits=['shaft_od_mm','seat_id_mm','sleeve_id_mm','sleeve_length_mm']
+const hubSizes=[...hubLimits,'body_od_mm','body_length_mm','flange_od_mm','flange_mm','panel_bore_mm',
+  'pocket_od_mm','pocket_depth_mm','pcd_mm','screw_od_mm','screw_length_mm','core_od_mm','head_od_mm',
+  'clearance_od_mm','countersink_od_mm','pilot_od_mm','pilot_depth_mm','washer_id_mm','washer_od_mm',
+  'min_wall_mm','min_web_mm','min_cover_mm','min_land_mm']
+const shelfHubSpec={
+  type:'object',additionalProperties:false,
+  description:'Separate steel seat redesign in mm. Sleeve ID is installed. Body length includes flange. Pilot depth starts at pocket floor. A new confirmed revision is required before adoption.',
+  required:['type','candidate_id','source',...hubSizes,'limits'],
+  properties:{
+    type:{type:'string',enum:['STEEL_FLANGED_HUB']},
+    candidate_id:pivotSpec.properties.candidate_id,source:pivotSpec.properties.source,
+    ...Object.fromEntries(hubSizes.map(key=>[key,shelfSize])),
+    limits:{type:'object',additionalProperties:false,required:hubLimits,
+      properties:Object.fromEntries(hubLimits.map(key=>[key,pivotRange('Closed [minimum, maximum] including nominal.')]))}
+  }
+}
 const TEXT = value => [{ type:'text', text:value }]
 
 export function registerIndustrialTools({register,resolveEnv,config}) {
@@ -237,9 +270,9 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_execute',
-    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Shelf jobs include a joint viewer, three STEP poses, per-panel DXFs and a printable review. Supply joinery_spec independently for a paired dowel proposal and separate bored-panel STEP on geometry pass. Supply pivot_spec for the original cap layout. Add stack_spec to check a separate washer stack. Inspect shelf_pivot_dimensions and shelf_pivot_stack separately from job status. For a new wall check on the same revision supply motion_scenario. Inspect shelf_wall_clearance separately from job success. Shelf print_scale (0.01..1, default 0.1) creates a fixed 90-degree display STL with shaft clearance filled. Mesh checks do not establish printability. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
+    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Shelf jobs include a joint viewer, three STEP poses, per-panel DXFs and a printable review. Supply optional stock_spec for compensated substrates or hub_spec for a separate steel hub detail. Supply joinery_spec independently for a paired dowel proposal and separate bored-panel STEP on geometry pass. Supply pivot_spec for the original cap layout. Add stack_spec to check a separate washer stack. Inspect shelf_pivot_dimensions and shelf_pivot_stack separately from job status. For a new wall check on the same revision supply motion_scenario. Inspect shelf_wall_clearance separately from job success. Shelf print_scale (0.01..1, default 0.1) creates a fixed 90-degree display STL with shaft clearance filled. Mesh checks do not establish printability. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},cad_mode:{type:'string',enum:['nominal','machined_joinery']},
-      pivot_spec:pivotSpec,stack_spec:stackSpec,joinery_spec:shelfJoinerySpec,
+      pivot_spec:pivotSpec,stack_spec:stackSpec,joinery_spec:shelfJoinerySpec,stock_spec:shelfStockSpec,hub_spec:shelfHubSpec,
       motion_scenario:{type:'object',additionalProperties:false,required:['path','start_deg','end_deg'],
         description:'Rotating shelf only. Default 90 to 270 degrees with walls unchecked. Provide equal perpendicular wall distance in mm to check the continuous path.',
         properties:{path:{type:'string',enum:['SYMMETRIC']},start_deg:{type:'number',minimum:90,maximum:90},
@@ -255,7 +288,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_result',
-    description:'Rebuild and verify the fixed display STL for shelf jobs that include it. Read an industrial provider receipt and recheck all artifact hashes, current revision and source. Shelf jobs recheck the motion report, scene, STEP solids and any nominal drawings and sleeve calculations. Inspect the wall result separately from draft usability. Machined STEP jobs rerun actual geometry validation using the reviewed CAD runtime. usable_as_draft is not production release.',
+    description:'Rebuild and verify the fixed display STL for shelf jobs that include it. Read an industrial provider receipt and recheck all artifact hashes, current revision and source. Shelf jobs recheck the motion report, scene, STEP solids and any drawings, sleeve, joinery, stock and hub calculations. Inspect the wall result separately from draft usability. Machined STEP jobs rerun actual geometry validation using the reviewed CAD runtime. usable_as_draft is not production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','job_id'],properties:{run_id:runIdSchema,job_id:{type:'string'}}},
     output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:360000,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id,config,exec?.signal))},
   })

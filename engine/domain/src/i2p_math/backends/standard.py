@@ -10,6 +10,8 @@ from ..manufacturing.nesting import OPTIMIZE as NESTING_OPTIMIZE, VERIFY as NEST
 from ..industries.furniture import rotating_corner_shelf as shelf, rotating_shelf_pivot as pivot
 from ..industries.furniture import rotating_shelf_stack as stack
 from ..industries.furniture import rotating_shelf_joinery as shelf_joints, rotating_shelf_catalog as sleeves
+from ..industries.furniture import rotating_shelf_materials as materials
+from ..industries.furniture import rotating_shelf_stock as stock, rotating_shelf_hub as hub
 from ..industries.furniture.cabinet import derive_cabinet,solve_open_cabinet
 from ..industries.furniture.reference_fit import fit_cabinet_reference
 from ..registry import cabinet_fields
@@ -38,6 +40,9 @@ SHELF_OPERATIONS = {
     stack.ALGORITHM: stack.solve,
     shelf_joints.ALGORITHM: shelf_joints.solve,
     sleeves.ALGORITHM: sleeves.compare,
+    materials.ALGORITHM: materials.compare,
+    stock.ALGORITHM: stock.solve,
+    hub.ALGORITHM: hub.solve,
 }
 
 STANDARD_IDS={*SHELF_OPERATIONS,PROCESS_ROUTE,"geometry.planar_ratio","geometry.shape_ratio_scale","geometry.even_openings","geometry.centered_row",

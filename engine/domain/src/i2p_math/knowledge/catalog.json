@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.22.0",
+  "catalog_version": "1.23.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -979,6 +979,51 @@
       ],
       "algorithms": [
         "furniture.rotating_shelf_sleeve_catalog"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.rotating_shelf_materials",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Compare nominal shelf sheet formats",
+      "statement": "Match each stock card's total gauge to the nominal panel thickness. Report the source and basis separately.",
+      "assumptions": [
+        "Sheet dimensions are in millimetres. A match checks only the nominal gauge.",
+        "Directional cards use the long sheet axis. Confirm the lot and any added face layers separately."
+      ],
+      "algorithms": [
+        "furniture.rotating_shelf_materials"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.rotating_shelf_stock",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Edge compensation and oriented shelf blanks",
+      "statement": "Inset exposed contours by the effective band build. Intersect the smaller sector circle with the original mating lines. Add two trim margins per dimension to each substrate envelope and orient to sheet grain.",
+      "assumptions": [
+        "Fixed contacts, nominal shaft bore, one sheet format and one net edge build in millimetres.",
+        "Check individual blanks. Saw kerf, nesting, band bending and physical bonding require separate review."
+      ],
+      "algorithms": [
+        "furniture.rotating_shelf_stock"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.rotating_shelf_hub",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Recessed steel hub and four flush screws for a new shelf arm revision",
+      "statement": "Compare closed installed sleeve and shaft limits. Check radial walls, washer land, fastener circles, axial pocket depth and remaining pilot cover in a concentric housing.",
+      "assumptions": [
+        "Lower face datum. Body length includes the flange. Pilot depth starts at the pocket floor. All sizes in millimetres.",
+        "No direct fit in wood, interference prediction, cap redesign, fastener strength or physical qualification."
+      ],
+      "algorithms": [
+        "furniture.rotating_shelf_hub"
       ],
       "source": null
     }

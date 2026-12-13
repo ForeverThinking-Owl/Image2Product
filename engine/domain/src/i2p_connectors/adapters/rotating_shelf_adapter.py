@@ -14,6 +14,7 @@ from .cadquery_adapter import candidates, digest, parse_report, regular, require
 from . import rotating_shelf_manufacturing as manufacturing
 from . import rotating_shelf_stack_review as pivot_stack
 from . import rotating_shelf_joinery_review as joints
+from . import rotating_shelf_stock_review as production
 from .rotating_shelf_mesh import MAX_BYTES as MAX_STL_BYTES, validate_prototype
 from .rotating_shelf_motion import motion_report
 from .rotating_shelf_schedules import glb_report, schedules
@@ -114,6 +115,11 @@ def bound_inputs(job, revision, recheck):
         if "pivot_spec" in request:
             expected.add("pivot_spec")
             require(isinstance(request["pivot_spec"], dict), "invalid shelf pivot declaration")
+        for key in ("stock_spec", "hub_spec"):
+            if key in request:
+                expected.add(key)
+                require(isinstance(request[key], dict) and request.get("plugin_version") not in
+                        ("0.16.0-alpha.1", "0.17.0-alpha.1", "0.18.0-alpha.1"), "invalid shelf " + key)
         if "joinery_spec" in request:
             expected.add("joinery_spec")
             require(isinstance(request["joinery_spec"], dict)
@@ -147,7 +153,8 @@ def bound_inputs(job, revision, recheck):
             and execute_standard(GEOMETRY, {"parameters": model["nominal_inputs"]})["result"] == model,
             "shelf IR differs from the registered geometry")
     return (model, request.get("motion_scenario"), request.get("print_scale"), not legacy,
-            request.get("pivot_spec"), request.get("stack_spec"), request.get("joinery_spec"))
+            request.get("pivot_spec"), request.get("stack_spec"), request.get("joinery_spec"),
+            request.get("stock_spec"), request.get("hub_spec"))
 
 
 def worker(job, python, name, timeout, *options):
@@ -297,8 +304,9 @@ def delivery_channels(motion, prototype):
 
 def run(job, revision, environment, recheck=False):
     bound = bound_inputs(job, revision, recheck)
-    model, scenario, scale, with_drawings, candidate, spec, joinery_spec = bound
+    model, scenario, scale, with_drawings, candidate, spec, joinery_spec, stock_spec, hub_spec = bound
     joint_plan = joints.plan(job, model, joinery_spec)
+    study = production.plan(job, model, stock_spec, hub_spec, joint_plan)
     stack = pivot_stack.plan(job, model, candidate, spec)
     proposal = pivot_stack.worker_argument(stack)
     motion = motion_report(model, scenario, revision, job.name) if scenario is not None else None
@@ -333,6 +341,10 @@ def run(job, revision, environment, recheck=False):
         for name in joints.SCRIPTS:
             scripts["scripts/" + name] = installed(name).read_bytes()
             files.append(["scripts/" + name, "shelf_joinery_adapter", DRAFT])
+    if study:
+        for name in production.SCRIPTS:
+            scripts["scripts/" + name] = installed(name).read_bytes()
+            files.append(["scripts/" + name, "shelf_production_adapter", DRAFT])
     if not recheck:
         for name in ("scripts", "reports", "logs"):
             (job / name).mkdir()
@@ -381,6 +393,11 @@ def run(job, revision, environment, recheck=False):
             return worker(job, python, joints.WORKER, 125, mode)
         evidence, joint_review = joints.packet(job, model, joint_plan, revision, hashes, recheck, run_joinery)
         files.extend(evidence)
+    if study:
+        def run_hub(mode):
+            return worker(job, python, production.WORKER, 125, mode)
+        evidence, study_report = production.packet(job, model, study, revision, hashes, recheck, run_hub)
+        files.extend(evidence)
     require(all(digest(regular(job, p)) == value for p, value in hashes.items()),
             "shelf geometry changed during validation")
     require(bound == bound_inputs(job, revision, recheck), "shelf input changed")
@@ -402,11 +419,14 @@ def run(job, revision, environment, recheck=False):
         reports[pivot_stack.REPORT] = comparison
     if joint_plan:
         reports[joints.REPORT] = joint_review
+    if study:
+        reports[production.REPORT] = study_report
     for path, report in reports.items():
         if not recheck:
             write_json(job / path, report)
         actual = decode(regular(job, path))
-        if path in (MOTION_REPORT, PRINT_REPORT, manufacturing.REPORT, pivot_stack.REPORT, joints.REPORT):
+        if path in (MOTION_REPORT, PRINT_REPORT, manufacturing.REPORT, pivot_stack.REPORT, joints.REPORT,
+                    production.REPORT):
             # Numeric quaternion components and boolean evidence flags have
             # distinct types even when Python would equate True with 1.
             require(json.dumps(actual, sort_keys=True) == json.dumps(report, sort_keys=True),
@@ -422,6 +442,8 @@ def run(job, revision, environment, recheck=False):
         pivot_stack.attach(result, comparison)
     if joint_plan:
         joints.attach(result, joint_review)
+    if study:
+        production.attach(result, study_report)
     return result
 
 

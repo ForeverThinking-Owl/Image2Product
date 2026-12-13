@@ -216,6 +216,78 @@ The model bounds pin contact, end gaps and cover with independent size intervals
 
 Malformed declarations fail before job creation. A well-formed geometric failure returns a review and reasons with empty hole and dowel sets. It issues no bored STEP or drilling schedules. After `i2p_provider_result` confirms a current job, inspect `shelf_joinery` and `shelf_joinery_step` independently of the job status. Only the alternative 90° STEP shows the blind holes. The full assemblies, pivot proposal, nominal DXFs, Web appearance and display mesh remain separate. Never count the proposed panels a second time. No production approval or machine execution follows from these checks.
 
+### Select sheet stock and compensate exposed edges
+
+Run `i2p_calculate` with `algorithm_id` set to `furniture.rotating_shelf_materials` and the eight reviewed dimensions in `inputs.parameters`. Inspect each card's basis, source and `gauge_matches`. There is no automatic selection. The [MEDITE PREMIER specification and sizes](https://mdfosb.com/en/products/medite-premier) supply the nominal 2440 × 1220 mm formats for `PREMIER_16`, `PREMIER_18` and `PREMIER_22`. These are plain sheets. For directional studies, `OAK_MDF_18` and `OAK_MFC_18` are design assumptions for finished sheets including both faces. Verify the actual product and the measured overall thickness. Do not add a veneer to an already full-thickness core without reviewing the resulting dimensions.
+
+Use `furniture.rotating_shelf_stock` with `inputs.parameters` and `inputs.stock_spec` to preview a single material for both wings. To create engineering evidence, pass the same `stock_spec` at the top level of a nominal shelf `i2p_provider_execute` job. This example uses provisional allowances in millimetres.
+
+```json
+{
+  "material_id": "OAK_MDF_18",
+  "band_mm": 1,
+  "trim_mm": 3,
+  "band_trim_mm": 10,
+  "grain": {"arm": "U", "sector": "U", "divider": "Z", "back": "Z"},
+  "source": {
+    "locator": "P01 design study",
+    "applicability": "Assumed finished sheet and trim. Verify the installed edge including glue."
+  }
+}
+```
+
+The effective band build is positive. Both trim values can be zero. Each continuous run includes `band_trim_mm` at **each end**. The net length follows the adhesive contact line. For directional stock choose a grain axis in each panel plane. For plain stock specify `NONE` on all four. The sheet length is the long grain direction. Preserve the drawing orientation separately from the rotation onto the sheet.
+
+| Profile | Allowed grain axes | Face A / B in wing coordinates | Edge treatment |
+|---|---|---|---|
+| Arm | U, V | +Z / −Z | Both long sides and the semicircular nose in one run. Leave the divider seam fixed. |
+| Sector | U, V | +Z / −Z | Inset the arc. Recompute both intersections with the straight mating edges. |
+| Divider | V, Z | +U / −U | Front edge only. Keep the rear datum. |
+| Back | U, Z | +V / −V | Preserve the original fillet and finish the exposed edge separately. |
+
+At 90°, U,V map to X,Y on the left and Y,X on the right. Uprights use their local horizontal axis and Z. Faces identify the two broad sides. Dowel entry vectors remain in the joint report. The proposed hub pocket is on the arm B face.
+
+For the four-opening example the left arm finishes at 465 × 250 mm. A 1 mm edge build gives a 464 × 248 mm substrate and a 470 × 254 mm rough rectangle after 3 mm trim per side. The drawing origin moves with the substrate. The original bore stays on the pivot axis at (124, 124) in the new drawing. Right arm drawing dimensions reverse. For a sector of radius R and panel thickness t, each substrate span is sqrt((R − band)² − t²) − t. The 24 rectangles cover about 2.932 m². This figure cannot establish a sheet count. Check kerf, offcuts, hold-downs, tooling, minimum band radius and bonding separately.
+
+### Review a separate steel hub
+
+Use `furniture.rotating_shelf_hub` with `inputs.parameters` and `inputs.hub_spec`. Supply `hub_spec` at the top level of a nominal shelf CAD job for a separate local detail. It can run without the stock, original sleeve, washer or dowel proposals. The example retains the 30 mm shaft. Its new Ø40.4 panel bore and underside recess require a **new confirmed revision** before adoption. The original Ø32 panel bore, earlier washer study and all nominal assemblies remain unchanged.
+
+The [igus G300 metric sleeve table](https://www.igus.com/us/pdf/g300.pdf#page=17) gives the GSM-3034-15 shaft, housing and installed dimensions. Check the [steel housing basis](https://www.igus.com/contentData/Product_Files/Download/pdf/2016%20iglide%20section.pdf) in the metric sleeve table on printed page 100. The seat ID is the installed outer envelope. The free bearing OD, actual press fit and retention remain unresolved. The CAD ID uses the midpoint of the installed range. The seat design, screws, washer and acceptance margins below are proposals. All lengths and diameters use mm.
+
+```json
+{
+  "type": "STEEL_FLANGED_HUB",
+  "candidate_id": "GSM-3034-15 in proposed P01 seat",
+  "source": {
+    "locator": "https://www.igus.com/us/pdf/g300.pdf | GSM-3034-15 and length tolerance, steel housing",
+    "applicability": "Catalog shaft, seat, installed ID and 15 h13 length. Other dimensions and limits are design assumptions."
+  },
+  "shaft_od_mm": 30, "seat_id_mm": 34, "sleeve_id_mm": 30.082, "sleeve_length_mm": 15,
+  "limits": {
+    "shaft_od_mm": [29.948, 30], "seat_id_mm": [34, 34.025],
+    "sleeve_id_mm": [30.04, 30.124], "sleeve_length_mm": [14.73, 15]
+  },
+  "body_od_mm": 40, "body_length_mm": 16, "flange_od_mm": 76, "flange_mm": 3,
+  "panel_bore_mm": 40.4, "pocket_od_mm": 76.4, "pocket_depth_mm": 3,
+  "pcd_mm": 60, "screw_od_mm": 3.5, "screw_length_mm": 12, "core_od_mm": 2.3,
+  "head_od_mm": 7, "clearance_od_mm": 4.2, "countersink_od_mm": 7.4,
+  "pilot_od_mm": 2.5, "pilot_depth_mm": 11,
+  "washer_id_mm": 41, "washer_od_mm": 43.5,
+  "min_wall_mm": 2, "min_web_mm": 1, "min_cover_mm": 3, "min_land_mm": 1
+}
+```
+
+Each closed limit pair must include the nominal value. Housing length includes its integral flush flange. Four 90° countersinks sit on the local ±U and ±V axes at half the pitch circle diameter. Screw length includes the head. Pilot depth starts at the pocket floor. In the example the head is recessed by 0.2 mm, penetration is 9.2 mm and 4 mm remains over the pilot. Check minimum steel wall, web between features, cover over the blind drill and supported radial washer land separately. Size limits apply only to the four declared intervals. Locations and all other dimensions are nominal.
+
+Only a passing proposal creates a detail STEP. It has one representative finished arm in local coordinates, the steel seat, the installed sleeve and four simplified screws. The embedded portion shows the core only. The assembly omits threads, shaft, washers, dowels and the other nine arms of this example. The component list covers all levels. The three replacement ring envelopes still require centering, thickness, end play and support design. Do not reuse the earlier stack result. Confirm thread engagement, pull-out, bending, wear and stability with the actual materials and hardware.
+
+### Interpret stock and hub checks
+
+Malformed declarations fail before job creation. A dimensional failure preserves the review and suppresses the affected proposal's patterns, lists and geometry. A passing companion proposal can still be inspected. Read `shelf_stock`, `shelf_substrate_drawings`, `shelf_hub` and `shelf_hub_step` separately from job success. With passing stock and dowels, `shelf_stock_joinery` checks the remaining web at the unchanged stations. With passing stock and hub, `shelf_hub_substrate` also checks the recessed seat against the inset perimeter and any passing arm dowel projections. A failed interaction blocks combining the studies. A skipped check establishes no compatibility.
+
+Recheck the current job with `i2p_provider_result`. Inspect the study report and original dimensional failures independently. The substrate patterns retain the original bore. Do not layer the hub STEP, dowel STEP and substrate DXFs into a machining program. No operation changes Product IR, operates machinery, establishes load capacity or authorizes fabrication.
+
 ### Inspect a completed job
 
 Open `delivery-index.json` in the returned job directory. Follow `channels` for the three entry points and `categories` for file digests. Evidence, scripts, inputs and logs support the three channels. A draft never changes `production_release` from `NONE`. Treat the three assemblies as alternative placements of the same physical parts. Never add the three counts together.
@@ -234,6 +306,9 @@ Open `delivery-index.json` in the returned job directory. Follow `channels` for 
 | `engineering/joinery-review.html`, `reports/shelf-joinery.json` | Optional dowel pattern, source, limits and geometry decision |
 | `engineering/joinery-connectors.csv`, `engineering/joinery-holes.csv`, `engineering/joinery-holes.json` | Passing proposal only. Dowel-to-hole pair IDs, frame, drilling directions, diameters and depths |
 | `engineering/joinery-panels.step` | Separate bored panel solids at 90°, without dowel bodies or axial hardware |
+| `engineering/stock-review.html`, `reports/shelf-production-study.json` | Optional stock or hub study, cross-checks, sources, limits and evidence hashes |
+| `engineering/stock-cutlist.csv`, `engineering/substrates/<ID>.dxf` | Passing stock only. One row and one full-size substrate drawing per panel |
+| `engineering/hub-components.csv`, `engineering/hub-geometry.json`, `engineering/hub-detail.step` | Passing hub only. Component counts, declared geometry and independently checked representative arm |
 | `engineering/axis-placeholders.csv` | Placeholder shaft and two caps, without hardware specifications |
 | `web/index.html`, `web/model.glb` | Interactive offline view with the grouped straight-pose model in metres, Y up |
 | `print/prototype.stl` | Fixed binary display mesh in mm, Z up |

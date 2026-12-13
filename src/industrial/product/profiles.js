@@ -29,6 +29,10 @@ export const shelf = Object.freeze({
   preflight:(parameters,options)=>executePreferredAlgorithm('furniture.rotating_corner_shelf_preflight',{parameters},options),
   geometry:(parameters,options)=>executePreferredAlgorithm('furniture.rotating_corner_shelf',{parameters},options),
   motion:(parameters,scenario,options)=>executePreferredAlgorithm('furniture.rotating_corner_shelf_motion',{parameters,scenario},options),
+  stock:(parameters,stock_spec,options)=>executePreferredAlgorithm(
+    'furniture.rotating_shelf_stock',{parameters,stock_spec},options),
+  hub:(parameters,hub_spec,options)=>executePreferredAlgorithm(
+    'furniture.rotating_shelf_hub',{parameters,hub_spec},options),
   shelfJoinery:(parameters,joinery_spec,options)=>executePreferredAlgorithm(
     'furniture.rotating_shelf_joinery',{parameters,joinery_spec},options),
   pivotStack:(parameters,pivot_spec,stack_spec,options)=>executePreferredAlgorithm(
