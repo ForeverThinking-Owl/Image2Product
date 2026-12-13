@@ -33,8 +33,14 @@ def describe(provider_id):
     }
 
 
-def probe(provider_id, configuration_values=None):
+def probe(provider_id, configuration_values=None, profile_id=None):
     value = adapter(provider_id, "gateway")
+    if profile_id is not None:
+        if value is not cadquery or profile_id not in ("rotating_corner_shelf", "frameless_open_equal_shelves"):
+            raise ValueError("unsupported probe profile")
+        if profile_id == "rotating_corner_shelf":
+            from .adapters import rotating_shelf_adapter
+            return {"ok": True, **rotating_shelf_adapter.probe(configuration(configuration_values))}
     if value is None:
         value = adapter(provider_id, "connector_tools")
         if value is None:
@@ -88,3 +94,9 @@ def execute_machined_step(root, run_id, job_id, revision_sha256, configuration_v
 def verify_machined_step(root, run_id, job_id, revision_sha256, configuration_values=None):
     registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
     return machined_intake.run(root, run_id, job_id, revision_sha256, configuration(configuration_values), recheck=True)
+
+
+def verify_rotating_shelf(root, run_id, job_id, revision_sha256, configuration_values=None):
+    from .adapters import rotating_shelf_adapter
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return rotating_shelf_adapter.verify(root, run_id, job_id, revision_sha256, configuration(configuration_values))

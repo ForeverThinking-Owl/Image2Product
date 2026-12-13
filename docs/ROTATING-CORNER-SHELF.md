@@ -1,6 +1,6 @@
 # Rotating corner shelf calculations
 
-Use `i2p_calculate` for a standalone design study. All three operations run in the Python standard library with no credentials, network, CAD installation or project required. The returned data has `production_release: "NONE"`. A calculation does not create a reviewed product revision. For a persistent design use the review workflow below. Shelf provider execution remains disabled.
+Use `i2p_calculate` for a standalone design study. All three operations run in the Python standard library with no credentials, network, CAD installation or project required. The returned data has `production_release: "NONE"`. A calculation does not create a reviewed product revision. For a persistent design use the review workflow below. The nominal CAD adapter produces static engineering drafts after review.
 
 ## Calculate the wall envelope
 
@@ -91,3 +91,32 @@ Example observation for reported movement. Timestamps describe one selected subj
 ```
 
 For a still, omit poses. Record only what is visible. For optional supporting files, stage authorized bytes in the run's `work/external/` directory. Add top-level `motion_media` to the reference call. Pass one VIDEO entry for an MP4 or up to 32 FRAME entries for supported images. Each entry requires `kind`, a plain ASCII basename in `filename` and the actual lowercase `sha256`. Each FRAME also requires a unique `time_s` matching a pose. The combined limit is 64 MiB. The store checks file signatures and hashes and rechecks the archived bytes on replay. It does not decode video, verify frame content or infer motion. Without local files leave the array empty. Reported observations retain their declared origin and never acquire a verified video digest.
+
+### Static shelf CAD after review
+
+Use the current confirmed revision only. Call i2p_provider_probe with provider_id cadquery.assembly and profile_id rotating_corner_shelf. The cabinet probe has different prerequisites. The shelf worker requires a Python installation with CadQuery and OCP, selectable with I2P_CAD_PYTHON. It uses a built-in static GLB check. The plugin never installs dependencies.
+
+Call i2p_provider_execute with run_id, revision_sha256, provider_id cadquery.assembly and capability_id geometry.assembly. Use the default nominal mode and omit print_scale. The archived revision selects the profile. Cabinet external imports and machined_joinery cannot be used for a shelf.
+
+Call i2p_provider_result with run_id and job_id. Require SUCCEEDED, current_revision, integrity_ok and usable_as_draft before presenting drafts. A historical job stays tied to its original review. Regenerate after a design change. Report missing dependencies or failed rechecks explicitly. The Web page shows a single straight pose. Print, interactive movement, clearance in the actual room, hardware selection, loads and production approval are outside this route.
+
+### Inspect a completed job
+
+Open the delivery index in the returned job directory. Treat the three assemblies as alternative placements of the same physical parts. Never add the three counts together.
+
+| Job path | Contents |
+|---|---|
+| `engineering/assembly-{90,180,270}.step` | Complete assemblies in mm about the shared vertical Z axis |
+| `engineering/parts/<ID>.step` | Individual solids in the 90° assembly coordinates |
+| `engineering/panel-schedule.csv` | One nominal row per board, including local spans, thickness and bore information |
+| `engineering/axis-placeholders.csv` | Placeholder shaft and two caps, without hardware specifications |
+| `web/index.html`, `web/model.glb` | Offline view and embedded source model in metres, straight pose, Y up |
+| `reports/geometry-report.json` | Build identity, part order, poses and GLB bounds |
+| `reports/shelf-step-validation.json` | Independent solid counts, clearance and interference results per pose |
+| `scripts/`, `logs/execution-status.json` | Archived worker code, runtime identity and file digests |
+
+For the 1200 mm example expect 24 panels, three axial parts and 351 pairs per pose. Change only height_mm to 1500 and opening_count to 5, recalculate and confirm. Expect 28 panels, three axial parts and 465 pairs per pose. The previous job may still pass integrity checks but is no longer usable for the current revision.
+
+The validator imports all STEP files in a separate process. It checks mm units, solid validity, volume, centroid, end profiles, arcs, bores, axial placement, prescribed cap contacts and clearances. It screens every pair by bounding volume and computes solid intersections for possible overlaps. Comparison limits are 0.00001 mm for linear checks, 1e-8 relative volume and 0.00001 mm³ common volume. A required positive gap must exceed the linear threshold. These are digital comparison limits. They do not specify machining tolerances.
+
+Result lookup reruns the installed validator and checks the request, archived confirmation, worker snapshots, reports, schedules, Web page, artifact identities and delivery index. An altered file, missing CAD runtime or failed replay blocks reuse. The static CAD checks do not establish a collision-free path through a real room. Use the separate idealized wall calculation above for that limited scenario.
