@@ -28,6 +28,7 @@ export const shelf = Object.freeze({
   referenceAlgorithm:'i2p_domain.rotating_shelf_reference',
   preflight:(parameters,options)=>executePreferredAlgorithm('furniture.rotating_corner_shelf_preflight',{parameters},options),
   geometry:(parameters,options)=>executePreferredAlgorithm('furniture.rotating_corner_shelf',{parameters},options),
+  motion:(parameters,scenario,options)=>executePreferredAlgorithm('furniture.rotating_corner_shelf_motion',{parameters,scenario},options),
   build:buildShelf
 });
 

@@ -1,4 +1,5 @@
 """Fixed nominal shelf job and replay. Never execute code supplied by a job."""
+import json
 import math
 import re
 import subprocess
@@ -10,6 +11,7 @@ from i2p_storage.revisions import FileRevisionRepository
 from i2p_math.execution import execute_standard
 from i2p_math.industries.furniture.rotating_corner_shelf import GEOMETRY, PROFILE_ID
 from .cadquery_adapter import candidates, digest, parse_report, regular, require, run_process, write_json
+from .rotating_shelf_motion import motion_report
 from .rotating_shelf_schedules import glb_report, schedules
 
 ENGINE = "rotating_shelf_engine.py"
@@ -18,6 +20,10 @@ SCRIPTS = (ENGINE, VALIDATOR)
 BUILD = "reports/geometry-report.json"
 VALIDATION = "reports/shelf-step-validation.json"
 LOG = "logs/execution-status.json"
+MOTION_REPORT = "reports/shelf-motion.json"
+# Historical straight-pose jobs contain the original, non-articulated
+# exporter. This pin only authenticates a snapshot, never executable input.
+STATIC_ENGINE_SHA = "e23e001ca7c242f0c515cb1f8013b3d02774fb61ba38715bc7b396efe5783012"
 ANGLES = [90, 180, 270]
 MESH = "builtin-glb/1.0"
 DRAFT = "ENGINEERING_DRAFT"
@@ -53,7 +59,7 @@ def probe(configuration):
             reply = parse_report(out)
             if reply.get("ok") is True and reply.get("mesh_validator") == MESH and reply.get("version"):
                 return {"available": True, "version": reply["version"], "python": python, "mesh_validator": MESH,
-                        "scope": "Static rotating shelf CAD and independent STEP validation."}
+                        "scope": "Articulated shelf Web preview, nominal clearance and independent STEP validation."}
         except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
             continue
     return {"available": False, "version": "unavailable",
@@ -62,8 +68,13 @@ def probe(configuration):
 
 def bound_inputs(job, revision, recheck):
     request = decode(regular(job, "inputs/request.json"))
-    require(set(request) == {"run_id", "revision_sha256", "product_ir", "job_id", "transition_sha256",
-                             "plugin_version"} and request["job_id"] == job.name
+    expected = {"run_id", "revision_sha256", "product_ir", "job_id", "transition_sha256", "plugin_version"}
+    if "motion_scenario" in request:
+        expected.add("motion_scenario")
+        require(isinstance(request["motion_scenario"], dict), "invalid motion scenario")
+    else:
+        require(recheck, "shelf execution requires a motion scenario")
+    require(set(request) == expected and request["job_id"] == job.name
             and request["revision_sha256"] == revision and is_digest(revision)
             and isinstance(request["plugin_version"], str), "unexpected rotating shelf request")
     run_id, transition = request["run_id"], request["transition_sha256"]
@@ -86,7 +97,7 @@ def bound_inputs(job, revision, recheck):
             and model["schema_version"] == "i2p-rotating-corner-shelf/1.0"
             and execute_standard(GEOMETRY, {"parameters": model["nominal_inputs"]})["result"] == model,
             "shelf IR differs from the registered geometry")
-    return model
+    return model, request.get("motion_scenario")
 
 
 def worker(job, python, name, timeout):
@@ -138,14 +149,52 @@ def execute(job, revision, environment):
         raise
 
 
+def motion_checks(report):
+    result = report["result"]
+    checks = [
+        CHECKS[0],
+        {"id": "shelf_articulated_appearance", "status": "PASS",
+         "method": "GLB group, mesh, transform, index and bounds readback",
+         "scope": "L and R pivot about C. The straight pose is the bind pose in metres."},
+        {"id": "shelf_self_clearance", "status": result["self_check"],
+         "method": report["algorithm_id"], "scope": result["scope"]},
+        {"id": "shelf_wall_clearance", "status": result["wall_check"],
+         "method": "Continuous inside-corner envelope, including interior extrema",
+         "scope": "Equal perpendicular distances from the pivot to two fixed walls.",
+         "scenario_sha256": report["scenario_sha256"], "scenario": report["scenario"],
+         "required_mm": result.get("minimum_equal_wall_distance_for_path_mm"),
+         "max_at_opening_deg": result.get("max_at_opening_deg"),
+         "move_out_along_bisector_mm": result.get("move_out_along_bisector_mm")},
+        {"id": "shelf_hardware", "status": result["hardware_check"],
+         "method": "Requires physical specifications", "scope": "Bearings, support and stops."},
+        CHECKS[2], dict(CHECKS[3], scope="Actual room, travel, hardware, stability, loads and manufacturing.")
+    ]
+    warnings = ["Motion assumes ideal symmetric wings. The three STEP assemblies are static.", *WARNINGS[1:]]
+    if result["wall_check"] == "FAIL":
+        warnings.insert(0, "Wall collision on the checked path. Do not use this placement.")
+    elif result["wall_check"] == "NOT_RUN":
+        warnings.insert(0, "Wall clearance unknown. Supply the pivot distance to both walls.")
+    return checks, warnings
+
+
 def run(job, revision, environment, recheck=False):
-    model = bound_inputs(job, revision, recheck)
+    model, scenario = bound_inputs(job, revision, recheck)
+    motion = motion_report(model, scenario, revision, job.name) if scenario is not None else None
     require(environment.get("mesh_validator") == MESH, "probe the shelf runtime first")
     python, version = environment["python"], environment["version"]
     ids = [p["id"] for p in model["parts"]]
     csv = schedules(model)
     files = inventory(ids, csv)
     scripts = {"scripts/" + name: installed(name).read_bytes() for name in SCRIPTS}
+    if motion:
+        files.append([MOTION_REPORT, "nominal_shelf_motion", DRAFT])
+    else:
+        # Replay of a pre-motion job only. Any new grouped export must
+        # retain its scenario, report, motion checks and viewer.
+        snapshot = regular(job, "scripts/" + ENGINE)
+        require(digest(snapshot.replace(b"\r\n", b"\n")) == STATIC_ENGINE_SHA,
+                "unexpected static shelf exporter")
+        scripts["scripts/" + ENGINE] = snapshot
     if not recheck:
         for name in ("scripts", "reports", "logs"):
             (job / name).mkdir()
@@ -160,23 +209,39 @@ def run(job, revision, environment, recheck=False):
         require(regular(job, path) == data, "shelf script or schedule mismatch: " + path)
     geometry = [p for p, _, _ in files if p.endswith((".step", ".glb"))]
     hashes = {p: digest(regular(job, p, 18 * 1024 * 1024)) for p in geometry}
+    glb = glb_report(job / "web/model.glb", model, articulated=motion is not None)
+    if motion:
+        require(glb["groups"] == motion["groups"], "GLB groups differ from motion report")
     require(build == {"ok": True, "version": version, "mesh_validator": MESH,
                       "schema_version": "i2p-rotating-shelf-build/1.0", "revision_sha256": revision,
-                      "parts": ids, "poses": ANGLES, "glb": glb_report(job / "web/model.glb", model)},
+                      "parts": ids, "poses": ANGLES, "glb": glb},
             "shelf build or static appearance mismatch")
     validation = worker(job, python, VALIDATOR, 130)
     validate_report(validation, version, revision, len(ids))
     require(all(digest(regular(job, p)) == value for p, value in hashes.items()),
             "shelf geometry changed during validation")
-    require(model == bound_inputs(job, revision, recheck), "shelf input changed")
+    require((model, scenario) == bound_inputs(job, revision, recheck), "shelf input changed")
     status = {"status": "RETURNED", "job_id": job.name, "revision_sha256": revision,
               "runtime": validation["runtime"], "geometry_sha256": hashes,
               "script_sha256": {p: digest(data) for p, data in scripts.items()}}
-    for path, report in ((BUILD, build), (VALIDATION, validation), (LOG, status)):
+    reports = {BUILD: build, VALIDATION: validation, LOG: status}
+    checks, warnings = CHECKS, WARNINGS
+    if motion:
+        reports[MOTION_REPORT] = motion
+        status["scenario_sha256"] = motion["scenario_sha256"]
+        checks, warnings = motion_checks(motion)
+    for path, report in reports.items():
         if not recheck:
             write_json(job / path, report)
-        require(decode(regular(job, path)) == report, "shelf report changed: " + path)
-    return {"ok": True, "version": version, "files": files, "checks": CHECKS, "warnings": WARNINGS}
+        actual = decode(regular(job, path))
+        if path == MOTION_REPORT:
+            # Numeric quaternion components and boolean evidence flags have
+            # distinct types even when Python would equate True with 1.
+            require(json.dumps(actual, sort_keys=True) == json.dumps(report, sort_keys=True),
+                    "shelf motion record changed")
+        else:
+            require(actual == report, "shelf report changed: " + path)
+    return {"ok": True, "version": version, "files": files, "checks": checks, "warnings": warnings}
 
 
 def verify(root, run_id, job_id, revision, configuration):

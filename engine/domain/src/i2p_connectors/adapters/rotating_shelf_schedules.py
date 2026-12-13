@@ -7,11 +7,11 @@ from i2p_math.precision import format_number
 from .rotating_shelf_engine import read_appearance, require
 
 
-def glb_report(path, geometry):
+def glb_report(path, geometry, articulated=False):
     """Recheck the on-disk appearance without importing the CAD runtime."""
     target = Path(path).absolute()
     require(target.resolve(strict=True) == target and target.is_file(), "unsafe shelf GLB path")
-    return read_appearance(target, geometry)
+    return read_appearance(target, geometry, articulated)
 
 
 def _csv(header, rows):
