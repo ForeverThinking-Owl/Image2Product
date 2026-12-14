@@ -161,6 +161,21 @@ def mechanics_feedback(request, source, verified=None):
     return feedback(request, source, verified)
 
 
+def simulation_model(request, source, verified=None):
+    from .adapters.simulation import model
+    return model(request, source, verified)
+
+
+def simulation_solve(request, source, verified=None):
+    from .adapters.simulation import solve
+    return solve(request, source, verified)
+
+
+def simulation_optimize(request, source, verified=None):
+    from .adapters.simulation import optimize
+    return optimize(request, source, verified)
+
+
 def process_catalog(request, source):
     from i2p_domain.process_plan import catalog
     return catalog(request, source)

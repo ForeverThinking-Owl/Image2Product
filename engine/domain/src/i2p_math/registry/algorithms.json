@@ -1298,6 +1298,34 @@
       "fallback_backend": "python_stdlib"
     },
     {
+      "id": "engineering.hex8_thermoelastic",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "size_mm",
+        "divisions",
+        "kind",
+        "elastic_modulus_MPa",
+        "poisson_ratio",
+        "self_weight_N",
+        "face_force_N",
+        "thermal"
+      ],
+      "description": "Structured linear brick statics and one-way steady thermoelasticity",
+      "formula": "Use trilinear shape gradients at eight Gauss points per brick. Solve the conduction weak form with prescribed face temperatures, then integrate isotropic thermal eigenstrain into the mechanical force vector. Eliminate constrained degrees of freedom and factor the symmetric band by Cholesky.",
+      "assumptions": [
+        "One homogeneous axis-aligned box, small strain, constant isotropic coefficients, uniform gravity and face traction.",
+        "Insulated lateral faces. No contact, nonlinear behavior or instability. Check mesh sensitivity, force balance and bending locking."
+      ],
+      "source": "https://comet-fenics.readthedocs.io/en/latest/demo/thermoelasticity/thermoelasticity.html",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
       "id": "engineering.rigid_body_stability",
       "group": "engineering",
       "version": "1.0.0",

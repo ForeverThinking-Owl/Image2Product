@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
+import {simulationModel,simulationSolve,simulationOptimize,mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -96,7 +96,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[mechanicsModel,'i2p_mechanics_model'],[mechanicsCheck,'i2p_mechanics_check'],[mechanicsFeedback,'i2p_mechanics_feedback'],
+    const names=new Map([[simulationModel,'i2p_simulation_model'],[simulationSolve,'i2p_simulation_solve'],[simulationOptimize,'i2p_simulation_optimize'],
+      [mechanicsModel,'i2p_mechanics_model'],[mechanicsCheck,'i2p_mechanics_check'],[mechanicsFeedback,'i2p_mechanics_feedback'],
       [assemblyModel,'i2p_assembly_model'],[assemblyDesign,'i2p_assembly_design'],[assemblyCheck,'i2p_assembly_check'],
       [processCatalog,'i2p_process_catalog'],[processPlan,'i2p_process_plan'],[processCheck,'i2p_process_check'],
       [supplyCatalog,'i2p_supply_catalog'],[supplySelect,'i2p_supply_select'],[supplyBom,'i2p_supply_bom'],
@@ -422,6 +423,23 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   cadTool(true,'Replay a pinned G20 check. Evaluate up to 32 support combinations with unchanged vertical loads and limits. Review only.',
     object({...staticCheck,check_sha256:binding,search:all({source:string(240),positions_mm:mapOf(list(vector,32,1))})},
       [...caseKeys,'check_sha256','search']),mechanicsFeedback)
+  const temperature=all({axis,source:string(240),low_face_C:scalar,high_face_C:scalar,reference_C:scalar,
+    conductivity_W_mK:scalar,expansion_per_K:scalar})
+  const analysis=all({part_id:string(),case_id:string(120),source:string(240),poisson_ratio:scalar,
+    divisions:triplet({type:'integer',minimum:1,maximum:128}),thermal:nullable(temperature),
+    isolated:nullable(all({elastic_modulus_MPa:scalar,face_force_N:vector,source:string(240)})),
+    limits:all({max_displacement_mm:scalar,max_von_mises_MPa:scalar,max_strain:scalar,
+      max_mesh_displacement_change:scalar,max_mesh_stress_change:scalar,max_reference_error:scalar})})
+  const solidModel={...staticCheck,check_sha256:binding,analysis}
+  const solidKeys=[...caseKeys,'check_sha256','analysis']
+  const solveArgs={...solidModel,simulation_sha256:binding}
+  cadTool(true,'Replay G20. Map a uniform beam, axial column or isolated clamped box to two structured brick meshes. Check model assumptions.',
+    object(solidModel,solidKeys),simulationModel)
+  cadTool(true,'Solve a pinned G21 member on both grids. Inspect displacement, stress, strain, temperature, equilibrium and G20 comparisons.',
+    object(solveArgs,[...solidKeys,'simulation_sha256']),simulationSolve)
+  cadTool(true,'Recompute the G21 beam and screen a bounded list of thickness changes under fixed span, external demand and limits. Proposals only.',
+    object({...solveArgs,solution_sha256:binding,alternatives:all({source:string(240),thickness_mm:list(scalar,6,1)})},
+      [...solidKeys,'simulation_sha256','solution_sha256','alternatives']),simulationOptimize)
   const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
     sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
     profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),

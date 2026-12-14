@@ -1320,6 +1320,19 @@
         "priority": "P1",
         "providers": [
           {
+            "id": "i2p.solid_fem",
+            "label": "Rectangular member thermomechanical simulation",
+            "transport": "python_subprocess",
+            "binding": "existing_adapter",
+            "availability": "not_probed",
+            "requires": ["Python", "Pinned G20 case", "Declared isotropic properties and limits"],
+            "reference": null,
+            "notes": "Bounded full-integration bricks, static and steady thermal fields. No external solver or physical qualification.",
+            "provider_kind": "engineering_software",
+            "execution_route": "legacy_tools",
+            "tool_names": ["i2p_simulation_model", "i2p_simulation_solve", "i2p_simulation_optimize"]
+          },
+          {
             "id": "gmsh",
             "label": "Gmsh",
             "transport": "cli_or_python_sdk",

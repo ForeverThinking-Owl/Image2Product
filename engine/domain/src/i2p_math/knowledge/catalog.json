@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.30.0",
+  "catalog_version": "1.31.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -1057,6 +1057,21 @@
         "manufacturing.member_stock"
       ],
       "source": null
+    },
+    {
+      "id": "model.hex8_thermoelastic",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Structured linear brick statics and one-way steady thermoelasticity",
+      "statement": "Use trilinear shape gradients at eight Gauss points per brick. Solve the conduction weak form with prescribed face temperatures, then integrate isotropic thermal eigenstrain into the mechanical force vector. Eliminate constrained degrees of freedom and factor the symmetric band by Cholesky.",
+      "assumptions": [
+        "One homogeneous axis-aligned box, small strain, constant isotropic coefficients, uniform gravity and face traction.",
+        "Insulated lateral faces. No contact, nonlinear behavior or instability. Check mesh sensitivity, force balance and bending locking."
+      ],
+      "algorithms": [
+        "engineering.hex8_thermoelastic"
+      ],
+      "source": "https://comet-fenics.readthedocs.io/en/latest/demo/thermoelasticity/thermoelasticity.html"
     },
     {
       "id": "model.rigid_body_stability",

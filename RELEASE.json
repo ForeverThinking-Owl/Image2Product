@@ -1,9 +1,9 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.40.0-alpha.1",
+  "version": "0.41.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 84,
+  "tools": 87,
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -133,6 +133,16 @@
     "production_release": "NONE",
     "machine_execution": "DISABLED"
   },
+  "simulation": {
+    "schema_version": "i2p-simulation/1.0",
+    "tools": ["i2p_simulation_model", "i2p_simulation_solve", "i2p_simulation_optimize"],
+    "algorithm": "engineering.hex8_thermoelastic",
+    "read_only": true,
+    "authority": "CONCEPT_ONLY",
+    "manufacturing_status": "HOLD",
+    "production_release": "NONE",
+    "machine_execution": "DISABLED"
+  },
   "mechanics": {
     "schema_version": "i2p-mechanics/1.0",
     "tools": ["i2p_mechanics_model", "i2p_mechanics_check", "i2p_mechanics_feedback"],
@@ -209,8 +219,8 @@
     "production_release": "NONE",
     "machine_execution": "DISABLED"
   },
-  "algorithms": 59,
-  "provider_inventory": 64,
+  "algorithms": 60,
+  "provider_inventory": 65,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture",
   "active_profiles": ["frameless_open_equal_shelves", "rotating_corner_shelf"],
@@ -276,16 +286,16 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.30.0",
+    "catalog_version": "1.31.0",
     "kinds": 9,
-    "entries": 77,
+    "entries": 78,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 42
+    "python_only": 44
   },
   "external_artifact_intake": {
     "contracts": 20,

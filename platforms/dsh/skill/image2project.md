@@ -32,6 +32,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For member simulation use i2p_simulation_model, i2p_simulation_solve and i2p_simulation_optimize. Follow Member simulation in references/workflow.md. Preserve G20 findings, report grid sensitivity and distinguish an isolated clamp study from assembly response. Keep any thickness change provisional.
+
 For static loads follow Component mechanics in references/workflow.md. Use i2p_mechanics_model, i2p_mechanics_check and i2p_mechanics_feedback. Separate tipping from equilibrium, connection demand, conditional member checks and unresolved strength. Never infer capacities, bracing, load sharing or production readiness.
 
 For assembly relationships use i2p_assembly_model, i2p_assembly_design and i2p_assembly_check. Follow Component assembly planning in references/workflow.md. Review each relationship, hardware allocation, workspace and tool obligation. Report missing or blocked paths separately from untested connector geometry and physical feasibility. Retain the existing reviewed cabinet checks.
@@ -172,7 +174,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (84 active tools)
+# Image2Project tool workflow (87 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -206,6 +208,12 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Member simulation
+
+Repeat G20 check arguments with check_sha256 and analysis in i2p_simulation_model. Preserve any original archive and component checkpoint bindings. Supply part_id, case_id, source, poisson_ratio, three integer divisions, limits and explicit thermal and isolated values or null. BEAM_X and COLUMN_Z use G20 loading and properties. A RIGID box needs an independent fixed-base scenario with sourced modulus and top force. Do not infer isotropy, allowables or thermal conditions.
+
+Repeat with simulation_sha256 in i2p_simulation_solve. Inspect both grids, moment and force residuals, temperature balance, analytical difference, local_status and overall status. State the model scope, axes, amplification and field units when showing plots_svg. For a simple beam, repeat with solution_sha256 and alternatives containing source and 1–6 thickness_mm strings in i2p_simulation_optimize. Rebuild G16–G20 separately before acting on a thickness proposal. Never treat a mesh check as proof of convergence, a physical rating or an approval.
 
 ## Component mechanics
 

@@ -5,7 +5,7 @@ from ..geometry.spatial import contact_rectangles
 from ..geometry.projective import rectify_plane
 from ..geometry import soft_surface, topology
 from ..manufacturing import cover, layers, member_stock
-from .. import optimization, rigid_stability
+from .. import optimization, rigid_stability, solid_fem
 from ..manufacturing.guillotine import guillotine_plan,verify_guillotine
 from ..manufacturing.process import ALGORITHM as PROCESS_ROUTE, validate_inputs as validate_process_route, execute as execute_process_route
 from ..manufacturing.fixtures import ALGORITHM as FIXTURE_ACCESS, validate_inputs as validate_fixture_access, execute as execute_fixture_access
@@ -38,6 +38,7 @@ from ..vertical_strength import ALGORITHM as VERTICAL_STRENGTH, parse as parse_v
 from ..structural_stiffness import ALGORITHM as STRUCTURAL_STIFFNESS, parse_inputs as parse_structural_stiffness, solve as cabinet_stiffness_racking_check
 
 KEYWORD_OPERATIONS = {
+    solid_fem.ALGORITHM: solid_fem.solve,
     COMPONENTS: component_search,
     optimization.ALGORITHM: optimization.solve,
     topology.GRAPH: topology.graph,
@@ -156,6 +157,9 @@ def decorate(algorithm,r,inputs):
 
 def validate_inputs(algorithm,inputs):
     # Validate domains before deciding whether the native backend is available.
+    if algorithm == solid_fem.ALGORITHM:
+        solid_fem.validate(**inputs)
+        return
     if algorithm in KEYWORD_OPERATIONS:
         KEYWORD_OPERATIONS[algorithm](**inputs)
         return

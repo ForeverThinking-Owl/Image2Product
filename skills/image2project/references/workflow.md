@@ -1,4 +1,4 @@
-# Image2Project tool workflow (84 active tools)
+# Image2Project tool workflow (87 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,12 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Member simulation
+
+Repeat G20 check arguments with check_sha256 and analysis in i2p_simulation_model. Preserve any original archive and component checkpoint bindings. Supply part_id, case_id, source, poisson_ratio, three integer divisions, limits and explicit thermal and isolated values or null. BEAM_X and COLUMN_Z use G20 loading and properties. A RIGID box needs an independent fixed-base scenario with sourced modulus and top force. Do not infer isotropy, allowables or thermal conditions.
+
+Repeat with simulation_sha256 in i2p_simulation_solve. Inspect both grids, moment and force residuals, temperature balance, analytical difference, local_status and overall status. State the model scope, axes, amplification and field units when showing plots_svg. For a simple beam, repeat with solution_sha256 and alternatives containing source and 1–6 thickness_mm strings in i2p_simulation_optimize. Rebuild G16–G20 separately before acting on a thickness proposal. Never treat a mesh check as proof of convergence, a physical rating or an approval.
 
 ## Component mechanics
 
