@@ -1,6 +1,6 @@
 """Private, bounded connector protocol. Not an arbitrary filesystem or shell API."""
 import subprocess
-from i2p_connectors import registry, service
+from i2p_connectors import registry, service, project_environment
 from i2p_transport.json_stdio import serve
 
 PROTOCOL = "i2p-python-connectors/1.0"
@@ -54,6 +54,7 @@ OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry
               "structure_process": service.structure_process,
               "topology_cad": service.topology_cad,
               "surface_cad": service.surface_cad,
+              "project_environment": project_environment.inspect,
               "component_probe": service.component_probe,
               "component_cad": service.component_cad,
               "structure_cad": service.structure_cad, "execute_mesh": service.execute_mesh, "execute_model": service.execute_model,

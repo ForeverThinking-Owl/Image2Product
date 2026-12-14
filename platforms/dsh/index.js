@@ -37,8 +37,12 @@ function normalize(raw) {
   const value = raw && typeof raw === 'object' ? raw : {}
   const asString = (input, fallback) => (typeof input === 'string' ? input : fallback)
   return {
+    projectGuided: value.projectGuided===true || process.env.I2P_PROJECT_GUIDED==='1',
+    projectOnly: value.projectOnly===true || process.env.I2P_PROJECT_ONLY==='1',
+    cadPythonPath: asString(value.cadPythonPath, ''),
     workspaceRoot: asString(value.workspaceRoot, DEFAULTS.workspaceRoot),
-    runsRoot: asString(value.runsRoot, DEFAULTS.runsRoot),
+    runsRoot: asString(value.runsRoot, DEFAULTS.runsRoot) || process.env.I2P_RUNS_ROOT ||
+      (process.env.I2P_HOME?path.resolve(process.env.I2P_HOME,'runs'):''),
     pythonPath: asString(value.pythonPath, DEFAULTS.pythonPath),
     blenderPath: asString(value.blenderPath, DEFAULTS.blenderPath),
     tripoApiKeyEnv: asString(value.tripoApiKeyEnv, DEFAULTS.tripoApiKeyEnv) || DEFAULTS.tripoApiKeyEnv,

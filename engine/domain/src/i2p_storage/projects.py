@@ -194,6 +194,40 @@ class Projects:
             atomic(folder/name,data)
         return folder
 
+    def save_overview(self, data):
+        path = self.folder/("overview-"+sha(data)+".html")
+        atomic(path,data)
+        return path
+
+    @classmethod
+    def recent(cls, root):
+        """List a bounded set of checked heads. No briefs, paths, automatic selection or mutation."""
+        try:
+            parent = directory(Path(root),".projects-v2")
+        except FileNotFoundError:
+            return []
+        heads = []
+        for entry in parent.iterdir():
+            if not re.fullmatch("[0-9a-f]{32}",entry.name):
+                continue
+            try:
+                folder = directory(parent,entry.name)
+                heads.append(((folder/"HEAD").lstat().st_mtime_ns,entry.name))
+            except (OSError,ValueError):
+                continue
+        rows = []
+        for _,key in sorted(heads,reverse=True)[:10]:
+            try:
+                store = cls(root,key)
+                pin = read(store.head,limit=64).decode()
+                doc = store.fetch(pin)
+                ir = doc["product_ir"]
+                rows.append(dict(project_id=key,revision=doc["revision"],design_state=doc["state"],
+                                 created=doc["created"],envelope_mm=ir.get("envelope_mm"),parts=len(ir["parts"])))
+            except (OSError,ValueError,KeyError,TypeError):
+                rows.append(dict(project_id=key,design_state="UNAVAILABLE"))
+        return rows
+
     def lease(self, pin, data=None):
         target = self.folder/("lease-"+pin)
         if data:

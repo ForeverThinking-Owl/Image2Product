@@ -10,6 +10,8 @@ The project workflow provides a two-action path from an ordinary brief to a revi
 
 [Project audit](PROJECT-AUDIT.md) runs through `reply` set to `audit`. Summarize the affected stages, targets and next actions. Distinguish design consistency, valid delivery bytes and physical evidence. The current audit and the design snapshot in the ZIP have different scopes.
 
+[Guided mode](AGENT-PLUGIN.md) adds the local overview, automatic audit, capability check and revision-aware handoff. Use project_id set to environment or recent separately from actual project requests.
+
 ## A short session
 
 Start a portable server with Node 20+, Python and a writable runs root. Set I2P_PROJECT_ONLY=1 in its environment to expose only the two actions. Native DSH and the default portable registry keep the full tool set. For local CAD use a configured CadQuery interpreter, optionally through I2P_CAD_PYTHON. Use a recent Python for CAD, including Python 3.10+ for the schedule writer. Starting runs a separate isolated test solid using the same interpreter selection as the component worker. A successful probe establishes availability only. Editing works without CadQuery.

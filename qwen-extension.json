@@ -1,0 +1,11 @@
+{
+  "name": "image2project",
+  "version": "0.55.0-alpha.1",
+  "mcpServers": {
+    "image2project": {
+      "command": "node",
+      "args": ["${extensionPath}/skills/image2project/scripts/image2project.mjs", "project-mcp"],
+      "timeout": 520000
+    }
+  }
+}

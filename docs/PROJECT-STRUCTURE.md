@@ -16,6 +16,8 @@ For [persistent projects](PROJECTS.md), src/industrial/product/projects.js handl
 
 [Project audit](PROJECT-AUDIT.md) uses domain project_audit.py for traceability, change impact and grouped decisions, project_audit_page.py for offline review and application project_audit.py for replay and artifact checks. Storage verifies archive contents and stores derived reports independently.
 
+[Agent plugin](AGENT-PLUGIN.md) uses the shared composition root, portable scripts and native bridges under platforms/pi and platforms/dsh. The connector project_environment.py checks the local runtime. Application project_guide.py projects existing results into a compact handoff. Domain project_guide_page.py renders the local overview.
+
 Source of truth: VERSION and RELEASE.json. The repository root is the single shared core; host-specific adapters are isolated under platforms/. Host-required discovery manifests remain at the root. Build outputs contain generated copies for installation, not additional source implementations.
 
 ```text

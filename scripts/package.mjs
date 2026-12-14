@@ -36,10 +36,17 @@ async function copySkill(target, standalone = true) {
   if (standalone) await copyRuntime(path.join(target, 'runtime'))
 }
 const portable = await fresh('image2project-plugin')
-for (const entry of ['plugin.json','mcp.json','.claude-plugin','.codex-plugin','.mcp.json','README.md','LICENSE','mcp','AGENTS.md','VERSION','RELEASE.json','docs']) {
+for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','README.md','LICENSE','mcp','AGENTS.md','VERSION','RELEASE.json','docs']) {
   await fs.cp(path.join(root, entry), path.join(portable, entry), { recursive: true })
 }
 await copySkill(path.join(portable, 'skills', 'image2project'))
+await fs.cp(path.join(root,'platforms','pi'),path.join(portable,'platforms','pi'),{recursive:true})
+await writeJSON(path.join(portable,'package.json'),{name:manifest.name,version,type:'module',private:true,
+  license:manifest.license,keywords:['pi-package'],engines:manifest.engines,pi:manifest.pi,bin:manifest.bin})
+const market=JSON.parse(await fs.readFile(path.join(root,'.agents/plugins/marketplace.json'),'utf8'))
+market.plugins[0].source.path='./'
+await fs.mkdir(path.join(portable,'.agents','plugins'),{recursive:true})
+await writeJSON(path.join(portable,'.agents','plugins','marketplace.json'),market)
 const standalone = await fresh('image2project-skill')
 await copySkill(standalone)
 // DSH is a self-contained npm package assembled from the same root runtime.
@@ -84,7 +91,7 @@ const zipCode = [
   '            with open(p,"rb") as f:z.writestr(info,f.read())',
 ].join('\n')
 const outputs = []
-for (const [folder,name] of [[portable,'image2project-plugin'],[standalone,'image2project-skill'],[doubao,'image2project-doubao']]) {
+for (const [folder,name] of [[portable,'image2project-plugin'],[standalone,'image2project-skill'],[doubao,'image2project-doubao'],[dsh,'dsh-image2project']]) {
   const output = path.join(dist,name+'-'+version+'.zip')
   const result = spawnSync(python, ['-c',zipCode,folder,output], { encoding:'utf8' })
   if (result.status !== 0) throw new Error('ZIP build requires Python 3: ' + (result.stderr || result.error?.message || 'unknown error'))

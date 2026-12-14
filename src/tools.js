@@ -10,6 +10,7 @@ import { registerLegacyTools } from './legacy/tools.js'
 
 export function registerTools(ctx, config) {
   const register = (definition) => {
+    if(config.projectOnly && !['i2p_project_start','i2p_project_continue'].includes(definition.name))return
     if (['i2p_tripo_submit','i2p_tripo_status'].includes(definition.name)) {
       // Serialize paid dispatch and status/manifest writes. A crash leaves a lock for manual reconciliation.
       const execute = definition.execute

@@ -1,5 +1,6 @@
 """Two public project actions. Keep local CAD publication conditional on the reviewed head."""
 import json
+from functools import partial
 import re
 import uuid
 import time
@@ -7,13 +8,13 @@ from datetime import datetime, timezone
 from i2p_domain.discovery import _fields
 from i2p_domain.project_engineering import build, differences
 from i2p_domain.project_intent import merge
-from i2p_domain.project_page import page
+from i2p_domain.project_page import page, drawing
 from i2p_math.contracts import require, integer
 from .revisions import decode, sha
 from .fitting_schedules import schedules
 from . import project_documents, project_remnants, project_materials, project_instructions
 from i2p_domain import project_stock, project_installation
-from . import project_quality, project_audit
+from . import project_quality, project_audit, project_guide
 from i2p_domain import project_audit as audit
 from i2p_domain.project_quality import QUERIES as QUALITY
 from .project_visual import ARTIFACTS, presentation, studio_page
@@ -66,7 +67,7 @@ def inventory(doc):
     return names
 
 
-def output(store, pin, doc, action="", notice=None, execute=False):
+def output(store, pin, doc, action="", notice=None, execute=False, guided=False):
     ir = doc["product_ir"]
     reviewed = doc["state"]=="REVIEWED"
     folder = store.folder/pin
@@ -187,10 +188,11 @@ def output(store, pin, doc, action="", notice=None, execute=False):
             result.update(features=[f for f in plan["features"] if f["part_id"]==selected],
                           placements=[h for h in plan["hardware"] if selected in h["parts"]])
         result.update(part=parts[selected],related=[c for c in ir["connections"].values() if selected in c["parts"]])
+    check = guided or action in audit.QUERIES
     try:
         project_quality.describe(result,store,ir,pin,action,selected)
     except project_audit.INVALID:
-        if action not in audit.QUERIES:
+        if not check:
             raise
     if delivery and "quality" in ir:
         files.update({k:str(delivery/v) for k,v in project_quality.PATHS.items()})
@@ -198,8 +200,10 @@ def output(store, pin, doc, action="", notice=None, execute=False):
         result["audit"] = dict(doc["audit"],scope="DESIGN_ONLY")
         if delivery:
             files.update({k:str(delivery/v) for k,v in project_audit.PATHS.items()})
-    if action in audit.QUERIES:
+    if check and "export_task" not in result:
         project_audit.inspect(store,pin,doc,result,delivery,names,encode,validate_cad)
+        if guided:
+            result["arrangement"] = drawing(ir)
     return result
 
 
@@ -216,13 +220,13 @@ def validate_cad(ir,report):
             and sorted(p["instance"] for p in report["members"])==sorted(instances), "CAD assembly mismatch")
 
 
-def publish(store, pin, doc, task, runtime, configuration):
+def publish(store, pin, doc, task, runtime, configuration, show):
     require(pin==task["pin"] and doc["state"]=="REVIEWED", "Design changed. Discard stale export and resume.")
     require(store.lease(pin).get("job")==task.get("job") and task.get("job"), "Superseded export")
     if "error" in task:
         store.lease(pin,encode({}))
         store.record_failure(pin,encode(dict(error=task["error"][:800],created=now())))
-        return output(store,pin,doc)
+        return show(store,pin,doc)
     assets = store.candidate(task["component_id"],task["component_sha256"],CAD)
     request,report = (decode(assets[k+".json"]) for k in ("request","report"))
     ir = doc["product_ir"]
@@ -256,14 +260,28 @@ def publish(store, pin, doc, task, runtime, configuration):
             created=now(),files={k:sha(v) for k,v in assets.items()},production_release="NONE"))
     store.publish(pin,assets)
     store.lease(pin,encode({}))
-    return output(store,pin,doc)
+    return show(store,pin,doc)
 
 
-def dispatch(repository, operation, root, request, image=None, environment=None, runtime=None, configuration=None):
+def dispatch(repository, operation, root, request, image=None, environment=None, runtime=None, configuration=None,
+             guided=False,guarded=False):
+    require(type(guided) is bool and type(guarded) is bool,"Invalid project view")
+    if operation=="project_continue" and request.get("project_id")=="recent":
+        _fields(request,("project_id",),(),"project listing")
+        return dict(ok=True,projects=repository.recent(root),next="SELECT_PROJECT")
+    result = run_project(repository,operation,root,request,image,environment,runtime,configuration,guided,guided or guarded)
+    if not guided or "export_task" in result:
+        return result
+    action = request.get("reply","").strip().lower().rstrip("。.!！")
+    return project_guide.present(repository(root,result["project_id"]),result,action)
+
+
+def run_project(repository,operation,root,request,image,environment,runtime,configuration,guided,guarded):
+    show = partial(output,guided=guided)
     if operation=="project_publish":
         store = repository(root,request["project_id"])
         with store.locked():
-            return publish(store,*store.load(),request,runtime,configuration or {})
+            return publish(store,*store.load(),request,runtime,configuration or {},show)
     start = operation=="project_start"
     _fields(request, ("brief",) if start else ("project_id",),
             ("request_id","changes","observations")+(("reuse_project_id",) if start else ("reply","expected_revision","inspection")),
@@ -290,17 +308,19 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
     action = "" if start else text.strip().lower().rstrip("。.!！")
     edits = request.get("changes",{})
     observations = request.get("observations",{})
-    if action in audit.QUERIES:
+    if action in audit.QUERIES or action in project_guide.LINKS:
         require(not edits and not observations,"Request the project audit separately from changes")
     with store.locked():
         pin,old = store.load()
         if "inspection" in request:
             require(old and not {"reply","changes","observations"}.intersection(request),
                     "Submit inspection evidence separately from edits or approval")
-            if "expected_revision" in request:
-                require(integer(request["expected_revision"],"revision",1,10**9)==old["revision"],"Stale inspection revision")
+            if "expected_revision" in request and integer(request["expected_revision"],"revision",1,10**9)!=old["revision"]:
+                if guided:
+                    return dict(show(store,pin,old),ok=False,error="Stale inspection revision. Resume first.",next="REFRESH")
+                raise ValueError("Stale inspection revision")
             inspection,files = project_quality.process(store,pin,old,request,encode,now)
-            result = output(store,pin,old)
+            result = show(store,pin,old)
             result["inspection"] = inspection
             result["files"].update(files)
             return result
@@ -308,25 +328,32 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
             for prev,d in history(store,pin,old):
                 if d["request_id"]==key:
                     require(command==d["command"],"Request id already used with different inputs")
-                    return output(store,pin,old,notice="Already recorded at revision "+str(d["revision"]),
+                    return show(store,pin,old,notice="Already recorded at revision "+str(d["revision"]),
                                   execute=prev==pin and action in EXPORT)
         require(start==(old is None),"Project already exists or unavailable")
         if "expected_revision" in request:
-            require(integer(request["expected_revision"],"revision",1,10**9)==old["revision"],"Stale revision. Resume first.")
+            if integer(request["expected_revision"],"revision",1,10**9)!=old["revision"]:
+                if guided:
+                    return dict(show(store,pin,old),ok=False,error="Stale revision. Resume and recheck the requested change.",next="REFRESH")
+                raise ValueError("Stale revision. Resume first.")
         if old and not key and action not in EXPORT and old["command"]==command:
-            return output(store,pin,old,notice="This change is already recorded. Use a new request id to repeat it.")
+            return show(store,pin,old,notice="This change is already recorded. Use a new request id to repeat it.")
         previous = old["product_ir"] if old else {}
         review = not start and action in APPROVE
+        if guarded and not start and (review or action in EXPORT or edits or observations) and "expected_revision" not in request:
+            return dict(show(store,pin,old),ok=False,error="Use the displayed expected_revision for changes or approval.",next="REFRESH")
         if not start and (review or action in EXPORT):
             require(not edits and not observations,"Apply edits before approving or exporting")
             if not previous.get("fabrication",{}).get("exportable",True):
-                return dict(output(store,pin,old),ok=False,error="Resolve feature conflicts before approval")
+                return dict(show(store,pin,old),ok=False,error="Resolve feature conflicts before approval")
             if old["state"]=="REVIEWED" or not review or previous["required"]:
                 notice = None if old["state"]=="REVIEWED" else "Complete and review this design before exporting."
-                return output(store,pin,old,notice=notice,execute=action in EXPORT)
-        if not start and not edits and not observations and (action in RESUME or action in audit.QUERIES or action in QUALITY or action in project_installation.QUERIES or action in ("stock","materials","cost","排料","物料","成本","余料") or
+                return show(store,pin,old,notice=notice,execute=action in EXPORT)
+        if not start and not edits and not observations and (action in RESUME or action in project_guide.LINKS or action in audit.QUERIES or action in QUALITY or action in project_installation.QUERIES or action in ("stock","materials","cost","排料","物料","成本","余料") or
                 any(action in (k.lower(),"查看"+k.lower()) for k in previous["parts"])):
-            return output(store,pin,old,action)
+            return show(store,pin,old,action)
+        if guarded and not start and "expected_revision" not in request:
+            return dict(show(store,pin,old),ok=False,error="Resume before editing and send expected_revision.",next="REFRESH")
         revision = old["revision"]+1 if old else 1
         experience = None
         if "reuse_project_id" in request:
@@ -346,15 +373,15 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
             except ValueError as error:
                 if not old:
                     raise
-                return dict(output(store,pin,old,notice=str(error)),ok=False,next="CORRECT_EDIT")
+                return dict(show(store,pin,old,notice=str(error)),ok=False,next="CORRECT_EDIT")
             if old and ir==previous:
-                return output(store,pin,old,notice="No design change recognized. Keep the current revision.")
+                return show(store,pin,old,notice="No design change recognized. Keep the current revision.")
         state = "REVIEWED" if review else "NEEDS_INPUT" if ir["required"] else "DRAFT"
         doc = dict(schema_version="i2p-project/1.0",project_id=project_id,revision=revision,parent=pin,
                    state=state,brief=text if start else old["brief"],turn=request,created=now(),command=command,
                    request_id=key,product_ir=ir,delta=differences(previous,ir),reviewed_revision=pin if review else None,
                    image=store.archive(image) if start else old["image"],
-                   initial_environment=environment if start else old["initial_environment"])
+                   initial_environment=project_guide.public_environment(environment) if start else old["initial_environment"])
         assessment = audit.review(ir,"PENDING",audit.conflicts(ir,audit.trace(ir)))
         doc["audit"] = dict(counts=assessment["counts"],priority=assessment["risks"][:3],
                             impact=project_audit.baseline(history(store,pin,old),ir))
@@ -364,7 +391,7 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
         if claims:
             project_remnants.check_sources(repository,root,ir)
         pin = store.commit(encode(doc),html,claims)
-        result = output(store,pin,doc,execute=action in EXPORT)
+        result = show(store,pin,doc,execute=action in EXPORT)
         if not review and action in APPROVE:
             result["notice"] = "Engineering inputs changed. Review the refreshed design."
         if start:
