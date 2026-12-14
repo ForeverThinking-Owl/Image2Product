@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.37.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.38.0-alpha.1` is the development baseline.
 
 ## Who does what
 
@@ -33,6 +33,10 @@ Use [component assemblies](docs/COMPONENT-ASSEMBLY.md) for stand-alone concepts 
 ## Soft surfaces and cover studies
 
 Use [soft surfaces](docs/SOFT-SURFACE.md) to explore a bicubic foam proposal, prescribe displacement with a declared compression curve and screen top cover strips. Start independently or reuse reference spans from a pinned G8 foam member. Keep the geometric checks, response assumptions and fabric limits separate.
+
+## Process planning and manufacturability
+
+Start a [G18 process study](docs/PROCESS-ROUTING.md) with a G17 BOM or sourced stock and features. Generate part routes, screen machine and tool profiles, review alternatives and estimate listed costs. Keep the [reviewed cabinet process](docs/MANUFACTURING-PROCESS-PLANNING.md) for independent nesting, fixture and production scenario evidence.
 
 ## Engineering references and supplier quotes
 

@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
+import {processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -13,6 +13,7 @@ import {bytes, sha} from './store.js'
 
 const book = JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/discovery.json',import.meta.url),'utf8'))
 const layouts = JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/structure_layouts.json',import.meta.url),'utf8'))
+const processes=JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/process_catalog.json',import.meta.url),'utf8'))
 const supply=JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/supply_catalog.json',import.meta.url),'utf8'))
 const object = (properties,required=[]) => ({type:'object',additionalProperties:false,properties,required})
 const list = (items,maxItems,minItems=0) => ({type:'array',items,minItems,maxItems})
@@ -95,7 +96,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[supplyCatalog,'i2p_supply_catalog'],[supplySelect,'i2p_supply_select'],[supplyBom,'i2p_supply_bom'],
+    const names=new Map([[processCatalog,'i2p_process_catalog'],[processPlan,'i2p_process_plan'],[processCheck,'i2p_process_check'],
+      [supplyCatalog,'i2p_supply_catalog'],[supplySelect,'i2p_supply_select'],[supplyBom,'i2p_supply_bom'],
       [designStructures,'i2p_design_structures'],[designSearch,'i2p_design_search'],
       [designSelect,'i2p_design_select'],[designRequirements,'i2p_design_requirements'],[designStrategy,'i2p_design_strategy'],
       [designCompare,'i2p_design_compare'],[designFeedback,'i2p_design_feedback'],[designCorrect,'i2p_design_correct'],
@@ -335,12 +337,38 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
       demand:all({unit:supplyUnit,quantity:amount})},['catalog_sha256','kind','family']),supplySelect)
   const {run_id:runSchema,source_binding_sha256:sourceSchema,...nested}=exploration
   const supplyBinding=mapOf({...string(60),type:['string','null']})
+  const bomFields={...supplyInput,
+    parameters:mapOf({type:'number'}),panels:supplyBinding,bindings:supplyBinding,
+    checkpoint:all({component_id:string(32),component_sha256:binding}),
+    selection:object({...nested,search_sha256:binding,candidate_id:string(4)},[...explorationKeys,'search_sha256','candidate_id']),
+    items:list(all({id:string(60),record_id:string(60),quantity:packs,part_ids:list(string(),128,1)}),150)}
+  const archive={run_id:runSchema,source_binding_sha256:sourceSchema}
   cadTool(true,'Build a G17 nominal BOM from cabinet parameters and panels, or replay a G16 selection with bindings. Optional existing component checkpoint for curved volumes, accessories and dated market. No orders or CAD execution.',
-    object({...supplyInput,run_id:runSchema,source_binding_sha256:sourceSchema,
-      parameters:mapOf({type:'number'}),panels:supplyBinding,bindings:supplyBinding,
-      checkpoint:all({component_id:string(32),component_sha256:binding}),
-      selection:object({...nested,search_sha256:binding,candidate_id:string(4)},[...explorationKeys,'search_sha256','candidate_id']),
-      items:list(all({id:string(60),record_id:string(60),quantity:packs,part_ids:list(string(),128,1)}),150)},['catalog_sha256']),supplyBom)
+    object({...bomFields,...archive},['catalog_sha256']),supplyBom)
+  const ops=Object.entries(processes.operations)
+  const processProps=(field,schema)=>object(Object.fromEntries(ops.flatMap(([,op])=>(op[field]??[]).map(k=>[k,schema]))))
+  const feature=object({id:string(60),part_id:string(),source:string(240),mate_id:string(),span_mm:triplet(positive),
+    kind:choice(ops.filter(([,op])=>op.inputs).map(([k])=>k)),values:processProps('inputs',nonnegative)},
+    ['id','kind','part_id','source','values'])
+  const processPart=all({id:string(60),material_id:string(60),form:choice(Object.keys(processes.preparation)),
+    size_mm:triplet(positive),source:string(240)})
+  const processStudy={bom:object(bomFields,['catalog_sha256']),bom_sha256:binding,parts:list(processPart,128,1),
+    assembly_mm:triplet(positive),features:list(feature,256),bands:mapOf(all({uMin:nonnegative,uMax:nonnegative,
+      vMin:nonnegative,vMax:nonnegative})),tolerances_mm:mapOf(positive),precedence:list(list(string(180),2,2),256)}
+  const fee={...string(19),description:'Nonnegative decimal string, up to eight fractional places.'}
+  const rate=all({currency:string(3),setup_min:fee,minutes_per_unit:fee,rate_per_min:fee,extras_per_unit:fee})
+  const capability=object({id:string(60),kind:choice(Object.keys(processes.operations)),machine:string(240),
+    tool:string(240),setup:string(240),source:string(240),material_ids:list(string(60),256,1),
+    capacity_mm:triplet(positive),minimum_mm:triplet(positive),limits:processProps('limits',list(nonnegative,2,2)),
+    error_mm:positive,cutter_mm:positive,rate},['id','kind','machine','tool','setup','source','material_ids','capacity_mm'])
+  cadTool(true,'Discover G18 stock forms, operations, feature fields and capacity limits. Offline concept review only.',
+    object({}),processCatalog)
+  cadTool(true,'Generate G18 part routes and precedence from G17 BOM inputs plus bom_sha256 or explicit parts. Optional features, bands, tolerances and precedence. No CAM.',
+    object({...processStudy,...archive}),processPlan)
+  cadTool(true,'Replay a G18 study and route digest. Screen sourced machine and tool profiles, diagnose conflicts and estimate one listed product. No execution or release.',
+    object({...archive,study:object(processStudy),route_sha256:binding,profiles:list(capability,96),assignments:mapOf(string(60)),
+      costing:object({source:string(240),currency:string(3),material_cost:fee,waste_cost:fee},['source','currency','waste_cost'])},
+    ['study','route_sha256','profiles']),processCheck)
   const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
     sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
     profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),

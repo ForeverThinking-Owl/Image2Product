@@ -203,7 +203,7 @@ def _validate_operations(rows, features, machines, tools, setups):
     return operations, by_feature, issues
 
 
-def _topological_order(operations):
+def topological_order(operations):
     indegree = {oid: 0 for oid in operations}
     children = {oid: [] for oid in operations}
     for oid, row in operations.items():
@@ -336,7 +336,7 @@ def validate_inputs(inputs):
     setups = _validate_setups(inputs["setups"], machines)
     features = _validate_features(inputs["features"])
     operations, by_feature, issues = _validate_operations(inputs["operations"], features, machines, tools, setups)
-    order, cycles = _topological_order(operations)
+    order, cycles = topological_order(operations)
     return machines, tools, setups, features, operations, by_feature, issues + cycles, order
 
 

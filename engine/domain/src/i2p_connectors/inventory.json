@@ -1561,20 +1561,16 @@
           },
           {
             "id": "i2p.dfm",
-            "label": "Planned rule library and geometric checks",
-            "transport": "native_js_and_python",
-            "binding": "planned",
+            "label": "Concept process routing and declared resource checks",
+            "transport": "python_subprocess",
+            "binding": "existing_adapter",
             "availability": "not_probed",
-            "requires": [
-              "approved process profiles",
-              "CAD geometry",
-              "quality rules"
-            ],
+            "requires": ["Python", "G17 inputs or sourced parts", "Declared profiles for equipment checks"],
             "reference": null,
-            "notes": "",
+            "notes": "Offline routing and cost estimates only. Reviewed cabinet intake remains separate.",
             "provider_kind": "engineering_software",
-            "execution_route": "not_connected",
-            "tool_names": []
+            "execution_route": "legacy_tools",
+            "tool_names": ["i2p_process_catalog", "i2p_process_plan", "i2p_process_check"]
           }
         ]
       },

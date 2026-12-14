@@ -23,10 +23,14 @@ def definition(row):
     return dict(code=row["id"], specification=row["specification"], source=row["source"]["locator"])
 
 
-def cabinet_parts(request, records):
-    solved = execute_standard("furniture.open_cabinet", request["parameters"])
+def nominal_panels(parameters):
+    solved = execute_standard("furniture.open_cabinet", parameters)
     require(solved["route"] == "result", "Resolve cabinet parameters first")
-    parts = solved["result"]["parts"]
+    return solved["result"]["parts"]
+
+
+def cabinet_parts(request, records):
+    parts = nominal_panels(request["parameters"])
     exact(request["panels"], {p["id"] for p in parts}, "panel bindings")
     panels, lines = {}, []
     for part in parts:

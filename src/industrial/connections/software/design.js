@@ -20,10 +20,15 @@ export const designSearch=context=>readDesign(context,'design_search')
 export const designSelect=context=>readDesign(context,'design_select')
 export const supplyCatalog=context=>readDesign(context,'supply_catalog')
 export const supplySelect=context=>readDesign(context,'supply_select')
-export async function supplyBom(context){
-  const {checkpoint,...args}=context.args
-  if(checkpoint===undefined)return readDesign(context,'supply_bom')
-  if(!args.selection||!checkpoint||Object.keys(checkpoint).sort().join(',')!=='component_id,component_sha256')
+export const supplyBom=context=>withComponent(context,'supply_bom',context.args)
+export const processCatalog=context=>readDesign(context,'process_catalog')
+export const processPlan=context=>withComponent(context,'process_plan',context.args.bom)
+export const processCheck=context=>withComponent(context,'process_check',context.args.study?.bom)
+
+async function withComponent(context,operation,input){
+  if(input?.checkpoint===undefined)return readDesign(context,operation)
+  const {checkpoint,...bom}=input
+  if(!bom.selection||!checkpoint||Object.keys(checkpoint).sort().join(',')!=='component_id,component_sha256')
     throw Error('Supply a G16 selection and one complete component checkpoint')
   const checked=await componentCad({...context,check:true,args:checkpoint})
   const root=path.dirname(checked.receipt_file)
@@ -36,7 +41,9 @@ export async function supplyBom(context){
     return JSON.parse(data)
   }
   const verified={checkpoint,inputs:await pinned('request.json'),report:await pinned('report.json')}
-  return readDesign({...context,args},'supply_bom',{verified})
+  const args=operation==='supply_bom'?bom:operation==='process_plan'?{...context.args,bom}:
+    {...context.args,study:{...context.args.study,bom}}
+  return readDesign({...context,args},operation,{verified})
 }
 export const designRequirements=context=>readDesign(context,'design_requirements')
 export const designStrategy=context=>readDesign(context,'design_strategy')

@@ -32,6 +32,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For concept manufacturing studies follow Process planning in references/workflow.md. Use i2p_process_catalog for supported stock and feature inputs. Plan with i2p_process_plan, then replay the same study and route digest in i2p_process_check. Report unpriced work, missing profiles and manufacturing conflicts. Preserve locked assignments. Use the existing reviewed cabinet manufacturing intake for its dedicated checks. Never generate controller commands from a concept route.
+
 For materials, standard parts, hardware or supplier comparisons follow Supply knowledge in references/workflow.md. Use i2p_supply_catalog for sources and the catalog digest, i2p_supply_select to screen variants and i2p_supply_bom for a cabinet or a replayed G16 choice. Keep missing values, applicability, compatibility and expired offers visible. Never infer stock or purchase authority.
 
 For alternative constructions use i2p_design_structures with one G11 target. Follow Structure generation and search in references/workflow.md. Declare component options, pin mandatory parts and preserve observed roles. Compare under G15 requirements with i2p_design_search. Replay a feasible candidate using i2p_design_select and review its exact G11 proposal, role gaps and nominal contact assumptions before any CAD operation.
@@ -166,7 +168,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (75 active tools)
+# Image2Project tool workflow (78 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -200,6 +202,12 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Process planning
+
+Use i2p_process_catalog for forms, operations and feature dimensions. Supply i2p_process_plan with the original G17 BOM arguments under bom and the returned bom_sha256 beside it. Keep checkpoint inside bom and archived run_id and source_binding_sha256 at the tool root. Alternatively use independent parts with id, material_id, form, ordered size_mm and source, plus assembly_mm for multiple parts. Declare any features with id, kind, part_id, source and values. Joining needs mate_id and span_mm. Supply all four edge builds per compensated rectangular panel. Inspect assumptions, operation IDs, part routes and gaps. Set any tolerances_mm and extra precedence pairs before final planning.
+
+Call i2p_process_check with study containing the plan inputs, route_sha256, profiles and optional assignments and costing. Repeat archived bindings at the root. Use one declared machine, tool, setup, source, compatible material list and capacity per profile. Include limits for every applicable feature dimension. Inspect failed and missing fields and unpriced lines. Review alternatives before editing locked assignments. Replan after a design or feature change. Keep nominal estimates separate from actual machining time, physical setup verification and reviewed manufacturing evidence.
 
 ## Supply knowledge
 

@@ -131,6 +131,21 @@ def design_select(request, source):
     return select(request, source)
 
 
+def process_catalog(request, source):
+    from i2p_domain.process_plan import catalog
+    return catalog(request, source)
+
+
+def process_plan(request, source, verified=None):
+    from .adapters.process import plan
+    return plan(request, source, verified)
+
+
+def process_check(request, source, verified=None):
+    from .adapters.process import check
+    return check(request, source, verified)
+
+
 def supply_catalog(request, source):
     from i2p_domain.supply import catalog
     return catalog(request, source)

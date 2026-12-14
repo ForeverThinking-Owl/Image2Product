@@ -1,4 +1,4 @@
-# Image2Project tool workflow (75 active tools)
+# Image2Project tool workflow (78 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,12 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Process planning
+
+Use i2p_process_catalog for forms, operations and feature dimensions. Supply i2p_process_plan with the original G17 BOM arguments under bom and the returned bom_sha256 beside it. Keep checkpoint inside bom and archived run_id and source_binding_sha256 at the tool root. Alternatively use independent parts with id, material_id, form, ordered size_mm and source, plus assembly_mm for multiple parts. Declare any features with id, kind, part_id, source and values. Joining needs mate_id and span_mm. Supply all four edge builds per compensated rectangular panel. Inspect assumptions, operation IDs, part routes and gaps. Set any tolerances_mm and extra precedence pairs before final planning.
+
+Call i2p_process_check with study containing the plan inputs, route_sha256, profiles and optional assignments and costing. Repeat archived bindings at the root. Use one declared machine, tool, setup, source, compatible material list and capacity per profile. Include limits for every applicable feature dimension. Inspect failed and missing fields and unpriced lines. Review alternatives before editing locked assignments. Replan after a design or feature change. Keep nominal estimates separate from actual machining time, physical setup verification and reviewed manufacturing evidence.
 
 ## Supply knowledge
 

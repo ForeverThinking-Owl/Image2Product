@@ -4,7 +4,7 @@ from collections import defaultdict
 from i2p_math.contracts import exact, finite, require
 from i2p_math.execution import execute_standard
 from i2p_math.manufacturing import nesting
-from i2p_math.manufacturing.process import _topological_order
+from i2p_math.manufacturing.process import topological_order
 from .material_plan import code, known_text
 from .structure_process import LIMITS
 
@@ -114,7 +114,7 @@ def route(study, placement):
             prior = [add(key, "APPLY_BAND", edge["edge"] + "/" + edge["code"], prior)]
         complete.append(add(key, "INSPECT_PART", key, prior))
     add("ALL", "ASSEMBLY_REVIEW", "G4", complete)
-    order, conflicts = _topological_order(tasks)
+    order, conflicts = topological_order(tasks)
     require(not conflicts and len(order) == len(tasks), "Invalid operation dependencies")
     return [tasks[k] for k in order]
 
