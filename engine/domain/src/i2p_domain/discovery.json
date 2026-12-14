@@ -35,6 +35,10 @@
     "table": {
       "label": "Tables, including coffee and dining tables",
       "signals": ["tabletop"],
+      "study_scope": "RIGID_TABLE",
+      "study_roles": ["tabletop", "leg", "pedestal", "base", "frame"],
+      "study_requires": "tabletop",
+      "single_role": "tabletop",
       "questions": ["Which top belongs to which base?", "Which supports are visible and which might be hidden?", "What establishes the top material and attachment?"],
       "variants": {
         "individual_legs": [["tabletop", "supported_by", "leg"]],
@@ -53,6 +57,9 @@
     "bed": {
       "label": "Beds and bed frames",
       "signals": ["mattress", "headboard", "bed_rail"],
+      "study_scope": "FRAME_ONLY",
+      "study_roles": ["deck", "bed_rail", "leg", "frame", "base"],
+      "study_requires": "deck",
       "questions": ["Which dimensions refer to the mattress and which to the overall frame?", "Is the sleeping surface supported by a deck or by a separate frame?", "How is the headboard supported?"],
       "variants": {
         "platform": [["mattress", "supported_by", "deck"], ["deck", "supported_by", "base"]],

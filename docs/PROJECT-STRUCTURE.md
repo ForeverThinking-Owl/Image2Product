@@ -175,3 +175,5 @@ Manufacturing integration implementation: engine/domain/src/i2p_math/manufacturi
 [Manufacturing review packages](STRUCTURE-PACKAGE.md) use i2p_domain/structure_package.py for stock inputs, verified nesting, face references and operation dependencies. structure_sheets.py renders the offline review. The structure_delivery.py adapter stages and reopens the ZIP. The fixed structure_package_engine.py worker writes and audits DXF with ezdxf. The structure-package.js bridge verifies both parents and stores immutable review snapshots under structure-packages beside structure-studies.
 
 [Manufacturing preflight](STRUCTURE-PREFLIGHT.md) uses structure_preflight_intake.py to read pinned G5 archives and replay nesting. The domain module structure_preflight.py compares declared setups, lot dimensions and first-article readings using the shared fit.py solver, linear chains and planar fixture checks.
+
+[Structure workflow](STRUCTURE-WORKFLOW.md) uses structure_routes.py for shared catalog decisions, structure_workflow.py for read-only planning and the structure-workflow.js transport for source and snapshot verification.

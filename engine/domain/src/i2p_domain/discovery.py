@@ -167,8 +167,8 @@ def _variants(card, parts, relations):
     return result
 
 
-def _classify(subject, parts):
-    roles = {p["role"] for p in parts.values() if p["state"] in DIRECT}
+def _classify(subject, parts, signal_states=DIRECT):
+    roles = {p["role"] for p in parts.values() if p["state"] in signal_states}
     matches = {}
     for key, card in FAMILIES.items():
         signals = roles.intersection(card["signals"])
@@ -194,10 +194,10 @@ def _classify(subject, parts):
     card = FAMILIES[key]
     conflicts = ["UNSUPPORTED_" + role.upper() for role in card.get("excluded", []) if role in roles]
     for rule in card.get("requirements", []):
-        # Each directly reported entry represents at least one distinct part.
-        # Too few can reflect occlusion. Never fill the gap with inferred parts.
+        # Discovery counts direct evidence only. Independent briefs supply
+        # proposed roles in a separate call and never amend observations.
         observed = sum(p.get("count", 1) for p in parts.values()
-                       if p["state"] in DIRECT and p["role"] == rule["role"])
+                       if p["state"] in signal_states and p["role"] == rule["role"])
         if observed < rule.get("count", 1):
             missing.append(rule["missing"])
         elif "count" in rule and observed > rule["count"]:

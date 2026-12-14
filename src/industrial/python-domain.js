@@ -25,7 +25,7 @@ function checkSourceUrls(operation,result){
   if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!url.hostname||url.hostname==='localhost')throw Error('public HTTP(S) source URL required');
  }
 }
-const connectorOperations=new Set(['capabilities','connection_lock','providers','describe','probe','execute','structure_cad','structure_process','structure_verify','structure_package','structure_preflight','execute_mesh','execute_model','validate_external_step','execute_machined_step','verify_machined_step','verify_rotating_shelf']);
+const connectorOperations=new Set(['capabilities','connection_lock','providers','describe','probe','execute','structure_cad','structure_process','structure_verify','structure_package','structure_preflight','structure_workflow','execute_mesh','execute_model','validate_external_step','execute_machined_step','verify_machined_step','verify_rotating_shelf']);
 async function callPython(channel,operation,args={},options={}){
  const application=channel==='application',math=channel==='math',connector=channel==='connector';
  const allowed=connector?connectorOperations:math?mathOperations:application?applicationOperations:operations;
@@ -46,7 +46,7 @@ async function callPython(channel,operation,args={},options={}){
   if(options.signal?.aborted)throw Error('domain call cancelled');
   let output;
   try{
-   const running=exec(python,['-I','-B',entry],{signal:options.signal,timeout:connector?(operation==='structure_package'?390000:['structure_process','structure_verify'].includes(operation)?310000:operation==='structure_cad'?240000:operation==='execute_model'?modelTimeout:operation==='validate_external_step'?150000:operation==='execute_machined_step'?270000:operation==='verify_rotating_shelf'?(options.shelfJoinery?480000:335000)+(options.shelfHub?145000:0):operation==='verify_machined_step'?175000:operation==='execute_mesh'?390000:operation==='execute'?(options.shelfJoinery?690000:410000)+(options.shelfHub?280000:0):operation==='probe'?70000:15000):math?35000:application?30000:15000,maxBuffer:outputLimit,windowsHide:true,encoding:'utf8'});
+   const running=exec(python,['-I','-B',entry],{signal:options.signal,timeout:connector?(operation==='structure_package'?390000:['structure_process','structure_verify','structure_workflow'].includes(operation)?310000:operation==='structure_cad'?240000:operation==='execute_model'?modelTimeout:operation==='validate_external_step'?150000:operation==='execute_machined_step'?270000:operation==='verify_rotating_shelf'?(options.shelfJoinery?480000:335000)+(options.shelfHub?145000:0):operation==='verify_machined_step'?175000:operation==='execute_mesh'?390000:operation==='execute'?(options.shelfJoinery?690000:410000)+(options.shelfHub?280000:0):operation==='probe'?70000:15000):math?35000:application?30000:15000,maxBuffer:outputLimit,windowsHide:true,encoding:'utf8'});
    running.child.stdin.on('error',()=>{});
    running.child.stdin.end(payload,'utf8');
    output=await running;

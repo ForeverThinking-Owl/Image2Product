@@ -1,5 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
+import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {structureCad} from '../connections/software/structure-cad.js'
 import {structureProcess,structureVerify} from '../connections/software/structure-process.js'
 import {structurePackage,structurePreflight} from '../connections/software/structure-package.js'
@@ -33,6 +34,8 @@ const subject = object({
   parts:list(part,48),relations:list(relation,96),labels:list(label,8)
 },['id','name'])
 
+const brief = object({id:string(),name:string(240),roles:list(choice(Object.keys(book.roles)),48),
+  item_count:{type:'integer',minimum:1,maximum:10000},notes:string(500)},['id','name','roles','item_count'])
 const triplet = items => list(items,3,3)
 const member = object({
   id:string(40),kind:choice(['panel','post','rail','block']),role:choice(Object.keys(book.roles)),
@@ -81,7 +84,7 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     'Get part roles, relation types, alternative structures and questions for one family or the full catalog. With run_id, read the current archived image identity and recognition scope.',
     object({host,run_id:runIdSchema,family}))
   const proposal = {layout:choice([...Object.keys(layouts),'custom']),definition,parameters:dimensions,
-    subject,host,run_id:runIdSchema,source_binding_sha256:binding}
+    brief,subject,host,run_id:runIdSchema,source_binding_sha256:binding}
   const profile = object({type:choice(['box','cylinder','rounded_rectangle','polygon']),
     radius_mm:{type:'number',minimum:0.01},points_mm:list(list({type:'number'},2,2),32,3)},['type'])
   const profiles = {type:'object',additionalProperties:profile,
@@ -89,7 +92,7 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   function cadTool(check,description,parameters,handler=structureCad) {
     const names=new Map([[structureCad,'i2p_structure_cad'],[structureProcess,'i2p_structure_process'],
       [structureVerify,'i2p_structure_verify'],[structurePackage,'i2p_structure_package'],
-      [structurePreflight,'i2p_structure_preflight']])
+      [structurePreflight,'i2p_structure_preflight'],[structureWorkflow,'i2p_structure_workflow']])
     const name=names.get(handler)+(check&&[structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
     register({name,description,parameters,output,
       isConcurrencySafe:()=>check,timeoutMs:handler===structurePackage?420000:handler===structureCad?260000:350000,
@@ -194,6 +197,13 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   cadTool(true,'Omit profile for G5 setup and tolerance requirements. Screen declared machines, tool access, fixtures, dowel lots and fit. Optional bound trial readings. Read only, always HOLD.',
     object({...study,package_id:string(32),package_sha256:binding,profile:preflight,trial},
       [...pins,'package_id','package_sha256']),structurePreflight)
+  const resume=object({preview_id:string(32),receipt_sha256:binding,study_id:string(32),study_sha256:binding,
+    package_id:string(32),package_sha256:binding},['preview_id','receipt_sha256'])
+  const design=object({layout:proposal.layout,definition,parameters:dimensions,profiles},['layout'])
+  cadTool(true,'Route subjects or independent design briefs. Select target_id and a proposal for a CAD handoff. Resume one named target with complete CAD, study or package pins. Returns the next tool and missing inputs. No publication or release.',
+    object({host,run_id:runIdSchema,source_binding_sha256:binding,available_tools:list(string(),256),
+      subjects:list(subject,16,1),briefs:list(brief,16,1),target_id:string(),proposal:design,resume,
+      scenario,profile:preflight,trial}),structureWorkflow)
   expose('structure_draft',
     'Draft a rectangular concept. Start with layout alone for required parameters and an editable definition. Use custom with a definition to recompose. A run requires one subject, host and current guide binding. No CAD or revision.',
     object(proposal,['layout']))

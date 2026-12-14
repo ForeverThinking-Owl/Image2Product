@@ -638,6 +638,7 @@
               "tool": "i2p_structure_package",
               "integrity_check": "i2p_structure_package_check",
               "preflight": "i2p_structure_preflight",
+              "workflow": "i2p_structure_workflow",
               "requires": "Pinned process study, declared stock and verification scenario, CadQuery and ezdxf",
               "formats": ["DXF", "STEP", "CSV", "JSON", "HTML", "ZIP"],
               "authority": "CONCEPT_ONLY",
@@ -707,6 +708,7 @@
               "i2p_structure_package",
               "i2p_structure_package_check",
               "i2p_structure_preflight",
+              "i2p_structure_workflow",
               "i2p_structure_cad",
               "i2p_structure_cad_check"
             ]

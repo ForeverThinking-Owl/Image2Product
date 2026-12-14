@@ -7,6 +7,7 @@ PROTOCOL = "i2p-python-connectors/1.0"
 OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry.connection_lock,
               "providers": service.providers, "describe": service.describe, "probe": service.probe, "execute": service.execute,
               "structure_verify": service.structure_verify,
+              "structure_workflow": service.structure_workflow,
               "structure_preflight": service.structure_preflight,
               "structure_package": service.structure_package,
               "structure_process": service.structure_process,

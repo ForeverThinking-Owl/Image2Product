@@ -1,4 +1,4 @@
-# Image2Project tool workflow (48 active tools)
+# Image2Project tool workflow (49 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Structure workflow
+
+Use i2p_structure_workflow with current host capabilities and the available tool names. Supply G0 subjects with their original binding or independent briefs with id, name, proposed roles, item_count and optional unverified notes. Never recast an unavailable image as a user statement. Review routes, separate grouped products, respect unsupported scopes and keep bed studies limited to rigid frames.
+
+Select one target_id and propose a layout. Supply the missing parameters with explicit reasons. Review next_call.arguments and fill every named field before the host executes a tool. NEED_TOOL means the session lacks the proposed tool. Do not infer permission from availability.
+
+To resume, send target_id, the original run_id when present and resume with the cumulative CAD, study and package identifier/digest pairs. Reuse resume_request in the same workspace and refresh session capabilities. Supply a scenario only at the study stage, and profile or trial only at the package stage. Keep failed and incomplete checks visible. See docs/STRUCTURE-WORKFLOW.md.
 
 ## Structure drafts
 

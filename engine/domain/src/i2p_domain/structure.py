@@ -8,6 +8,7 @@ from i2p_math.registry import lookup
 
 from .contracts import require, text
 from .discovery import BOOK, DIRECT, LAYOUTS, product_analysis
+from .structure_routes import brief_route
 
 
 def _compare(subject, host, source, layout, members):
@@ -31,7 +32,7 @@ def _compare(subject, host, source, layout, members):
 
 
 def structure_draft(layout, source=None, **args):
-    require(set(args) <= {"definition", "subject", "host", "parameters"}, "Unexpected structure input")
+    require(set(args) <= {"definition", "subject", "host", "parameters", "brief"}, "Unexpected structure input")
     require(isinstance(layout, str) and (layout in LAYOUTS or layout == "custom"), "Unknown structure layout")
     require(("definition" in args) == (layout == "custom"), "Supply a definition only for a custom layout")
     definition = args.get("definition") if layout == "custom" else deepcopy(LAYOUTS[layout]["definition"])
@@ -49,6 +50,14 @@ def structure_draft(layout, source=None, **args):
     members = definition["members"]
     require(all(m["role"] in BOOK["roles"] for m in members), "Use discovery roles for all members")
     comparison = None
+    if "brief" in args:
+        require(source is None and "subject" not in args and "host" not in args,
+                "A design brief cannot stand in for project evidence")
+        route = brief_route(args["brief"])
+        require(layout in route["layouts"], "Unsupported brief or incompatible layout")
+        check_scope(route["family"], members)
+        comparison = {"subject_id": route["id"], "brief": args["brief"], "scope": route["scope"],
+                      "basis": "DESIGN_HYPOTHESIS", "measurements_verified": False}
     if "subject" in args:
         comparison = _compare(args["subject"], args.get("host", {}), source, layout, members)
     actions = {"NEED_PARAMETERS": "Supply missing nominal targets or reasoned proposals together.",
@@ -65,3 +74,10 @@ def structure_draft(layout, source=None, **args):
             "limitations": ["Rectangular nominal members only. Curves, upholstery and hardware are outside this model.",
                             "No material, fabrication allowance, fastening, load or stability verification.",
                             "No engineering profile, reviewed revision, CAD job or machine operation is created."]}
+
+
+def check_scope(family, members):
+    card = BOOK["families"][family]
+    roles = [m["role"] for m in members]
+    require(roles.count(card["study_requires"]) == 1 and set(roles) <= set(card["study_roles"]),
+            "Member roles incompatible with the proposed study scope")
