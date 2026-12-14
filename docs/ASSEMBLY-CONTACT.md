@@ -83,3 +83,7 @@ Refinement requires a source, new planes_mm and max_change (a fraction from zero
 
 - [Unilateral penalty contact](https://comet-fenics.readthedocs.io/en/latest/demo/contact/penalty.html)
 - [Tangential contact and friction](https://doc.comsol.com/6.4/doc/com.comsol.help.sme/sme_ug_theory.06.088.html)
+
+## Engineering optimization
+
+See [G25 engineering optimization](ENGINEERING-OPTIMIZATION.md) for rectangular STEP search, conditional Pareto decisions and optional G13 capture. A sourced material can carry a prescribed linear thermal profile. Thermal expansion contributes to the equilibrium and mean stress. Omit thermal for the original isothermal model.

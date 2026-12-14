@@ -164,12 +164,16 @@ def load_vector(nodes, cells, counts, weight, end, field, points, factor):
                 for j in range(3):
                     rhs[3*i+j] += end[j]/(4*counts[0]*counts[1])
         if field:
-            for N, grad, _ in points:
-                q = factor*fsum(a*field[i] for a, i in zip(N, cell))
-                for i, g in zip(cell, grad):
-                    for j in range(3):
-                        rhs[3*i+j] += q*g[j]
+            thermal_load(rhs, cell, [field[i] for i in cell], points, factor)
     return rhs
+
+
+def thermal_load(rhs, cell, temperatures, points, factor):
+    for N, grad, _ in points:
+        q = factor*fsum(a*t for a, t in zip(N, temperatures))
+        for i, g in zip(cell, grad):
+            for j in range(3):
+                rhs[3*i+j] += q*g[j]
 
 
 def response(info, K, fixed, rhs, xyz, nodes, kind, weight, end):

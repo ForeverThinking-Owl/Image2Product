@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.44.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.45.0-alpha.1` is the development baseline.
 
 ## Who does what
 
@@ -35,6 +35,8 @@ Use [component assemblies](docs/COMPONENT-ASSEMBLY.md) for stand-alone concepts 
 Use [soft surfaces](docs/SOFT-SURFACE.md) to explore a bicubic foam proposal, prescribe displacement with a declared compression curve and screen top cover strips. Start independently or reuse reference spans from a pinned G8 foam member. Keep the geometric checks, response assumptions and fabric limits separate.
 
 ## Component connections and assembly
+
+Use [G25 engineering optimization](docs/ENGINEERING-OPTIMIZATION.md) to generate rectangular STEP variants, test dimensions, material choices, support translations and bond stiffness under fixed demands, and review a Pareto selection after G24 checks.
 
 Use [G24 numerical verification](docs/VERIFICATION.md) to select STEP mesh intervals, track modes across nested grids and test sensitivity to material, interface and load assumptions. Check the grade and unresolved evidence before reusing a result.
 

@@ -1328,7 +1328,7 @@
     {
       "id": "engineering.assembly_contact_hex8",
       "group": "engineering",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "implemented",
       "input_fields": [
         "axes_mm",
@@ -1337,7 +1337,7 @@
         "scenario"
       ],
       "description": "Coupled voxel solids and unilateral nodal interface springs",
-      "formula": "Assemble trilinear brick stiffness by body. Pair opposing face nodes with tributary areas. Enforce a compressive normal penalty and cap the tangential trial force by Coulomb friction. Iterate contact states and secants. Recheck body equilibrium with the capped forces.",
+      "formula": "Assemble trilinear brick stiffness by body. Pair opposing face nodes with tributary areas. Enforce a compressive normal penalty and cap the tangential trial force by Coulomb friction. Iterate contact states and secants. Recheck body equilibrium with the capped forces. Apply supplied linear temperature profiles as equivalent nodal loads and subtract free thermal strains in stress recovery.",
       "assumptions": [
         "Linear isotropic solids and small motion. Only declared aligned extreme planes and proportional static loading.",
         "No evolving contact search or slip history. Penetration and varying peak stress need independent review."
@@ -1352,7 +1352,7 @@
     {
       "id": "engineering.bonded_modal_response",
       "group": "engineering",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "implemented",
       "input_fields": [
         "axes_mm",
@@ -1363,7 +1363,7 @@
         "excitation"
       ],
       "description": "Full-basis modal response and uniaxial fatigue screening of restrained solids",
-      "formula": "Lump each brick mass onto its eight nodes. Diagonalize the symmetrically mass-scaled stiffness. Superpose damped harmonic or finite half-sine responses. Sum cycles divided by log-interpolated cycles to failure at each material point.",
+      "formula": "Lump each brick mass onto its eight nodes. Diagonalize the symmetrically mass-scaled stiffness. Superpose damped harmonic or finite half-sine responses. Sum cycles divided by log-interpolated cycles to failure at each material point. Include prescribed thermal strain in static and transient total stresses only.",
       "assumptions": [
         "Stationary supports, linear isotropic bricks, bilateral bonds and uniform modal damping.",
         "Independent harmonic blocks with supplied signed-axis S-N data. No transient cycle counting or extrapolation."

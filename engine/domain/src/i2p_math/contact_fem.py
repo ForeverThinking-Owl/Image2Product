@@ -180,6 +180,26 @@ def operators(h, material):
     return fem.element(points, lam, mu, prod(h)/8, 0.)[0], points, lam, mu
 
 
+def thermal_strain(model, materials):
+    """Interpolate a supplied through-body temperature profile in the reference configuration."""
+    strain = [0.]*len(model["owners"])
+    for pid, row in materials.items():
+        if "thermal" not in row:
+            continue
+        profile = exact(row["thermal"], ("axis", "low_face_C", "high_face_C", "reference_C", "expansion_per_K"))
+        require(profile["axis"] in tuple(AXES), "Expected temperature axis")
+        k = AXES.index(profile["axis"])
+        low, high, ref = [finite(profile[key], "temperature", -273.15, 5000)
+                          for key in ("low_face_C", "high_face_C", "reference_C")]
+        alpha = finite(profile["expansion_per_K"], "thermal expansion", -0.01, 0.01)
+        require(max(abs(low-ref), abs(high-ref))*abs(alpha) <= 0.02, "Excessive free thermal strain")
+        positions = {i: model["nodes_mm"][i][k] for i, owner in enumerate(model["owners"]) if owner == pid}
+        start, end = min(positions.values()), max(positions.values())
+        for i, x in positions.items():
+            strain[i] = alpha*(low-ref+(high-low)*(x-start)/(end-start))
+    return strain
+
+
 def assemble(model, exposed, data, links):
     width, index = ordering(model, links)
     K = [[0.]*width for _ in range(3*len(index))]
@@ -187,17 +207,23 @@ def assemble(model, exposed, data, links):
     gravity = finite(data["gravity_m_s2"], "gravity", 0, 100)
     materials = exact(data["materials"], set(model["owners"]), "one material per solid")
     for row in materials.values():
-        exact(row, ("elastic_modulus_MPa", "poisson_ratio", "density_kg_m3", "max_von_mises_MPa"))
+        require(isinstance(row, dict), "Expected a material")
+        fields = ("elastic_modulus_MPa", "poisson_ratio", "density_kg_m3", "max_von_mises_MPa")
+        exact(row, fields+(("thermal",) if "thermal" in row else ()))
         finite(row["elastic_modulus_MPa"], "modulus", 0.01, 1e7)
         finite(row["poisson_ratio"], "Poisson ratio", -0.8, 0.45)
         finite(row["density_kg_m3"], "density", 1e-5, 1e5)
         finite(row["max_von_mises_MPa"], "allowable", 1e-8, 1e7)
+    strain = thermal_strain(model, materials)
     for el in model["elements"]:
         pid, h = el["part"], tuple(el["spacing_mm"])
         mat = materials[pid]
         if (pid, h) not in cache:
             cache[pid, h] = operators(h, mat)
-        ke = cache[pid, h][0]
+        ke, points, lam, mu = cache[pid, h]
+        if "thermal" in mat:
+            fem.thermal_load(rhs, [index[i] for i in el["nodes"]], [strain[i] for i in el["nodes"]],
+                             points, (3*lam+2*mu)*prod(h)/8)
         dofs = [3*index[i]+j for i in el["nodes"] for j in range(3)]
         for i, a in enumerate(dofs):
             if i%3 == 2:
@@ -285,12 +311,13 @@ def iterate(K, rhs, fixed, index, links):
 
 
 def recover(model, data, cache, disp):
+    strain = thermal_strain(model, data["materials"])
     parts = {k: dict(max_von_mises_MPa=0., max_displacement_mm=0., max_abs_strain=0.) for k in data["materials"]}
     peaks = []
     for i, el in enumerate(model["elements"]):
         pid, ids = el["part"], el["nodes"]
         _, points, lam, mu = cache[pid, tuple(el["spacing_mm"])]
-        r = fem.recover([ids], points, disp, None, lam, mu, 0.)
+        r = fem.recover([ids], points, disp, strain, lam, mu, 1.)
         peak = r["max_von_mises_MPa"]
         peaks.append(peak)
         p = parts[pid]

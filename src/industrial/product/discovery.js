@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {verificationPlan,verificationRefine,verificationAssess,dynamicsModes,dynamicsResponse,dynamicsCompare,contactMesh,contactSolve,contactRefine,simulationModel,simulationSolve,simulationOptimize,mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
+import {engineeringPlan,engineeringSearch,engineeringSelect,verificationPlan,verificationRefine,verificationAssess,dynamicsModes,dynamicsResponse,dynamicsCompare,contactMesh,contactSolve,contactRefine,simulationModel,simulationSolve,simulationOptimize,mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -96,7 +96,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[verificationPlan,'i2p_verification_plan'],[verificationRefine,'i2p_verification_refine'],
+    const names=new Map([[engineeringPlan,'i2p_engineering_plan'],[engineeringSearch,'i2p_engineering_search'],
+      [engineeringSelect,'i2p_engineering_select'],[verificationPlan,'i2p_verification_plan'],[verificationRefine,'i2p_verification_refine'],
       [verificationAssess,'i2p_verification_assess'],[dynamicsModes,'i2p_dynamics_modes'],[dynamicsResponse,'i2p_dynamics_response'],
       [dynamicsCompare,'i2p_dynamics_compare'],[contactMesh,'i2p_contact_mesh'],[contactSolve,'i2p_contact_solve'],[contactRefine,'i2p_contact_refine'],
       [simulationModel,'i2p_simulation_model'],[simulationSolve,'i2p_simulation_solve'],[simulationOptimize,'i2p_simulation_optimize'],
@@ -117,7 +118,7 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
       [structurePreflight,'i2p_structure_preflight'],[structureWorkflow,'i2p_structure_workflow']])
     const name=names.get(handler)+(check&&[topologyCad,surfaceCad,componentCad,structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
     register({name,description,parameters,output,
-      isConcurrencySafe:()=>check,timeoutMs:[designRun,designCorrect].includes(handler)?1500000:[topologyCad,surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
+      isConcurrencySafe:()=>check,timeoutMs:[engineeringSearch,engineeringSelect,designRun,designCorrect].includes(handler)?1500000:[topologyCad,surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
       async execute(args,exec){
         return safeResult(async()=>{
           if(Object.keys(args).some(k=>!Object.hasOwn(parameters.properties,k)))throw Error('Unexpected structure CAD input')
@@ -452,9 +453,13 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const linkLaw=object({source:string(240),method:choice(['CONTACT','BOND','FREE','SCREW','DOWEL']),
     normal_stiffness:positive,tangential_stiffness:positive,normal_limit:positive,shear_limit:positive,
     max_penetration_mm:nonnegative,friction:nonnegative,points_mm:list(coords,32,1)},['source','method'])
+  const temperatureProfile=all({axis,low_face_C:{type:'number'},high_face_C:{type:'number'},
+    reference_C:{type:'number'},expansion_per_K:{type:'number'}})
+  const solidMaterial=object({source:string(240),elastic_modulus_MPa:positive,poisson_ratio:{type:'number'},
+    density_kg_m3:positive,max_von_mises_MPa:positive,thermal:temperatureProfile},
+    ['source','elastic_modulus_MPa','poisson_ratio','density_kg_m3','max_von_mises_MPa'])
   const contactInputs={...gridInput,mesh_sha256:binding,scenario:all({source:string(240),
-    materials:mapOf(all({source:string(240),elastic_modulus_MPa:positive,poisson_ratio:{type:'number'},
-      density_kg_m3:positive,max_von_mises_MPa:positive})),interfaces:mapOf(linkLaw),gravity_m_s2:nonnegative,
+    materials:mapOf(solidMaterial),interfaces:mapOf(linkLaw),gravity_m_s2:nonnegative,
     forces_N:mapOf(coords),prescribed_mm:mapOf(coords),max_displacement_mm:positive})}
   const contactKeys=['source','grid','mesh_sha256','scenario']
   cadTool(true,'Classify bounded millimetre STEP solids on a shared grid. Supply a component checkpoint or STEP base64 with SHA256. Inspect body IDs, errors and potential interfaces.',
@@ -497,6 +502,24 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   cadTool(true,'Replay verified refinement with both plan_sha256 and refinement_sha256. Recompute sourced perturbations on the final grid and inspect review actions.',
     object({...verification,plan_sha256:binding,refinement_sha256:binding,cases:list(uncertaintyCase,4,1)},
       [...verifyKeys,'plan_sha256','refinement_sha256','cases']),verificationAssess)
+  const engineeringVariable=object({target:string(40),field:choice(['size_x_mm','size_y_mm','size_z_mm',
+    'shift_x_mm','shift_y_mm','shift_z_mm','material','bond']),values:list({type:'number'},7,1),
+    materials:list(all({material:solidMaterial,cost_per_kg:nonnegative,fatigue:nullable(fatigueCurve)}),7,1),
+    bonds:list(all({source:string(240),normal_stiffness:positive,tangential_stiffness:positive,
+      cost_per_mm2:nonnegative}),7,1)},['target','field'])
+  const engineeringSpace=all({source:string(240),currency:string(3),cost_per_kg:mapOf(nonnegative),
+    cost_per_mm2:mapOf(nonnegative),variables:list(engineeringVariable,3,1),
+    bounds:list(object({metric:string(48),min:{type:'number'},max:{type:'number'}},['metric']),16),
+    objectives:list(all({metric:string(48),direction:choice(['min','max'])}),8,1)})
+  const engineering={...verification,cases:list(uncertaintyCase,4,1),space:engineeringSpace,case_sha256:binding}
+  const engineeringKeys=[...verifyKeys,'cases','space']
+  cadTool(true,'Replay a pinned G22 or G23 study. Inspect critical cells, CAD variables, objectives and sensitivity cases for a bounded rectangular assembly search.',
+    object(engineering,engineeringKeys),engineeringPlan)
+  cadTool(true,'Repeat the engineering plan with engineering_sha256. Generate temporary STEP alternatives, recheck G24 grids and perturbations, and rank eligible Pareto designs.',
+    object({...engineering,engineering_sha256:binding},[...engineeringKeys,'engineering_sha256']),engineeringSearch)
+  cadTool(false,'Replay a reviewed search. Return the selected Pareto STEP and evidence. Only remember=true captures a local G13 summary.',
+    object({...engineering,engineering_sha256:binding,reviewed_search_sha256:binding,candidate_id:string(16),
+      remember:{type:'boolean'}},[...engineeringKeys,'engineering_sha256','reviewed_search_sha256','candidate_id']),engineeringSelect)
   const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
     sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
     profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),

@@ -49,3 +49,7 @@ Cases reside under the configured runs root at `.concepts/design-experience-v1/<
 Each file is bounded to 32 KiB, named by its SHA256 and published by an exclusive hard link to a complete temporary file. The filesystem must support local hard links. A changed record, symlink or unsafe folder fails closed. An unfiltered scan is bounded to 512 files. Use a known digest for direct lookup beyond the scan limit. Hashes detect content changes relative to the recorded digest. They do not authenticate an untrusted workspace.
 
 All results remain CONCEPT_ONLY with manufacturing HOLD, production release NONE and machine execution DISABLED.
+
+## Engineering optimization
+
+See [G25 engineering optimization](ENGINEERING-OPTIMIZATION.md) for rectangular STEP search, conditional Pareto decisions and optional G13 capture. The ENGINEERING_OPTIMIZATION subtype shares the content-addressed store. Supply its digest to a new engineering plan. Ordinary G12 searches skip this subtype.

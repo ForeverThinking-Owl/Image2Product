@@ -126,6 +126,9 @@ def summarize(info, result):
 
 def match(info, record):
     require(record["schema_version"] == VERSION, "Incompatible design case schema")
+    if record.get("record_type") == "ENGINEERING_OPTIMIZATION":
+        # Only a new G25 study can interpret the engineering variable tuple.
+        return None
     other = record["context"]
     same = info["structure"] == other["structure"]
     local = bool(info["surface"] and info["surface"] == other["surface"])

@@ -176,6 +176,8 @@ Manufacturing integration implementation: engine/domain/src/i2p_math/manufacturi
 
 [Manufacturing preflight](STRUCTURE-PREFLIGHT.md) uses structure_preflight_intake.py to read pinned G5 archives and replay nesting. The domain module structure_preflight.py compares declared setups, lot dimensions and first-article readings using the shared fit.py solver, linear chains and planar fixture checks.
 
+[Engineering optimization](ENGINEERING-OPTIMIZATION.md) uses i2p_domain/engineering.py for bounded combinations, worst sampled metrics and the registered Pareto solver. The engineering.py adapter replays G24, isolates engineering_engine.py for box validation and STEP export, and optionally stores a typed G13 proposal.
+
 [Numerical verification](VERIFICATION.md) uses the verification.py adapter to reclassify each grid with the contact worker. i2p_domain/verification.py owns replay, screening grades and perturbations. mesh_review.py ranks intervals and compares fields. i2p_math/modal_correlation.py matches shapes at shared body coordinates.
 
 [Dynamics](DYNAMICS.md) replays the contact adapter in i2p_connectors/adapters/dynamics.py. The dynamics.py domain module binds sourced inputs, results and alternatives. vibration_plots.py draws computed projections. i2p_math/dynamics.py uses the shared contact and brick operators with modal.py for the symmetric eigensystem.

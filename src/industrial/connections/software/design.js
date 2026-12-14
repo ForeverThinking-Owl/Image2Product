@@ -31,6 +31,10 @@ async function contactStudy(context,operation){
   const {args,config,signal}=context
   const configuration={pythonPath:config.pythonPath??'',cadPythonPath:config.cadPythonPath??''}
   const input={request:args,configuration}
+  if(operation.startsWith('engineering_')&&(args.case_sha256!==undefined||args.remember===true)){
+    if(operation==='engineering_select'&&args.remember===true)await fs.mkdir(context.runsRoot,{recursive:true})
+    input.root=await fs.realpath(context.runsRoot)
+  }
   if(args.checkpoint!==undefined){
     const checked=await componentCad({...context,check:true,args:args.checkpoint})
     const root=path.dirname(checked.receipt_file)
@@ -43,6 +47,9 @@ async function contactStudy(context,operation){
   }
   return runConnector(operation,input,{configured:config.pythonPath,signal})
 }
+export const engineeringPlan=context=>contactStudy(context,'engineering_plan')
+export const engineeringSearch=context=>contactStudy(context,'engineering_search')
+export const engineeringSelect=context=>contactStudy(context,'engineering_select')
 export const verificationPlan=context=>contactStudy(context,'verification_plan')
 export const verificationRefine=context=>contactStudy(context,'verification_refine')
 export const verificationAssess=context=>contactStudy(context,'verification_assess')

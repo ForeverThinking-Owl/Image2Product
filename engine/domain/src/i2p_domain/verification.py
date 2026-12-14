@@ -170,7 +170,7 @@ def perturb(request, case):
     return scenario, excitation, tuple(sorted(changed))
 
 
-def assess(request, refinement, state):
+def validate_cases(request):
     cases = request["cases"]
     require(isinstance(cases, list) and 1 <= len(cases) <= 4, "Supply one to four sensitivity cases")
     seen, names, pending = set(), {"BASELINE"}, []
@@ -181,12 +181,19 @@ def assess(request, refinement, state):
         names.add(name)
         seen.add(changes)
         pending.append((case, scenario, excitation))
+    return pending
+
+
+def assess(request, refinement, state, observe=None):
+    pending = validate_cases(request)
     issues = refinement["issues"][:]
     rows = []
     nominal = state["summary"]["metrics"]
     envelope = {k: dict(low=v, high=v, low_case="BASELINE", high_case="BASELINE") for k, v in nominal.items()}
     for case, scenario, excitation in pending:
         trial = solve(state["model"], scenario, request.get("mode_count"), excitation)
+        if observe is not None:
+            observe(trial, scenario)
         summary = trial["summary"]
         comparison = mesh_review.compare(state, trial, request["criteria"], sensitivity=True)
         for issue in summary["issues"]:

@@ -1321,7 +1321,7 @@
         "providers": [
           {
             "id": "i2p.solid_fem",
-            "label": "Member thermomechanics, voxel contact, bonded dynamics and numerical verification",
+            "label": "Member thermomechanics, voxel contact, bonded dynamics, verification and robust design search",
             "transport": "python_subprocess",
             "binding": "existing_adapter",
             "availability": "not_probed",
@@ -1333,7 +1333,8 @@
             "tool_names": ["i2p_simulation_model", "i2p_simulation_solve", "i2p_simulation_optimize",
                            "i2p_contact_mesh", "i2p_contact_solve", "i2p_contact_refine",
                            "i2p_dynamics_modes", "i2p_dynamics_response", "i2p_dynamics_compare",
-                           "i2p_verification_plan", "i2p_verification_refine", "i2p_verification_assess"]
+                           "i2p_verification_plan", "i2p_verification_refine", "i2p_verification_assess",
+                           "i2p_engineering_plan", "i2p_engineering_search", "i2p_engineering_select"]
           },
           {
             "id": "gmsh",

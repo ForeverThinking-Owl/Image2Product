@@ -40,7 +40,7 @@ def system(axes_mm, bodies, max_gap_mm, scenario):
     omega = [sqrt(value) for value, _ in pairs]
     mean = brick.linear(K, rhs, fixed)[0]
     snapshot = [[mean[3*index[i]+j] for j in range(3)] for i in range(len(index))]
-    return dict(model=model, exposed=exposed, links=links, cache=cache, index=index, free=free, ids=ids,
+    return dict(model=model, exposed=exposed, links=links, thermal=contact.thermal_strain(model, scenario["materials"]), cache=cache, index=index, free=free, ids=ids,
                 shapes=shapes, omega=omega, mass=mass, residual=residual, orthogonal=orthogonal, mean=snapshot)
 
 
@@ -107,13 +107,14 @@ def amplitude(re, im):
     return sqrt(max(0., (a+b+hypot(a-b, 2*c))/2))
 
 
-def stresses(sys, u):
+def stresses(sys, u, preload=False):
     for el in sys["model"]["elements"]:
         _, points, lam, mu = sys["cache"][el["part"], tuple(el["spacing_mm"])]
         local = [x for i in el["nodes"] for x in u[i]]
-        for _, _, bt in points:
+        for N, _, bt in points:
             eps = [dot(local, col) for col in zip(*bt)]
-            yield brick.stress(eps, lam, mu, 0.)
+            expansion = fsum(n*sys["thermal"][i] for n, i in zip(N, el["nodes"])) if preload else 0.
+            yield brick.stress(eps, lam, mu, expansion)
 
 
 def deviator(s):
@@ -200,7 +201,7 @@ def analyze(sys, scenario, ex):
         return expand(sys, [dot(row, q) for row in basis])
 
     mean = sys["mean"]
-    initial = list(stresses(sys, mean))
+    initial = list(stresses(sys, mean, preload=True))
     curves = ex["fatigue"]
     accumulated = [0.]*len(initial)
     invalid, failures, concerns = set(), set(), set()
@@ -286,7 +287,7 @@ def analyze(sys, scenario, ex):
             u = [[x+y for x, y in zip(a, b)] for a, b in zip(field(q), mean)]
             disp = [hypot(*v) for v in u]
             acc = max(hypot(*v) for v in field(ddq))/1000
-            stress = [hypot(*deviator(s)) for s in stresses(sys, u)]
+            stress = [hypot(*deviator(s)) for s in stresses(sys, u, preload=True)]
             bond = interface_bound(sys["links"], zero, u, zero)
             screen(max(disp), acc, bond, stress, False)
             history.append(dict(time_s=t, displacement_mm=max(disp), peak_node=disp.index(max(disp)),

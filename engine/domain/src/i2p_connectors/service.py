@@ -221,6 +221,21 @@ def verification_assess(request, configuration, verified_step=None):
     return assess(request, configuration, verified_step)
 
 
+def engineering_plan(request, configuration, verified_step=None, root=None):
+    from .adapters.engineering import plan
+    return plan(request, configuration, verified_step, root)
+
+
+def engineering_search(request, configuration, verified_step=None, root=None):
+    from .adapters.engineering import search
+    return search(request, configuration, verified_step, root)
+
+
+def engineering_select(request, configuration, verified_step=None, root=None):
+    from .adapters.engineering import select
+    return select(request, configuration, verified_step, root)
+
+
 def process_catalog(request, source):
     from i2p_domain.process_plan import catalog
     return catalog(request, source)

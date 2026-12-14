@@ -1,4 +1,4 @@
-# Image2Project tool workflow (96 active tools)
+# Image2Project tool workflow (99 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,12 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Engineering optimization
+
+Use G22 solve inputs plus solution_sha256, optional complete G23 evidence, G24 criteria and cases, and a sourced space in i2p_engineering_plan. Require axis-aligned box solids and bonded interfaces. Preserve support intent, loads, stress ceilings and temperature endpoints. Inspect critical locations and verify that candidate box edits are within the intended scope. Review the assumed costs, admissible variables and ordered objectives.
+
+Repeat with engineering_sha256 in i2p_engineering_search. Explain why candidates are excluded. Report the adverse sampled metrics and tradeoffs for the eligible Pareto set. Never relax a threshold to manufacture a winner. Repeat with reviewed_search_sha256 and an actual Pareto candidate_id in i2p_engineering_select. Its verification_inputs can replay G24. Decode the returned STEP by its digest or preserve the original verified checkpoint. Use remember=true only for an authorized local G13 write. A prior case_sha256 identifies an optional historical proposal and does not bypass current checks. See docs/ENGINEERING-OPTIMIZATION.md.
 
 ## Numerical verification
 

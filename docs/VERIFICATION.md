@@ -91,3 +91,7 @@ The assessment preserves CONCEPT_ONLY, HOLD, production_release=NONE and applied
 
 - [NASA, Examining Spatial Convergence](https://www.grc.nasa.gov/www/wind/valid/tutorial/spatconv.html) discusses multiple grids and the additional assumptions of extrapolation.
 - [D'Ambrogio and Fregolent, Higher-order MAC for the correlation of close and multiple modes](https://www.sciencedirect.com/science/article/pii/S0888327002914688) discusses subspace comparisons. The implementation uses the conservative projection-loss bound described above.
+
+## Engineering optimization
+
+See [G25 engineering optimization](ENGINEERING-OPTIMIZATION.md) for rectangular STEP search, conditional Pareto decisions and optional G13 capture. A sourced material can carry a prescribed linear thermal profile. Thermal expansion contributes to the equilibrium and mean stress. Omit thermal for the original isothermal model.

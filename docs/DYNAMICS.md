@@ -71,3 +71,7 @@ Inspect the top-level status and issues, including inherited geometry and static
 - [COMSOL Fatigue Module guide, stress-life and cumulative damage](https://doc.comsol.com/6.4/doc/com.comsol.help.fatigue/FatigueModuleUsersGuide.pdf#page=83)
 
 These references describe methods. No external solver or supplied material database is used.
+
+## Engineering optimization
+
+See [G25 engineering optimization](ENGINEERING-OPTIMIZATION.md) for rectangular STEP search, conditional Pareto decisions and optional G13 capture. A sourced material can carry a prescribed linear thermal profile. Thermal expansion contributes to the equilibrium and mean stress. Omit thermal for the original isothermal model.
