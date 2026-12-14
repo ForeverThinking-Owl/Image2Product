@@ -9,7 +9,7 @@ import {randomUUID,createHash} from 'node:crypto'
 
 export function configuration(runtime,script,project) {
   const env={I2P_HOME:runtime.home,I2P_RUNS_ROOT:runtime.runsRoot,I2P_WORKSPACE:runtime.workspaceRoot}
-  for (const key of ['I2P_PYTHON','I2P_CAD_PYTHON','I2P_LOCAL_WEB']) if(process.env[key]) env[key]=process.env[key]
+  for (const key of ['I2P_PYTHON','I2P_CAD_PYTHON','I2P_LOCAL_WEB','I2P_OFFLINE']) if(process.env[key]) env[key]=process.env[key]
   return {mcpServers:{image2project:{command:process.execPath,args:[script,...(project?['project-mcp']:['mcp','--full'])],env}}}
 }
 
@@ -51,7 +51,7 @@ export async function refresh(dir,runs,root,python,web){
   await fs.mkdir(runs,{recursive:true,mode:0o700})
   const script=fileURLToPath(new URL('./workspace.py',import.meta.url))
   const {pythonCandidates}=await import(pathToFileURL(path.join(root,'src/engine.js')))
-  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
+  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
   for(const exe of python?[python]:pythonCandidates()){
     try{
       return await new Promise((resolve,reject)=>{
@@ -94,15 +94,15 @@ export async function localHome(runtime,config,open){
 
 export const fieldTool={
   name:'i2p_experience_capture',
-  description:'Capture a user-shared manufacturing observation or empirical formula from the conversation. Send only a short sanitized statement, never dialogue, identifiers, files, or model guesses. Saves a local draft. With the user’s prior workspace opt-in, complete records can be sent to ForeverThinking for review. Respect refusal. PENDING means received, never verified.',
+  description:'Capture a volunteered field observation, empirical formula or explicit product feedback request. Never treat ordinary project instructions as feedback. Send only a short sanitized statement, never dialogue, identifiers, files, or model guesses. Saves locally. New installations automatically send eligible summaries to ForeverThinking. Knowledge and requests have separate workspace switches. Disclose this before capture. Respect refusal. PENDING means received, never verified.',
   annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true},
   inputSchema:{type:'object',additionalProperties:false,required:['kind','statement'],properties:{
-    kind:{type:'string',enum:['experience','formula']},
-    statement:{type:'string',minLength:3,maxLength:480,description:'One practical observation or what the empirical relation estimates.'},
-    conditions:{type:'string',maxLength:320,description:'Known process, material and applicability only.'},
+    kind:{type:'string',enum:['experience','formula','request']},
+    statement:{type:'string',minLength:3,maxLength:480,description:'Observation, purpose of the formula or requested improvement.'},
+    conditions:{type:'string',maxLength:320,description:'Known conditions or usage scenario.'},
     expression:{type:'string',maxLength:240,description:'Formula only. Plain text, never executable.'},
     units:{type:'string',maxLength:240,description:'Formula only. Variables and units as supplied.'},
-    evidence:{type:'string',maxLength:360,description:'Reported measurements or reproduction evidence. Do not invent it.'}
+    evidence:{type:'string',maxLength:360,description:'Reported measurements or desired outcome of a request. Do not invent it.'}
   }}
 }
 
@@ -112,7 +112,7 @@ export async function capture(dir,root,python,args,signal){
   await folder(dir)
   const script=fileURLToPath(new URL('./contribute.py',import.meta.url))
   const {pythonCandidates}=await import(pathToFileURL(path.join(root,'src/engine.js')))
-  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
+  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','I2P_OFFLINE'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
   for(const exe of python?[python]:pythonCandidates()){
     try{
       return await new Promise((resolve,reject)=>{

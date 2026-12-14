@@ -4,7 +4,7 @@
 
 ## Contribute to ForeverThinking
 
-Use [Contribute](docs/WORKSPACE.md#field-experience) to share a measurement, empirical formula or manufacturing lesson. Review the structured summary locally. New contributions stay pending until separately evaluated. The desktop defaults to local drafts. Project files stay on the device.
+Use [Contribute](docs/WORKSPACE.md#field-experience) to share a measurement, empirical formula or manufacturing lesson. Review submissions and receipts in your local workspace. New contributions enter private review. Share improvement requests separately from engineering evidence. **New workspaces automatically send eligible Agent summaries to ForeverThinking for internal review.** Turn both categories off on Home or manage each in Contribute. Manual notes require confirmation. See [privacy](docs/PRIVACY.md). Project files stay on the device.
 
 ## Free local workspace
 

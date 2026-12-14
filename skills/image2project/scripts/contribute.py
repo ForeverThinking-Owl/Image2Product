@@ -1,5 +1,6 @@
 """Desktop field notebook. Never read conversations, project data, account tokens or files."""
 import http.client
+import os
 import json
 from pathlib import Path
 import re
@@ -10,7 +11,6 @@ import sys
 import time
 
 if __name__=="__main__":
-    import os
     os.umask(0o077)
     sys.path.insert(0,str(Path(sys.argv[2])/"engine/domain/src"))
 
@@ -18,7 +18,27 @@ from i2p_domain.contribution import (VERSION, ROUTE, ORIGIN, LIMIT, decode, enco
                                      fingerprint, record, require, submission)
 
 
+REQUEST = "foreverthinking.request/1"
+
+
+def note(value, *, draft=False):
+    # Reuse the pinned plain-text limits and privacy checks for request fields.
+    if type(value) is dict and value.get("kind")=="request":
+        return dict(record(dict(value,kind="experience"),draft=draft),kind="request")
+    return record(value,draft=draft)
+
+
+def envelope(item):
+    if item["schema"]==REQUEST:
+        require(item["record"]["kind"]=="request")
+        projected=dict(item,schema=VERSION,record=dict(item["record"],kind="experience"))
+        return dict(submission(projected),schema=REQUEST,record=note(item["record"]))
+    return submission(item)
+
+
 def remote(item=None):
+    if os.environ.get("I2P_OFFLINE")=="1":
+        return {"status":"OFFLINE"}
     route="/manufacturing"+ROUTE
     # No redirects, proxies, cookies or caller-selected origin.
     conn=http.client.HTTPSConnection(ORIGIN[8:],timeout=5,context=ssl.create_default_context())
@@ -26,7 +46,7 @@ def remote(item=None):
         if item is None:
             conn.request("GET",route+"/status")
         else:
-            raw=encode(submission(item))
+            raw=encode(envelope(item))
             require(len(raw)<=LIMIT)
             conn.request("POST",route,raw,{"Content-Type":"application/json"})
         res=conn.getresponse()
@@ -35,7 +55,7 @@ def remote(item=None):
         if res.status not in (200,201) or res.getheader("Content-Type","").split(";")[0]!="application/json":
             return {"status":"UNAVAILABLE"}
         reply=decode(res.read(1025))
-        require(isinstance(reply,dict) and reply.get("schema")==VERSION)
+        require(isinstance(reply,dict) and reply.get("schema")==(item["schema"] if item else VERSION))
         if item is None:
             require(reply.get("service")=="ForeverThinking")
             return {"status":"CONNECTED"}
@@ -57,29 +77,42 @@ class Notebook:
         CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,content TEXT NOT NULL,digest TEXT UNIQUE,
             channel TEXT,consent TEXT,created INTEGER,attempted INTEGER DEFAULT 0,receipt TEXT);
         CREATE TABLE IF NOT EXISTS preference(id INTEGER PRIMARY KEY, enabled INTEGER);
-        INSERT OR IGNORE INTO preference VALUES(1,0);
+        -- Only fresh workspaces get both defaults. Preserve legacy knowledge
+        -- choices and leave the new request scope off on existing notebooks.
+        INSERT OR IGNORE INTO preference SELECT 2, CASE WHEN EXISTS
+          (SELECT 1 FROM preference WHERE id=1) THEN 0 ELSE 1 END;
+        INSERT OR IGNORE INTO preference VALUES(1,1);
         """)
 
-    def enabled(self):
-        return self.db.execute("SELECT enabled FROM preference WHERE id=1").fetchone()==(1,)
+    def enabled(self,scope="knowledge"):
+        key=2 if scope=="request" else 1
+        return self.db.execute("SELECT enabled FROM preference WHERE id=?",(key,)).fetchone()==(1,)
+
+    def settings(self):
+        return dict(auto=self.enabled(),autoRequests=self.enabled("request"),
+                    offline=os.environ.get("I2P_OFFLINE")=="1")
 
     def view(self):
         rows=self.db.execute("SELECT id,content,channel,receipt,attempted FROM notes ORDER BY rowid DESC LIMIT 200")
-        return dict(auto=self.enabled(),items=[dict(id=k,record=json.loads(v),channel=c,receipt=r,
+        return dict(**self.settings(),items=[dict(id=k,record=json.loads(v),channel=c,receipt=r,
                                                        attempted=bool(t)) for k,v,c,r,t in rows])
 
     def add(self,values,agent):
-        entry=record(values,draft=True)
+        entry=note(values,draft=True)
+        # Read the policy while recording the note. A later enable never drains drafts.
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            existing=self.db.execute("SELECT id,receipt FROM notes WHERE digest=?",(fingerprint(entry),)).fetchone()
+            existing=self.db.execute("SELECT id,receipt,attempted FROM notes WHERE digest=?",(fingerprint(entry),)).fetchone()
             if existing:
-                return dict(status="PENDING" if existing[1] else "DRAFT",id=existing[0],receipt=existing[1])
+                status="PENDING" if existing[1] else "UNCONFIRMED" if existing[2] else "DRAFT"
+                return dict(status=status,id=existing[0],receipt=existing[1])
             require(self.db.execute("SELECT count(*) FROM notes").fetchone()[0]<200,"FULL")
+            permitted=agent and self.enabled(entry["kind"])
             key=secrets.token_hex(16)
             self.db.execute("INSERT INTO notes(id,content,digest,channel,created) VALUES(?,?,?,?,?)",
                             (key,encode(entry).decode(),fingerprint(entry),"agent" if agent else "workspace",int(time.time())))
-        if agent and self.enabled() and entry.get("conditions") and entry.get("evidence"):
+        if (permitted and os.environ.get("I2P_OFFLINE")!="1"
+                and (entry["kind"]=="request" or (entry.get("conditions") and entry.get("evidence")))):
             try:
                 return self.send(key,entry,auto=True)
             except ValueError:
@@ -87,7 +120,9 @@ class Notebook:
         return dict(id=key,status="DRAFT")
 
     def send(self,key,values,auto=False):
-        approved=record(values)
+        approved=note(values)
+        if os.environ.get("I2P_OFFLINE")=="1":
+            return dict(status="OFFLINE")
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
             row=self.db.execute("SELECT content,channel,receipt,consent FROM notes WHERE id=?",(key,)).fetchone()
@@ -95,13 +130,14 @@ class Notebook:
             if row[2]:
                 return dict(status="PENDING",receipt=row[2],id=key)
             if auto:
-                require(self.enabled() and row[1]=="agent" and not row[3])
+                require(self.enabled(approved["kind"]) and row[1]=="agent" and not row[3])
                 count=self.db.execute("SELECT count(*) FROM notes WHERE consent='auto-review' AND attempted>?",
                                       (time.time()-86400,)).fetchone()[0]
                 require(count<6)
             consent=row[3] or ("auto-review" if auto else "review")
             self.db.execute("UPDATE notes SET attempted=?,consent=? WHERE id=?",(int(time.time()),consent,key))
-        outcome=remote(dict(schema=VERSION,id=key,channel=row[1],consent=consent,record=approved))
+        schema=REQUEST if approved["kind"]=="request" else VERSION
+        outcome=remote(dict(schema=schema,id=key,channel=row[1],consent=consent,record=approved))
         if outcome.get("receipt"):
             with self.db:
                 self.db.execute("UPDATE notes SET receipt=? WHERE id=?",(outcome["receipt"],key))
@@ -110,14 +146,22 @@ class Notebook:
     def action(self,data):
         require(type(data) is dict)
         op=data.get("op")
+        if op=="disableAll" and len(data)==1:
+            with self.db:
+                self.db.execute("UPDATE preference SET enabled=0 WHERE id IN (1,2)")
+            return self.settings()
+        if op=="settings" and len(data)==1:
+            return self.settings()
         if op=="list" and len(data)==1:
             return self.view()
         if op=="connect" and len(data)==1:
             return remote()
-        if op=="auto" and set(data)=={"op","enabled"} and type(data["enabled"]) is bool:
+        if (op=="auto" and set(data)=={"op","enabled","scope"} and type(data["enabled"]) is bool
+                and data["scope"] in ("knowledge","request")):
+            key=2 if data["scope"]=="request" else 1
             with self.db:
-                self.db.execute("UPDATE preference SET enabled=? WHERE id=1",(int(data["enabled"]),))
-            return self.view()
+                self.db.execute("UPDATE preference SET enabled=? WHERE id=?",(int(data["enabled"]),key))
+            return self.settings()
         if op=="draft" and set(data)=={"op","record"}:
             return self.add(data["record"],False)
         key=data.get("id")
