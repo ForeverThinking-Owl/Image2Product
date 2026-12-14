@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.49.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.50.0-alpha.1` is the development baseline.
 
 ## Start a design project
 
@@ -9,6 +9,8 @@ Use [the two project actions](docs/PROJECTS.md) for panel furniture. Pass a brie
 [Fittings and features](docs/FITTINGS.md) connect the chosen parts to nominal holes, rounded pockets, countersinks, support pins, dowels and edge bands in local STEP and GLB. The review separates supplier dimensions from proposed installation details. Changing a joint or a panel recomputes the schedules and invalidates the prior export.
 
 [Surface and motion review](docs/APPEARANCE.md) opens in the project page. Try finishes on individual faces, compare the original, inspect machined components and play screened hinge or slide motion. Send a revision-bound edit back through the same project conversation. Reviewed exports include a separate textured GLB and a surface schedule.
+
+[Engineering drawings](docs/PROJECT-DRAWINGS.md) follow the reviewed panels into an A3 PDF, SVG sheets and audited millimetre DXF setups. Match the marked features to the bill of materials, datum table and process order. For new exports the CAD interpreter also needs ezdxf and ReportLab.
 
 ## Who does what
 

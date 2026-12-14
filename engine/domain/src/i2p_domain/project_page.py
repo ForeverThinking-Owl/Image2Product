@@ -72,6 +72,10 @@ def page(doc, exported=False, studio=None):
         links += ' <a href="hardware.csv">Hardware</a> <a href="placements.csv">Placements</a> <a href="features.csv">Features</a>'
     if exported and "appearance" in ir:
         links += ' <a href="appearance.glb">Appearance GLB</a> <a href="surfaces.csv">Surfaces</a> <a href="appearance.json">Visual data</a>'
+    register = ir.get("drawings")
+    if exported and register:
+        links += ' <a href="drawings.html">Drawings</a> <a href="drawings.pdf">PDF</a> <a href="bom.csv">BOM</a>'
+        links += ' <a href="datums.csv">Datums</a> <a href="operations.csv">Process order</a>'
     lines = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
              '<title>Image2Project · Design review</title><style>'+STYLE+'</style><body>',
              '<header><b>IMAGE2PROJECT &nbsp; / &nbsp; REVISION '+str(doc["revision"])+'</b><nav>'+links+'</nav></header>',
@@ -97,6 +101,10 @@ def page(doc, exported=False, studio=None):
                       '<p>'+label(m["label"])+' · Density '+label(m.get("density_kg_m3"))+'</p><small>'+label(m["locator"])+'</small>',
                       '<p>'+" / ".join(label(f["id"])+" · "+label(f["finish"]) for f in p["surfaces"].values())+'</p>',
                       '<p>'+str(len(p["operations"]))+' process steps</p>'])
+        if register and k in register["parts"]:
+            pages = register["parts"][k]["sheets"]
+            marks = [f'<a href="drawings.html#{key}">{key}</a>' if exported else key for key in pages]
+            lines.append('<p>Drawing sheets &nbsp; '+" &middot; ".join(marks)+'</p>')
         if plan:
             for feature in plan["features"]:
                 if feature["part_id"]==k:

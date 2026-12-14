@@ -11,6 +11,7 @@ from i2p_domain.project_page import page
 from i2p_math.contracts import require, integer
 from .revisions import decode, sha
 from .fitting_schedules import schedules
+from . import project_documents
 from .project_visual import ARTIFACTS, presentation, studio_page
 
 SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
@@ -52,7 +53,11 @@ def output(store, pin, doc, action="", notice=None, execute=False):
     if reviewed:
         try:
             names = DELIVERY | SCHEDULES if "fabrication" in ir else DELIVERY
-            delivery = store.delivery(pin,names | ARTIFACTS if "appearance" in ir else names)
+            if "appearance" in ir:
+                names = names | ARTIFACTS
+            if "drawings" in ir:
+                names = names | project_documents.names(ir["drawings"])
+            delivery = store.delivery(pin,names)
             if not delivery:
                 failure = store.record_failure(pin)
         except (ValueError,OSError,KeyError,TypeError):
@@ -75,6 +80,15 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                   known={k:f["value"] for k,f in facts.items() if f["basis"]=="USER" and k not in ("members","holes","slots","pin_fit","joint_rules","joint_service","movements")},
                   assumptions={k:f["value"] if k!="members" else len(f["value"]) for k,f in facts.items() if f["basis"]!="USER"},
                   changes={k:v for k,v in doc["delta"].items() if k!="design_sha256"},questions=[])
+    register = ir.get("drawings")
+    if register:
+        sheets = register["sheets"]
+        result["drawings"] = dict(status="EXPORTED" if delivery else register["status"],pages=len(sheets),
+            setups=len({s["setup"] for s in sheets if "setup" in s}),features=register.get("feature_count",0))
+        if delivery:
+            for key,name in (("drawings","drawings.html"),("pdf","drawings.pdf"),("drawing_index","drawing-index.json"),
+                             ("bom","bom.csv"),("datums","datums.csv"),("operations","operations.csv")):
+                files[key] = str(delivery/name)
     if "appearance" in ir:
         result["appearance"] = dict(surfaces=len(ir["appearance"]["faces"]),scope="ILLUSTRATIVE",
                                     mode="FEATURED" if delivery else "ENVELOPE")
@@ -124,6 +138,10 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                              for p,d in history(store,pin,doc)]
     selected = next((k for k in parts if action==k.lower() or action=="查看"+k.lower()),None)
     if selected:
+        if delivery and register:
+            result["part_drawings"] = [dict(sheet=s["id"],face=s["face"],svg=str(delivery/(s["id"]+".svg")),
+                                            dxf=str(delivery/(s["setup"]+".dxf")))
+                                       for s in register["sheets"] if s.get("part")==selected]
         if plan:
             result.update(features=[f for f in plan["features"] if f["part_id"]==selected],
                           placements=[h for h in plan["hardware"] if selected in h["parts"]])
@@ -131,7 +149,7 @@ def output(store, pin, doc, action="", notice=None, execute=False):
     return result
 
 
-def publish(store, pin, doc, task, runtime):
+def publish(store, pin, doc, task, runtime, configuration):
     require(pin==task["pin"] and doc["state"]=="REVIEWED", "Design changed. Discard stale export and resume.")
     require(store.lease(pin).get("job")==task.get("job") and task.get("job"), "Superseded export")
     if "error" in task:
@@ -160,6 +178,8 @@ def publish(store, pin, doc, task, runtime):
     geometry = decode(assets["geometry.json"])
     if "appearance" in ir:
         assets.update(presentation(ir,geometry,assets["model.glb"],pin,encode))
+    if "drawings" in ir:
+        assets.update(project_documents.documents(doc,pin,geometry,configuration))
     assets["index.html"] = studio_page(doc,runtime,page,geometry,assets.get("appearance.glb"))
     assets["project.json"] = encode(doc)
     require(sha(assets["project.json"])==pin,"Revision serialization changed")
@@ -170,11 +190,11 @@ def publish(store, pin, doc, task, runtime):
     return output(store,pin,doc)
 
 
-def dispatch(repository, operation, root, request, image=None, environment=None, runtime=None):
+def dispatch(repository, operation, root, request, image=None, environment=None, runtime=None, configuration=None):
     if operation=="project_publish":
         store = repository(root,request["project_id"])
         with store.locked():
-            return publish(store,*store.load(),request,runtime)
+            return publish(store,*store.load(),request,runtime,configuration or {})
     start = operation=="project_start"
     _fields(request, ("brief",) if start else ("project_id",),
             ("request_id","changes","observations")+(("reuse_project_id",) if start else ("reply","expected_revision")),

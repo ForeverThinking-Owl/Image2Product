@@ -1,4 +1,4 @@
-# Linux x86_64 / Python 3.12; versions observed in successful CI run 48594218473.
+# Linux x86_64 / Python 3.12. CAD baseline from CI 48594218473. G30 adds ReportLab and charset-normalizer.
 # Version lock, not a hash-locked wheel inventory; verify on the target platform.
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5
@@ -8,6 +8,7 @@ cadquery-ocp-proxy==7.9.3.1.1
 cadquery-ocp==7.9.3.1.1
 cadquery==2.8.0
 casadi==3.8.2
+charset-normalizer==3.5.3
 contourpy==1.4.0
 cycler==0.12.1
 ezdxf==1.4.5
@@ -30,6 +31,7 @@ propcache==0.5.4
 pyparsing==3.3.3
 python-dateutil==4.0.0
 pyyaml==6.0.4
+reportlab==4.4.9
 runtype==0.5.3
 scipy==1.18.1
 trame-client==4.1.5

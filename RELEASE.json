@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.49.0-alpha.1",
+  "version": "0.50.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 99,
@@ -9,6 +9,9 @@
     "tools": ["i2p_project_start", "i2p_project_continue"],
     "model": "i2p-product/2.0",
     "fittings": "i2p-fittings/1.0",
+    "drawings": "i2p-drawings/1.0",
+    "drawing_formats": ["PDF_A3", "SVG_A3", "DXF_MM_1_TO_1"],
+    "drawing_files": ["drawings.html", "drawings.pdf", "drawing-index.json", "bom.csv", "datums.csv", "operations.csv"],
     "appearance": "i2p-appearance/1.0",
     "appearance_files": ["appearance.glb", "appearance.json", "surfaces.csv"],
     "appearance_authority": "ILLUSTRATIVE",

@@ -2,6 +2,7 @@
 from . import assembly_model, process_plan, supply
 from .design import fingerprint
 from .project_appearance import appearance
+from . import project_drawings
 from .project_features import generate, link_operations
 from .design_knowledge import guide
 from .project_structure import compose, layout, XYZ
@@ -252,7 +253,8 @@ def build(facts,previous_look=None):
             actions.append(dict(target=row.get("target",row.get("id")),reason=metric,
                                 recommendation=remedy.get(metric,row.get("action","Review the operation."))))
     evidence = [dict(item=k,owner=EVIDENCE[k][0],action=EVIDENCE[k][1]) for k in sorted(missing)]
-    return dict(base,appearance=look,parts=parts,actions=actions,evidence_needed=evidence,recipe=recipe,origin_mm=origin,envelope_mm=envelope,clear_height_mm=clear,
+    drawings = project_drawings.register(parts,plan,operations,v,look)
+    return dict(base,drawings=drawings,appearance=look,parts=parts,actions=actions,evidence_needed=evidence,recipe=recipe,origin_mm=origin,envelope_mm=envelope,clear_height_mm=clear,
                 catalog_sha256=catalog,connections=joints,tolerances=fits+unresolved,loads=loads,
                 operations=operations,sequence=sequence,criteria=criteria,fabrication=plan,
                 process_sha256=fingerprint([route["route_sha256"],operations,plan]),engineering_status="FAIL" if fails else "INCOMPLETE",
@@ -270,7 +272,7 @@ def differences(before, after):
         return {k:f["value"] for k,f in ir.get("facts",{}).items()}
     a,b = values(before), values(after)
     changed = sorted(k for k in set(a)|set(b) if a.get(k)!=b.get(k))
-    affected = [k for k in ("recipe","operations","loads","tolerances","connections","criteria","fabrication","appearance")
+    affected = [k for k in ("recipe","operations","loads","tolerances","connections","criteria","fabrication","appearance","drawings")
                 if before.get(k)!=after.get(k)]
     if delta("parts"):
         affected.extend(["material_schedule","cost_review"])
@@ -308,5 +310,5 @@ def differences(before, after):
     surfaces = sorted(k for k in set(old_look)|set(new_look) if old_look.get(k)!=new_look.get(k))
     old_scopes,new_scopes = [ir.get("appearance",{}).get("scopes",{}) for ir in (before,after)]
     scopes = sorted(k for k in set(old_scopes)|set(new_scopes) if old_scopes.get(k)!=new_scopes.get(k))
-    return dict(surfaces=surfaces,finish_scopes=scopes,parameters=changed,parts=sorted(changed_parts),sizes=sizes,connections=sorted(touched),fabrication=fabrication,
+    return dict(drawing_parts=project_drawings.changed(before,after),surfaces=surfaces,finish_scopes=scopes,parameters=changed,parts=sorted(changed_parts),sizes=sizes,connections=sorted(touched),fabrication=fabrication,
                 affected=affected,design_sha256=fingerprint(after))

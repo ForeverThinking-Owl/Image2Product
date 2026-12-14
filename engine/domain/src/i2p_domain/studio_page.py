@@ -10,10 +10,11 @@ def workspace(studio,doc,exported):
     revision = str(doc["revision"])
     label = escape(doc["project_id"][:8])
     link = '<a class="solid" href="appearance.glb" download>Download GLB ↓</a>' if exported else '<a class="solid" href="#record">Review inputs ↓</a>'
+    drawings = '<a href="drawings.html">Drawings</a>' if exported and "drawings" in doc["product_ir"] else ""
     return f"""
 <div id="studio">
 <header class="mast"><div class="signature"><span class="mark">i</span> Image2Project <span class="rule"></span> <span class="muted">{title}</span></div>
-<div class="actions"><a href="#record">Engineering ↓</a>{link}</div></header>
+<div class="actions">{drawings}<a href="#record">Engineering ↓</a>{link}</div></header>
 <div class="workspace">
 <div class="stage">
 <div class="meta"><span>{mode}　/　R{revision}</span><span id="extent"></span></div>

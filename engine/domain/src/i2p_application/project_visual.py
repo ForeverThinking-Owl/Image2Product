@@ -31,5 +31,6 @@ def studio_page(doc,runtime,page,geometry=None,glb=None):
                 joints=ir["connections"],checks=ir["criteria"],delta=doc["delta"],
                 grain=b64encode(veneer()).decode(),editable_dimensions="members" not in ir["facts"],
                 model=b64encode(glb).decode() if glb else None,
+                drawing_parts=ir.get("drawings",{}).get("parts",{}) if geometry else {},
                 members=geometry["members"] if geometry else None,assets=runtime["assets"])
     return page(doc,geometry is not None,studio=dict(data=data,style=runtime["style"],script=runtime["script"]))

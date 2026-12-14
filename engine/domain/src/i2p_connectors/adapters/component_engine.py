@@ -34,7 +34,13 @@ def main():
     if sys.argv[1:] == ["--probe"]:
         cube = cq.Solid.makeBox(1, 1, 1)
         check(cube.isValid(), "Invalid CadQuery test solid")
-        return {"available": True, "version": cq.__version__, "scope": "component solid"}
+        try:
+            import ezdxf
+            import reportlab
+            drawings = dict(available=True,ezdxf=ezdxf.__version__,reportlab=reportlab.Version)
+        except ImportError:
+            drawings = dict(available=False,reason="Full panel export needs ezdxf and ReportLab in the CAD environment.")
+        return {"available": True, "version": cq.__version__, "scope": "component solid", "drawings": drawings}
     model = json.loads(Path("geometry.json").read_bytes())
     if "fabrication" in model:
         from fitting_engine import machine

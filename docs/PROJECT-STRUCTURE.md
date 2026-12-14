@@ -6,6 +6,8 @@ For [persistent projects](PROJECTS.md), src/industrial/product/projects.js handl
 
 [Surface and motion review](APPEARANCE.md) resolves face assignments in project_appearance.py. The application builds a separate GLB in appearance_glb.py and binds the offline payload and schedules in project_visual.py. The domain renders the workspace with studio_page.py. Browser controls and presentation styles live under src/industrial/product/studio.js and studio.css.
 
+[Engineering drawings](PROJECT-DRAWINGS.md) use project_drawings.py for setup frames, project_sheets.py for the paper display list and project_documents.py for publication links. The project_plot adapter invokes the fixed project_plot_engine.py worker in the configured CAD environment.
+
 Source of truth: VERSION and RELEASE.json. The repository root is the single shared core; host-specific adapters are isolated under platforms/. Host-required discovery manifests remain at the root. Build outputs contain generated copies for installation, not additional source implementations.
 
 ```text

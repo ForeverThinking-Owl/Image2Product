@@ -12,7 +12,7 @@ const text={type:'string',maxLength:4000}
 const common={
   request_id:{type:'string',maxLength:96,description:'Optional unique id for a retried edit or start.'},
   observations:{type:'object',additionalProperties:true,description:'Optional tentative host observations, in project units. Never infer a measured size from pixels.'},
-  changes:{type:'object',additionalProperties:true,description:'Optional explicit user values from the project vocabulary. Use null to remove a value.'}
+  changes:{type:'object',additionalProperties:true,description:'Optional explicit user values from the project vocabulary. Use null to remove a value. Supply sourced drawing_tolerances for dimensional callouts.'}
 }
 
 async function source(file){
@@ -40,9 +40,9 @@ export function registerProjects({register,config,resolveEnv,output,safeResult})
           const runtime=await reviewRuntime()
           const call=(name,request,extra={})=>runApplication(name,{root,request,runtime,...extra},{configured:config.pythonPath,signal})
           const {image_path,...request}=input
+          const configuration_values={pythonPath:config.pythonPath??'',cadPythonPath:config.cadPythonPath??''}
           if(operation==='project_start'){
             const image=await source(image_path)
-            const configuration_values={pythonPath:config.pythonPath??'',cadPythonPath:config.cadPythonPath??''}
             const cad=await runConnector('component_probe',{configuration_values},{configured:config.pythonPath,signal})
               .catch(e=>({available:false,reason:e.message}))
             return call(operation,request,{image,environment:{node:process.version,storage:'READY',cad}})
@@ -50,7 +50,7 @@ export function registerProjects({register,config,resolveEnv,output,safeResult})
           const {export_task:task,...view}=await call(operation,request)
           if(!task)return view
           const {project_id}=view
-          const publish=data=>call('project_publish',{project_id,pin:task.pin,job:task.job,...data})
+          const publish=data=>call('project_publish',{project_id,pin:task.pin,job:task.job,...data},{configuration:configuration_values})
           try{
             const context={config,signal,store:null,runsRoot:root}
             const design_context={schema_version:'i2p-design/1.0',plan_sha256:task.pin,source_binding_sha256:null,target_id:project_id}
@@ -69,6 +69,6 @@ export function registerProjects({register,config,resolveEnv,output,safeResult})
   }
   expose('project_start','Start a persistent panel design from a brief. Optional local image and tentative host observations. Returns the project id, one review and local files. No automatic vision or external transfer.',
     ['brief'],{brief:text,image_path:{type:'string',maxLength:4096},reuse_project_id:id})
-  expose('project_continue','Resume by project id. Forward a short edit, part id, finish request, copied I2P_EDIT, history, approve, approve and export, export or retry. Only send approvals explicitly given for the current design. An edit requires fresh review.',
+  expose('project_continue','Resume by project id. Forward a short edit, part id, finish request, copied I2P_EDIT, history, approve, approve and export, export or retry. Only send approvals explicitly given for the current design. An edit requires fresh review. Reviewed CAD packages include PDF, per-face DXF, SVG and BOM. Use a part ID to locate drawings.',
     ['project_id'],{project_id:id,reply:text,expected_revision:{type:'integer',minimum:1}})
 }

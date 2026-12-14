@@ -84,6 +84,12 @@ function controlsFor(data){
     pair(root,'Core · mm',dims(p.core_mm))
     pair(root,'Front band',num(p.edges.vMin.band_mm)+' mm')
     pair(root,'Stock',p.material.id)
+    const sheets=data.drawing_parts?.[partId]?.sheets
+    if(sheets){
+      const link=make('a','Drawing sheets · '+sheets.join(', ')+' ↗')
+      link.href='drawings.html#'+sheets[0]
+      root.append(link)
+    }
     root.append(make('p',p.material.label),make('div','Finish by face','eyebrow'))
     for(const key of Object.keys(look.faces).filter(k=>k.startsWith(partId+'.'))){
       const f=resolve(key)
