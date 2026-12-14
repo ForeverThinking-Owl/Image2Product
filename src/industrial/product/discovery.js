@@ -1,6 +1,7 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
+import {componentAssembly,componentCad} from '../connections/software/component-cad.js'
 import {structureCad} from '../connections/software/structure-cad.js'
 import {structureProcess,structureVerify} from '../connections/software/structure-process.js'
 import {structurePackage,structurePreflight} from '../connections/software/structure-package.js'
@@ -90,12 +91,13 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[structureCad,'i2p_structure_cad'],[structureProcess,'i2p_structure_process'],
+    const names=new Map([[componentAssembly,'i2p_component_assembly'],[componentCad,'i2p_component_cad'],
+      [structureCad,'i2p_structure_cad'],[structureProcess,'i2p_structure_process'],
       [structureVerify,'i2p_structure_verify'],[structurePackage,'i2p_structure_package'],
       [structurePreflight,'i2p_structure_preflight'],[structureWorkflow,'i2p_structure_workflow']])
-    const name=names.get(handler)+(check&&[structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
+    const name=names.get(handler)+(check&&[componentCad,structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
     register({name,description,parameters,output,
-      isConcurrencySafe:()=>check,timeoutMs:handler===structurePackage?420000:handler===structureCad?260000:350000,
+      isConcurrencySafe:()=>check,timeoutMs:[componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
       async execute(args,exec){
         return safeResult(async()=>{
           if(Object.keys(args).some(k=>!Object.hasOwn(parameters.properties,k)))throw Error('Unexpected structure CAD input')
@@ -134,6 +136,23 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     contacts:list(decision,160)
   })
   const candidate={run_id:runIdSchema,preview_id:string(32),receipt_sha256:binding}
+  const rgb={...string(7),pattern:'^#[A-Fa-f0-9]{6}$'}
+  const material=object({...inventory,kind:choice(['RIGID','FOAM','FABRIC','FINISH']),color:rgb,density_kg_m3:positive,
+    stripes:all({axis,color:rgb,pitch_mm:positive})},['specification','source','kind','color','density_kg_m3'])
+  const section=all({core_mm:triplet(positive),core_material:string(60),
+    profile:object({type:choice(['box','pad','rounded_rectangle','cylinder','taper','bezier']),
+      radius_mm:positive,top_ratio:positive,path:list(list({type:'number',minimum:0,maximum:1},2,2),49,7)},['type']),
+    build:choice(['wrap','x_min','x_max','y_min','y_max','z_min','z_max']),
+    layers:list(all({material:string(60),thickness_mm:positive}),6)})
+  const recipe=all({materials:mapOf(material),base_materials:mapOf(string(60)),components:mapOf(section),
+    instances:list(all({id:string(40),component:string(40),relative_to:string(40),
+      align:triplet(choice(['min','center','max','before','after'])),offset_mm:triplet({type:'number'})}),32,1)})
+  cadTool(true,'Discover reusable shapes or plan nominal layers and finished-face mates. Optionally pin a G2 base. No CAD execution.',
+    object({...candidate,recipe}),componentAssembly)
+  cadTool(false,'Export local concept STEP, GLB, drawing, viewer and material schedules. Supply the same recipe and optional G2 pins. No release.',
+    object({...candidate,recipe},['recipe']),componentCad)
+  cadTool(true,'Check component files, current source and optional G2 parent hashes. No CAD execution.',
+    object({run_id:runIdSchema,component_id:string(32),component_sha256:binding},['component_id','component_sha256']),componentCad)
   cadTool(false,'Omit plan for the member and contact template. Supply declared stock, bands, hardware and all contact decisions for local drilled-core STEP and CSV studies. No approval.',
     object({...candidate,plan},['preview_id','receipt_sha256']),structureProcess)
   cadTool(true,'Check both pinned receipts, the current source and all CAD and study artifacts. No new geometry calculation.',

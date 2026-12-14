@@ -32,6 +32,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For reusable parts, soft covers or laminated panels use i2p_component_assembly, then the separate local component CAD and integrity tools. Follow Component assemblies in the shared workflow reference. Never transfer rigid-frame verification to a new composite variant.
+
 For multiple products or an agent handoff use i2p_structure_workflow. Follow Structure workflow in the shared workflow reference. Keep unarchived design briefs separate from visual evidence, split grouped items and review the selected target before CAD. Preserve every inherited hold.
 
 ## Parametric concept review
@@ -146,7 +148,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (49 active tools)
+# Image2Project tool workflow (52 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -188,6 +190,10 @@ Use i2p_structure_workflow with current host capabilities and the available tool
 Select one target_id and propose a layout. Supply the missing parameters with explicit reasons. Review next_call.arguments and fill every named field before the host executes a tool. NEED_TOOL means the session lacks the proposed tool. Do not infer permission from availability.
 
 To resume, send target_id, the original run_id when present and resume with the cumulative CAD, study and package identifier/digest pairs. Reuse resume_request in the same workspace and refresh session capabilities. Supply a scenario only at the study stage, and profile or trial only at the package stage. Keep failed and incomplete checks visible. See docs/STRUCTURE-WORKFLOW.md.
+
+## Component assemblies
+
+Call i2p_component_assembly without a recipe for shapes and a template. For a G2 base keep preview_id, receipt_sha256 and its run_id if any. Otherwise start an independent design without these fields. Declare all materials with provenance and nominal density, each component core and ordered layers, and every instance with a finished-face mate. Keep assumptions distinct from observations. Read checks_pending and review placements. Reuse the same recipe and parent pins with i2p_component_cad to create a separate local concept. Use i2p_component_cad_check with component_id, component_sha256 and the original run_id if any. Inspect report.json, layers.csv, materials.csv, STEP and the interactive layer view. No drape, fit, strength, manufacturing or machine authority. See docs/COMPONENT-ASSEMBLY.md.
 
 ## Structure drafts
 

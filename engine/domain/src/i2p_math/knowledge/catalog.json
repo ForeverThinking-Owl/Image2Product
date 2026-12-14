@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.26.0",
+  "catalog_version": "1.27.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -1069,6 +1069,21 @@
       ],
       "algorithms": [
         "engineering.rigid_body_stability"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.layered_assembly",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Finished component envelopes and layer placement",
+      "statement": "For a wrap add twice the cumulative thickness per axis. For a face stack add the sum on its normal. Align finished faces in dependency order and intersect bounding intervals.",
+      "assumptions": [
+        "Rigid nominal axis-aligned envelopes without compression or adhesive allowance.",
+        "Envelope interference is conservative. Actual profile contact requires CAD verification."
+      ],
+      "algorithms": [
+        "manufacturing.layered_assembly"
       ],
       "source": null
     }

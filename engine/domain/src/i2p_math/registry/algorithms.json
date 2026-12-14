@@ -1288,6 +1288,29 @@
       "native_transport": null,
       "input_adapter": "python",
       "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "manufacturing.layered_assembly",
+      "group": "manufacturing",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "base",
+        "sections",
+        "instances"
+      ],
+      "description": "Finished component envelopes and layer placement",
+      "formula": "For a wrap add twice the cumulative thickness per axis. For a face stack add the sum on its normal. Align finished faces in dependency order and intersect bounding intervals.",
+      "assumptions": [
+        "Rigid nominal axis-aligned envelopes without compression or adhesive allowance.",
+        "Envelope interference is conservative. Actual profile contact requires CAD verification."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     }
   ],
   "cabinet_fields": [

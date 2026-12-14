@@ -22,6 +22,7 @@ export const inject = ['tools']
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 const DEFAULTS = {
+  workspaceRoot: '',
   runsRoot: '',
   pythonPath: '',
   blenderPath: '',
@@ -36,6 +37,7 @@ function normalize(raw) {
   const value = raw && typeof raw === 'object' ? raw : {}
   const asString = (input, fallback) => (typeof input === 'string' ? input : fallback)
   return {
+    workspaceRoot: asString(value.workspaceRoot, DEFAULTS.workspaceRoot),
     runsRoot: asString(value.runsRoot, DEFAULTS.runsRoot),
     pythonPath: asString(value.pythonPath, DEFAULTS.pythonPath),
     blenderPath: asString(value.blenderPath, DEFAULTS.blenderPath),

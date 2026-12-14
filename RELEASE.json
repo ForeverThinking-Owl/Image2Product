@@ -1,9 +1,9 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.27.0-alpha.1",
+  "version": "0.28.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 49,
+  "tools": 52,
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -78,7 +78,17 @@
     "production_release": "NONE",
     "machine_execution": "DISABLED"
   },
-  "algorithms": 52,
+  "component_assembly": {
+    "schema_version": "i2p-component-assembly/1.0",
+    "algorithm": "manufacturing.layered_assembly",
+    "tools": ["i2p_component_assembly", "i2p_component_cad", "i2p_component_cad_check"],
+    "max_solids": 64,
+    "authority": "CONCEPT_ONLY",
+    "manufacturing_status": "HOLD",
+    "production_release": "NONE",
+    "machine_execution": "DISABLED"
+  },
+  "algorithms": 53,
   "provider_inventory": 63,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture",
@@ -145,16 +155,16 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.26.0",
+    "catalog_version": "1.27.0",
     "kinds": 9,
-    "entries": 71,
+    "entries": 72,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
     "preferred": 14,
     "required": 2,
-    "python_only": 36
+    "python_only": 37
   },
   "external_artifact_intake": {
     "contracts": 20,

@@ -19,7 +19,7 @@ section,aside{border:1px solid #d3ddd8;border-radius:17px;overflow:hidden;backgr
 <main><section><figure><canvas id="view" aria-label="Assembly. Drag to rotate, scroll to zoom."></canvas>
 <img id="drawing" alt="Exploded assembly" src="data:image/svg+xml;base64,${payload.fallback}"></figure>
 <nav><button id="reset">Reset view</button><label>Explode <input id="spread" type="range" min="0" max="100" value="0"></label>
-<button id="mode">Drawing</button></nav><div id="status" role="status">Loading local model…</div></section>
+<button id="layers" hidden>Peel layer</button><button id="mode">Drawing</button></nav><div id="status" role="status">Loading local model…</div></section>
 <aside><h1>Assembly</h1><p id="size"></p><div id="parts"></div></aside></main>
 <footer>Nominal dimensions in mm. Separation shows part locations only. No joint, load, assembly path or manufacturing approval.</footer>
 <script type="application/json" id="i2p-data">${data}</script><script type="module">${boot}</script></body></html>`
@@ -44,6 +44,11 @@ async function mount({THREE,GLTFLoaderClass,OrbitControlsClass,payload,dec}){
     const button=document.createElement('button'),detail=document.createElement('span')
     button.textContent=p.id.replaceAll('_',' ')
     detail.textContent=p.profile.type.replaceAll('_',' ')+' · '+dims(p.size_mm)
+    if(p.material){
+      button.textContent=p.instance+' · '+(p.layer?'Layer '+p.layer:'Core')
+      detail.textContent=p.material+' · '+(p.thickness_mm?Number(p.thickness_mm.toFixed(8))+' mm · ':'')+dims(p.size_mm)
+      button.style.borderLeft='8px solid '+p.color
+    }
     button.append(detail)
     $('parts').append(button)
     node.traverse(o=>{
@@ -51,8 +56,30 @@ async function mount({THREE,GLTFLoaderClass,OrbitControlsClass,payload,dec}){
       o.material=o.material.clone()
       o.material.metalness=0
       o.material.roughness=.7
+      if(p.stripes){
+        // Local CAD vertex coordinates are metres, before glTF's root rotation.
+        const {axis,pitch_mm,color}=p.stripes
+        const pos=o.geometry.attributes.position
+        const uv=new Float32Array(2*pos.count)
+        const index='xyz'.indexOf(axis)
+        for(let i=0;i<pos.count;i++)uv[2*i]=(pos.getComponent(i,index)*1000-p.origin_mm[axis])/pitch_mm
+        o.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2))
+        const pixels=new Uint8Array(64*4)
+        const rgb=hex=>hex.slice(1).match(/../g).map(v=>parseInt(v,16))
+        const light=rgb(p.color),dark=rgb(color)
+        for(let i=0;i<64;i++)pixels.set([...(i<32?light:dark),255],4*i)
+        const map=new THREE.DataTexture(pixels,64,1)
+        map.colorSpace=THREE.SRGBColorSpace
+        map.wrapS=THREE.RepeatWrapping
+        map.generateMipmaps=true
+        map.minFilter=THREE.LinearMipmapLinearFilter
+        map.magFilter=THREE.LinearFilter
+        map.needsUpdate=true
+        o.material.map=map
+        o.material.color.set(0xffffff)
+      }
     })
-    return {node,button,origin:node.position.clone(),offset:new THREE.Vector3(...p.explode_mm).multiplyScalar(.001)}
+    return {node,button,part:p,origin:node.position.clone(),offset:new THREE.Vector3(...p.explode_mm).multiplyScalar(.001)}
   })
   function draw(){renderer.render(scene,camera)}
   let selected=null
@@ -92,17 +119,34 @@ async function mount({THREE,GLTFLoaderClass,OrbitControlsClass,payload,dec}){
     for(const item of entries)item.node.position.copy(item.origin).addScaledVector(item.offset,amount)
     fit()
   }
+  const depth=new Map()
+  for(const {part:p} of entries)if(p.instance)depth.set(p.instance,Math.max(depth.get(p.instance)||0,p.layer))
+  const maxDepth=Math.max(0,...depth.values())
+  let peeled=0
+  function peel(count){
+    peeled=count
+    for(const {part:p,node,button} of entries){
+      node.visible=!p.layer||p.layer<=depth.get(p.instance)-peeled
+      button.disabled=!node.visible
+      button.style.opacity=node.visible?'1':'.4'
+    }
+    $('layers').textContent=count===maxDepth?'Restore layers':'Peel layer'
+    focus(null)
+  }
+  $('layers').hidden=!maxDepth
+  $('layers').onclick=()=>peel((peeled+1)%(maxDepth+1))
   function mode(drawing){
     $('drawing').hidden=!drawing
     $('mode').textContent=drawing?'3D model':'Drawing'
     $('spread').disabled=drawing
+    $('layers').disabled=drawing
     $('status').textContent=drawing?'Exploded drawing · illustrative separation':'Drag to orbit · scroll to zoom · select a member to highlight it'
   }
   function reset(){
     mode(false)
     $('spread').value=0
     camera.position.copy(controls.target).add(new THREE.Vector3(1,.8,1.45))
-    focus(null)
+    peel(0)
     separate()
   }
   for(const item of entries)item.button.onclick=()=>{mode(false);focus(item)}

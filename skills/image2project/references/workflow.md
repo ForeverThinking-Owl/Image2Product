@@ -1,4 +1,4 @@
-# Image2Project tool workflow (49 active tools)
+# Image2Project tool workflow (52 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -40,6 +40,10 @@ Use i2p_structure_workflow with current host capabilities and the available tool
 Select one target_id and propose a layout. Supply the missing parameters with explicit reasons. Review next_call.arguments and fill every named field before the host executes a tool. NEED_TOOL means the session lacks the proposed tool. Do not infer permission from availability.
 
 To resume, send target_id, the original run_id when present and resume with the cumulative CAD, study and package identifier/digest pairs. Reuse resume_request in the same workspace and refresh session capabilities. Supply a scenario only at the study stage, and profile or trial only at the package stage. Keep failed and incomplete checks visible. See docs/STRUCTURE-WORKFLOW.md.
+
+## Component assemblies
+
+Call i2p_component_assembly without a recipe for shapes and a template. For a G2 base keep preview_id, receipt_sha256 and its run_id if any. Otherwise start an independent design without these fields. Declare all materials with provenance and nominal density, each component core and ordered layers, and every instance with a finished-face mate. Keep assumptions distinct from observations. Read checks_pending and review placements. Reuse the same recipe and parent pins with i2p_component_cad to create a separate local concept. Use i2p_component_cad_check with component_id, component_sha256 and the original run_id if any. Inspect report.json, layers.csv, materials.csv, STEP and the interactive layer view. No drape, fit, strength, manufacturing or machine authority. See docs/COMPONENT-ASSEMBLY.md.
 
 ## Structure drafts
 

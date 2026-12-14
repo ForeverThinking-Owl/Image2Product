@@ -83,8 +83,8 @@ def transform(node):
     return m
 
 
-def parse_glb(raw):
-    require(28<=len(raw)<=MAX_BYTES and struct.unpack_from('<4sII',raw)==(b'glTF',2,len(raw)),"invalid GLB header")
+def parse_glb(raw, *, max_bytes=MAX_BYTES):
+    require(28<=len(raw)<=max_bytes and struct.unpack_from('<4sII',raw)==(b'glTF',2,len(raw)),"invalid GLB header")
     n,kind=struct.unpack_from('<I4s',raw,12)
     require(kind==b'JSON' and 0<n<=512*1024 and n%4==0 and 28+n<=len(raw),"invalid GLB JSON chunk")
     size,kind=struct.unpack_from('<I4s',raw,20+n)
@@ -93,9 +93,9 @@ def parse_glb(raw):
     return doc,raw[28+n:]
 
 
-def glb_panels(raw, *, max_meshes=55, max_triangles=MAX_TRIANGLES):
+def glb_panels(raw, *, max_meshes=55, max_bytes=MAX_BYTES, max_triangles=MAX_TRIANGLES):
     """Keep external intake limits by default. Local curved CAD uses a separate budget."""
-    doc,bin_data=parse_glb(raw)
+    doc,bin_data=parse_glb(raw, max_bytes=max_bytes)
     fields(doc,'asset scene scenes nodes meshes accessors bufferViews buffers materials',('asset','scenes','nodes','meshes','accessors','bufferViews','buffers'))
     fields(doc['asset'],'version generator copyright minVersion',('version',))
     require(doc['asset']['version']=='2.0' and doc['asset'].get('minVersion','2.0')=='2.0',"unsupported glTF version")

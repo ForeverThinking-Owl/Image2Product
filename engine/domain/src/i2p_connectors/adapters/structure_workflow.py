@@ -129,6 +129,7 @@ def resume(base, request, folder, configuration):
     pin = pins["receipt_sha256"]
     if "study_id" not in pins:
         model, _ = snapshot(folder, pin)
+        base["component_option"] = dict(tool="i2p_component_assembly", arguments=args)
         return step(base, "G2", "NEED_PLAN", "i2p_structure_process", args, ["plan"],
                     members=model["members"], contacts=model["contacts"], template=template(model))
     if "package_id" in pins:

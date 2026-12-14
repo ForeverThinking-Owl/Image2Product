@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from i2p_domain.structure import structure_draft
-from i2p_domain.mesh_formats import glb_panels, parse_glb
+from i2p_domain.mesh_formats import MAX_BYTES, glb_panels, parse_glb
 from i2p_domain.mesh_geometry import cross, dot, sub
 from i2p_math.contracts import exact, finite, require, vector
 from .cadquery_adapter import candidates, digest, parse_report, regular, run_process, write_json
@@ -58,8 +58,8 @@ def geometry(draft, profiles):
     return {"members": members, "contacts": draft["contacts"], "envelope_mm": extent}
 
 
-def check_glb(raw, model, report):
-    doc, _ = parse_glb(raw)
+def check_glb(raw, model, report, *, max_bytes=MAX_BYTES, max_triangles=100000):
+    doc, _ = parse_glb(raw, max_bytes=max_bytes)
     parts = model["members"]
     root, *children = doc["nodes"]
     expected = [{"mesh": i, "name": p["id"]} for i, p in enumerate(parts)]
@@ -68,7 +68,7 @@ def check_glb(raw, model, report):
             and set(root) == {"name", "children", "rotation"}
             and math.dist(root["rotation"], [-math.sqrt(0.5), 0, 0, math.sqrt(0.5)]) < 1e-7,
             "Unexpected CAD GLB hierarchy")
-    groups = glb_panels(raw, max_meshes=64, max_triangles=100000)
+    groups = glb_panels(raw, max_meshes=64, max_bytes=max_bytes, max_triangles=max_triangles)
     require(len(groups) == len(parts) == len(report["members"]) == report["step_solids"], "Part count mismatch")
     # glb_panels traverses this flat scene last child first. It applies Y-up and metre conversion.
     for p, row, triangles in zip(parts, report["members"], reversed(groups)):
@@ -102,12 +102,7 @@ def generate(directory, inputs, profiles, configuration):
     out, _ = run_process(choices[0], WORKER, [], 210, cwd=root, isolated=True)
     report = parse_report(out)
     require(report.get("ok") is True, "CAD worker did not complete")
-    check_glb(regular(root, "model.glb"), model, report)
-    step = regular(root, "assembly.step")
-    require(step.startswith(b"ISO-10303-21;") and step.rstrip().endswith(b"END-ISO-10303-21;"), "Invalid STEP framing")
-    svg = ET.fromstring(regular(root, "exploded.svg", 16*1024*1024))
-    require(svg.tag == "{http://www.w3.org/2000/svg}svg" and any(node.get("d") for node in svg.iter("{http://www.w3.org/2000/svg}path")),
-            "Empty exploded view")
+    verify_files(root, model, report)
     report.update(schema_version="i2p-structure-cad/1.0", authority="CONCEPT_ONLY", production_release="NONE",
                   machine_execution="DISABLED", worker_sha256=digest(WORKER.read_bytes()),
                   checks=["STEP_SOLIDS", "STEP_OVERLAP", "FACE_CONTACTS", "GLB_PARTS_BOUNDS_VOLUME"],
@@ -117,3 +112,12 @@ def generate(directory, inputs, profiles, configuration):
     files = {name: digest(regular(root, name)) for name in
              ("geometry.json", "draft.json", "model.glb", "assembly.step", "exploded.svg", "report.json")}
     return {"ok": True, "files": files}
+
+
+def verify_files(root, model, report, **options):
+    check_glb(regular(root, "model.glb"), model, report, **options)
+    step = regular(root, "assembly.step")
+    require(step.startswith(b"ISO-10303-21;") and step.rstrip().endswith(b"END-ISO-10303-21;"), "Invalid STEP framing")
+    svg = ET.fromstring(regular(root, "exploded.svg", 16*1024*1024))
+    require(svg.tag == "{http://www.w3.org/2000/svg}svg" and any(node.get("d") for node in svg.iter("{http://www.w3.org/2000/svg}path")),
+            "Empty exploded view")

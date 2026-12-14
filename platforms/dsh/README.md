@@ -1,6 +1,6 @@
 # Image2Project for DeepSeek Harness
 
-The original DSH entry point for the shared Image2Project engine, version 0.27.0-alpha.1. For Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, use the repository-level portable package and the cross-platform guide.
+The original DSH entry point for the shared Image2Project engine, version 0.28.0-alpha.1. For Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, use the repository-level portable package and the cross-platform guide.
 
 This directory contains the DSH adapter source, not a standalone installation package. Build the self-contained package from the repository root, then install it:
 
@@ -9,7 +9,7 @@ npm run build:packages
 dsh plugin --profile desktop add ./dist/dsh-image2project
 ~~~
 
-Requires DSH >=0.2.0 <0.4.0, Node 20+, Python/Pillow and a suitable font for image operations and pattern sheets, Blender for 3D rendering and STL. The registry exposes 49 active tools (including deterministic mathematics, hardware profile checks, cabinet Product IR and local software gateway); the shared Skill describes their sequence. The retired parts/mesh-unwrapping tools are not registered. Template-based patterns are independent of mesh reconstruction.
+Requires DSH >=0.2.0 <0.4.0, Node 20+, Python/Pillow and a suitable font for image operations and pattern sheets, Blender for 3D rendering and STL. The registry exposes 52 active tools (including deterministic mathematics, hardware profile checks, cabinet Product IR and local software gateway); the shared Skill describes their sequence. The retired parts/mesh-unwrapping tools are not registered. Template-based patterns are independent of mesh reconstruction.
 
 DSH profile cordis.patch.yml:
 
@@ -19,6 +19,8 @@ DSH profile cordis.patch.yml:
     tripoDomain: ai
     runsRoot: /absolute/path/i2p-runs
 ~~~
+
+When reusing an archived project from another host, set workspaceRoot to the same absolute directory as I2P_WORKSPACE and runsRoot to the same directory as I2P_RUNS_ROOT. Without workspaceRoot the adapter discovers the enclosing Git root from the working directory. Relative image paths require the original workspace root.
 
 Optional configuration: pythonPath, blenderPath, tripoApiKeyEnv (default TRIPO_API_KEY), tripoApiKey, tripoBaseUrl, tripoDomain (ai/com), tripoModel (default v3.1-20260211). Prefer environment variable or ~/.dsh/i2p/tripo_api_key.txt over inline config. A custom tripoBaseUrl must be an explicitly configured public HTTPS endpoint on port 443; local HTTP and private-address endpoints are refused. Tripo uses the bundled Python connector and does not automatically retry paid dispatch. Do not put credentials into prompts or Git. Run i2p_doctor first.
 

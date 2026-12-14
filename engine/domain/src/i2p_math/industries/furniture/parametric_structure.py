@@ -3,7 +3,7 @@ import re
 from math import fsum
 
 from ...contracts import exact, finite, require
-from ...geometry.spatial import AXES, contact_rectangles
+from ...geometry.spatial import AXES, aligned_start, contact_rectangles
 
 ALGORITHM = "furniture.parametric_structure"
 EPS = 1e-7  # Same numerical boundary as geometry.face_contacts, not a fabrication tolerance.
@@ -103,10 +103,9 @@ def _geometry(definition, members, gaps, values):
         parent = boxes[m["relative_to"]]
         origin, size = {}, {}
         for i, axis in enumerate(AXES):
-            span, side = parent["size_mm"][axis], length(m["size"][i])
+            side = length(m["size"][i])
             require(1e-6 <= side <= 100000, "Invalid size along " + axis + " for " + key)
-            delta = {"min": 0, "max": span-side, "center": (span-side)/2, "before": -side, "after": span}
-            start = fsum([parent["origin_mm"][axis], delta[m["align"][i]], length(m["offset"][i])])
+            start = aligned_start(parent, axis, side, m["align"][i], length(m["offset"][i]))
             require(start >= -EPS and start + side <= extent[axis] + EPS, "Outside envelope along " + axis + ": " + key)
             origin[axis], size[axis] = start, side
         if abs(origin["z"]) <= EPS:

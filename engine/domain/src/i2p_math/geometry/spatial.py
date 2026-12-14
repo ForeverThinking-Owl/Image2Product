@@ -1,8 +1,16 @@
 """Axis-aligned spatial calculations and nominal contact analysis."""
+from math import fsum
 import re
 from ..contracts import exact, finite, require
 
 AXES=("x","y","z")
+
+
+def aligned_start(parent, axis, side, alignment, offset):
+    span = parent["size_mm"][axis]
+    delta = {"min": 0, "max": span-side, "center": (span-side)/2, "before": -side, "after": span}
+    return fsum([parent["origin_mm"][axis], delta[alignment], offset])
+
 
 def contact_rectangles(inputs):
     parts=inputs["parts"]

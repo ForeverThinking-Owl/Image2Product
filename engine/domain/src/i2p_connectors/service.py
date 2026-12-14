@@ -66,6 +66,12 @@ def structure_cad(directory, inputs, profiles, configuration_values=None):
     return generate(directory, inputs, profiles, configuration(configuration_values))
 
 
+def component_cad(folder, pin, recipe, directory, configuration_values=None):
+    from .adapters.component_cad import process
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return process(folder, pin, recipe, directory, configuration(configuration_values))
+
+
 def structure_process(folder, receipt_sha256, plan, directory, configuration_values=None):
     from .adapters.structure_process import generate
     registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)

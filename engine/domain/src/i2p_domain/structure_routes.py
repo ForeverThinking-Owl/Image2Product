@@ -23,6 +23,7 @@ def route(key, name, family, missing, conflicts, roles, quantity, basis):
         layouts.append("custom")
         action = "CHOOSE_LAYOUT"
     return {"id": key, "name": name, "basis": basis, "family": family, "action": action,
+            "component_option": "i2p_component_assembly" if action in ("UNSUPPORTED_SCOPE", "CHOOSE_LAYOUT") else None,
             "scope": scope if layouts else None, "layouts": layouts, "missing": missing,
             "conflicts": conflicts, "questions": card.get("questions", ["Identify the product and its parts."])}
 

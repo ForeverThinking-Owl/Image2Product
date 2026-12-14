@@ -21,7 +21,7 @@ For example, submit this request using MCP or `image2project call i2p_structure_
 }
 ```
 
-Read each route before choosing a target. Split groups into distinct items and assign labels individually. Multiple directly reported tabletops also trigger SPLIT_GROUP. Missing evidence and mixed families remain unresolved. Follow the G0 reference action for registered cabinet and rotating shelf profiles. Upholstery has no supported route here. An unknown object never defaults to a cabinet.
+Read each route before choosing a target. Split groups into distinct items and assign labels individually. Multiple directly reported tabletops also trigger SPLIT_GROUP. Missing evidence and mixed families remain unresolved. Follow the G0 reference action for registered cabinet and rotating shelf profiles. Upholstery remains outside the rigid workflow. When component_option is available, the host can choose a separate [component study](COMPONENT-ASSEMBLY.md). At the G2 checkpoint this option carries the original base pins. For independent seating ideas start with a new explicit recipe, without a run binding or inherited evidence. An unknown object never defaults to a cabinet.
 
 ## Propose one structure
 
