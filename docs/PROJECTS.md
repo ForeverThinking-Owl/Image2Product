@@ -8,7 +8,7 @@ The project workflow provides a two-action path from an ordinary brief to a revi
 
 [Dimensional inspection](PROJECT-QUALITY.md) is available through the same project actions. Query `quality` to see the plan and tracked cases. Submit `inspection` separately on a reviewed revision. Specimen evidence never changes design inputs or grants a release.
 
-[Project audit](PROJECT-AUDIT.md) runs through `reply` set to `audit`. Summarize the affected stages, targets and next actions. Distinguish design consistency, valid delivery bytes and physical evidence. The current audit and the design snapshot in the ZIP have different scopes.
+[Project audit](PROJECT-AUDIT.md) runs through `reply` set to `audit`. Summarize the affected stages, targets and next actions. Distinguish design consistency, valid delivery bytes and physical evidence. The current audit and the design snapshot in the delivery folder have different scopes.
 
 [Guided mode](AGENT-PLUGIN.md) adds the local overview, automatic audit, capability check and revision-aware handoff. Use project_id set to environment or recent separately from actual project requests.
 
@@ -107,7 +107,7 @@ The last three groups require explicit evidence. Do not place them in observatio
 
 The local namespace is RUNS_ROOT/.projects-v2/project_id. It is independent of archived Product IR 1.0 runs. A process lock serializes pointer changes. Each immutable project.json includes the turn, predecessor, revision number, state, image identity, Product IR 2.0, differences and the digest of the review page. HEAD advances atomically after staging. History walks the parent hashes. An approval creates its own revision referring to the design reviewed. Rebuilding with changed rules first requires a refreshed review.
 
-A reviewed job has an eight-minute lease to suppress overlapping execution. Resume returns EXPORTING while the lease is active. After an interruption retry when the lease expires. Explicit failures release it immediately. Publication rejects a different head or job. A new edit always returns to a draft or incomplete design. Stored packages for old revisions remain historical. Reopening checks the manifest, current revision, listed files and ZIP. Retry replaces a corrupt delivery pointer with a freshly verified job. This assumes a trusted local workspace. Digests detect changes and provide no third-party authenticity.
+A reviewed job has an eight-minute lease to suppress overlapping execution. Resume returns EXPORTING while the lease is active. After an interruption retry when the lease expires. Explicit failures release it immediately. Publication rejects a different head or job. A new edit always returns to a draft or incomplete design. Stored packages for old revisions remain historical. Reopening checks the manifest, current revision, exact directory inventory and listed files. Earlier archive-backed jobs also require the original ZIP. Retry replaces a corrupt delivery pointer with a freshly verified job. This assumes a trusted local workspace. Digests detect changes and provide no third-party authenticity.
 
 Open index.html for selectable parts and evidence. Export adds model.html, assembly.step, model.glb, the exploded view, nominal schedules, receipt and checks. The component receipt's original index.html is preserved as model.html. The delivery manifest describes the new names. The source image stays in the project directory. Briefs and engineering inputs are present in the package. Review them before sharing.
 

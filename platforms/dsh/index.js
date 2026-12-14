@@ -10,8 +10,9 @@
  * packages can resolve to a different build than the running host, while the
  * tool registry only needs the plain definition object.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { localPaths, refresh } from '../../skills/image2project/scripts/local.mjs'
 import { fileURLToPath } from 'node:url'
 
 import { registerTools } from '#i2p-tools'
@@ -37,13 +38,13 @@ function normalize(raw) {
   const value = raw && typeof raw === 'object' ? raw : {}
   const asString = (input, fallback) => (typeof input === 'string' ? input : fallback)
   return {
-    projectGuided: value.projectGuided===true || process.env.I2P_PROJECT_GUIDED==='1',
-    projectOnly: value.projectOnly===true || process.env.I2P_PROJECT_ONLY==='1',
-    cadPythonPath: asString(value.cadPythonPath, ''),
+    projectGuided: value.projectGuided ?? (process.env.I2P_PROJECT_GUIDED!=='0'),
+    projectOnly: value.projectOnly ?? (process.env.I2P_PROJECT_ONLY!=='0'),
+    cadPythonPath: asString(value.cadPythonPath, '') || process.env.I2P_CAD_PYTHON || '',
     workspaceRoot: asString(value.workspaceRoot, DEFAULTS.workspaceRoot),
     runsRoot: asString(value.runsRoot, DEFAULTS.runsRoot) || process.env.I2P_RUNS_ROOT ||
-      (process.env.I2P_HOME?path.resolve(process.env.I2P_HOME,'runs'):''),
-    pythonPath: asString(value.pythonPath, DEFAULTS.pythonPath),
+      localPaths().runs,
+    pythonPath: asString(value.pythonPath, '') || process.env.I2P_PYTHON || '',
     blenderPath: asString(value.blenderPath, DEFAULTS.blenderPath),
     tripoApiKeyEnv: asString(value.tripoApiKeyEnv, DEFAULTS.tripoApiKeyEnv) || DEFAULTS.tripoApiKeyEnv,
     tripoDomain: value.tripoDomain === 'com' ? 'com' : 'ai',
@@ -76,7 +77,24 @@ function loadSkillBody() {
 export function apply(ctx, config) {
   const resolved = normalize(config)
 
-  registerTools(ctx, resolved)
+  if (resolved.projectOnly) resolved.tripoApiKey = ''
+  const root=path.resolve(here,'../..')
+  const bundled=path.join(root,'core.lock.json')
+  const coreRoot=existsSync(bundled)?root:path.join(root,'node_modules/image2project-core')
+  const {dir}=localPaths({...process.env,I2P_RUNS_ROOT:resolved.runsRoot})
+  const workspace=()=>refresh(dir,path.resolve(resolved.runsRoot),coreRoot,resolved.pythonPath,process.env.I2P_LOCAL_WEB)
+  if(resolved.projectOnly)workspace().catch(()=>{})
+  const proxy=Object.create(ctx)
+  Object.defineProperty(proxy,'get',{value:ctx.get.bind(ctx)})
+  Object.defineProperty(proxy,'tools',{value:{register(def){
+    if (!['i2p_project_start','i2p_project_continue'].includes(def.name))return ctx.tools.register(def)
+    return ctx.tools.register({...def,async execute(...args){
+      const result=await def.execute(...args)
+      if(result?.ok)result.workspace=await workspace().catch(()=>({available:false}))
+      return result
+    }})
+  }}})
+  registerTools(proxy, resolved)
 
   const skills = ctx.get('skills')
   if (skills && typeof skills.register === 'function') {

@@ -1,7 +1,8 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.58.0-alpha.1",
+  "version": "0.63.0-alpha.1",
   "channel": "alpha",
+  "default_access": {"mode": "local", "login": false, "project_upload": false, "paid_services": false},
   "core": {
     "protocol": "i2p-engineering/1.0",
     "lock": "skills/image2project/scripts/core.lock.json"

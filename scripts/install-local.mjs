@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+// Local installer. The build supplies a file table with independent SHA-256 identities.
+import fs from 'node:fs/promises'
+import {createHash} from 'node:crypto'
+import {homedir} from 'node:os'
+import path from 'node:path'
+import {spawnSync} from 'node:child_process'
+const bundle=/*BUNDLE*/null
+if (!bundle || Number(process.versions.node.split('.')[0])<20) throw Error('Use the complete installer with Node 20+')
+if(process.argv.slice(2).some(s=>s!=='--no-open'))throw Error('Unknown option')
+const home=path.resolve(process.env.I2P_HOME||path.join(homedir(),'.image2project'))
+const parent=path.join(home,'plugins')
+const digest=data=>createHash('sha256').update(data).digest('hex')
+const root=path.join(parent,bundle.version+'-'+digest(JSON.stringify(bundle.files)).slice(0,12))
+await fs.mkdir(parent,{recursive:true,mode:0o700})
+const exists=await fs.lstat(root).catch(e=>{if(e.code!=='ENOENT')throw e})
+if (exists && !exists.isDirectory())throw Error('Invalid plugin folder')
+const tmp=exists?null:await fs.mkdtemp(path.join(parent,'install-'))
+try{
+  for(const [rel,id] of Object.entries(bundle.files)){
+    if(!/^(image2project-plugin|dsh-image2project)\//.test(rel)||rel.split('/').includes('..')||rel.includes('\\'))throw Error('Invalid package path')
+    const file=path.join(tmp||root,rel)
+    if(tmp){
+      await fs.mkdir(path.dirname(file),{recursive:true,mode:0o700})
+      await fs.writeFile(file,Buffer.from(bundle.blobs[id],'base64'),{flag:'wx',mode:/(\.command|image2project\.mjs)$/.test(file)?0o700:0o600})
+    }
+    if(!(await fs.lstat(file)).isFile()||digest(await fs.readFile(file))!==id)throw Error('File check failed: '+rel)
+  }
+  if(tmp)await fs.rename(tmp,root)
+}finally{
+  if(tmp)await fs.rm(tmp,{recursive:true,force:true})
+}
+const plugin=path.join(root,'image2project-plugin')
+const entry=path.join(plugin,'skills/image2project/scripts/image2project.mjs')
+console.log(JSON.stringify({plugin,dsh:path.join(root,'dsh-image2project')},null,2))
+const result=spawnSync(process.execPath,[entry,'local',...(process.argv.includes('--no-open')?[]:['--open'])],{stdio:'inherit'})
+process.exitCode=result.status??1

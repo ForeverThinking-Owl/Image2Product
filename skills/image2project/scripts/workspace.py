@@ -1,0 +1,328 @@
+"""Loopback-only workspace manager for a single local user's Core data."""
+import json
+import hashlib
+import os
+import re
+import secrets
+import subprocess
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+ROOT, RUNS, CORE = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
+sys.path.insert(0, str(CORE/"engine/domain/src"))
+from i2p_storage.projects import Projects, directory, read, atomic
+from i2p_application.projects import inventory
+from i2p_math.knowledge import describe
+
+os.umask(0o077)
+DOCS = directory(ROOT,"Documents",True)
+LABELS = ROOT/"catalog.json"
+INDEX = ROOT/"index.html"
+SESSION = ROOT/".local-session"
+TEMPLATE = Path(__file__).with_name("workspace.html").read_text(encoding="utf-8")
+KNOWLEDGE = describe()["knowledge"]["entries"]
+TYPES = {"html":"text/html", "csv":"text/plain", "json":"application/json", "pdf":"application/pdf",
+         "svg":"image/svg+xml", "glb":"model/gltf-binary", "step":"application/step", "dxf":"application/dxf",
+         "png":"image/png", "jpg":"image/jpeg", "webp":"image/webp","jpeg":"image/jpeg","txt":"text/plain","md":"text/plain","stp":"application/step"}
+INVALID = (ValueError, OSError, KeyError, TypeError, RuntimeError, IndexError)
+
+
+def system_language():
+    # Use the desktop setting even when the host launches with a different browser locale.
+    locale = ""
+    try:
+        if sys.platform=="darwin":
+            result = subprocess.run(["/usr/bin/defaults","read","-g","AppleLanguages"],
+                                    timeout=2,capture_output=True,text=True,check=True)
+            locale = re.search(r"[a-zA-Z]{2,3}(?:[-_][a-zA-Z]+)*",result.stdout).group()
+        elif os.name=="nt":
+            import ctypes
+            buf = ctypes.create_unicode_buffer(85)
+            if ctypes.windll.kernel32.GetUserDefaultLocaleName(buf,len(buf)):
+                locale = buf.value
+    except (OSError,AttributeError,subprocess.SubprocessError):
+        pass
+    locale = locale or next((os.getenv(k) for k in ("LC_ALL","LC_MESSAGES","LANGUAGE","LANG") if os.getenv(k)),"")
+    if locale.lower().startswith("zh"):
+        return "zh"
+    if locale.split(".")[0] in ("C","POSIX",""):
+        return ""
+    return "en"
+
+
+LANGUAGE = system_language()
+
+
+def compact(doc):
+    ir = doc["product_ir"]
+    panels = []
+    for part in ir["parts"].values():
+        if "origin_mm" in part and "size_mm" in part:
+            panels.append([part[k][a] for k in ("origin_mm","size_mm") for a in "xyz"])
+    return dict(number=doc["revision"], state=doc["state"], created=doc["created"],
+                note=doc.get("turn",{}).get("reply",""), size=ir.get("envelope_mm",{}),
+                panels=panels, counts={k:len(ir.get(k,{})) for k in
+                ("parts","connections","loads","tolerances","operations","criteria")})
+
+
+def labels():
+    if not LABELS.exists():
+        return {}
+    return json.loads(read(LABELS,limit=4*1024*1024))
+
+
+def organize(change):
+    if set(change)!={"id","name","star","archived","generation"}:
+        raise ValueError()
+    key = change["id"]
+    if (not re.fullmatch("[a-f0-9]{32}",key) or type(change["name"]) is not str or
+            len(change["name"])>80 or type(change["star"]) is not bool or
+            type(change["archived"]) is not bool or type(change["generation"]) is not int or
+            not Projects(RUNS,key).load()[0]):
+        raise ValueError()
+    catalog = labels()
+    version = catalog.get(key,{}).get("generation",0)
+    if version!=change["generation"]:
+        raise ValueError("Refresh workspace")
+    catalog[key] = dict(name=change["name"].strip(),star=change["star"],archived=change["archived"],
+                        generation=version+1)
+    body = json.dumps(catalog,allow_nan=False).encode()
+    if len(body)>4*1024*1024:
+        raise ValueError()
+    atomic(LABELS,body)
+
+
+def documents(files):
+    # Only opt-in reference files. Never open links, scripts, settings or journals.
+    directory(ROOT,"Documents")
+    rows = []
+    for folder,children,names in os.walk(DOCS,followlinks=False):
+        base = Path(folder)
+        children[:] = [n for n in children if not n.startswith(".") and (base/n).resolve()==base/n]
+        for name in sorted(names):
+            file = base/name
+            if name.startswith(".") or file.suffix.lower()[1:] not in {
+                    "pdf","png","jpg","jpeg","webp","md","txt","csv","glb","step","stp","dxf"}:
+                continue
+            try:
+                stat = file.lstat()
+                if not file.is_file() or stat.st_nlink!=1 or file.resolve()!=file or stat.st_size>64*1024*1024:
+                    continue
+                text = file.relative_to(DOCS).as_posix()
+                key = "docs/"+hashlib.sha256(text.encode()).hexdigest()+file.suffix.lower()
+                files[key] = (file,hashlib.sha256(read(file)).hexdigest())
+                rows.append(dict(name=text,key=key,size=stat.st_size))
+            except INVALID:
+                continue
+    return rows
+
+
+def snapshot():
+    projects, allowed, skipped = [], {}, 0
+    catalog = labels()
+    if not (RUNS/".projects-v2").exists():
+        return projects, allowed, skipped
+    parent = directory(RUNS,".projects-v2")
+    for entry in parent.iterdir():
+        if not re.fullmatch("[a-f0-9]{32}",entry.name):
+            continue
+        try:
+            store = Projects(RUNS,entry.name)
+            pin, doc = store.load()
+            if not doc:
+                continue
+            project = dict(id=entry.name, brief=doc["brief"], versions=[],meta=catalog.get(entry.name,{}),
+                           selection=doc.get("selection",{}))
+            files, seen = {}, set()
+            while pin:
+                if pin in seen or len(seen)>=1000:
+                    raise ValueError("Invalid revision chain")
+                seen.add(pin)
+                version = compact(doc)
+                prefix = entry.name+"/"+pin+"/"
+                version.update(key=prefix,files=[])
+                files[prefix+"review/project.json"] = (entry/pin/"project.json",pin)
+                files[prefix+"review/index.html"] = (entry/pin/"index.html",doc["page_sha256"])
+                if (entry/("delivery-"+pin)).exists():
+                    try:
+                        folder = store.delivery(pin,inventory(doc))
+                        manifest = json.loads(read(folder/"manifest.json"))
+                        assets = manifest["files"]
+                        if any(not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*",name) or
+                               name.rsplit(".",1)[-1].lower() not in TYPES for name in assets):
+                            raise ValueError("Unsupported file")
+                        version["files"] = sorted(assets)
+                        version["folder"] = str(folder)
+                        for name,digest in assets.items():
+                            files[prefix+"files/"+name] = (folder/name,digest)
+                    except INVALID:
+                        version["damaged"] = True
+                project["versions"].append(version)
+                pin = doc.get("parent")
+                if pin:
+                    doc = store.fetch(pin)
+            projects.append(project)
+            allowed.update(files)
+        except INVALID:
+            skipped += 1
+    projects.sort(key=lambda p:p["versions"][0]["created"],reverse=True)
+    return projects, allowed, skipped
+
+
+def render(url, offline=False):
+    projects, files, skipped = snapshot()
+    data = dict(language=LANGUAGE,projects=projects,knowledge=KNOWLEDGE,skipped=skipped,live=url,
+                storage=str(RUNS),offline=offline)
+    data["documents"] = documents(files)
+    data["references"] = str(DOCS)
+    if offline:
+        data["local"] = {k:v[0].as_uri() for k,v in files.items()}
+    config = ROOT/"image2project.mcp.json"
+    if config.exists() and offline:
+        data["config"] = json.loads(read(config,limit=32768))
+    payload = json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(",",":")).replace("<","\\u003c")
+    return TEMPLATE.replace("/*WORKSPACE*/null",payload).encode(), files
+
+
+def read_asset(target,digest):
+    # Recheck every ancestor and the content pin on each read, including after an edit.
+    if target.resolve(strict=True)!=target or not (RUNS in target.parents or DOCS in target.parents):
+        raise ValueError("Invalid asset")
+    return read(target,digest)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def version_string(self):
+        return "Image2Project"
+
+    def log_message(self,*args):
+        pass
+
+    def respond(self,status,body=b"",mime="text/plain"):
+        self.send_response(status)
+        self.send_header("Content-Type",mime)
+        self.send_header("Content-Length",str(len(body)))
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Referrer-Policy","no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy","same-origin")
+        self.send_header("Content-Security-Policy","default-src 'none'; frame-ancestors 'self'; base-uri 'none'; "
+                         "script-src 'self' 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src 'self' data: blob:; "
+                         "frame-src 'self' blob:; connect-src 'self' blob: data:; worker-src blob:; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        s = self.server
+        if (self.path!=s.prefix+"organize" or self.headers.get_all("Host")!=[s.authority] or
+                self.headers.get_all("Origin")!=["http://"+s.authority] or
+                self.headers.get_all("Content-Type")!=["application/json"] or
+                self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin" or
+                self.headers.get_all("Transfer-Encoding") or len(self.headers.get_all("Content-Length",[]))!=1):
+            return self.respond(403)
+        try:
+            length = int(self.headers["Content-Length"])
+            if not 0<length<=2048:
+                return self.respond(413)
+            organize(json.loads(self.rfile.read(length)))
+            s.last = time.monotonic()
+            ready(s.url,announce=False)
+        except INVALID:
+            return self.respond(409)
+        self.respond(200,b'{"ok":true}',"application/json")
+
+    def do_GET(self):
+        s = self.server
+        if (self.headers.get_all("Host")!=[s.authority] or self.headers.get_all("Origin",[]) not in
+                ([],["http://"+s.authority]) or (self.headers.get("Sec-Fetch-Site")=="cross-site" and self.headers.get("Sec-Fetch-Mode")!="navigate") or
+                not self.path.startswith(s.prefix)):
+            return self.respond(403)
+        key = self.path[len(s.prefix):]
+        try:
+            if key in ("","index.html"):
+                body,s.assets = render(s.url)
+                mime = "text/html; charset=utf-8"
+            elif key in s.assets:
+                target,digest = s.assets[key]
+                body = read_asset(target,digest)
+                mime = TYPES[target.suffix[1:].lower()]
+                if mime=="text/plain":
+                    mime += "; charset=utf-8"
+            else:
+                return self.respond(404)
+        except INVALID:
+            return self.respond(409)
+        s.last = time.monotonic()
+        self.respond(200,body,mime)
+
+
+class Local(HTTPServer):
+    def get_request(self):
+        sock,peer = super().get_request()
+        sock.settimeout(3)
+        return sock,peer
+
+    def handle_error(self,*args):
+        pass
+
+
+def background():
+    # An OS lock disappears automatically when a host kills the viewer.
+    lock = (ROOT/".viewer.lock").open("a+b")
+    try:
+        if os.name=="nt":
+            import msvcrt
+            msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+        else:
+            import fcntl
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except OSError:
+        for _ in range(30):
+            try:
+                session=json.loads(read(SESSION,limit=1024))
+                url=session["url"]
+                if session["runs"]==str(RUNS) and re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}/[0-9a-f]{48}/",url):
+                    return ready(url)
+                raise ValueError("Separate workspaces required")
+            except FileNotFoundError:
+                time.sleep(.05)
+        return ready("")
+    with Local(("127.0.0.1",0),Handler) as s:
+        s.authority = "127.0.0.1:"+str(s.server_port)
+        s.prefix = "/"+secrets.token_hex(24)+"/"
+        s.url = "http://"+s.authority+s.prefix
+        s.assets = {}
+        s.timeout = 2
+        atomic(SESSION,json.dumps(dict(url=s.url,runs=str(RUNS))).encode())
+        try:
+            ready(s.url)
+            s.last = time.monotonic()
+            stamp = INDEX.stat().st_mtime_ns
+            while time.monotonic()-s.last < 1800:
+                s.handle_request()
+                if INDEX.stat().st_mtime_ns!=stamp:
+                    stamp = INDEX.stat().st_mtime_ns
+                    s.last = time.monotonic()
+        finally:
+            SESSION.unlink(missing_ok=True)
+            ready("",announce=False)
+
+
+def ready(url,announce=True):
+    body,_ = render(url,True)
+    atomic(INDEX,body)
+    if announce:
+        print(json.dumps({"online":bool(url)}),flush=True)
+        sys.stdout.close()
+
+
+if __name__=="__main__":
+    if sys.argv[4]=="offline":
+        ready("")
+    else:
+        try:
+            background()
+        except OSError:
+            ready("")

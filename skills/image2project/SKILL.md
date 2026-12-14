@@ -7,11 +7,19 @@ description: Help general-purpose agents review product images, compare candidat
 
 Image2Project is an industrial-design and manufacturing domain plugin, not a general agent or a CAD/CAM replacement. The host owns conversation, planning and visual reasoning; the plugin owns engineering contracts, capability discovery, evidence, validation and deliverables. External models propose observations or candidates; engineering kernels produce geometry and process data. Never invent a visual observation, provider result or user approval.
 
+## Local project privacy
+
+Run the two guided tools on the user's computer. Keep photos, briefs, edits, approvals, measurements, previews, drawings and delivery folders there. Share local paths with the user. Do not upload a workspace, request a login, configure remote recovery or call a paid service for this workflow. A hosted shell may be a different machine. Check where files will land before starting. If a dependency is missing, keep the local draft and report the unavailable action. Never switch to a remote service implicitly.
+
+## Selected products
+
+For each distinct product the user chooses, call i2p_project_start separately with selection. Use one stable source_id for a scene or brief and a distinct target_id for each chosen physical object, including similar objects. Use existing discovery IDs or generate stable opaque IDs, never a product name or a path. Preserve the original label for display. Repeat that pair to resume. Do not apply a different product to a prior project as an edit. Keep separate guide.resume objects and pass the correct selection with every edit, inspection, approval and export. Never transfer approval between products. An adjustment to the same product is a revision. Ask for a target only if the selection is ambiguous. The host performs recognition. Unsupported designs must remain explicit.
+
 ## Agent plugin entry
 
 Use the current harness and its model. Prefer registered tools, including namespaced equivalents. When only the two project actions are visible, stay on this project path. For setup call i2p_project_continue with project_id set to environment. A new project checks automatically. Declare only observed host capabilities in host. Check export_ready and route. Report PATH hints as unverified. A local version check grants no execution permission.
 
-Use view guided for concise responses. Open files.overview, pass guide.resume into the next project call and include the displayed expected_revision for edits, approval and export. On REFRESH reconcile the current design before continuing. On COMPLETE_BRIEF use existing evidence first and combine only material missing choices. Recover a lost ID with project_id set to recent alone. Never automatically edit or approve a project selected by recency. Use view full for a detailed query. When state is EXPORTED verify audit.delivery before sharing files.package. A request to continue alone never approves a design.
+Use view guided for concise responses. Open files.overview, pass guide.resume into the next project call and include the displayed expected_revision for edits, approval and export. On REFRESH reconcile the current design before continuing. On COMPLETE_BRIEF use existing evidence first and combine only material missing choices. Recover a lost ID with project_id set to recent alone. Never automatically edit or approve a project selected by recency. Use view full for a detailed query. When state is EXPORTED verify audit.delivery before sharing files.folder or files.report. Use workspace.index for the local library. Never paste private loopback links into chat. A request to continue alone never approves a design.
 
 With CLI access only, run the installed scripts/image2project.mjs via Node using project-check for setup or project --input followed by an absolute JSON file. Supply brief to start or project_id to continue. The plugin does not require any specific model vendor. In text-only sessions use the brief and structured observations. Never invent visual observations.
 

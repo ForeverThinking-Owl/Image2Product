@@ -20,6 +20,7 @@ export async function verifyRelease(root, version) {
   })) {
     const env = { I2P_PROJECT_ONLY: view === 'project' ? '1' : '0' }
     const runtime = await createRuntime({ env, probe: true, softwareOnly: view === 'software' })
+    if (runtime.version !== version) throw Error('Plugin runtime version mismatch')
     const tools = runtime.list()
     if (tools.length !== expected) throw Error(view + ' tool count mismatch')
     if (view === 'project' && tools.some(t => !release.projects.tools.includes(t.name))) {
@@ -43,7 +44,7 @@ export async function sourceFilter(root) {
     tracked = new Set(git.stdout.split('\0'))
   }
   const excluded = new Set(['__pycache__', 'node_modules', 'dist', 'build', 'runs', 'runtime'])
-  const resources = /^(?:LICENSE|VERSION|[\w.-]+\.(?:md|js|mjs|py|json|toml|css|txt|cpp|hpp|yml))$/
+  const resources = /^(?:LICENSE|VERSION|[\w.-]+\.(?:md|js|mjs|html|py|json|toml|css|txt|cpp|hpp|yml))$/
   return async source => {
     const name = path.basename(source)
     const file = path.relative(root, source).split(path.sep).join('/')

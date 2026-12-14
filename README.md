@@ -1,6 +1,10 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.58.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.63.0-alpha.1` is the development baseline.
+
+## Free local workspace
+
+Use the [desktop workflow](docs/WORKSPACE.md) for the login-free edition. Run the supplied local installer with Node 20+ on the computer that should own the files. The plugin opens a bilingual workspace with project selection, revision history, drawings, BOM, inspection records, reference files and searchable engineering knowledge. The default tools require no Image2Project account, cloud budget or provider key. The host supplies its own model.
 
 ## Shared engineering service
 
@@ -206,6 +210,6 @@ npm run build:packages
 
 Install the pinned private Core dependency first. Generated local runtimes include the approved Core files. Host-specific adapters live in `platforms/`; discovery manifests required at the root by their hosts remain there. `npm run build:packages` produces four ZIPs and a self-contained DSH installation folder at `dist/dsh-image2project/`. Install DSH from that folder, not the adapter source directory. The repository contains implementation, required resources, current documentation and build tools. Local builds are not published. Generated projects, temporary development fixtures and verification artifacts stay outside source control.
 
-CLI/MCP data defaults to ~/.image2project/runs; configure I2P_HOME, I2P_RUNS_ROOT and I2P_WORKSPACE for shared access. Set TRIPO_API_KEY in the environment or ~/.image2project/tripo_api_key.txt. Never commit credentials or run data. I2P_PYTHON, I2P_BLENDER, I2P_FONT, I2P_TRIPO_DOMAIN and I2P_TRIPO_MODEL configure optional engines. DSH retains its configured root and credential settings. See [privacy](docs/PRIVACY.md).
+Fresh installations use ~/Image2Project/Projects and existing local journals retain ~/.image2project/runs. For advanced integrations, configure I2P_HOME, I2P_RUNS_ROOT and I2P_WORKSPACE for shared access. Set TRIPO_API_KEY in the environment or ~/.image2project/tripo_api_key.txt. Never commit credentials or run data. I2P_PYTHON, I2P_BLENDER, I2P_FONT, I2P_TRIPO_DOMAIN and I2P_TRIPO_MODEL configure optional engines. DSH retains its configured root and credential settings. See [privacy](docs/PRIVACY.md).
 
 MIT License.

@@ -1,0 +1,36 @@
+# Local desktop workspace
+
+Use the installed desktop plugin or run the distributed installer with Node 20 or later.
+
+~~~sh
+node Image2Project-G43.mjs
+~~~
+
+The installer checks every packaged file, installs the portable plugin and the native DSH adapter under the user's Image2Project configuration directory and opens the workspace. Run it again to reopen the same installation. Use --no-open to print the local paths instead. No account, public port, model API key, cloud upload, telemetry, automatic dependency installation or host configuration edit is required. The host model has its own data handling and pricing. Choose a local model for conversations that must never leave the device. The installer contains the pinned private runtime. Distribute it only where authorized. Maintainers with access to Core can build it using npm run build:desktop.
+
+## Connect once
+
+Use the native plugin directory printed by the launcher with a compatible desktop agent, or import image2project.mcp.json from the workspace for local stdio. Do not enable two copies in the same agent. The desktop start command also creates the config. A native host can initialize the workspace without that file. The standalone CLI uses the same local store.
+
+~~~sh
+node skills/image2project/scripts/image2project.mjs local --open
+node skills/image2project/scripts/image2project.mjs project-check
+~~~
+
+Python 3 is required. Use Python 3.10+ for full workflows. Local CAD and drawings require the reviewed CadQuery/OCP, ezdxf and ReportLab installation. A missing dependency must leave the affected operation unavailable. No cloud fallback. WorkBuddy and other hosts need a local runtime and permission for stdio or CLI. An isolated remote shell will create files on the remote host.
+
+## One product per project
+
+The host recognizes the selected objects. For each target call i2p_project_start with its own brief and selection containing source_id, target_id and an optional label. Assign stable IDs once per scene and object. Use separate targets even for identical labels. Reselecting the pair returns its current project. One design change belongs to the same target and creates a revision. Use the returned guide.resume including its binding for each edit, approval or inspection. A different image needs a different source ID. A label or workspace rename never changes identity. Unbound single-project calls still work.
+
+## Finding work
+
+- New installations use ~/Image2Project/index.html, Projects and Documents. Existing journals under ~/.image2project/runs stay in place. Explicit I2P_HOME uses its own Workspace and runs. Other I2P_RUNS_ROOT stores have separate indexes under Stores. Back up the journal and the workspace together. Legacy G42 remote snapshot ZIPs are not imported automatically.
+- The home gallery searches names, IDs, briefs, version messages and engineering filenames. Select a version to inspect its original design and checked files. New exports use files.folder. Use the live project audit before relying on deliverables. Preserve the exact directory and manifest. Never add reference material to a sealed folder.
+- In the live workspace, rename, star, archive or restore a project. These actions affect catalog.json only. They never authorize, delete or change a design. Archiving filters the gallery. It does not remove the journal from the agent's recent list.
+- Drop supporting PDF, TXT, Markdown, CSV, PNG, JPEG, WebP, GLB, DXF and STEP files in Documents, including subfolders. Refresh to see files up to 64 MiB each. Links and hidden files are excluded. The viewer never treats reference material as verified project evidence.
+- The interface uses system language preferences, with a browser fallback when unavailable. Chinese locales select Simplified Chinese. Other locales select English. Use the language button to switch views. Project evidence, standard identifiers and exported originals are preserved. Chinese knowledge summaries accompany the original engineering text.
+
+## Privacy and recovery
+
+The viewer uses a random loopback port and a private session address. It stops after 30 idle minutes. Open index.html for the offline snapshot or run the plugin again. Set I2P_LOCAL_WEB=0 before launch for offline indexing only. Do not share the index, local URL or settings. All workspace users and host tools must be trusted. The server accepts only catalog changes from the same origin and serves listed assets after hash checks. It has no general filesystem, upload, deletion, machine or execution endpoint. A blocked local network can leave the offline page available. Corrupt projects can be skipped. Review reported gaps in the agent, preserve a backup and never fix a hash by hand.

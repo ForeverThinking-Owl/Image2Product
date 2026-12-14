@@ -62,6 +62,11 @@ const market=JSON.parse(await fs.readFile(path.join(root,'.agents/plugins/market
 market.plugins[0].source.path='./'
 await fs.mkdir(path.join(portable,'.agents','plugins'),{recursive:true})
 await writeJSON(path.join(portable,'.agents','plugins','marketplace.json'),market)
+// Launch only the local workspace. No account, install script or host profile edits.
+await fs.writeFile(path.join(portable,'Start.command'),
+  '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\nexec node skills/image2project/scripts/image2project.mjs local --open\n',{mode:0o755})
+await fs.writeFile(path.join(portable,'Start.cmd'),
+  '@echo off\r\nnode "%~dp0skills\\image2project\\scripts\\image2project.mjs" local --open\r\nif errorlevel 1 pause\r\n')
 const standalone = await fresh('image2project-skill')
 await copySkill(standalone)
 // DSH is a self-contained npm package assembled from the same root runtime.
@@ -72,6 +77,9 @@ const dshAdapter = path.join(dsh,'platforms','dsh')
 await fs.mkdir(dshAdapter,{recursive:true})
 for (const entry of ['index.js','skill']) {
   await copy(path.join(dshSource,entry),path.join(dshAdapter,entry))
+}
+for(const file of ['local.mjs','workspace.py','workspace.html']){
+  await copy(path.join(skill,'scripts',file),path.join(dsh,'skills/image2project/scripts',file))
 }
 const dshManifest = JSON.parse(await fs.readFile(path.join(dshSource,'package.json'),'utf8'))
 dshManifest.imports['#i2p-tools']='./src/tools.js'

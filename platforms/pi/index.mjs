@@ -3,6 +3,7 @@ import {createRuntime,pluginEnv} from '../../skills/image2project/scripts/runtim
 
 export default async function image2project(pi) {
   const runtime=await createRuntime({env:pluginEnv()})
+  runtime.workspace().catch(()=>{})
   for (const tool of runtime.list()) {
     pi.registerTool({
       name:tool.name,
