@@ -19,15 +19,16 @@ from i2p_domain.contribution import (VERSION, ROUTE, ORIGIN, LIMIT, decode, enco
 
 
 def remote(item=None):
+    route="/manufacturing"+ROUTE
     # No redirects, proxies, cookies or caller-selected origin.
     conn=http.client.HTTPSConnection(ORIGIN[8:],timeout=5,context=ssl.create_default_context())
     try:
         if item is None:
-            conn.request("GET",ROUTE+"/status")
+            conn.request("GET",route+"/status")
         else:
             raw=encode(submission(item))
             require(len(raw)<=LIMIT)
-            conn.request("POST",ROUTE,raw,{"Content-Type":"application/json"})
+            conn.request("POST",route,raw,{"Content-Type":"application/json"})
         res=conn.getresponse()
         if res.status==429:
             return {"status":"LIMIT"}

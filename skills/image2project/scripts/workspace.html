@@ -41,7 +41,7 @@ header{min-height:68px}header>span{font-weight:550}.title{margin:25px 0 18px}.ti
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .invite{margin:17px 0;padding:17px 21px;background:#e6efde;border:1px solid #cfdfc6;border-radius:12px}.field label:not([hidden]){display:grid;gap:6px;margin:15px 0;font-weight:550}.field select{width:max-content}.field textarea{font:inherit;font-weight:400;resize:vertical;border:1px solid #cbd9ce;border-radius:9px;padding:12px;color:inherit;background:#fcfdfb}.field,.note,#consent{margin:15px 0}.note{overflow-wrap:anywhere;white-space:pre-wrap}.note .start,.field button{margin-top:14px}#fieldStatus{font-weight:600;color:#87511a;overflow-wrap:anywhere}#fieldStatus:not(:empty){padding:12px;background:#fff0d8;border-radius:8px}.official{display:block;margin:13px;color:#cfeaab;font-size:14px}
 </style></head><body>
-<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.64.0 α1</small></div></aside>
+<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.64.0 α1</small></div></aside>
 <main><header></header><div id="notice"></div><div id="view"></div></main>
 <dialog><div class="row"><h3 id="filename"></h3><button class="btn" id="close" aria-label="Close">×</button></div><div id="content" class="scroll"></div></dialog>
 <script>
@@ -469,7 +469,7 @@ function listDocs(){
  $('#results').innerHTML=data.documents.filter(r=>r.name.toLowerCase().includes(q)).map(r=>'<a class="item" href="'+esc(data.offline?data.local[r.key]:r.key)+'" target="_blank" rel="noopener noreferrer">'+icon(1)+esc(r.name)+'<span>'+Math.ceil(r.size/1024)+' KiB ↗</span></a>').join('')||'<section>'+t('No references found.','未找到本地资料。')+'</section>'
 }
 
-const official='https://foreverthinking.cn'
+const official='https://foreverthinking.cn/manufacturing'
 let notebook,fieldEpoch=0
 const siteLink=()=>'<a class="btn" href="'+official+'/" rel="noopener noreferrer" target="_blank">ForeverThinking ↗</a>'
 function invitation(){

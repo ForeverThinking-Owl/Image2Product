@@ -37,7 +37,7 @@ The viewer uses a random loopback port and a private session address. It stops a
 
 ## Field experience
 
-Visit the official [ForeverThinking site](https://foreverthinking.cn/) or use Contribute on the live desktop. The live tab checks the fixed HTTPS endpoint without a project identifier. The home page and knowledge catalog link to the editor. Use one of the following paths.
+Visit the official [ForeverThinking site](https://foreverthinking.cn/manufacturing/) or use Contribute on the live desktop. The live tab checks the fixed HTTPS endpoint without a project identifier. The home page and knowledge catalog link to the editor. Use one of the following paths.
 
 - The website requires an explicit internal-review confirmation. A local copy of the website is preview-only.
 - In the workspace, save a short draft, check its contents and confirm submission. Copy to edit. Incomplete formulas need the applicable conditions and unit definitions before sending.
