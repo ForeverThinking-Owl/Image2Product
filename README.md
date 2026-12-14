@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.51.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.52.0-alpha.1` is the development baseline.
 
 ## Start a design project
 
@@ -13,6 +13,8 @@ Use [the two project actions](docs/PROJECTS.md) for panel furniture. Pass a brie
 [Engineering drawings](docs/PROJECT-DRAWINGS.md) follow the reviewed panels into an A3 PDF, SVG sheets and audited millimetre DXF setups. Match the marked features to the bill of materials, datum table and process order. For new exports the CAD interpreter also needs ezdxf and ReportLab.
 
 [Material planning](docs/PROJECT-MATERIALS.md) compares sheet sizes and inspected offcuts using the same cores, finishes and fittings. Ask for materials to see layouts, yield, remaining stock and itemized direct costs. The engine can plan with trial sizes while prices are missing.
+
+[Assembly guidance](docs/PROJECT-INSTALLATION.md) searches panel entry sides and installation order. Replay steps on the reviewed model, inspect blocked approaches, then open the illustrated guide for numbered parts, fittings, drawing links and tool clearance assumptions.
 
 ## Who does what
 

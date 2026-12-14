@@ -2,7 +2,7 @@
 from . import assembly_model, process_plan, supply
 from .design import fingerprint
 from .project_appearance import appearance
-from . import project_drawings, project_stock
+from . import project_drawings, project_stock, project_installation
 from .project_features import generate, link_operations
 from .design_knowledge import guide
 from .project_structure import compose, layout, XYZ
@@ -263,6 +263,14 @@ def build(facts,previous_look=None):
                                 placement="manufacturing.layered_assembly",contact="geometry.face_contacts"),
                 scope="Conditional geometry and process study. All manufacturing remains on hold.")
     ir["materials"] = project_stock.plan_for(ir)
+    assembly = ir["installation"] = project_installation.plan_for(ir)
+    if assembly["status"]!="ROUTE_FOUND":
+        ir["actions"].append(dict(target="installation",reason=assembly["status"],
+                                  recommendation="Review pending panels, approach constraints and fixture clearances."))
+    else:
+        for item in ir["evidence_needed"]:
+            if item["item"]=="assembly_path":
+                item["action"]="Verify real tooling, staging, support and fit beyond the nominal panel path."
     return ir
 
 
@@ -274,7 +282,7 @@ def differences(before, after):
         return {k:f["value"] for k,f in ir.get("facts",{}).items()}
     a,b = values(before), values(after)
     changed = sorted(k for k in set(a)|set(b) if a.get(k)!=b.get(k))
-    affected = [k for k in ("recipe","operations","loads","tolerances","connections","criteria","fabrication","appearance","drawings","materials")
+    affected = [k for k in ("recipe","operations","loads","tolerances","connections","criteria","fabrication","appearance","drawings","materials","installation")
                 if before.get(k)!=after.get(k)]
     if delta("parts"):
         affected.extend(["material_schedule","cost_review"])
@@ -312,5 +320,6 @@ def differences(before, after):
     surfaces = sorted(k for k in set(old_look)|set(new_look) if old_look.get(k)!=new_look.get(k))
     old_scopes,new_scopes = [ir.get("appearance",{}).get("scopes",{}) for ir in (before,after)]
     scopes = sorted(k for k in set(old_scopes)|set(new_scopes) if old_scopes.get(k)!=new_scopes.get(k))
-    return dict(material_plan=project_stock.difference(before,after),drawing_parts=project_drawings.changed(before,after),surfaces=surfaces,finish_scopes=scopes,parameters=changed,parts=sorted(changed_parts),sizes=sizes,connections=sorted(touched),fabrication=fabrication,
+    routes = [[(s["part"],s["side"]) for s in ir.get("installation",{}).get("steps",[])] for ir in (before,after)]
+    return dict(installation_change=routes if routes[0]!=routes[1] else [],material_plan=project_stock.difference(before,after),drawing_parts=project_drawings.changed(before,after),surfaces=surfaces,finish_scopes=scopes,parameters=changed,parts=sorted(changed_parts),sizes=sizes,connections=sorted(touched),fabrication=fabrication,
                 affected=affected,design_sha256=fingerprint(after))

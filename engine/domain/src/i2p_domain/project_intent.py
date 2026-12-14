@@ -12,7 +12,7 @@ UNITS.update({k+"_limit_mm": "mm" for k in DIMS})
 UNITS.update(dividers="count", sides="count", top="flag", bottom="flag", load_N="N", payload_N="N",
              material="description", outside="finish", inside="finish", future="note", holes="features", members="panels", pin_fit="joint_spec", construction="feature",purpose="use")
 UNITS.update(drawing_tolerances="mm_pm",finishes="surface",joint_service="per_position",joint_rules="overrides", movements="motion", slots="features", front="hinged_overlay",
-             divider_mount="mount")
+             divider_mount="mount",installation="scenario")
 UNITS.update(dict.fromkeys(project_stock.FIELDS,"planning"))
 LIMITS = {k: (1, 10000) for k in UNITS if k.endswith("_mm")}
 LIMITS.update(thickness_mm=(1, 150), back_mm=(0, 150), band_mm=(0, 20),
@@ -37,6 +37,9 @@ def millimetres(n, unit):
 
 
 def validate(key, value):
+    if key=="installation":
+        from .project_installation import validate as installation
+        return installation(value)
     if key in project_stock.FIELDS:
         return project_stock.validate(key,value)
     if key=="drawing_tolerances":
@@ -182,7 +185,7 @@ def merge(previous, text, changes, observations, revision, experience=None):
         require("dividers" not in parsed,"Use one divider count")
         parsed["dividers"] = facts["dividers"]["value"]+step
     _fields(changes, (), UNITS, "project changes")
-    _fields(observations, (), set(UNITS)-set(project_stock.FIELDS)-{"drawing_tolerances","finishes","holes","slots","joint_rules","joint_service","movements", "load_N","payload_N", "deflection_limit_mm","pin_fit"}, "host observations")
+    _fields(observations, (), set(UNITS)-set(project_stock.FIELDS)-{"installation","drawing_tolerances","finishes","holes","slots","joint_rules","joint_service","movements", "load_N","payload_N", "deflection_limit_mm","pin_fit"}, "host observations")
     for kind, values in (("HOST_PROPOSAL", observations), ("USER", parsed), ("USER", changes)):
         # A scope label resets earlier overrides. Apply an accompanying patch last, independent of JSON order.
         for key in sorted(values,key=lambda k:k=="finishes"):

@@ -11,10 +11,24 @@ def workspace(studio,doc,exported):
     label = escape(doc["project_id"][:8])
     link = '<a class="solid" href="appearance.glb" download>Download GLB ↓</a>' if exported else '<a class="solid" href="#record">Review inputs ↓</a>'
     drawings = '<a href="drawings.html">Drawings</a>' if exported and "drawings" in doc["product_ir"] else ""
+    install = bool(studio["data"].get("installation"))
+    guide = '<a href="assembly.html">Assembly guide</a>' if install and exported else ""
+    tab = '<button data-tab="install">Assemble</button>' if install else ""
+    controls = """<div data-panel="install" hidden>
+<div class="eyebrow" id="assemblyState"></div><p id="assemblyLimits"></p>
+<div id="installationControls">
+<select id="assemblyStep" class="wide" aria-label="Assembly step"></select>
+<div class="pair tools"><button id="backStep">Previous</button><button id="nextStep">Next</button></div>
+<p id="stepInstruction"></p><div class="pair"><label for="entry">Entry side</label><select id="entry"></select></div>
+<p id="pathResult" role="status"></p><div class="pair"><button id="insert" class="solid">Replay</button><output id="seated"></output></div>
+<input type="range" id="seat" aria-label="Insertion progress" min="0" max="100" value="100">
+<div id="positionList"></div><p><label><input type="checkbox" id="reviewStep"> Reviewed this step</label></p>
+<small id="reviewCount"></small></div>
+<p>Nominal panel sweeps only. Check real hardware, handling and stability separately. Checks and review marks stay local to this view.</p></div>""" if install else ""
     return f"""
 <div id="studio">
 <header class="mast"><div class="signature"><span class="mark">i</span> Image2Project <span class="rule"></span> <span class="muted">{title}</span></div>
-<div class="actions">{drawings}<a href="#record">Engineering ↓</a>{link}</div></header>
+<div class="actions">{guide}{drawings}<a href="#record">Engineering ↓</a>{link}</div></header>
 <div class="workspace">
 <div class="stage">
 <div class="meta"><span>{mode}　/　R{revision}</span><span id="extent"></span></div>
@@ -30,8 +44,8 @@ def workspace(studio,doc,exported):
 <input aria-label="Travel" type="range" id="travel" value="0" min="0" max="100"><output id="amount">0°</output></div><div id="motionNote"></div></div>
 </div></div>
 <div class="rail">
-<div class="tabbar"><button data-tab="parts" aria-pressed="true">Inspect</button><button data-tab="finish">Finishes</button><button data-tab="edits">Changes</button></div>
-<div class="railbody">
+<div class="tabbar{" withSteps" if install else ""}"><button data-tab="parts" aria-pressed="true">Inspect</button>{tab}<button data-tab="finish">Finishes</button><button data-tab="edits">Changes</button></div>
+<div class="railbody">{controls}
 <div data-panel="parts"><div class="pair"><select id="part" aria-label="Selected component"></select><button id="isolate">Isolate</button></div>
 <div class="pair tools"><button id="ghost">X-ray</button><button id="metal">Hide fittings</button><button id="clear">Show all</button></div>
 <div id="properties"></div></div>

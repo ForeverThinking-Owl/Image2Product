@@ -11,8 +11,8 @@ from i2p_domain.project_page import page
 from i2p_math.contracts import require, integer
 from .revisions import decode, sha
 from .fitting_schedules import schedules
-from . import project_documents, project_remnants, project_materials
-from i2p_domain import project_stock
+from . import project_documents, project_remnants, project_materials, project_instructions
+from i2p_domain import project_stock, project_installation
 from .project_visual import ARTIFACTS, presentation, studio_page
 
 SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
@@ -60,6 +60,8 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                 names = names | project_documents.names(ir["drawings"])
             if "materials" in ir:
                 names = names | project_materials.FILES
+            if "installation" in ir:
+                names = names | project_instructions.FILES
             delivery = store.delivery(pin,names)
             if not delivery:
                 failure = store.record_failure(pin)
@@ -80,7 +82,7 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                   counts={k:len(ir.get(k,[])) for k in ("parts","connections","loads","tolerances","operations","criteria")},
                   envelope_mm=ir.get("envelope_mm"),clear_height_mm=ir.get("clear_height_mm"),
                   failed=ir.get("failed",0),open_items=ir["blockers"],files=files,
-                  known={k:f["value"] for k,f in facts.items() if f["basis"]=="USER" and k not in (*project_stock.FIELDS,"members","holes","slots","pin_fit","joint_rules","joint_service","movements")},
+                  known={k:f["value"] for k,f in facts.items() if f["basis"]=="USER" and k not in (*project_stock.FIELDS,"installation","members","holes","slots","pin_fit","joint_rules","joint_service","movements")},
                   assumptions={k:f["value"] if k!="members" else len(f["value"]) for k,f in facts.items() if f["basis"]!="USER"},
                   changes={k:v for k,v in doc["delta"].items() if k!="design_sha256"},questions=[])
     if "materials" in ir:
@@ -92,6 +94,15 @@ def output(store, pin, doc, action="", notice=None, execute=False):
             result["inventory"] = materials["stock"]
             result["remnants"] = materials["remnants"]
             result["estimate"] = materials["cost"]
+    installation = ir.get("installation")
+    if installation:
+        result["installation"] = project_installation.summary(installation)
+        if action in project_installation.QUERIES:
+            result["assembly_steps"] = [{k:v for k,v in row.items() if k not in ("paths","checks","operations")}
+                                        for row in installation["steps"]]
+            result["assembly_diagnostics"] = installation["diagnostics"]
+        if delivery:
+            files.update({k:str(delivery/v) for k,v in project_instructions.PATHS.items()})
     register = ir.get("drawings")
     if register:
         sheets = register["sheets"]
@@ -150,6 +161,8 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                              for p,d in history(store,pin,doc)]
     selected = next((k for k in parts if action==k.lower() or action=="查看"+k.lower()),None)
     if selected:
+        if installation:
+            result["installation_step"] = next((s for s in installation["steps"] if s["part"]==selected),None)
         if "materials" in ir:
             result["blank_placement"] = ir["materials"]["placements"].get(selected)
         if delivery and register:
@@ -196,6 +209,8 @@ def publish(store, pin, doc, task, runtime, configuration):
         assets.update(project_documents.documents(doc,pin,geometry,configuration))
     if "materials" in ir:
         assets.update(project_materials.package(doc,pin,assets,encode))
+    if "installation" in ir:
+        assets.update(project_instructions.package(doc,pin,assets,encode))
     assets["index.html"] = studio_page(doc,runtime,page,geometry,assets.get("appearance.glb"))
     assets["project.json"] = encode(doc)
     require(sha(assets["project.json"])==pin,"Revision serialization changed")
@@ -259,7 +274,7 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
             if old["state"]=="REVIEWED" or not review or previous["required"]:
                 notice = None if old["state"]=="REVIEWED" else "Complete and review this design before exporting."
                 return output(store,pin,old,notice=notice,execute=action in EXPORT)
-        if not start and not edits and not observations and (action in RESUME or action in ("stock","materials","cost","排料","物料","成本","余料") or
+        if not start and not edits and not observations and (action in RESUME or action in project_installation.QUERIES or action in ("stock","materials","cost","排料","物料","成本","余料") or
                 any(action in (k.lower(),"查看"+k.lower()) for k in previous["parts"])):
             return output(store,pin,old,action)
         revision = old["revision"]+1 if old else 1

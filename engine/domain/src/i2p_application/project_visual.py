@@ -26,7 +26,7 @@ def studio_page(doc,runtime,page,geometry=None,glb=None):
         return page(doc,geometry is not None)
     plan = ir["fabrication"]
     data = dict(project=doc["project_id"],revision=doc["revision"],palette=PALETTE,look=ir["appearance"],
-                parts=ir["parts"],features=plan["features"],hardware=plan["hardware"],
+                installation=ir.get("installation"),parts=ir["parts"],features=plan["features"],hardware=plan["hardware"],
                 origin=ir["origin_mm"],envelope=ir["envelope_mm"],movements=motion_frames(ir),
                 joints=ir["connections"],checks=ir["criteria"],delta=doc["delta"],
                 grain=b64encode(veneer()).decode(),editable_dimensions="members" not in ir["facts"],

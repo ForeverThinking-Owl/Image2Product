@@ -74,6 +74,8 @@ def page(doc, exported=False, studio=None):
         links += ' <a href="appearance.glb">Appearance GLB</a> <a href="surfaces.csv">Surfaces</a> <a href="appearance.json">Visual data</a>'
     if exported and "materials" in ir:
         links += ' <a href="materials.html">Materials and costs</a>'
+    if exported and "installation" in ir:
+        links += ' <a href="assembly.html">Installation guide</a> <a href="assembly-order.svg">Numbered view</a>'
     register = ir.get("drawings")
     if exported and register:
         links += ' <a href="drawings.html">Drawings</a> <a href="drawings.pdf">PDF</a> <a href="bom.csv">BOM</a>'
@@ -91,6 +93,9 @@ def page(doc, exported=False, studio=None):
                   "img-src data: blob:; connect-src blob: data:; base-uri 'none'; form-action 'none'")
         lines.insert(1,'<meta http-equiv="Content-Security-Policy" content="'+policy+'">')
         lines.insert(3,'<style>'+studio["style"]+'</style>'+workspace(studio,doc,exported)+'<div id="record">')
+    if "installation" in ir:
+        from .project_instructions import overview
+        lines.insert(-1,overview(ir["installation"]))
     if "materials" in ir:
         from . import project_stock_page
         mat = ir["materials"]

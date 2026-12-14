@@ -12,7 +12,7 @@ const text={type:'string',maxLength:4000}
 const common={
   request_id:{type:'string',maxLength:96,description:'Optional unique id for a retried edit or start.'},
   observations:{type:'object',additionalProperties:true,description:'Optional tentative host observations, in project units. Never infer a measured size from pixels.'},
-  changes:{type:'object',additionalProperties:true,description:'Optional explicit user values from the project vocabulary. Use null to remove a value. Supply sourced drawing_tolerances for dimensional callouts. Use stock, cutting, rates and inspected remnants for sheet planning and direct costs.'}
+  changes:{type:'object',additionalProperties:true,description:'Optional explicit user values from the project vocabulary. Use null to remove a value. Supply sourced drawing_tolerances for dimensional callouts. Use installation for sourced precedence, entry sides, workspace, fixtures and driver envelopes. Use stock, cutting, rates and inspected remnants for sheet planning and direct costs.'}
 }
 
 async function source(file){
@@ -69,6 +69,6 @@ export function registerProjects({register,config,resolveEnv,output,safeResult})
   }
   expose('project_start','Start a persistent panel design from a brief. Optional local image and tentative host observations. Returns the project id, one review and local files. No automatic vision or external transfer.',
     ['brief'],{brief:text,image_path:{type:'string',maxLength:4096},reuse_project_id:id})
-  expose('project_continue','Resume by project id. Forward a short edit, part id, finish request, copied I2P_EDIT, history, approve, approve and export, export or retry. Only send approvals explicitly given for the current design. An edit requires fresh review. Reviewed CAD packages include PDF, per-face DXF, SVG and BOM. Use a part ID to locate drawings and blanks, or materials to inspect the inventory, offcuts and cost breakdown.',
+  expose('project_continue','Resume by project id. Forward a short edit, part id, finish request, copied I2P_EDIT, history, approve, approve and export, export or retry. Only send approvals explicitly given for the current design. An edit requires fresh review. Reviewed CAD packages include PDF, per-face DXF, SVG and BOM. Use a part ID to locate drawings and blanks, or assembly to inspect installation steps and obstacles, or materials to inspect the inventory, offcuts and cost breakdown.',
     ['project_id'],{project_id:id,reply:text,expected_revision:{type:'integer',minimum:1}})
 }

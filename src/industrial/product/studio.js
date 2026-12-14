@@ -47,6 +47,7 @@ function controlsFor(data){
     for(const e of all('[data-tab]'))pressed(e,e.dataset.tab===name)
     for(const e of all('[data-panel]'))e.hidden=e.dataset.panel!==name
     all('.railbody')[0].scrollTop=0
+    scene?.assembly(name==='install')
   }
   for(const el of all('[data-tab]'))el.onclick=()=>tab(el.dataset.tab)
   $('toChanges').onclick=()=>tab('edits')
@@ -238,6 +239,7 @@ function controlsFor(data){
   inspect();drawPicker();summary()
   return {$,num,select,pressed,put,resolve,attach(api){
     scene=api
+    if(data.installation&&/^#assembly(?:-\d+)?$/.test(location.hash))tab('install')
     if(focus||location.hash==='#'+partId)select(partId)
     $('loading').hidden=true
     document.body.dataset.studio='ready'
@@ -294,8 +296,8 @@ async function sceneFor(THREE,GLTFLoaderClass,OrbitControlsClass,data,dec,ui){
 
   const entries=[],hits=[],moves=new Map()
   const hardware=new Map(data.hardware.map(h=>[h.id,h]))
-  function register(node,parts,offset,fitting=false){
-    const entry={node,parts,offset,fitting,base:node.position.clone(),materials:new Map()}
+  function register(node,parts,offset,fitting=false,instance=null){
+    const entry={node,parts,offset,fitting,instance,base:node.position.clone(),materials:new Map()}
     node.traverse(mesh=>{
       if(!mesh.isMesh)return
       const key=mesh.material.name
@@ -337,7 +339,7 @@ async function sceneFor(THREE,GLTFLoaderClass,OrbitControlsClass,data,dec,ui){
     for(const m of data.members){
       const fitting=m.role==='FITTING'
       register(root.getObjectByName(m.id),fitting?hardware.get(m.instance).parts:[m.instance],
-        vec(...m.explode_mm).multiplyScalar(.001),fitting)
+        vec(...m.explode_mm).multiplyScalar(.001),fitting,m.instance)
     }
     for(const f of data.movements)if(f.status!=='FAIL')moves.set(f.part,root.getObjectByName('Motion_'+f.part))
   }else{
@@ -366,13 +368,18 @@ async function sceneFor(THREE,GLTFLoaderClass,OrbitControlsClass,data,dec,ui){
   floor.rotation.x=-Math.PI/2
   floor.position.set(center.x,bounds.min.y-.0003,center.z)
   floor.receiveShadow=true;scene.add(floor)
-  let selected=null
+  let selected=null,stage=null
   const flags={ghost:false,isolate:false,metal:false}
   $('metal').hidden=!entries.some(e=>e.fitting)
   function repaint(){
     for(const e of entries){
       const focus=e.parts.includes(selected)
-      e.node.visible=(!flags.isolate||focus)&&!(e.fitting&&flags.metal)
+      if(stage){
+        const visible=e.fitting?stage.fittings.has(e.instance):stage.parts.has(e.parts[0])
+        e.node.visible=visible
+        e.node.position.copy(e.base)
+        if(focus&&!e.fitting)e.node.position.add(stage.translation)
+      }else e.node.visible=(!flags.isolate||focus)&&!(e.fitting&&flags.metal)
       const ghost=flags.ghost&&!focus&&!e.fitting
       for(const [key,m] of e.materials){
         const look=resolve(key)
@@ -406,11 +413,13 @@ async function sceneFor(THREE,GLTFLoaderClass,OrbitControlsClass,data,dec,ui){
     ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},camera)
     const targets=hits.filter(h=>h.entry.node.visible&&!h.mesh.material.transparent).map(h=>h.mesh)
     const hit=lookup.get(ray.intersectObjects(targets,false)[0]?.object)
-    if(hit)ui.select(hit.entry.parts[0],hit.key)
+    if(hit&&!stage)ui.select(hit.entry.parts[0],hit.key)
   })
   const views={perspective:[.78,.52,1.48],frontView:[0,0,1],sideView:[1,0,0],topView:[0,1,.00001]}
   function fit(name){
-    const box=new THREE.Box3().setFromObject(root,true),radius=box.getSize(vec()).length()/2
+    const box=new THREE.Box3().setFromObject(root,true)
+    if(stage)box.union(bounds)
+    const radius=box.getSize(vec()).length()/2
     const half=Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect))
     const dist=radius*1.12/Math.sin(half)
     control.target.copy(box.getCenter(vec()))
@@ -467,8 +476,134 @@ async function sceneFor(THREE,GLTFLoaderClass,OrbitControlsClass,data,dec,ui){
       put('play','Pause');animation=requestAnimationFrame(tick)
     }
   }
+  const plan=data.installation,steps=plan?.steps||[],marks=new Set()
+  const fixtures=new THREE.Group()
+  for(const f of plan?.policy.fixtures||[]){
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(...f.size_mm.map(v=>v/1000)),
+      new THREE.MeshBasicMaterial({color:0xe89347,transparent:true,opacity:.35,depthWrite:false}))
+    mesh.position.set(...xyz.map((k,i)=>(f.origin_mm[i]+f.size_mm[i]/2-data.origin[k])/1000))
+    fixtures.add(mesh)
+  }
+  fixtures.rotation.x=-Math.PI/2
+  fixtures.visible=false
+  scene.add(fixtures)
+  let index=0,insertFrame=0,active=false
+  const timeline=$('spread').closest('.timeline')
+  function pause(){
+    cancelAnimationFrame(insertFrame)
+    insertFrame=0
+    put('insert','Replay')
+  }
+  function seat(value){
+    const s=steps[index],path=s.paths[$('entry').selectedIndex]
+    const done=value===100
+    const installed=steps.slice(0,index)
+    const ids=installed.flatMap(row=>row.fittings)
+    for(const c of s.checks)if(done||c.kind==='PREFIT')ids.push(c.id)
+    stage={parts:new Set([...installed.map(row=>row.part),s.part]),fittings:new Set(ids),
+      translation:vec(...(path?.offset_mm||s.offset_mm)).multiplyScalar(.001*(1-value/100))}
+    selected=s.part
+    $('seat').value=String(value)
+    $('reviewStep').disabled=!done||!!path?.blockers.length
+    put('seated',done?'Seated':Math.round(value)+'%')
+    repaint()
+  }
+  function route(){
+    pause()
+    const s=steps[index],path=s.paths[$('entry').selectedIndex]
+    const blocked=!!path?.blockers.length
+    $('insert').disabled=$('seat').disabled=!path||blocked
+    $('pathResult').className=blocked?'warn':''
+    put('pathResult',!path?'Reference panel · secure at datum':blocked?
+      'Blocked · '+path.blockers.join(', '):
+      'Clear panel path · '+path.side+' · '+ui.num(Math.max(...path.offset_mm.map(Math.abs)))+' mm'+
+      (path.side===s.side?'':' · alternative only'))
+    if(blocked){
+      seat(0)
+      stage.parts.delete(s.part)
+      put('seated','Blocked')
+      repaint()
+    }else seat(path?0:100)
+    fit('perspective')
+  }
+  function showStep(){
+    const s=steps[index]
+    $('assemblyStep').selectedIndex=index
+    $('backStep').disabled=!index
+    $('nextStep').disabled=index===steps.length-1
+    $('entry').replaceChildren()
+    for(const p of s.paths)$('entry').add(new Option(p.side+(p.side===s.side?' · plan':''),p.side))
+    $('entry').disabled=!s.paths.length
+    $('entry').value=s.side
+    put('stepInstruction','Plan · '+s.instruction)
+    const list=$('positionList')
+    list.replaceChildren()
+    for(const [sku,count] of Object.entries(s.skus)){
+      const line=document.createElement('div')
+      line.textContent=count+' × '+sku
+      list.append(line)
+    }
+    if(data.model&&s.sheets.length){
+      const a=document.createElement('a')
+      a.href='assembly.html#step-'+s.number
+      a.textContent='Positions and drawings ↗'
+      list.append(a)
+    }
+    $('reviewStep').checked=marks.has(index)
+    put('reviewCount',marks.size+' of '+steps.length+' steps reviewed')
+    route()
+  }
+  function assembly(open){
+    if(!plan||open===active)return
+    active=open
+    pause();stop();pose(0);explode(0)
+    stage=null;clear()
+    timeline.hidden=open
+    fixtures.visible=open;draw()
+    if(open){
+      put('sceneHint',fixtures.children.length?'Amber · fixture envelope':'Orbit to inspect · Later panels hidden')
+      if(steps.length)showStep()
+    }else{
+      put('sceneHint','Drag to orbit　·　Scroll to zoom　·　Pick a surface')
+      fit('perspective')
+    }
+  }
+  if(plan){
+    put('assemblyState',plan.status.replaceAll('_',' ')+' · '+steps.length+' steps')
+    const failed=plan.diagnostics.flatMap(d=>d.access||[])
+    const blockers=[...new Set(failed.flatMap(c=>c.blockers))]
+    put('assemblyLimits',[failed.length?failed.length+' access conflicts · '+blockers.join(', '):'',plan.pending.length?'Pending · '+plan.pending.join(', '):'',
+      plan.open_interfaces.length?'Mounting unresolved · '+plan.open_interfaces.join(', '):'',
+      plan.blocked_motion.length?'Motion blocked · '+plan.blocked_motion.join(', '):'',
+      plan.status!=='ROUTE_FOUND'?'Partial only. See engineering details below.':''].filter(Boolean).join(' / '))
+    $('installationControls').hidden=!steps.length
+    index=Math.max(0,Math.min(steps.length-1,(Number(location.hash.split('-')[1])||1)-1))
+    for(const s of steps)$('assemblyStep').add(new Option(s.number+' / '+steps.length+'　 '+s.part+' · '+s.side))
+    $('assemblyStep').onchange=e=>{index=e.target.selectedIndex;showStep()}
+    $('backStep').onclick=()=>{index--;showStep()}
+    $('nextStep').onclick=()=>{index++;showStep()}
+    $('entry').onchange=route
+    $('seat').oninput=e=>{pause();seat(Number(e.target.value))}
+    $('reviewStep').onchange=e=>{
+      if(e.target.checked)marks.add(index)
+      else marks.delete(index)
+      put('reviewCount',marks.size+' of '+steps.length+' steps reviewed')
+    }
+    $('insert').onclick=()=>{
+      if(insertFrame){pause();return}
+      const start=performance.now(),a=Number($('seat').value)%100
+      const tick=now=>{
+        const t=Math.max(0,Math.min(1,(now-start)/1400))
+        seat(a+(100-a)*t*t*(3-2*t))
+        if(t<1)insertFrame=requestAnimationFrame(tick)
+        else pause()
+      }
+      put('insert','Pause')
+      insertFrame=requestAnimationFrame(tick)
+    }
+  }
   $('spread').oninput=e=>{stop();pose(0);explode(Number(e.target.value));draw()}
-  $('reset').onclick=()=>{stop();pose(0);explode(0);clear();fit('perspective')}
+  $('reset').onclick=()=>{if(stage){showStep();return}stop();pose(0);explode(0);clear();fit('perspective')}
   function resize(){
     const {clientWidth:w,clientHeight:h}=canvas
     if(!w||!h)return
@@ -479,5 +614,5 @@ async function sceneFor(THREE,GLTFLoaderClass,OrbitControlsClass,data,dec,ui){
   control.addEventListener('change',draw)
   new ResizeObserver(()=>{resize();draw()}).observe(canvas)
   fit('perspective');repaint()
-  ui.attach({highlight(id){selected=id;repaint()},toggle,clear,repaint})
+  ui.attach({assembly,highlight(id){selected=id;repaint()},toggle,clear,repaint})
 }

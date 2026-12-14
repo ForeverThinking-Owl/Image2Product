@@ -1,4 +1,4 @@
-# Platform installation — 0.51.0-alpha.1
+# Platform installation — 0.52.0-alpha.1
 
 For a short portable CLI or MCP tool list set `I2P_PROJECT_ONLY=1` in the server environment. Only [project start and continue](PROJECTS.md) are callable in this mode. The full registry is the compatibility default. Native DSH retains all tools.
 
@@ -51,4 +51,4 @@ DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registr
 
 ## Build outputs
 
-Run npm run build:packages. The three local ZIPs in dist/ are image2project-plugin-0.51.0-alpha.1.zip, image2project-skill-0.51.0-alpha.1.zip and image2project-doubao-0.51.0-alpha.1.zip. The latter is a CLI connector, not a remote MCP. The same build produces the installable `dist/dsh-image2project/` folder for DSH. These are development packages, not store releases. Do not distribute credentials or run data.
+Run npm run build:packages. The three local ZIPs in dist/ are image2project-plugin-0.52.0-alpha.1.zip, image2project-skill-0.52.0-alpha.1.zip and image2project-doubao-0.52.0-alpha.1.zip. The latter is a CLI connector, not a remote MCP. The same build produces the installable `dist/dsh-image2project/` folder for DSH. These are development packages, not store releases. Do not distribute credentials or run data.

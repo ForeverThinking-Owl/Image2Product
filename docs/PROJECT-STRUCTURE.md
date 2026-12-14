@@ -10,6 +10,8 @@ For [persistent projects](PROJECTS.md), src/industrial/product/projects.js handl
 
 [Material planning](PROJECT-MATERIALS.md) uses project_stock.py to form demands, search the existing nesting kernel and replay layouts. project_cost.py prices the schedule. project_remnants.py resolves measured offcuts and the project store reserves them. project_stock_page.py renders the sheet plans and project_materials.py binds them to the drawing package.
 
+[Assembly guidance](PROJECT-INSTALLATION.md) uses project_installation.py for bounded search and the shared assembly motion sweep. Domain project_instructions.py renders the guide and numbered view. Application project_instructions.py checks the revision before publication. The existing studio replays the computed paths.
+
 Source of truth: VERSION and RELEASE.json. The repository root is the single shared core; host-specific adapters are isolated under platforms/. Host-required discovery manifests remain at the root. Build outputs contain generated copies for installation, not additional source implementations.
 
 ```text
