@@ -13,6 +13,10 @@ G8 creates nominal design studies for reusable solid components and composite se
 
 Use the component pins with [i2p_surface_study](SOFT-SURFACE.md) to list foam solids. G9 creates an independent rectangular proposal from the selected spans. Keep the original assembly and its checks separate.
 
+## Inspect topology
+
+Use [i2p_topology_plan](TOPOLOGY.md) with the G8 pins to inspect component layers, placement dependencies, planar contacts and reusable definitions. Select an eligible solid to develop local zones.
+
 ## A reusable padded module
 
 This independent proposal uses illustrative densities and dimensions. Both instances reference one component. Swap a material record to study a variant. Copy the component and its material declarations to reuse it in another product.

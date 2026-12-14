@@ -1358,6 +1358,51 @@
       "native_transport": null,
       "input_adapter": "python",
       "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "geometry.contact_graph",
+      "group": "geometry",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "nodes",
+        "edges"
+      ],
+      "description": "Undirected contact connectivity",
+      "formula": "Track discovery order and minimum reachable ancestor in a depth-first traversal. Compute bridges, articulation vertices, connected components and cycle rank.",
+      "assumptions": [
+        "Simple graph of declared or verified interfaces. Labels record the evidence level.",
+        "Connectivity alone does not establish joint strength or load paths."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "geometry.adaptive_surface",
+      "group": "geometry",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "span_mm",
+        "heights_mm",
+        "policy"
+      ],
+      "description": "Adaptive subdivision of joined bicubic surfaces",
+      "formula": "Split cubic control nets by midpoint de Casteljau interpolation. Sum directional chord departure bounds to bound height deviation from a corner bilinear interpolant.",
+      "assumptions": [
+        "Uniform patch spans, shared edge poles and optional matched first derivatives.",
+        "Limits apply to rectangular cells before footprint trimming. The exact surface is retained."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     }
   ],
   "cabinet_fields": [

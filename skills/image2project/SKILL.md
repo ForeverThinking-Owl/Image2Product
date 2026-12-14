@@ -37,6 +37,8 @@ For reusable parts, soft covers or laminated panels use i2p_component_assembly, 
 
 Use i2p_surface_study for bicubic foam surfaces, optional imposed compression and top cover strips. Follow Soft surfaces in the workflow reference. Report any exceeded or missing limits even when CAD files verify.
 
+For product contact graphs and adaptive surface zones use i2p_topology_plan and the Topology workflow. Keep new local geometry separate from parent assembly checks.
+
 For multiple products or an agent handoff use i2p_structure_workflow. Follow Structure workflow in the shared workflow reference. Keep unarchived design briefs separate from visual evidence, split grouped items and review the selected target before CAD. Preserve every inherited hold.
 
 ## Parametric concept review

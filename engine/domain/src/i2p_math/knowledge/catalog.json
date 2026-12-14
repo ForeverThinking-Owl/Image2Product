@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.28.0",
+  "catalog_version": "1.29.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -1114,6 +1114,36 @@
       ],
       "algorithms": [
         "manufacturing.cover_development"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.contact_graph",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Undirected contact connectivity",
+      "statement": "Track discovery order and minimum reachable ancestor in a depth-first traversal. Compute bridges, articulation vertices, connected components and cycle rank.",
+      "assumptions": [
+        "Simple graph of declared or verified interfaces. Labels record the evidence level.",
+        "Connectivity alone does not establish joint strength or load paths."
+      ],
+      "algorithms": [
+        "geometry.contact_graph"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.adaptive_surface",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Adaptive subdivision of joined bicubic surfaces",
+      "statement": "Split cubic control nets by midpoint de Casteljau interpolation. Sum directional chord departure bounds to bound height deviation from a corner bilinear interpolant.",
+      "assumptions": [
+        "Uniform patch spans, shared edge poles and optional matched first derivatives.",
+        "Limits apply to rectangular cells before footprint trimming. The exact surface is retained."
+      ],
+      "algorithms": [
+        "geometry.adaptive_surface"
       ],
       "source": null
     }

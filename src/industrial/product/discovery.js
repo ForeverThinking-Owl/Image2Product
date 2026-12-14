@@ -1,6 +1,7 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
+import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
 import {componentAssembly,componentCad} from '../connections/software/component-cad.js'
 import {structureCad} from '../connections/software/structure-cad.js'
@@ -92,14 +93,15 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[surfaceStudy,'i2p_surface_study'],[surfaceCad,'i2p_surface_cad'],
+    const names=new Map([[topologyPlan,'i2p_topology_plan'],[topologyCad,'i2p_topology_cad'],
+      [surfaceStudy,'i2p_surface_study'],[surfaceCad,'i2p_surface_cad'],
       [componentAssembly,'i2p_component_assembly'],[componentCad,'i2p_component_cad'],
       [structureCad,'i2p_structure_cad'],[structureProcess,'i2p_structure_process'],
       [structureVerify,'i2p_structure_verify'],[structurePackage,'i2p_structure_package'],
       [structurePreflight,'i2p_structure_preflight'],[structureWorkflow,'i2p_structure_workflow']])
-    const name=names.get(handler)+(check&&[surfaceCad,componentCad,structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
+    const name=names.get(handler)+(check&&[topologyCad,surfaceCad,componentCad,structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
     register({name,description,parameters,output,
-      isConcurrencySafe:()=>check,timeoutMs:[surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
+      isConcurrencySafe:()=>check,timeoutMs:[topologyCad,surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
       async execute(args,exec){
         return safeResult(async()=>{
           if(Object.keys(args).some(k=>!Object.hasOwn(parameters.properties,k)))throw Error('Unexpected structure CAD input')
@@ -171,6 +173,18 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object(surface,['study']),surfaceCad)
   cadTool(true,'Check surface files, optional G8 and G2 parents and source by digest without executing CAD.',
     object({run_id:runIdSchema,surface_id:string(32),surface_sha256:binding},['surface_id','surface_sha256']),surfaceCad)
+  const subdivision=all({max_span_mm:list(positive,2,2),max_deviation_mm:positive,
+    max_cells:{type:'integer',minimum:1,maximum:32},continuity:choice(['C0','C1'])})
+  const zoneDesign=object({source:string(240),target_id:string(80),policy:subdivision,
+    state:choice(['free','compressed']),heights_mm:list(list(positive,10,4),10,4)},['source','target_id','policy'])
+  const topology={run_id:runIdSchema,component_id:string(32),component_sha256:binding,
+    surface_id:string(32),surface_sha256:binding,design:zoneDesign}
+  cadTool(true,'Inspect the pinned G8 contact graph and eligible members. Add a design to adaptively divide a flat, joined bicubic or related G9 field before trimming.',
+    object(topology,['component_id','component_sha256']),topologyPlan)
+  cadTool(false,'Trim adaptive zones to a G8 footprint and export checked local STEP, GLB, contact graph, schedules and viewer. No assembly approval.',
+    object(topology,['component_id','component_sha256','design']),topologyCad)
+  cadTool(true,'Verify topology files and all candidate and source bindings by digest without running CAD.',
+    object({run_id:runIdSchema,topology_id:string(32),topology_sha256:binding},['topology_id','topology_sha256']),topologyCad)
   cadTool(false,'Omit plan for the member and contact template. Supply declared stock, bands, hardware and all contact decisions for local drilled-core STEP and CSV studies. No approval.',
     object({...candidate,plan},['preview_id','receipt_sha256']),structureProcess)
   cadTool(true,'Check both pinned receipts, the current source and all CAD and study artifacts. No new geometry calculation.',

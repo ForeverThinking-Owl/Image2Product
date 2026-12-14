@@ -9,7 +9,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { SCHEMA_VERSION, nowIso, readJson, runDirOf, sha256File, toStoredPath, writeJson } from './paths.js'
 
-export const PLUGIN_VERSION = '0.29.0-alpha.1'
+export const PLUGIN_VERSION = '0.30.0-alpha.1'
 
 export function defaultManifest(runId, title) {
   return {

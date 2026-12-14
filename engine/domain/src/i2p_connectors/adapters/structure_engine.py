@@ -65,7 +65,7 @@ def plane_faces(solid, axis, at):
                 yield face
 
 
-def contacts(solids, expected, owners=None):
+def contacts(solids, expected, owners=None, face_selector=plane_faces):
     # Profiles are contained in the noninterfering component envelopes.
     # Only existing box face pairs can carry an area after refinement.
     if owners is None:
@@ -76,8 +76,8 @@ def contacts(solids, expected, owners=None):
         axis = AXES.index(row["normal_axis"])
         value = row["coordinate_mm"]
         area = math.fsum(f.intersect(g).Area() for i in owners[a] for j in owners[b]
-                         for f in plane_faces(solids[i], axis, value)
-                         for g in plane_faces(solids[j], axis, value))
+                         for f in face_selector(solids[i], axis, value)
+                         for g in face_selector(solids[j], axis, value))
         if area <= 1e-6 and row.get("optional") is True:
             area = 0.0
         else:
@@ -112,7 +112,7 @@ def main():
     return export(cq, model, solids)
 
 
-def export(cq, model, solids, owners=None, deflection=0.00005):
+def export(cq, model, solids, owners=None, deflection=0.00005, face_selector=plane_faces):
     members = model["members"]
     assembly = cq.Assembly(name="structure_assembly")
     scene = cq.Assembly(name="structure_assembly")
@@ -132,10 +132,10 @@ def export(cq, model, solids, owners=None, deflection=0.00005):
         scene.add(solid.scale(0.001), name=key, color=color)
         exploded.append(solid.translate(tuple(part["explode_mm"])))
         rows.append({"id": key, "volume_mm3": solid.Volume(), "area_mm2": solid.Area()})
-    interfaces = contacts(solids, model["contacts"], owners)
+    interfaces = contacts(solids, model["contacts"], owners, face_selector)
     assembly.export("assembly.step")
     verified = read_step(cq, solids)
-    for before, after in zip(interfaces, contacts(verified, model["contacts"], owners), strict=True):
+    for before, after in zip(interfaces, contacts(verified, model["contacts"], owners, face_selector), strict=True):
         check(math.isclose(before["area_mm2"], after["area_mm2"], rel_tol=1e-7, abs_tol=1e-6),
               "STEP contact mismatch")
     scene.export("model.glb", tolerance=deflection, angularTolerance=0.08)

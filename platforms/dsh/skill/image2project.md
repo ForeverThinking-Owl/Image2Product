@@ -36,6 +36,8 @@ For reusable parts, soft covers or laminated panels use i2p_component_assembly, 
 
 Use i2p_surface_study for bicubic foam surfaces, optional imposed compression and top cover strips. Follow Soft surfaces in the workflow reference. Report any exceeded or missing limits even when CAD files verify.
 
+For product contact graphs and adaptive surface zones use i2p_topology_plan and the Topology workflow. Keep new local geometry separate from parent assembly checks.
+
 For multiple products or an agent handoff use i2p_structure_workflow. Follow Structure workflow in the shared workflow reference. Keep unarchived design briefs separate from visual evidence, split grouped items and review the selected target before CAD. Preserve every inherited hold.
 
 ## Parametric concept review
@@ -150,7 +152,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (55 active tools)
+# Image2Project tool workflow (58 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -200,6 +202,10 @@ Call i2p_component_assembly without a recipe for shapes and a template. For a G2
 ## Soft surfaces
 
 Call i2p_surface_study with G8 component_id, component_sha256 and the same run_id if present to list foam members. Use study.foam_id with those pins, or study.size_mm alone for an independent proposal. Supply source, a 4 by 4 relief_mm control net and a cover declaration with provenance, reduction and allowance. Omit limits or compression when data is unavailable. Never infer a response curve from density. Inspect both pattern and response. After proposal review use i2p_surface_cad with the same arguments, then i2p_surface_cad_check with surface_id, surface_sha256 and the original run_id if any. Report pattern_status, exceeded and response_status. This local rectangular study cannot inherit G8 geometry or approval. See docs/SOFT-SURFACE.md.
+
+## Topology
+
+Call i2p_topology_plan with component_id, component_sha256 and the original run_id if present. Inspect product.nodes, targets, contacts and repeated groups. Select one eligible layer. Supply design with target_id, source and an explicit policy. Use the reference thickness, a joined heights_mm net, or matching G9 surface_id and surface_sha256 with design.state. Review cells and pending checks before i2p_topology_cad. Verify with i2p_topology_cad_check using topology_id, topology_sha256 and the original run_id when applicable. Inspect topology.json, original_pattern_status and parent_mates. Never transfer G9 pressure or fabric checks to the trimmed shape. See docs/TOPOLOGY.md.
 
 ## Structure drafts
 

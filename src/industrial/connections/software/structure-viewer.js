@@ -19,7 +19,7 @@ section,aside{border:1px solid #d3ddd8;border-radius:17px;overflow:hidden;backgr
 <main><section><figure><canvas id="view" aria-label="Assembly. Drag to rotate, scroll to zoom."></canvas>
 <img id="drawing" alt="Exploded assembly" src="data:image/svg+xml;base64,${payload.fallback}"></figure>
 <nav><button id="reset">Reset view</button><label>Explode <input id="spread" type="range" min="0" max="100" value="0"></label>
-<button id="layers" hidden>Peel layer</button><button id="mode">Drawing</button></nav><div id="status" role="status">Loading local model…</div></section>
+<button id="original" hidden>Source assembly</button><button id="layers" hidden>Peel layer</button><button id="mode">Drawing</button></nav><div id="status" role="status">Loading local model…</div></section>
 <aside><h1>Assembly</h1><p id="size"></p><div id="parts"></div></aside></main>
 <footer>Nominal dimensions in mm. Separation shows part locations only. No joint, load, assembly path or manufacturing approval.</footer>
 <script type="application/json" id="i2p-data">${data}</script><script type="module">${boot}</script></body></html>`
@@ -38,12 +38,44 @@ async function mount({THREE,GLTFLoaderClass,OrbitControlsClass,payload,dec}){
   const sun=new THREE.DirectionalLight(0xfff5de,2.3)
   sun.position.set(3,5,4)
   scene.add(gltf.scene,sun,new THREE.HemisphereLight(0xffffff,0xc0d6d0,2))
+  let original=null
+  if(payload.original){
+    original=(await new GLTFLoaderClass().parseAsync(dec(payload.original).buffer,'')).scene
+    scene.add(original)
+    original.visible=false
+    const target=original.getObjectByName(payload.target)
+    if(!target)throw Error('Missing source member')
+    original.traverse(o=>{
+      if(!o.isMesh)return
+      o.material=o.material.clone()
+      o.material.transparent=true
+      o.material.opacity=.12
+      o.material.depthWrite=false
+    })
+    target.traverse(o=>{
+      if(!o.isMesh)return
+      o.material.color.set(0xd97036)
+      o.material.transparent=false
+      o.material.opacity=1
+      o.material.depthWrite=true
+    })
+    $('original').hidden=false
+    $('original').onclick=()=>{mode(false,!original.visible);fit()}
+    document.querySelector('aside h1').textContent='Local zones'
+    $('size').textContent=dims(extent)+' mm · '+members.length+' zones · '+payload.geometry.contacts.length+' interfaces'
+  }
   const entries=members.map(p=>{
     const node=gltf.scene.getObjectByName(p.id)
     if(!node)throw Error('Missing member '+p.id)
     const button=document.createElement('button'),detail=document.createElement('span')
     button.textContent=p.id.replaceAll('_',' ')
     detail.textContent=p.profile.type.replaceAll('_',' ')+' · '+dims(p.size_mm)
+    if(original){
+      const neighbors=payload.geometry.contacts
+        .filter(c=>c.from===p.id||c.to===p.id).map(c=>(c.from===p.id?c.to:c.from).replaceAll('_',' '))
+      detail.textContent=dims(p.size_mm)+' mm · '+(neighbors.join(', ')||'No neighbors')
+      button.style.borderLeft='8px solid '+p.color
+    }
     if(p.material){
       button.textContent=p.instance+' · '+(p.layer?'Layer '+p.layer:'Core')
       detail.textContent=p.material+' · '+(p.thickness_mm?Number(p.thickness_mm.toFixed(8))+' mm · ':'')+dims(p.size_mm)
@@ -103,7 +135,7 @@ async function mount({THREE,GLTFLoaderClass,OrbitControlsClass,payload,dec}){
     if(!width||!height)return
     renderer.setSize(width,height,false)
     camera.aspect=width/height
-    const ball=new THREE.Box3().setFromObject(gltf.scene).getBoundingSphere(new THREE.Sphere())
+    const ball=new THREE.Box3().setFromObject(original?.visible?original:gltf.scene).getBoundingSphere(new THREE.Sphere())
     const direction=camera.position.clone().sub(controls.target).normalize()
     const distance=1.08*ball.radius/Math.sin(Math.atan(Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect)))
     camera.near=distance/1000
@@ -135,12 +167,17 @@ async function mount({THREE,GLTFLoaderClass,OrbitControlsClass,payload,dec}){
   }
   $('layers').hidden=!maxDepth
   $('layers').onclick=()=>peel((peeled+1)%(maxDepth+1))
-  function mode(drawing){
+  function mode(drawing,parent=false){
+    if(original){
+      original.visible=parent
+      gltf.scene.visible=!parent
+      $('original').textContent=parent?'Local zones':'Source assembly'
+    }
     $('drawing').hidden=!drawing
     $('mode').textContent=drawing?'3D model':'Drawing'
-    $('spread').disabled=drawing
+    $('spread').disabled=drawing||parent
     $('layers').disabled=drawing
-    $('status').textContent=drawing?'Exploded drawing · illustrative separation':'Drag to orbit · scroll to zoom · select a member to highlight it'
+    $('status').textContent=parent?'Original member · '+payload.target+' · replacement fit not checked':drawing?'Exploded drawing · illustrative separation':'Drag to orbit · scroll to zoom · select a member to highlight it'
   }
   function reset(){
     mode(false)
@@ -149,9 +186,9 @@ async function mount({THREE,GLTFLoaderClass,OrbitControlsClass,payload,dec}){
     peel(0)
     separate()
   }
-  for(const item of entries)item.button.onclick=()=>{mode(false);focus(item)}
+  for(const item of entries)item.button.onclick=()=>{mode(false);focus(item);if(original)fit()}
   controls.addEventListener('change',draw)
-  $('mode').onclick=()=>mode($('drawing').hidden)
+  $('mode').onclick=()=>{mode($('drawing').hidden);if(original)fit()}
   $('reset').onclick=reset
   $('spread').oninput=separate
   new ResizeObserver(fit).observe($('view').parentNode)

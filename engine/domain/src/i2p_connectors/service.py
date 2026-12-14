@@ -66,6 +66,12 @@ def structure_cad(directory, inputs, profiles, configuration_values=None):
     return generate(directory, inputs, profiles, configuration(configuration_values))
 
 
+def topology_cad(folder, pin, surface_folder, surface_pin, design, directory, configuration_values=None):
+    from .adapters.topology_cad import process
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return process(folder, pin, surface_folder, surface_pin, design, directory, configuration(configuration_values))
+
+
 def surface_cad(folder, pin, options, directory, configuration_values=None):
     from .adapters.surface_cad import process
     registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)

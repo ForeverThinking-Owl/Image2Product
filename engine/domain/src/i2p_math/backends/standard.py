@@ -3,7 +3,7 @@ from ..contracts import exact,finite,finite_tree,require,vector
 from ..units import mm,count
 from ..geometry.spatial import contact_rectangles
 from ..geometry.projective import rectify_plane
-from ..geometry import soft_surface
+from ..geometry import soft_surface, topology
 from ..manufacturing import cover, layers, member_stock
 from .. import rigid_stability
 from ..manufacturing.guillotine import guillotine_plan,verify_guillotine
@@ -37,6 +37,8 @@ from ..vertical_strength import ALGORITHM as VERTICAL_STRENGTH, parse as parse_v
 from ..structural_stiffness import ALGORITHM as STRUCTURAL_STIFFNESS, parse_inputs as parse_structural_stiffness, solve as cabinet_stiffness_racking_check
 
 KEYWORD_OPERATIONS = {
+    topology.GRAPH: topology.graph,
+    topology.PATCHES: topology.subdivide,
     soft_surface.ALGORITHM: soft_surface.solve,
     cover.ALGORITHM: cover.solve,
     layers.ALGORITHM: layers.solve,
