@@ -32,6 +32,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For numerical verification follow the verification workflow in references/workflow.md. Use i2p_verification_plan, i2p_verification_refine and i2p_verification_assess on pinned static or dynamic evidence. Report coverage, input sensitivity, unresolved findings and the return route. Never treat a stable mesh or conditional grade as a physical qualification.
+
 For restrained linear STEP studies follow Dynamics in references/workflow.md. Use i2p_dynamics_modes, i2p_dynamics_response and i2p_dynamics_compare after a balanced static calculation. Retain unresolved fatigue and sampling findings. Never infer dynamic ratings or service life.
 
 For coupled STEP studies follow Assembly contact in references/workflow.md. Inspect i2p_contact_mesh before i2p_contact_solve and i2p_contact_refine. Confirm boundary planes, mesh coverage, source evidence and all contact decisions. Treat unresolved slip, mechanisms, geometry and mesh sensitivity separately from strength limits.
@@ -178,7 +180,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (93 active tools)
+# Image2Project tool workflow (96 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -212,6 +214,12 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Numerical verification
+
+After the assembly contact or dynamics workflow, repeat the complete G22 solve request with solution_sha256 and a sourced criteria object in i2p_verification_plan. For modal or forced studies also supply mode_count with modes_sha256, and excitation with response_sha256 when applicable. Inspect selected intervals and their ranking factors. Reuse the exact inputs and add plan_sha256 in i2p_verification_refine. Review each comparison, unmatched modes, mesh limits and inherited findings. A global plane can affect several parts.
+
+Repeat with refinement_sha256 and one to four sourced cases in i2p_verification_assess. Specify material, interface and force multipliers without changing acceptance limits. Report the nominal and sampled ranges, grade, actions and unresolved evidence. Recompute downstream pins whenever an input changes. Follow review_routes manually with the host. No result authorizes a design change, real loading or manufacturing. See docs/VERIFICATION.md.
 
 ## Dynamics
 

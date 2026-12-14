@@ -34,7 +34,11 @@ def numeric(excitation, parts):
 
 
 def evaluate(model, scenario, count, excitation=None, pins=None):
-    baseline = contact.evaluate(model, scenario)
+    return from_static(model, scenario, count, excitation, pins, contact.evaluate(model, scenario))
+
+
+def from_static(model, scenario, count, excitation, pins, baseline):
+    """Continue from a freshly computed internal static result."""
     solution = baseline["solution_sha256"]
     if pins is not None:
         require(solution == pins["solution_sha256"], "Changed G22 solution")

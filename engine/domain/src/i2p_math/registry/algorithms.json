@@ -1376,6 +1376,28 @@
       "fallback_backend": "python_stdlib"
     },
     {
+      "id": "engineering.modal_correlation",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "previous",
+        "current"
+      ],
+      "description": "One-to-one mode matching and repeated-mode subspace screening",
+      "formula": "Restrict each shape to shared owner-coordinate nodes. Maximize total squared normalized inner product over permutations. For each repeated reference cluster, subtract the summed orthogonal projection loss from one for a conservative similarity bound.",
+      "assumptions": [
+        "Unweighted common nodal translations in the same coordinates and units. Supply equal, ordered mode counts.",
+        "A relative adjacent frequency gap of 1e-5 groups repeated reference modes. Truncated clusters and missing nodes require review."
+      ],
+      "source": "https://www.sciencedirect.com/science/article/pii/S0888327002914688",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
       "id": "engineering.rigid_body_stability",
       "group": "engineering",
       "version": "1.0.0",

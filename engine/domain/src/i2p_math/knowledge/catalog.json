@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.33.0",
+  "catalog_version": "1.34.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -1102,6 +1102,21 @@
         "engineering.bonded_modal_response"
       ],
       "source": "https://docs.software.vt.edu/abaqusv2025/English/SIMACAEANLRefMap/simaanl-c-steadystdyn.htm"
+    },
+    {
+      "id": "model.modal_correlation",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "One-to-one mode matching and repeated-mode subspace screening",
+      "statement": "Restrict each shape to shared owner-coordinate nodes. Maximize total squared normalized inner product over permutations. For each repeated reference cluster, subtract the summed orthogonal projection loss from one for a conservative similarity bound.",
+      "assumptions": [
+        "Unweighted common nodal translations in the same coordinates and units. Supply equal, ordered mode counts.",
+        "A relative adjacent frequency gap of 1e-5 groups repeated reference modes. Truncated clusters and missing nodes require review."
+      ],
+      "algorithms": [
+        "engineering.modal_correlation"
+      ],
+      "source": "https://www.sciencedirect.com/science/article/pii/S0888327002914688"
     },
     {
       "id": "model.rigid_body_stability",

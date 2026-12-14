@@ -43,6 +43,9 @@ async function contactStudy(context,operation){
   }
   return runConnector(operation,input,{configured:config.pythonPath,signal})
 }
+export const verificationPlan=context=>contactStudy(context,'verification_plan')
+export const verificationRefine=context=>contactStudy(context,'verification_refine')
+export const verificationAssess=context=>contactStudy(context,'verification_assess')
 export const dynamicsModes=context=>contactStudy(context,'dynamics_modes')
 export const dynamicsResponse=context=>contactStudy(context,'dynamics_response')
 export const dynamicsCompare=context=>contactStudy(context,'dynamics_compare')

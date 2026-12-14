@@ -1,4 +1,4 @@
-# Image2Project tool workflow (93 active tools)
+# Image2Project tool workflow (96 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,12 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Numerical verification
+
+After the assembly contact or dynamics workflow, repeat the complete G22 solve request with solution_sha256 and a sourced criteria object in i2p_verification_plan. For modal or forced studies also supply mode_count with modes_sha256, and excitation with response_sha256 when applicable. Inspect selected intervals and their ranking factors. Reuse the exact inputs and add plan_sha256 in i2p_verification_refine. Review each comparison, unmatched modes, mesh limits and inherited findings. A global plane can affect several parts.
+
+Repeat with refinement_sha256 and one to four sourced cases in i2p_verification_assess. Specify material, interface and force multipliers without changing acceptance limits. Report the nominal and sampled ranges, grade, actions and unresolved evidence. Recompute downstream pins whenever an input changes. Follow review_routes manually with the host. No result authorizes a design change, real loading or manufacturing. See docs/VERIFICATION.md.
 
 ## Dynamics
 

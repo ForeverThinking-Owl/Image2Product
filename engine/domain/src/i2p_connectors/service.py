@@ -206,6 +206,21 @@ def dynamics_compare(request, configuration, verified_step=None):
     return compare(request, configuration, verified_step)
 
 
+def verification_plan(request, configuration, verified_step=None):
+    from .adapters.verification import plan
+    return plan(request, configuration, verified_step)
+
+
+def verification_refine(request, configuration, verified_step=None):
+    from .adapters.verification import refine
+    return refine(request, configuration, verified_step)
+
+
+def verification_assess(request, configuration, verified_step=None):
+    from .adapters.verification import assess
+    return assess(request, configuration, verified_step)
+
+
 def process_catalog(request, source):
     from i2p_domain.process_plan import catalog
     return catalog(request, source)

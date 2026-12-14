@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {dynamicsModes,dynamicsResponse,dynamicsCompare,contactMesh,contactSolve,contactRefine,simulationModel,simulationSolve,simulationOptimize,mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
+import {verificationPlan,verificationRefine,verificationAssess,dynamicsModes,dynamicsResponse,dynamicsCompare,contactMesh,contactSolve,contactRefine,simulationModel,simulationSolve,simulationOptimize,mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -96,7 +96,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[dynamicsModes,'i2p_dynamics_modes'],[dynamicsResponse,'i2p_dynamics_response'],
+    const names=new Map([[verificationPlan,'i2p_verification_plan'],[verificationRefine,'i2p_verification_refine'],
+      [verificationAssess,'i2p_verification_assess'],[dynamicsModes,'i2p_dynamics_modes'],[dynamicsResponse,'i2p_dynamics_response'],
       [dynamicsCompare,'i2p_dynamics_compare'],[contactMesh,'i2p_contact_mesh'],[contactSolve,'i2p_contact_solve'],[contactRefine,'i2p_contact_refine'],
       [simulationModel,'i2p_simulation_model'],[simulationSolve,'i2p_simulation_solve'],[simulationOptimize,'i2p_simulation_optimize'],
       [mechanicsModel,'i2p_mechanics_model'],[mechanicsCheck,'i2p_mechanics_check'],[mechanicsFeedback,'i2p_mechanics_feedback'],
@@ -481,6 +482,21 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   cadTool(true,'Replay the pinned dynamic response. Compare declared damping and bond stiffness variants under identical loads and limits. No changes applied.',
     object({...responseInputs,response_sha256:binding,alternatives:list(dynamicVariant,3,1)},
       [...responseKeys,'response_sha256','alternatives']),dynamicsCompare)
+  const criteria=all({source:string(240),max_rounds:{type:'integer',minimum:2,maximum:3},
+    planes_per_round:{type:'integer',minimum:1,maximum:3},max_change:positive,min_similarity:positive})
+  const verification={...responseInputs,response_sha256:binding,criteria}
+  const verifyKeys=[...contactKeys,'solution_sha256','criteria']
+  const uncertaintyCase=all({id:string(40),source:string(240),
+    materials:mapOf(all({elastic_modulus_factor:positive,density_factor:positive})),
+    interfaces:mapOf(all({normal_factor:positive,tangential_factor:positive})),
+    static_force_factor:positive,dynamic_force_factor:positive})
+  cadTool(true,'Replay G22 static, G23 modal or G23 response inputs with their solution and optional dynamic digests. Inspect mesh priorities before refinement.',
+    object(verification,verifyKeys),verificationPlan)
+  cadTool(true,'Repeat the verification plan with plan_sha256. Refine STEP grid planes and check successive changes, mode correspondence and coverage.',
+    object({...verification,plan_sha256:binding},[...verifyKeys,'plan_sha256']),verificationRefine)
+  cadTool(true,'Replay verified refinement with both plan_sha256 and refinement_sha256. Recompute sourced perturbations on the final grid and inspect review actions.',
+    object({...verification,plan_sha256:binding,refinement_sha256:binding,cases:list(uncertaintyCase,4,1)},
+      [...verifyKeys,'plan_sha256','refinement_sha256','cases']),verificationAssess)
   const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
     sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
     profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),
