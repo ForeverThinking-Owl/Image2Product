@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.29.0",
+  "catalog_version": "1.30.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -111,7 +111,8 @@
     "model.soft_surface",
     "model.cover_development",
     "model.contact_graph",
-    "model.adaptive_surface"
+    "model.adaptive_surface",
+    "algorithm.discrete_frontier"
   ],
   "category_files": {
     "theorem": "theorems/entries.json",

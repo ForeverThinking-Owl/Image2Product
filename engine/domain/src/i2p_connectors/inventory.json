@@ -636,6 +636,7 @@
             "notes": "For rotating_corner_shelf, probe that profile for an offline articulated Web preview and independently rechecked STEP drafts. Use motion_scenario for the ideal wall check. Inspect wall status separately from job success. Shelf print_scale (0.01..1, default 0.1) controls a fixed 90-degree display STL. Only the print copy fills the pivot clearance. Physical printing is untested. Check the nominal DXF and sleeve review separately. Supply pivot_spec for a sourced dimensional check. No material, fastening or process approval. The open cabinet provides nominal STEP assembly/parts, GLB, fused scaled STL, panel schedule and projected-bound SVG. Explicit machined_joinery mode creates drilled-panel and nominal cylindrical dowel STEP engineering drafts with fresh readback; no general mating solver or production release. Probe before use.",
             "design_orchestration": {
               "plan": "i2p_design_plan",
+              "optimize": "i2p_design_optimize",
               "tool": "i2p_design_run",
               "authority": "CONCEPT_ONLY",
               "production_release": "NONE",
@@ -740,6 +741,7 @@
               "i2p_structure_package_check",
               "i2p_structure_preflight",
               "i2p_structure_workflow",
+              "i2p_design_optimize",
               "i2p_design_plan",
               "i2p_design_run",
               "i2p_topology_plan",

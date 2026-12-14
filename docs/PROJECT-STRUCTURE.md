@@ -176,6 +176,8 @@ Manufacturing integration implementation: engine/domain/src/i2p_math/manufacturi
 
 [Manufacturing preflight](STRUCTURE-PREFLIGHT.md) uses structure_preflight_intake.py to read pinned G5 archives and replay nesting. The domain module structure_preflight.py compares declared setups, lot dimensions and first-article readings using the shared fit.py solver, linear chains and planar fixture checks.
 
+[Design optimization](DESIGN-OPTIMIZATION.md) uses i2p_domain/design_search.py for protected proposal edits and metrics, the design_optimize.py connector adapter for repeated G11 checks and i2p_math/optimization.py for constrained ranking.
+
 [Design orchestration](DESIGN-ORCHESTRATION.md) uses i2p_domain/design.py for role hypotheses and kit placement rules. The design_plan.py adapter compiles the nominal checks and stage inputs. The software bridge design.js dispatches only local candidate handlers and verifies checkpoint bindings.
 
 [Structure workflow](STRUCTURE-WORKFLOW.md) uses structure_routes.py for shared catalog decisions, structure_workflow.py for read-only planning and the structure-workflow.js transport for source and snapshot verification.

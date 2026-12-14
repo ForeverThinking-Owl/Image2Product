@@ -33,6 +33,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For constrained alternatives, use i2p_design_optimize on a selected G11 proposal. Follow Design optimization in references/workflow.md. Preserve fixed targets, original test conditions and warnings. Review the chosen design separately before CAD.
+
 Use i2p_design_plan for alternative structures, missing inputs and a joint preflight. Follow Design orchestration in references/workflow.md. Only run i2p_design_run on reviewed local concept inputs. Preserve role gaps, cover warnings and receipt pairs across handoffs.
 
 For reusable parts, soft covers or laminated panels use i2p_component_assembly, then the separate local component CAD and integrity tools. Follow Component assemblies in the shared workflow reference. Never transfer rigid-frame verification to a new composite variant.

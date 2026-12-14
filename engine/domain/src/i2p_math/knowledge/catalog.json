@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.29.0",
+  "catalog_version": "1.30.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -1146,6 +1146,20 @@
         "geometry.adaptive_surface"
       ],
       "source": null
+    },
+    {
+      "id": "algorithm.discrete_frontier",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Constrained discrete selection and Pareto frontier",
+      "statement": "Apply inclusive bounds, then sort feasible rows lexicographically in declared priority order. Keep each row with no competitor as good in every objective and strictly better in at least one.",
+      "assumptions": [
+        "Finite comparable scalar metrics in consistent units per column. Exact comparisons on supplied values, with stable input order on ties.",
+        "Optimality applies only to the supplied rows. No interpolation or certification of the underlying models."
+      ],
+      "algorithms": [
+        "optimization.discrete_frontier"
+      ]
     }
   ]
 }

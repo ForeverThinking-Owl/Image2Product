@@ -1403,6 +1403,29 @@
       "native_transport": null,
       "input_adapter": "python",
       "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "optimization.discrete_frontier",
+      "group": "optimization",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "rows",
+        "bounds",
+        "objectives"
+      ],
+      "description": "Constrained discrete selection and Pareto frontier",
+      "formula": "Apply inclusive bounds, then sort feasible rows lexicographically in declared priority order. Keep each row with no competitor as good in every objective and strictly better in at least one.",
+      "assumptions": [
+        "Finite comparable scalar metrics in consistent units per column. Exact comparisons on supplied values, with stable input order on ties.",
+        "Optimality applies only to the supplied rows. No interpolation or certification of the underlying models."
+      ],
+      "source": null,
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
     }
   ],
   "cabinet_fields": [

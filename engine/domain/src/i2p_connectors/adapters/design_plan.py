@@ -21,7 +21,7 @@ def fingerprint(data):
     return hashlib.sha256(raw).hexdigest()
 
 
-def preflight(result, steps, base, recipe, request):
+def preflight(result, steps, base, recipe, request, observations):
     model = components.assemble(base, recipe)
     foam = soft_surface.targets(model, recipe)
     _, eligible = topology.members(model)
@@ -32,6 +32,8 @@ def preflight(result, steps, base, recipe, request):
     surface = None
     if "study" in request:
         surface = soft_surface.study(request["study"], foam)
+        if observations is not None:
+            observations["surface"] = surface
         pattern = surface["pattern"]
         result["surface"] = dict(pattern_status=pattern["status"], failed_strips=pattern["failed_strips"],
                                  response_status=surface["surface"]["response"]["status"])
@@ -45,7 +47,7 @@ def preflight(result, steps, base, recipe, request):
         steps.append(("topology", dict(design=request["design"])))
 
 
-def compile_plan(request, source):
+def compile_plan(request, source, observations=None):
     _fields(request, (), ("briefs", "subjects", "host", "available_tools", "target_id", *OPTIONS), "design")
     require(all(isinstance(request[k], dict) for k in OPTIONS if k in request), "Omit unspecified design sections")
     start = {k: v for k, v in request.items() if k not in OPTIONS}
@@ -105,7 +107,7 @@ def compile_plan(request, source):
         base = geometry(draft["draft"], resolved.get("profiles", {}))["members"]
         steps.append(("structure", draft["next_call"]["arguments"]))
     if recipe is not None:
-        preflight(result, steps, base, recipe, request)
+        preflight(result, steps, base, recipe, request, observations)
         result["scope"] = "LAYERED_CONCEPT" if not base else "EXTENDED_RIGID_CONCEPT"
     comparison = compare_roles(item, base, kit, recipe)
     result["role_review"] = comparison

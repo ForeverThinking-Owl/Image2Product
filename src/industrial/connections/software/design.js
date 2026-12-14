@@ -14,12 +14,15 @@ const actions=new Map([
   ['topology',[topologyCad,'topology_id','topology_sha256',['component','surface']]]
 ])
 
-export async function designPlan({args,config,store,signal}){
+export const designPlan=context=>readDesign(context,'design_plan')
+export const designOptimize=context=>readDesign(context,'design_optimize')
+
+async function readDesign({args,config,store,signal},operation){
   const {run_id,source_binding_sha256,...request}=args
   const source=store?await store.discoverySource():null
   if(source?.source_binding_sha256!==source_binding_sha256)
     throw Error('Refresh the source binding for this run')
-  const plan=await runConnector('design_plan',{request,source},{configured:config.pythonPath,signal})
+  const plan=await runConnector(operation,{request,source},{configured:config.pythonPath,signal})
   if(store&&sha(bytes(await store.source()))!==source_binding_sha256)throw Error('Source changed during planning')
   return plan
 }

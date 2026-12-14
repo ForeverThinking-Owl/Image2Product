@@ -1,4 +1,4 @@
-# Image2Project tool workflow (60 active tools)
+# Image2Project tool workflow (61 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,12 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Design optimization
+
+Call i2p_design_optimize on the original G11 planning input without search to inspect the baseline, locked parameters and adjustable fields. Keep the actual source and host evidence. Supply search with source, variables, bounds and ordered objectives. Only vary proposed dimensions or section, module, cover and relief options. Use field and optional key from the discovery output and specify values. Each bound names a metric and min or max or both. Each objective names a metric and direction min or max. Variable metrics v0 through v5 follow input order. The grid includes all originals and permits at most 96 combinations. Omit refinements for discrete choices. Up to three rounds may interpolate every continuous variable.
+
+Review violations, cover diagnostics, role warnings and tradeoffs. No feasible sample does not prove impossibility. Never weaken established constraints to force an answer. Repeat with selection containing search_sha256 and a feasible candidate_id to compare another design. Pass next_call.arguments to i2p_design_plan and compare plan_sha256. Only use i2p_design_run after review. Report sampled scope and manufacturing HOLD. See docs/DESIGN-OPTIMIZATION.md.
 
 ## Design orchestration
 

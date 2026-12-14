@@ -96,6 +96,12 @@ def structure_verify(folder, receipt_sha256, study_id, study_sha256, scenario, c
     return verify(folder, receipt_sha256, study_id, study_sha256, scenario, configuration(configuration_values))
 
 
+def design_optimize(request, source):
+    from .adapters.design_optimize import optimize
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return optimize(request, source)
+
+
 def design_plan(request, source):
     from .adapters.design_plan import compile_plan
     registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
