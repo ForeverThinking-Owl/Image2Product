@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.52.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.53.0-alpha.1` is the development baseline.
 
 ## Start a design project
 
@@ -15,6 +15,8 @@ Use [the two project actions](docs/PROJECTS.md) for panel furniture. Pass a brie
 [Material planning](docs/PROJECT-MATERIALS.md) compares sheet sizes and inspected offcuts using the same cores, finishes and fittings. Ask for materials to see layouts, yield, remaining stock and itemized direct costs. The engine can plan with trial sizes while prices are missing.
 
 [Assembly guidance](docs/PROJECT-INSTALLATION.md) searches panel entry sides and installation order. Replay steps on the reviewed model, inspect blocked approaches, then open the illustrated guide for numbered parts, fittings, drawing links and tool clearance assumptions.
+
+[Dimensional inspection](docs/PROJECT-QUALITY.md) builds a first article form from drawing tolerances, feature datums and fitting pairs. Record specimen results separately from the design. Trace failed or uncertain readings to the affected assembly steps, log reviewed actions and require fresh evidence on reinspection.
 
 ## Who does what
 

@@ -12,6 +12,8 @@ For [persistent projects](PROJECTS.md), src/industrial/product/projects.js handl
 
 [Assembly guidance](PROJECT-INSTALLATION.md) uses project_installation.py for bounded search and the shared assembly motion sweep. Domain project_instructions.py renders the guide and numbered view. Application project_instructions.py checks the revision before publication. The existing studio replays the computed paths.
 
+[Dimensional inspection](PROJECT-QUALITY.md) uses domain project_quality.py for characteristics and interval decisions, project_inspection.py for the specimen lifecycle and project_quality_page.py for inspection documents. Application project_quality.py verifies the plan and replays the case history. The existing project store seals inspection events under the project lock, independently of CAD publication.
+
 Source of truth: VERSION and RELEASE.json. The repository root is the single shared core; host-specific adapters are isolated under platforms/. Host-required discovery manifests remain at the root. Build outputs contain generated copies for installation, not additional source implementations.
 
 ```text

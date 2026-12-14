@@ -177,3 +177,41 @@ class Projects:
         if data:
             atomic(target,data)
         return decode(read(target,limit=8192)) if os.path.lexists(target) else None
+
+    def quality_index(self):
+        path = self.folder/"quality-index"
+        if not os.path.lexists(path):
+            return {}
+        raw = read(path,limit=4*1024*1024)
+        require(sha(raw[64:]).encode()==raw[:64],"Inspection index integrity error")
+        return decode(raw[64:])
+
+    def quality_snapshot(self, digest):
+        require(is_digest(digest),"Invalid inspection pointer")
+        folder = directory(self.folder,"inspection-"+digest)
+        manifest = decode(read(folder/"manifest.json",digest))
+        require(manifest["project_id"]==self.key,"Mismatched inspection project")
+        data = {}
+        for name,h in manifest["files"].items():
+            require(re.fullmatch("[a-z-]+[.](json|html|csv)",name),"Invalid inspection artifact")
+            data[name] = read(folder/name,h)
+        return folder,manifest,data
+
+    def save_quality(self,index,case,summary,assets,encode):
+        parent = index.get(case,{}).get("digest")
+        manifest = encode(dict(project_id=self.key,parent=parent,files={name:sha(data) for name,data in assets.items()}))
+        digest = sha(manifest)
+        dest = self.folder/("inspection-"+digest)
+        if os.path.lexists(dest):
+            self.quality_snapshot(digest)
+        else:
+            with tempfile.TemporaryDirectory(dir=self.folder) as tmp:
+                stage = directory(Path(tmp),"inspection",True)
+                for name,data in assets.items():
+                    (stage/name).write_bytes(data)
+                (stage/"manifest.json").write_bytes(manifest)
+                stage.rename(dest)
+        data = encode({**index,case:dict(summary,digest=digest)})
+        require(len(data)<4*1024*1024-64,"Inspection index full")
+        atomic(self.folder/"quality-index",sha(data).encode()+data)
+        return dest

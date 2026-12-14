@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.52.0-alpha.1",
+  "version": "0.53.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 99,
@@ -9,6 +9,10 @@
     "tools": ["i2p_project_start", "i2p_project_continue"],
     "model": "i2p-product/2.0",
     "fittings": "i2p-fittings/1.0",
+    "quality": "i2p-inspection-plan/1.0",
+    "quality_files": ["quality.html", "quality-plan.json", "inspection-plan.csv", "measurements.csv"],
+    "inspection": "i2p-inspection/1.0",
+    "inspection_records": ["inspection.html", "inspection-record.json", "inspection-results.csv", "findings.csv"],
     "installation": "i2p-installation/1.0",
     "installation_files": ["assembly.html", "assembly.json", "assembly-order.svg", "assembly-steps.csv", "assembly-checks.csv"],
     "materials": "i2p-stock/1.0",

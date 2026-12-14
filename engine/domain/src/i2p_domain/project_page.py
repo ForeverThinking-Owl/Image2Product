@@ -76,6 +76,8 @@ def page(doc, exported=False, studio=None):
         links += ' <a href="materials.html">Materials and costs</a>'
     if exported and "installation" in ir:
         links += ' <a href="assembly.html">Installation guide</a> <a href="assembly-order.svg">Numbered view</a>'
+    if exported and "quality" in ir:
+        links += ' <a href="quality.html">Inspection plan</a> <a href="measurements.csv">Measurement form</a>'
     register = ir.get("drawings")
     if exported and register:
         links += ' <a href="drawings.html">Drawings</a> <a href="drawings.pdf">PDF</a> <a href="bom.csv">BOM</a>'
@@ -93,6 +95,12 @@ def page(doc, exported=False, studio=None):
                   "img-src data: blob:; connect-src blob: data:; base-uri 'none'; form-action 'none'")
         lines.insert(1,'<meta http-equiv="Content-Security-Policy" content="'+policy+'">')
         lines.insert(3,'<style>'+studio["style"]+'</style>'+workspace(studio,doc,exported)+'<div id="record">')
+    if "quality" in ir:
+        from .project_quality import summary
+        info = summary(ir["quality"])
+        lines.insert(-1,'<details><summary>Dimensional inspection · '+str(info["checks"])+' checks · '+info["status"]+
+                     '</summary><p>Direct observations · '+str(info["readings"])+'</p><p>Missing tolerance groups · '+
+                     label(info["missing_limits"] or "None")+'</p><p>Plan only. Specimen results are separate records.</p></details>')
     if "installation" in ir:
         from .project_instructions import overview
         lines.insert(-1,overview(ir["installation"]))

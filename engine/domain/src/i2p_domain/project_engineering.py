@@ -2,7 +2,7 @@
 from . import assembly_model, process_plan, supply
 from .design import fingerprint
 from .project_appearance import appearance
-from . import project_drawings, project_stock, project_installation
+from . import project_drawings, project_stock, project_installation, project_quality
 from .project_features import generate, link_operations
 from .design_knowledge import guide
 from .project_structure import compose, layout, XYZ
@@ -264,6 +264,7 @@ def build(facts,previous_look=None):
                 scope="Conditional geometry and process study. All manufacturing remains on hold.")
     ir["materials"] = project_stock.plan_for(ir)
     assembly = ir["installation"] = project_installation.plan_for(ir)
+    ir["quality"] = project_quality.plan_for(ir)
     if assembly["status"]!="ROUTE_FOUND":
         ir["actions"].append(dict(target="installation",reason=assembly["status"],
                                   recommendation="Review pending panels, approach constraints and fixture clearances."))
@@ -282,7 +283,7 @@ def differences(before, after):
         return {k:f["value"] for k,f in ir.get("facts",{}).items()}
     a,b = values(before), values(after)
     changed = sorted(k for k in set(a)|set(b) if a.get(k)!=b.get(k))
-    affected = [k for k in ("recipe","operations","loads","tolerances","connections","criteria","fabrication","appearance","drawings","materials","installation")
+    affected = [k for k in ("recipe","operations","loads","tolerances","connections","criteria","fabrication","appearance","drawings","materials","installation","quality")
                 if before.get(k)!=after.get(k)]
     if delta("parts"):
         affected.extend(["material_schedule","cost_review"])

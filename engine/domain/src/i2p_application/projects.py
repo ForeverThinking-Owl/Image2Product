@@ -13,6 +13,8 @@ from .revisions import decode, sha
 from .fitting_schedules import schedules
 from . import project_documents, project_remnants, project_materials, project_instructions
 from i2p_domain import project_stock, project_installation
+from . import project_quality
+from i2p_domain.project_quality import QUERIES as QUALITY
 from .project_visual import ARTIFACTS, presentation, studio_page
 
 SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
@@ -62,6 +64,8 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                 names = names | project_materials.FILES
             if "installation" in ir:
                 names = names | project_instructions.FILES
+            if "quality" in ir:
+                names = names | project_quality.FILES
             delivery = store.delivery(pin,names)
             if not delivery:
                 failure = store.record_failure(pin)
@@ -173,6 +177,9 @@ def output(store, pin, doc, action="", notice=None, execute=False):
             result.update(features=[f for f in plan["features"] if f["part_id"]==selected],
                           placements=[h for h in plan["hardware"] if selected in h["parts"]])
         result.update(part=parts[selected],related=[c for c in ir["connections"].values() if selected in c["parts"]])
+    project_quality.describe(result,store,ir,pin,action,selected)
+    if delivery and "quality" in ir:
+        files.update({k:str(delivery/v) for k,v in project_quality.PATHS.items()})
     return result
 
 
@@ -211,6 +218,8 @@ def publish(store, pin, doc, task, runtime, configuration):
         assets.update(project_materials.package(doc,pin,assets,encode))
     if "installation" in ir:
         assets.update(project_instructions.package(doc,pin,assets,encode))
+    if "quality" in ir:
+        assets.update(project_quality.package(doc,pin,assets,encode))
     assets["index.html"] = studio_page(doc,runtime,page,geometry,assets.get("appearance.glb"))
     assets["project.json"] = encode(doc)
     require(sha(assets["project.json"])==pin,"Revision serialization changed")
@@ -228,7 +237,7 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
             return publish(store,*store.load(),request,runtime,configuration or {})
     start = operation=="project_start"
     _fields(request, ("brief",) if start else ("project_id",),
-            ("request_id","changes","observations")+(("reuse_project_id",) if start else ("reply","expected_revision")),
+            ("request_id","changes","observations")+(("reuse_project_id",) if start else ("reply","expected_revision","inspection")),
             "project request")
     text = request["brief"] if start else request.get("reply","")
     require(isinstance(text,str) and len(text)<=4000 and (not start or text.strip() or image), "Enter a short brief or image")
@@ -254,6 +263,16 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
     observations = request.get("observations",{})
     with store.locked():
         pin,old = store.load()
+        if "inspection" in request:
+            require(old and not {"reply","changes","observations"}.intersection(request),
+                    "Submit inspection evidence separately from edits or approval")
+            if "expected_revision" in request:
+                require(integer(request["expected_revision"],"revision",1,10**9)==old["revision"],"Stale inspection revision")
+            inspection,files = project_quality.process(store,pin,old,request,encode,now)
+            result = output(store,pin,old)
+            result["inspection"] = inspection
+            result["files"].update(files)
+            return result
         if old and key:
             for prev,d in history(store,pin,old):
                 if d["request_id"]==key:
@@ -274,7 +293,7 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
             if old["state"]=="REVIEWED" or not review or previous["required"]:
                 notice = None if old["state"]=="REVIEWED" else "Complete and review this design before exporting."
                 return output(store,pin,old,notice=notice,execute=action in EXPORT)
-        if not start and not edits and not observations and (action in RESUME or action in project_installation.QUERIES or action in ("stock","materials","cost","排料","物料","成本","余料") or
+        if not start and not edits and not observations and (action in RESUME or action in QUALITY or action in project_installation.QUERIES or action in ("stock","materials","cost","排料","物料","成本","余料") or
                 any(action in (k.lower(),"查看"+k.lower()) for k in previous["parts"])):
             return output(store,pin,old,action)
         revision = old["revision"]+1 if old else 1
