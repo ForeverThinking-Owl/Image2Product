@@ -9,6 +9,10 @@ G8 creates nominal design studies for reusable solid components and composite se
 3. After reviewing the proposal, send the same arguments to `i2p_component_cad` with the local CadQuery environment configured as for G2. Only plugin workers run. The optional parent is reconstructed from pinned inputs and its STEP is independently read before export. The original remains unchanged.
 4. Keep component_id and component_sha256. Pass both and the original run_id if applicable to `i2p_component_cad_check` in the same workspace. This checks the receipt, every file, the parent and the current source binding by digest. It does not rerun CAD. Changed assumptions require a fresh study.
 
+## Explore a soft component
+
+Use the component pins with [i2p_surface_study](SOFT-SURFACE.md) to list foam solids. G9 creates an independent rectangular proposal from the selected spans. Keep the original assembly and its checks separate.
+
 ## A reusable padded module
 
 This independent proposal uses illustrative densities and dimensions. Both instances reference one component. Swap a material record to study a variant. Copy the component and its material declarations to reuse it in another product.

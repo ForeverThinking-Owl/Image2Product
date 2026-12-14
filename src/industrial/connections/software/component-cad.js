@@ -37,7 +37,7 @@ async function components({args,config,store,runsRoot,signal},plan){
     if(input.folder)await parent(args,store,runsRoot)
     return result
   }
-  const folder=await scope(store,runsRoot,true,true)
+  const folder=await scope(store,runsRoot,true,'component')
   return publish({parent:folder,execute,args,source_binding_sha256,store,signal,
     layout:'component_assembly',contract:contract(runsRoot)})
 }
@@ -50,7 +50,7 @@ export async function componentCad(context){
   if(check){
     const id=args.component_id
     if(!valid(id))throw Error('Invalid component_id')
-    const folder=path.join(await scope(store,runsRoot,false,true),id)
+    const folder=path.join(await scope(store,runsRoot,false,'component'),id)
     result=await inspect(folder,id,args.component_sha256,store,contract(runsRoot))
   }else result=await components(context,false)
   const {preview_id,receipt_sha256,...rest}=result

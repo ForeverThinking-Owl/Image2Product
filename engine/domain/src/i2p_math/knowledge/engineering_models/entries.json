@@ -333,5 +333,35 @@
       "manufacturing.layered_assembly"
     ],
     "source": null
+  },
+  {
+    "id": "model.soft_surface",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Bicubic foam surface with imposed compression",
+    "statement": "Integrate tensor cubic Bernstein heights by averaging all 16 poles. Interpolate declared pressure at local indentation divided by free height and integrate over projected area by trapezoids.",
+    "assumptions": [
+      "Rectangular reference footprint and independent vertical columns.",
+      "Monotone declared stress curve. No extrapolation, lateral coupling, time dependence or physical qualification."
+    ],
+    "algorithms": [
+      "engineering.soft_surface"
+    ],
+    "source": null
+  },
+  {
+    "id": "model.cover_development",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Registered rectangular top cover strips",
+    "statement": "Integrate mean tangent lengths along warp and weft, reduce by stated fractions, offset strip rectangles for margins and compare local tangent stretches and angle changes against the same flat map.",
+    "assumptions": [
+      "Orthogonal flat grain and shared warp stations. Sampled screening on a bicubic graph.",
+      "No equilibrium, side panels, drape or sewing approval."
+    ],
+    "algorithms": [
+      "manufacturing.cover_development"
+    ],
+    "source": null
   }
 ]

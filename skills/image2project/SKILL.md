@@ -35,6 +35,8 @@ For uncertain products or multi-object images, follow the product discovery sect
 
 For reusable parts, soft covers or laminated panels use i2p_component_assembly, then the separate local component CAD and integrity tools. Follow Component assemblies in the shared workflow reference. Never transfer rigid-frame verification to a new composite variant.
 
+Use i2p_surface_study for bicubic foam surfaces, optional imposed compression and top cover strips. Follow Soft surfaces in the workflow reference. Report any exceeded or missing limits even when CAD files verify.
+
 For multiple products or an agent handoff use i2p_structure_workflow. Follow Structure workflow in the shared workflow reference. Keep unarchived design briefs separate from visual evidence, split grouped items and review the selected target before CAD. Preserve every inherited hold.
 
 ## Parametric concept review

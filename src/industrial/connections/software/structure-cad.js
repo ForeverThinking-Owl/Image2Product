@@ -12,10 +12,10 @@ const assetsDir=fileURLToPath(new URL('../../../../assets/three/',import.meta.ur
 const artifacts=['request.json','draft.json','geometry.json','assembly.step','model.glb','exploded.svg','report.json','index.html']
 const schema='i2p-structure-candidate/1.0'
 
-export async function scope(store,runsRoot,create,components=false){
+export async function scope(store,runsRoot,create,kind="structure"){
   if(create&&!store)await fs.mkdir(runsRoot,{recursive:true})
   const root=store?.root??await fs.realpath(runsRoot)
-  const parent=path.join(store?.dir??path.join(root,'.concepts'),components?'component-candidates':'structure-candidates')
+  const parent=path.join(store?.dir??path.join(root,'.concepts'),kind+'-candidates')
   if(create)await safeDir(root,parent)
   if(await fs.realpath(parent)!==parent)throw Error('Unsafe candidate directory')
   return parent
@@ -26,26 +26,28 @@ async function current(store,binding){
 }
 
 export async function inspect(folder,id,pin,store,contract={schema,artifacts}){
-  const {schema,artifacts}=contract
+  const {schema}=contract
   if(!digest(pin)||await fs.realpath(folder)!==folder)throw Error('Invalid candidate path or digest')
   const data=await readRegular(folder,path.join(folder,'receipt.json'),32768)
   if(sha(data)!==pin)throw Error('Candidate receipt mismatch')
   const r=JSON.parse(data)
+  const artifacts=contract.inventory?.(r)??contract.artifacts
   if(r.schema_version!==schema||r.preview_id!==id||r.run_id!==(store?.runId??null)||
      r.authority!=='CONCEPT_ONLY'||r.production_release!=='NONE'||Object.keys(r.files).length!==artifacts.length)
     throw Error('Unexpected candidate receipt')
   const files={}
-  let request
+  let request,report
   for(const name of artifacts){
     const file=path.join(folder,name)
     const content=await readRegular(folder,file)
-    if(name==='request.json'&&contract.verify)request=JSON.parse(content)
     if(sha(content)!==r.files[name])throw Error('Candidate file mismatch: '+name)
+    if(name==='request.json'&&contract.verify)request=JSON.parse(content)
+    if(name==='report.json'&&contract.summary)report=JSON.parse(content)
     files[name]=file
   }
   await current(store,r.source_binding_sha256)
   if(contract.verify)await contract.verify(r,request,store)
-  return {ok:true,status:'CANDIDATE_FILES_VERIFIED',authority:r.authority,production_release:'NONE',
+  return {...contract.summary?.(report),ok:true,status:'CANDIDATE_FILES_VERIFIED',authority:r.authority,production_release:'NONE',
     machine_execution:'DISABLED',preview_id:id,receipt_sha256:pin,files,receipt_file:path.join(folder,'receipt.json')}
 }
 
@@ -79,11 +81,8 @@ export async function publish({parent,execute,args,source_binding_sha256,store,s
       if(sha(data)!==result.files[name])throw Error('CAD artifact changed during preview generation')
       return data
     }
-    const model=await read('model.glb'),geometry=JSON.parse(await read('geometry.json'))
-    const svg=await read('exploded.svg')
     const assets=await loadViewerAssets(assetsDir)
-    const page=structurePage({assets:assets.files,model:model.toString('base64'),geometry,
-      fallback:svg.toString('base64'),layout})
+    const page=await (contract.page??defaultPage)(read,assets.files,layout)
     const save=async(name,data)=>{
       await fs.writeFile(path.join(pending,name),data,{flag:'wx'})
       result.files[name]=sha(data)
@@ -102,4 +101,11 @@ export async function publish({parent,execute,args,source_binding_sha256,store,s
   }finally{
     await fs.rm(pending,{recursive:true,force:true})
   }
+}
+
+async function defaultPage(read,assets,layout){
+  const model=await read('model.glb'),geometry=JSON.parse(await read('geometry.json'))
+  const svg=await read('exploded.svg')
+  return structurePage({assets,model:model.toString('base64'),geometry,
+    fallback:svg.toString('base64'),layout})
 }

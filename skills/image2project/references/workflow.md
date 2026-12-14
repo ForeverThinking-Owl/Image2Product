@@ -1,4 +1,4 @@
-# Image2Project tool workflow (52 active tools)
+# Image2Project tool workflow (55 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -44,6 +44,10 @@ To resume, send target_id, the original run_id when present and resume with the 
 ## Component assemblies
 
 Call i2p_component_assembly without a recipe for shapes and a template. For a G2 base keep preview_id, receipt_sha256 and its run_id if any. Otherwise start an independent design without these fields. Declare all materials with provenance and nominal density, each component core and ordered layers, and every instance with a finished-face mate. Keep assumptions distinct from observations. Read checks_pending and review placements. Reuse the same recipe and parent pins with i2p_component_cad to create a separate local concept. Use i2p_component_cad_check with component_id, component_sha256 and the original run_id if any. Inspect report.json, layers.csv, materials.csv, STEP and the interactive layer view. No drape, fit, strength, manufacturing or machine authority. See docs/COMPONENT-ASSEMBLY.md.
+
+## Soft surfaces
+
+Call i2p_surface_study with G8 component_id, component_sha256 and the same run_id if present to list foam members. Use study.foam_id with those pins, or study.size_mm alone for an independent proposal. Supply source, a 4 by 4 relief_mm control net and a cover declaration with provenance, reduction and allowance. Omit limits or compression when data is unavailable. Never infer a response curve from density. Inspect both pattern and response. After proposal review use i2p_surface_cad with the same arguments, then i2p_surface_cad_check with surface_id, surface_sha256 and the original run_id if any. Report pattern_status, exceeded and response_status. This local rectangular study cannot inherit G8 geometry or approval. See docs/SOFT-SURFACE.md.
 
 ## Structure drafts
 

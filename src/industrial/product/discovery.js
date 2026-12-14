@@ -1,6 +1,7 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
+import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
 import {componentAssembly,componentCad} from '../connections/software/component-cad.js'
 import {structureCad} from '../connections/software/structure-cad.js'
 import {structureProcess,structureVerify} from '../connections/software/structure-process.js'
@@ -91,13 +92,14 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[componentAssembly,'i2p_component_assembly'],[componentCad,'i2p_component_cad'],
+    const names=new Map([[surfaceStudy,'i2p_surface_study'],[surfaceCad,'i2p_surface_cad'],
+      [componentAssembly,'i2p_component_assembly'],[componentCad,'i2p_component_cad'],
       [structureCad,'i2p_structure_cad'],[structureProcess,'i2p_structure_process'],
       [structureVerify,'i2p_structure_verify'],[structurePackage,'i2p_structure_package'],
       [structurePreflight,'i2p_structure_preflight'],[structureWorkflow,'i2p_structure_workflow']])
-    const name=names.get(handler)+(check&&[componentCad,structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
+    const name=names.get(handler)+(check&&[surfaceCad,componentCad,structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
     register({name,description,parameters,output,
-      isConcurrencySafe:()=>check,timeoutMs:[componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
+      isConcurrencySafe:()=>check,timeoutMs:[surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
       async execute(args,exec){
         return safeResult(async()=>{
           if(Object.keys(args).some(k=>!Object.hasOwn(parameters.properties,k)))throw Error('Unexpected structure CAD input')
@@ -153,6 +155,22 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object({...candidate,recipe},['recipe']),componentCad)
   cadTool(true,'Check component files, current source and optional G2 parent hashes. No CAD execution.',
     object({run_id:runIdSchema,component_id:string(32),component_sha256:binding},['component_id','component_sha256']),componentCad)
+  const grid=cell=>list(list(cell,4,4),4,4)
+  const nonnegative={type:'number',minimum:0}
+  const cover=object({source:string(240),warp_axis:choice(['x','y']),strips:{type:'integer',minimum:1,maximum:8},
+    allowance_mm:nonnegative,reduction:list(nonnegative,2,2),
+    limits:all({warp_extension:nonnegative,weft_extension:nonnegative,excess:nonnegative,shear_deg:nonnegative})},
+    ['source','warp_axis','strips','allowance_mm','reduction'])
+  const compression=all({source:string(240),indent_mm:grid(nonnegative),curve:list(list(nonnegative,2,2),32,2)})
+  const surfaceSpec=object({source:string(240),size_mm:triplet(positive),foam_id:string(80),
+    relief_mm:grid({type:'number'}),cover,compression},['source','relief_mm','cover'])
+  const surface={run_id:runIdSchema,component_id:string(32),component_sha256:binding,study:surfaceSpec}
+  cadTool(true,'Discover G8 foam members or evaluate a bicubic replacement, optional imposed compression and top strips. Use size_mm alone or foam_id with G8 pins.',
+    object(surface),surfaceStudy)
+  cadTool(false,'Export a reviewed local surface proposal, STEP and GLB states, sampled field, cover diagrams and comparison page. No cutting or load approval.',
+    object(surface,['study']),surfaceCad)
+  cadTool(true,'Check surface files, optional G8 and G2 parents and source by digest without executing CAD.',
+    object({run_id:runIdSchema,surface_id:string(32),surface_sha256:binding},['surface_id','surface_sha256']),surfaceCad)
   cadTool(false,'Omit plan for the member and contact template. Supply declared stock, bands, hardware and all contact decisions for local drilled-core STEP and CSV studies. No approval.',
     object({...candidate,plan},['preview_id','receipt_sha256']),structureProcess)
   cadTool(true,'Check both pinned receipts, the current source and all CAD and study artifacts. No new geometry calculation.',
@@ -191,7 +209,6 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const interval=all({lower_mm:scalar,upper_mm:scalar})
   const provenance={source_locator:string(240),applicability:string(240)}
   const materials=list(string(60),64,1)
-  const nonnegative={type:'number',minimum:0}
   const footprint=all({u_min_mm:nonnegative,u_max_mm:positive,v_min_mm:nonnegative,v_max_mm:positive})
   const fixtures=list(all({...provenance,fixture_id:string(120),kind:choice(['CLAMP','SUPPORT']),
     footprint,clearance_mm:nonnegative}),16,2)

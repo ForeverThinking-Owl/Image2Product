@@ -11,6 +11,7 @@ OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry
               "structure_preflight": service.structure_preflight,
               "structure_package": service.structure_package,
               "structure_process": service.structure_process,
+              "surface_cad": service.surface_cad,
               "component_cad": service.component_cad,
               "structure_cad": service.structure_cad, "execute_mesh": service.execute_mesh, "execute_model": service.execute_model,
               "validate_external_step": service.validate_external_step,
