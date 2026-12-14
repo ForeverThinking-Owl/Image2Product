@@ -25,7 +25,7 @@ button[aria-pressed=true]{color:white;background:#155452}nav{justify-content:sta
 small,footer,#info{font-size:14px;color:#496762}b{color:#974425}img{width:100%;max-height:80vh;object-fit:contain}
 #heat{min-height:0;height:auto;max-height:32vh}#stats{white-space:pre-line;font-variant-numeric:tabular-nums}
 @media(max-width:760px){main{grid-template-columns:1fr}body{padding:10px}}
-</style><header><h1>Image2Project　 /　 Surface study</h1><b>Concept only · HOLD</b></header>
+</style><header><h1>Image2Project　 /　 Surface study</h1><b>Pattern · ${pattern.status}</b></header>
 <main><article><nav><button id="free">Free shape</button><button id="compressed" hidden>Compressed</button></nav>
 <canvas id="view"></canvas><p id="info">Loading local CAD…</p></article>
 <aside><h2>Top cover</h2><b id="screen"></b><p id="stats"></p><canvas id="heat" hidden></canvas>

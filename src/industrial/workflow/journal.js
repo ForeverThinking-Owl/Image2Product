@@ -9,8 +9,8 @@ import {runApplication} from '../python-domain.js';
 const STAGES=new Map();
 for(const [stage,names] of Object.entries({
  RECOGNIZE:['create_project','save_recognition','confirm'],
- SOLVE:['furniture_reference','furniture_parameters','furniture_save','calculate','set_size','build_prompt','prompt_card'],
- PROFESSIONAL_EXECUTION:['design_run','topology_cad','surface_cad','component_cad','structure_cad','structure_process','provider_probe','provider_execute','external_artifact_import','tripo_balance','tripo_submit','tripo_status','render_views','lock_model','fallback_model','connections_refresh'],
+ SOLVE:['industry_plan','industry_check','calculate','set_size','build_prompt','prompt_card'],
+ PROFESSIONAL_EXECUTION:['industry_build','design_run','topology_cad','surface_cad','component_cad','structure_cad','structure_process','provider_probe','external_artifact_import','tripo_balance','tripo_submit','tripo_status','render_views','lock_model','fallback_model','connections_refresh'],
  DELIVER:['structure_package','provider_result','web_deliverable','print_deliverable','engineering_deliverable','build_pattern'],
  CONNECT_HARDWARE:['hardware_check'],FEEDBACK:['design_correct','design_remember','iteration_feedback','quality_control']
 }))for(const n of names)STAGES.set('i2p_'+n,stage);

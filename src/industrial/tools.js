@@ -1,107 +1,17 @@
 // Industrial plugin tool definitions; no host-specific runtime and no legacy tool dependencies.
 import { listIndustrialCapabilities } from './capabilities.js'
-import { executePreferredAlgorithm } from './math/native-execution.js'
+import { executePreferredAlgorithm, mathDefinition } from './math/native-execution.js'
 import { runMath } from './python-domain.js'
 import { inspectHardwareProfile, checkHardwareFit } from './connections/hardware/profiles.js'
 import { registerDiscovery } from './product/discovery.js'
 import { openProductStore } from './product/store.js'
-import { furnitureProfile, furnitureProfileIds } from './product/profiles.js'
-import { parameterForm } from './product/parameter-form.js'
-import { probeProvider, executeProvider, providerResult, importExternalArtifact } from './gateway/index.js'
+import { probeProvider, providerResult, importExternalArtifact } from './gateway/index.js'
 import { recordIterationFeedback } from './workflow/feedback.js'
 import { qualityControl } from './workflow/quality-control.js'
 import { iterationKinds, iterationStages } from './workflow/iteration-policy.js'
 import { refreshConnection, saveConnectionSnapshot } from './connections/refresh.js'
 import { projectHistory } from './workflow/journal.js'
 import { readJson } from '../paths.js'
-const pivotRange=(description,minimum=0.000001)=>({
-  type:'array',minItems:2,maxItems:2,items:{type:'number',minimum,maximum:100000},description
-})
-const pivotSpec={
-  type:'object',additionalProperties:false,
-  description:'Rotating shelf only. One unflanged sleeve per arm. Closed [min,max] ranges in mm. Supply source-backed limits or omit the entire candidate for a missing-data report.',
-  required:['type','candidate_id','source','shaft_od_mm','finished_bore_mm','sleeve_od_mm','installed_id_mm','sleeve_length_mm',
-    'panel_thickness_mm','running_clearance_mm','housing_clearance_mm','min_wall_mm'],
-  properties:{
-    type:{type:'string',enum:['UNFLANGED_SLEEVE']},candidate_id:{type:'string',minLength:1,maxLength:120},
-    source:{type:'object',additionalProperties:false,required:['locator','applicability'],
-      properties:{locator:{type:'string',minLength:1,maxLength:500},applicability:{type:'string',minLength:1,maxLength:500}}},
-    shaft_od_mm:pivotRange('Shaft OD including its nominal diameter.'),
-    finished_bore_mm:pivotRange('Finished board bore including its nominal diameter.'),
-    sleeve_od_mm:pivotRange('Free sleeve outside diameter.'),
-    installed_id_mm:pivotRange('Installed sleeve inside diameter.'),
-    sleeve_length_mm:pivotRange('Sleeve length from the lower arm face.'),
-    panel_thickness_mm:pivotRange('Finished thickness including nominal thickness.'),
-    running_clearance_mm:pivotRange('Acceptable installed ID minus shaft OD.'),
-    housing_clearance_mm:pivotRange('Acceptable finished bore minus free sleeve OD. Signed diametral gap.',-100000),
-    min_wall_mm:{type:'number',minimum:0.000001,maximum:100000}
-  }
-}
-const stackDimensions=['shaft_length_mm','lower_cap_mm','upper_cap_mm','lower_washer_mm','thrust_washer_mm',
-  'upper_washer_mm','washer_od_mm','washer_id_mm']
-const stackSpec={
-  type:'object',additionalProperties:false,
-  description:'Optional rotating shelf proposal. Requires pivot_spec. Each dimension uses [minimum, nominal, maximum] in mm. Supply sources and explicit end play limits.',
-  required:['type','candidate_id','source',...stackDimensions,'end_play_mm','min_land_mm'],
-  properties:{
-    type:{type:'string',enum:['THREE_THRUST_WASHERS']},
-    candidate_id:pivotSpec.properties.candidate_id,source:pivotSpec.properties.source,
-    ...Object.fromEntries(stackDimensions.map(key=>[key,{type:'array',minItems:3,maxItems:3,
-      items:{type:'number',minimum:0.000001,maximum:100000}}])),
-    end_play_mm:pivotRange('Permitted positive axial play [minimum, maximum].'),
-    min_land_mm:{type:'number',minimum:0.000001,maximum:100000,description:'Minimum supported radial bearing width.'}
-  }
-}
-const joinerySizes=['dowel_diameter_mm','dowel_length_mm','hole_diameter_mm','face_depth_mm','edge_depth_mm','face_embed_mm']
-const jointDimensions=[...joinerySizes,'min_cover_mm','min_web_mm','min_end_clearance_mm']
-const jointRows=['arm_stations_mm','sector_stations_mm','back_stations_mm']
-const shelfJoinerySpec={
-  type:'object',additionalProperties:false,
-  description:'Rotating shelf only. Staggered pairs of dowels, distances in mm. Optional limits must cover all six sizes.',
-  required:['type','candidate_id','source',...jointDimensions,...jointRows],
-  properties:{
-    type:{type:'string',enum:['PAIRED_BLIND_DOWELS']},
-    candidate_id:pivotSpec.properties.candidate_id,source:pivotSpec.properties.source,
-    ...Object.fromEntries(jointDimensions.map(key=>[key,{type:'number',minimum:0.000001,maximum:100000}])),
-    ...Object.fromEntries(jointRows.map(key=>[key,pivotRange(key==='back_stations_mm'?
-      'Increasing U stations from the divider datum.':'Increasing V stations from the rear edge.')])),
-    limits:{type:'object',additionalProperties:false,required:joinerySizes,
-      properties:Object.fromEntries(joinerySizes.map(key=>[key,pivotRange('Closed [minimum, maximum] including nominal.')]))}
-  }
-}
-const grainAxes=(...axes)=>({type:'string',enum:[...axes,'NONE']})
-const shelfSize={type:'number',minimum:0.000001,maximum:100000}
-const shelfAllowance={...shelfSize,minimum:0}
-const shelfStockSpec={
-  type:'object',additionalProperties:false,
-  description:'One sheet format for the shelf. Use furniture.rotating_shelf_materials for IDs. Grain follows sheet length. Use NONE on plain sheets.',
-  required:['material_id','source','band_mm','trim_mm','band_trim_mm','grain'],
-  properties:{
-    material_id:{type:'string',minLength:1,maxLength:120},source:pivotSpec.properties.source,
-    band_mm:{...shelfSize,description:'Installed edge build including glue in mm.'},
-    trim_mm:{...shelfAllowance,description:'Allowance at each blank edge in mm.'},
-    band_trim_mm:{...shelfAllowance,description:'Allowance at each band end in mm.'},
-    grain:{type:'object',additionalProperties:false,required:['arm','sector','divider','back'],
-      properties:{arm:grainAxes('U','V'),sector:grainAxes('U','V'),divider:grainAxes('V','Z'),back:grainAxes('U','Z')}}
-  }
-}
-const hubLimits=['shaft_od_mm','seat_id_mm','sleeve_id_mm','sleeve_length_mm']
-const hubSizes=[...hubLimits,'body_od_mm','body_length_mm','flange_od_mm','flange_mm','panel_bore_mm',
-  'pocket_od_mm','pocket_depth_mm','pcd_mm','screw_od_mm','screw_length_mm','core_od_mm','head_od_mm',
-  'clearance_od_mm','countersink_od_mm','pilot_od_mm','pilot_depth_mm','washer_id_mm','washer_od_mm',
-  'min_wall_mm','min_web_mm','min_cover_mm','min_land_mm']
-const shelfHubSpec={
-  type:'object',additionalProperties:false,
-  description:'Separate steel seat redesign in mm. Sleeve ID is installed. Body length includes flange. Pilot depth starts at pocket floor. A new confirmed revision is required before adoption.',
-  required:['type','candidate_id','source',...hubSizes,'limits'],
-  properties:{
-    type:{type:'string',enum:['STEEL_FLANGED_HUB']},
-    candidate_id:pivotSpec.properties.candidate_id,source:pivotSpec.properties.source,
-    ...Object.fromEntries(hubSizes.map(key=>[key,shelfSize])),
-    limits:{type:'object',additionalProperties:false,required:hubLimits,
-      properties:Object.fromEntries(hubLimits.map(key=>[key,pivotRange('Closed [minimum, maximum] including nominal.')]))}
-  }
-}
 const TEXT = value => [{ type:'text', text:value }]
 
 export function registerIndustrialTools({register,resolveEnv,config}) {
@@ -144,7 +54,9 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
     description:'Execute exactly one registered math algorithm with explicit inputs. Never invent a formula or execute arbitrary code. Results are calculations/drafts, not production release.',
     parameters:{type:'object',additionalProperties:false,required:['algorithm_id','inputs'],properties:{run_id:{type:'string',description:'Project id for calculation trace; omit only for standalone calculations'},algorithm_id:{type:'string'},inputs:{type:'object',additionalProperties:true}}},
     output:industrialOutput,isConcurrencySafe:()=>true,
-    async execute(args,exec){return executePreferredAlgorithm(args.algorithm_id,args.inputs,{configured:config.pythonPath,signal:exec?.signal})},
+    async execute(args,exec){
+      if(mathDefinition(args.algorithm_id)?.historical_only)return {ok:false,error:'RETIRED_PRODUCT_ROUTE'}
+      return executePreferredAlgorithm(args.algorithm_id,args.inputs,{configured:config.pythonPath,signal:exec?.signal})},
   })
   register({
     name:'i2p_hardware_catalog',
@@ -164,123 +76,19 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   // ---------------------------------------------------------- first industrial workflow
   async function productStore(args,exec){return openProductStore({...await resolveEnv(exec),runId:args.run_id,pythonPath:config.pythonPath,signal:exec?.signal})}
   const runIdSchema={type:'string',description:'Existing run id'};
-  const proposalEntry={type:'object',additionalProperties:false,required:['value','reason'],properties:{value:{type:'number'},reason:{type:'string',description:'Design rationale, not measured evidence'}}};
-  const sourceEntry={type:'object',additionalProperties:false,required:['value','unit','kind','url','title','publisher','locator','accessed_on','applicability'],properties:{value:{type:'number'},unit:{type:'string',enum:['mm','count']},kind:{type:'string',enum:['EXACT_MODEL_SPEC','REFERENCE_PRODUCT_SPEC','MATERIAL_OR_COMPONENT_SPEC','ENGINEERING_REFERENCE']},url:{type:'string'},title:{type:'string'},publisher:{type:'string'},locator:{type:'string'},accessed_on:{type:'string'},applicability:{type:'string',description:'Exact model/variant match evidence or limitations for a design reference; not measured data'}}};
-  const profileSchema={type:'string',enum:[...furnitureProfileIds],description:'Omit for the original open cabinet. Changing profile requires a new run.'};
-  const furnitureFields=furnitureProfileIds.flatMap(id=>furnitureProfile(id).fields);
-  const motionIntent={type:'string',minLength:1,maxLength:1000,description:'Explicit user statement of desired motion, not inferred from a still.'};
-  const motionMedia={type:'array',maxItems:32,description:'Optional run-local work/external files. One MP4 or timestamped image frames.',
-    items:{type:'object',additionalProperties:false,required:['kind','filename','sha256'],properties:{
-      kind:{type:'string',enum:['VIDEO','FRAME']},filename:{type:'string'},sha256:{type:'string'},time_s:{type:'number',minimum:0}
-    }}};
-  const shelfObservation={
-    origin:{type:'string',enum:['HOST_MODEL','USER']},motion_intent:motionIntent,
-    two_wings:{type:'boolean'},common_vertical_axis:{type:'boolean'},staggered_levels:{type:'boolean'},
-    opening_count:{type:'integer'},limitations:{type:'array',maxItems:32,items:{type:'string'}},
-    poses:{type:'array',maxItems:32,items:{type:'object',additionalProperties:false,required:['time_s','pose'],
-      properties:{time_s:{type:'number',minimum:0},pose:{type:'string',enum:['INNER','STRAIGHT','OUTER']}}}}
-  };
-  const furnitureParameterSources={type:'object',additionalProperties:false,properties:Object.fromEntries(furnitureFields.map(([id])=>[id,sourceEntry]))};
-  const furnitureDesignProposals={type:'object',additionalProperties:false,properties:Object.fromEntries(furnitureFields.map(([id])=>[id,proposalEntry]))};
-  const materialText={type:'string',maxLength:240};
-  const materialCode={type:'string',pattern:'^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$'};
-  const materialQuantity={type:'string',description:'Positive decimal string, at most 8 fractional digits; count must be integral.'};
-  const categoryNames=['hardware','edge_band','finish','consumable','other'];
-  const categoryReview={type:'object',additionalProperties:false,required:['state','note'],properties:{state:{type:'string',enum:['DECLARED','NONE','UNRESOLVED']},note:{type:'string',maxLength:500}}};
-  const panelMaterial={type:['object','null'],additionalProperties:false,required:['code','grade','specification','source','thickness_mm'],properties:{code:materialCode,grade:materialText,specification:materialText,source:materialText,thickness_mm:materialQuantity}};
-  const materialPlanSchema={type:['object','null'],description:'Reviewed inventory declaration, not engineering completeness. Null removes a previous plan; unknown panel material is null.',additionalProperties:false,required:['panels','categories','items'],properties:{
-    panels:{type:'object',description:'Exactly one key per nominal Product IR part ID.',additionalProperties:panelMaterial},
-    categories:{type:'object',additionalProperties:false,required:categoryNames,properties:Object.fromEntries(categoryNames.map(k=>[k,categoryReview]))},
-    items:{type:'array',maxItems:150,items:{type:'object',additionalProperties:false,required:['id','category','code','description','specification','source','quantity','unit','part_ids'],properties:{id:materialCode,category:{type:'string',enum:categoryNames},code:materialCode,description:materialText,specification:materialText,source:materialText,quantity:materialQuantity,unit:{type:'string',enum:['count','m','m2','m3','kg','L']},part_ids:{type:'array',minItems:1,maxItems:55,items:{type:'string'}}}}}
-  }};
-  const jointMm={type:'string',description:'Positive reviewed decimal millimetres, no assumed vendor value'};
-  const specMmKeys=['diameter_mm','length_mm','min_embed_mm','min_axial_clearance_mm','min_edge_web_mm','min_bottom_web_mm','min_between_holes_mm'];
-  const rowMmKeys=['pitch_mm','depth_from_mm','depth_to_mm','embed_from_mm','embed_to_mm'];
-  const connectorSpec={type:'object',additionalProperties:false,required:['kind','source_locator','applicability','compatible_material_codes',...specMmKeys],properties:{
-    kind:{type:'string',enum:['CYLINDRICAL_DOWEL']},source_locator:materialText,applicability:materialText,compatible_material_codes:{type:'array',minItems:1,maxItems:55,items:materialCode},...Object.fromEntries(specMmKeys.map(k=>[k,jointMm]))
-  }};
-  const jointContact={type:'object',additionalProperties:false,required:['from','to','state','note'],properties:{
-    from:{type:'string'},to:{type:'string'},state:{type:'string',enum:['DOWEL_ROW','NO_CONNECTOR','UNRESOLVED']},note:{type:'string',maxLength:500},
-    hardware_item_id:materialCode,row_axis:{type:'string',enum:['x','y','z']},count:{type:'integer',minimum:1,maximum:16},...Object.fromEntries(rowMmKeys.map(k=>[k,jointMm]))
-  }};
-  const joineryPlanSchema={type:['object','null'],additionalProperties:false,description:'One explicit decision per ordered nominal contact, with source-bound straight dowel specifications. Python validates all conditional fields and geometry. Null explicitly removes a previous plan.',required:['connector_specs','contacts'],properties:{connector_specs:{type:'object',additionalProperties:connectorSpec},contacts:{type:'array',maxItems:160,items:jointContact}}};
-  const fitInterval={type:'object',additionalProperties:false,required:['lower_mm','upper_mm'],properties:{lower_mm:{type:'string'},upper_mm:{type:'string'}}};
-  const fitBands=['pin_diameter','pin_length','from_bore_diameter','to_bore_diameter','from_depth','to_depth','from_embed','from_stock_span','to_stock_span','face_gap','from_clearance_limits','to_clearance_limits'];
-  const sizeInspectionSchema={type:['object','null'],additionalProperties:false,required:['source_locator','applicability','from_position_modifier','to_position_modifier','min_span_fraction','max_from_axis_offset_mm'],properties:{source_locator:materialText,applicability:materialText,from_position_modifier:{type:'string',enum:['RFS','MMC','LMC']},to_position_modifier:{type:'string',enum:['RFS','MMC','LMC']},min_span_fraction:{type:'string'},max_from_axis_offset_mm:{type:'string'}}};
-  const fitSpec={type:['object','null'],additionalProperties:false,required:['source_locator','applicability','datum','max_relative_axis_offset_mm','max_face_gap_mm',...fitBands],properties:{
-    source_locator:materialText,applicability:materialText,datum:{type:'string',enum:['PARALLEL_AXES_PIN_CENTERED_FROM']},max_relative_axis_offset_mm:{type:'string'},max_face_gap_mm:{type:'string'},...Object.fromEntries(fitBands.map(k=>[k,fitInterval])),size_inspection:sizeInspectionSchema
-  }};
-  const tolerancePlanSchema={type:['object','null'],additionalProperties:false,description:'One declared tolerance decision per ordered DOWEL_ROW; spec null means unresolved. Signed decimal mm bounds and explicit common datum. Null plan removes prior declaration. Conditional worst-case geometry. Optional size_inspection declares separate actual-size inspection requirements; no measured approval.',required:['contacts'],properties:{contacts:{type:'array',maxItems:160,items:{type:'object',additionalProperties:false,required:['from','to','spec'],properties:{from:{type:'string'},to:{type:'string'},spec:fitSpec}}}}};
-  const zoneSchema={type:['object','null'],additionalProperties:false,required:['position_diameter_mm','orientation_diameter_mm'],properties:{position_diameter_mm:{type:'string'},orientation_diameter_mm:{type:'string'}}};
-  const gdtPartSchema={type:['object','null'],additionalProperties:false,required:['datum','source_locator','applicability','groups'],properties:{datum:{type:'string',enum:['PANEL_LOCAL_MIN_CORNER_ABC']},source_locator:materialText,applicability:materialText,groups:{type:'object',additionalProperties:zoneSchema}}};
-  const gdtPlanSchema={type:['object','null'],additionalProperties:false,description:'One reviewed declaration per drilled nominal part; fixed A=n_min, B=u_min, C=v_min; every entry-face group has explicit position/orientation cylinder diameter or null. No measurement approval. Null removes prior plan.',required:['parts'],properties:{parts:{type:'object',additionalProperties:gdtPartSchema}}};
-  const surfaceFaceNames=['u_min','u_max','v_min','v_max','n_min','n_max'];
-  const surfaceFaceSchema={type:['object','null'],additionalProperties:false,required:['flatness_limit_mm','orientation_limit_mm'],properties:{flatness_limit_mm:{type:'string'},orientation_limit_mm:{type:['string','null']}}};
-  const surfacePartSchema={type:['object','null'],additionalProperties:false,required:['datum_method','source_locator','applicability','min_span_fraction','faces'],properties:{datum_method:{type:'string',enum:['ORDERED_LS_PANEL_ABC']},source_locator:materialText,applicability:materialText,min_span_fraction:{type:'string'},faces:{type:'object',additionalProperties:false,required:surfaceFaceNames,properties:Object.fromEntries(surfaceFaceNames.map(k=>[k,surfaceFaceSchema]))}}};
-  const surfacePlanSchema={type:['object','null'],additionalProperties:false,description:'Reviewed source-bound sampled face limits and ordered A/B/C fitted datum. All nominal parts explicit; null part or face is unresolved; primary n_min has no self-orientation limit. No measurement acceptance.',required:['parts'],properties:{parts:{type:'object',additionalProperties:surfacePartSchema}}};
-  const zoneSearchSchema={type:['object','null'],additionalProperties:false,required:['domain_source_locator','domain_applicability','center_offset_mm','axis_endpoint_offset_mm','optimality_gap_mm','max_boxes','minimum_inner_diameter_mm','maximum_outer_diameter_mm'],properties:{domain_source_locator:materialText,domain_applicability:materialText,center_offset_mm:{type:'string'},axis_endpoint_offset_mm:{type:'string'},optimality_gap_mm:{type:'string'},max_boxes:{type:'integer',minimum:1,maximum:4095},minimum_inner_diameter_mm:{type:['string','null']},maximum_outer_diameter_mm:{type:['string','null']}}};
-  const boreRequirementSchema={type:['object','null'],additionalProperties:false,required:['source_locator','applicability','section_plane_limit_mm','roundness_limit_mm','cylindricity_limit_mm','min_span_fraction'],properties:{source_locator:materialText,applicability:materialText,section_plane_limit_mm:{type:'string'},roundness_limit_mm:{type:'string'},cylindricity_limit_mm:{type:'string'},min_span_fraction:{type:'string'},zone_search:zoneSearchSchema}};
-  const borePlanSchema={type:['object','null'],additionalProperties:false,description:'Reviewed form and sampling requirement per nominal GD&T hole ID. Null hole means unresolved; requires gdt_plan. Source-bound positive decimal limits in mm and minimum span fraction (0,1]. Optional zone_search gives reviewed continuous bounded domain, gap, budget and nullable sample diameter requirements. No measurement approval.',required:['holes'],properties:{holes:{type:'object',additionalProperties:boreRequirementSchema}}};
   const safeResult=async fn=>{try{return await fn()}catch(e){return {ok:false,error:String(e.message||e)}}};
   registerDiscovery({register,config,resolveEnv,productStore,output:industrialOutput,safeResult,runIdSchema})
-  const furnitureNumeric=Object.fromEntries(furnitureFields.map(([id,,unit])=>[id,{type:[unit==='count'?'integer':'number','null']}]));
-  const axisName={type:'string',enum:['x','y','z']};
-  const shapeReferenceSchema={type:['object','null'],additionalProperties:false,required:['preview_id','receipt_sha256','axis_map','axis_review','anchor_field'],properties:{
-    preview_id:{type:'string'},receipt_sha256:{type:'string'},
-    axis_map:{type:'object',additionalProperties:false,required:['width_mm','height_mm','depth_mm'],properties:{width_mm:axisName,height_mm:axisName,depth_mm:axisName}},
-    axis_review:{type:'object',additionalProperties:false,required:['confirmed','user_answer'],properties:{confirmed:{type:'boolean'},user_answer:{type:'string'}}},
-    anchor_field:{type:'string',enum:['width_mm','height_mm','depth_mm']}
-  }};
-  const pixelPoint={type:'array',minItems:2,maxItems:2,items:{type:'number'}};
-  const quadPixels={type:'array',minItems:4,maxItems:4,items:pixelPoint};
-  const edgePixels={type:'array',minItems:2,maxItems:2,items:pixelPoint};
-  register({
-    name:'i2p_furniture_reference',
-    description:'Use the host multimodal model or user to inspect the actual archived image and target subject; supply annotation_context with original raster identity and limitations when available. For rotating_corner_shelf report origin, two_wings, common_vertical_axis, staggered_levels and optional opening_count and timed poses. Supply motion_media only for available archives. For the default cabinet supply features and annotate front corners TL/TR/BR/BL in original raster pixels, visible structural features and optional coplanar inner/shelf edges. Optional verified camera calibration/front-parallel evidence and a supplied nominal width or height enable metric proposals; ordinary perspective gives only within-plane fractions. No image detection, no guessing hidden parameters or absolute scale. Save content-addressed reference evidence and return missing parameters; pass reference_sha256 to i2p_furniture_parameters.',
-    parameters:{type:'object',additionalProperties:false,required:['run_id','subject_id','observation'],properties:{run_id:runIdSchema,profile_id:profileSchema,subject_id:{type:'string'},motion_media:motionMedia,annotation_context:{type:'object',additionalProperties:false,required:['origin','image_sha256','image_width_px','image_height_px','coordinate_space','limitations'],properties:{origin:{type:'string',enum:['HOST_MODEL','USER']},image_sha256:{type:'string'},image_width_px:{type:'integer'},image_height_px:{type:'integer'},coordinate_space:{type:'string',enum:['ORIGINAL_RASTER_PIXELS']},limitations:{type:'array',maxItems:32,items:{type:'string'}}}},known_parameters:{type:'object',additionalProperties:false,properties:furnitureNumeric},observation:{type:'object',additionalProperties:false,properties:{...shelfObservation,
-      front_quad_px:quadPixels,right_quad_px:quadPixels,
-      camera:{type:'object',additionalProperties:false,required:['mode'],properties:{mode:{type:'string',enum:['unknown','front_parallel','calibrated']},reference:{type:'string'},undistorted:{type:'boolean'},square_pixels:{type:'boolean'},fx:{type:'number'},fy:{type:'number'},cx:{type:'number'},cy:{type:'number'}}},
-      features:{type:'object',additionalProperties:false,properties:{...Object.fromEntries(['open_front','rectangular','full_height_sides','inset_horizontal_panels','doors','drawers','vertical_dividers','all_shelves_visible','coplanar_front_edges'].map(k=>[k,{type:['boolean','null']}])) ,back:{type:'string',enum:['present','absent','unknown']}}},
-      inner_edges:{type:'object',additionalProperties:false,properties:{left:edgePixels,right:edgePixels,top:edgePixels,bottom:edgePixels}},
-      shelves:{type:'array',maxItems:50,items:{type:'object',additionalProperties:false,required:['top'],properties:{top:edgePixels,bottom:edgePixels}}}
-    }}}},
-    output:industrialOutput,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)) .analyzeReference(args,{signal:exec?.signal}))},
-  })
-  register({
-    name:'i2p_furniture_parameters',
-    description:'Generate an offline draft and preflight. rotating_corner_shelf uses eight fields and requires reported movement or explicit motion_intent for save. Shape and plans are cabinet only. Optional reference_sha256 embeds archived image annotation overlay and a fixed math function to fill missing scale-based suggestions without overwriting supplied inputs. Optional shape_reference binds the actual early Web receipt, reviewed semantic axis mapping and independent anchor field; fill only missing overall dimensions from generated proportions after photo/specification evidence. Compute partial derived values, show missing/conflicting fields, preserve supplied values. Optional parameter_sources imports actual host-retrieved public specification references with URL, unit, locator and applicability; fills gaps without overriding existing or image-derived inputs. Optional design_proposals supplies plausible nominal values and rationales for missing fields only, after existing and reference-derived values. Optional material_plan, joinery_plan, tolerance_plan, gdt_plan, surface_plan and bore_plan are shown and carried into review JSON. GD&T plan declares fixed datum and hole-group cylinder requirements, not measurements. Surface plan declares per-face sampled flatness, orientation and ordered fitted datum requirements; no joinery prerequisite. Bore plan requires reviewed GD&T and declares section plane, roundness/cylindricity and sample-span requirements per hole. Optional zone_search defines the bounded radial optimization domain and limits; no measured conformity. Declared tolerance intervals produce conditional worst-case fit results; optional size_inspection specifies RFS/MMC/LMC, local size coverage and offset limits for a separate actual evidence route; no automatic fit/tolerance values or physical qualification. Joinery requires solved geometry, material assignments, one explicit decision per nominal contact and source-bound straight dowel parameters; return computed nominal hole positions and conflicts, and regenerate review when geometry changes. Preserve or explicitly review removal. User exports JSON for i2p_furniture_save; repeat only when unresolved.',
-    parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema,profile_id:profileSchema,reference_sha256:{type:'string'},motion_intent:motionIntent,shape_reference:shapeReferenceSchema,suggestions:{type:'object',additionalProperties:true},design_proposals:furnitureDesignProposals,parameter_sources:furnitureParameterSources,material_plan:materialPlanSchema,joinery_plan:joineryPlanSchema,tolerance_plan:tolerancePlanSchema,gdt_plan:gdtPlanSchema,surface_plan:surfacePlanSchema,bore_plan:borePlanSchema,intent:{type:'string',enum:['replicate','redesign','new_design','concept']}}},
-    output:industrialOutput,async execute(args,exec){return safeResult(async()=>parameterForm(await productStore(args,exec),args,{signal:exec?.signal}))},
-  })
-  register({
-    name:'i2p_furniture_save',
-    description:'Recheck the selected profile math and save a confirmed Product IR only if solved. Replicate/redesign requires image-bound recognition and, for the shelf, reference_sha256. Preserve shelf motion_intent. On conflict return preflight without advancing HEAD; preserve entered parameters and repeat. Preserve shape_reference, parameter_sources, design_proposals, material_plan, joinery_plan, tolerance_plan, gdt_plan, surface_plan and bore_plan from the returned form. Recompute declared fit; retain FAIL/INCOMPLETE as engineering draft blockers, not approval. Recompute nominal joint geometry, blind-hole clearances, hardware allocations and connectivity; no load, fit, assembly-motion or machining approval. The optional plan records reviewed declarations, not manufacturing validation; unknowns remain explicit. Recheck the archived candidate receipt, source and artifact hashes and record scaled predictions versus confirmed nominal dimensions; record referenced/proposed versus confirmed values. Sources are not independently verified measurements. Use actual user confirmation; no production release.',
-    parameters:{type:'object',additionalProperties:false,required:['run_id','expected_revision','source_binding_sha256','parameters','intent','approval'],properties:{run_id:runIdSchema,profile_id:profileSchema,expected_revision:{type:['string','null']},source_binding_sha256:{type:'string'},parameters:{type:'object',additionalProperties:false,properties:furnitureNumeric},reference_sha256:{type:'string'},motion_intent:motionIntent,shape_reference:shapeReferenceSchema,design_proposals:furnitureDesignProposals,parameter_sources:furnitureParameterSources,material_plan:materialPlanSchema,joinery_plan:joineryPlanSchema,tolerance_plan:tolerancePlanSchema,gdt_plan:gdtPlanSchema,surface_plan:surfacePlanSchema,bore_plan:borePlanSchema,intent:{type:'string',enum:['replicate','redesign','new_design','concept']},approval:{type:'object',additionalProperties:false,required:['confirmed','user_answer'],properties:{confirmed:{type:'boolean'},user_answer:{type:'string'}}}}},
-    output:industrialOutput,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)).save(args,{signal:exec?.signal}))},
-  })
   register({
     name:'i2p_product_get',
-    description:'Read current nominal Product IR, source binding and HEAD revision; stale source requires renewed review.',
+    description:'Read historical nominal Product IR, source binding and HEAD revision; stale source requires renewed review.',
     parameters:{type:'object',additionalProperties:false,required:['run_id'],properties:{run_id:runIdSchema}},
     output:industrialOutput,isConcurrencySafe:()=>true,async execute(args,exec){return safeResult(async()=>(await productStore(args,exec)).get())},
   })
   register({
     name:'i2p_provider_probe',
-    description:'Probe a registered local software adapter. CadQuery checks cabinet dependencies by default. Set profile_id to rotating_corner_shelf for the rotating shelf CAD runtime. Blender checks its configured executable and version, not rendering readiness. No software installation or external service.',
-    parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'},profile_id:profileSchema}},
-    output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:120000,async execute(args,exec){return safeResult(()=>probeProvider(args.provider_id,config,exec?.signal,args.profile_id))},
-  })
-  register({
-    name:'i2p_provider_execute',
-    description:'Generate local drafts from a reviewed revision via cadquery.assembly / geometry.assembly. Shelf jobs include a joint viewer, three STEP poses, per-panel DXFs and a printable review. Supply optional stock_spec for compensated substrates or hub_spec for a separate steel hub detail. Supply joinery_spec independently for a paired dowel proposal and separate bored-panel STEP on geometry pass. Supply pivot_spec for the original cap layout. Add stack_spec to check a separate washer stack. Inspect shelf_pivot_dimensions and shelf_pivot_stack separately from job status. For a new wall check on the same revision supply motion_scenario. Inspect shelf_wall_clearance separately from job success. Shelf print_scale (0.01..1, default 0.1) creates a fixed 90-degree display STL with shaft clearance filled. Mesh checks do not establish printability. Cabinet nominal generates three channels (print scale 0.1 by default). Explicit machined_joinery requires complete reviewed nominal joinery, 1..64 cylindrical dowels and reviewed CadQuery/OCP; produces only drilled-panel/dowel STEP engineering drafts and a fresh readback report. Omit print_scale in machined mode. No machine commands or production release.',
-    parameters:{type:'object',additionalProperties:false,required:['run_id','revision_sha256','provider_id','capability_id'],properties:{run_id:runIdSchema,revision_sha256:{type:'string'},provider_id:{type:'string'},capability_id:{type:'string'},cad_mode:{type:'string',enum:['nominal','machined_joinery']},
-      pivot_spec:pivotSpec,stack_spec:stackSpec,joinery_spec:shelfJoinerySpec,stock_spec:shelfStockSpec,hub_spec:shelfHubSpec,
-      motion_scenario:{type:'object',additionalProperties:false,required:['path','start_deg','end_deg'],
-        description:'Rotating shelf only. Default 90 to 270 degrees with walls unchecked. Provide equal perpendicular wall distance in mm to check the continuous path.',
-        properties:{path:{type:'string',enum:['SYMMETRIC']},start_deg:{type:'number',minimum:90,maximum:90},
-          end_deg:{type:'number',minimum:90,maximum:270},inside_corner_axis_distance_mm:{type:'number',minimum:0}}},
-      print_scale:{type:'number',minimum:0.01,maximum:1}}},
-    output:industrialOutput,timeoutMs:500000,async execute(args,exec){return safeResult(async()=>executeProvider(await productStore(args,exec),args,config,exec?.signal))},
+    description:'Probe a registered local software adapter. Blender checks its configured executable and version, not rendering readiness. No software installation or external service.',
+    parameters:{type:'object',additionalProperties:false,required:['provider_id'],properties:{run_id:{type:'string'},provider_id:{type:'string'}}},
+    output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:120000,async execute(args,exec){return safeResult(()=>probeProvider(args.provider_id,config,exec?.signal))},
   })
   register({
     name:'i2p_external_artifact_import',
@@ -290,7 +98,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   })
   register({
     name:'i2p_provider_result',
-    description:'Rebuild and verify the fixed display STL for shelf jobs that include it. Read an industrial provider receipt and recheck all artifact hashes, current revision and source. Shelf jobs recheck the motion report, scene, STEP solids and any drawings, sleeve, joinery, stock and hub calculations. Inspect the wall result separately from draft usability. Machined STEP jobs rerun actual geometry validation using the reviewed CAD runtime. usable_as_draft is not production release.',
+    description:'Read an industrial provider receipt and recheck all artifact hashes, current revision and source. Shelf jobs recheck the motion report, scene, STEP solids and any drawings, sleeve, joinery, stock and hub calculations. Inspect the wall result separately from draft usability. Machined STEP jobs rerun actual geometry validation using the reviewed CAD runtime. usable_as_draft is not production release.',
     parameters:{type:'object',additionalProperties:false,required:['run_id','job_id'],properties:{run_id:runIdSchema,job_id:{type:'string'}}},
     output:industrialOutput,isConcurrencySafe:()=>true,timeoutMs:360000,async execute(args,exec){return safeResult(async()=>providerResult(await productStore(args,exec),args.job_id,config,exec?.signal))},
   })

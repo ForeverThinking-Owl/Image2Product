@@ -1,5 +1,7 @@
 # Nominal cabinet connectors, drilling coordinates and assembly constraints
 
+> Historical revision reference. Product-specific commands below have been retired. For new work use [industry review](INDUSTRIES.md).
+
 ## Scope and authority
 
 The initial model covers the existing frameless open equal-shelf cabinet and straight cylindrical dowels with two coaxial opposed blind holes. It does not select a connector, prescribe a universal dowel size, determine required hardware quantity from loads, verify manufacturer claims, establish a fit or machining tolerance, or produce a physically qualified assembly. All required dimensions and limits come from reviewed source-bound declarations. No arbitrary CAD operation, machine control, toolpath or production release.

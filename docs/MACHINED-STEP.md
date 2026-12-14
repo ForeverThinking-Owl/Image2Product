@@ -1,5 +1,7 @@
 # Machined nominal STEP: drilled panels and cylindrical dowels
 
+> Historical revision reference. Product-specific commands below have been retired. For new work use [industry review](INDUSTRIES.md).
+
 ## Admission and scope
 
 Use the existing cadquery.assembly provider, geometry.assembly capability and i2p_provider_execute with cad_mode=machined_joinery and the actual current reviewed revision_sha256. Omit print_scale. The default cad_mode=nominal remains unchanged and produces the original three channels, including unmachined STEP and the separate joinery-model.json when applicable. This explicit mode creates an independent engineering-only job, not a replacement for the default Web/print/engineering workflow.

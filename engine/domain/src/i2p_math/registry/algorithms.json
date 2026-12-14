@@ -260,6 +260,7 @@
     },
     {
       "id": "furniture.open_cabinet",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -288,6 +289,7 @@
     },
     {
       "id": "furniture.open_cabinet_preflight",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -335,6 +337,7 @@
     },
     {
       "id": "furniture.open_cabinet_reference_fit",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -1029,6 +1032,7 @@
     },
     {
       "id": "furniture.rotating_corner_shelf_preflight",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -1050,6 +1054,7 @@
     },
     {
       "id": "furniture.rotating_corner_shelf",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -1072,6 +1077,7 @@
     },
     {
       "id": "furniture.rotating_corner_shelf_motion",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -1095,6 +1101,7 @@
     },
     {
       "id": "furniture.rotating_shelf_pivot_fit",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -1118,6 +1125,7 @@
     },
     {
       "id": "furniture.rotating_shelf_pivot_stack",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -1142,6 +1150,7 @@
     },
     {
       "id": "furniture.rotating_shelf_joinery",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -1164,6 +1173,7 @@
     },
     {
       "id": "furniture.rotating_shelf_sleeve_catalog",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -1187,6 +1197,7 @@
     },
     {
       "id": "furniture.rotating_shelf_materials",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -1208,6 +1219,7 @@
     },
     {
       "id": "furniture.rotating_shelf_stock",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -1230,6 +1242,7 @@
     },
     {
       "id": "furniture.rotating_shelf_hub",
+      "historical_only": true,
       "group": "furniture",
       "version": "1.0.0",
       "status": "implemented",
@@ -1391,6 +1404,31 @@
         "A relative adjacent frequency gap of 1e-5 groups repeated reference modes. Truncated clusters and missing nodes require review."
       ],
       "source": "https://www.sciencedirect.com/science/article/pii/S0888327002914688",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
+      "id": "engineering.interface_envelope",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "first",
+        "second",
+        "limits_mm",
+        "forces_N",
+        "capacity_N"
+      ],
+      "description": "Worst-case interface fit and scalar service load screen",
+      "formula": "Subtract independent closed intervals [a,b] and [c,d] as [a-d,b-c]. Sum the scalar demands routed through each joint and compare against the declared effective capacity of the whole joint.",
+      "assumptions": [
+        "Dimensions vary independently within symmetric limits.",
+        "Simultaneous, nonnegative service forces. Explicit load paths only. No equilibrium, leverage, stiffness, redistribution or dynamic response."
+      ],
+      "source": "Image2Project interface contract, docs/INDUSTRIES.md",
       "backend_policy": "python_preferred",
       "native_operation": null,
       "native_transport": null,

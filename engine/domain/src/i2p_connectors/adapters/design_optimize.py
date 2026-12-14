@@ -64,7 +64,7 @@ def optimize(request, source, baseline_observations=None):
     # Reject source, routing and scope errors before attempting geometric repair.
     start = compile_plan({k: v for k, v in request.items() if k not in (*OPTIONS, "search")}, source)
     require(start["status"] in ("CHOOSE_STRUCTURE", "CUSTOM_RECIPE_ONLY"), "Resolve G11 first: "+start["status"])
-    require(any(k in request for k in ("kit", "recipe", "proposal")), "Supply a G11 design")
+    require(any(k in request for k in ("recipe", "proposal")), "Supply a G11 design")
     require(all(isinstance(request[k], dict) for k in OPTIONS if k in request), "Expected design objects")
     base = dict(ok=True, schema_version=VERSION, authority="CONCEPT_ONLY", manufacturing_status="HOLD",
                 production_release="NONE", machine_execution="DISABLED", algorithm=ALGORITHM,

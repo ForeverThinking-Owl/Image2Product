@@ -1,5 +1,7 @@
 # Manufacturing feedback and quality control
 
+> Historical revision reference. Product-specific commands below have been retired. For new work use [industry review](INDUSTRIES.md).
+
 The first corrective quality-case lifecycle applies to the existing open-cabinet profile and its integrated quality inspection. It connects engineering findings to a reviewed corrective action, reported actual execution and independently acquired reinspection. The case records are engineering drafts, not a production release, automated corrective machine controller, authenticated quality-management system, normative CAPA certification or a new delivery channel.
 
 ## Finding projection and authority

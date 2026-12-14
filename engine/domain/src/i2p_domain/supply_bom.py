@@ -3,10 +3,10 @@ from collections import defaultdict
 from decimal import Decimal, localcontext
 
 from i2p_math.contracts import integer, require
-from i2p_math.execution import execute_standard
+from .components import assemble
 from .design import fingerprint
 from .discovery import _fields, _items
-from .material_plan import CATEGORIES, code, exact, normalize_material_plan
+from .material_plan import code, exact
 from .supply import COMMON, LIMITS, compatibility, display, market_context, quotations, snapshot
 
 
@@ -17,38 +17,6 @@ def number(value):
 def lookup(records, key):
     require(code(key) in records, "Unknown supply record")
     return records[key]
-
-
-def definition(row):
-    return dict(code=row["id"], specification=row["specification"], source=row["source"]["locator"])
-
-
-def nominal_panels(parameters):
-    solved = execute_standard("furniture.open_cabinet", parameters)
-    require(solved["route"] == "result", "Resolve cabinet parameters first")
-    return solved["result"]["parts"]
-
-
-def cabinet_parts(request, records):
-    parts = nominal_panels(request["parameters"])
-    exact(request["panels"], {p["id"] for p in parts}, "panel bindings")
-    panels, lines = {}, []
-    for part in parts:
-        key = part["id"]
-        binding = request["panels"][key]
-        dims = part["finished_panel_mm"]
-        area = number(dims["u"]) * number(dims["v"]) / 10**6
-        volume = area * number(dims["thickness"]) / 1000
-        lines.append(dict(part_id=key, record_id=binding, m2=area, m3=volume))
-        if binding is None:
-            panels[key] = None
-            continue
-        row = lookup(records, binding)
-        require(row["family"] == "panel" and row["material_kind"] == "RIGID", "Expected rigid panel")
-        gauge = row["properties"]["thickness_mm"]
-        require(number(gauge) == number(dims["thickness"]), "Panel thickness conflict on "+key)
-        panels[key] = dict(definition(row), grade=row["grade"], thickness_mm=display(number(gauge)))
-    return parts, panels, lines
 
 
 def structure_parts(request, records, recipe, members):
@@ -77,7 +45,7 @@ def structure_parts(request, records, recipe, members):
                     and row["specification"] == original["specification"]
                     and row["source"]["locator"] == original["source"]
                     and props.get("density_kg_m3") == original["density_kg_m3"],
-                    "Material identity or density changed. Rebuild G16 pool for "+material)
+                    "Material identity or density changed. Review component materials for "+material)
             if "thickness_mm" in props:
                 thickness = number(props["thickness_mm"])
                 require(thickness in ([number(part["thickness_mm"])] if part["layer"] else dims),
@@ -91,7 +59,7 @@ def structure_parts(request, records, recipe, members):
 
 def accessories(items, records, lines):
     ids = {line["part_id"]: line["record_id"] for line in lines}
-    seen, inventory = set(), []
+    seen = set()
     for item in _items(items, 150, "accessories"):
         exact(item, ("id", "record_id", "quantity", "part_ids"), "accessory")
         key = code(item["id"])
@@ -105,10 +73,7 @@ def accessories(items, records, lines):
                 "Invalid part association")
         checks = {k: compatibility(row, ids[k]) for k in refs}
         require("OUTSIDE_LIST" not in checks.values(), "Accessory outside declared material list: "+key)
-        inventory.append(dict(definition(row), id=key, category="hardware", description=row["model"],
-                              quantity=str(qty), unit="count", part_ids=refs))
         lines.append(dict(part_id=key, record_id=row["id"], count=Decimal(qty), attached_to=refs, compatibility=checks))
-    return inventory
 
 
 def summarize(lines, records, offers, market):
@@ -158,16 +123,14 @@ def build(request, source, replay, verified):
     extra = {}
     if "selection" in request:
         recipe, members, extra = replay(request["selection"], source, verified)
-        lines = structure_parts(request, records, recipe, members)
     else:
-        require(source is None, "Use an independent cabinet study")
-        parts, panels, lines = cabinet_parts(request, records)
-    inventory = accessories(request.get("items", []), records, lines)
-    if "parameters" in request:
-        categories = {cat: dict(state="UNRESOLVED", note="Review completeness before declaration.")
-                      for cat in CATEGORIES}
-        extra["material_plan"] = normalize_material_plan(parts, dict(panels=panels, categories=categories,
-                                                                    items=inventory))
+        require(source is None and verified is None, "An independent recipe has no archive or checkpoint")
+        recipe = request["recipe"]
+        model = assemble([], recipe)
+        members = model["members"]
+        extra["envelope_mm"] = model["envelope_mm"]
+    lines = structure_parts(request, records, recipe, members)
+    accessories(request.get("items", []), records, lines)
     totals = summarize(lines, records, offers, market)
     output = [{k: display(v) if isinstance(v, Decimal) else v for k, v in r.items()} for r in lines]
     return dict(LIMITS, **extra, **totals, lines=output, catalog_sha256=pin,
@@ -179,7 +142,7 @@ def build(request, source, replay, verified):
 
 
 def bom(request, source, replay, verified):
-    keys = ("selection", "bindings") if isinstance(request, dict) and "selection" in request else ("parameters", "panels")
+    keys = ("selection", "bindings") if isinstance(request, dict) and "selection" in request else ("recipe", "bindings")
     _fields(request, ("catalog_sha256", *keys), (*COMMON, "items", "market"), "supply BOM")
     with localcontext() as ctx:
         ctx.prec = 80

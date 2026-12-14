@@ -6,8 +6,8 @@ import {PLUGIN_VERSION} from '../../manifest.js';
 import {refreshConnection} from '../connections/refresh.js';
 import {sha,bytes,digest,safeDir,readRegular,atomic} from '../product/store.js';
 import {runConnector,runApplication} from '../python-domain.js';
-import {shelf} from '../product/profiles.js';
-import {writeCadViewer,cadViewerHtml} from '../connections/software/cadquery.js';
+import {shelf} from '../product/historical-replay.js';
+import {cadViewerHtml} from '../connections/software/cadquery.js';
 import {checkReinspectionBinding,verifyReinspectionGate} from '../workflow/quality-records.js';
 const options=(config,signal)=>({configured:config?.pythonPath,signal});
 const configuration=config=>({pythonPath:config?.pythonPath??'',cadPythonPath:config?.cadPythonPath??'',blenderPath:config?.blenderPath??''});
@@ -28,30 +28,7 @@ async function revisionJob(store,revision,provider,capability,fields,signal,exec
  return store.locked(async()=>{
   const rev=await store.current(revision);
   const jobId=randomUUID();
-  if(rev.doc.product_ir.profile_id===shelf.id){
-   if(provider.id!=='cadquery.assembly'||capability!=='geometry.assembly'||fields.cad_mode||fields.external_intake)
-    throw Error('Rotating shelves require nominal CadQuery execution. Cabinet imports and machining are unsupported.');
-   const scenario=Object.hasOwn(fields,'motion_scenario')?fields.motion_scenario:{path:'SYMMETRIC',start_deg:90,end_deg:270};
-   const preflight=await shelf.motion(rev.doc.product_ir.nominal_geometry.nominal_inputs,scenario,store.domainOptions);
-   if(!preflight.ok)throw Error(preflight.error||'Invalid shelf motion scenario');
-   for(const [key,solve] of [['joinery_spec',shelf.shelfJoinery],['stock_spec',shelf.stock],['hub_spec',shelf.hub]]){
-    if(!Object.hasOwn(fields,key))continue;
-    const plan=await solve(rev.doc.product_ir.nominal_geometry.nominal_inputs,fields[key],store.domainOptions);
-    if(!plan.ok)throw Error(plan.error||'Invalid shelf '+key);
-   }
-   const withStack=Object.hasOwn(fields,'stack_spec');
-   if(withStack||Object.hasOwn(fields,'pivot_spec')){
-    if(!fields.pivot_spec)throw Error('Supply pivot_spec for a sleeve or a washer stack');
-    const design=rev.doc.product_ir.nominal_geometry.nominal_inputs;
-    const fit=withStack?await shelf.pivotStack(design,fields.pivot_spec,fields.stack_spec,store.domainOptions):
-     await shelf.pivot(design,fields.pivot_spec,store.domainOptions);
-    if(!fit.ok)throw Error(fit.error||'Invalid shelf pivot candidate');
-   }
-   fields={...fields,job_id:jobId,transition_sha256:rev.transition_sha256,motion_scenario:scenario,
-    manufacturing_schema:'i2p-shelf-manufacturing/1.0'};
-  }else{
-   for(const key of ['motion_scenario','pivot_spec','stack_spec','joinery_spec','stock_spec','hub_spec'])if(Object.hasOwn(fields,key))throw Error(key+' requires a rotating shelf revision');
-  }
+  if(rev.doc.product_ir.profile_id===shelf.id)throw Error('Unsupported archived intake');
   const jobs=await safeDir(store.root,path.join(store.dir,'jobs')),jobDir=path.join(jobs,jobId);
   await fs.mkdir(jobDir);
   const inputs=await safeDir(store.root,path.join(jobDir,'inputs'));
@@ -83,61 +60,6 @@ async function revisionJob(store,revision,provider,capability,fields,signal,exec
   }catch(e){receipt.status=signal?.aborted?'CANCELLED':'FAILED';receipt.outputs=[];receipt.checks=[];receipt.warnings=[String(e.message||e).slice(0,2000),'Partial output is not a validated delivery.']}
   await save();
   return {ok:receipt.status==='SUCCEEDED',job_dir:jobDir,delivery_index:receipt.status==='SUCCEEDED'?path.join(jobDir,'delivery-index.json'):null,...(receipt.status==='SUCCEEDED'?{}:{error:receipt.warnings[0]}),run_dir:store.root,receipt_file:receiptFile,receipt,production_release:'NONE'};
- });
-}
-export async function executeProvider(store,args,config,signal){
- const declaration=await describe(args.provider_id,config,signal);
- if(!declaration.ok)return declaration;
- const adapter=declaration.provider;
- if(adapter.capability_id!==args.capability_id)throw Error('provider/capability mismatch');
- const mode=args.cad_mode??'nominal';
- if(!['nominal','machined_joinery'].includes(mode))throw Error('unsupported CAD mode');
- if(mode==='machined_joinery'){
-  for(const key of ['motion_scenario','pivot_spec','stack_spec','joinery_spec','stock_spec','hub_spec'])if(Object.hasOwn(args,key))throw Error(key+' requires nominal shelf CAD');
-  if(args.provider_id!=='cadquery.assembly'||args.capability_id!=='geometry.assembly')throw Error('machined STEP provider/capability mismatch');
-  if(Object.hasOwn(args,'print_scale'))throw Error('machined STEP is an engineering-only mode; no print_scale');
-  const configured={...config,pythonPath:config?.pythonPath||store.domainOptions?.configured};
-  return revisionJob(store,args.revision_sha256,{id:args.provider_id,version:'unknown',transport:adapter.transport},args.capability_id,{cad_mode:mode},signal,async({rev,jobDir,receipt})=>{
-   const joint=rev.doc.product_ir.joinery_model;
-   if(joint?.status!=='NOMINAL_CONNECTIONS_COMPLETE'||joint.connector_count<1||joint.connector_count>64)return {blocked:'Complete reviewed nominal joinery with 1..64 connectors required for machined STEP'};
-   const result=await runConnector('execute_machined_step',{root:store.root,run_id:store.runId,job_id:path.basename(jobDir),revision_sha256:rev.revision,configuration_values:configuration(configured)},options(configured,signal));
-   if(signal?.aborted)throw Error('cancelled');
-   if(result.blocked)return result;
-   if(result.ok!==true||result.version!=='2.8.0'||!Array.isArray(result.files))throw Error('invalid machined STEP execution result');
-   receipt.provider.version=result.version;
-   return result;
-  });
- }
- const printScale=Object.hasOwn(args,'print_scale')?args.print_scale:0.1;
- if(typeof printScale!=='number'||!Number.isFinite(printScale)||printScale<0.01||printScale>1)throw Error('print_scale must be 0.01..1');
- const fields={print_scale:printScale};
- for(const key of ['motion_scenario','pivot_spec','stack_spec','joinery_spec','stock_spec','hub_spec'])if(Object.hasOwn(args,key))fields[key]=args[key];
- return revisionJob(store,args.revision_sha256,{id:args.provider_id,version:'unknown',transport:adapter.transport},args.capability_id,fields,signal,async({rev,jobDir,inputs,receipt})=>{
-  const isShelf=rev.doc.product_ir.profile_id===shelf.id;
-  const environment=await probe(args.provider_id,config,signal,isShelf?shelf.id:undefined);if(!environment.ok)throw Error(environment.error);receipt.provider.version=environment.version;
-  const capabilitySnapshot=await refreshConnection(args.provider_id,{online:false,configured:config?.pythonPath,signal,probe:async()=>environment});
-  if(isShelf&&!capabilitySnapshot.ok)throw Error('Missing shelf runtime snapshot');
-  if(capabilitySnapshot.ok){const file=path.join(inputs,'provider-capability.json');await fs.writeFile(file,bytes(capabilitySnapshot.snapshot),{flag:'wx'});receipt.inputs.push(await artifact(store.root,file,'inputs/provider-capability.json','capability_snapshot','EXTERNAL_REFERENCE'))}
-  if(!environment.available)return {blocked:environment.reason||'Provider unavailable'};
-  const result=await runConnector('execute',{provider_id:args.provider_id,capability_id:args.capability_id,job_dir:jobDir,revision_sha256:rev.revision,configuration_values:configuration(config),environment},{...options(config,signal),shelfJoinery:Object.hasOwn(fields,'joinery_spec'),shelfHub:Object.hasOwn(fields,'hub_spec')});
-  if(signal?.aborted)throw Error('cancelled');
-  if(isShelf&&(result.ok!==true||result.version!==environment.version||result.channels?.print?.mesh_check!=='PASS'||
-    !result.channels?.engineering?.manufacturing_report||
-    (Object.hasOwn(fields,'stock_spec')&&!result.channels?.engineering?.stock_dimensions)||
-    (Object.hasOwn(fields,'hub_spec')&&!result.channels?.engineering?.hub_dimensions)||
-    (Object.hasOwn(fields,'joinery_spec')&&!result.channels?.engineering?.joinery_report)||
-    (Object.hasOwn(fields,'stack_spec')&&!result.channels?.engineering?.stack_report)))throw Error('Invalid rotating shelf execution result');
-  await writeCadViewer({jobDir,rev,articulated:isShelf,prototype:result.channels?.print,pivotDimensions:result.channels?.engineering?.pivot_dimensions,
-   stackStatus:result.channels?.engineering?.stack_dimensions,joineryStatus:result.channels?.engineering?.joinery_dimensions,
-   stockStatus:result.channels?.engineering?.stock_dimensions,hubStatus:result.channels?.engineering?.hub_dimensions});
-  result.files.splice(1,0,['web/index.html','web_preview','CONCEPT']);
-  if(rev.doc.product_ir.joinery_model){
-   const model={schema_version:'i2p-joinery-draft/1.0',revision_sha256:rev.revision,run_id:store.runId,joinery_plan:rev.doc.product_ir.joinery_plan,joinery_model:rev.doc.product_ir.joinery_model,production_release:'NONE'};
-   await fs.writeFile(path.join(jobDir,'engineering','joinery-model.json'),bytes(model),{flag:'wx'});
-   result.files.push(['engineering/joinery-model.json','nominal_joinery_plan','ENGINEERING_DRAFT']);
-   result.warnings.push('Joinery model is a separate nominal engineering draft; STEP, meshes, projections and panel schedule remain unmachined and do not include modeled connector solids or drilling.');
-  }
-  return result;
  });
 }
 const intakeDescribe=(store,signal,selector={})=>runApplication('external_intake_describe',selector,{...store.domainOptions,signal});

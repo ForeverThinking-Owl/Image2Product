@@ -5,7 +5,7 @@ from i2p_transport.json_stdio import serve
 
 PROTOCOL = "i2p-python-connectors/1.0"
 OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry.connection_lock,
-              "providers": service.providers, "describe": service.describe, "probe": service.probe, "execute": service.execute,
+              "providers": service.providers, "describe": service.describe, "probe": service.probe,
               "structure_verify": service.structure_verify,
               "design_knowledge": service.design_knowledge,
               "design_prepare": service.design_prepare,
@@ -41,6 +41,7 @@ OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry
               "engineering_plan": service.engineering_plan,
               "engineering_search": service.engineering_search,
               "engineering_select": service.engineering_select,
+              "industry_plan": service.industry_plan,
               "design_requirements": service.design_requirements,
               "design_strategy": service.design_strategy,
               "design_compare": service.design_compare,
@@ -57,7 +58,7 @@ OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry
               "structure_cad": service.structure_cad, "execute_mesh": service.execute_mesh, "execute_model": service.execute_model,
               "validate_external_step": service.validate_external_step,
               "verify_rotating_shelf": service.verify_rotating_shelf,
-              "execute_machined_step": service.execute_machined_step, "verify_machined_step": service.verify_machined_step}
+              "verify_machined_step": service.verify_machined_step}
 
 
 def dispatch(request):

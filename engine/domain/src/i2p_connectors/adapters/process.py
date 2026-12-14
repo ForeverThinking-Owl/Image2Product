@@ -1,7 +1,8 @@
 """Rebuild G17 inputs and preserve the exact G16 geometry bound to their digest."""
 from i2p_domain import process_plan as route
 from i2p_domain.discovery import _fields
-from i2p_domain.supply_bom import bom, nominal_panels
+from i2p_domain.supply_bom import bom
+from i2p_domain.components import assemble
 from i2p_math.contracts import require
 from .supply import replay
 
@@ -31,10 +32,9 @@ def from_bom(request, source, verified, geometry=None):
     require(result["bom_sha256"] == request["bom_sha256"], "BOM changed. Review G17 inputs and digest")
     records = {g["record_id"]: g["record"] for g in result["groups"]}
     issues, parts, accessories = [], [], []
-    if "parameters" in original:
-        params = original["parameters"]
-        envelope = [params[k+"_mm"] for k in ("width", "depth", "height")]
-        solids = {p["id"]: p for p in nominal_panels(params)}
+    if "recipe" in original:
+        envelope = [result["envelope_mm"][k] for k in "xyz"]
+        solids = {p["id"]: p for p in assemble([], original["recipe"])["members"]}
     else:
         metrics = result["selected"]["metrics"]
         envelope = [metrics[k+"_mm"] for k in ("width", "depth", "height")]
@@ -50,20 +50,17 @@ def from_bom(request, source, verified, geometry=None):
         row = records.get(line["record_id"])
         form = stock_form(row)
         profile = solid.get("profile", {}).get("type", "box")
-        if "finished_panel_mm" in solid:
-            dims = [solid["finished_panel_mm"][k] for k in ("u", "v", "thickness")]
-        else:
-            dims = [solid["size_mm"][k] for k in "xyz"]
-            if form == "panel":
-                gauge = row["properties"]["thickness_mm"]
-                if gauge in dims:
-                    dims.remove(gauge)
-                    dims.append(gauge)
-                else:
-                    issues.append(route.finding("INCOMPLETE", "PANEL_AXES", pid, "Confirm panel orientation."))
-            if solid.get("inner") or form == "fabric":
-                issues.append(route.finding("INCOMPLETE", "DEVELOPMENT_REQUIRED", pid,
-                                            "Supply a separate developed blank. The envelope is provisional."))
+        dims = [solid["size_mm"][k] for k in "xyz"]
+        if form == "panel":
+            gauge = row["properties"]["thickness_mm"]
+            if gauge in dims:
+                dims.remove(gauge)
+                dims.append(gauge)
+            else:
+                issues.append(route.finding("INCOMPLETE", "PANEL_AXES", pid, "Confirm panel orientation."))
+        if solid.get("inner") or form == "fabric":
+            issues.append(route.finding("INCOMPLETE", "DEVELOPMENT_REQUIRED", pid,
+                                        "Supply a separate developed blank. The envelope is provisional."))
         parts.append(dict(id=pid, material_id=line["record_id"], form=form, size_mm=route.span(dims),
                           profile=profile, source=row["source"]["locator"] if row else None))
     if geometry is not None:

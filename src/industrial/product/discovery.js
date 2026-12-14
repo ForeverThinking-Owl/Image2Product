@@ -1,5 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
+import {industryPlan,industryBuild,industryCheck} from '../connections/software/industry.js'
 import {engineeringPlan,engineeringSearch,engineeringSelect,verificationPlan,verificationRefine,verificationAssess,dynamicsModes,dynamicsResponse,dynamicsCompare,contactMesh,contactSolve,contactRefine,simulationModel,simulationSolve,simulationOptimize,mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
@@ -12,7 +13,6 @@ import {runDomain} from '../python-domain.js'
 import {bytes, sha} from './store.js'
 
 const book = JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/discovery.json',import.meta.url),'utf8'))
-const layouts = JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/structure_layouts.json',import.meta.url),'utf8'))
 const processes=JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/process_catalog.json',import.meta.url),'utf8'))
 const supply=JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/supply_catalog.json',import.meta.url),'utf8'))
 const object = (properties,required=[]) => ({type:'object',additionalProperties:false,properties,required})
@@ -89,14 +89,15 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   expose('recognition_guide',
     'Get part roles, relation types, alternative structures and questions for one family or the full catalog. With run_id, read the current archived image identity and recognition scope.',
     object({host,run_id:runIdSchema,family}))
-  const proposal = {layout:choice([...Object.keys(layouts),'custom']),definition,parameters:dimensions,
+  const proposal = {layout:choice(['custom']),definition,parameters:dimensions,
     brief,subject,host,run_id:runIdSchema,source_binding_sha256:binding}
   const profile = object({type:choice(['box','cylinder','rounded_rectangle','polygon']),
     radius_mm:{type:'number',minimum:0.01},points_mm:list(list({type:'number'},2,2),32,3)},['type'])
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[engineeringPlan,'i2p_engineering_plan'],[engineeringSearch,'i2p_engineering_search'],
+    const names=new Map([[industryPlan,'i2p_industry_plan'],[industryBuild,'i2p_industry_build'],
+      [industryCheck,'i2p_industry_check'],[engineeringPlan,'i2p_engineering_plan'],[engineeringSearch,'i2p_engineering_search'],
       [engineeringSelect,'i2p_engineering_select'],[verificationPlan,'i2p_verification_plan'],[verificationRefine,'i2p_verification_refine'],
       [verificationAssess,'i2p_verification_assess'],[dynamicsModes,'i2p_dynamics_modes'],[dynamicsResponse,'i2p_dynamics_response'],
       [dynamicsCompare,'i2p_dynamics_compare'],[contactMesh,'i2p_contact_mesh'],[contactSolve,'i2p_contact_solve'],[contactRefine,'i2p_contact_refine'],
@@ -118,7 +119,7 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
       [structurePreflight,'i2p_structure_preflight'],[structureWorkflow,'i2p_structure_workflow']])
     const name=names.get(handler)+(check&&[topologyCad,surfaceCad,componentCad,structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
     register({name,description,parameters,output,
-      isConcurrencySafe:()=>check,timeoutMs:[engineeringSearch,engineeringSelect,designRun,designCorrect].includes(handler)?1500000:[topologyCad,surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
+      isConcurrencySafe:()=>check,timeoutMs:[engineeringSearch,engineeringSelect,designRun,designCorrect].includes(handler)?1500000:[industryBuild,topologyCad,surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
       async execute(args,exec){
         return safeResult(async()=>{
           if(Object.keys(args).some(k=>!Object.hasOwn(parameters.properties,k)))throw Error('Unexpected structure CAD input')
@@ -176,6 +177,23 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object({run_id:runIdSchema,component_id:string(32),component_sha256:binding},['component_id','component_sha256']),componentCad)
   const grid=cell=>list(list(cell,4,4),4,4)
   const nonnegative={type:'number',minimum:0}
+  const end=all({piece:string(40),edge:choice(['top','right','bottom','left'])})
+  const rule=object({source:string(240),capacity_N:positive,hole_mm:positive,pin_mm:positive,
+    hole_pm_mm:nonnegative,pin_pm_mm:nonnegative,clearance_mm:list({type:'number'},2,2),
+    edge_margin_mm:nonnegative,length_pm_mm:nonnegative,max_mismatch_mm:nonnegative,
+    min_allowance_mm:positive,min_opening_mm:positive})
+  const industry=choice(Object.keys(book.families))
+  const projectInput={industry,source:string(240),run_id:runIdSchema,source_binding_sha256:binding,target_id:string(),
+    recipe,pieces:list(all({id:string(40),material:string(240),size_mm:list(positive,2,2)}),32,2),
+    allowance_mm:positive,seams:list(object({id:string(40),edges:list(end,2,2),opening_mm:positive},['id','edges']),64),
+    rule,overrides:mapOf(rule),loads:list(all({id:string(40),from:string(40),support:string(40),
+      path:list(string(40),64,1),force_N:positive,source:string(240)}),64)}
+  cadTool(true,'Review a panel recipe or plush stitch rectangles. Omit rule and loads to discover contacts and open inputs. Supply one joint rule with optional overrides and simultaneous force paths to evaluate.',
+    object(projectInput,['industry','source']),industryPlan)
+  cadTool(false,'Repeat the industry design and reviewed_plan_sha256 to publish a local panel CAD or textile pattern review with the complete engineering record. Failed checks remain visible.',
+    object({...projectInput,reviewed_plan_sha256:binding},['industry','source','reviewed_plan_sha256']),industryBuild)
+  cadTool(true,'Verify a local industry bundle, source and engineering replay against the original receipt.',
+    object({run_id:runIdSchema,industry,review_id:string(32),review_sha256:binding},['industry','review_id','review_sha256']),industryCheck)
   const cover=object({source:string(240),warp_axis:choice(['x','y']),strips:{type:'integer',minimum:1,maximum:8},
     allowance_mm:nonnegative,reduction:list(nonnegative,2,2),
     limits:all({warp_extension:nonnegative,weft_extension:nonnegative,excess:nonnegative,shear_deg:nonnegative})},
@@ -273,12 +291,10 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
       scenario,profile:preflight,trial}),structureWorkflow)
   const project={host,run_id:runIdSchema,source_binding_sha256:binding,available_tools:list(string(),256),
     subjects:list(subject,16,1),briefs:list(brief,16,1),target_id:string(),
-    proposal:object(design.properties),recipe,study:surfaceSpec,design:zoneDesign,
-    kit:object({source:string(240),materials:mapOf(material),sections:mapOf(section),
-      modules:{type:'integer',minimum:1,maximum:15}})}
+    proposal:object(design.properties),recipe,study:surfaceSpec,design:zoneDesign}
   const checkpoint=object({preview_id:string(32),receipt_sha256:binding,component_id:string(32),component_sha256:binding,
     surface_id:string(32),surface_sha256:binding,topology_id:string(32),topology_sha256:binding})
-  const field=choice(['parameter_mm','core_x_mm','core_y_mm','core_z_mm','radius_mm','modules',
+  const field=choice(['parameter_mm','core_x_mm','core_y_mm','core_z_mm','radius_mm',
     'relief_scale','crown_mm','warp_reduction','weft_reduction','strips'])
   const metric=choice(['width_mm','depth_mm','height_mm','solids','changes','cells','blank_area_mm2',
     'warp_extension','weft_extension','excess','shear_deg','free_min_mm','free_max_mm','relief_change_mm',
@@ -306,8 +322,7 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const attachment=all({id:string(40),slot:string(40),anchors:list(string(40),16,1),
     faces:list(choice(['above','below','left','right','front','back']),6,1)})
   const pool=object({source:string(240),materials:mapOf(material),parts:list(partOption,48,1),pinned:mapOf(string(40)),
-    modules:list({type:'integer',minimum:1,maximum:15},15,1),layouts:list(string(40),16,1),
-    rules:all({root:string(40),steps:list(attachment,15,1)})},['source','materials','parts'])
+    rules:all({root:string(40),steps:list(attachment,15,1)})},['source','materials','parts','rules'])
   const structureInputs={host,run_id:runIdSchema,source_binding_sha256:binding,available_tools:project.available_tools,
     briefs:project.briefs,subjects:project.subjects,target_id:project.target_id,pool}
   const exploration={...structureInputs,...needs,requirements_sha256:binding,structures_sha256:binding}
@@ -345,12 +360,12 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const {run_id:runSchema,source_binding_sha256:sourceSchema,...nested}=exploration
   const supplyBinding=mapOf({...string(60),type:['string','null']})
   const bomFields={...supplyInput,
-    parameters:mapOf({type:'number'}),panels:supplyBinding,bindings:supplyBinding,
+    recipe,bindings:supplyBinding,
     checkpoint:all({component_id:string(32),component_sha256:binding}),
     selection:object({...nested,search_sha256:binding,candidate_id:string(4)},[...explorationKeys,'search_sha256','candidate_id']),
     items:list(all({id:string(60),record_id:string(60),quantity:packs,part_ids:list(string(),128,1)}),150)}
   const archive={run_id:runSchema,source_binding_sha256:sourceSchema}
-  cadTool(true,'Build a G17 nominal BOM from cabinet parameters and panels, or replay a G16 selection with bindings. Optional existing component checkpoint for curved volumes, accessories and dated market. No orders or CAD execution.',
+  cadTool(true,'Build a G17 nominal BOM from an explicit component recipe and material bindings, or replay a G16 selection with bindings. Optional existing component checkpoint for curved volumes, accessories and dated market. No orders or CAD execution.',
     object({...bomFields,...archive},['catalog_sha256']),supplyBom)
   const ops=Object.entries(processes.operations)
   const processProps=(field,schema)=>object(Object.fromEntries(ops.flatMap(([,op])=>(op[field]??[]).map(k=>[k,schema]))))
@@ -521,15 +536,11 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object({...engineering,engineering_sha256:binding,reviewed_search_sha256:binding,candidate_id:string(16),
       remember:{type:'boolean'}},[...engineeringKeys,'engineering_sha256','reviewed_search_sha256','candidate_id']),engineeringSelect)
   const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
-    sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
-    profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),
-      parameters:mapOf({type:'number'}),choices:mapOf(list({type:'number'},16,1)),
-      motion_scenario:all({path:choice(['SYMMETRIC']),start_deg:{type:'number',enum:[90]},end_deg:{type:'number',minimum:90,maximum:270},
-        inside_corner_axis_distance_mm:{type:'number',minimum:0}})},['profile_id','parameters'])}
+    sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements}
   const strategyKeys=[...requestKeys,'requirements_sha256']
   cadTool(true,'Normalize sourced goals, hard bounds, fixed values and ordered objectives. Check serial spans, conflicts, unresolved needs and optional changes. Read only.',
     object({...needs,run_id:runIdSchema,source_binding_sha256:binding,previous:needs.requirements},requestKeys),designRequirements)
-  cadTool(true,'Replay G15 requirements. Map confirmed metrics to a G11 design and proposed G12 variables or one independent furniture profile. Review gaps and the strategy digest before comparison.',
+  cadTool(true,'Replay G15 requirements. Map confirmed metrics to a G11 design and proposed G12 variables. Review gaps and the strategy digest before comparison.',
     object(strategy,strategyKeys),designStrategy)
   cadTool(true,'Repeat the G15 strategy inputs and digest. Recompute nominal alternatives, hard checks, ordered ranking and Pareto tradeoffs. No CAD or approval.',
     object({...strategy,strategy_sha256:binding,selection:all({comparison_sha256:binding,candidate_id:string(4)})},
@@ -548,16 +559,16 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
       ['target_id','search','reviewed_feedback_sha256']),designCorrect)
   cadTool(true,'Omit search for adjustable G11 inputs. Supply search for a finite grid including the baseline. Vary only listed design inputs, enforce hard bounds and cover limits, then rank by ordered objectives. Return a review handoff without running CAD.',
     object({...project,search,selection},['target_id']),designOptimize)
-  cadTool(true,'Infer alternative structures from subjects or briefs. Select target_id and add a rigid proposal, role kit or recipe. Preflight optional study and design without writing CAD.',
+  cadTool(true,'Infer alternative structures from subjects or briefs. Select target_id and add explicit members or a component recipe. Preflight optional study and design without writing CAD.',
     object(project),designPlan)
   cadTool(false,'Repeat reviewed design inputs with reviewed_plan_sha256 to run and check local CAD candidates. Optionally stop after one stage or resume with receipt pairs. No production release.',
     object({...project,reviewed_plan_sha256:binding,stop_after:choice(['structure','component','surface','topology']),
       resume:checkpoint},['target_id','reviewed_plan_sha256']),designRun)
   expose('structure_draft',
-    'Draft a rectangular concept. Start with layout alone for required parameters and an editable definition. Use custom with a definition to recompose. A run requires one subject, host and current guide binding. No CAD or revision.',
-    object(proposal,['layout']))
+    'Draft a rectangular concept. Supply layout custom and an explicit member definition. A run requires one subject, host and current guide binding. No CAD or revision.',
+    object(proposal,['layout','definition']))
   expose('product_analysis',
-    'Review one or more products before selecting a furniture profile. Supply parts, links and verbatim labels. VISIBLE requires host.inspect_image=true, run_id and the current guide binding. Use USER_REPORTED for actual user statements. Returns evidence gaps and candidate structures only.',
+    'Review one or more products using observed components. Supply parts, links and verbatim labels. VISIBLE requires host.inspect_image=true, run_id and the current guide binding. Use USER_REPORTED for actual user statements. Returns evidence gaps and candidate structures only.',
     object({host,run_id:runIdSchema,
       source_binding_sha256:binding,
       subjects:list(subject,16,1)},['subjects']))

@@ -1,28 +1,25 @@
 """Read-only nominal proposals. Discovery evidence never supplies dimensions."""
 from collections import Counter
-from copy import deepcopy
 
 from i2p_math.execution import execute
 from i2p_math.industries.furniture.parametric_structure import ALGORITHM
 from i2p_math.registry import lookup
 
 from .contracts import require, text
-from .discovery import BOOK, DIRECT, LAYOUTS, product_analysis
+from .discovery import BOOK, DIRECT, product_analysis
 from .structure_routes import brief_route
 
 
 def _compare(subject, host, source, layout, members):
     review = product_analysis(source=source, host=host, subjects=[subject])["subjects"][0]
     require(not review["conflicts"], "Resolve conflicting evidence before drafting")
-    if layout != "custom":
-        require(layout in review["draft_layouts"], "Layout does not match a supported subject hypothesis")
     proposed = Counter(member["role"] for member in members)
     observed = Counter()
     for part in subject.get("parts", []):
         if part["state"] in DIRECT:
             observed[part["role"]] += part.get("count", 1)
     common = sorted(observed.keys() & proposed.keys())
-    require(common or layout != "custom", "A custom subject draft must share a directly reported role")
+    require(common, "A custom subject draft must share a directly reported role")
     return {"subject_id": review["subject_id"], "family": review["family"],
             "evidence": subject, "label_issues": review["label_issues"],
             "shared_direct_roles": common,
@@ -33,9 +30,8 @@ def _compare(subject, host, source, layout, members):
 
 def structure_draft(layout, source=None, **args):
     require(set(args) <= {"definition", "subject", "host", "parameters", "brief"}, "Unexpected structure input")
-    require(isinstance(layout, str) and (layout in LAYOUTS or layout == "custom"), "Unknown structure layout")
-    require(("definition" in args) == (layout == "custom"), "Supply a definition only for a custom layout")
-    definition = args.get("definition") if layout == "custom" else deepcopy(LAYOUTS[layout]["definition"])
+    require(layout == "custom" and "definition" in args, "Supply a custom member definition")
+    definition = args["definition"]
     require("subject" in args or (source is None and "host" not in args), "Expected a single discovery subject")
     parameters = args.get("parameters", {})
     require(isinstance(parameters, dict) and len(parameters) <= 64, "Invalid parameter map")
@@ -77,7 +73,4 @@ def structure_draft(layout, source=None, **args):
 
 
 def check_scope(family, members):
-    card = BOOK["families"][family]
-    roles = [m["role"] for m in members]
-    require(roles.count(card["study_requires"]) == 1 and set(roles) <= set(card["study_roles"]),
-            "Member roles incompatible with the proposed study scope")
+    require(members and all(m["role"] in BOOK["roles"] for m in members), "Supply known component roles")

@@ -4,9 +4,9 @@ from collections import Counter
 from i2p_domain.design import fingerprint
 from i2p_domain.design_requirements import BASE, control, requirements, unit
 from i2p_domain.design_search import CORE, binding, measure
-from i2p_domain.design_structures import (DIRECTIONS, FRAME_EDGES, LAYOUTS, MAX_LAYOUTS, MAX_ROWS,
+from i2p_domain.design_structures import (DIRECTIONS, MAX_LAYOUTS, MAX_ROWS,
                                           VERSION, generate, proposals)
-from i2p_domain.discovery import BOOK, _fields
+from i2p_domain.discovery import _fields
 from i2p_math.contracts import require
 from i2p_math.optimization import ALGORITHM, criteria
 from .design_decision import READY, map_criteria, trace, tradeoffs
@@ -38,19 +38,16 @@ def prepare(request, source):
                   max_evaluations=MAX_ROWS, max_custom_layouts=MAX_LAYOUTS)
     if route["action"] in ("SPLIT_GROUP", "REVIEW_CONFLICT"):
         return dict(result, status=route["action"]), None
-    if family in BOOK["families"] and BOOK["families"][family].get("profile"):
-        return dict(result, status="PROFILE_ROUTE", profile_id=BOOK["families"][family]["profile"],
-                    discovery_status=start["status"], guidance="Resolve discovery and use the registered profile."), None
     if start["status"] not in ("CHOOSE_STRUCTURE", "CUSTOM_RECIPE_ONLY"):
         return dict(result, status=start["status"]), None
-    result.update(templates=LAYOUTS.get(family, {}), custom_faces=DIRECTIONS)
+    result.update(custom_faces=DIRECTIONS)
     if "pool" not in request:
         return dict(result, status="NEED_POOL"), None
     pool = request["pool"]
     catalog, groups = generate(pool, family, start["target"])
     result.update(catalog)
     if not catalog["combinations"]:
-        status = "NEED_MODULES" if family == "seating" and "rules" not in pool and not pool.get("modules") else "NO_LAYOUT"
+        status = "NO_LAYOUT"
         return dict(result, status=status), None
     if catalog["combinations"] > MAX_ROWS:
         if catalog["combinations"] > 2**53-1:
@@ -71,7 +68,7 @@ def objectives(ir):
     for item in ir["bounds"]+ir["objectives"]:
         if item["metric"] == "control":
             key = control(item)
-            if key[0] in (*CORE, "radius_mm", "modules") and key not in axes:
+            if key[0] in (*CORE, "radius_mm") and key not in axes:
                 axes.append(key)
     require(len(axes) <= 32, "Too many named controls")
     mapping, missing = map_criteria(ir, METRICS, axes)
@@ -99,18 +96,12 @@ def evaluate(args, layout, axes, source):
         return dict(status="INVALID_DESIGN", reason=str(error)[:360])
     if not plan["plan_sha256"]:
         return dict(status=plan["status"], missing=plan.get("missing", []))
-    contacts = plan["assembly"]["nominal_contacts"]
-    if layout["layout"] == "perimeter_frame":
-        edges = {frozenset((c["from"], c["to"])) for c in contacts}
-        gaps = [pair for pair in FRAME_EDGES if frozenset(pair) not in edges]
-        if gaps:
-            return dict(status="OPEN_FRAME", missing_contacts=gaps)
     metrics = measure(plan, observed, args, args, values, values)
     del metrics["changes"]  # A topology search has no shared G12 baseline.
     metrics.update(instance_count=len(layout["instances"]), slot_count=len(layout["slots"]),
                    material_count=len(args[layout["mode"]]["materials"]))
     return dict(status="EVALUATED", metrics=metrics, plan_sha256=plan["plan_sha256"],
-                warnings=plan["warnings"], missing_tools=plan["missing_tools"], nominal_contacts=len(contacts))
+                warnings=plan["warnings"], missing_tools=plan["missing_tools"], nominal_contacts=len(plan["assembly"]["nominal_contacts"]))
 
 
 def layout_summary(rows, ranking):

@@ -70,24 +70,9 @@ Only eligible offers compete. Future evidence, inactive quotes, mismatched marke
 
 Use `i2p_supply_bom` with the digest, any extensions, optional market and exactly one of the two routes below. Supply optional `items` for explicit accessories. Each item has a unique id, record_id, positive integer quantity and distinct associated part_ids. A quantity is the total for that line across all its associations. The same record aggregates once before pack rounding. Check `unverified_accessories` when there is no declared compatibility. An assignment outside a supplied compatibility list is rejected.
 
-### Open cabinet
+### Component recipe
 
-Pass `parameters` for the registered furniture.open_cabinet operation. Map every generated panel ID in `panels` to a rigid panel record or null. Thickness must agree. For example, after the catalog command above, run
-
-```sh
-node "$cli" call i2p_supply_bom --input - <<JSON
-{
-  "catalog_sha256": "$pin",
-  "parameters": {"width_mm": 880, "depth_mm": 400, "height_mm": 1800,
-                 "panel_mm": 18, "back_mm": 0, "shelf_count": 1},
-  "panels": {"side-L": "METSA_BIRCH_18", "side-R": "METSA_BIRCH_18",
-             "top": "METSA_BIRCH_18", "bottom": "METSA_BIRCH_18",
-             "shelf-1": "METSA_BIRCH_18"}
-}
-JSON
-```
-
-The returned `material_plan` passes the cabinet inventory normalizer. Separately review panel assignments, hardware, edge band, finish, consumables and other items before declaring them in the normal cabinet workflow. This study leaves category completeness unresolved.
+Supply recipe and bindings. Use identical material specifications, density and source locators from the catalog. Bind each used material to its record ID or null. The same recipe feeds the panel industry review. Repeat the BOM inputs and digest for G18. Reference component solids by their generated IDs when attaching accessories.
 
 ### G16 selection
 

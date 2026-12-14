@@ -46,7 +46,7 @@ def draw(ezdxf, view, path):
         space.add_circle((w/2, h/2), w/2, dxfattribs={"layer": layer})
     else:
         space.add_lwpolyline(outline(view), format="xyb", close=True, dxfattribs={"layer": layer})
-    labels = [view["label"], view["dimensions"], "HOLD / 1:1 MM / NO MACHINE USE"]
+    labels = [view["label"], view["dimensions"], "1:1 MM / REVIEW DRAWING"]
     for hole in view["holes"]:
         x, y = hole["point_mm"]
         space.add_circle((x, y), float(hole["diameter_mm"])/2, dxfattribs={"layer": "BLIND"})

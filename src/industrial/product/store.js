@@ -8,11 +8,10 @@ import {classify} from '../../scope.js';
 import {executePreferredAlgorithm} from '../math/native-execution.js';
 
 import {runApplication,runDomain} from '../python-domain.js';
-import {shelfMedia,needsStructure} from './rotating-shelf.js';
-import {furnitureProfile,profileForIR,requireSameProfile,requestProfile,shelf} from './profiles.js';
-import {readShapeEvidence,buildShapeBinding,verifyHistoricalShapeBinding} from './shape-reference.js';
+import {shelfMedia} from './rotating-shelf.js';
+import {profileForIR,shelf} from './historical-replay.js';
+import {readShapeEvidence,verifyHistoricalShapeBinding} from './shape-reference.js';
 import {normalizeHostAnnotations} from './host-annotations.js';
-import {checkReferenceRectification} from '../math/geometry/reference-rectification-check.js';
 
 export const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const digest=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
@@ -131,30 +130,7 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   return {algorithm_id:r.algorithm_id,algorithm_version:r.algorithm_version,analysis:r.result,
           ...(r.execution_backend?{execution_backend:r.execution_backend}:{})};
  }
- async function analyzeReference(args,{signal}={}){
-  const {subject_id,observation,known_parameters={},annotation_context,motion_media=[]}=args;
-  return locked(async()=>{
-   const profile=requestProfile(args);
-   const binding=await source(),subject=await referenceSubject(binding,subject_id);
-   const {info}=await referenceImage(binding);
-   const input={image_width_px:info.width,image_height_px:info.height,observation,known_parameters};
-   const context=await normalizeHostAnnotations(annotation_context,binding,info,{...domainOptions,signal:signal??domainOptions.signal});
-   const calculation=await calculateReference(profile,input,{...domainOptions,signal:signal??domainOptions.signal});
-   const media=profile===shelf?{profile_id:profile.id,motion_media:await shelfMedia(root,references,motion_media,calculation.analysis.observation.poses,true)}:{};
-   const rectification_checks=profile===shelf?null:await checkReferenceRectification(input,calculation.analysis,{...domainOptions,signal:signal??domainOptions.signal});
-   if(canonical(await source())!==canonical(binding))throw Error('reference source changed during calculation');
-   const doc={schema_version:'i2p-reference-analysis/1.0',run_id:runId,subject_id,source_binding:binding,input,...calculation,...media,annotation_authority:'HOST_OR_USER_ANNOTATIONS_NOT_AUTOMATIC_DETECTION',...(context?{annotation_context:context}:{}),rectification_checks};
-   const payload=bytes(doc),id=sha(payload);
-   await safeDir(root,references);
-   const file=path.join(references,id+'.json');
-   try{await fs.writeFile(file,payload,{flag:'wx'})}catch(e){if(e.code!=='EEXIST')throw e;if(sha(await readRegular(root,file))!==id)throw Error('reference evidence file changed')}
-   const check=calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?await profile.preflight(calculation.analysis.candidate_parameters,{...domainOptions,signal:signal??domainOptions.signal}):null;
-   if(check&&!check.ok)return {ok:false,error:profile===shelf?'ROTATING_SHELF_PREFLIGHT_BLOCKED':'CABINET_PREFLIGHT_BLOCKED',detail:check.error,reference_sha256:id,production_release:'NONE'};
-   const preflight=check?.result??null;
-   return {ok:true,run_id:runId,reference_sha256:id,source_binding_sha256:sha(bytes(binding)),subject:{id:subject_id,name:subject.name??null,category:subject.category??null},analysis:calculation.analysis,...media,annotation_context:context,rectification_checks,preflight,preflight_backend:check?.execution_backend??null,file,next_action:calculation.analysis.status==='CANDIDATE_NEEDS_CONFIRMATION'?'REVIEW_REFERENCE_AND_SOLVE_PARAMETERS':'OBTAIN_PROFILE_EVIDENCE_OR_REPORT_UNSUPPORTED',production_release:'NONE'};
-  });
- }
- async function loadReference(id,binding,profile=furnitureProfile()){
+ async function loadReference(id,binding,profile){
   if(!digest(id))throw Error('invalid reference_sha256');
   const file=path.join(references,id+'.json'),payload=await readRegular(root,file);
   if(sha(payload)!==id)throw Error('reference analysis hash mismatch');
@@ -215,68 +191,6 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   if(loaded.doc.shape_binding)await loadShapeReference(loaded.doc.shape_binding.request,binding);
   return {...loaded,review:await review(rev),transition_sha256:record.transition_sha256};
  }
- async function save(args,{signal}={}){
-  return locked(async lockToken=>{
-   const profile=requestProfile(args);
-   const {expected_revision,source_binding_sha256,parameters,intent,approval,reference_sha256,shape_reference,design_proposals={},parameter_sources={}}=args;
-   if(expected_revision!==null&&!digest(expected_revision))throw Error('expected_revision must be null or SHA256');
-   const previous=await headRecord();
-   if((previous?.revision_sha256??null)!==expected_revision)throw Error('HEAD changed; regenerate parameter form');
-   if(previous){
-    const prior=(await app('revision_read',{revision:previous.revision_sha256})).product_ir;
-    requireSameProfile(profile,prior);
-    for(const key of profile.plans)if(prior[key]!==undefined&&!Object.hasOwn(args,key))throw Error('Review the existing '+key+' explicitly, or supply null to remove it');
-   }
-   const binding=await source();
-   if(sha(bytes(binding))!==source_binding_sha256)throw Error('source changed; regenerate parameter form');
-   if(approval?.confirmed!==true||typeof approval.user_answer!=='string'||!approval.user_answer.trim()||approval.user_answer.length>4000)throw Error('explicit user confirmation of nominal targets required');
-   if(['replicate','redesign'].includes(intent)&&!binding.recognition_sha256)return {ok:false,error:'RECOGNITION_REQUIRED',next_action:'RECOGNIZE_REFERENCE_PRODUCT',expected_revision,source_binding_sha256};
-   const options={...domainOptions,signal:signal??domainOptions.signal};
-   const check=await profile.preflight(parameters,options);
-   if(!check.ok)return {ok:false,error:profile===shelf?'ROTATING_SHELF_PREFLIGHT_BLOCKED':'CABINET_PREFLIGHT_BLOCKED',detail:check.error,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
-   const preflight=check.result;
-   if(preflight.state!=='MATH_SOLVED')return {ok:false,error:profile===shelf?'ROTATING_SHELF_PARAMETERS_NOT_SOLVED':'CABINET_PARAMETERS_NOT_SOLVED',preflight,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
-   let referenceBinding=null,motionBasis='UNRESOLVED',motionIntent=args.motion_intent;
-   if(profile===shelf&&['replicate','redesign'].includes(intent)&&!reference_sha256)
-    throw Error('Shelf reference_sha256 required');
-   if(reference_sha256!==undefined&&reference_sha256!==null){
-    const ref=await loadReference(reference_sha256,binding,profile);
-    if(profile===shelf){
-     if(needsStructure(ref))return {ok:false,error:'ROTATING_SHELF_REFERENCE_NOT_MATCHED',reference_sha256,analysis:ref.analysis,production_release:'NONE'};
-     motionBasis=ref.analysis.motion_basis;
-     motionIntent??=ref.analysis.observation.motion_intent;
-    }else if(ref.analysis.status!=='CANDIDATE_NEEDS_CONFIRMATION')return {ok:false,error:'CABINET_REFERENCE_NOT_MATCHED',reference_sha256,analysis:ref.analysis,production_release:'NONE'};
-    const suggested=ref.analysis.suggestions;
-    referenceBinding={reference_sha256,subject_id:ref.subject_id,algorithm_id:ref.algorithm_id,algorithm_version:ref.algorithm_version,...(profile===shelf?{scope:'REPORTED_OBSERVATIONS_ONLY',motion_basis:motionBasis,motion_media:ref.motion_media}:{scope:'PHOTO_REFERENCE_NOT_MEASUREMENT'}),
-     parameters:Object.keys(parameters).sort().map(id=>({id,authority:'USER_CONFIRMED_NOMINAL_TARGET',initial_reference_suggestion:Object.hasOwn(suggested,id)?suggested[id]:null,initial_suggestion_adopted:Object.hasOwn(suggested,id)&&parameters[id]===suggested[id]}))};
-   }
-   if(profile===shelf&&motionBasis==='UNRESOLVED'&&!motionIntent)
-    throw Error('Explicit user motion_intent required without reported pose change');
-   const shapeBinding=shape_reference?await buildShapeBinding(await loadShapeReference(shape_reference,binding),parameters,{...domainOptions,signal:signal??domainOptions.signal}):null;
-   const built=await profile.build({
-    parameters,name:binding.title,intent,proposals:design_proposals,sources:parameter_sources,plans:args,motion_intent:motionIntent
-   },options);
-   if(!built.ok)return {...built,preflight,expected_revision,source_binding_sha256,parameters,design_proposals,parameter_sources,reference_sha256:reference_sha256??null,production_release:'NONE'};
-   const {ir}=built;
-   const calculation_backends={preflight:check.execution_backend,...built.backends};
-   const doc={schema_version:'i2p-product-revision/1.0',run_id:runId,source_binding:binding,product_ir:ir,calculation_backend:built.backends.geometry,calculation_backends,...(referenceBinding?{reference_binding:referenceBinding}:{}),...(shapeBinding?{shape_binding:shapeBinding}:{})};
-   const payload=bytes(doc),revision=sha(payload),file=path.join(revisions,revision+'.json');
-   const reviewed={run_id:runId,revision_sha256:revision,confirmed:true,user_answer:approval.user_answer,reviewed_at:new Date().toISOString(),scope:'NOMINAL_DESIGN_ONLY'};
-   const transition={schema_version:'i2p-revision-transition/1.0',run_id:runId,from_revision:previous?.revision_sha256??null,to_revision:revision,previous_transition_sha256:previous?.transition_sha256??null,review:reviewed};
-   const transitionBytes=bytes(transition),transitionSha=sha(transitionBytes);
-   if(canonical(await source())!==canonical(binding))throw Error('source changed; regenerate parameter form');
-   if(profile===shelf&&referenceBinding)await loadReference(reference_sha256,binding,profile);
-   if((signal??domainOptions.signal)?.aborted)throw Error('revision save cancelled before commit');
-   // Once commit starts, let the bounded local transaction finish even if the
-   // host cancels. If the transport fails, inspect HEAD before any retry.
-   let committed;
-   try{
-    committed=await app('revision_commit',{expected_head:previous,lock_token:lockToken,revision_text:payload.toString('utf8'),review_text:bytes(reviewed).toString('utf8'),transition_text:transitionBytes.toString('utf8'),head_text:bytes({revision_sha256:revision,transition_sha256:transitionSha}).toString('utf8')},{configured:pythonPath});
-   }catch(e){throw Error('Revision commit not confirmed; inspect i2p_product_get before retrying: '+e.message)}
-   if(committed.revision_sha256!==revision||committed.transition_sha256!==transitionSha||committed.parent_revision_sha256!==(previous?.revision_sha256??null))throw Error('Revision commit response mismatch; inspect HEAD before retrying');
-   return {ok:true,revision_sha256:revision,parent_revision_sha256:previous?.revision_sha256??null,transition_sha256:transitionSha,product_ir:ir,calculation_backend:built.backends.geometry,calculation_backends,reference_binding:referenceBinding,shape_binding:shapeBinding,file,production_release:'NONE'};
-  });
- }
  async function get(){
   const binding=await source(),headState=await headRecord(),rev=headState?.revision_sha256??null,base={ok:true,run_id:runId,head_revision:rev,head_transition_sha256:headState?.transition_sha256??null,source_binding:binding,source_binding_sha256:sha(bytes(binding))};
   if(!rev)return {...base,status:'EMPTY'};
@@ -285,5 +199,5 @@ export async function openProductStore({runsRoot,repoRoot,runId,pythonPath,signa
   if(matches&&loaded.doc.reference_binding)await loadReference(loaded.doc.reference_binding.reference_sha256,binding,profileForIR(loaded.doc.product_ir));
   return {...base,status:!matches?'STALE_SOURCE':needsRecognition?'NEEDS_RECOGNITION':'CURRENT',product_ir:loaded.doc.product_ir,calculation_backend:loaded.doc.calculation_backend??null,calculation_backends:loaded.doc.calculation_backends??null,reference_binding:loaded.doc.reference_binding??null,shape_binding:loaded.doc.shape_binding??null,review:await review(rev),file:loaded.file,production_release:'NONE'};
  }
- return {root,dir,runId,domainOptions,source,head,locked,load,current,save,get,analyzeReference,loadReference,referenceImage,loadShapeReference,discoverySource};
+ return {root,dir,runId,domainOptions,source,head,locked,load,current,get,loadReference,referenceImage,loadShapeReference,discoverySource};
 }

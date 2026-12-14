@@ -4,7 +4,7 @@ Use `i2p_design_optimize` to compare local proposals before [G11 review and CAD]
 
 ## Define the problem
 
-1. Resolve the G11 target, evidence and selection first. Keep the current source binding for archived observations. Start with the original proposal, kit or recipe and any requested study and design. Do not pass a run checkpoint or a review digest.
+1. Resolve the G11 target, evidence and selection first. Keep the current source binding for archived observations. Start with the original proposal or recipe and any requested study and design. Do not pass a run checkpoint or a review digest.
 2. Omit search to receive SEARCH_INPUTS with the baseline diagnosis, available metrics, adjustable fields and locked parameter names. A failed nominal layout may still be adjustable. Resolve missing or structurally invalid inputs before relying on the comparison.
 3. Supply search.source with the rationale for the alternatives, search.variables with the allowed values, search.bounds with inclusive hard limits and search.objectives in descending order of importance. A dimension marked USER_TARGET is locked. Only vary genuine design proposals. Keep externally established dimensions and specifications fixed, including those in sections that have no separate provenance field.
 4. Include the original values in the review. The tool adds each original value to its axis automatically, even if omitted from values. To exclude an original value, add an explicit bound. No values are taken from image labels or defaults for hidden construction.
@@ -14,7 +14,6 @@ Use `i2p_design_optimize` to compare local proposals before [G11 review and CAD]
 | parameter_mm | Parameter name | Change an existing DESIGN_PROPOSAL dimension in a rigid proposal |
 | core_x_mm, core_y_mm, core_z_mm | Kit section role or recipe component ID | Change a core span for every instance of that definition |
 | radius_mm | Section role or component ID | Vary an existing profile radius |
-| modules | Omit | Seat row count, 1 to 15 |
 | strips | Omit | G9 strip count, 1 to 8 |
 | warp_reduction, weft_reduction | Omit | G9 reduction fractions, 0 to 0.5 |
 | relief_scale, crown_mm | Omit | Scale every original G9 relief pole, then add a common offset in mm to the four interior poles |
@@ -43,32 +42,3 @@ The initial Cartesian grid allows 1 to 6 variables, 1 to 16 supplied values per 
 - REVIEW_ALTERNATIVE reports the best candidate, ranked feasible IDs, the Pareto set, per-round history and the selected changes. NEED_TOOL retains the read-only comparison and identifies missing G11 tools. Preserve the original inputs, search and search_sha256.
 - To inspect a different feasible point, repeat the same request with selection containing search_sha256 and candidate_id. The plugin recomputes the search and rejects stale or ineligible choices.
 - Use next_call.arguments for i2p_design_plan. Compare the returned plan_sha256 before any separately reviewed G11 run. Keep each design's checkpoints separate. A hash establishes input consistency only.
-
-### Example
-
-This independent bench study seeks the widest row within a declared interval, then the fewest edited variables. The foam and dimensions are design assumptions.
-
-```json
-{
-  "briefs":[{"id":"bench","name":"Modular study","roles":["seat","seat"],"item_count":1}],
-  "target_id":"bench",
-  "kit":{
-    "source":"Equal modules for concept review",
-    "modules":2,
-    "materials":{"pad":{"kind":"FOAM","density_kg_m3":35,"color":"#D48373",
-      "specification":"Nominal foam","source":"Design assumption"}},
-    "sections":{"seat":{"core_mm":[600,650,400],"core_material":"pad",
-      "profile":{"type":"pad","radius_mm":60},"build":"wrap","layers":[]}}
-  },
-  "search":{
-    "source":"Explore a two or three module bench up to 1700 mm",
-    "variables":[{"field":"modules","values":[3]},
-                 {"field":"core_x_mm","key":"seat","values":[520,560]}],
-    "bounds":[{"metric":"width_mm","min":1500,"max":1700}],
-    "objectives":[{"metric":"width_mm","direction":"max"},{"metric":"changes","direction":"min"}],
-    "refinements":0
-  }
-}
-```
-
-Expect six evaluations and two feasible choices. Three 560 mm modules give 1680 mm. The role-count warning remains for review. All outputs remain CONCEPT_ONLY with manufacturing HOLD, release NONE and machine execution DISABLED.

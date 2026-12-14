@@ -12,7 +12,7 @@ MAX_INPUT = 8 * 1024 * 1024
 MAX_OUTPUT = 16 * 1024 * 1024
 
 OPERATIONS = {"revision_head": "head", "revision_read": "revision", "revision_review": "review",
-              "revision_history": "history", "revision_commit": "commit"}
+              "revision_history": "history"}
 
 
 def dispatch(request):

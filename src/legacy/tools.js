@@ -2300,42 +2300,14 @@ export function registerLegacyTools({register,resolveEnv,config}) {
 
   // ---------------------------------------------------------- patterns
   register({
-    name: 'i2p_pattern_templates',
-    description: 'List the sewing-pattern templates shipped with the plugin. Each one is designed seam data: pieces, which edge joins which, where the neck ring is. Read-only, no engine run.',
-    parameters: { type: 'object', additionalProperties: false, properties: {} },
-    output: {
-      schema: { type: 'object', additionalProperties: true, properties: { ok: { type: 'boolean' } } },
-      render: (_args, value) => TEXT(value.ok
-        ? summarize(value.templates.map((t) => t.id + ' — ' + t.title + ' (' + t.pieces + ' pieces)'))
-        : 'no templates: ' + value.error),
-    },
-    timeoutMs: 30000,
-    async execute() {
-      const dir = path.join(HERE, '..', 'templates')
-      const names = await fs.readdir(dir).catch(() => [])
-      const templates = []
-      for (const name of names.filter((n) => n.endsWith('.json')).sort()) {
-        const doc = await readJson(path.join(dir, name)).catch(() => null)
-        if (!doc || !Array.isArray(doc.pieces)) continue
-        templates.push({
-          id: doc.id, title: doc.title ?? doc.id, file: name,
-          pieces: doc.pieces.length, units: doc.units ?? 'mm',
-          reference_height_mm: doc.reference_height_mm ?? null,
-        })
-      }
-      return { ok: true, templates, count: templates.length }
-    },
-  })
-
-  register({
     name: 'i2p_build_pattern',
-    description: 'Turn one pattern template into a sewable set: a 1:1 sheet packed onto A4 pages, a JSON record of every seam length check, and a step-by-step assembly sheet derived from the seam graph. Refuses to call a template good when a piece crosses itself, two seams disagree, an opening is too close to another, or a seam was declared twice.',
+    description: 'Validate and paginate user-supplied pattern geometry and seam pairings. Use i2p_industry_plan for a new textile design.',
     parameters: {
       type: 'object',
       additionalProperties: false,
-      required: ['template'],
+      required: ['pattern_file'],
       properties: {
-        template: { type: 'string', description: 'Template id from i2p_pattern_templates, or an absolute path to a template JSON.' },
+        pattern_file: { type: 'string', description: 'Absolute path to explicit pattern JSON.' },
         run_id: { type: 'string', description: 'Optional run to record the result against.' },
         seam_mm: { type: 'number', description: 'Seam allowance in millimetres, 0..40 (default 8).' },
         out_dir: { type: 'string', description: 'Optional absolute output directory; defaults to <runs>/<run>/patterns/<template>.' },
@@ -2360,16 +2332,11 @@ export function registerLegacyTools({register,resolveEnv,config}) {
       const { repoRoot, runsRoot } = await resolveEnv(exec)
       const seam = Number(args.seam_mm ?? 8)
       if (!Number.isFinite(seam) || seam < 0 || seam > 40) return { ok: false, error: 'seam_mm must be between 0 and 40' }
-      const wanted = String(args.template)
-
-      let templatePath = wanted
-      if (!path.isAbsolute(wanted)) {
-        if (!/^[A-Za-z0-9_-]+(?:\.json)?$/.test(wanted)) return { ok: false, error: 'Use a template id or an absolute JSON path' }
-        templatePath = path.join(HERE, '..', 'templates', wanted.endsWith('.json') ? wanted : wanted + '.json')
-      }
+      const templatePath = String(args.pattern_file)
+      if (!path.isAbsolute(templatePath)) return { ok: false, error: 'Supply an absolute pattern path' }
       const template = await readJson(templatePath).catch(() => null)
       if (!template || !Array.isArray(template.pieces) || !template.pieces.length || !/^[A-Za-z0-9_-]{1,128}$/.test(String(template.id ?? ''))) {
-        return { ok: false, error: 'invalid template at ' + templatePath + '; call i2p_pattern_templates first' }
+        return { ok: false, error: 'invalid pattern at ' + templatePath + '' }
       }
       const runId = args.run_id ? String(args.run_id) : null
       if (runId) await loadManifest(runsRoot, runId)

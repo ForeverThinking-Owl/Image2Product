@@ -4,7 +4,7 @@ G14 connects [G11 planning and CAD](DESIGN-ORCHESTRATION.md), [G12 search](DESIG
 
 ## Diagnose
 
-Call `i2p_design_feedback` with a G11 target and its proposal, kit or recipe. Preserve the original source binding, role evidence, materials, study and design. Split grouped products first. Omit search to inspect the nominal checks, adjustable controls and locked parameters. Supply an explicit G12 search to express design requirements as hard bounds and order the objectives. Use the same units and variable order throughout the review.
+Call `i2p_design_feedback` with a G11 target and its proposal or recipe. Preserve the original source binding, role evidence, materials, study and design. Split grouped products first. Omit search to inspect the nominal checks, adjustable controls and locked parameters. Supply an explicit G12 search to express design requirements as hard bounds and order the objectives. Use the same units and variable order throughout the review.
 
 For example, suppose a circular end table has a fixed 460 mm top and a proposed 520 mm column. The proposal uses the adjustable parameter post. Add this search to the original design inputs for an illustrative 150 to 180 mm range.
 
@@ -23,7 +23,7 @@ The original column exceeds the envelope. If both 160 and 180 pass the other che
 
 | Diagnosis status | Host action |
 | --- | --- |
-| NEED_INPUTS | Supply the missing dimensions, layout, kit inputs or applicable cover limits. |
+| NEED_INPUTS | Supply the missing dimensions, layout, component inputs or applicable cover limits. |
 | NEED_SEARCH | Review the findings and define the adjustable proposal controls and criteria. |
 | NO_NOMINAL_FAILURE | There is no failing check to repair in this scope. Inspect warnings. Use G12 for elective optimization. |
 | NO_FEASIBLE_CORRECTION | Inspect trial counts and reconsider the proposed alternatives. The sampled domain may be incomplete. |

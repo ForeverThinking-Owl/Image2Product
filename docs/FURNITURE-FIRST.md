@@ -1,5 +1,7 @@
 # First industry: panel furniture
 
+> Historical revision reference. Product-specific commands below have been retired. For new work use [industry review](INDUSTRIES.md).
+
 Start with an open rectangular cabinet: full-height sides, inset top/bottom and fixed equally spaced shelves, optional externally applied full back. Overall depth includes the back. No doors, drawers, dividers, toe kick, complex curvature or automated hardware selection. Six independent nominal inputs: overall W/H/D, common panel thickness T, back thickness B (0 means none), shelf count N.
 
 Use i2p_furniture_reference for actual pixel annotations and supported camera geometry. It rectifies perspective and proposes proportional dimensions only where justified; unknown calibration cannot establish arbitrary metric scale. Use i2p_calculate (furniture.open_cabinet_preflight) with run_id for trace. Retrieve official specifications and applicable material/part references where available; preserve source. Fill other gaps with design proposals, then i2p_furniture_parameters for consolidated review. i2p_furniture_save recomputes and saves only a solved and confirmed nominal revision.

@@ -6,7 +6,6 @@ from pathlib import Path
 from .contracts import number, require, text
 
 BOOK = json.loads(Path(__file__).with_name("discovery.json").read_text(encoding="utf-8"))
-LAYOUTS = json.loads(Path(__file__).with_name("structure_layouts.json").read_text(encoding="utf-8"))
 FAMILIES = BOOK["families"]
 DIRECT = ("VISIBLE", "USER_REPORTED")
 
@@ -67,8 +66,7 @@ def recognition_guide(source=None, **args):
         "EXISTING_EVIDENCE_ONLY": "Use supplied facts only. Leave missing observations UNKNOWN."
     }
     families = {family: FAMILIES[family]} if family else FAMILIES
-    variants = {v for card in families.values() for v in card["variants"]}
-    layouts = {k: v["description"] for k, v in LAYOUTS.items() if v["variant"] in variants}
+    layouts = {"custom": "Supply explicit members and connections."}
     return _result(host=host, source=source, draft_layouts=layouts, instruction=prompts[host["observation_route"]],
                    families=deepcopy(families), roles=dict(BOOK["roles"]), states=list(BOOK["states"]),
                    relations=list(BOOK["relations"]), next_tool="i2p_product_analysis",
@@ -142,67 +140,15 @@ def _relations(subject, parts, visible):
             node = parents[node]
 
 
-def _variants(card, parts, relations, signal_states=DIRECT):
-    """Keep generic role links separate from claims about individual instances."""
-    by_role = {}
-    for key, part in parts.items():
-        if part["state"] in signal_states:
-            by_role.setdefault(part["role"], []).append(key)
-    observed = set()
-    for edge in relations:
-        if edge["state"] in DIRECT:
-            a, b = (parts[edge[k]]["role"] for k in ("from", "to"))
-            observed.add((a, edge["relation"], b))
-            if edge["relation"] == "attached_to":
-                observed.add((b, "attached_to", a))
-    result = []
-    for name, links in card["variants"].items():
-        roles = sorted({role for a, _, b in links for role in (a, b)})
-        result.append({"id": name, "basis": "DESIGN_HYPOTHESIS",
-                       "reported_parts": {k: by_role[k] for k in roles if k in by_role},
-                       "unresolved_roles": [k for k in roles if k not in by_role],
-                       "links": [{"from_role": a, "relation": kind, "to_role": b,
-                                  "basis": "REPORTED_ROLE_LINK" if (a, kind, b) in observed else "PROPOSED"}
-                                 for a, kind, b in links]})
-    return result
-
-
 def _classify(subject, parts, signal_states=DIRECT):
     roles = {p["role"] for p in parts.values() if p["state"] in signal_states}
-    matches = {}
-    for key, card in FAMILIES.items():
-        signals = roles.intersection(card["signals"])
-        # Common construction details may also occur in a more specific assembly.
-        for role, shared in card.get("shared_signals_when", {}).items():
-            if role in roles:
-                signals.difference_update(shared)
-        if signals:
-            matches[key] = sorted(signals)
     hint = subject.get("family")
-    require("family" not in subject or isinstance(hint, str) and hint in FAMILIES, "Unknown family")
-    options = set(matches)
-    if hint:
-        options.add(hint)
-    if len(options) > 1:
-        return None, matches, [], ["REVIEW_FAMILY_CONFLICT"]
-    if not options:
-        return None, matches, ["IDENTIFY_PRODUCT_FAMILY"], []
-    key = next(iter(options))
-    missing = []
-    if key not in matches:
-        missing.append("CONFIRM_DISTINCTIVE_PART")
-    card = FAMILIES[key]
-    conflicts = ["UNSUPPORTED_" + role.upper() for role in card.get("excluded", []) if role in roles]
-    for rule in card.get("requirements", []):
-        # Discovery counts direct evidence only. Independent briefs supply
-        # proposed roles in a separate call and never amend observations.
-        observed = sum(p.get("count", 1) for p in parts.values()
-                       if p["state"] in signal_states and p["role"] == rule["role"])
-        if observed < rule.get("count", 1):
-            missing.append(rule["missing"])
-        elif "count" in rule and observed > rule["count"]:
-            conflicts.append(rule["conflict"])
-    return key, matches, missing, conflicts
+    require("family" not in subject or isinstance(hint, str) and hint in FAMILIES, "Unknown industry")
+    matches = {k: sorted(roles.intersection(card["signals"])) for k, card in FAMILIES.items()
+               if roles.intersection(card["signals"])}
+    # Mixed assemblies are valid. Signals suggest questions, never a geometry or a hidden joint.
+    return hint or (next(iter(matches)) if len(matches) == 1 else None), matches, (
+        [] if roles else ["IDENTIFY_PARTS"]), []
 
 
 def _next(action, message, tool=None):
@@ -218,8 +164,6 @@ def _decision(card, missing, conflicts, source, host):
         if host["declared"]["ask_user"]:
             return _next("ASK_USER", "Ask for missing facts together. Keep the user's statements separate.")
         return _next("NEED_EVIDENCE", "No source of the missing facts has been declared.")
-    if not card.get("profile"):
-        return _next("REVIEW_CONCEPT", "Review the hypotheses. This family has no registered furniture workflow.")
     if not source:
         return _next("NEED_ARCHIVE", "For image-led design, archive the reference first.", "i2p_create_project")
     if not source["recognition_sha256"]:
@@ -229,8 +173,8 @@ def _decision(card, missing, conflicts, source, host):
                      "i2p_save_recognition")
     if len(source["subjects"]) > 1 and len(source["selection"]) != 1:
         return _next("NEED_SELECTION", "Obtain the user's selection before confirming a target.", "i2p_confirm")
-    return _next("CHECK_REFERENCE", "Supply the profile observations for independent validation.",
-                 "i2p_furniture_reference")
+    return _next("REVIEW_INTERFACES", "Review observed interfaces and propose missing design inputs.",
+                 "i2p_design_plan")
 
 
 def _analyze(subject, source, host):
@@ -260,22 +204,15 @@ def _analyze(subject, source, host):
             label_issues.append({"index": i, "action": "CONFIRM_UNIT"})
     family, matches, missing, conflicts = _classify(subject, parts)
     card = FAMILIES.get(family, {})
-    eligible = not conflicts and not missing and "profile" in card
     verdict = _decision(card, missing, conflicts, source, host)
     questions = list(card.get("questions", ["Identify the intended object and its functional parts."]))
     if label_issues:
         questions.insert(0, "Which units and axes apply to the printed size labels?")
-    if verdict["action"] == "CHECK_REFERENCE":
-        verdict["arguments_needed"] = {"run_id": source["run_id"], "subject_id": key,
-                                        "profile_id": card["profile"], "observation_fields": card["reference_fields"]}
-    layouts = [k for k, v in LAYOUTS.items() if not conflicts and not missing
-               and v["variant"] in card.get("variants", {})]
+    layouts = [] if conflicts or missing else ["custom"]
     return {"draft_layouts": layouts, "subject_id": key, "evidence": subject, "family": family, "matched_signals": matches,
             "missing": missing, "conflicts": sorted(set(conflicts)), "label_issues": label_issues,
             "questions": questions,
-            "structures": [] if conflicts or not card else _variants(card, parts, subject.get("relations", [])),
-            "profile_candidate": card["profile"] if eligible else None,
-            "reference_fields": card["reference_fields"] if eligible else [],
+            "industry_signals": sorted(matches),
             "next_action": verdict}
 
 
@@ -290,4 +227,4 @@ def product_analysis(source=None, **args):
                    design_reviewed=False, limitations=[
                        "Counts apply only to reported observations. Hidden quantities remain unresolved.",
                        "Labels have no automatic scale or axis mapping. Proposed links require review.",
-                       "A profile candidate only identifies a reference check. It cannot authorize CAD."])
+                       "Industry signals do not establish hidden construction."])

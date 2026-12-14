@@ -59,7 +59,7 @@ def projection(parts, translations, numbers):
         fit = ' textLength="184" lengthAdjust="spacingAndGlyphs"' if len(pid)>20 else ''
         svg.append('<text x="700" y="%d" fill="#246966">%02d</text>' % (y, n))
         svg.append('<text x="737" y="%d"%s>%s</text>' % (y, fit, label))
-    return "".join(svg+['<text x="24" y="580">CONCEPT ONLY / NOT TO SCALE</text></g></svg>'])
+    return "".join(svg+['<text x="24" y="580">NOT TO SCALE</text></g></svg>'])
 
 
 def instructions(result, witness, numbers):

@@ -8,7 +8,7 @@ A case describes a search under specific assumptions. No statistical training, e
 
 Call `i2p_design_knowledge` with an empty object for six engineering rules linked to the corresponding registered algorithm versions, original assumptions and tools. Supply the target G11 planning inputs for applicable rules and related cases. Use actual observations and a current source binding for archived work. Keep independent briefs separate. Resolve grouping and profile-specific routing first.
 
-A target alone can locate family history. Supply its proposed layout, kit or recipe and any study and design for detailed matching. Omit search, selection and receipt pairs from this lookup. Optional limit is 1 to 24, default 8. Use case_sha256 to inspect one related record. Lookup and reuse do not create directories or generate CAD.
+A target alone can locate family history. Supply its proposed layout or recipe and any study and design for detailed matching. Omit search, selection and receipt pairs from this lookup. Optional limit is 1 to 24, default 8. Use case_sha256 to inspect one related record. Lookup and reuse do not create directories or generate CAD.
 
 | Relation | What matches | Transfer scope |
 | --- | --- | --- |

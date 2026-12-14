@@ -1,4 +1,5 @@
 // The preview consumes the exported GLB. It never reconstructs parametric solids.
+import {evidence} from './industry-viewer.js'
 import {INLINE_HELPERS,INLINE_MODULES} from '../../../web.js'
 
 export function structurePage(payload){
@@ -15,13 +16,14 @@ export function structurePage(payload){
 section,aside{border:1px solid #d3ddd8;border-radius:17px;overflow:hidden;background:white}aside{padding:20px}h1{font-size:20px;margin:0 0 6px}p{margin:4px 0 18px}small,footer,#status{color:#536b6c;font-size:13px}figure{height:clamp(310px,61vh,820px);margin:0;position:relative;background:#e9efea}canvas,img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}nav{padding:14px}button{cursor:pointer;color:inherit;font:inherit;padding:7px 12px;border:1px solid #ccd9d6;border-radius:8px;background:white}button:hover{background:#eef5f0}button[aria-pressed=true]{background:#11635d;color:white}label{display:flex;gap:8px;align-items:center}input{accent-color:#14675b;max-width:30vw}#parts{display:grid;gap:7px;max-height:55vh;overflow:auto}#parts button{text-align:left;overflow-wrap:anywhere}#parts span{display:block;font-size:12px;opacity:.83}#status{padding:0 16px 15px}footer{padding-top:0}
 @media(max-width:740px){main{grid-template-columns:1fr;margin:14px}figure{height:44vh}#parts{max-height:none}header b{font-size:16px}nav{justify-content:center}}
 </style></head><body>
-<header><b>Image2Project　/　Structure review</b><em>Concept only</em></header>
+<header><b>Image2Project　/　Structure review</b><em>${payload.geometry.members.length} parts · mm</em></header>
 <main><section><figure><canvas id="view" aria-label="Assembly. Drag to rotate, scroll to zoom."></canvas>
 <img id="drawing" alt="Exploded assembly" src="data:image/svg+xml;base64,${payload.fallback}"></figure>
 <nav><button id="reset">Reset view</button><label>Explode <input id="spread" type="range" min="0" max="100" value="0"></label>
 <button id="original" hidden>Source assembly</button><button id="layers" hidden>Peel layer</button><button id="mode">Drawing</button></nav><div id="status" role="status">Loading local model…</div></section>
 <aside><h1>Assembly</h1><p id="size"></p><div id="parts"></div></aside></main>
-<footer>Nominal dimensions in mm. Separation shows part locations only. No joint, load, assembly path or manufacturing approval.</footer>
+${evidence(payload.engineering)}
+<footer>Exploded view shows part positions. ${payload.engineering?'':'Geometry review · Use the industry review for engineering checks.'}</footer>
 <script type="application/json" id="i2p-data">${data}</script><script type="module">${boot}</script></body></html>`
 }
 

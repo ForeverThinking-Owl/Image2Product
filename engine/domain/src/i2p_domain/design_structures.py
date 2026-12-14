@@ -6,7 +6,6 @@ from math import prod
 from i2p_math.contracts import finite, require
 from i2p_math.manufacturing.layers import identifier
 from . import components
-from .design import kit_recipe
 from .design_search import CORE, edit
 from .discovery import BOOK, DIRECT, _fields, _items, _name
 
@@ -18,27 +17,6 @@ DIRECTIONS = {
     "left": "before center center", "right": "after center center",
     "front": "center before center", "back": "center after center",
 }
-# Empty module counts deliberately leave seat generation unresolved.
-LAYOUTS = {
-    "table": {
-        "four_posts": ["tabletop", "leg"],
-        "central_post": ["tabletop", "pedestal"],
-        "central_base": ["tabletop", "pedestal", "base"],
-        "twin_posts": ["tabletop", "pedestal"],
-        "perimeter_frame": ["tabletop", "rail_x", "rail_y"],
-    },
-    "seating": {
-        "row": ["seat"], "backed": ["seat", "backrest"],
-        "armed": ["seat", "armrest"], "sofa": ["seat", "backrest", "armrest"],
-    },
-    "bed": {
-        "platform": ["deck"], "sleeping_platform": ["deck", "mattress"],
-        "headed_platform": ["deck", "headboard"], "complete_bed": ["deck", "headboard", "mattress"],
-    },
-}
-FRAME_EDGES = [(side, end) for side in ("left", "right") for end in ("front", "back")]
-
-
 def instance(name, slot, anchor="origin", align="min min min"):
     return dict(id=name, component=slot, relative_to=anchor, align=align.split(), offset_mm=[0, 0, 0])
 
@@ -48,39 +26,6 @@ def distinct(values, limit, label):
     require(all(isinstance(v, str) for v in values) and len(set(values)) == len(values),
             "Expected distinct names in "+label)
     return values
-
-
-def templates(family, pool):
-    """Generate kit placements through G11. Additional table layouts use G8 recipes."""
-    catalog = LAYOUTS.get(family, {})
-    names = distinct(pool.get("layouts", list(catalog)), 16, "layouts")
-    require(set(names) <= catalog.keys(), "Layout incompatible with the selected product")
-    require(family == "seating" or "modules" not in pool, "Only seating uses module counts")
-    counts = [None]
-    if family == "seating":
-        counts = _items(pool.get("modules", []), 15, "module counts")
-        require(all(type(n) is int and 1 <= n <= 15 for n in counts) and len(set(counts)) == len(counts),
-                "Supply distinct seat counts from 1 to 15")
-    for name, count in product(names, counts):
-        slots = catalog[name]
-        if name in ("twin_posts", "perimeter_frame"):
-            parts = [instance("tabletop", "tabletop")]
-            if name == "twin_posts":
-                parts.extend([instance("left", "pedestal", "tabletop", "min center before"),
-                              instance("right", "pedestal", "tabletop", "max center before")])
-            else:
-                parts.extend([instance("left", "rail_y", "tabletop", "min center before"),
-                              instance("right", "rail_y", "tabletop", "max center before"),
-                              instance("front", "rail_x", "tabletop", "center min before"),
-                              instance("back", "rail_x", "tabletop", "center max before")])
-            mode = "recipe"
-        else:
-            kit = dict(source=pool["source"], sections=dict.fromkeys(slots), materials={})
-            if count is not None:
-                kit["modules"] = count
-            parts = kit_recipe(family, kit)["instances"]
-            mode = "kit"
-        yield dict(layout=name, slots=slots, instances=parts, modules=count, mode=mode)
 
 
 def custom(rule):
@@ -137,11 +82,11 @@ def variants(part):
     require(prod(map(len, values)) <= MAX_ROWS, "Too many variants of one component")
     for point in product(*values):
         patch = dict(zip(sorted(axes), point))
-        section = edit({"kit": {"sections": {name: spec}}}, rows, point)["kit"]["sections"][name]
+        section = edit({"recipe": {"components": {name: spec}}}, rows, point)["recipe"]["components"][name]
         yield dict(id=part["id"], values=patch, section=section)
 
 
-def library(pool, generic):
+def library(pool):
     stock = pool["materials"]
     components.materials(stock)
     entries = _items(pool["parts"], 48, "component library")
@@ -152,9 +97,8 @@ def library(pool, generic):
         key, slot = identifier(part["id"]), identifier(part["slot"])
         require(key not in ids, "Duplicate part ID")
         ids[key] = slot
-        default = "frame" if slot in ("rail_x", "rail_y") else slot
-        role = _name(part.get("role", default), "component role")
-        require(role in BOOK["roles"] and (generic or role == default), "Invalid role for slot "+slot)
+        role = _name(part.get("role", slot if slot in BOOK["roles"] else "other"), "component role")
+        require(role in BOOK["roles"], "Invalid role for slot "+slot)
         require(roles.setdefault(slot, role) == role, "A slot must use one role")
         sections = {slot: part["section"]}
         # Check the declared section once. Combination failures belong to the search report.
@@ -172,20 +116,15 @@ def library(pool, generic):
 
 
 def generate(pool, family, target):
-    _fields(pool, ("source", "materials", "parts"), ("modules", "layouts", "rules", "pinned"), "pool")
+    _fields(pool, ("source", "materials", "parts", "rules"), ("pinned",), "pool")
     _name(pool["source"], "component proposal source", 240)
-    generic = "rules" in pool
-    if generic:
-        require("modules" not in pool and "layouts" not in pool, "Use either custom rules or family layouts")
-    else:
-        require(family in LAYOUTS, "Provide custom connection rules for this brief")
-    roles, groups = library(pool, generic)
+    roles, groups = library(pool)
     required = Counter(target.get("roles", []))
     for part in target.get("parts", []):
         if part["state"] in DIRECT:
             required[part["role"]] += part.get("count", 1)
     plans, excluded, total = [], [], 0
-    for layout in (custom(pool["rules"]) if generic else templates(family, pool)):
+    for layout in custom(pool["rules"]):
         slots = layout["slots"]
         missing = sorted(set(slots)-groups.keys())
         absent = sorted(set(pool.get("pinned", {}))-set(slots))
@@ -213,12 +152,6 @@ def proposals(pool, catalog, groups):
             sections = {k: v["section"] for k, v in zip(slots, combination)}
             picks = {k: dict(id=v["id"], values=v["values"]) for k, v in zip(slots, combination)}
             stock = used_materials(pool["materials"], sections)
-            if layout["mode"] == "kit":
-                kit = dict(source=pool["source"], materials=stock, sections=sections)
-                if layout["modules"] is not None:
-                    kit["modules"] = layout["modules"]
-                entry = dict(kit=kit)
-            else:
-                entry = dict(recipe=dict(materials=stock, base_materials={}, components=sections,
-                                         instances=layout["instances"]))
+            entry = dict(recipe=dict(materials=stock, base_materials={}, components=sections,
+                                     instances=layout["instances"]))
             yield layout, picks, entry

@@ -92,7 +92,7 @@ export const designCompare=context=>readDesign(context,'design_compare')
 export const designPlan=context=>readDesign(context,'design_plan')
 export const designOptimize=context=>readDesign(context,'design_optimize')
 
-async function readDesign({args,config,store,signal},operation,extra={}){
+export async function readDesign({args,config,store,signal},operation,extra={}){
   const {run_id,source_binding_sha256,...request}=args
   const source=store?await store.discoverySource():null
   if(source?.source_binding_sha256!==source_binding_sha256)

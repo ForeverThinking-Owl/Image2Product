@@ -1,14 +1,14 @@
 // The G2 parent is optional. A run-bound candidate must keep its original G2 pins.
 import path from 'node:path'
 import {runConnector} from '../../python-domain.js'
-import {bytes,sha,digest} from '../../product/store.js'
+import {bytes,sha,digest,atomic,readRegular} from '../../product/store.js'
 import {scope,inspect,publish} from './structure-cad.js'
 
 const valid=id=>typeof id==='string'&&/^[0-9a-f]{32}$/.test(id)
 
 async function parent(args,store,runsRoot){
   const {preview_id:id,receipt_sha256:pin}=args
-  // An internal G11 standalone kit can bind directly to a discovery source.
+  // A reviewed component assembly can bind directly to a discovery source.
   // The public G8 input schema never accepts this context.
   if(args.design_context!==undefined){
     const context=args.design_context
@@ -34,7 +34,7 @@ function contract(runsRoot){
     }}
 }
 
-async function components({args,config,store,runsRoot,signal},plan){
+async function components({args,config,store,runsRoot,signal,engineering},plan){
   const source_binding_sha256=store?sha(bytes(await store.source())):null
   const input=await parent(args,store,runsRoot)
   if(args.recipe===null||(!plan&&!args.recipe))throw Error('Supply a component recipe')
@@ -47,7 +47,21 @@ async function components({args,config,store,runsRoot,signal},plan){
     return result
   }
   const folder=await scope(store,runsRoot,true,'component')
-  return publish({parent:folder,execute,args,source_binding_sha256,store,signal,
+  const generate=async directory=>{
+    const result=await execute(directory)
+    if(engineering){
+      const file=path.join(directory,'report.json')
+      const data=await readRegular(directory,file)
+      if(sha(data)!==result.files['report.json'])throw Error('Component report changed')
+      const report=JSON.parse(data)
+      if(report.unconfirmed_box_contacts.length)throw Error('Unverified interface in panel assembly')
+      const updated=bytes({...report,engineering})
+      await atomic(file,updated)
+      result.files['report.json']=sha(updated)
+    }
+    return result
+  }
+  return publish({parent:folder,execute:generate,args,source_binding_sha256,store,signal,
     layout:'component_assembly',contract:contract(runsRoot)})
 }
 

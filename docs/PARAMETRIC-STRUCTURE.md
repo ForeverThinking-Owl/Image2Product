@@ -2,39 +2,7 @@
 
 Use `i2p_structure_draft` to compare nominal rectangular assemblies before committing to an engineering profile. A draft is stateless and read-only. Keep its definition and parameter records together to reproduce it. It has schema `i2p-structure/1.0` and authority `CONCEPT_ONLY`. It never updates Product IR, creates CAD or grants execution rights.
 
-## Start from a layout
-
-Call the tool with just `{"layout":"panel_on_posts"}`. The result lists missing inputs and returns the complete editable definition. All three [starting layouts](../engine/domain/src/i2p_domain/structure_layouts.json) use the same solver. Width, depth and height are overall spans in millimetres.
-
-| Layout | Additional parameter names | Scope |
-|---|---|---|
-| `panel_on_posts` | `top`, `post`, `inset` | Top thickness, square post side and setback to each outside post face. Four proposed posts. |
-| `panel_on_pedestal` | `top`, `post`, `base`, `base_width`, `base_depth` | One centred square post between two rectangular plates. |
-| `deck_on_frame` | `deck`, `rail` | Deck thickness and perimeter rail thickness. Full-depth sides. Front and rear rails fit between them. Height excludes bedding and headboard. |
-
-For example, the following standalone proposal uses independent dimensions. Changing width moves both right posts. Changing top thickness changes every post length while maintaining overall height.
-
-```json
-{
-  "layout": "panel_on_posts",
-  "parameters": {
-    "width":  {"value_mm": 1500, "basis": "DESIGN_PROPOSAL", "reason": "Trial dining surface span"},
-    "depth":  {"value_mm": 800,  "basis": "DESIGN_PROPOSAL", "reason": "Trial rectangular footprint"},
-    "height": {"value_mm": 750,  "basis": "DESIGN_PROPOSAL", "reason": "Study nominal surface height"},
-    "top":    {"value_mm": 32,   "basis": "DESIGN_PROPOSAL", "reason": "Compare a solid top envelope"},
-    "post":   {"value_mm": 65,   "basis": "DESIGN_PROPOSAL", "reason": "Compare square members"},
-    "inset":  {"value_mm": 85,   "basis": "DESIGN_PROPOSAL", "reason": "Leave a perimeter overhang"}
-  }
-}
-```
-
-Save the input as `draft.json` and run `image2project call i2p_structure_draft --input /absolute/path/draft.json` or supply the same object over MCP. Use `USER_TARGET` only for a nominal target the user actually supplied. Give every dimension a short reason. Preserve user constraints on subsequent calls. No parameter is a verified measurement. Omit unresolved values. Do not use zero as a missing value.
-
-## Carry forward discovery
-
-For an image-led concept, first use [product discovery](PRODUCT-DISCOVERY.md). Choose one subject and one of its `draft_layouts`. Pass the original `subject` evidence object, current `host`, `run_id` and `source_binding_sha256` alongside the layout. Text-only user observations can be supplied without a run. The tool repeats subject and evidence validation. Refresh the guide after any source or selection change. Never reuse an earlier analysis as a verified source.
-
-A layout is a design hypothesis. Inspect `comparison.role_comparison` for differences. A reported minimum of zero means no direct evidence. An empty `shared_direct_roles` can occur for a proposed platform below an observed mattress. All of its members are proposals. A custom image-led design must share at least one directly reported role with the subject. Resolve conflicting product signals first. Do not transfer printed labels into nominal dimensions without establishing their meaning and units. Separate grouped products before claiming which dimensions or supports belong to each.
+Supply layout custom, a definition and optionally an original subject with its source binding. Call once without parameters to inspect the missing values.
 
 ## Compose a custom assembly
 

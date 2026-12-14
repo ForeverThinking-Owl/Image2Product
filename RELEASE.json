@@ -1,9 +1,9 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.45.0-alpha.1",
+  "version": "0.46.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 99,
+  "tools": 97,
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -241,7 +241,7 @@
     "tools": ["i2p_design_requirements", "i2p_design_strategy", "i2p_design_compare"],
     "read_only": true,
     "max_requirements": 48,
-    "routes": ["G12", "frameless_open_equal_shelves", "rotating_corner_shelf"],
+    "routes": ["G12"],
     "ranking": "optimization.discrete_frontier",
     "authority": "CONCEPT_ONLY",
     "manufacturing_status": "HOLD",
@@ -258,65 +258,18 @@
     "production_release": "NONE",
     "machine_execution": "DISABLED"
   },
-  "algorithms": 63,
+  "algorithms": 51,
+  "historical_algorithms": 13,
   "provider_inventory": 65,
   "hardware_profiles": 9,
-  "active_industry": "panel_furniture",
-  "active_profiles": ["frameless_open_equal_shelves", "rotating_corner_shelf"],
-  "rotating_corner_shelf": {
-    "channels": ["web", "print", "engineering"],
-    "motion_algorithm": "furniture.rotating_corner_shelf_motion",
-    "web_opening_range_deg": [90, 270],
-    "step_poses_deg": [90, 180, 270],
-    "manufacturing_review": {
-      "schema_version": "i2p-shelf-manufacturing/1.0",
-      "pivot_algorithm": "furniture.rotating_shelf_pivot_fit",
-      "candidate_type": "UNFLANGED_SLEEVE",
-      "outputs": ["panel_dxf_mm", "panel_register_csv", "shelf_review_html", "dimensional_report_json"],
-      "authority": "ENGINEERING_DRAFT",
-      "machine_execution": "DISABLED"
-    },
-    "sleeve_catalog_algorithm": "furniture.rotating_shelf_sleeve_catalog",
-    "production_study": {
-      "schema_version": "i2p-shelf-production-study/1.0",
-      "algorithms": ["furniture.rotating_shelf_materials", "furniture.rotating_shelf_stock", "furniture.rotating_shelf_hub"],
-      "optional_inputs": ["stock_spec", "hub_spec"],
-      "outputs": ["stock_review_html", "shelf_production_study_json"],
-      "on_stock_pass": ["stock_cutlist_csv", "substrate_dxf"],
-      "on_hub_pass": ["hub_geometry_json", "hub_components_csv", "hub_detail_step"],
-      "hub_requires_new_revision": true,
-      "authority": "ENGINEERING_DRAFT",
-      "production_release": "NONE"
-    },
-    "joinery_review": {
-      "schema_version": "i2p-shelf-joinery/1.0",
-      "algorithm": "furniture.rotating_shelf_joinery",
-      "input": "joinery_spec",
-      "candidate_type": "PAIRED_BLIND_DOWELS",
-      "outputs": ["joinery_review_html", "shelf_joinery_report_json"],
-      "on_geometry_pass": ["blind_holes_csv", "blind_holes_json", "connectors_csv", "bored_panels_step"],
-      "authority": "ENGINEERING_DRAFT",
-      "production_release": "NONE"
-    },
-    "pivot_stack": {
-      "schema_version": "i2p-shelf-pivot-stack/1.0",
-      "algorithm": "furniture.rotating_shelf_pivot_stack",
-      "candidate_type": "THREE_THRUST_WASHERS",
-      "inputs": ["pivot_spec", "stack_spec"],
-      "outputs": ["pivot_review_html", "pivot_stack_report_json"],
-      "on_dimensional_pass": ["pivot_components_csv", "pivot_stack_step"],
-      "authority": "ENGINEERING_DRAFT",
-      "production_release": "NONE"
-    },
-    "prototype": {
-      "schema_version": "i2p-rotating-shelf-prototype/1.0",
-      "purpose": "FIXED_DISPLAY_ONLY",
-      "opening_deg": 90,
-      "default_scale": 0.1,
-      "scale_range": [0.01, 1],
-      "physical_print": "NOT_RUN"
-    },
-    "production_release": "NONE"
+  "industries": ["panel", "plush"],
+  "industry_review": {
+    "schema_version": "i2p-industry/1.0",
+    "tools": ["i2p_industry_plan", "i2p_industry_build", "i2p_industry_check"],
+    "records": ["connections", "loads", "tolerances", "operations", "criteria"],
+    "algorithm": "engineering.interface_envelope",
+    "production_release": "NONE",
+    "machine_execution": "DISABLED"
   },
   "production_release": false,
   "schemas": {
@@ -325,16 +278,17 @@
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {
-    "catalog_version": "1.35.0",
+    "catalog_version": "1.36.0",
     "kinds": 9,
-    "entries": 81,
+    "entries": 70,
+    "including_historical": 82,
     "empirical_formulas": 0,
     "max_display_decimal_places": 8
   },
   "native_dispatch": {
-    "preferred": 14,
+    "preferred": 12,
     "required": 2,
-    "python_only": 47
+    "python_only": 37
   },
   "external_artifact_intake": {
     "contracts": 20,

@@ -629,11 +629,11 @@
             "binding": "existing_adapter",
             "availability": "not_probed",
             "requires": [
-              "CadQuery and OCP in I2P_CAD_PYTHON, plus trimesh for cabinet nominal meshes",
-              "reviewed open-cabinet or rotating corner shelf Product IR for gateway jobs, a complete structure proposal for concept CAD"
+              "CadQuery and OCP in I2P_CAD_PYTHON",
+              "Explicit structure or component geometry"
             ],
             "reference": "https://cadquery.readthedocs.io/en/stable/",
-            "notes": "For rotating_corner_shelf, probe that profile for an offline articulated Web preview and independently rechecked STEP drafts. Use motion_scenario for the ideal wall check. Inspect wall status separately from job success. Shelf print_scale (0.01..1, default 0.1) controls a fixed 90-degree display STL. Only the print copy fills the pivot clearance. Physical printing is untested. Check the nominal DXF and sleeve review separately. Supply pivot_spec for a sourced dimensional check. No material, fastening or process approval. The open cabinet provides nominal STEP assembly/parts, GLB, fused scaled STL, panel schedule and projected-bound SVG. Explicit machined_joinery mode creates drilled-panel and nominal cylindrical dowel STEP engineering drafts with fresh readback; no general mating solver or production release. Probe before use.",
+            "notes": "Local assembly previews and verified component geometry. Archived jobs are read separately.",
             "design_orchestration": {
               "structure_search": {
                 "generate": "i2p_design_structures",
@@ -716,46 +716,11 @@
               "authority": "CONCEPT_ONLY",
               "execution_route": "local_candidate"
             },
-            "cad_modes": {
-              "nominal": {
-                "default": true,
-                "channels": ["web", "print", "engineering"],
-                "profiles": {
-                  "frameless_open_equal_shelves": {"channels": ["web", "print", "engineering"]},
-                  "rotating_corner_shelf": {
-                    "channels": ["web", "print", "engineering"],
-                    "static_poses_deg": [90, 180, 270],
-                    "web_opening_range_deg": [90, 270],
-                    "optional_scenario": "motion_scenario",
-                    "engineering_review": {
-                      "panel_drawings": "DXF_R2000_MM",
-                      "candidate_input": "pivot_spec",
-                      "optional_joinery_input": "joinery_spec",
-                      "optional_stock_input": "stock_spec",
-                      "optional_hub_input": "hub_spec",
-                      "stock_algorithms": ["furniture.rotating_shelf_materials", "furniture.rotating_shelf_stock"],
-                      "hub_algorithm": "furniture.rotating_shelf_hub",
-                      "hub_step": "SEPARATE_ARM_DETAIL_ON_GEOMETRY_PASS",
-                      "joinery_algorithm": "furniture.rotating_shelf_joinery",
-                      "joinery_step": "SEPARATE_BORED_PANELS_ON_GEOMETRY_PASS",
-                      "optional_stack_input": "stack_spec",
-                      "stack_algorithm": "furniture.rotating_shelf_pivot_stack",
-                      "stack_step": "SEPARATE_CANDIDATE_ON_DIMENSIONAL_PASS",
-                      "algorithm": "furniture.rotating_shelf_pivot_fit",
-                      "release": "BLOCKED"
-                    },
-                    "prototype": {"purpose": "FIXED_DISPLAY_ONLY", "opening_deg": 90, "default_scale": 0.1, "scale_range": [0.01, 1], "physical_print": "NOT_RUN"},
-                    "production_release": "NONE"
-                  }
-                }
-              },
-              "machined_joinery": {"default": false, "channels": ["engineering"], "requires": "Open cabinet only. Complete reviewed nominal joinery; 1..64 connectors; CadQuery 2.8.0/OCP 7.9.3.1", "availability": "not_probed", "production_release": "NONE"}
-            },
             "provider_kind": "engineering_software",
             "execution_route": "gateway",
             "tool_names": [
               "i2p_provider_probe",
-              "i2p_provider_execute",
+              "i2p_industry_plan", "i2p_industry_build", "i2p_industry_check",
               "i2p_provider_result",
               "i2p_structure_process",
               "i2p_structure_process_check",
@@ -1220,21 +1185,21 @@
         "providers": [
           {
             "id": "i2p.pattern",
-            "label": "Image2Project template-based patterns",
+            "label": "Image2Project flat pattern studies",
             "transport": "python_subprocess",
             "binding": "existing_adapter",
             "availability": "not_probed",
             "requires": [
-              "template",
+              "explicit pattern geometry",
               "Pillow",
               "seam allowance"
             ],
             "reference": null,
-            "notes": "Fixed template only; no arbitrary photo fitting, grading or textile manufacturing validation.",
+            "notes": "Review seam geometry and fit. Independent pattern files can also be paginated for inspection.",
             "provider_kind": "engineering_software",
             "execution_route": "legacy_tools",
             "tool_names": [
-              "i2p_pattern_templates",
+              "i2p_industry_plan", "i2p_industry_build", "i2p_industry_check",
               "i2p_build_pattern"
             ]
           },

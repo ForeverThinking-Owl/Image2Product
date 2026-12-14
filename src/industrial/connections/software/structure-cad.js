@@ -106,6 +106,7 @@ export async function publish({parent,execute,args,source_binding_sha256,store,s
 async function defaultPage(read,assets,layout){
   const model=await read('model.glb'),geometry=JSON.parse(await read('geometry.json'))
   const svg=await read('exploded.svg')
-  return structurePage({assets,model:model.toString('base64'),geometry,
+  const {engineering}=JSON.parse(await read('report.json'))
+  return structurePage({assets,engineering,model:model.toString('base64'),geometry,
     fallback:svg.toString('base64'),layout})
 }

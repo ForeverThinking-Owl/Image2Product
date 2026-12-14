@@ -37,7 +37,10 @@ from ..structural_load import BEAM as BEAM_SERVICE, ALGORITHM as STRUCTURAL_LOAD
 from ..vertical_strength import ALGORITHM as VERTICAL_STRENGTH, parse as parse_vertical_strength, solve as vertical_member_strength_check
 from ..structural_stiffness import ALGORITHM as STRUCTURAL_STIFFNESS, parse_inputs as parse_structural_stiffness, solve as cabinet_stiffness_racking_check
 
+from .. import interface_envelope
+
 KEYWORD_OPERATIONS = {
+    interface_envelope.ALGORITHM: interface_envelope.solve,
     modal_correlation.ALGORITHM: modal_correlation.correlate,
     dynamics.ALGORITHM: dynamics.solve,
     contact_fem.ALGORITHM: contact_fem.solve,

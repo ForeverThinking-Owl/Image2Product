@@ -4,7 +4,7 @@ from collections import Counter
 from i2p_math.registry import lookup
 from . import __version__
 from .contracts import require
-from .design import fingerprint, kit_recipe
+from .design import fingerprint
 from .design_search import SHAPE, REDUCTIONS
 from .discovery import DIRECT
 
@@ -54,10 +54,7 @@ def context(request, start):
         stages.append("structure")
         geometry["parameters"] = {k: v["value_mm"] for k, v in proposal.get("parameters", {}).items()}
     recipe = request.get("recipe")
-    if "kit" in request:
-        recipe = kit_recipe(family, request["kit"])
-        structure["mode"] = "kit"
-    elif recipe is not None:
+    if recipe is not None:
         structure.update(mode="recipe", anchors=[{k: v[k] for k in ("id", "component", "relative_to", "align")}
                                                   for v in recipe["instances"]])
     local = materials = None

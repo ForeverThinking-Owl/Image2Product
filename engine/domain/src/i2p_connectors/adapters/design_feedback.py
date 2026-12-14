@@ -35,7 +35,7 @@ def revert_checks(project, source, search, original, selected):
 
 def needs_inputs(row):
     return bool(row.get("missing")) or row["status"] in (
-        "COVER_NOT_EVALUATED", "NEED_PARAMETERS", "NEED_KIT_INPUTS", "CHOOSE_LAYOUT")
+        "COVER_NOT_EVALUATED", "NEED_PARAMETERS", "CHOOSE_LAYOUT")
 
 
 def feedback(request, source, capture=False):

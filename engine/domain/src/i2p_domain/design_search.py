@@ -11,7 +11,7 @@ from .discovery import _fields, _items, _name
 CORE = ("core_x_mm", "core_y_mm", "core_z_mm")
 SHAPE = ("relief_scale", "crown_mm")
 REDUCTIONS = ("warp_reduction", "weft_reduction")
-DISCRETE = ("modules", "strips")
+DISCRETE = ("strips",)
 PEAKS = ("warp_extension", "weft_extension", "excess", "shear_deg")
 
 
@@ -27,13 +27,11 @@ def binding(request, field, key):
                 "Only named DESIGN_PROPOSAL dimensions may vary")
         return item, "value_mm"
     if field in CORE or field == "radius_mm":
-        parts = request["kit"]["sections"] if "kit" in request else request.get("recipe", {}).get("components", {})
+        parts = request.get("recipe", {}).get("components", {})
         require(key in parts, "Unknown section")
         if field == "radius_mm":
             return parts[key]["profile"], field
         return parts[key]["core_mm"], CORE.index(field)
-    if field == "modules":
-        return request["kit"], field
     if field in REDUCTIONS:
         return request["study"]["cover"]["reduction"], REDUCTIONS.index(field)
     if field == "strips":
@@ -58,13 +56,7 @@ def controls(request):
             options.append(dict(field="parameter_mm", key=key, current=item["value_mm"]))
         else:
             locked.append(key)
-    if "kit" in request:
-        kit = request["kit"]
-        sections = kit.get("sections", {})
-        if "modules" in kit:
-            options.append(dict(field="modules", current=kit["modules"]))
-    else:
-        sections = request.get("recipe", {}).get("components", {})
+    sections = request.get("recipe", {}).get("components", {})
     for key, section in sections.items():
         for axis, value in zip(CORE, section["core_mm"]):
             options.append(dict(field=axis, key=key, current=value))
@@ -109,7 +101,7 @@ def variables(request, search):
         for value in [start, *values]:
             finite(value, field, -10000 if field == "crown_mm" else 0, 100000)
             if field in DISCRETE:
-                integer(value, field, 1, 15 if field == "modules" else 8)
+                integer(value, field, 1, 8)
             if field in REDUCTIONS:
                 finite(value, field, 0, 0.5)
             if value not in axis:

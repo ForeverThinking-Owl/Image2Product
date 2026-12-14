@@ -266,6 +266,11 @@ def supply_bom(request, source, verified=None):
     return bom(request, source, verified)
 
 
+def industry_plan(request, source):
+    from i2p_domain.industry import plan
+    return plan(request, source)
+
+
 def design_requirements(request, source):
     from i2p_domain.design_requirements import requirements
     return requirements(request, source)

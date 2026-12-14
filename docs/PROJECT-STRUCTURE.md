@@ -17,7 +17,7 @@ Image2Project/
     domain/                   Python distribution, pyproject and source bootstrap
       src/i2p_domain/         pure domain modules and shared contracts
         discovery.json        shared product families, part roles and relationship rules
-        structure_layouts.json reusable nominal assembly definitions
+        industry.py           panel and plush rules over common evidence records
         structure.py          discovery comparison and dimension provenance
         discovery.py          advisory classification, structure review and next actions
         external_artifacts.py fixed external artifact validation contract
@@ -54,7 +54,7 @@ Image2Project/
         geometry/            spatial and projective calculations
         manufacturing/       guillotine planning and process-route/machine-envelope verification
         industries/furniture/parametric_structure.py  rectangular layout and connection solver
-        industries/furniture/ cabinet geometry and reference fitting, rotating shelf layout and motion
+        industries/furniture/ historical geometry verification
         tolerance.py         exact worst-case linear interval algorithm
         position.py          exact straight-axis cylindrical zone and error-bound checks
         surface.py           orthogonal plane fitting and exact sampled-width certificates
@@ -87,7 +87,6 @@ Image2Project/
           machined_intake.py  revision-bound generation and independent STEP recheck
           machined_step.py    fixed OCCT drilled-panel and nominal-dowel worker
   assets/                     viewer assets with upstream license
-  templates/                  versioned design templates
   src/tools.js                composition root: registration, locks, trace
   src/legacy/                 original mesh and template workflow
   src/industrial/
@@ -207,3 +206,5 @@ Manufacturing integration implementation: engine/domain/src/i2p_math/manufacturi
 [Design orchestration](DESIGN-ORCHESTRATION.md) uses i2p_domain/design.py for role hypotheses and kit placement rules. The design_plan.py adapter compiles the nominal checks and stage inputs. The software bridge design.js dispatches only local candidate handlers and verifies checkpoint bindings.
 
 [Structure workflow](STRUCTURE-WORKFLOW.md) uses structure_routes.py for shared catalog decisions, structure_workflow.py for read-only planning and the structure-workflow.js transport for source and snapshot verification.
+
+[Industry review](INDUSTRIES.md) uses i2p_math/interface_envelope.py for fit and demand checks, i2p_domain/industry.py for planning and the shared software adapters for publication and replay.

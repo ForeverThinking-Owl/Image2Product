@@ -1,5 +1,7 @@
 # Declared worst-case dimensional chains and dowel fit
 
+> Historical revision reference. Product-specific commands below have been retired. For new work use [industry review](INDUSTRIES.md).
+
 ## Scope and input evidence
 
 Optional Product IR tolerance_plan supplements the existing nominal joinery_plan and joinery_model for the frameless open equal-shelf cabinet. It does not replace geometry, alter nominal bores/pins, add manufacturing tolerances to STEP, or supply actual measured conformity. The first contract checks straight cylindrical dowels and two opposed blind bores using independent bounded dimensions, parallel axes, a pin centered on the from-side bore and a declared upper bound on the relative radial offset of the opposite bore. No automatic tolerance grades, ISO fit class lookup, default vendor parameters or empirical process capability.

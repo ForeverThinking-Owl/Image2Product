@@ -1,5 +1,7 @@
 # Fixed-datum hole-group requirements and inspection
 
+> Historical revision reference. Product-specific commands below have been retired. For new work use [industry review](INDUSTRIES.md).
+
 ## Scope and standards boundary
 
 This is a limited declared-axis geometry contract for the existing cabinet profile, not a complete GD&T interpretation engine. The official public descriptions of [ASME Y14.5-2018 (R2024)](https://www.asme.org/codes-standards/find-codes-standards/dimensioning-and-tolerancing), [ISO 1101:2017](https://www.iso.org/standard/66777.html) and [ISO/TC 213 standards catalogue (including ISO 5459:2024 and ISO 5458:2018)](https://www.iso.org/committee/54924/x/catalogue/) provide context only. Full normative rules and applicable editions require separate review. No standards-compliance claim, standard tolerance class, material-condition modifier, bonus tolerance, datum shift, composite position, profile, runout, flatness, minimum-zone surface or actual datum simulation is implemented.

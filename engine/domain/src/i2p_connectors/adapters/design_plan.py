@@ -1,14 +1,14 @@
 """Compile a local candidate plan. Only the transport can dispatch fixed CAD actions."""
 
 from i2p_domain import components, soft_surface, topology
-from i2p_domain.design import KITS, fingerprint, compare_roles, infer, kit_gaps, kit_recipe
+from i2p_domain.design import fingerprint, compare_roles
 from i2p_domain.discovery import _fields
 from i2p_math.contracts import require
 from .structure_cad import geometry
 from .structure_workflow import workflow
 
 VERSION = "i2p-design/1.0"
-OPTIONS = ("proposal", "kit", "recipe", "study", "design")
+OPTIONS = ("proposal", "recipe", "study", "design")
 LIMITS = ["The selected design is a hypothesis. Labels are not engineering inputs.",
           "Nominal mates still require CAD verification. No loads, process or manufacturing approval.",
           "Surface and zone candidates do not replace the parent or qualify a cover for cutting."]
@@ -51,16 +51,10 @@ def compile_plan(request, source, observations=None):
     result = workflow(dict(start), source, None, None)
     result.update(schema_version=VERSION, limitations=LIMITS, warnings=[], steps=[], plan_sha256=None)
     items = request.get("briefs", request.get("subjects"))
-    for row, item in zip(result["routes"], items):
-        row["alternatives"] = infer(row, item)
+    for row in result["routes"]:
         row["rigid_action"] = row["action"]
-        if row["action"] in ("CHOOSE_LAYOUT", "UNSUPPORTED_SCOPE") and row["family"] in KITS:
+        if row["action"] == "CHOOSE_LAYOUT":
             row["action"] = "CHOOSE_STRUCTURE"
-            row["kit"] = KITS[row["family"]]
-        elif (row["action"] == "NEED_EVIDENCE" and row["family"] is None and
-              "other" in item.get("roles", [])):
-            # A free concept may describe an uncatalogued object, never an unidentified image.
-            row["action"] = "CUSTOM_RECIPE_ONLY"
     target = result.get("target_id")
     if target is None:
         require(not set(OPTIONS).intersection(request), "Select one design target")
@@ -70,26 +64,15 @@ def compile_plan(request, source, observations=None):
         return result
     if source and source["recognition_sha256"] and len(source["subjects"]) > 1 and source["selection"] != [target]:
         return dict(result, status="NEED_SELECTION")
-    kit, recipe = request.get("kit"), request.get("recipe")
+    recipe = request.get("recipe")
     proposal = request.get("proposal")
-    leading = [v for v in row["alternatives"] if v["leading"]]
-    suggested = leading[0]["layout"] if len(leading) == 1 else None
+    suggested = "custom" if proposal and "definition" in proposal else None
     item = items[result["routes"].index(row)]
     result.update(stage="G11", suggested_layout=suggested, target=item, scope=None)
-    if row["action"] == "CUSTOM_RECIPE_ONLY":
-        require(kit is None and proposal is None, "Unclassified brief requires a custom recipe")
-        result["warnings"].append("NO_FAMILY_INFERENCE")
-    if kit is not None:
-        require(recipe is None and proposal is None, "A kit is a standalone proposal")
-        observations["stage"] = "kit"
-        gaps = kit_gaps(row["family"], kit)
-        if gaps:
-            return dict(result, status="NEED_KIT_INPUTS", missing=gaps)
-        recipe = kit_recipe(row["family"], kit)
     if recipe is None:
         require(not {"study", "design"}.intersection(request), "Surface and zone steps require components")
         if proposal is None:
-            choices = row["layouts"]+(["kit"] if "kit" in row else [])+["recipe"]
+            choices = row["layouts"]+["recipe"]
             return dict(result, status=row["action"], choices=choices)
     steps, base = [], []
     if proposal is not None:
@@ -108,7 +91,7 @@ def compile_plan(request, source, observations=None):
     if recipe is not None:
         preflight(result, steps, base, recipe, request, observations)
         result["scope"] = "LAYERED_CONCEPT" if not base else "EXTENDED_RIGID_CONCEPT"
-    comparison = compare_roles(item, base, kit, recipe)
+    comparison = compare_roles(item, base, recipe)
     result["role_review"] = comparison
     observations["roles"] = comparison
     if comparison["status"] != "SAME_ROLE_COUNTS":

@@ -1,5 +1,7 @@
 # Five-stage iterative workflow
 
+> Historical revision reference. Product-specific commands below have been retired. For new work use [industry review](INDUSTRIES.md).
+
 The stages describe how a project progresses. See [the five participants](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#architecture) for who supplies evidence, performs work and checks the results. RECOGNIZE ⇄ SOLVE ⇄ PROFESSIONAL_EXECUTION ⇄ DELIVER form a design loop. For image-led work, prefer an authorized provisional shape and early Web review when useful. A specified parametric design can proceed directly to solving. Final engineering execution and delivery require a reviewed revision. Hardware is optional.
 
 | Feedback | Return stage | Version rule |

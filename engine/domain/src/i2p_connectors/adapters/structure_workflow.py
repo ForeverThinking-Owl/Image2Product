@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from i2p_domain.discovery import LAYOUTS, _fields, _host, _items, _name, product_analysis
+from i2p_domain.discovery import _fields, _host, _items, _name, product_analysis
 from i2p_domain.structure import check_scope, structure_draft
 from i2p_domain.structure_package import holds, stock_guide
 from i2p_domain.structure_process import LIMITS, template
@@ -115,7 +115,7 @@ def resume(base, request, folder, configuration):
         route = subject_route(previous["subjects"][0])
     require(original["layout"] in route["layouts"], "Target outside the supported workflow scope")
     design = {k: original[k] for k in ("layout", "parameters", "profiles", "definition") if k in original}
-    definition = design["definition"] if "definition" in design else LAYOUTS[design["layout"]]["definition"]
+    definition = design["definition"]
     check_scope(route["family"], definition["members"])
     require(len(definition["members"]) <= MAX_PARTS, "Assembly member limit exceeded")
     args = dict(pins)

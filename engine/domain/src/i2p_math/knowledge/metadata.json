@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.35.0",
+  "catalog_version": "1.36.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -110,6 +110,7 @@
     "model.assembly_contact_hex8",
     "model.bonded_modal_response",
     "model.modal_correlation",
+    "model.interface_envelope",
     "model.rigid_body_stability",
     "model.layered_assembly",
     "model.soft_surface",

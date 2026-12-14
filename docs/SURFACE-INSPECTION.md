@@ -1,5 +1,7 @@
 # Sampled surface inspection and ordered fitted datum
 
+> Historical revision reference. Product-specific commands below have been retired. For new work use [industry review](INDUSTRIES.md).
+
 ## Scope and reference
 
 The initial cabinet contract establishes a computational A/B/C datum from labelled actual 3D surface samples and computes sampled flatness bounds and fixed-direction parallel-plane orientation zones. It is independent of the nominal CAD geometry check, the declared interval fit model and the externally realized hole-axis inspection. It does not automatically fit cylindrical bore walls, segment an unlabelled scan, calibrate an instrument, simulate a physical datum contact, implement a complete GD&T specification operator, or verify the entire unmeasured surface. See the public [NIST discussion of orthogonal least-squares fitting](https://www.nist.gov/publications/theory-and-algorithms-weighted-total-least-squares-fitting-lines-planes-and-parallel) for context; its discussion of sampling/weighting is important. The current implementation is unweighted and assumes representative labelled samples; it does not claim NIST certification.

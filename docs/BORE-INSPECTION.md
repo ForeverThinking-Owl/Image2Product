@@ -1,5 +1,7 @@
 # Sampled bore fitting, form and axis inspection
 
+> Historical revision reference. Product-specific commands below have been retired. For new work use [industry review](INDUSTRIES.md).
+
 ## Scope
 
 The initial contract covers the existing cabinet's nominal cylindrical blind holes, using labelled transverse wall-ring samples in the externally realized fixed panel datum. It fits projected three-dimensional circles and a shared section-center cylinder candidate. It reuses the existing plane/covariance and straight-axis zone calculations. It does not fit arbitrary unsegmented scans, solve a globally optimal all-point cylinder or minimum-zone circle/cylinder, implement all normative roundness/cylindricity operators, verify instrument calibration, extract measured size conformance or certify physical fit/manufacturing. See the public [NIST reference-algorithm discussion](https://www.nist.gov/publications/reference-algorithms-chebyshev-and-one-sided-data-fitting-coordinate-metrology) for the distinction between least-squares and Chebyshev/one-sided fitting; this implementation is not that reference solver or a NIST qualification.

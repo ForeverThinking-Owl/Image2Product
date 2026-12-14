@@ -56,7 +56,7 @@ def stock_sheet(sheet, result, option, form):
         x, y, u, v = (a, lo, b-a, hi-lo) if cut["axis"] == "U" else (lo, a, hi-lo, b-a)
         marks += f'<rect x="{x}" y="{y}" width="{u}" height="{v}" fill="#ac5227" stroke="none"/>'
     dims = f"{fmt(w)} x {fmt(h)} mm" if form == "PANEL" else f"L {fmt(w)} / DIA {fmt(h)} mm"
-    return (f'<article><small>HOLD / STOCK S{sid}</small><h2>{escape(option["id"])} &middot; {dims}</h2>'
+    return (f'<article><small>STOCK S{sid}</small><h2>{escape(option["id"])} &middot; {dims}</h2>'
             f'<p>{form} / Grain {option["grain_axis"]} / Kerf {fmt(option["kerf_mm"])} mm / '
             f'Trim {fmt(option["trim_mm"])} mm. Origin lower left. U right, V up.</p>' + svg(w, h, marks) +
             table("Part|U start|V start|U span|V span|Rotated 90 deg",
@@ -95,7 +95,7 @@ def page(summary, study, result, stock, views, operations, verification):
     forms = {p["material"]: p["form"] for p in study["members"]}
     body = [f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>G5 / Review only</title>
-<style>{STYLE}</style></head><body><header><small>IMAGE2PROJECT / G5 / HOLD</small>
+<style>{STYLE}</style></head><body><header><small>IMAGE2PROJECT / G5</small>
 <h1>Manufacturing review</h1><p>{summary["member_count"]} parts &middot; {summary["hole_count"]} blind holes
  &middot; {summary["drawing_count"]} drawings &middot; {summary["cut_count"]} rough cuts</p>
 <nav><a href="#stock">Stock</a><a href="#parts">Parts</a><a href="#route">Operations</a></nav></header>
@@ -127,7 +127,7 @@ Layouts use verified rectangular cuts. Remeasure all offcuts before reuse.</p>''
                         dims(p["rough_size_mm"])] for p in study["members"])))
     body.append("</article>")
     for p in study["members"]:
-        body.append(f'<article><small>HOLD / DIMENSIONS IN MM</small><h2>{escape(p["part_id"])}</h2>'
+        body.append(f'<article><small>DIMENSIONS IN MM</small><h2>{escape(p["part_id"])}</h2>'
                     '<p>Origin at the core minimum corner. MIN enters toward positive, MAX toward negative. '
                     'Opposite faces keep the same positive axes. Views are scaled for display. DXFs use 1:1 mm.</p>')
         body.extend(figure(v) for v in views if v["part_id"] == p["part_id"])

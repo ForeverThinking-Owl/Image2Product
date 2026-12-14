@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.35.0",
+  "catalog_version": "1.36.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -1117,6 +1117,21 @@
         "engineering.modal_correlation"
       ],
       "source": "https://www.sciencedirect.com/science/article/pii/S0888327002914688"
+    },
+    {
+      "id": "model.interface_envelope",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Worst-case interface fit and scalar service load screen",
+      "statement": "Subtract independent closed intervals [a,b] and [c,d] as [a-d,b-c]. Sum the scalar demands routed through each joint and compare against the declared effective capacity of the whole joint.",
+      "assumptions": [
+        "Dimensions vary independently within symmetric limits.",
+        "Simultaneous, nonnegative service forces. Explicit load paths only. No equilibrium, leverage, stiffness, redistribution or dynamic response."
+      ],
+      "algorithms": [
+        "engineering.interface_envelope"
+      ],
+      "source": "Image2Project interface contract, docs/INDUSTRIES.md"
     },
     {
       "id": "model.rigid_body_stability",

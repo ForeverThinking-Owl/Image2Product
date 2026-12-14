@@ -26,7 +26,7 @@ async function fresh(name) {
 }
 async function copyRuntime(target) {
   await fs.mkdir(target, { recursive: true })
-  for (const entry of ['src','engine','templates','assets','native','LICENSE']) {
+  for (const entry of ['src','engine','assets','native','LICENSE']) {
     await fs.cp(path.join(root, entry), path.join(target, entry), { recursive: true })
   }
   await writeJSON(path.join(target, 'package.json'), {name:manifest.name,version,type:'module',private:true,license:manifest.license,engines:manifest.engines})
