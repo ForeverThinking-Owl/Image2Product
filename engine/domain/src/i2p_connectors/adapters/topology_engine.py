@@ -19,7 +19,7 @@ def flat_faces(solid, axis, at):
             yield face
 
 
-def make_zone(cq, cell, mask):
+def make_zone(cq, cell, mask, half_turn=None):
     x, y = cell["origin_mm"]
     w, d = cell["span_mm"]
     poles = cell["heights_mm"]
@@ -32,6 +32,12 @@ def make_zone(cq, cell, mask):
     if mask is None:
         return raw
     pieces = raw.intersect(mask).Solids()
+    # Tangencies at a rounded corner can produce an empty Boolean result.
+    # A half turn about the outline's center preserves this exact mask.
+    if not pieces and half_turn is not None:
+        start, end = half_turn
+        rotated = raw.rotate(start, end, 180).intersect(mask)
+        pieces = [piece.rotate(start, end, -180) for piece in rotated.Solids()]
     if not pieces:
         return None
     check(len(pieces) == 1, "Disconnected region in " + cell["id"] + ". Refine the grid.")
@@ -53,10 +59,13 @@ def main():
         mask = build(cq, dict(id="outline", origin_mm=dict.fromkeys(AXES, 0),
                               size_mm=dict(x=w, y=d, z=h+1), profile=profile))
         area = mask.Volume()/(h+1)
+    half_turn = None
+    if profile["type"] == "rounded_rectangle":
+        half_turn = ((w/2, d/2, 0), (w/2, d/2, 1))
     solids, members, empty = {}, [], []
     for i, cell in enumerate(layout["cells"]):
         key = cell["id"]
-        part = make_zone(cq, cell, mask)
+        part = make_zone(cq, cell, mask, half_turn)
         if part is None:
             empty.append(key)
             continue

@@ -96,6 +96,26 @@ def structure_verify(folder, receipt_sha256, study_id, study_sha256, scenario, c
     return verify(folder, receipt_sha256, study_id, study_sha256, scenario, configuration(configuration_values))
 
 
+def design_knowledge(request, source, root):
+    from .adapters.design_experience import knowledge
+    return knowledge(request, source, root)
+
+
+def design_prepare(request, source):
+    from .adapters.design_experience import prepare
+    return prepare(request, source)
+
+
+def design_remember(root, record, receipts):
+    from .adapters.design_experience import remember
+    return remember(root, record, receipts)
+
+
+def design_reuse(request, source, root):
+    from .adapters.design_experience import reuse
+    return reuse(request, source, root)
+
+
 def design_optimize(request, source):
     from .adapters.design_optimize import optimize
     registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)

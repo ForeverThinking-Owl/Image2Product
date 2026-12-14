@@ -32,6 +32,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+Use i2p_design_knowledge for engineering rules or related local cases. Follow Design experience in references/workflow.md. Save replayed searches explicitly with i2p_design_remember. Use i2p_design_reuse only with the new target's constraints. Keep historical evidence separate from current checks.
+
 For constrained alternatives, use i2p_design_optimize on a selected G11 proposal. Follow Design optimization in references/workflow.md. Preserve fixed targets, original test conditions and warnings. Review the chosen design separately before CAD.
 
 Use i2p_design_plan for alternative structures, missing inputs and a joint preflight. Follow Design orchestration in references/workflow.md. Only run i2p_design_run on reviewed local concept inputs. Preserve role gaps, cover warnings and receipt pairs across handoffs.
@@ -156,7 +158,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (61 active tools)
+# Image2Project tool workflow (64 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -190,6 +192,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Design experience
+
+Call i2p_design_knowledge without inputs for the engineering guide, or with a selected G11 target and design for related cases. Review the match, differences, historical failures and evidence level. Share a runs root only within the same trusted workspace.
+
+For deliberate local capture use i2p_design_remember with the original G12 inputs, search_sha256 and any selection. Include resume only for a complete existing G11 checkpoint on the same plan. Saving replays the search and verifies supplied CAD without generating missing stages. Cases retain engineering values and identifiers. CAD_CHECKED_AT_CAPTURE is historical. Failed searches remain advisory.
+
+Use i2p_design_reuse with one case_sha256 and a new target's G12 inputs including the explicit search. Keep user targets and material limits fixed. The plugin rechecks admitted values on a reduced grid and expands to the full search for a local surface across structures or when no edited point passes. Compare the full target grid separately if necessary. Replan next_call.arguments and verify search_result.plan_sha256 before design review. To save the new result repeat the new inputs with search_result.search and search_result.search_sha256. Never reuse old approvals, loads or receipts. See docs/DESIGN-EXPERIENCE.md.
 
 ## Design optimization
 

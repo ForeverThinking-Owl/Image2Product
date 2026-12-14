@@ -1,9 +1,7 @@
 """Compile a local candidate plan. Only the transport can dispatch fixed CAD actions."""
-import hashlib
-import json
 
 from i2p_domain import components, soft_surface, topology
-from i2p_domain.design import KITS, compare_roles, infer, kit_gaps, kit_recipe
+from i2p_domain.design import KITS, fingerprint, compare_roles, infer, kit_gaps, kit_recipe
 from i2p_domain.discovery import _fields
 from i2p_math.contracts import require
 from .structure_cad import geometry
@@ -14,11 +12,6 @@ OPTIONS = ("proposal", "kit", "recipe", "study", "design")
 LIMITS = ["The selected design is a hypothesis. Labels are not engineering inputs.",
           "Nominal mates still require CAD verification. No loads, process or manufacturing approval.",
           "Surface and zone candidates do not replace the parent or qualify a cover for cutting."]
-
-
-def fingerprint(data):
-    raw = json.dumps(data, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
-    return hashlib.sha256(raw).hexdigest()
 
 
 def preflight(result, steps, base, recipe, request, observations):

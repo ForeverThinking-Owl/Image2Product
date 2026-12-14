@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {designPlan,designRun,designOptimize} from '../connections/software/design.js'
+import {designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -94,7 +94,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[designOptimize,'i2p_design_optimize'],[designPlan,'i2p_design_plan'],[designRun,'i2p_design_run'],
+    const names=new Map([[designKnowledge,'i2p_design_knowledge'],[designRemember,'i2p_design_remember'],
+      [designReuse,'i2p_design_reuse'],[designOptimize,'i2p_design_optimize'],[designPlan,'i2p_design_plan'],[designRun,'i2p_design_run'],
       [topologyPlan,'i2p_topology_plan'],[topologyCad,'i2p_topology_cad'],
       [surfaceStudy,'i2p_surface_study'],[surfaceCad,'i2p_surface_cad'],
       [componentAssembly,'i2p_component_assembly'],[componentCad,'i2p_component_cad'],
@@ -273,8 +274,15 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     bounds:list(object({metric,min:{type:'number'},max:{type:'number'}},['metric']),32),
     objectives:list(all({metric,direction:choice(['min','max'])}),8,1),
     refinements:{type:'integer',minimum:0,maximum:3}},['source','variables','bounds','objectives'])
+  const selection=all({search_sha256:binding,candidate_id:string(4)})
+  cadTool(true,'Get engineering rules with no inputs. Supply a G11 target for related local design experience. Match by structure or local foam interface. Historical evidence only.',
+    object({...project,case_sha256:binding,limit:{type:'integer',minimum:1,maximum:24}}),designKnowledge)
+  cadTool(false,'Replay a pinned G12 search and save a local case summary. Supply the original search inputs and search_sha256. Optional complete resume is verified without CAD execution.',
+    object({...project,search,selection,search_sha256:binding,resume:checkpoint},['target_id','search','search_sha256']),designRemember)
+  cadTool(true,'Test a local case against a new G12 target and its own allowed choices, bounds and priorities. Recompute nominal checks. No writes or CAD.',
+    object({...project,search,case_sha256:binding},['target_id','search','case_sha256']),designReuse)
   cadTool(true,'Omit search for adjustable G11 inputs. Supply search for a finite grid including the baseline. Vary only listed design inputs, enforce hard bounds and cover limits, then rank by ordered objectives. Return a review handoff without running CAD.',
-    object({...project,search,selection:all({search_sha256:binding,candidate_id:string(4)})},['target_id']),designOptimize)
+    object({...project,search,selection},['target_id']),designOptimize)
   cadTool(true,'Infer alternative structures from subjects or briefs. Select target_id and add a rigid proposal, role kit or recipe. Preflight optional study and design without writing CAD.',
     object(project),designPlan)
   cadTool(false,'Repeat reviewed design inputs with reviewed_plan_sha256 to run and check local CAD candidates. Optionally stop after one stage or resume with receipt pairs. No production release.',

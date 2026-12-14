@@ -41,6 +41,8 @@ Choose one of three inputs.
 | heights_mm only | A rectangular shared control net with 4, 7 or 10 poles on each axis |
 | Both G9 pins and design.state | The selected member's free or compressed height field when available |
 
+For a rounded rectangle, an empty Boolean intersection at a tangent corner triggers one equivalent check after rotating the cell half a turn about the outline center. The mask is invariant under this rotation. The worker restores the original coordinates before all volume, area, interface and STEP checks. Coverage tolerances are unchanged.
+
 The footprint comes from the G8 solid in each case. Supported profiles are box, cylinder, rounded rectangle, closed cubic Bezier extrusion and the XY projection of a filleted pad. The latter retains the plan radius and omits the vertical edge fillets. Hollow wraps and tapers are excluded. The output uses local coordinates. origin_in_parent_mm records the old position without establishing fit. Reference spans, heights and height poles are bounded to 1 through 10000 mm.
 
 ## Adaptive rule

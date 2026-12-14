@@ -1,9 +1,16 @@
 """Role-based design hypotheses. Nothing here estimates dimensions from labels or pixels."""
 from collections import Counter
+import hashlib
+import json
 
 from .contracts import require
 from .discovery import DIRECT, FAMILIES, LAYOUTS, _fields, _name, _variants
 from .structure import structure_draft
+
+
+def fingerprint(data):
+    raw = json.dumps(data, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(raw).hexdigest()
 
 
 def infer(row, item):
