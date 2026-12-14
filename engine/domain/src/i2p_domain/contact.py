@@ -47,7 +47,7 @@ def build(data, request):
     return result
 
 
-def evaluate(model, scenario):
+def scenario_inputs(scenario):
     exact(scenario, ("source", "materials", "gravity_m_s2", "prescribed_mm", "forces_N", "interfaces", "max_displacement_mm"))
     known_text(scenario["source"])
     inputs = {k: v for k, v in scenario.items() if k != "source"}
@@ -59,6 +59,11 @@ def evaluate(model, scenario):
             known_text(row.get("source"))
             rows[key] = {n: v for n, v in row.items() if n != "source"}
         inputs[k] = rows
+    return inputs
+
+
+def evaluate(model, scenario):
+    inputs = scenario_inputs(scenario)
     result = execute_standard(ALGORITHM, dict(model["inputs"], scenario=inputs))["result"]
     issues = model["issues"][:]
     for reason in result.get("failures", []):

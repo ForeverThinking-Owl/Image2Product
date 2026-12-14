@@ -32,6 +32,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For restrained linear STEP studies follow Dynamics in references/workflow.md. Use i2p_dynamics_modes, i2p_dynamics_response and i2p_dynamics_compare after a balanced static calculation. Retain unresolved fatigue and sampling findings. Never infer dynamic ratings or service life.
+
 For coupled STEP studies follow Assembly contact in references/workflow.md. Inspect i2p_contact_mesh before i2p_contact_solve and i2p_contact_refine. Confirm boundary planes, mesh coverage, source evidence and all contact decisions. Treat unresolved slip, mechanisms, geometry and mesh sensitivity separately from strength limits.
 
 For member simulation use i2p_simulation_model, i2p_simulation_solve and i2p_simulation_optimize. Follow Member simulation in references/workflow.md. Preserve G20 findings, report grid sensitivity and distinguish an isolated clamp study from assembly response. Keep any thickness change provisional.
@@ -176,7 +178,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (90 active tools)
+# Image2Project tool workflow (93 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -210,6 +212,12 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Dynamics
+
+Start with the contact workflow below. Require a single solid or exclusively BOND interfaces, zero support motions and a balanced static solution. Repeat the solve inputs with solution_sha256 and mode_count (1 to 12) in i2p_dynamics_modes. Inspect mass, frequency, relative shapes, equilibrium and mesh sensitivity. Repeat with modes_sha256 and excitation in i2p_dynamics_response. Supply a source, modal damping, signed face force totals in N, independent frequency and cycle blocks, optional half-sine timing in seconds, explicit acceleration, first-frequency and damage limits, and one sourced stress-amplitude curve or null per body. Never count a pulse as a fatigue block. Inspect missed-peak risk and unresolved mean-stress or curve coverage.
+
+Repeat with response_sha256 and up to three documented alternatives in i2p_dynamics_compare. Only vary damping and bond stiffness. Review the static checks, envelopes and fatigue findings before any independent design revision. A ranking is conditional on the supplied samples. See docs/DYNAMICS.md.
 
 ## Assembly contact
 

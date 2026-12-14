@@ -33,6 +33,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For restrained linear STEP studies follow Dynamics in references/workflow.md. Use i2p_dynamics_modes, i2p_dynamics_response and i2p_dynamics_compare after a balanced static calculation. Retain unresolved fatigue and sampling findings. Never infer dynamic ratings or service life.
+
 For coupled STEP studies follow Assembly contact in references/workflow.md. Inspect i2p_contact_mesh before i2p_contact_solve and i2p_contact_refine. Confirm boundary planes, mesh coverage, source evidence and all contact decisions. Treat unresolved slip, mechanisms, geometry and mesh sensitivity separately from strength limits.
 
 For member simulation use i2p_simulation_model, i2p_simulation_solve and i2p_simulation_optimize. Follow Member simulation in references/workflow.md. Preserve G20 findings, report grid sensitivity and distinguish an isolated clamp study from assembly response. Keep any thickness change provisional.

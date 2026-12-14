@@ -191,6 +191,21 @@ def contact_refine(request, configuration, verified_step=None):
     return refine(request, configuration, verified_step)
 
 
+def dynamics_modes(request, configuration, verified_step=None):
+    from .adapters.dynamics import modes
+    return modes(request, configuration, verified_step)
+
+
+def dynamics_response(request, configuration, verified_step=None):
+    from .adapters.dynamics import response
+    return response(request, configuration, verified_step)
+
+
+def dynamics_compare(request, configuration, verified_step=None):
+    from .adapters.dynamics import compare
+    return compare(request, configuration, verified_step)
+
+
 def process_catalog(request, source):
     from i2p_domain.process_plan import catalog
     return catalog(request, source)

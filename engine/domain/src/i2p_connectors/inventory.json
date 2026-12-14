@@ -1321,7 +1321,7 @@
         "providers": [
           {
             "id": "i2p.solid_fem",
-            "label": "Member thermomechanics and voxel assembly contact",
+            "label": "Member thermomechanics, voxel contact and bonded dynamics",
             "transport": "python_subprocess",
             "binding": "existing_adapter",
             "availability": "not_probed",
@@ -1331,7 +1331,8 @@
             "provider_kind": "engineering_software",
             "execution_route": "legacy_tools",
             "tool_names": ["i2p_simulation_model", "i2p_simulation_solve", "i2p_simulation_optimize",
-                           "i2p_contact_mesh", "i2p_contact_solve", "i2p_contact_refine"]
+                           "i2p_contact_mesh", "i2p_contact_solve", "i2p_contact_refine",
+                           "i2p_dynamics_modes", "i2p_dynamics_response", "i2p_dynamics_compare"]
           },
           {
             "id": "gmsh",

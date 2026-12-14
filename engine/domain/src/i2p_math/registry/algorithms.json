@@ -1350,6 +1350,32 @@
       "fallback_backend": "python_stdlib"
     },
     {
+      "id": "engineering.bonded_modal_response",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "axes_mm",
+        "bodies",
+        "max_gap_mm",
+        "scenario",
+        "mode_count",
+        "excitation"
+      ],
+      "description": "Full-basis modal response and uniaxial fatigue screening of restrained solids",
+      "formula": "Lump each brick mass onto its eight nodes. Diagonalize the symmetrically mass-scaled stiffness. Superpose damped harmonic or finite half-sine responses. Sum cycles divided by log-interpolated cycles to failure at each material point.",
+      "assumptions": [
+        "Stationary supports, linear isotropic bricks, bilateral bonds and uniform modal damping.",
+        "Independent harmonic blocks with supplied signed-axis S-N data. No transient cycle counting or extrapolation."
+      ],
+      "source": "https://docs.software.vt.edu/abaqusv2025/English/SIMACAEANLRefMap/simaanl-c-steadystdyn.htm",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
       "id": "engineering.rigid_body_stability",
       "group": "engineering",
       "version": "1.0.0",

@@ -43,6 +43,9 @@ async function contactStudy(context,operation){
   }
   return runConnector(operation,input,{configured:config.pythonPath,signal})
 }
+export const dynamicsModes=context=>contactStudy(context,'dynamics_modes')
+export const dynamicsResponse=context=>contactStudy(context,'dynamics_response')
+export const dynamicsCompare=context=>contactStudy(context,'dynamics_compare')
 export const contactMesh=context=>contactStudy(context,'contact_mesh')
 export const contactSolve=context=>contactStudy(context,'contact_solve')
 export const contactRefine=context=>contactStudy(context,'contact_refine')

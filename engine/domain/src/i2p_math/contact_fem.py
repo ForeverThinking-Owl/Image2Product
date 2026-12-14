@@ -204,6 +204,12 @@ def assemble(model, exposed, data, links):
                 rhs[a] -= prod(h)*mat["density_kg_m3"]*gravity/8e9
             for j, b in enumerate(dofs[:i+1]):
                 K[max(a, b)][abs(a-b)] += ke[i][j]
+    apply_faces(model, exposed, data, index, rhs, fixed)
+    require(fixed, "Declare at least one support")
+    return K, rhs, fixed, index, cache
+
+
+def apply_faces(model, exposed, data, index, rhs, fixed):
     for name in ("prescribed_mm", "forces_N"):
         rows = data[name]
         require(isinstance(rows, dict) and rows.keys() <= exposed.keys(), "Unknown boundary face")
@@ -217,8 +223,6 @@ def assemble(model, exposed, data, links):
                         require(fixed.setdefault(dof, v[j]) == v[j], "Conflicting prescribed displacement")
                     else:
                         rhs[dof] += v[j]*weight/(4*area)
-    require(fixed, "Declare at least one support")
-    return K, rhs, fixed, index, cache
 
 
 def constitutive(link, displacement):
@@ -242,22 +246,26 @@ def constitutive(link, displacement):
     return (kn, kt), force, state, gap, slip
 
 
+def apply_links(matrix, loads, index, links, tangent):
+    for link, (kn, kt) in zip(links, tangent):
+        for j in range(3):
+            a, b = (3*index[link[p]]+j for p in ("a", "b"))
+            stiffness = kn if j == link["axis"] else kt
+            matrix[a][0] += stiffness
+            matrix[b][0] += stiffness
+            matrix[max(a, b)][abs(a-b)] -= stiffness
+            if j == link["axis"]:
+                loads[a] += kn*link["gap"]
+                loads[b] -= kn*link["gap"]
+
+
 def iterate(K, rhs, fixed, index, links):
     # Start closed. Every iterate is checked against the actual unilateral and friction laws.
     tangent = [(link["kn"], link["kt"] if link["mu"] != 0 else 0.) for link in links]
     budget = min(40, 350000000//(len(K)*len(K[0])**2))
     for step in range(1, budget+1):
         matrix, loads = [row[:] for row in K], rhs[:]
-        for link, (kn, kt) in zip(links, tangent):
-            for j in range(3):
-                a, b = (3*index[link[p]]+j for p in ("a", "b"))
-                stiffness = kn if j == link["axis"] else kt
-                matrix[a][0] += stiffness
-                matrix[b][0] += stiffness
-                matrix[max(a, b)][abs(a-b)] -= stiffness
-                if j == link["axis"]:
-                    loads[a] += kn*link["gap"]
-                    loads[b] -= kn*link["gap"]
+        apply_links(matrix, loads, index, links, tangent)
         try:
             u, residual, error = fem.linear(matrix, loads, fixed)
         except ValueError:

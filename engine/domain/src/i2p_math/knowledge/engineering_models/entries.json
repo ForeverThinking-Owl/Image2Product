@@ -335,6 +335,21 @@
     "source": "https://comet-fenics.readthedocs.io/en/latest/demo/contact/penalty.html"
   },
   {
+    "id": "model.bonded_modal_response",
+    "kind": "engineering_model",
+    "version": "1.0.0",
+    "title": "Full-basis modal response and uniaxial fatigue screening of restrained solids",
+    "statement": "Lump each brick mass onto its eight nodes. Diagonalize the symmetrically mass-scaled stiffness. Superpose damped harmonic or finite half-sine responses. Sum cycles divided by log-interpolated cycles to failure at each material point.",
+    "assumptions": [
+      "Stationary supports, linear isotropic bricks, bilateral bonds and uniform modal damping.",
+      "Independent harmonic blocks with supplied signed-axis S-N data. No transient cycle counting or extrapolation."
+    ],
+    "algorithms": [
+      "engineering.bonded_modal_response"
+    ],
+    "source": "https://docs.software.vt.edu/abaqusv2025/English/SIMACAEANLRefMap/simaanl-c-steadystdyn.htm"
+  },
+  {
     "id": "model.rigid_body_stability",
     "kind": "engineering_model",
     "version": "1.0.0",

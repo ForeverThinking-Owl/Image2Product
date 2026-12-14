@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {contactMesh,contactSolve,contactRefine,simulationModel,simulationSolve,simulationOptimize,mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
+import {dynamicsModes,dynamicsResponse,dynamicsCompare,contactMesh,contactSolve,contactRefine,simulationModel,simulationSolve,simulationOptimize,mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -96,7 +96,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[contactMesh,'i2p_contact_mesh'],[contactSolve,'i2p_contact_solve'],[contactRefine,'i2p_contact_refine'],
+    const names=new Map([[dynamicsModes,'i2p_dynamics_modes'],[dynamicsResponse,'i2p_dynamics_response'],
+      [dynamicsCompare,'i2p_dynamics_compare'],[contactMesh,'i2p_contact_mesh'],[contactSolve,'i2p_contact_solve'],[contactRefine,'i2p_contact_refine'],
       [simulationModel,'i2p_simulation_model'],[simulationSolve,'i2p_simulation_solve'],[simulationOptimize,'i2p_simulation_optimize'],
       [mechanicsModel,'i2p_mechanics_model'],[mechanicsCheck,'i2p_mechanics_check'],[mechanicsFeedback,'i2p_mechanics_feedback'],
       [assemblyModel,'i2p_assembly_model'],[assemblyDesign,'i2p_assembly_design'],[assemblyCheck,'i2p_assembly_check'],
@@ -462,6 +463,24 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   cadTool(true,'Repeat the pinned contact solution and add grid planes. Compare displacement, stress and interface forces at identical loads.',
     object({...contactInputs,solution_sha256:binding,refinement:all({source:string(240),planes_mm:planes,max_change:nonnegative})},
       [...contactKeys,'solution_sha256','refinement']),contactRefine)
+  const modalInputs={...contactInputs,solution_sha256:binding,mode_count:{type:'integer',minimum:1,maximum:12}}
+  const modalKeys=[...contactKeys,'solution_sha256','mode_count']
+  const fatigueCurve=all({source:string(240),axis,mean_range_MPa:list({type:'number'},2,2),sn:list(list(positive,2,2),32,2)})
+  const excitation=all({source:string(240),forces_N:mapOf(coords),damping_ratio:positive,
+    spectrum:list(all({frequency_Hz:positive,cycles:{type:'integer',minimum:1,maximum:1e12}}),48),
+    pulse:nullable(all({duration_s:positive,end_s:positive,intervals:{type:'integer',minimum:16,maximum:512}})),
+    fatigue:mapOf(nullable(fatigueCurve)),max_damage:positive,max_acceleration_m_s2:positive,min_frequency_Hz:nonnegative})
+  const responseInputs={...modalInputs,modes_sha256:binding,excitation}
+  const responseKeys=[...modalKeys,'modes_sha256','excitation']
+  const dynamicVariant=all({id:string(40),source:string(240),damping_ratio:positive,
+    stiffness:mapOf(all({normal_stiffness:positive,tangential_stiffness:positive}))})
+  cadTool(true,'Replay a pinned G22 static solution for restrained solids with bonded interfaces. Inspect natural frequencies, mode shapes and effective masses.',
+    object(modalInputs,modalKeys),dynamicsModes)
+  cadTool(true,'Repeat the modal study with declared damping, harmonic blocks, optional half-sine pulse and sourced uniaxial fatigue curves or explicit nulls.',
+    object(responseInputs,responseKeys),dynamicsResponse)
+  cadTool(true,'Replay the pinned dynamic response. Compare declared damping and bond stiffness variants under identical loads and limits. No changes applied.',
+    object({...responseInputs,response_sha256:binding,alternatives:list(dynamicVariant,3,1)},
+      [...responseKeys,'response_sha256','alternatives']),dynamicsCompare)
   const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
     sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
     profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),

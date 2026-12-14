@@ -176,6 +176,8 @@ Manufacturing integration implementation: engine/domain/src/i2p_math/manufacturi
 
 [Manufacturing preflight](STRUCTURE-PREFLIGHT.md) uses structure_preflight_intake.py to read pinned G5 archives and replay nesting. The domain module structure_preflight.py compares declared setups, lot dimensions and first-article readings using the shared fit.py solver, linear chains and planar fixture checks.
 
+[Dynamics](DYNAMICS.md) replays the contact adapter in i2p_connectors/adapters/dynamics.py. The dynamics.py domain module binds sourced inputs, results and alternatives. vibration_plots.py draws computed projections. i2p_math/dynamics.py uses the shared contact and brick operators with modal.py for the symmetric eigensystem.
+
 [Assembly contact](ASSEMBLY-CONTACT.md) uses the contact.py adapter and isolated contact_engine.py with the shared STEP reader. The contact.py domain module binds declarations, refinement and projections to the original solids. i2p_math/contact_fem.py reuses solid_fem.py brick integration, band factorization and stress recovery.
 
 [Simulation](SIMULATION.md) uses the simulation.py connector to replay mechanics checks, i2p_domain/simulation.py for load mapping and section comparisons, simulation_view.py for SVG sections and i2p_math/solid_fem.py for the registered linear brick solver. No analysis creates a CAD revision.

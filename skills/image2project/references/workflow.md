@@ -1,4 +1,4 @@
-# Image2Project tool workflow (90 active tools)
+# Image2Project tool workflow (93 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,12 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Dynamics
+
+Start with the contact workflow below. Require a single solid or exclusively BOND interfaces, zero support motions and a balanced static solution. Repeat the solve inputs with solution_sha256 and mode_count (1 to 12) in i2p_dynamics_modes. Inspect mass, frequency, relative shapes, equilibrium and mesh sensitivity. Repeat with modes_sha256 and excitation in i2p_dynamics_response. Supply a source, modal damping, signed face force totals in N, independent frequency and cycle blocks, optional half-sine timing in seconds, explicit acceleration, first-frequency and damage limits, and one sourced stress-amplitude curve or null per body. Never count a pulse as a fatigue block. Inspect missed-peak risk and unresolved mean-stress or curve coverage.
+
+Repeat with response_sha256 and up to three documented alternatives in i2p_dynamics_compare. Only vary damping and bond stiffness. Review the static checks, envelopes and fatigue findings before any independent design revision. A ranking is conditional on the supplied samples. See docs/DYNAMICS.md.
 
 ## Assembly contact
 
