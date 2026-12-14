@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.31.0",
+  "catalog_version": "1.32.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -1072,6 +1072,21 @@
         "engineering.hex8_thermoelastic"
       ],
       "source": "https://comet-fenics.readthedocs.io/en/latest/demo/thermoelasticity/thermoelasticity.html"
+    },
+    {
+      "id": "model.assembly_contact_hex8",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Coupled voxel solids and unilateral nodal interface springs",
+      "statement": "Assemble trilinear brick stiffness by body. Pair opposing face nodes with tributary areas. Enforce a compressive normal penalty and cap the tangential trial force by Coulomb friction. Iterate contact states and secants. Recheck body equilibrium with the capped forces.",
+      "assumptions": [
+        "Linear isotropic solids and small motion. Only declared aligned extreme planes and proportional static loading.",
+        "No evolving contact search or slip history. Penetration and varying peak stress need independent review."
+      ],
+      "algorithms": [
+        "engineering.assembly_contact_hex8"
+      ],
+      "source": "https://comet-fenics.readthedocs.io/en/latest/demo/contact/penalty.html"
     },
     {
       "id": "model.rigid_body_stability",

@@ -1326,6 +1326,30 @@
       "fallback_backend": "python_stdlib"
     },
     {
+      "id": "engineering.assembly_contact_hex8",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "input_fields": [
+        "axes_mm",
+        "bodies",
+        "max_gap_mm",
+        "scenario"
+      ],
+      "description": "Coupled voxel solids and unilateral nodal interface springs",
+      "formula": "Assemble trilinear brick stiffness by body. Pair opposing face nodes with tributary areas. Enforce a compressive normal penalty and cap the tangential trial force by Coulomb friction. Iterate contact states and secants. Recheck body equilibrium with the capped forces.",
+      "assumptions": [
+        "Linear isotropic solids and small motion. Only declared aligned extreme planes and proportional static loading.",
+        "No evolving contact search or slip history. Penetration and varying peak stress need independent review."
+      ],
+      "source": "https://comet-fenics.readthedocs.io/en/latest/demo/contact/penalty.html",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib"
+    },
+    {
       "id": "engineering.rigid_body_stability",
       "group": "engineering",
       "version": "1.0.0",

@@ -27,6 +27,25 @@ export const assemblyCheck=context=>withComponent(context,'assembly_check',conte
 export const mechanicsModel=context=>withComponent(context,'mechanics_model',context.args.study?.bom)
 export const mechanicsCheck=context=>withComponent(context,'mechanics_check',context.args.study?.bom)
 export const mechanicsFeedback=context=>withComponent(context,'mechanics_feedback',context.args.study?.bom)
+async function contactStudy(context,operation){
+  const {args,config,signal}=context
+  const configuration={pythonPath:config.pythonPath??'',cadPythonPath:config.cadPythonPath??''}
+  const input={request:args,configuration}
+  if(args.checkpoint!==undefined){
+    const checked=await componentCad({...context,check:true,args:args.checkpoint})
+    const root=path.dirname(checked.receipt_file)
+    const receipt=await readRegular(root,checked.receipt_file,32768)
+    if(sha(receipt)!==args.checkpoint.component_sha256)throw Error('Changed component receipt')
+    const data=await readRegular(root,checked.files['assembly.step'],1048576)
+    const digest=sha(data)
+    if(digest!==JSON.parse(receipt).files['assembly.step'])throw Error('Changed component STEP')
+    input.verified_step={checkpoint:args.checkpoint,step_base64:data.toString('base64'),step_sha256:digest}
+  }
+  return runConnector(operation,input,{configured:config.pythonPath,signal})
+}
+export const contactMesh=context=>contactStudy(context,'contact_mesh')
+export const contactSolve=context=>contactStudy(context,'contact_solve')
+export const contactRefine=context=>contactStudy(context,'contact_refine')
 export const simulationModel=context=>withComponent(context,'simulation_model',context.args.study?.bom)
 export const simulationSolve=context=>withComponent(context,'simulation_solve',context.args.study?.bom)
 export const simulationOptimize=context=>withComponent(context,'simulation_optimize',context.args.study?.bom)

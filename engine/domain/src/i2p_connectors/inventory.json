@@ -1321,16 +1321,17 @@
         "providers": [
           {
             "id": "i2p.solid_fem",
-            "label": "Rectangular member thermomechanical simulation",
+            "label": "Member thermomechanics and voxel assembly contact",
             "transport": "python_subprocess",
             "binding": "existing_adapter",
             "availability": "not_probed",
-            "requires": ["Python", "Pinned G20 case", "Declared isotropic properties and limits"],
+            "requires": ["Python", "Pinned G20 case or STEP with CadQuery/OCP", "Declared isotropic properties and limits"],
             "reference": null,
             "notes": "Bounded full-integration bricks, static and steady thermal fields. No external solver or physical qualification.",
             "provider_kind": "engineering_software",
             "execution_route": "legacy_tools",
-            "tool_names": ["i2p_simulation_model", "i2p_simulation_solve", "i2p_simulation_optimize"]
+            "tool_names": ["i2p_simulation_model", "i2p_simulation_solve", "i2p_simulation_optimize",
+                           "i2p_contact_mesh", "i2p_contact_solve", "i2p_contact_refine"]
           },
           {
             "id": "gmsh",

@@ -1,6 +1,6 @@
-# Platform installation — 0.41.0-alpha.1
+# Platform installation — 0.42.0-alpha.1
 
-All seven hosts use the same 87-tool registry. CLI/MCP defaults to ~/.image2project/runs; share I2P_HOME, I2P_RUNS_ROOT and I2P_WORKSPACE deliberately. Do not concurrently write legacy runs from DSH and portable hosts. Configure the original workspace for old relative references and verify hashes.
+All seven hosts use the same 90-tool registry. CLI/MCP defaults to ~/.image2project/runs; share I2P_HOME, I2P_RUNS_ROOT and I2P_WORKSPACE deliberately. Do not concurrently write legacy runs from DSH and portable hosts. Configure the original workspace for old relative references and verify hashes.
 
 Install Node 20+, Python/Pillow and a suitable font for cards, crop and patterns, Blender for render/export, CadQuery/trimesh for cabinet CAD and CadQuery/OCP for rotating shelf CAD as needed. Use I2P_CAD_PYTHON and probe the selected profile. Run image2project doctor. Hosts need actual image and local file/execution access. Without a Tripo key, local capabilities remain available.
 
@@ -49,4 +49,4 @@ DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registr
 
 ## Build outputs
 
-Run npm run build:packages. The three local ZIPs in dist/ are image2project-plugin-0.41.0-alpha.1.zip, image2project-skill-0.41.0-alpha.1.zip and image2project-doubao-0.41.0-alpha.1.zip. The latter is a CLI connector, not a remote MCP. The same build produces the installable `dist/dsh-image2project/` folder for DSH. These are development packages, not store releases. Do not distribute credentials or run data.
+Run npm run build:packages. The three local ZIPs in dist/ are image2project-plugin-0.42.0-alpha.1.zip, image2project-skill-0.42.0-alpha.1.zip and image2project-doubao-0.42.0-alpha.1.zip. The latter is a CLI connector, not a remote MCP. The same build produces the installable `dist/dsh-image2project/` folder for DSH. These are development packages, not store releases. Do not distribute credentials or run data.

@@ -176,6 +176,21 @@ def simulation_optimize(request, source, verified=None):
     return optimize(request, source, verified)
 
 
+def contact_mesh(request, configuration, verified_step=None):
+    from .adapters.contact import mesh
+    return mesh(request, configuration, verified_step)
+
+
+def contact_solve(request, configuration, verified_step=None):
+    from .adapters.contact import solve
+    return solve(request, configuration, verified_step)
+
+
+def contact_refine(request, configuration, verified_step=None):
+    from .adapters.contact import refine
+    return refine(request, configuration, verified_step)
+
+
 def process_catalog(request, source):
     from i2p_domain.process_plan import catalog
     return catalog(request, source)

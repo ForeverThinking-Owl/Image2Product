@@ -109,11 +109,10 @@ def match_box(solid, part):
             "max_mm": [round(x, 8) for x in bounds(solid)[3:]], "volume_mm3": round(volume, 8)}
 
 
-def validate(file, request):
-    runtime = versions()
+def read_solids(file, digest):
     with file.open("rb") as stream:
         raw = stream.read(MAX_BYTES + 1)
-    require(0 < len(raw) <= MAX_BYTES and hashlib.sha256(raw).hexdigest() == request["source_sha256"],
+    require(0 < len(raw) <= MAX_BYTES and hashlib.sha256(raw).hexdigest() == digest,
             "STEP byte identity mismatch")
     # Conservative local Part 21 subset. No external-document/reference sections or compressed files.
     raw.decode("ascii")
@@ -135,8 +134,13 @@ def validate(file, request):
     require(reader.TransferRoots() == reader.NbRootsForTransfer() and reader.NbShapes() > 0 and
             reader.WS().TransferReader().LastCheckList().Status() != Interface_CheckStatus.Interface_CheckFail,
             "STEP root transfer incomplete or failed")
+    return solids_only(reader.OneShape())
+
+
+def validate(file, request):
+    runtime = versions()
+    actual = read_solids(file, request["source_sha256"])
     parts = request["parts"]
-    actual = solids_only(reader.OneShape())
     require(4 <= len(parts) <= 55 and len(actual) == len(parts), "STEP solid inventory mismatch")
     remaining = [(solid, bounds(solid)) for solid in actual]
     matched = []

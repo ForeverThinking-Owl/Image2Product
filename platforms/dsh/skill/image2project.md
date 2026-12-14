@@ -32,6 +32,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For coupled STEP studies follow Assembly contact in references/workflow.md. Inspect i2p_contact_mesh before i2p_contact_solve and i2p_contact_refine. Confirm boundary planes, mesh coverage, source evidence and all contact decisions. Treat unresolved slip, mechanisms, geometry and mesh sensitivity separately from strength limits.
+
 For member simulation use i2p_simulation_model, i2p_simulation_solve and i2p_simulation_optimize. Follow Member simulation in references/workflow.md. Preserve G20 findings, report grid sensitivity and distinguish an isolated clamp study from assembly response. Keep any thickness change provisional.
 
 For static loads follow Component mechanics in references/workflow.md. Use i2p_mechanics_model, i2p_mechanics_check and i2p_mechanics_feedback. Separate tipping from equilibrium, connection demand, conditional member checks and unresolved strength. Never infer capacities, bracing, load sharing or production readiness.
@@ -174,7 +176,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (87 active tools)
+# Image2Project tool workflow (90 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -208,6 +210,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Assembly contact
+
+Use i2p_contact_mesh with source, grid and either a verified standalone component checkpoint or step_base64 and step_sha256. Preserve exact bytes. Identify the bodies from their bounds, inspect face_areas_mm2 and candidate interfaces and check for missed features. This is an offline concept study. Never treat it as an approved external artifact intake.
+
+Repeat with mesh_sha256 and scenario in i2p_contact_solve. Supply numeric quantities, sourced isotropic properties, prescribed translations and force totals on named extreme faces. Declare every interface. CONTACT and BOND use per-area stiffness and traction limits. SCREW and DOWEL use point stiffness and force limits at exact paired nodes. Never invent connector ratings or infer friction from material names. Check equilibrium, opening, slip, penetration, missing bearing, interface utilization and stress peaks separately.
+
+Repeat the solve inputs with solution_sha256 and refinement containing source, added planes_mm and max_change in i2p_contact_refine. A change of contact inventory requires a fresh review. Compare the original and refined fields under unchanged loads. Report voxel, restraint and convergence limitations. No equipment control, physical rating or automatic revision.
 
 ## Member simulation
 

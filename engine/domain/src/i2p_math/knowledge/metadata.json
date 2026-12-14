@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-math-knowledge/1.0",
-  "catalog_version": "1.31.0",
+  "catalog_version": "1.32.0",
   "kinds": {
     "theorem": "Proved mathematical statement; cite or state assumptions and proof/reference.",
     "mathematical_formula": "Exact identity or relation within stated mathematical assumptions.",
@@ -107,6 +107,7 @@
     "model.parametric_structure",
     "model.member_stock",
     "model.hex8_thermoelastic",
+    "model.assembly_contact_hex8",
     "model.rigid_body_stability",
     "model.layered_assembly",
     "model.soft_surface",

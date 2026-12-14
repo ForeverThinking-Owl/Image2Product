@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {simulationModel,simulationSolve,simulationOptimize,mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
+import {contactMesh,contactSolve,contactRefine,simulationModel,simulationSolve,simulationOptimize,mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -96,7 +96,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[simulationModel,'i2p_simulation_model'],[simulationSolve,'i2p_simulation_solve'],[simulationOptimize,'i2p_simulation_optimize'],
+    const names=new Map([[contactMesh,'i2p_contact_mesh'],[contactSolve,'i2p_contact_solve'],[contactRefine,'i2p_contact_refine'],
+      [simulationModel,'i2p_simulation_model'],[simulationSolve,'i2p_simulation_solve'],[simulationOptimize,'i2p_simulation_optimize'],
       [mechanicsModel,'i2p_mechanics_model'],[mechanicsCheck,'i2p_mechanics_check'],[mechanicsFeedback,'i2p_mechanics_feedback'],
       [assemblyModel,'i2p_assembly_model'],[assemblyDesign,'i2p_assembly_design'],[assemblyCheck,'i2p_assembly_check'],
       [processCatalog,'i2p_process_catalog'],[processPlan,'i2p_process_plan'],[processCheck,'i2p_process_check'],
@@ -440,6 +441,27 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   cadTool(true,'Recompute the G21 beam and screen a bounded list of thickness changes under fixed span, external demand and limits. Proposals only.',
     object({...solveArgs,solution_sha256:binding,alternatives:all({source:string(240),thickness_mm:list(scalar,6,1)})},
       [...solidKeys,'simulation_sha256','solution_sha256','alternatives']),simulationOptimize)
+  const coords=triplet({type:'number'})
+  const planes=all({x:list({type:'number'},64),y:list({type:'number'},64),z:list({type:'number'},64)})
+  const gridInput={source:string(240),step_base64:string(1400000),step_sha256:binding,
+    checkpoint:all({component_id:string(32),component_sha256:binding}),
+    grid:all({pitch_mm:coords,planes_mm:planes,max_gap_mm:nonnegative,max_volume_error:nonnegative,
+      max_sample_disagreement:nonnegative})}
+  const linkLaw=object({source:string(240),method:choice(['CONTACT','BOND','FREE','SCREW','DOWEL']),
+    normal_stiffness:positive,tangential_stiffness:positive,normal_limit:positive,shear_limit:positive,
+    max_penetration_mm:nonnegative,friction:nonnegative,points_mm:list(coords,32,1)},['source','method'])
+  const contactInputs={...gridInput,mesh_sha256:binding,scenario:all({source:string(240),
+    materials:mapOf(all({source:string(240),elastic_modulus_MPa:positive,poisson_ratio:{type:'number'},
+      density_kg_m3:positive,max_von_mises_MPa:positive})),interfaces:mapOf(linkLaw),gravity_m_s2:nonnegative,
+    forces_N:mapOf(coords),prescribed_mm:mapOf(coords),max_displacement_mm:positive})}
+  const contactKeys=['source','grid','mesh_sha256','scenario']
+  cadTool(true,'Classify bounded millimetre STEP solids on a shared grid. Supply a component checkpoint or STEP base64 with SHA256. Inspect body IDs, errors and potential interfaces.',
+    object(gridInput,['source','grid']),contactMesh)
+  cadTool(true,'Replay STEP and solve the coupled assembly with declared materials, supports, force resultants, compliant connections and contact laws.',
+    object(contactInputs,contactKeys),contactSolve)
+  cadTool(true,'Repeat the pinned contact solution and add grid planes. Compare displacement, stress and interface forces at identical loads.',
+    object({...contactInputs,solution_sha256:binding,refinement:all({source:string(240),planes_mm:planes,max_change:nonnegative})},
+      [...contactKeys,'solution_sha256','refinement']),contactRefine)
   const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
     sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
     profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),

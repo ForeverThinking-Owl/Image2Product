@@ -1,2 +1,2 @@
 """Image2Project pure Python domain package."""
-__version__ = "0.41.0a1"
+__version__ = "0.42.0a1"

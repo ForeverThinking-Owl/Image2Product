@@ -1,4 +1,4 @@
-# Image2Project tool workflow (87 active tools)
+# Image2Project tool workflow (90 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Assembly contact
+
+Use i2p_contact_mesh with source, grid and either a verified standalone component checkpoint or step_base64 and step_sha256. Preserve exact bytes. Identify the bodies from their bounds, inspect face_areas_mm2 and candidate interfaces and check for missed features. This is an offline concept study. Never treat it as an approved external artifact intake.
+
+Repeat with mesh_sha256 and scenario in i2p_contact_solve. Supply numeric quantities, sourced isotropic properties, prescribed translations and force totals on named extreme faces. Declare every interface. CONTACT and BOND use per-area stiffness and traction limits. SCREW and DOWEL use point stiffness and force limits at exact paired nodes. Never invent connector ratings or infer friction from material names. Check equilibrium, opening, slip, penetration, missing bearing, interface utilization and stress peaks separately.
+
+Repeat the solve inputs with solution_sha256 and refinement containing source, added planes_mm and max_change in i2p_contact_refine. A change of contact inventory requires a fresh review. Compare the original and refined fields under unchanged loads. Report voxel, restraint and convergence limitations. No equipment control, physical rating or automatic revision.
 
 ## Member simulation
 
