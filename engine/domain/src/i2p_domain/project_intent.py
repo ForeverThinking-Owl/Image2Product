@@ -3,6 +3,7 @@ import re
 from copy import deepcopy
 from decimal import Decimal
 from i2p_math.contracts import finite, integer, require
+from . import project_appearance as appearance
 from .discovery import _fields, _name
 
 DIMS = ("width", "height", "depth")
@@ -10,7 +11,7 @@ UNITS = {k+"_mm": "mm" for k in (*DIMS, "thickness", "band", "back", "deflection
 UNITS.update({k+"_limit_mm": "mm" for k in DIMS})
 UNITS.update(dividers="count", sides="count", top="flag", bottom="flag", load_N="N", payload_N="N",
              material="description", outside="finish", inside="finish", future="note", holes="features", members="panels", pin_fit="joint_spec", construction="feature",purpose="use")
-UNITS.update(joint_service="per_position",joint_rules="overrides", movements="motion", slots="features", front="hinged_overlay",
+UNITS.update(finishes="surface",joint_service="per_position",joint_rules="overrides", movements="motion", slots="features", front="hinged_overlay",
              divider_mount="mount")
 LIMITS = {k: (1, 10000) for k in UNITS if k.endswith("_mm")}
 LIMITS.update(thickness_mm=(1, 150), back_mm=(0, 150), band_mm=(0, 20),
@@ -35,6 +36,8 @@ def millimetres(n, unit):
 
 
 def validate(key, value):
+    if key=="finishes":
+        return appearance.validate(value)
     if key in ("joint_service","joint_rules","movements","slots","front","divider_mount"):
         from .project_fittings import validate as feature
         return feature(key,value)
@@ -154,12 +157,7 @@ def extract(text):
     for token, kind in (("刨花板|particleboard","particleboard"), ("密度板|mdf","MDF"), ("胶合板|plywood","plywood")):
         if re.search(token, line):
             put("material", kind)
-    for segment in re.split(r"[，,。;；\n]|(?=里面|内部|内侧|外面|外部|外侧|inside|outside)", line):
-        for token, color in COLORS.items():
-            if token in segment:
-                put("inside" if re.search("里面|内部|内侧|inside", segment) else "outside",
-                    color+(" matte" if re.search("哑光|matte", segment) and "matte" not in color.lower() else ""))
-                break
+    data.update(appearance.extract(line,COLORS,text))
     return data
 
 
@@ -175,9 +173,11 @@ def merge(previous, text, changes, observations, revision, experience=None):
         require("dividers" not in parsed,"Use one divider count")
         parsed["dividers"] = facts["dividers"]["value"]+step
     _fields(changes, (), UNITS, "project changes")
-    _fields(observations, (), set(UNITS)-{"holes","slots","joint_rules","joint_service","movements", "load_N","payload_N", "deflection_limit_mm","pin_fit"}, "host observations")
+    _fields(observations, (), set(UNITS)-{"finishes","holes","slots","joint_rules","joint_service","movements", "load_N","payload_N", "deflection_limit_mm","pin_fit"}, "host observations")
     for kind, values in (("HOST_PROPOSAL", observations), ("USER", parsed), ("USER", changes)):
-        for key, value in values.items():
+        # A scope label resets earlier overrides. Apply an accompanying patch last, independent of JSON order.
+        for key in sorted(values,key=lambda k:k=="finishes"):
+            value = values[key]
             if kind == "HOST_PROPOSAL" and key in facts and facts[key]["basis"] == "USER":
                 continue
             if values is changes and key in parsed:
@@ -186,6 +186,19 @@ def merge(previous, text, changes, observations, revision, experience=None):
                 facts.pop(key, None)
                 continue
             value = validate(key, value)
+            if key in ("inside","outside") and kind=="USER" and "finishes" in facts:
+                facts["finishes"]["value"].pop(key,None)
+                if not facts["finishes"]["value"]:
+                    del facts["finishes"]
+            if key=="finishes":
+                merged = dict(facts.get(key,{}).get("value",{}))
+                for target,patch in value.items():
+                    if patch is None:
+                        merged.pop(target,None)
+                    else:
+                        base = {} if "preset" in patch else merged.get(target,{})
+                        merged[target] = dict(base,**patch)
+                value = validate(key,merged)
             if key in ("load_N","payload_N"):
                 other = "load_N" if key=="payload_N" else "payload_N"
                 require(other not in parsed and changes.get(other) is None, "Choose one service load basis")

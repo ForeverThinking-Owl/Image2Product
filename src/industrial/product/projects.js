@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {sniffImage,MAX_IMAGE_BYTES} from '../../image.js'
+import {reviewRuntime} from './studio.js'
 import {sha} from './store.js'
 import {componentCad} from '../connections/software/component-cad.js'
 import {runConnector,runApplication} from '../python-domain.js'
@@ -36,7 +37,8 @@ export function registerProjects({register,config,resolveEnv,output,safeResult})
           const signal=exec?.signal
           await fs.mkdir(runsRoot,{recursive:true})
           const root=await fs.realpath(runsRoot)
-          const call=(name,request,extra={})=>runApplication(name,{root,request,...extra},{configured:config.pythonPath,signal})
+          const runtime=await reviewRuntime()
+          const call=(name,request,extra={})=>runApplication(name,{root,request,runtime,...extra},{configured:config.pythonPath,signal})
           const {image_path,...request}=input
           if(operation==='project_start'){
             const image=await source(image_path)
@@ -67,6 +69,6 @@ export function registerProjects({register,config,resolveEnv,output,safeResult})
   }
   expose('project_start','Start a persistent panel design from a brief. Optional local image and tentative host observations. Returns the project id, one review and local files. No automatic vision or external transfer.',
     ['brief'],{brief:text,image_path:{type:'string',maxLength:4096},reuse_project_id:id})
-  expose('project_continue','Resume by project id. Forward a short edit, part id, history, approve, approve and export, export or retry. Only send approvals explicitly given for the current design. An edit requires fresh review.',
+  expose('project_continue','Resume by project id. Forward a short edit, part id, finish request, copied I2P_EDIT, history, approve, approve and export, export or retry. Only send approvals explicitly given for the current design. An edit requires fresh review.',
     ['project_id'],{project_id:id,reply:text,expected_revision:{type:'integer',minimum:1}})
 }

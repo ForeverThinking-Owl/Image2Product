@@ -21,6 +21,7 @@ Keep project_id across sessions. Call i2p_project_continue with that ID and the 
 | Reply | Effect |
 |---|---|
 | width 1160, height 1760, 3 shelves, thickness 18 mm, back panel 5 mm, edge band 1 mm, particleboard | Rebuild the graph and open a review |
+| outside matte graphite, inside walnut | Preview the exterior and interior finish proposal |
 | H03 | Inspect a part and its contact records |
 | approve and export | Record explicit approval and verify a local CAD package |
 | edge band 2 mm | Recompute net sizes, feature checks and operations. Retire the previous approval for new work |
@@ -53,6 +54,7 @@ Use observations only for provisional features. Use changes for explicit data. I
 | construction, sides, top, bottom, dividers | spans or sheet, 0–2 side supports, two flags, 0–10 internal spans |
 | thickness_mm, back_mm, band_mm | Stock, rear overlay and front band on horizontal panels |
 | material, inside, outside, future, purpose | Stock family or catalog ID, finish preferences and use notes |
+| finishes | [Face and scope overrides](APPEARANCE.md) for visual proposals |
 | members | Up to 16 explicit panels with id, origin_mm, size_mm and normal (x, y or z). Use instead of the support and span controls |
 | load_N or payload_N, deflection_limit_mm | Uniform total or payload per evaluated span, service criterion |
 | pin_fit | source, hole_mm, pin_mm, hole_pm_mm, pin_pm_mm and a two-number clearance_mm interval |
@@ -68,4 +70,4 @@ A reviewed job has an eight-minute lease to suppress overlapping execution. Resu
 
 Open index.html for selectable parts and evidence. Export adds model.html, assembly.step, model.glb, the exploded view, nominal schedules, receipt and checks. The component receipt's original index.html is preserved as model.html. The delivery manifest describes the new names. The source image stays in the project directory. Briefs and engineering inputs are present in the package. Review them before sharing.
 
-New reviewed projects export featured cores, separate front bands and selected fitting envelopes. The delivery also includes hardware.csv, placements.csv and features.csv. Earlier nominal packages retain their original meaning. Actual moving mechanisms, face-accurate appearance, purchasing, physical inspection, production release and machine commands are outside this path. WorkBuddy with DeepSeek still requires a separate real-host acceptance run.
+New reviewed projects export featured cores, separate front bands and selected fitting envelopes. The delivery also includes hardware.csv, placements.csv and features.csv. Earlier nominal packages retain their original meaning. See [surface and motion review](APPEARANCE.md) for per-face PBR materials, ideal motion, copied edits, appearance.glb, appearance.json and surfaces.csv. For these new exports files.model points to the interactive report and files.geometry_viewer opens the original component viewer. Physical mechanisms, calibrated appearance, purchasing, physical inspection, production release and machine commands are outside this path. WorkBuddy with DeepSeek still requires a separate real-host acceptance run.

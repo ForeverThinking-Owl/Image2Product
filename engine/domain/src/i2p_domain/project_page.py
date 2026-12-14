@@ -56,13 +56,13 @@ nav{display:flex;gap:14px;flex-wrap:wrap}strong{color:#a34e18}li{padding:3px 0}
 SCRIPT = """
 const rows=[...document.querySelectorAll('article details')],shapes=[...document.querySelectorAll('g')];
 function show(key){for(const item of shapes)item.classList.toggle('active',item.dataset.key===key)}
-for(const row of rows)row.ontoggle=()=>{if(row.open){for(const other of rows)if(other!==row)other.open=false;show(row.id)}};
-for(const item of shapes)item.onclick=()=>{let row=document.getElementById(item.dataset.key);row.open=true;row.scrollIntoView({block:'nearest'})};
-const selected=rows.find(x=>'#'+x.id===location.hash)||rows[0];if(selected)selected.open=true;
+for(const row of rows)row.ontoggle=()=>{if(row.open){for(const other of rows)if(other!==row)other.open=false;show(row.dataset.part)}};
+for(const item of shapes)item.onclick=()=>{let row=rows.find(x=>x.dataset.part===item.dataset.key);row.open=true;row.scrollIntoView({block:'nearest'})};
+const selected=rows.find(x=>'#'+x.dataset.part===location.hash||'#'+x.id===location.hash)||rows[0];if(selected)selected.open=true;
 """
 
 
-def page(doc, exported=False):
+def page(doc, exported=False, studio=None):
     ir = doc["product_ir"]
     links = '<a href="project.json">Project data</a>'
     if exported:
@@ -70,13 +70,21 @@ def page(doc, exported=False):
     plan = ir.get("fabrication")
     if exported and plan:
         links += ' <a href="hardware.csv">Hardware</a> <a href="placements.csv">Placements</a> <a href="features.csv">Features</a>'
+    if exported and "appearance" in ir:
+        links += ' <a href="appearance.glb">Appearance GLB</a> <a href="surfaces.csv">Surfaces</a> <a href="appearance.json">Visual data</a>'
     lines = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
-             '<title>Project review</title><style>'+STYLE+'</style><body>',
+             '<title>Image2Project · Design review</title><style>'+STYLE+'</style><body>',
              '<header><b>IMAGE2PROJECT &nbsp; / &nbsp; REVISION '+str(doc["revision"])+'</b><nav>'+links+'</nav></header>',
              '<h1>'+("Local CAD package" if exported else "Design review")+'</h1>',
              '<p>'+label(doc["brief"])+'</p><small>'+label(doc["project_id"])+' · '+doc["state"]+'</small>',
              '<section><strong>Engineering '+ir["engineering_status"]+'</strong> · '+label(ir["blockers"])+'</section>',
              '<main><aside>'+drawing(ir)]
+    if studio:
+        from .studio_page import workspace
+        policy = ("default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; "
+                  "img-src data: blob:; connect-src blob: data:; base-uri 'none'; form-action 'none'")
+        lines.insert(1,'<meta http-equiv="Content-Security-Policy" content="'+policy+'">')
+        lines.insert(3,'<style>'+studio["style"]+'</style>'+workspace(studio,doc,exported)+'<div id="record">')
     if ir["parts"]:
         lines.append('<p>Width × depth × height &nbsp; '+sizes([ir["envelope_mm"][a] for a in "xyz"])+' mm</p>')
     if ir.get("clear_height_mm") is not None:
@@ -84,7 +92,7 @@ def page(doc, exported=False):
     lines.append('</aside><article><h2>Parts · mm</h2>')
     for k,p in sorted(ir["parts"].items()):
         m = p["material"]
-        lines.extend(['<details id="'+label(k)+'"><summary>'+label(k)+' &nbsp; '+sizes(p["finished_mm"])+'</summary>',
+        lines.extend(['<details data-part="'+label(k)+'" id="'+('part-' if studio else '')+label(k)+'"><summary>'+label(k)+' &nbsp; '+sizes(p["finished_mm"])+'</summary>',
                       '<p>Net core &nbsp; <b>'+sizes(p["core_mm"])+'</b> · Front band '+label(p["edges"]["vMin"]["band_mm"])+'</p>',
                       '<p>'+label(m["label"])+' · Density '+label(m.get("density_kg_m3"))+'</p><small>'+label(m["locator"])+'</small>',
                       '<p>'+" / ".join(label(f["id"])+" · "+label(f["finish"]) for f in p["surfaces"].values())+'</p>',
@@ -129,4 +137,6 @@ def page(doc, exported=False):
         val = f["value"]
         lines.append('<p><b>'+label(k)+'</b> '+label(len(val) if type(val)==list else val)+' · '+label(f["basis"])+' · '+label(f["source"])+'</p>')
     lines.append('</section><p>'+label(ir["limitations"])+'</p><script>'+SCRIPT+'</script></body></html>')
+    if studio:
+        lines[-1]=lines[-1].replace("</body>","</div></body>")
     return "".join(lines).encode()

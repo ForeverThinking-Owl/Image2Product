@@ -291,16 +291,18 @@ def screen_motion(parts, request):
         delta[XYZ.index(request["axis"])] = F(str(request["travel_mm"]))/2
         tests.append(box(add(origin,delta),axes,add(half,tuple(map(abs,delta)))))
         method = "SWEPT_BOX"
+        transform = dict(kind="SLIDE",travel_mm=[float(x*2) for x in delta])
     else:
         left = parts[anchor]["origin_mm"]["x"]+parts[anchor]["size_mm"]["x"]/2 < origin[0]
         pivot = (origin[0]+(-1 if left else 1)*half[0],origin[1]+half[1],origin[2])
+        transform = dict(kind="HINGE",pivot_mm=list(map(float,pivot)),angle_deg=-90 if left else 90)
         for i in range(9):
             rot = rotation(["8","0","0",str(-i if left else i)])
             tests.append(box(add(rotate(rot,sub(origin,pivot)),pivot),tuple(rotate(rot,v) for v in UNIT),half))
         method = "SAMPLED_REAR_EDGE_PIVOT_0_TO_90_DEG"
     obstacles = {k:shape(b) for k,b in parts.items() if k!=part}
     hits = sorted(k for k,b in obstacles.items() if any(not separated(t,b) for t in tests))
-    return dict(target=part,metric=method,poses=len(tests),obstructions=hits,
+    return dict(target=part,transform=transform,metric=method,poses=len(tests),obstructions=hits,
                 status="FAIL" if hits else "WITHIN_ASSUMPTIONS",
                 scope="Individual motion against closed panel envelopes only. Check runner and hinge kinematics separately.")
 

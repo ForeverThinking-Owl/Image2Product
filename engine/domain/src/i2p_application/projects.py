@@ -11,6 +11,7 @@ from i2p_domain.project_page import page
 from i2p_math.contracts import require, integer
 from .revisions import decode, sha
 from .fitting_schedules import schedules
+from .project_visual import ARTIFACTS, presentation, studio_page
 
 SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
 
@@ -50,7 +51,8 @@ def output(store, pin, doc, action="", notice=None, execute=False):
     failure = None
     if reviewed:
         try:
-            delivery = store.delivery(pin,DELIVERY | SCHEDULES if "fabrication" in ir else DELIVERY)
+            names = DELIVERY | SCHEDULES if "fabrication" in ir else DELIVERY
+            delivery = store.delivery(pin,names | ARTIFACTS if "appearance" in ir else names)
             if not delivery:
                 failure = store.record_failure(pin)
         except (ValueError,OSError,KeyError,TypeError):
@@ -73,6 +75,13 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                   known={k:f["value"] for k,f in facts.items() if f["basis"]=="USER" and k not in ("members","holes","slots","pin_fit","joint_rules","joint_service","movements")},
                   assumptions={k:f["value"] if k!="members" else len(f["value"]) for k,f in facts.items() if f["basis"]!="USER"},
                   changes={k:v for k,v in doc["delta"].items() if k!="design_sha256"},questions=[])
+    if "appearance" in ir:
+        result["appearance"] = dict(surfaces=len(ir["appearance"]["faces"]),scope="ILLUSTRATIVE",
+                                    mode="FEATURED" if delivery else "ENVELOPE")
+        if delivery:
+            files.update(geometry_viewer=files["model"],model=files["report"],
+                         appearance=str(delivery/"appearance.glb"),surfaces=str(delivery/"surfaces.csv"),
+                         appearance_report=str(delivery/"appearance.json"))
     if plan:
         result["fittings"] = {r["sku"]:r["quantity"] for r in plan["bom"]}
         result["machining"] = dict(features=len(plan["features"]),placements=len(plan["hardware"]),
@@ -122,7 +131,7 @@ def output(store, pin, doc, action="", notice=None, execute=False):
     return result
 
 
-def publish(store, pin, doc, task):
+def publish(store, pin, doc, task, runtime):
     require(pin==task["pin"] and doc["state"]=="REVIEWED", "Design changed. Discard stale export and resume.")
     require(store.lease(pin).get("job")==task.get("job") and task.get("job"), "Superseded export")
     if "error" in task:
@@ -148,7 +157,10 @@ def publish(store, pin, doc, task):
             and report["step_solids"]==len(instances)
             and sorted(p["instance"] for p in report["members"])==sorted(instances), "CAD assembly mismatch")
     assets["model.html"] = assets.pop("index.html")
-    assets["index.html"] = page(doc,True)
+    geometry = decode(assets["geometry.json"])
+    if "appearance" in ir:
+        assets.update(presentation(ir,geometry,assets["model.glb"],pin,encode))
+    assets["index.html"] = studio_page(doc,runtime,page,geometry,assets.get("appearance.glb"))
     assets["project.json"] = encode(doc)
     require(sha(assets["project.json"])==pin,"Revision serialization changed")
     assets["manifest.json"] = encode(dict(schema_version="i2p-project-delivery/1.0",revision_sha256=pin,
@@ -158,17 +170,28 @@ def publish(store, pin, doc, task):
     return output(store,pin,doc)
 
 
-def dispatch(repository, operation, root, request, image=None, environment=None):
+def dispatch(repository, operation, root, request, image=None, environment=None, runtime=None):
     if operation=="project_publish":
         store = repository(root,request["project_id"])
         with store.locked():
-            return publish(store,*store.load(),request)
+            return publish(store,*store.load(),request,runtime)
     start = operation=="project_start"
     _fields(request, ("brief",) if start else ("project_id",),
             ("request_id","changes","observations")+(("reuse_project_id",) if start else ("reply","expected_revision")),
             "project request")
     text = request["brief"] if start else request.get("reply","")
     require(isinstance(text,str) and len(text)<=4000 and (not start or text.strip() or image), "Enter a short brief or image")
+    if not start and text.startswith("I2P_EDIT "):
+        patch = decode(text[9:].encode())
+        _fields(patch,("project_id","expected_revision","changes"),(),"review edit")
+        changes = patch["changes"]
+        _fields(changes,(),("finishes","width_mm","height_mm","depth_mm"),"review values")
+        require(patch["project_id"]==request["project_id"] and changes and
+                "changes" not in request and "observations" not in request and
+                request.get("expected_revision",patch["expected_revision"])==patch["expected_revision"],
+                "Conflicting project or review edit")
+        request = dict(request,**patch)
+        text = ""
     key = request.get("request_id")
     if "request_id" in request:
         require(isinstance(key,str) and re.fullmatch("[A-Za-z0-9_.-]{1,96}",key),"Invalid request id")
@@ -217,7 +240,7 @@ def dispatch(repository, operation, root, request, image=None, environment=None)
         else:
             try:
                 facts = merge(previous.get("facts",{}),text,edits,observations,revision,experience)
-                ir = build(facts)
+                ir = build(facts,previous.get("appearance"))
             except ValueError as error:
                 if not old:
                     raise
@@ -230,7 +253,7 @@ def dispatch(repository, operation, root, request, image=None, environment=None)
                    request_id=key,product_ir=ir,delta=differences(previous,ir),reviewed_revision=pin if review else None,
                    image=store.archive(image) if start else old["image"],
                    initial_environment=environment if start else old["initial_environment"])
-        html = page(doc)
+        html = studio_page(doc,runtime,page)
         doc["page_sha256"] = sha(html)
         pin = store.commit(encode(doc),html)
         result = output(store,pin,doc,execute=action in EXPORT)
