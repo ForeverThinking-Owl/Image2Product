@@ -68,7 +68,7 @@ def check_glb(raw, model, report, *, max_bytes=MAX_BYTES, max_triangles=100000):
             and set(root) == {"name", "children", "rotation"}
             and math.dist(root["rotation"], [-math.sqrt(0.5), 0, 0, math.sqrt(0.5)]) < 1e-7,
             "Unexpected CAD GLB hierarchy")
-    groups = glb_panels(raw, max_meshes=64, max_bytes=max_bytes, max_triangles=max_triangles)
+    groups = glb_panels(raw, max_meshes=96 if "fabrication" in model else 64, max_bytes=max_bytes, max_triangles=max_triangles)
     require(len(groups) == len(parts) == len(report["members"]) == report["step_solids"], "Part count mismatch")
     # glb_panels traverses this flat scene last child first. It applies Y-up and metre conversion.
     for p, row, triangles in zip(parts, report["members"], reversed(groups)):

@@ -1,10 +1,12 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.47.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.48.0-alpha.1` is the development baseline.
 
 ## Start a design project
 
 Use [the two project actions](docs/PROJECTS.md) for panel furniture. Pass a brief to `i2p_project_start`. Use `i2p_project_continue` with the returned project ID for edits, part inspection, review and local CAD export. Omit the reply to resume. The engine can propose dimensions and stock, derive net sizes, screen applicable interfaces and save every design revision. Unknown physical properties stay unresolved. Set `I2P_PROJECT_ONLY=1` for a two-tool portable session.
+
+[Fittings and features](docs/FITTINGS.md) connect the chosen parts to nominal holes, rounded pockets, countersinks, support pins, dowels and edge bands in local STEP and GLB. The review separates supplier dimensions from proposed installation details. Changing a joint or a panel recomputes the schedules and invalidates the prior export.
 
 ## Who does what
 

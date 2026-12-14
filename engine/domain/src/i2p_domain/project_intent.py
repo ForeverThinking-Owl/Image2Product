@@ -10,6 +10,8 @@ UNITS = {k+"_mm": "mm" for k in (*DIMS, "thickness", "band", "back", "deflection
 UNITS.update({k+"_limit_mm": "mm" for k in DIMS})
 UNITS.update(dividers="count", sides="count", top="flag", bottom="flag", load_N="N", payload_N="N",
              material="description", outside="finish", inside="finish", future="note", holes="features", members="panels", pin_fit="joint_spec", construction="feature",purpose="use")
+UNITS.update(joint_service="per_position",joint_rules="overrides", movements="motion", slots="features", front="hinged_overlay",
+             divider_mount="mount")
 LIMITS = {k: (1, 10000) for k in UNITS if k.endswith("_mm")}
 LIMITS.update(thickness_mm=(1, 150), back_mm=(0, 150), band_mm=(0, 20),
               load_N=(0.000001, 1e7), payload_N=(0.000001,1e7), deflection_limit_mm=(0.001, 1000))
@@ -33,6 +35,9 @@ def millimetres(n, unit):
 
 
 def validate(key, value):
+    if key in ("joint_service","joint_rules","movements","slots","front","divider_mount"):
+        from .project_fittings import validate as feature
+        return feature(key,value)
     if key in LIMITS:
         return finite(value, key, *LIMITS[key])
     if key in ("top", "bottom"):
@@ -100,13 +105,26 @@ def extract(text):
     for m in re.finditer(NUMBER+UNIT+r"\s*(?:厚的?)?(背板|封边(?:带)?|厚板|厚层板)", line):
         n, unit, kind = m.groups()
         put("back_mm" if kind == "背板" else "band_mm" if "封边" in kind else "thickness_mm", millimetres(n, unit))
-    for m in re.finditer(COUNT+r"\s*(?:块|个)?(?:固定|活动|可调)?(层板|隔板|格|shelves\b|openings\b)", line):
+    for m in re.finditer(COUNT+r"\s*(?:块|个)?(?:固定|活动|可调|可拆)?(层板|隔板|格|shelves\b|openings\b)", line):
         put("dividers", count(m[1])-(m[2] in ("格", "openings")))
     for m in re.finditer(r"(?:层板|隔板|shelves)"+LINK+COUNT+r"\s*块", line):
         put("dividers", count(m[1]))
     for m in re.finditer(r"(?:每层(?:板)?|均布|总载荷|total load|load)\s*(?:均布|总|载荷|承重|荷载|负载|放|重量|载重|load)*"+LINK+NUMBER+r"\s*(kg|公斤|千克|牛顿|n(?![a-z]))", line):
         field = "load_N" if "总" in m[0] or "total" in m[0] else "payload_N"
         put(field, float(Decimal(m[1])*(Decimal("9.80665") if m[2] in ("kg","公斤","千克") else 1)))
+    for word, value in ((r"活动层板|可调层板|可拆层板|层板托|removable shelves|adjustable shelves","REMOVABLE"),
+                        (r"固定层板|fixed shelves","FIXED")):
+        if re.search(word,line):
+            put("divider_mount",value)
+    for word,value in ((r"左开门|左铰链|左侧铰接|left hinged|left-hinged","LEFT"),
+                       (r"右开门|右铰链|右侧铰接|right hinged|right-hinged","RIGHT"),
+                       (r"去掉门板|去掉前板|不要门板|remove front","NONE")):
+        if re.search(word,line):
+            put("front",value)
+    if re.search(r"层板(?:改为|改成|换成|采用)(?:活动|可拆|可调)",line):
+        put("divider_mount","REMOVABLE")
+    if re.search(r"层板(?:改为|改成|换成|采用)固定",line):
+        put("divider_mount","FIXED")
     if re.search(r"取消层板|去掉层板|不要层板|无层板",line):
         put("dividers",0)
     if re.search(r"无背板|不要背板|去掉背板|no back", line):
@@ -157,7 +175,7 @@ def merge(previous, text, changes, observations, revision, experience=None):
         require("dividers" not in parsed,"Use one divider count")
         parsed["dividers"] = facts["dividers"]["value"]+step
     _fields(changes, (), UNITS, "project changes")
-    _fields(observations, (), set(UNITS)-{"holes", "load_N","payload_N", "deflection_limit_mm","pin_fit"}, "host observations")
+    _fields(observations, (), set(UNITS)-{"holes","slots","joint_rules","joint_service","movements", "load_N","payload_N", "deflection_limit_mm","pin_fit"}, "host observations")
     for kind, values in (("HOST_PROPOSAL", observations), ("USER", parsed), ("USER", changes)):
         for key, value in values.items():
             if kind == "HOST_PROPOSAL" and key in facts and facts[key]["basis"] == "USER":
@@ -194,13 +212,14 @@ def merge(previous, text, changes, observations, revision, experience=None):
             propose(dim+"_mm",limit, "Use the available envelope provisionally. No installation allowance deducted.")
             require(facts[dim+"_mm"]["value"] <= limit, dim+" exceeds the recorded space limit")
     if "members" in facts:
+        require("front" not in facts and "divider_mount" not in facts,"Declare movement on explicit members")
         require(not set(facts).intersection(("sides","dividers","top","bottom","back_mm","thickness_mm")),
                 "Edit explicit panel dimensions in members")
         propose("band_mm",0,"No edge compensation until selected.")
         return facts
     if "purpose" in facts and facts["purpose"]["value"] in ("主要放书","收纳","储物","放置书","store books","storage"):
         propose("construction","spans","Trial horizontal spans for the requested storage use.")
-    if not any(k in facts for k in ("construction","dividers","sides","top","bottom","back_mm")):
+    if not any(k in facts for k in ("construction","dividers","sides","top","bottom","back_mm","divider_mount","front")):
         return facts
     propose("thickness_mm",18,"Initial stock candidate. Match against the local material catalog.")
     sheet = facts.get("construction",{}).get("value")=="sheet"

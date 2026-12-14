@@ -2,6 +2,8 @@
 
 For [persistent projects](PROJECTS.md), src/industrial/product/projects.js handles tool transport and verified local CAD calls. The Python application in i2p_application/projects.py controls state transitions. The i2p_domain/project_* modules cover intent, part composition, engineering and offline review. i2p_storage/projects.py owns the local journal, OS lock and package integrity. This namespace is separate from archived Product IR 1.0 runs.
 
+[Fitting geometry](FITTINGS.md) uses project_fittings.py for supplier references and input contracts, project_features.py for joint decisions, feature coordinates, motion and process dependencies, and fitting_schedules.py for export. The component adapter expands reviewed plans with fitting_geometry.py. The isolated fitting_engine.py performs solid subtraction and interference checks before the existing STEP and GLB verification.
+
 Source of truth: VERSION and RELEASE.json. The repository root is the single shared core; host-specific adapters are isolated under platforms/. Host-required discovery manifests remain at the root. Build outputs contain generated copies for installation, not additional source implementations.
 
 ```text

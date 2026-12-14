@@ -83,6 +83,8 @@ async function mount({THREE,GLTFLoaderClass,OrbitControlsClass,payload,dec}){
       detail.textContent=p.material+' · '+(p.thickness_mm?Number(p.thickness_mm.toFixed(8))+' mm · ':'')+dims(p.size_mm)
       button.style.borderLeft='8px solid '+p.color
     }
+    if(p.role==='FITTING')button.textContent=p.material.slice(1)+' · '+p.profile.type
+    if(p.role==='EDGE')button.textContent=p.instance+' · Edge band'
     button.append(detail)
     $('parts').append(button)
     node.traverse(o=>{

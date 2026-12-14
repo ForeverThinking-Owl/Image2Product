@@ -67,6 +67,9 @@ def page(doc, exported=False):
     links = '<a href="project.json">Project data</a>'
     if exported:
         links += ' <a href="model.html">3D viewer</a> <a href="assembly.step">STEP</a> <a href="report.json">CAD checks</a>'
+    plan = ir.get("fabrication")
+    if exported and plan:
+        links += ' <a href="hardware.csv">Hardware</a> <a href="placements.csv">Placements</a> <a href="features.csv">Features</a>'
     lines = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
              '<title>Project review</title><style>'+STYLE+'</style><body>',
              '<header><b>IMAGE2PROJECT &nbsp; / &nbsp; REVISION '+str(doc["revision"])+'</b><nav>'+links+'</nav></header>',
@@ -85,8 +88,26 @@ def page(doc, exported=False):
                       '<p>Net core &nbsp; <b>'+sizes(p["core_mm"])+'</b> · Front band '+label(p["edges"]["vMin"]["band_mm"])+'</p>',
                       '<p>'+label(m["label"])+' · Density '+label(m.get("density_kg_m3"))+'</p><small>'+label(m["locator"])+'</small>',
                       '<p>'+" / ".join(label(f["id"])+" · "+label(f["finish"]) for f in p["surfaces"].values())+'</p>',
-                      '<p>'+label(p["operations"])+'</p></details>'])
+                      '<p>'+str(len(p["operations"]))+' process steps</p>'])
+        if plan:
+            for feature in plan["features"]:
+                if feature["part_id"]==k:
+                    pos = [feature["local_entry_mm"][a] for a in "uvn"]
+                    lines.append('<p><b>'+label(feature["kind"])+'</b> · '+label(feature["entry_face"])+' · '+
+                                 label(pos)+' · depth '+label(feature["depth_mm"])+'</p>')
+        lines.append('</details>')
     lines.append('</article></main><section><h2>Engineering records</h2>')
+    if plan:
+        lines.append('<h3>Trial fittings · '+str(len(plan["hardware"]))+' positions · '+str(len(plan["features"]))+' cuts</h3>')
+        for card in plan["bom"]:
+            lines.append('<p><b>'+label(card["brand"])+' '+label(card["article"])+'</b> · '+card["method"]+
+                         ' × '+str(card["quantity"])+' · <a href="'+label(card["source"]["url"])+'">Specification</a></p>')
+        for note in plan["policy"]["assumptions"]:
+            lines.append('<p>'+label(note)+'</p>')
+        for check in plan["motion_checks"]:
+            lines.append('<p>'+label(check["target"])+' · '+check["metric"]+' · '+check["status"]+'</p>')
+        for issue in plan["issues"]:
+            lines.append('<p><strong>'+label(issue["target"])+' · '+label(issue["code"])+'</strong> '+label(issue["action"])+'</p>')
     for key in ("connections","loads","tolerances","operations","criteria"):
         values = ir.get(key,[])
         lines.append('<details><summary>'+key.title()+' · '+str(len(values))+'</summary><ul>')

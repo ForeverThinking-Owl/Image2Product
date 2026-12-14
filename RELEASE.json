@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.47.0-alpha.1",
+  "version": "0.48.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 99,
@@ -8,6 +8,9 @@
     "schema_version": "i2p-project/1.0",
     "tools": ["i2p_project_start", "i2p_project_continue"],
     "model": "i2p-product/2.0",
+    "fittings": "i2p-fittings/1.0",
+    "feature_schedules": ["hardware.csv", "placements.csv", "features.csv"],
+    "motion_scope": ["SWEPT_BOX", "SAMPLED_REAR_EDGE_PIVOT_0_TO_90_DEG"],
     "scope": "PANEL_FURNITURE",
     "delivery": "i2p-project-delivery/1.0",
     "automatic_vision": false,

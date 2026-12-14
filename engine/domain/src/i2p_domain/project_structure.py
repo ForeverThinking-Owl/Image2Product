@@ -40,12 +40,15 @@ def compose(v):
         return parts, None
     w,h,d = (v[k+"_mm"] for k in ("width","height","depth"))
     t,b,n = (v[k] for k in ("thickness_mm","back_mm","dividers"))
-    depth = d-b
+    front = t if v.get("front","NONE")!="NONE" else 0
+    require(not front or v["sides"]==2,"Front overlay needs two lateral supports")
+    depth = d-b-front
     left = t if v["sides"] else 0
     span = w-v["sides"]*t
     require(depth > 0 and span > 0, "Available span or depth consumed by stock")
     parts = {}
     def add(key, origin, size, axis, role):
+        origin[1] += front
         parts[key] = panel(key, origin, size, axis, role)
     if v["sides"]:
         add("S01",[0,0,0],[t,depth,h],"x","support")
@@ -68,6 +71,8 @@ def compose(v):
             add("H%02d"%(i+3),[left,0,z],[span,depth,t],"z","divider")
     if b:
         add("B01",[0,depth,0],[w,b,h],"y","overlay")
+    if front:
+        parts["A01"] = panel("A01",[0,0,0],[w,t,h],"y","moving_overlay")
     return parts, clear
 
 
@@ -97,7 +102,7 @@ def layout(parts, v):
         done.add(key)
     recipe = dict(base_materials={},materials={},components={},instances=instances)
     for k,p in parts.items():
-        outside = p["role"] in ("support","overlay","upper_span","explicit")
+        outside = p["role"] in ("support","overlay","upper_span","explicit","moving_overlay")
         finish = v.get("outside" if outside else "inside","Unselected")
         mat = p["material"]
         recipe["materials"][k] = dict(kind="RIGID",color=color(finish),density_kg_m3=mat.get("density_kg_m3"),

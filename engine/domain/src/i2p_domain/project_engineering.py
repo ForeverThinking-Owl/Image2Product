@@ -1,6 +1,7 @@
 """Part-level evidence for the furniture project. Candidate stock cannot authorize a load rating."""
 from . import assembly_model, process_plan, supply
 from .design import fingerprint
+from .project_features import generate, link_operations
 from .design_knowledge import guide
 from .project_structure import compose, layout, XYZ
 from i2p_math.contracts import require
@@ -9,7 +10,7 @@ from i2p_math.interface_envelope import ALGORITHM as FIT
 
 MODEL = "i2p-product/2.0"
 KINDS = {"particleboard":"EGGER_P2_", "MDF":"EGGER_MDF_", "plywood":"METSA_BIRCH_"}
-LIMITATIONS = ["Nominal finished solids. Holes and bands appear in the process record, not the STEP.",
+LIMITATIONS = ["Nominal feature study. Fitting envelopes omit threads, driving details and moving mechanisms.",
                "Appearance colors are illustrative. Match physical samples separately.",
                "No load rating, joint qualification, stability proof or machine authorization."]
 
@@ -39,7 +40,7 @@ def edges_and_faces(p, v):
     for side in ("min","max"):
         # Side normals are ordered from left to right. A free sheet has two visible faces.
         exposed = p["role"] in ("overlay","explicit") or (p["role"],side) in (
-            ("upper_span","max"),("lower_span","min")) or (
+            ("moving_overlay","min"),("upper_span","max"),("lower_span","min")) or (
             p["role"] == "support" and (key=="S01") == (side=="min"))
         scope = "outside" if exposed else "inside"
         p["surfaces"][side] = dict(id=key+"."+p["normal"]+"_"+side, scope=scope,
@@ -62,6 +63,9 @@ def manufacturing(parts, envelope, v):
         parts[pid]["holes"].append(h)
         features.append(dict(id=h["id"],part_id=pid,kind="DRILL",source=h["source"],
                              values={k:h[k] for k in ("u_mm","v_mm","diameter_mm","depth_mm")}))
+    for slot in v.get("slots",[]):
+        features.append(dict(id=slot["id"],part_id=slot["part"],kind="MILL",source=slot["source"],
+                             values={k:slot[k] for k in ("u_mm","v_mm","width_mm","length_mm","depth_mm","radius_mm")}))
     study = dict(parts=stock,assembly_mm=[envelope[a] for a in XYZ],bands=bands,features=features)
     route = process_plan.compile_route(study,None,process_plan.manual(study))
     for row in route["parts"]:
@@ -110,7 +114,9 @@ def beams(parts, joints, v, catalog):
     for key,p in parts.items():
         if p["normal"]!="z" or (p["role"] in ("upper_span","lower_span") and "dividers" in v and v["dividers"]):
             continue
-        links = [j for j in joints.values() if key in j["parts"] and j["axis"]=="x"]
+        links = [j for j in joints.values() if key in j["parts"] and j["axis"]=="x"
+                 and j.get("relation") not in ("FREE","CLEARANCE","SLIDE","UNSUPPORTED")
+                 and j.get("status")!="UNRESOLVED"]
         supports = [parts[next(k for k in j["parts"] if k!=key)] for j in links]
         x = p["origin_mm"]["x"]
         bearing = [r for r in supports if r["normal"]=="x" and
@@ -150,6 +156,8 @@ def beams(parts, joints, v, catalog):
 
 
 EVIDENCE = {
+    "mechanism": ("Hardware supplier","Verify mounting details, travel, clearances and actual linkage geometry."),
+    "fitting_qualification": ("Engineer","Verify engagement, capacity, substrate compatibility and retention."),
     "connection_selection": ("Joinery designer","Select a method, hardware specification and installation detail per interface."),
     "assembly_path": ("Assembly planner","Check insertion clearance and tool access before assembly."),
     "stability": ("Engineer","Check support and anchorage under relevant loading."),
@@ -187,10 +195,21 @@ def build(facts):
         require(envelope[axis] <= v.get(name+"_limit_mm",1e5), "Available space exceeded")
     route, contacts = manufacturing(parts,envelope,v)
     joints, fits = interfaces(contacts,parts,v)
+    plan = generate(parts,joints,v,any(r["status"]=="FAIL" for r in route["issues"]))
+    plan["origin_mm"] = origin
+    plan["bands"] = {k:p["edges"]["vMin"]["band_mm"] for k,p in parts.items() if p["edges"]["vMin"]["band_mm"]}
+    if any(c["sku"]=="BLUM_71B3550" for c in plan["bom"]):
+        for card in plan["bom"]:
+            if card["sku"]=="BLUM_71B3550":
+                card["article_source"] = records[card["sku"]]["source"]
+    operations,sequence = link_operations(route,parts,plan)
+    fits = [f for f in fits if joints[f["target"]].get("relation","DOWEL")=="DOWEL"]
     loads = beams(parts,joints,v,records)
     missing = {x for r in loads for x in r["missing"]}
     if joints:
-        missing.update(("connection_selection","assembly_path","stability"))
+        missing.update(("assembly_path","stability"))
+        if any(j["status"] in ("UNRESOLVED","PROPOSED") for j in joints.values()):
+            missing.add("connection_selection")
         if len(fits)<len(joints):
             missing.add("fit_limits")
     if any(p["material"]["basis"]=="MISSING" for p in parts.values()):
@@ -200,24 +219,31 @@ def build(facts):
     missing.update(("material_confirmation","process_capability","physical_inspection"))
     if any(p["material"].get("density_kg_m3") is None for p in parts.values()):
         missing.add("density_for_mass")
-    fails = [r for r in fits+loads+route["issues"] if r["status"]=="FAIL"]
+    if plan["movements"]:
+        missing.add("mechanism")
+    if plan["hardware"]:
+        missing.add("fitting_qualification")
+    screens = fits+loads+route["issues"]+plan["issues"]+plan["motion_checks"]+plan["qualification"]
+    fails = [r for r in screens if r["status"]=="FAIL"]
     checked = {r["target"] for r in fits}
     unresolved = [dict(target=k,metric="interface_variation",status="INCOMPLETE",
                        missing=["selected_method_and_limits"]) for k in joints if k not in checked]
-    criteria = loads+fits+unresolved+route["issues"]
+    criteria = screens+unresolved
     actions = []
-    for row in loads+fits+route["issues"]:
+    for row in screens:
         if row["status"]=="FAIL":
             metric = row.get("metric",row.get("code"))
-            remedy = {"max_deflection":"Review unsupported span or change section. Preserve the stated service limit.",
+            remedy = {"SWEPT_BOX":"Reduce travel or clear the obstructing panel.",
+                      "SAMPLED_REAR_EDGE_PIVOT_0_TO_90_DEG":"Review the pivot edge and obstacles.",
+                      "max_deflection":"Review unsupported span or change section. Preserve the stated service limit.",
                       "diametral_clearance":"Check the specified hole and pin intervals against the cited mating limits."}
             actions.append(dict(target=row.get("target",row.get("id")),reason=metric,
                                 recommendation=remedy.get(metric,row.get("action","Review the operation."))))
     evidence = [dict(item=k,owner=EVIDENCE[k][0],action=EVIDENCE[k][1]) for k in sorted(missing)]
     return dict(base,parts=parts,actions=actions,evidence_needed=evidence,recipe=recipe,origin_mm=origin,envelope_mm=envelope,clear_height_mm=clear,
                 catalog_sha256=catalog,connections=joints,tolerances=fits+unresolved,loads=loads,
-                operations=route["operations"],sequence=route["order"],criteria=criteria,
-                process_sha256=route["route_sha256"],engineering_status="FAIL" if fails else "INCOMPLETE",
+                operations=operations,sequence=sequence,criteria=criteria,fabrication=plan,
+                process_sha256=fingerprint([route["route_sha256"],operations,plan]),engineering_status="FAIL" if fails else "INCOMPLETE",
                 blockers=sorted(missing),failed=len(fails),guidance=guide(["structure","component"]),
                 derivation=dict(clear_height_mm="geometry.even_openings",core_mm="manufacturing.panel_blank",
                                 placement="manufacturing.layered_assembly",contact="geometry.face_contacts"),
@@ -232,7 +258,7 @@ def differences(before, after):
         return {k:f["value"] for k,f in ir.get("facts",{}).items()}
     a,b = values(before), values(after)
     changed = sorted(k for k in set(a)|set(b) if a.get(k)!=b.get(k))
-    affected = [k for k in ("recipe","operations","loads","tolerances","connections","criteria")
+    affected = [k for k in ("recipe","operations","loads","tolerances","connections","criteria","fabrication")
                 if before.get(k)!=after.get(k)]
     if delta("parts"):
         affected.extend(["material_schedule","cost_review"])
@@ -244,5 +270,27 @@ def differences(before, after):
                 if before["parts"][k][f]!=after["parts"][k][f]}
         if diff:
             sizes[k] = diff
-    return dict(parameters=changed,parts=delta("parts"),sizes=sizes,connections=delta("connections"),
+    def feature_map(ir,group,key):
+        return {r[key]:r for r in ir.get("fabrication",{}).get(group,[])}
+    fabrication = {}
+    for group,key in (("hardware","id"),("features","hole_id")):
+        old,new = (feature_map(ir,group,key) for ir in (before,after))
+        fabrication[group] = dict(added=sorted(new.keys()-old.keys()),removed=sorted(old.keys()-new.keys()),
+                                 modified=sorted(k for k in new.keys() & old.keys() if new[k]!=old[k]))
+    changed_parts = set(delta("parts"))
+    touched = set(delta("connections"))
+    for ir in (before,after):
+        for group,key in (("hardware","id"),("features","hole_id")):
+            differences = fabrication[group]
+            affected_ids = set(differences["added"]+differences["removed"]+differences["modified"])
+            for feature in ir.get("fabrication",{}).get(group,[]):
+                if feature[key] in affected_ids:
+                    if group=="hardware":
+                        changed_parts.update(feature["parts"])
+                        touched.add(feature["joint"])
+                    else:
+                        changed_parts.add(feature["part_id"])
+    if changed_parts and "cost_review" not in affected:
+        affected.append("cost_review")
+    return dict(parameters=changed,parts=sorted(changed_parts),sizes=sizes,connections=sorted(touched),fabrication=fabrication,
                 affected=affected,design_sha256=fingerprint(after))

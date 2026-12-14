@@ -36,6 +36,10 @@ def main():
         check(cube.isValid(), "Invalid CadQuery test solid")
         return {"available": True, "version": cq.__version__, "scope": "component solid"}
     model = json.loads(Path("geometry.json").read_bytes())
+    if "fabrication" in model:
+        from fitting_engine import machine
+        solids,owners,checks = machine(cq,model)
+        return dict(export(cq,model,solids,owners,deflection=0.0001),**checks)
     solids, owners = partition(cq, model)
     if model["base_count"]:
         base = {p["id"]: solids[p["id"]] for p in model["members"][:model["base_count"]]}

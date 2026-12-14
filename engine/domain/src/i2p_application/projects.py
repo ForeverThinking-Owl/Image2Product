@@ -10,6 +10,9 @@ from i2p_domain.project_intent import merge
 from i2p_domain.project_page import page
 from i2p_math.contracts import require, integer
 from .revisions import decode, sha
+from .fitting_schedules import schedules
+
+SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
 
 APPROVE = {"确认","确认方案","确认设计","approve","confirm","确认并导出","approve and export"}
 EXPORT = {"导出","export","重试","retry","确认并导出","approve and export"}
@@ -47,7 +50,7 @@ def output(store, pin, doc, action="", notice=None, execute=False):
     failure = None
     if reviewed:
         try:
-            delivery = store.delivery(pin,DELIVERY)
+            delivery = store.delivery(pin,DELIVERY | SCHEDULES if "fabrication" in ir else DELIVERY)
             if not delivery:
                 failure = store.record_failure(pin)
         except (ValueError,OSError,KeyError,TypeError):
@@ -56,6 +59,9 @@ def output(store, pin, doc, action="", notice=None, execute=False):
     if delivery:
         files.update(package=str(delivery/"project.zip"),report=str(delivery/"index.html"),
                      model=str(delivery/"model.html"),step=str(delivery/"assembly.step"))
+    plan = ir.get("fabrication")
+    if delivery and plan:
+        files.update({k[:-4]:str(delivery/k) for k in SCHEDULES})
     facts = ir["facts"]
     parts = ir["parts"]
     result = dict(ok=True,project_id=store.key,revision=doc["revision"],
@@ -64,9 +70,17 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                   counts={k:len(ir.get(k,[])) for k in ("parts","connections","loads","tolerances","operations","criteria")},
                   envelope_mm=ir.get("envelope_mm"),clear_height_mm=ir.get("clear_height_mm"),
                   failed=ir.get("failed",0),open_items=ir["blockers"],files=files,
-                  known={k:f["value"] for k,f in facts.items() if f["basis"]=="USER" and k not in ("members","holes","pin_fit")},
+                  known={k:f["value"] for k,f in facts.items() if f["basis"]=="USER" and k not in ("members","holes","slots","pin_fit","joint_rules","joint_service","movements")},
                   assumptions={k:f["value"] if k!="members" else len(f["value"]) for k,f in facts.items() if f["basis"]!="USER"},
                   changes={k:v for k,v in doc["delta"].items() if k!="design_sha256"},questions=[])
+    if plan:
+        result["fittings"] = {r["sku"]:r["quantity"] for r in plan["bom"]}
+        result["machining"] = dict(features=len(plan["features"]),placements=len(plan["hardware"]),
+            solids=sum(h["solid"] for h in plan["hardware"]),bands=len(plan["bands"]),
+            unresolved=[k for k,j in ir["connections"].items() if j["status"]=="UNRESOLVED"],
+            motion=plan["motion_checks"],exportable=plan["exportable"])
+        result["changes"]["fabrication"] = {k:{metric:len(ids) for metric,ids in v.items()}
+                                               for k,v in doc["delta"]["fabrication"].items()}
     result["evaluated"] = {k:sum(row["status"]!="INCOMPLETE" for row in ir.get(k,[]))
                            for k in ("loads","tolerances","criteria")}
     if ir.get("actions"):
@@ -76,6 +90,8 @@ def output(store, pin, doc, action="", notice=None, execute=False):
     if ir["required"]:
         result.update(next="COMPLETE_BRIEF",questions=[dict(fields=ir["required"],prompt=
                       "Provide only the missing overall dimensions or support arrangement. A span layout or single sheet can be proposed.")])
+    elif plan and not plan["exportable"]:
+        result.update(next="CORRECT_FEATURES",notice="Resolve the feature conflicts before export.")
     elif not reviewed:
         result.update(next="REVIEW",questions=[dict(prompt="Review dimensions, assumptions and open items together. Approve, approve and export local CAD, or edit.")])
     elif delivery:
@@ -90,7 +106,7 @@ def output(store, pin, doc, action="", notice=None, execute=False):
         elif execute:
             job = uuid.uuid4().hex
             store.lease(pin,encode(dict(job=job,expires=time.time()+480)))
-            result.update(export_task=dict(pin=pin,recipe=ir["recipe"],job=job))
+            result.update(export_task=dict(pin=pin,recipe=ir["recipe"],fabrication=plan,job=job))
     if notice:
         result["notice"] = notice
     if action in ("history","历史"):
@@ -99,6 +115,9 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                              for p,d in history(store,pin,doc)]
     selected = next((k for k in parts if action==k.lower() or action=="查看"+k.lower()),None)
     if selected:
+        if plan:
+            result.update(features=[f for f in plan["features"] if f["part_id"]==selected],
+                          placements=[h for h in plan["hardware"] if selected in h["parts"]])
         result.update(part=parts[selected],related=[c for c in ir["connections"].values() if selected in c["parts"]])
     return result
 
@@ -116,11 +135,18 @@ def publish(store, pin, doc, task):
     context = request["design_context"]
     require(context["plan_sha256"]==pin and context["target_id"]==store.key and request["recipe"]==ir["recipe"],
             "CAD revision mismatch")
+    plan = ir.get("fabrication")
+    require(request.get("fabrication")==plan,"Wrong fitting revision")
+    instances = list(ir["parts"])
+    if plan:
+        instances.extend(plan["bands"])
+        instances.extend(h["id"] for h in plan["hardware"] if h["solid"])
+        assets.update(schedules(plan,report))
     contacts = {tuple(sorted((c["from"],c["to"])))+(c["normal_axis"],) for c in report["contacts"]}
     expected = {tuple(c["parts"])+(c["axis"],) for c in ir["connections"].values()}
     require(report["ok"] is True and not report["unconfirmed_box_contacts"] and contacts==expected
-            and report["step_solids"]==len(ir["parts"])
-            and sorted(p["instance"] for p in report["members"])==sorted(ir["parts"]), "CAD assembly mismatch")
+            and report["step_solids"]==len(instances)
+            and sorted(p["instance"] for p in report["members"])==sorted(instances), "CAD assembly mismatch")
     assets["model.html"] = assets.pop("index.html")
     assets["index.html"] = page(doc,True)
     assets["project.json"] = encode(doc)
@@ -169,6 +195,8 @@ def dispatch(repository, operation, root, request, image=None, environment=None)
         review = not start and action in APPROVE
         if not start and (review or action in EXPORT):
             require(not edits and not observations,"Apply edits before approving or exporting")
+            if not previous.get("fabrication",{}).get("exportable",True):
+                return dict(output(store,pin,old),ok=False,error="Resolve feature conflicts before approval")
             if old["state"]=="REVIEWED" or not review or previous["required"]:
                 notice = None if old["state"]=="REVIEWED" else "Complete and review this design before exporting."
                 return output(store,pin,old,notice=notice,execute=action in EXPORT)

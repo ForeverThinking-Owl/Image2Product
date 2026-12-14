@@ -84,10 +84,10 @@ def component_probe(configuration_values=None):
     return probe(configuration(configuration_values))
 
 
-def component_cad(folder, pin, recipe, directory, configuration_values=None):
+def component_cad(folder, pin, recipe, directory, configuration_values=None, fabrication=None):
     from .adapters.component_cad import process
     registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
-    return process(folder, pin, recipe, directory, configuration(configuration_values))
+    return process(folder, pin, recipe, directory, configuration(configuration_values), fabrication)
 
 
 def structure_process(folder, receipt_sha256, plan, directory, configuration_values=None):

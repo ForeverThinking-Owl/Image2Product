@@ -30,11 +30,13 @@ def schedules(root, recipe, model, report):
     def mass(volume, density):
         return mass_kg(volume, density) if density is not None else None
 
+    from .fitting_geometry import cards
+    stock = cards(recipe,model)
     totals = {}
     rows = []
     for part, data in zip(model["members"], report["members"], strict=True):
         sku = part["material"]
-        card = recipe["materials"][sku]
+        card = stock[sku]
         volume = data["volume_mm3"]
         weight = mass(volume, card["density_kg_m3"])
         data.update(instance=part["instance"], layer=part["layer"], material=sku, nominal_mass_kg=weight)
@@ -44,7 +46,7 @@ def schedules(root, recipe, model, report):
     table(root, "layers.csv", "instance layer solid material kind thickness_mm x_mm y_mm z_mm volume_mm3 nominal_mass_kg", rows)
     summary = []
     for sku, volumes in totals.items():
-        card = recipe["materials"][sku]
+        card = stock[sku]
         volume = math.fsum(volumes)
         summary.append([sku, card["specification"], card["source"], len(volumes), volume,
                         card["density_kg_m3"], mass(volume, card["density_kg_m3"])])
@@ -55,7 +57,7 @@ def schedules(root, recipe, model, report):
         report["missing_density"] = missing
 
 
-def process(folder, pin, recipe, directory, configuration):
+def process(folder, pin, recipe, directory, configuration, fabrication=None):
     require((folder is None) == (pin is None), "Supply both parent pins")
     base, step = snapshot(folder, pin) if folder is not None else ({"members": []}, None)
     if recipe is None:
@@ -71,6 +73,9 @@ def process(folder, pin, recipe, directory, configuration):
     choices = candidates(configuration)
     require(choices, "Set I2P_CAD_PYTHON to a CadQuery interpreter")
     checks = model.pop("checks_pending")
+    if fabrication is not None:
+        from .fitting_geometry import expand
+        expand(model,fabrication)
     write_json(root / "geometry.json", model)
     parent = root / "parent.step"
     if step:
@@ -88,5 +93,9 @@ def process(folder, pin, recipe, directory, configuration):
                   geometry_worker_sha256=digest(GEOMETRY_WORKER.read_bytes()), parent_receipt_sha256=pin,
                   limitations=["Nominal layers only. No drape, compression, adhesive, load, fit or release.",
                                "Stripes are a viewer illustration. Separation does not establish assembly paths."])
+    if fabrication is not None:
+        report["checks"].extend(["SUBTRACTED_VOLUME","SOLID_INTERFERENCE","STEP_FEATURED_SOLIDS"])
+        report["fitting_worker_sha256"] = digest(WORKER.with_name("fitting_engine.py").read_bytes())
+        report["limitations"] = fabrication["policy"]["assumptions"]
     write_json(root / "report.json", report)
     return dict(ok=True, files={name: digest(regular(root, name)) for name in FILES})

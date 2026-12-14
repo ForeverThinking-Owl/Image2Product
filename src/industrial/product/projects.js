@@ -52,7 +52,7 @@ export function registerProjects({register,config,resolveEnv,output,safeResult})
           try{
             const context={config,signal,store:null,runsRoot:root}
             const design_context={schema_version:'i2p-design/1.0',plan_sha256:task.pin,source_binding_sha256:null,target_id:project_id}
-            const {component_id,component_sha256}=await componentCad({...context,args:{recipe:task.recipe,design_context}})
+            const {component_id,component_sha256}=await componentCad({...context,args:{recipe:task.recipe,fabrication:task.fabrication,design_context}})
             const args={component_id,component_sha256}
             await componentCad({...context,args,check:true})
             return await publish(args)

@@ -38,7 +38,7 @@ async function components({args,config,store,runsRoot,signal,engineering},plan){
   const source_binding_sha256=store?sha(bytes(await store.source())):null
   const input=await parent(args,store,runsRoot)
   if(args.recipe===null||(!plan&&!args.recipe))throw Error('Supply a component recipe')
-  const execute=directory=>runConnector('component_cad',{...input,directory,recipe:args.recipe??null,
+  const execute=directory=>runConnector('component_cad',{...input,directory,fabrication:args.design_context?args.fabrication:undefined,recipe:args.recipe??null,
     configuration_values:{pythonPath:config.pythonPath??'',cadPythonPath:config.cadPythonPath??''}},
     {configured:config.pythonPath,signal})
   if(plan){
