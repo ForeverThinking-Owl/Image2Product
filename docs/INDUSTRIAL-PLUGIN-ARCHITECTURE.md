@@ -1,6 +1,6 @@
 # Industrial plugin architecture
 
-Current version **0.57.0-alpha.1**. Image2Project gives general-purpose agents a common way to describe a product, apply engineering rules and verify deliverables. The host coordinates the task. The user decides the design intent, confirms the nominal design and authorizes external actions.
+Current version **0.58.0-alpha.1**. Image2Project gives general-purpose agents a common way to describe a product, apply engineering rules and verify deliverables. The host coordinates the task. The user decides the design intent, confirms the nominal design and authorizes external actions.
 
 ## Architecture
 
@@ -50,7 +50,7 @@ For rigid structures supply an explicit member definition. For general combinati
 
 ## Capability contracts
 
-1. **Discover the actual operation.** Inspect the host's exposed tools, schemas, version, file access and permissions. Use `i2p_doctor` for the local runtime and `i2p_capabilities` for the read-only [provider inventory](../engine/domain/src/i2p_connectors/inventory.json). Its `provider_kind` values are `ai_model`, `engineering_software` and `data_service`. Data services supply references. Hardware has a separate catalog.
+1. **Discover the actual operation.** Inspect the host's exposed tools, schemas, version, file access and permissions. Use `i2p_doctor` for the local runtime and `i2p_capabilities` for the read-only [provider inventory](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/engine/domain/src/i2p_connectors/inventory.json). Its `provider_kind` values are `ai_model`, `engineering_software` and `data_service`. Data services supply references. Hardware has a separate catalog.
 2. **Choose a route.** Prefer an authorized, trusted host connection that meets the operation and evidence requirements. Prefer official APIs for AI services and trusted MCP, then APIs, SDKs or CLIs for engineering software. Use a fixed plugin adapter where an operation, consent check, transaction or verification step needs one. A host MCP tool can be available to the agent without being callable by the plugin.
 3. **Check readiness and consent.** Read `binding`, `execution_route`, `tool_names` and prerequisites together. An `existing_adapter` covers only its declared operations. A `host_managed` entry needs an actual host tool. A `planned` entry has no plugin execution route. Treat `not_probed` as unknown. Use `i2p_connections_refresh` for supported connections and `i2p_provider_probe` for the selected software and profile. Verify scope, data transfer and cost permissions before sending data or incurring charges.
 4. **Check what came back.** Inspect actual artifacts and preserve their provenance, input revision, hashes, warnings and check results where applicable. A provider's success flag cannot establish geometric agreement. Keep missing or failed checks visible even when file generation succeeds.

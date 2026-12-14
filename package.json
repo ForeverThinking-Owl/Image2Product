@@ -1,6 +1,6 @@
 {
   "name": "image2project-agent",
-  "version": "0.57.0-alpha.1",
+  "version": "0.58.0-alpha.1",
   "private": true,
   "type": "module",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
@@ -18,7 +18,9 @@
     "image2project": "skills/image2project/scripts/image2project.mjs"
   },
   "pi": {
-    "extensions": ["./platforms/pi/index.mjs"],
+    "extensions": [
+      "./platforms/pi/index.mjs"
+    ],
     "skills": [
       "./skills"
     ]
@@ -26,10 +28,9 @@
   "scripts": {
     "build:packages": "node scripts/package.mjs",
     "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
-    "build:native": "cmake -S native -B build/native && cmake --build build/native --config Release",
+    "build:native": "npm --prefix node_modules/image2project-core run build:native",
     "vendor:mcp": "node scripts/vendor-mcp.mjs",
-    "mcp:software": "node skills/image2project/scripts/software-mcp.mjs",
-    "sync:knowledge": "python3 scripts/sync-math-knowledge.py --write"
+    "mcp:software": "node skills/image2project/scripts/software-mcp.mjs"
   },
   "files": [
     "plugin.json",
@@ -40,10 +41,6 @@
     ".codex-plugin/",
     ".mcp.json",
     "skills/",
-    "engine/",
-    "native/",
-    "src/",
-    "assets/",
     "platforms/",
     "scripts/",
     "docs/",
@@ -52,7 +49,9 @@
     "mcp/",
     "AGENTS.md",
     "VERSION",
-    "RELEASE.json",
-    "requirements/"
-  ]
+    "RELEASE.json"
+  ],
+  "dependencies": {
+    "image2project-core": "git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#4986b6c1ddc113e802f8fe50890ce7605d3baf8d"
+  }
 }

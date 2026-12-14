@@ -42,7 +42,7 @@ For [persistent projects](PROJECTS.md), src/industrial/product/projects.js handl
 
 [Agent plugin](AGENT-PLUGIN.md) uses the shared composition root, portable scripts and native bridges under platforms/pi and platforms/dsh. The connector project_environment.py checks the local runtime. Application project_guide.py projects existing results into a compact handoff. Domain project_guide_page.py renders the local overview.
 
-Source of truth: VERSION and RELEASE.json. The repository root is the single shared core; host-specific adapters are isolated under platforms/. Host-required discovery manifests remain at the root. Build outputs contain generated copies for installation, not additional source implementations.
+The plugin version is recorded in VERSION and RELEASE.json. The [Core lock](CORE-SERVICE.md) binds the engineering runtime. Host adapters are isolated under platforms/. Host-required discovery manifests remain at the root. Build outputs contain generated copies for installation, not additional source implementations.
 
 ```text
 Image2Project/
@@ -54,6 +54,14 @@ Image2Project/
     doubao/                     Doubao desktop plugin and CLI connector
   mcp/                          local engineering MCP configuration
   scripts/                      source synchronization, packaging, vendoring
+  third_party/mcp/             optional local checkout, ignored
+  dist/                        generated plugin packages, ignored
+Image2Project-Cloud/
+  server.mjs                  single-operator loopback HTTP transport
+  core.lock.json              matching dependency pin
+Image2Project-Core/
+  src/service.js              shared registry runtime and project service
+  scripts/                    standalone CLI and knowledge synchronization
   native/                     C++17 kernel and CMake build
   engine/                     fixed Python/professional software adapters
     domain/                   Python distribution, pyproject and source bootstrap
@@ -145,13 +153,12 @@ Image2Project/
       data/                   sourced data interfaces
       hardware/               equipment profiles
   requirements/                reviewed Python dependencies
-  third_party/mcp/              optional pinned local checkout, ignored by Git
-  build/, dist/                 generated build/install artifacts, ignored
+  build/                       local native build, ignored
 ```
 
 Build from a clean checkout or a clean exported source tree. Packaging checks manifest versions, generated DSH instructions and tool views before replacing outputs. Git checkouts restrict copied inputs to tracked resources. Exported trees lack a Git index, so keep unrelated files outside the source tree.
 
-Run `npm run build:packages` to assemble the portable plugin, standalone Skill, Doubao connector and self-contained `dist/dsh-image2project/` package. The DSH adapter imports the shared registry from the root; generated bundles preserve the same relative layout. Install DSH from its generated package. Runtime projects, temporary development fixtures, verification logs and generated artifacts are outside source control. The following is the runtime layout, not tracked project data. CLI/MCP defaults to ~/.image2project/runs; DSH retains its configured root. An existing run keeps its legacy paths.
+Run `npm run build:packages` to assemble the portable plugin, standalone Skill, Doubao connector and self-contained `dist/dsh-image2project/` package. The DSH import map resolves the shared registry from Core in development and from the bundled runtime after packaging. Install DSH from its generated package. Runtime projects, temporary development fixtures, verification logs and generated artifacts are outside source control. The following is the runtime layout, not tracked project data. CLI/MCP defaults to ~/.image2project/runs; DSH retains its configured root. An existing run keeps its legacy paths.
 
 ```text
 <runs>/<run_id>/

@@ -4,7 +4,7 @@ Image2Project runs locally as a plugin of the user's agent. The host supplies th
 
 ## Start the plugin
 
-Use [the host entry point](PLATFORMS.md) for the installed runtime. Use one registration per session. Start with a local Node 20+ and Python 3.8+ runtime. For a dedicated Python installation set I2P_PYTHON. Set I2P_CAD_PYTHON separately for CadQuery, OCP, ezdxf and ReportLab. Review the [platform-specific dependency information](../requirements/README.md). No automatic installation or external model dispatch occurs on this path.
+Use [the host entry point](PLATFORMS.md) for the installed runtime. Use one registration per session. Start with a local Node 20+ and Python 3.8+ runtime. For a dedicated Python installation set I2P_PYTHON. Set I2P_CAD_PYTHON separately for CadQuery, OCP, ezdxf and ReportLab. Review the [platform-specific dependency information](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/requirements/README.md). No automatic installation or external model dispatch occurs on this path.
 
 The default portable plugin and Pi extension expose two project tools. To expose the full registry set I2P_PROJECT_ONLY=0 in the plugin host before startup. Standard CLI and MCP retain full access by default. DSH accepts projectOnly and projectGuided settings. The same engineering core handles both views. The project workflow currently covers panel constructions. Other industries require their supported tools from the full registry.
 

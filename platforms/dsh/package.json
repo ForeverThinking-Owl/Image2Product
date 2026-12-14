@@ -1,6 +1,6 @@
 {
   "name": "dsh-image2project",
-  "version": "0.57.0-alpha.1",
+  "version": "0.58.0-alpha.1",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
   "type": "module",
   "main": "index.js",
@@ -37,7 +37,9 @@
     "LICENSE",
     "README.md",
     "assets/",
-    "native/"
+    "native/",
+    "requirements/",
+    "core.lock.json"
   ],
   "engines": {
     "dsh": ">=0.2.0 <0.4.0",
@@ -47,5 +49,8 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "imports": {
+    "#i2p-tools": "image2project-core/tools"
   }
 }

@@ -4,7 +4,7 @@ The read-only `supply.local` provider supports concept review in three steps. Th
 
 ## Start with a catalog
 
-Call `i2p_supply_catalog` with an empty object to see the [packaged references](../engine/domain/src/i2p_domain/supply_catalog.json). The starter set covers eight panel records, three plain sleeves and two overlay hinges. Each card preserves a publisher, variant, source location, access date and scope. Look up a family, model, SKU or supplier with a case-insensitive `query`. Optional `kind` is one of `material`, `standard_part` and `hardware`.
+Call `i2p_supply_catalog` with an empty object to see the [packaged references](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/engine/domain/src/i2p_domain/supply_catalog.json). The starter set covers eight panel records, three plain sleeves and two overlay hinges. Each card preserves a publisher, variant, source location, access date and scope. Look up a family, model, SKU or supplier with a case-insensitive `query`. Optional `kind` is one of `material`, `standard_part` and `hardware`.
 
 | References | Evidence boundary |
 | --- | --- |

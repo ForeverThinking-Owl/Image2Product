@@ -1,6 +1,10 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.57.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.58.0-alpha.1` is the development baseline.
+
+## Shared engineering service
+
+[Image2Project-Core](https://github.com/ForeverThinking-Owl/Image2Project-Core) owns the engineering source. This repository owns host adapters, the shared Skill, CLI, MCP and packaging. [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) is an optional loopback adapter for trusted development. Local plugins work offline after installation. See [service boundaries and upgrades](docs/CORE-SERVICE.md).
 
 ## Agent plugin MVP
 
@@ -159,6 +163,7 @@ Earlier furniture revisions and evidence are historical. The host can inspect th
 Install Node.js 20 or newer. Python 3.8+ is required for the migrated domain, application, mathematical and connector services. Pillow, a suitable font, Blender, CadQuery and trimesh are required only for their relevant capabilities. Shelf CAD uses CadQuery with OCP and a built-in mesh reader. Probe with the shelf profile because the default cabinet checks different dependencies. Build the optional C++17 kernel with CMake. Install from an authorized local checkout of this private repository.
 
 ~~~sh
+npm install --ignore-scripts --no-audit --no-fund
 npm install -g .
 image2project --version
 image2project doctor
@@ -167,7 +172,7 @@ image2project call i2p_capabilities
 npm run build:native
 ~~~
 
-The Python math execution service owns registry-driven backend selection and native binary version/hash verification. The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables existing native-preferred routes. All 51 active algorithms have Python-owned typed interfaces. Twelve native-preferred contracts have a standard-library fallback when the binary is absent. Superseded JavaScript math implementations and native codecs are deleted. NumPy, SciPy and SymPy appear as optional metadata only, not executable backends. See [runtime architecture](docs/ARCHITECTURE.md). Fourteen algorithm contracts prefer C++, two require it, and thirty-seven are Python-only. Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Cabinet preflight, layout and nominal face contacts prefer native execution; actual backend provenance is recorded for each calculation. Layout and contacts retain exact compatibility checks for stored revisions. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in requirements/. See [native kernel](native/README.md).
+The Python math execution service owns registry-driven backend selection and native binary version/hash verification. The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables existing native-preferred routes. All 51 active algorithms have Python-owned typed interfaces. Twelve native-preferred contracts have a standard-library fallback when the binary is absent. Superseded JavaScript math implementations and native codecs are deleted. NumPy, SciPy and SymPy appear as optional metadata only, not executable backends. See [runtime architecture](docs/ARCHITECTURE.md). Fourteen algorithm contracts prefer C++, two require it, and thirty-seven are Python-only. Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Cabinet preflight, layout and nominal face contacts prefer native execution; actual backend provenance is recorded for each calculation. Layout and contacts retain exact compatibility checks for stored revisions. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in Image2Project-Core/requirements/. See [native kernel](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/native/README.md).
 
 ## Host adapters
 
@@ -199,7 +204,7 @@ npm run build:native
 npm run build:packages
 ~~~
 
-The shared source lives at the repository root in `engine/`, `native/`, `src/`, and `assets/`. Host-specific adapters live in `platforms/`; discovery manifests required at the root by their hosts remain there. `npm run build:packages` produces four ZIPs and a self-contained DSH installation folder at `dist/dsh-image2project/`. Install DSH from that folder, not the adapter source directory. The repository contains implementation, required resources, current documentation and build tools. Local builds are not published. Generated projects, temporary development fixtures and verification artifacts stay outside source control.
+Install the pinned private Core dependency first. Generated local runtimes include the approved Core files. Host-specific adapters live in `platforms/`; discovery manifests required at the root by their hosts remain there. `npm run build:packages` produces four ZIPs and a self-contained DSH installation folder at `dist/dsh-image2project/`. Install DSH from that folder, not the adapter source directory. The repository contains implementation, required resources, current documentation and build tools. Local builds are not published. Generated projects, temporary development fixtures and verification artifacts stay outside source control.
 
 CLI/MCP data defaults to ~/.image2project/runs; configure I2P_HOME, I2P_RUNS_ROOT and I2P_WORKSPACE for shared access. Set TRIPO_API_KEY in the environment or ~/.image2project/tripo_api_key.txt. Never commit credentials or run data. I2P_PYTHON, I2P_BLENDER, I2P_FONT, I2P_TRIPO_DOMAIN and I2P_TRIPO_MODEL configure optional engines. DSH retains its configured root and credential settings. See [privacy](docs/PRIVACY.md).
 

@@ -1,4 +1,5 @@
 // Build local installable folders + ZIPs, never publish or upload them.
+import { root as coreRoot, verifyCore } from 'image2project-core/integrity'
 import { verifyRelease, sourceFilter } from './release.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -18,6 +19,11 @@ const installSpec = process.env.I2P_CLI_INSTALL_SPEC ||
 if (!installSpec || !/^(?:git\+https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\.git#[a-f0-9]{40}|(?:@[A-Za-z0-9_.-]+\/)?[A-Za-z0-9_.-]+@\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$/.test(installSpec)) {
   throw new Error('Build from a Git checkout or set I2P_CLI_INSTALL_SPEC to a pinned npm package or Git commit. No credentials in the spec.')
 }
+const lock = JSON.parse(await fs.readFile(path.join(skill,'scripts','core.lock.json'),'utf8'))
+if (manifest.dependencies['image2project-core'] !== 'git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+lock.commit) {
+  throw Error('Core dependency and lock disagree')
+}
+const runtimeFiles = await verifyCore(lock)
 await verifyRelease(root, version)
 const filter = await sourceFilter(root)
 async function copy(source, target) {
@@ -32,9 +38,12 @@ async function fresh(name) {
 }
 async function copyRuntime(target) {
   await fs.mkdir(target, { recursive: true })
-  for (const entry of ['src','engine','assets','native','requirements','LICENSE']) {
-    await copy(path.join(root, entry), path.join(target, entry))
+  for (const entry of runtimeFiles) {
+    const dest = path.join(target,entry)
+    await fs.mkdir(path.dirname(dest),{ recursive:true })
+    await fs.copyFile(path.join(coreRoot,entry),dest)
   }
+  await verifyCore(lock,target)
   await writeJSON(path.join(target, 'package.json'), {name:manifest.name,version,type:'module',private:true,license:manifest.license,engines:manifest.engines})
 }
 async function copySkill(target, standalone = true) {
@@ -65,6 +74,8 @@ for (const entry of ['index.js','skill']) {
   await copy(path.join(dshSource,entry),path.join(dshAdapter,entry))
 }
 const dshManifest = JSON.parse(await fs.readFile(path.join(dshSource,'package.json'),'utf8'))
+dshManifest.imports['#i2p-tools']='./src/tools.js'
+await writeJSON(path.join(dsh,'core.lock.json'),lock)
 await writeJSON(path.join(dsh,'package.json'),dshManifest)
 for (const entry of ['README.md','cordis.patch.yml']) await copy(path.join(dshSource,entry),path.join(dsh,entry))
 await fs.writeFile(path.join(dsh,'index.js'),"export * from './platforms/dsh/index.js'\n")

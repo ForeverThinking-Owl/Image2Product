@@ -1,10 +1,12 @@
-# Platform installation — 0.57.0-alpha.1
+# Platform installation — 0.58.0-alpha.1
 
 See the [agent plugin workflow](AGENT-PLUGIN.md). Choose one integration per host. Extract the portable plugin to a stable local folder before registration. WorkBuddy with DeepSeek is the baseline for manual acceptance. The session model is selected by the agent host.
 
 The portable plugin manifests and Pi expose two guided project tools by default. I2P_PROJECT_ONLY=0 opts into the full tool registry. Plain CLI, ordinary MCP and native DSH keep the full registry by default. For the short list in those entry points use I2P_PROJECT_ONLY=1. I2P_PROJECT_GUIDED=1 enables guided project responses. Use a shared I2P_RUNS_ROOT only for trusted local sessions belonging to the same user.
 
 Install Node 20+, Python/Pillow and a suitable font for cards, crop and patterns, Blender for render/export, CadQuery/trimesh for cabinet CAD and CadQuery/OCP for rotating shelf CAD as needed. Use I2P_CAD_PYTHON and probe the selected profile. Run image2project doctor. Hosts need actual image and local file/execution access. Without a Tripo key, local capabilities remain available.
+
+For a source checkout install the pinned private Core dependency before using an adapter. The three self-contained local bundles already include their runtime. Doubao requires the installed CLI. See [Core setup](CORE-SERVICE.md).
 
 ## Pi
 

@@ -1,6 +1,6 @@
 # Image2Project for DeepSeek Harness
 
-The original DSH entry point for the shared Image2Project engine, version 0.57.0-alpha.1. For Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, use the repository-level portable package and the cross-platform guide.
+The original DSH entry point for the shared Image2Project engine, version 0.58.0-alpha.1. For Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, use the repository-level portable package and the cross-platform guide.
 
 This directory contains the DSH adapter source, not a standalone installation package. Build the self-contained package from the repository root, then install it:
 
@@ -28,6 +28,6 @@ Optional configuration: pythonPath, blenderPath, tripoApiKeyEnv (default TRIPO_A
 
 Human approval gates: confirmed object and mode, separate approval before transmitting a photo to Tripo for paid generation, and acceptance before locking the exact candidate. Unknown paid submissions must be reconciled before retrying. A single photo cannot establish hidden geometry, exact dimensions, print readiness or verified manufacturing. Pattern templates are editable draft data.
 
-See the repository root README and docs/PLATFORMS.md for the portable entry points. The built package includes the shared root runtime and the DSH adapter; its npm name remains dsh-image2project. For a separately built native kernel, set I2P_NATIVE_KERNEL to its absolute path or install the binary into the generated package's native/bin directory. The local DSH Skill is generated from the same portable Skill; maintain the common source and run npm run sync:dsh-skill.
+See the repository root README and docs/PLATFORMS.md for the portable entry points. The built package includes the pinned Core runtime and the DSH adapter; its npm name remains dsh-image2project. For a separately built native kernel, set I2P_NATIVE_KERNEL to its absolute path. The local DSH Skill is generated from the same portable Skill; maintain the common source and run npm run sync:dsh-skill.
 
 MIT.

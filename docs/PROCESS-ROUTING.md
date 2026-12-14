@@ -21,7 +21,7 @@ G17 rigid material families map to panel, block, sheet_metal or section. FOAM, F
 
 ### Part operations
 
-The [shared catalog](../engine/domain/src/i2p_domain/process_catalog.json) defines seven stock forms and sixteen operation kinds. Preparation follows the declared form. A standard part or hardware line produces one install operation with its original quantity and associations. Part inspection precedes joining and accessory installation. Assembly and final inspection follow the component routes. An inspection step represents planned work only.
+The [shared catalog](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/engine/domain/src/i2p_domain/process_catalog.json) defines seven stock forms and sixteen operation kinds. Preparation follows the declared form. A standard part or hardware line produces one install operation with its original quantity and associations. Part inspection precedes joining and accessory installation. Assembly and final inspection follow the component routes. An inspection step represents planned work only.
 
 - Optional `bands` maps rectangular panel IDs to four nonnegative additive thicknesses uMin, uMax, vMin and vMax, each at most 20 mm. The registered manufacturing.panel_blank operation derives substrate U and V. Positive builds add one step per edge. An omitted panel shows NO_COMPENSATION_ASSUMED. Review the original G17 finished-area estimate separately from exact stock consumption.
 - Optional `features` contains up to 256 declarations with a unique id, kind, part_id, source and values. Local operations follow input order before banding. Joins run after part inspections, in declaration order for shared parts. No holes, hidden connections or seams are inferred from an image or a hardware label.

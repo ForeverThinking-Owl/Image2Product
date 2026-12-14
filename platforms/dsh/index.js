@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { registerTools } from '../../src/tools.js'
+import { registerTools } from '#i2p-tools'
 
 export const name = 'image2project'
 export const inject = ['tools']

@@ -8,7 +8,7 @@ Supply layout custom, a definition and optionally an original subject with its s
 
 Take a returned `definition`, edit it, then pass it with `layout: "custom"` and the parameter map. A custom definition has exactly three arrays. Omit `definition` for named layouts.
 
-- `members` contains 2–64 solid boxes. Each has a unique `id`, a `kind` (panel, post, rail or block), a [role](../engine/domain/src/i2p_domain/discovery.json), a `relative_to` member ID or `envelope`, and three-element `size`, `align` and `offset` arrays. Entries follow X right, Y front to back, Z up. A frame is an assembly of members. Represent openings explicitly by leaving space between them.
+- `members` contains 2–64 solid boxes. Each has a unique `id`, a `kind` (panel, post, rail or block), a [role](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/engine/domain/src/i2p_domain/discovery.json), a `relative_to` member ID or `envelope`, and three-element `size`, `align` and `offset` arrays. Entries follow X right, Y front to back, Z up. A frame is an assembly of members. Represent openings explicitly by leaving space between them.
 - `connections` contains 1–256 distinct unordered part pairs with `from`, `to` and `relation`. Use `supported_by` from upper to lower member, or symmetric `attached_to`. Each needs face contact with positive area. Edge and point contact are insufficient. Placement alone never declares a joint.
 - `clearances` contains 0–128 directed requirements. Each has `from`, `to`, `axis` (x, y or z) and a nonnegative `minimum` expression. The gap is the destination's low coordinate minus the source's high coordinate on that axis.
 
@@ -22,7 +22,7 @@ For a complete proposal, pass the original inputs to [structure CAD](STRUCTURE-C
 
 ## Interpret results
 
-The registered [solver](../engine/domain/src/i2p_math/industries/furniture/parametric_structure.py) checks actual outer spans, interference, face contact, directed support, connectedness, a declared path to ground and axial clearances. The numerical boundary is 0.0000001 mm. This does not specify fabrication tolerances. A path can cross an attachment in either direction and follow a support downwards. It establishes connectivity only.
+The registered [solver](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/engine/domain/src/i2p_math/industries/furniture/parametric_structure.py) checks actual outer spans, interference, face contact, directed support, connectedness, a declared path to ground and axial clearances. The numerical boundary is 0.0000001 mm. This does not specify fabrication tolerances. A path can cross an attachment in either direction and follow a support downwards. It establishes connectivity only.
 
 | Status | Next step |
 |---|---|
