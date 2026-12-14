@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.56.0-alpha.1",
+  "version": "0.57.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 99,
@@ -10,6 +10,8 @@
     "tools": ["i2p_project_start", "i2p_project_continue"],
     "model": "i2p-product/2.0",
     "guide": "i2p-project-guide/1.0",
+    "intent": "i2p-project-intent/1.0",
+    "coverage": ["connections", "loads", "tolerances", "operations", "criteria"],
     "environment": "i2p-project-environment/1.0",
     "transports": ["native", "mcp-stdio", "cli-json"],
     "views": ["guided", "full"],

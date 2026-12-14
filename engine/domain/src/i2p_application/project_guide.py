@@ -40,7 +40,7 @@ def public_environment(env):
 
 def compact(result):
     r = pick(result,"ok project_id revision state next notice last_error error retry_after envelope_mm "
-                    "counts production_release machine_execution engineering_status environment")
+                    "counts production_release machine_execution engineering_status environment intent openings_mm coverage")
     if not r["ok"] and "error" not in r:
         r["error"] = r.get("notice","Review the current project before retrying.")
     audit = result.get("audit",{})
@@ -86,7 +86,7 @@ def compact(result):
         r["motion"] = [pick(item,"target status metric poses obstructions") for item in result["machining"]["motion"]]
     if "part" in result:
         r["part"] = pick(result["part"],"id role core_mm finished_mm features")
-        r.update(pick(result,"part_drawings blank_placement inspection_items"))
+        r.update(pick(result,"part_drawings blank_placement inspection_items part_coverage"))
     if "history" in result:
         r["history"] = [pick(h,"revision state changed") for h in result["history"][:10]]
     if "assembly_steps" in result:

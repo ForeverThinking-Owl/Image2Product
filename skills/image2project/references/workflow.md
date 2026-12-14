@@ -57,6 +57,10 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 
 Preserve unconfirmed labels and their original units. Choose the construction separately.
 
+## Scoped size changes
+
+Resume first and retain the original instruction. A part patch is a separate action. Use changes.part_sizes.H03.thickness_mm to address H03 only, for example. Send null for an existing override to restore its default. Never apply the number to a global field after a rejection. Check the changed part, linked contacts, clearances and inspection criteria. If a requested local feature is unavailable, preserve the previous revision and explain the constraint.
+
 ## Industry engineering review
 
 Use one set of rules for each manufacturing industry. Never register a new product, add a named layout, ask the user to supply a product template or infer construction from a name. The host proposes parts and interfaces from the brief, observations and existing components. Keep observed facts, hypotheses, engineering data and test results distinct. Preserve the source of every limit. Ask only for missing decisions that materially affect the design.

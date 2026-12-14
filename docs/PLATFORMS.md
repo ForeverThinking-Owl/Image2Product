@@ -1,4 +1,4 @@
-# Platform installation — 0.56.0-alpha.1
+# Platform installation — 0.57.0-alpha.1
 
 See the [agent plugin workflow](AGENT-PLUGIN.md). Choose one integration per host. Extract the portable plugin to a stable local folder before registration. WorkBuddy with DeepSeek is the baseline for manual acceptance. The session model is selected by the agent host.
 

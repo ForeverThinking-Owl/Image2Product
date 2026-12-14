@@ -3,6 +3,8 @@ import re
 from copy import deepcopy
 from decimal import Decimal
 from i2p_math.contracts import finite, integer, require
+from . import project_request
+from .project_request import LINK, NUMBER, UNIT, millimetres
 from . import project_appearance as appearance, project_stock
 from .discovery import _fields, _name
 
@@ -13,14 +15,12 @@ UNITS.update(dividers="count", sides="count", top="flag", bottom="flag", load_N=
              material="description", outside="finish", inside="finish", future="note", holes="features", members="panels", pin_fit="joint_spec", construction="feature",purpose="use")
 UNITS.update(drawing_tolerances="mm_pm",finishes="surface",joint_service="per_position",joint_rules="overrides", movements="motion", slots="features", front="hinged_overlay",
              divider_mount="mount",installation="scenario",inspection_limits="mm_pm")
+UNITS["part_sizes"] = "mm_by_part"
 UNITS.update(dict.fromkeys(project_stock.FIELDS,"planning"))
 LIMITS = {k: (1, 10000) for k in UNITS if k.endswith("_mm")}
 LIMITS.update(thickness_mm=(1, 150), back_mm=(0, 150), band_mm=(0, 20),
               load_N=(0.000001, 1e7), payload_N=(0.000001,1e7), deflection_limit_mm=(0.001, 1000))
 DIM = dict(width=r"宽(?:度)?|\bwidth", height=r"高(?:度)?|\bheight", depth=r"深(?:度)?|\bdepth")
-NUMBER = r"(-?\d+(?:\.\d+)?)"
-UNIT = r"\s*(mm|cm|毫米|厘米|米|m(?![a-z]))?"
-LINK = r"\s*(?:(?:[为是约取到:=：]|调整为|改成|改为|改到|设为|设置为|厚度?|仍为|is\b|to\b|of\b)\s*){0,3}"
 COUNT = r"(\d+|[零一二两三四五六七八九十])"
 COLORS = {"暖白": "Warm white", "哑光白": "Matte white", "浅木纹": "Light wood", "原木色": "Natural wood",
           "深木纹": "Dark wood", "白色": "White", "黑色": "Black", "灰色": "Grey",
@@ -29,11 +29,6 @@ COLORS = {"暖白": "Warm white", "哑光白": "Matte white", "浅木纹": "Ligh
 
 def count(v):
     return int(v) if v.isdigit() else "零一二三四五六七八九十".index(v.replace("两", "二"))
-
-
-def millimetres(n, unit):
-    scale = 1000 if unit in ("m", "米") else 10 if unit in ("cm", "厘米") else 1
-    return float(Decimal(n)*scale)
 
 
 def validate(key, value):
@@ -92,7 +87,12 @@ def validate(key, value):
 
 
 def extract(text):
-    """Avoid interpreting unrelated numbers, future intentions or product names as design facts."""
+    """Standalone extraction cannot resolve named parts without a project."""
+    active,_,_ = project_request.prepare(text,{}, {}, {})
+    return global_values(active)
+
+
+def global_values(text):
     data = {}
 
     def put(key, value):
@@ -100,7 +100,6 @@ def extract(text):
         data[key] = value
 
     line = text.lower().strip()
-    require(not re.search(r"\d\s*(?:英寸|英尺|inches|inch|in\b|ft\b|feet)",line), "Use mm, cm or m for dimensions")
     future = re.search(r"(?:以后|将来|未来|后续可能|later\b|in future\b)[^，,。;；\n]*", line)
     if future:
         put("future", future.group())
@@ -176,19 +175,25 @@ def extract(text):
     return data
 
 
-def merge(previous, text, changes, observations, revision, experience=None):
+def merge(previous, text, changes, observations, revision, experience=None, *, parts=None, intent=None):
+    text,changes,protected = project_request.prepare(text,changes,observations,parts or {})
     facts = deepcopy(previous)
     relative = re.search(r"(增加|加上|减少|减去|去掉)"+COUNT+r"块(?:固定)?(?:层板|隔板)",text)
     if relative:
         require("dividers" in facts,"Specify the resulting divider count")
         step = count(relative[2])*(1 if relative[1] in ("增加","加上") else -1)
         text = text[:relative.start()]+" "+text[relative.end():]
-    parsed = extract(text)
+    parsed = global_values(text)
     if relative:
         require("dividers" not in parsed,"Use one divider count")
         parsed["dividers"] = facts["dividers"]["value"]+step
+    require(not protected.intersection(parsed),"Conflicting change and preservation request")
+    if "unchanged" in protected and parsed:
+        raise ValueError("Separate the requested change from the values to preserve.")
+    if intent is not None:
+        intent.update(requested={**parsed,**changes},protected=sorted(protected))
     _fields(changes, (), UNITS, "project changes")
-    _fields(observations, (), set(UNITS)-set(project_stock.FIELDS)-{"inspection_limits","installation","drawing_tolerances","finishes","holes","slots","joint_rules","joint_service","movements", "load_N","payload_N", "deflection_limit_mm","pin_fit"}, "host observations")
+    _fields(observations, (), set(UNITS)-set(project_stock.FIELDS)-{"part_sizes","inspection_limits","installation","drawing_tolerances","finishes","holes","slots","joint_rules","joint_service","movements", "load_N","payload_N", "deflection_limit_mm","pin_fit"}, "host observations")
     for kind, values in (("HOST_PROPOSAL", observations), ("USER", parsed), ("USER", changes)):
         # A scope label resets earlier overrides. Apply an accompanying patch last, independent of JSON order.
         for key in sorted(values,key=lambda k:k=="finishes"):
@@ -200,7 +205,20 @@ def merge(previous, text, changes, observations, revision, experience=None):
             if value is None and values is changes:
                 facts.pop(key, None)
                 continue
-            value = validate(key, value)
+            if key=="part_sizes":
+                existing = facts.get(key,{}).get("value",{})
+                value = project_request.patch(existing,value)
+                for pid,fields in list(value.items()):
+                    for name in list(fields):
+                        if name not in existing.get(pid,{}) and fields[name]==parts[pid]["size_mm"][project_request.axis(parts[pid],name)]:
+                            del fields[name]
+                    if not fields:
+                        del value[pid]
+                if not value:
+                    facts.pop(key,None)
+                    continue
+            else:
+                value = validate(key, value)
             if key=="cutting":
                 value = dict(facts.get(key,{}).get("value",{}),**value)
             if key in ("inside","outside") and kind=="USER" and "finishes" in facts:

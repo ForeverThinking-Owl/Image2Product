@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from i2p_domain.discovery import _fields
 from i2p_domain.project_engineering import build, differences
 from i2p_domain.project_intent import merge
+from i2p_domain import project_request, project_coverage
 from i2p_domain.project_page import page, drawing
 from i2p_math.contracts import require, integer
 from .revisions import decode, sha
@@ -100,6 +101,9 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
                   known={k:f["value"] for k,f in facts.items() if f["basis"]=="USER" and k not in (*project_stock.FIELDS,"installation","members","holes","slots","pin_fit","joint_rules","joint_service","movements")},
                   assumptions={k:f["value"] if k!="members" else len(f["value"]) for k,f in facts.items() if f["basis"]!="USER"},
                   changes={k:v for k,v in doc["delta"].items() if k!="design_sha256"},questions=[])
+    result["intent"] = doc.get("intent",dict(status="UNASSESSED"))
+    if "openings_mm" in ir:
+        result["openings_mm"] = ir["openings_mm"]
     if "materials" in ir:
         materials = ir["materials"]
         result["materials"] = project_stock.summary(materials)
@@ -175,6 +179,13 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
                                   changed=d["delta"]["parameters"],review=str(store.folder/p/"index.html"))
                              for p,d in history(store,pin,doc)]
     selected = next((k for k in parts if action==k.lower() or action=="查看"+k.lower()),None)
+    coverage = project_coverage.coverage(ir)
+    if coverage:
+        result["coverage"] = project_coverage.summary(coverage)
+        if action in audit.QUERIES:
+            result["part_coverage"] = coverage
+        if selected:
+            result["part_coverage"] = {selected:coverage[selected]}
     if selected:
         if installation:
             result["installation_step"] = next((s for s in installation["steps"] if s["part"]==selected),None)
@@ -344,27 +355,41 @@ def run_project(repository,operation,root,request,image,environment,runtime,conf
             ref,prior = other.load()
             require(prior and prior["state"]=="REVIEWED", "Reuse needs a reviewed project")
             experience = dict(facts=prior["product_ir"]["facts"],identity=other.key+"/"+ref)
+        intent = {}
         if review:
+            checked = old.get("intent",dict(status="UNASSESSED"))
             ir = build(previous["facts"])
             if ir!=previous:
+                checked = dict(status="UNASSESSED")
                 review = False
         else:
             try:
-                facts = merge(previous.get("facts",{}),text,edits,observations,revision,experience)
+                facts = merge(previous.get("facts",{}),text,edits,observations,revision,experience,
+                              parts=previous.get("parts",{}),intent=intent)
+                if "part_sizes" in intent["requested"] and "expected_revision" not in request:
+                    return dict(show(store,pin,old),ok=False,next="REFRESH",
+                                error="Resume before changing part sizes. Supply expected_revision.")
                 project_remnants.resolve(repository,root,project_id,facts)
                 ir = build(facts,previous.get("appearance"))
+                checked = project_request.verify(previous,ir,intent)
             except ValueError as error:
                 if not old:
                     raise
-                return dict(show(store,pin,old,notice=str(error)),ok=False,next="CORRECT_EDIT")
+                return dict(show(store,pin,old,notice=str(error)),ok=False,next="CORRECT_EDIT",
+                            intent=dict(schema_version=project_request.SCHEMA,status="REJECTED",reason=str(error)))
             if old and ir==previous:
-                return show(store,pin,old,notice="No design change recognized. Keep the current revision.")
+                return dict(show(store,pin,old,notice="No design change. Keep the current revision."),
+                            intent=dict(checked,status="UNCHANGED"))
         state = "REVIEWED" if review else "NEEDS_INPUT" if ir["required"] else "DRAFT"
         doc = dict(schema_version="i2p-project/1.0",project_id=project_id,revision=revision,parent=pin,
-                   state=state,brief=text if start else old["brief"],turn=request,created=now(),command=command,
+                   state=state,intent=checked,brief=text if start else old["brief"],turn=request,created=now(),command=command,
                    request_id=key,product_ir=ir,delta=differences(previous,ir),reviewed_revision=pin if review else None,
                    image=store.archive(image) if start else old["image"],
                    initial_environment=project_guide.public_environment(environment) if start else old["initial_environment"])
+        if not review and checked.get("scope")=="PART":
+            targets = {key.split(".")[0] for key in checked["direct_mm"]}
+            checked.update(linked_parts=sorted(set(doc["delta"]["parts"])-targets),
+                           changed_outputs=doc["delta"]["affected"])
         assessment = audit.review(ir,"PENDING",audit.conflicts(ir,audit.trace(ir)))
         doc["audit"] = dict(counts=assessment["counts"],priority=assessment["risks"][:3],
                             impact=project_audit.baseline(history(store,pin,old),ir))

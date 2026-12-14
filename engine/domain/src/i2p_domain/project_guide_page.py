@@ -44,6 +44,24 @@ def page(r,links,arrangement):
         if msg:
             out.append('<p class="BLOCK">'+text(msg)+'</p>')
     out.append('<nav>'+''.join('<a href="'+escape(url)+'">'+text(label)+'</a>' for label,url in links.items())+'</nav></section>')
+    intent = r.get("intent",{})
+    if intent:
+        out.append('<section><h2>Requested changes · '+text(intent.get("status"))+'</h2>')
+        for key,values in intent.get("direct_mm",{}).items():
+            out.append('<p>'+text(key)+' · '+text(values[0])+' → '+text(values[1])+' mm</p>')
+        for key,title in (("fields","Requested fields"),("protected","Preserve"),("linked_parts","Linked parts"),
+                          ("changed_outputs","Recomputed records")):
+            if intent.get(key):
+                out.append('<p>'+title+' · '+text(intent[key])+'</p>')
+        if r.get("openings_mm"):
+            out.append('<p>Openings from bottom · '+text(r["openings_mm"])+' mm</p>')
+        out.append('<small>Checks cover recognized fields only. Review the design against the original request.</small></section>')
+    if r.get("coverage"):
+        out.append('<section><h2>Evidence by part</h2>')
+        for group,counts in r["coverage"].items():
+            values = [str(n)+" "+state.replace("_"," ").lower() for state,n in counts.items()]
+            out.append('<p><b>'+text(group.title())+'</b> · '+text(values)+'</p>')
+        out.append('<small>Nominal records and inspection plans do not establish physical performance.</small></section>')
     if (r.get("environment") or {}).get("route"):
         route = r["environment"]["route"]
         out.append('<section><h2>Local workflow</h2><p>'+text(route["mode"])+' · '+text(route["reason"])+'</p></section>')
@@ -65,6 +83,8 @@ def page(r,links,arrangement):
         out.append('<small>Ideal movement only. Check physical fittings and access separately.</small></section>')
     if audit:
         out.append('<section><h2>Engineering review</h2>')
+        out.append('<p>Engineering · '+text(r.get("engineering_status"))+' &nbsp; Records · '+
+                   text(audit.get("consistency"))+' &nbsp; Delivery · '+text(audit.get("delivery"))+'</p>')
         for key,value in audit.get("stages",{}).items():
             out.append('<span class="'+text(value)+'">'+text(key.title())+' · '+text(value)+'</span> &nbsp; ')
         for item in audit["priority"]:

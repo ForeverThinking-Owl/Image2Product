@@ -1,5 +1,6 @@
 """Offline revision view. All project content enters HTML via escaped text or finite numbers."""
 from html import escape
+from .project_coverage import coverage
 from i2p_math.precision import format_number
 
 
@@ -121,7 +122,13 @@ def page(doc, exported=False, studio=None):
         lines.append('<p>Width × depth × height &nbsp; '+sizes([ir["envelope_mm"][a] for a in "xyz"])+' mm</p>')
     if ir.get("clear_height_mm") is not None:
         lines.append('<p>Clear opening &nbsp; '+label(ir["clear_height_mm"])+' mm</p>')
+    if ir.get("openings_mm"):
+        lines.append('<p>Openings from bottom · '+label(ir["openings_mm"])+' mm</p>')
+    intent = doc.get("intent",{})
+    for target,values in intent.get("direct_mm",{}).items():
+        lines.append('<p>'+label(target)+' · '+label(values[0])+' → '+label(values[1])+' mm</p>')
     lines.append('</aside><article><h2>Parts · mm</h2>')
+    evidence = coverage(ir)
     for k,p in sorted(ir["parts"].items()):
         m = p["material"]
         lines.extend(['<details data-part="'+label(k)+'" id="'+('part-' if studio else '')+label(k)+'"><summary>'+label(k)+' &nbsp; '+sizes(p["finished_mm"])+'</summary>',
@@ -129,6 +136,11 @@ def page(doc, exported=False, studio=None):
                       '<p>'+label(m["label"])+' · Density '+label(m.get("density_kg_m3"))+'</p><small>'+label(m["locator"])+'</small>',
                       '<p>'+" / ".join(label(f["id"])+" · "+label(f["finish"]) for f in p["surfaces"].values())+'</p>',
                       '<p>'+str(len(p["operations"]))+' process steps</p>'])
+        for group,record in evidence.get(k,{}).items():
+            gaps = record.get("missing") or record.get("pending")
+            detail = " · "+label(gaps) if gaps else ""
+            lines.append('<p><b>'+label(group.title())+'</b> · '+label(record["status"])+' ('+
+                         label(record["count"])+')'+detail+'</p>')
         if register and k in register["parts"]:
             pages = register["parts"][k]["sheets"]
             marks = [f'<a href="drawings.html#{key}">{key}</a>' if exported else key for key in pages]

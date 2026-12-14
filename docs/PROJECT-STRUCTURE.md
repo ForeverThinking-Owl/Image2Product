@@ -16,6 +16,10 @@ A project-only session exposes the first two actions. For other work the host mu
 
 ## Shared boundaries
 
+The project application is the host-independent boundary for proposed edits. In i2p_domain, project_request.py resolves scope, units and preservation instructions. project_intent.py merges explicit values and proposals. project_structure.py applies sizes before deriving contacts. The application checks the staged result against the request before committing. project_coverage.py reads the trace and summarizes engineering evidence independently of delivery checks. See [scoped edits](PROJECTS.md#scoped-edits).
+
+Only the application commits a design revision. Keep parsing, geometry and scope checks in the shared Python layer when adding a transport. Preserve the original turn and supply the displayed revision. A client must never convert a failed part edit into a project-wide change.
+
 The composition root in src/tools.js applies locks and tracing to registered definitions. Registration declares software eligibility, read-only status and external access alongside each tool. The software server filters before registration. MCP and CLI use the same metadata. Native hosts keep the tool's independent concurrency policy. The project-only view stops after registering project actions.
 
 Python project_delivery.py binds the CAD request, revision, recipe, fittings and assembly report at publication and audit. The worker file inventory is shared. During audit the worker's index.html maps to model.html because the project has its own index page. Older packages keep their original evidence level.

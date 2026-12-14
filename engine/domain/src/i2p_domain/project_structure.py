@@ -1,5 +1,5 @@
 """Build a panel graph from explicit stock or from span, support, division and overlay features."""
-from . import components
+from . import components, project_request
 from .discovery import _fields
 from i2p_math.contracts import require, vector
 from i2p_math.execution import execute_standard
@@ -35,6 +35,46 @@ def panel(key, origin, size, axis, role):
 
 
 def compose(v):
+    """Apply absolute overrides before stock, contacts, machining and drawing derivation."""
+    parts,clear = base_layout(v)
+    overrides = v.get("part_sizes",{})
+    if not overrides:
+        return parts,clear
+    require(set(overrides)<=parts.keys(),"Reset the local sizes of removed parts first.")
+    for key,row in overrides.items():
+        p = parts[key]
+        allowed = set()
+        for field,value in row.items():
+            a = project_request.axis(p,field)
+            require(a not in allowed,"Conflicting dimensions for "+key)
+            allowed.add(a)
+            if p["role"]!="explicit":
+                require(p["role"] in ("divider","lower_span","upper_span") and
+                        (field=="depth_mm" or field=="thickness_mm" and p["role"]!="upper_span"),
+                        "This local edit would require new support or envelope constraints.")
+                if field=="depth_mm":
+                    require(value<=p["size_mm"]["y"],"Part exceeds the available depth.")
+            p["size_mm"][a] = value
+            p["finished_mm"][p["axes"].index(a)] = value
+    if clear is not None:
+        gaps = openings(parts,v["height_mm"])
+        require(min(gaps)>0,"Part thickness consumes the adjacent opening.")
+        if max(gaps)-min(gaps)>1e-6:
+            clear = None
+    return parts,clear
+
+
+def openings(parts,height):
+    spans = sorted((p["origin_mm"]["z"],p["size_mm"]["z"]) for p in parts.values()
+                   if p["role"] in ("divider","lower_span","upper_span"))
+    if not any(p["role"]=="lower_span" for p in parts.values()):
+        spans.insert(0,(0,0))
+    if not any(p["role"]=="upper_span" for p in parts.values()):
+        spans.append((height,0))
+    return [b-a-t for (a,t),(b,_) in zip(spans,spans[1:])]
+
+
+def base_layout(v):
     if "members" in v:
         parts = custom(v["members"])
         return parts, None

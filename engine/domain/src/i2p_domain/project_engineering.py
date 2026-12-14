@@ -5,7 +5,7 @@ from .project_appearance import appearance
 from . import project_drawings, project_stock, project_installation, project_quality
 from .project_features import generate, link_operations
 from .design_knowledge import guide
-from .project_structure import compose, layout, XYZ
+from .project_structure import compose, layout, openings, XYZ
 from i2p_math.contracts import require
 from i2p_math.execution import execute_standard
 from i2p_math.interface_envelope import ALGORITHM as FIT
@@ -185,6 +185,7 @@ def build(facts,previous_look=None):
     base = dict(schema_version=MODEL,category="furniture",facts=facts,required=needed,
                 production_release="NONE",machine_execution="DISABLED",limitations=LIMITATIONS)
     if needed:
+        require("part_sizes" not in v,"Reset local sizes before removing geometry inputs.")
         return dict(base,parts={},engineering_status="INCOMPLETE",blockers=["geometry"])
     parts, clear = compose(v)
     records,_,catalog = supply.snapshot({})
@@ -262,6 +263,9 @@ def build(facts,previous_look=None):
                 derivation=dict(clear_height_mm="geometry.even_openings",core_mm="manufacturing.panel_blank",
                                 placement="manufacturing.layered_assembly",contact="geometry.face_contacts"),
                 scope="Conditional geometry and process study. All manufacturing remains on hold.")
+    if "part_sizes" in v and "members" not in v and v["sides"]:
+        ir["openings_mm"] = openings(parts,v["height_mm"])
+        ir["derivation"]["clear_height_mm"] = "Fixed span origins with local finished sizes"
     ir["materials"] = project_stock.plan_for(ir)
     assembly = ir["installation"] = project_installation.plan_for(ir)
     ir["quality"] = project_quality.plan_for(ir)

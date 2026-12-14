@@ -55,6 +55,34 @@ Only relay approval actually given for the displayed design. The tool accepts a 
 - The beam screen assumes uniform loading and two lateral supports. A specified total includes self weight. Payload alone can expose a violation but cannot give a positive conclusion for total load. A result within assumptions remains conditional. The engine keeps detected failures visible alongside missing evidence. Counts include pending items. The evaluated field separately counts resolved screens.
 - Changes are checked by rebuilding the model and comparing the results. The delta lists affected parts, old and new sizes, contacts and downstream work. Nesting, datum and cost review flags identify work to revisit. They are not new toolpaths or prices.
 
+## Scoped edits
+
+Forward the original turn in reply. For example, use `H03 thickness 25 mm` and then `H03 depth 330 mm` with the revision returned by the preceding response. Local sizes require an existing part and expected_revision in both views. For a structured single action use the following fields alongside the real project_id.
+
+```json
+{
+  "expected_revision": 3,
+  "changes": {
+    "part_sizes": {
+      "H03": {"thickness_mm": 25, "depth_mm": 330}
+    }
+  }
+}
+```
+
+Use one named part and one dimension per natural language turn. The structured patch can address multiple existing parts and fields. If both forms are supplied they must agree. Keep observations and whole-project changes out of that action. A null dimension removes that override, a null part removes its overrides and a null part_sizes resets the map. Reset overrides before removing the affected parts.
+
+- Depth is finished size along Y. The front datum stays fixed. Reducing depth may remove a rear contact. Thickness follows the panel normal. Span positions remain anchored, so unequal openings are reported individually from bottom to top.
+- Generated horizontal spans support depth within the available space. Lower spans and dividers also support thickness. Changes requiring a new support arrangement or a new outer envelope are rejected. Explicit panels can use width_mm, depth_mm, height_mm or thickness_mm on independent axes subject to layout checks.
+- Size patches persist across other edits and approval. Rebuild the fitting selection, holes, checks, drawings, material plan and installation sequence. The original fabrication approval applies only to its reviewed revision.
+- The bounded parser accepts labelled millimetres, centimetres (including the common Chinese unit 公分) and metres. A recognized preservation instruction prevents the protected operation. Use explicit removal verbs to delete a component. Avoid compound or ambiguous instructions. The host should check the response against the original wording before offering review.
+
+### Reading the result
+
+`intent` records checks against recognized fields. CHECKED covers only inputs understood by the bounded parser and the staged size checks. UNASSESSED includes older revisions. UNCHANGED adds no revision. REJECTED retains the existing head. Read `direct_mm` as previous and requested sizes, `linked_parts` for affected neighbours and `changed_outputs` for downstream records. An unchanged or rejected turn is returned to its caller without replacing the stored review. An approved revision retains the last design edit.
+
+`coverage` counts parts by evidence status for connections, load screening, interface tolerances, operation plans and dimensional inspection criteria. Query a part ID for its `part_coverage` or request audit in full view for all parts. NOT_MODELLED means no direct load screen on that part. A plan or nominal connection still needs physical evidence. Review the independent engineering_status, audit.consistency and audit.delivery values before using a verified file. A perfectly reproducible package may still contain a failed engineering check.
+
 ### Optional host fields
 
 Use observations only for provisional features. Use changes for explicit data. Internal coordinates are X width, Y depth, Z height in mm. The part-local finished and core triples use the axes recorded on each part.
@@ -64,6 +92,7 @@ Use observations only for provisional features. Use changes for explicit data. I
 | width_mm, height_mm, depth_mm and corresponding width_limit_mm, height_limit_mm, depth_limit_mm | Finished dimensions and independent space limits |
 | construction, sides, top, bottom, dividers | spans or sheet, 0–2 side supports, two flags, 0–10 internal spans |
 | thickness_mm, back_mm, band_mm | Stock, rear overlay and front band on horizontal panels |
+| part_sizes | Revision-bound local size patch in mm. Continue only. See [scoped edits](#scoped-edits). |
 | material, inside, outside, future, purpose | Stock family or catalog ID, finish preferences and use notes |
 | finishes | [Face and scope overrides](APPEARANCE.md) for visual proposals |
 | members | Up to 16 explicit panels with id, origin_mm, size_mm and normal (x, y or z). Use instead of the support and span controls |

@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from decimal import Decimal
 from .project_engineering import differences
+from .project_request import axis as part_axis
 
 QUERIES = {"audit","project review","delivery check","工程审查","审查","项目审查","交付检查","风险评估"}
 STAGES = ("design","cad","cutting","cost","assembly","inspection","delivery")
@@ -74,6 +75,11 @@ def conflicts(ir, rows):
         length = ir["envelope_mm"][axis]
         if abs(facts.get(key+"_mm",length)-length)>1e-6 or length>facts.get(key+"_limit_mm",length):
             errors.add("envelope/"+key)
+    for pid,row in facts.get("part_sizes",{}).items():
+        part = parts.get(pid)
+        for key,value in row.items():
+            if not part or part["size_mm"][part_axis(part,key)]!=value:
+                errors.add("part_size/"+pid+"/"+key)
     hardware = {h["id"]:h for h in fab["hardware"]}
     if len(hardware)!=len(fab["hardware"]) or Counter(h["sku"] for h in hardware.values())!={
             b["sku"]:b["quantity"] for b in fab["bom"]}:
