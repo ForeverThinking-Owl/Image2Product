@@ -4,6 +4,8 @@ import re
 import stat
 import tempfile
 import zipfile
+import zlib
+from io import BytesIO
 from contextlib import contextmanager
 from pathlib import Path
 from i2p_application.revisions import decode, is_digest, sha
@@ -164,6 +166,32 @@ class Projects:
         for name in names:
             read(folder/name,manifest["files"][name])
         read(folder/"project.zip",token[100:])
+        return folder
+
+    def audit_assets(self, folder, pin, names):
+        # Re-read only the trusted inventory. Never extract archive paths.
+        manifest = read(folder/"manifest.json")
+        entries = decode(manifest)
+        require(entries["revision_sha256"]==pin and set(entries["files"])==names,"Unexpected delivery inventory")
+        assets = {name:read(folder/name,entries["files"][name]) for name in sorted(names)}
+        assets["manifest.json"] = manifest
+        try:
+            with zipfile.ZipFile(BytesIO(read(folder/"project.zip"))) as archive:
+                require(sorted(archive.namelist())==sorted(assets),"Incomplete or duplicate ZIP entries")
+                for name,data in assets.items():
+                    entry = archive.getinfo(name)
+                    require(entry.file_size==len(data) and archive.read(entry)==data,"ZIP mismatch in "+name)
+        except (zipfile.BadZipFile,RuntimeError,zlib.error,EOFError) as error:
+            raise ValueError("Invalid project.zip") from error
+        del assets["manifest.json"]
+        return assets
+
+    def save_audit(self, assets):
+        # Regenerable derivatives have no authority over either project journal.
+        key = sha("".join(sha(assets[k]) for k in sorted(assets)).encode())
+        folder = directory(self.folder,"audit-"+key,True)
+        for name,data in assets.items():
+            atomic(folder/name,data)
         return folder
 
     def lease(self, pin, data=None):

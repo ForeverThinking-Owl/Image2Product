@@ -13,11 +13,14 @@ def presentation(ir,geometry,model,revision_pin,encode):
     proof.update(appearance_glb_sha256=sha(glb),revision_sha256=revision_pin)
     appearance = ir["appearance"]
     report = dict(appearance=appearance,verification=proof,motions=motion_frames(ir))
-    sheet = table("surface scope finish srgb texture grain_axis roughness metallic sample",
+    return {"appearance.glb":glb,"appearance.json":encode(report),"surfaces.csv":surface_table(appearance)}
+
+
+def surface_table(appearance):
+    return table("surface scope finish srgb texture grain_axis roughness metallic sample",
                   ([name,f["scope"],f["name"],f["color"],f["texture"],
                     f["axis"] if f["texture"]=="wood" else "",f["roughness"],f["metalness"],"UNVERIFIED"]
                    for name,f in sorted(appearance["faces"].items())))
-    return {"appearance.glb":glb,"appearance.json":encode(report),"surfaces.csv":sheet}
 
 
 def studio_page(doc,runtime,page,geometry=None,glb=None):

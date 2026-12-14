@@ -14,6 +14,8 @@ For [persistent projects](PROJECTS.md), src/industrial/product/projects.js handl
 
 [Dimensional inspection](PROJECT-QUALITY.md) uses domain project_quality.py for characteristics and interval decisions, project_inspection.py for the specimen lifecycle and project_quality_page.py for inspection documents. Application project_quality.py verifies the plan and replays the case history. The existing project store seals inspection events under the project lock, independently of CAD publication.
 
+[Project audit](PROJECT-AUDIT.md) uses domain project_audit.py for traceability, change impact and grouped decisions, project_audit_page.py for offline review and application project_audit.py for replay and artifact checks. Storage verifies archive contents and stores derived reports independently.
+
 Source of truth: VERSION and RELEASE.json. The repository root is the single shared core; host-specific adapters are isolated under platforms/. Host-required discovery manifests remain at the root. Build outputs contain generated copies for installation, not additional source implementations.
 
 ```text

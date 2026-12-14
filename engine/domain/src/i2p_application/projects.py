@@ -13,7 +13,8 @@ from .revisions import decode, sha
 from .fitting_schedules import schedules
 from . import project_documents, project_remnants, project_materials, project_instructions
 from i2p_domain import project_stock, project_installation
-from . import project_quality
+from . import project_quality, project_audit
+from i2p_domain import project_audit as audit
 from i2p_domain.project_quality import QUERIES as QUALITY
 from .project_visual import ARTIFACTS, presentation, studio_page
 
@@ -47,30 +48,39 @@ def history(store, pin, doc):
         doc = parent
 
 
+def inventory(doc):
+    ir = doc["product_ir"]
+    names = DELIVERY | SCHEDULES if "fabrication" in ir else DELIVERY
+    if "appearance" in ir:
+        names = names | ARTIFACTS
+    if "drawings" in ir:
+        names = names | project_documents.names(ir["drawings"])
+    if "materials" in ir:
+        names = names | project_materials.FILES
+    if "installation" in ir:
+        names = names | project_instructions.FILES
+    if "quality" in ir:
+        names = names | project_quality.FILES
+    if "audit" in doc:
+        names = names | project_audit.FILES
+    return names
+
+
 def output(store, pin, doc, action="", notice=None, execute=False):
     ir = doc["product_ir"]
     reviewed = doc["state"]=="REVIEWED"
     folder = store.folder/pin
     delivery = None
     failure = None
+    names = set()
     if reviewed:
         try:
-            names = DELIVERY | SCHEDULES if "fabrication" in ir else DELIVERY
-            if "appearance" in ir:
-                names = names | ARTIFACTS
-            if "drawings" in ir:
-                names = names | project_documents.names(ir["drawings"])
-            if "materials" in ir:
-                names = names | project_materials.FILES
-            if "installation" in ir:
-                names = names | project_instructions.FILES
-            if "quality" in ir:
-                names = names | project_quality.FILES
+            names = inventory(doc)
             delivery = store.delivery(pin,names)
             if not delivery:
                 failure = store.record_failure(pin)
-        except (ValueError,OSError,KeyError,TypeError):
-            failure = dict(error="Delivery integrity check failed. Retry local CAD to replace the broken package.")
+        except (ValueError,OSError,KeyError,TypeError) as error:
+            failure = dict(error="Delivery integrity check failed. "+str(error)+". Retry local CAD.")
     files = dict(review=str(folder/"index.html"),project=str(folder/"project.json"))
     if delivery:
         files.update(package=str(delivery/"project.zip"),report=str(delivery/"index.html"),
@@ -177,10 +187,33 @@ def output(store, pin, doc, action="", notice=None, execute=False):
             result.update(features=[f for f in plan["features"] if f["part_id"]==selected],
                           placements=[h for h in plan["hardware"] if selected in h["parts"]])
         result.update(part=parts[selected],related=[c for c in ir["connections"].values() if selected in c["parts"]])
-    project_quality.describe(result,store,ir,pin,action,selected)
+    try:
+        project_quality.describe(result,store,ir,pin,action,selected)
+    except project_audit.INVALID:
+        if action not in audit.QUERIES:
+            raise
     if delivery and "quality" in ir:
         files.update({k:str(delivery/v) for k,v in project_quality.PATHS.items()})
+    if "audit" in doc:
+        result["audit"] = dict(doc["audit"],scope="DESIGN_ONLY")
+        if delivery:
+            files.update({k:str(delivery/v) for k,v in project_audit.PATHS.items()})
+    if action in audit.QUERIES:
+        project_audit.inspect(store,pin,doc,result,delivery,names,encode,validate_cad)
     return result
+
+
+def validate_cad(ir,report):
+    plan = ir.get("fabrication")
+    instances = list(ir["parts"])
+    if plan:
+        instances.extend(plan["bands"])
+        instances.extend(h["id"] for h in plan["hardware"] if h["solid"])
+    contacts = {tuple(sorted((c["from"],c["to"])))+(c["normal_axis"],) for c in report["contacts"]}
+    expected = {tuple(c["parts"])+(c["axis"],) for c in ir["connections"].values()}
+    require(report["ok"] is True and not report["unconfirmed_box_contacts"] and contacts==expected
+            and report["step_solids"]==len(instances)
+            and sorted(p["instance"] for p in report["members"])==sorted(instances), "CAD assembly mismatch")
 
 
 def publish(store, pin, doc, task, runtime, configuration):
@@ -198,16 +231,9 @@ def publish(store, pin, doc, task, runtime, configuration):
             "CAD revision mismatch")
     plan = ir.get("fabrication")
     require(request.get("fabrication")==plan,"Wrong fitting revision")
-    instances = list(ir["parts"])
+    validate_cad(ir,report)
     if plan:
-        instances.extend(plan["bands"])
-        instances.extend(h["id"] for h in plan["hardware"] if h["solid"])
         assets.update(schedules(plan,report))
-    contacts = {tuple(sorted((c["from"],c["to"])))+(c["normal_axis"],) for c in report["contacts"]}
-    expected = {tuple(c["parts"])+(c["axis"],) for c in ir["connections"].values()}
-    require(report["ok"] is True and not report["unconfirmed_box_contacts"] and contacts==expected
-            and report["step_solids"]==len(instances)
-            and sorted(p["instance"] for p in report["members"])==sorted(instances), "CAD assembly mismatch")
     assets["model.html"] = assets.pop("index.html")
     geometry = decode(assets["geometry.json"])
     if "appearance" in ir:
@@ -223,6 +249,9 @@ def publish(store, pin, doc, task, runtime, configuration):
     assets["index.html"] = studio_page(doc,runtime,page,geometry,assets.get("appearance.glb"))
     assets["project.json"] = encode(doc)
     require(sha(assets["project.json"])==pin,"Revision serialization changed")
+    if "audit" in doc:
+        assets.update(project_audit.package(doc,pin,assets,encode))
+    require(set(assets)==inventory(doc),"Incomplete project delivery")
     assets["manifest.json"] = encode(dict(schema_version="i2p-project-delivery/1.0",revision_sha256=pin,
             created=now(),files={k:sha(v) for k,v in assets.items()},production_release="NONE"))
     store.publish(pin,assets)
@@ -261,6 +290,8 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
     action = "" if start else text.strip().lower().rstrip("。.!！")
     edits = request.get("changes",{})
     observations = request.get("observations",{})
+    if action in audit.QUERIES:
+        require(not edits and not observations,"Request the project audit separately from changes")
     with store.locked():
         pin,old = store.load()
         if "inspection" in request:
@@ -293,7 +324,7 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
             if old["state"]=="REVIEWED" or not review or previous["required"]:
                 notice = None if old["state"]=="REVIEWED" else "Complete and review this design before exporting."
                 return output(store,pin,old,notice=notice,execute=action in EXPORT)
-        if not start and not edits and not observations and (action in RESUME or action in QUALITY or action in project_installation.QUERIES or action in ("stock","materials","cost","排料","物料","成本","余料") or
+        if not start and not edits and not observations and (action in RESUME or action in audit.QUERIES or action in QUALITY or action in project_installation.QUERIES or action in ("stock","materials","cost","排料","物料","成本","余料") or
                 any(action in (k.lower(),"查看"+k.lower()) for k in previous["parts"])):
             return output(store,pin,old,action)
         revision = old["revision"]+1 if old else 1
@@ -324,6 +355,9 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
                    request_id=key,product_ir=ir,delta=differences(previous,ir),reviewed_revision=pin if review else None,
                    image=store.archive(image) if start else old["image"],
                    initial_environment=environment if start else old["initial_environment"])
+        assessment = audit.review(ir,"PENDING",audit.conflicts(ir,audit.trace(ir)))
+        doc["audit"] = dict(counts=assessment["counts"],priority=assessment["risks"][:3],
+                            impact=project_audit.baseline(history(store,pin,old),ir))
         html = studio_page(doc,runtime,page)
         doc["page_sha256"] = sha(html)
         claims = [r["claim"] for r in ir.get("materials",{}).get("stock",[]) if review and r["used"] and "claim" in r]

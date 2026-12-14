@@ -82,12 +82,19 @@ def page(doc, exported=False, studio=None):
     if exported and register:
         links += ' <a href="drawings.html">Drawings</a> <a href="drawings.pdf">PDF</a> <a href="bom.csv">BOM</a>'
         links += ' <a href="datums.csv">Datums</a> <a href="operations.csv">Process order</a>'
+    summary = 'Engineering '+ir["engineering_status"]+' · '+label(ir["blockers"])
+    if "audit" in doc:
+        if exported:
+            links += ' <a href="audit.html">Project audit</a>'
+        review = doc["audit"]
+        summary = "Design risks · "+" · ".join(label(v)+" "+k.lower() for k,v in review["counts"].items())
+        summary += "".join("<br>"+label(r["code"])+" · "+label(r["action"]) for r in review["priority"])
     lines = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
              '<title>Image2Project · Design review</title><style>'+STYLE+'</style><body>',
              '<header><b>IMAGE2PROJECT &nbsp; / &nbsp; REVISION '+str(doc["revision"])+'</b><nav>'+links+'</nav></header>',
              '<h1>'+("Local CAD package" if exported else "Design review")+'</h1>',
              '<p>'+label(doc["brief"])+'</p><small>'+label(doc["project_id"])+' · '+doc["state"]+'</small>',
-             '<section><strong>Engineering '+ir["engineering_status"]+'</strong> · '+label(ir["blockers"])+'</section>',
+             '<section>'+summary+'</section>',
              '<main><aside>'+drawing(ir)]
     if studio:
         from .studio_page import workspace
