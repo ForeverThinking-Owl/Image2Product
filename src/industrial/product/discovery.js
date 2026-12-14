@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
+import {designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -94,7 +94,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[designFeedback,'i2p_design_feedback'],[designCorrect,'i2p_design_correct'],
+    const names=new Map([[designRequirements,'i2p_design_requirements'],[designStrategy,'i2p_design_strategy'],
+      [designCompare,'i2p_design_compare'],[designFeedback,'i2p_design_feedback'],[designCorrect,'i2p_design_correct'],
       [designKnowledge,'i2p_design_knowledge'],[designRemember,'i2p_design_remember'],
       [designReuse,'i2p_design_reuse'],[designOptimize,'i2p_design_optimize'],[designPlan,'i2p_design_plan'],[designRun,'i2p_design_run'],
       [topologyPlan,'i2p_topology_plan'],[topologyCad,'i2p_topology_cad'],
@@ -275,6 +276,32 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     bounds:list(object({metric,min:{type:'number'},max:{type:'number'}},['metric']),32),
     objectives:list(all({metric,direction:choice(['min','max'])}),8,1),
     refinements:{type:'integer',minimum:0,maximum:3}},['source','variables','bounds','objectives'])
+  const term=all({label:string(),count:{type:'integer',minimum:1,maximum:1000},minimum:positive,unit:choice(['mm','cm','m'])})
+  const requirement=object({
+    id:string(64),parent:string(64),text:string(500),source:string(240),state:choice(['CONFIRMED','PROPOSED']),
+    kind:choice(['goal','preference','unknown','bound','fixed','objective']),
+    topic:choice(['space','comfort','material','transport','capacity','motion','appearance','other']),
+    metric:{...string(64),description:'Named metric or control with a G12 field and optional section key.'},
+    field,key:string(),unit:choice(['mm','cm','m','mm2','cm2','m2','mm3','cm3','m3','count','deg','ratio','%']),
+    min:{type:'number'},max:{type:'number'},value:{type:'number'},parts:list(term,24,1),
+    priority:{type:'integer',minimum:1,maximum:8},direction:choice(['min','max'])
+  },['id','text','source','state','kind'])
+  const needs={target_id:string(),requirements:list(requirement,48,1)}
+  const requestKeys=['target_id','requirements']
+  const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
+    sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
+    profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),
+      parameters:mapOf({type:'number'}),choices:mapOf(list({type:'number'},16,1)),
+      motion_scenario:all({path:choice(['SYMMETRIC']),start_deg:{type:'number',enum:[90]},end_deg:{type:'number',minimum:90,maximum:270},
+        inside_corner_axis_distance_mm:{type:'number',minimum:0}})},['profile_id','parameters'])}
+  const strategyKeys=[...requestKeys,'requirements_sha256']
+  cadTool(true,'Normalize sourced goals, hard bounds, fixed values and ordered objectives. Check serial spans, conflicts, unresolved needs and optional changes. Read only.',
+    object({...needs,run_id:runIdSchema,source_binding_sha256:binding,previous:needs.requirements},requestKeys),designRequirements)
+  cadTool(true,'Replay G15 requirements. Map confirmed metrics to a G11 design and proposed G12 variables or one independent furniture profile. Review gaps and the strategy digest before comparison.',
+    object(strategy,strategyKeys),designStrategy)
+  cadTool(true,'Repeat the G15 strategy inputs and digest. Recompute nominal alternatives, hard checks, ordered ranking and Pareto tradeoffs. No CAD or approval.',
+    object({...strategy,strategy_sha256:binding,selection:all({comparison_sha256:binding,candidate_id:string(4)})},
+      [...strategyKeys,'strategy_sha256']),designCompare)
   const selection=all({search_sha256:binding,candidate_id:string(4)})
   cadTool(true,'Get engineering rules with no inputs. Supply a G11 target for related local design experience. Match by structure or local foam interface. Historical evidence only.',
     object({...project,case_sha256:binding,limit:{type:'integer',minimum:1,maximum:24}}),designKnowledge)

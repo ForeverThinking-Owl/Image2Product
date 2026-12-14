@@ -1,9 +1,9 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.34.0-alpha.1",
+  "version": "0.35.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 66,
+  "tools": 69,
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -128,6 +128,18 @@
     "schema_version": "i2p-design-experience/1.0",
     "tools": ["i2p_design_knowledge", "i2p_design_remember", "i2p_design_reuse"],
     "scope": "LOCAL_RUNS_ROOT",
+    "authority": "CONCEPT_ONLY",
+    "manufacturing_status": "HOLD",
+    "production_release": "NONE",
+    "machine_execution": "DISABLED"
+  },
+  "design_requirements": {
+    "schema_version": "i2p-design-requirements/1.0",
+    "tools": ["i2p_design_requirements", "i2p_design_strategy", "i2p_design_compare"],
+    "read_only": true,
+    "max_requirements": 48,
+    "routes": ["G12", "frameless_open_equal_shelves", "rotating_corner_shelf"],
+    "ranking": "optimization.discrete_frontier",
     "authority": "CONCEPT_ONLY",
     "manufacturing_status": "HOLD",
     "production_release": "NONE",

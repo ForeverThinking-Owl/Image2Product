@@ -1,4 +1,4 @@
-# Image2Project tool workflow (66 active tools)
+# Image2Project tool workflow (69 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Design requirements
+
+Interpret the brief on the host. For i2p_design_requirements supply target_id and 1 to 48 requirements. Each entry needs a unique short identifier id, text, source, state (CONFIRMED or PROPOSED) and kind. Keep original units and evidence. Use goal or preference with topic for qualitative needs, unknown for a blocking gap, and parent to link a child to a goal. Use bound with min or max, fixed with value, or objective with direction min or max and a unique priority from 1 to 8. Quantitative entries require metric and unit. For summed serial dimensions, explicitly declare parts with label, count, minimum and unit. Never assume comfort, cost or transport feasibility from an envelope. Optional previous is the prior requirements list for change review.
+
+Resolve conflicts and pending decisions. Repeat the original target and requirements with requirements_sha256 in i2p_design_strategy. Preserve run_id and source_binding_sha256 on archived G11 routes. Add the G11 design and rationale with proposed G12 variables. Bind individual axes by metric control plus field and applicable key. Set sample_limits only to explicitly sample declared axis endpoints. Alternatively use an independent profile with profile_id, parameters and optional choices by field. Add a rationale for variations. Keep sourced values fixed. Never mix the two routes.
+
+Review the mapping, baseline and unmet goals. Repeat the strategy inputs with strategy_sha256 in i2p_design_compare. Inspect per-requirement checks, warnings, ranked IDs, pareto, tradeoffs and unresolved items. To select another feasible row replay with selection containing comparison_sha256 and candidate_id. Use the returned G12 handoff to reproduce the alternative, or review profile suggestions with i2p_furniture_parameters in the correct project. No feasible sample does not establish general infeasibility. A digest cannot grant approval. Recompute after edits. No tool in this stage writes CAD or Product IR.
 
 ## Design feedback
 

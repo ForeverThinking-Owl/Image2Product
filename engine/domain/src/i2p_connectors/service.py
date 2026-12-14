@@ -116,6 +116,21 @@ def design_reuse(request, source, root):
     return reuse(request, source, root)
 
 
+def design_requirements(request, source):
+    from i2p_domain.design_requirements import requirements
+    return requirements(request, source)
+
+
+def design_strategy(request, source):
+    from .adapters.design_decision import strategy
+    return strategy(request, source)
+
+
+def design_compare(request, source):
+    from .adapters.design_decision import compare
+    return compare(request, source)
+
+
 def design_feedback(request, source, capture=False):
     from .adapters.design_feedback import feedback
     registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
