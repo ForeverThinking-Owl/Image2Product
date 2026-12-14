@@ -15,6 +15,9 @@ const actions=new Map([
   ['topology',[topologyCad,'topology_id','topology_sha256',['component','surface']]]
 ])
 
+export const designStructures=context=>readDesign(context,'design_structures')
+export const designSearch=context=>readDesign(context,'design_search')
+export const designSelect=context=>readDesign(context,'design_select')
 export const designRequirements=context=>readDesign(context,'design_requirements')
 export const designStrategy=context=>readDesign(context,'design_strategy')
 export const designCompare=context=>readDesign(context,'design_compare')

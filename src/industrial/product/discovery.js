@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
+import {designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -94,7 +94,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[designRequirements,'i2p_design_requirements'],[designStrategy,'i2p_design_strategy'],
+    const names=new Map([[designStructures,'i2p_design_structures'],[designSearch,'i2p_design_search'],
+      [designSelect,'i2p_design_select'],[designRequirements,'i2p_design_requirements'],[designStrategy,'i2p_design_strategy'],
       [designCompare,'i2p_design_compare'],[designFeedback,'i2p_design_feedback'],[designCorrect,'i2p_design_correct'],
       [designKnowledge,'i2p_design_knowledge'],[designRemember,'i2p_design_remember'],
       [designReuse,'i2p_design_reuse'],[designOptimize,'i2p_design_optimize'],[designPlan,'i2p_design_plan'],[designRun,'i2p_design_run'],
@@ -288,6 +289,24 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   },['id','text','source','state','kind'])
   const needs={target_id:string(),requirements:list(requirement,48,1)}
   const requestKeys=['target_id','requirements']
+  const samples=list(positive,16,1)
+  const partOption=object({id:string(40),slot:string(40),role:choice(Object.keys(book.roles)),section,
+    vary:object({core_x_mm:samples,core_y_mm:samples,core_z_mm:samples,radius_mm:samples})},['id','slot','section'])
+  const attachment=all({id:string(40),slot:string(40),anchors:list(string(40),16,1),
+    faces:list(choice(['above','below','left','right','front','back']),6,1)})
+  const pool=object({source:string(240),materials:mapOf(material),parts:list(partOption,48,1),pinned:mapOf(string(40)),
+    modules:list({type:'integer',minimum:1,maximum:15},15,1),layouts:list(string(40),16,1),
+    rules:all({root:string(40),steps:list(attachment,15,1)})},['source','materials','parts'])
+  const structureInputs={host,run_id:runIdSchema,source_binding_sha256:binding,available_tools:project.available_tools,
+    briefs:project.briefs,subjects:project.subjects,target_id:project.target_id,pool}
+  const exploration={...structureInputs,...needs,requirements_sha256:binding,structures_sha256:binding}
+  const explorationKeys=[...requestKeys,'pool','requirements_sha256','structures_sha256']
+  cadTool(true,'Discover G16 assembly layouts for one G11 target. Add a component pool to generate role-compatible layouts and bounded variant counts. No CAD.',
+    object(structureInputs,['target_id']),designStructures)
+  cadTool(true,'Repeat the G16 pool and structural digest with G15 requirements and their digest. Screen all admitted combinations, diagnose exclusions and compare Pareto alternatives.',
+    object(exploration,explorationKeys),designSearch)
+  cadTool(true,'Replay a G16 search with search_sha256 and a feasible candidate_id. Return exact G11 design inputs for separate review. No CAD or writes.',
+    object({...exploration,search_sha256:binding,candidate_id:string(4)},[...explorationKeys,'search_sha256','candidate_id']),designSelect)
   const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
     sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
     profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),

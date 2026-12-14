@@ -32,6 +32,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For alternative constructions use i2p_design_structures with one G11 target. Follow Structure generation and search in references/workflow.md. Declare component options, pin mandatory parts and preserve observed roles. Compare under G15 requirements with i2p_design_search. Replay a feasible candidate using i2p_design_select and review its exact G11 proposal, role gaps and nominal contact assumptions before any CAD operation.
+
 For a multi-goal brief, follow Design requirements in references/workflow.md. Use i2p_design_requirements to preserve the user's words, sources, hard limits, priorities and open questions. Review conflicts before i2p_design_strategy. Pass the unchanged inputs and matching digest to i2p_design_compare. Keep unmeasured qualities open, check Pareto alternatives and obtain review before any separate CAD operation. Profile comparisons still need the existing furniture workflow.
 
 For nominal failures use i2p_design_feedback. Inspect the full design, remaining gaps and rollback checks with the user. Follow Design feedback in references/workflow.md. Only after review use i2p_design_correct on the original inputs. Keep capture optional and physical reinspection separate.
@@ -162,7 +164,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (69 active tools)
+# Image2Project tool workflow (72 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -196,6 +198,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Structure generation and search
+
+Call i2p_design_structures with one G11 target_id and briefs or subjects. Keep archived source bindings on every call. Inspect templates, required roles and the route. Cabinet and rotating shelf targets stay on their existing profile routes. Supply pool with source, G8 materials and parts. Each part needs id, slot and a G8 section. Multiple options in the same slot are alternatives. Repeat a slot to reuse the same section. Optional vary lists proposed core_x_mm, core_y_mm, core_z_mm or radius_mm values. Pin required original definitions with pool.pinned mapping slot to part ID.
+
+For tables supply tabletop plus leg, pedestal, optional base or both rail_x and rail_y. For seating supply seat, optional backrest and armrest, plus pool.modules as an array of proposed counts. For beds supply deck and optional mattress and headboard. To search a custom design use pool.rules with a root slot and ordered steps. Each step gives id, slot, anchors selected from root or preceding IDs, and faces chosen from above, below, left, right, front and back. Supply a known role for each custom slot. Review added roles and all excluded layouts. Reduce the domain when it exceeds 64 custom graphs or 256 combinations.
+
+Repeat the structure inputs with structures_sha256, original G15 requirements and requirements_sha256 in i2p_design_search. Check by_layout, candidates, unresolved items, hard failures, ranked IDs and Pareto tradeoffs. Repeat with search_sha256 and one feasible candidate_id in i2p_design_select. Use its exact i2p_design_plan handoff and inspect the matching plan_sha256 before separate review. Never infer load capacity, comfort or production clearance from nominal face contacts. These three tools do not generate CAD or write revisions.
 
 ## Design requirements
 

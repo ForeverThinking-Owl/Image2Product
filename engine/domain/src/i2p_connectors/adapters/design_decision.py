@@ -213,6 +213,19 @@ def trace(row, mapping, normalized):
     return checks
 
 
+def tradeoffs(rows, pareto, choice, objectives):
+    result = {}
+    for row in rows:
+        if row["id"] in pareto:
+            trade = {}
+            for obj in objectives:
+                name = obj["metric"]
+                a, b = row["metrics"][name], choice["metrics"][name]
+                trade[name] = "EQUAL" if a == b else "BETTER" if (a < b) == (obj["direction"] == "min") else "WORSE"
+            result[row["id"]] = trade
+    return result
+
+
 def compare(request, source):
     _fields(request, (*REQUIRED, "strategy_sha256"), (*OPTIONAL, "selection"), "comparison")
     original = dict(request)
@@ -253,15 +266,7 @@ def compare(request, source):
     if selected is None:
         return dict(result, status="NO_FEASIBLE_SAMPLE")
     choice = next(row for row in rows if row["id"] == selected)
-    result["tradeoffs"] = {}
-    for row in rows:
-        if row["id"] in result["pareto"]:
-            trade = {}
-            for obj in search["objectives"]:
-                name = obj["metric"]
-                a, b = row["metrics"][name], choice["metrics"][name]
-                trade[name] = "EQUAL" if a == b else "BETTER" if (a < b) == (obj["direction"] == "min") else "WORSE"
-            result["tradeoffs"][row["id"]] = trade
+    result["tradeoffs"] = tradeoffs(rows, result["pareto"], choice, search["objectives"])
     if route == "G12":
         selection = dict(search_sha256=ranking["search_sha256"], candidate_id=selected)
         result["next_call"] = dict(plan["handoff"], arguments=dict(plan["handoff"]["arguments"], selection=selection))

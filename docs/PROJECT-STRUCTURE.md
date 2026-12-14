@@ -176,6 +176,8 @@ Manufacturing integration implementation: engine/domain/src/i2p_math/manufacturi
 
 [Manufacturing preflight](STRUCTURE-PREFLIGHT.md) uses structure_preflight_intake.py to read pinned G5 archives and replay nesting. The domain module structure_preflight.py compares declared setups, lot dimensions and first-article readings using the shared fit.py solver, linear chains and planar fixture checks.
 
+[Structure search](DESIGN-STRUCTURES.md) uses i2p_domain/design_structures.py to generate layouts, expand explicit options and compose G8 recipes or G11 kits. The design_structures.py connector adapter replays plans and G15 criteria, screens frame contacts and ranks compatible designs through the registered frontier solver. Only the separate G11 path runs CAD.
+
 [Design requirements](DESIGN-REQUIREMENTS.md) uses i2p_domain/design_requirements.py for goal decomposition, unit normalization, conflict detection and changes. The design_decision.py connector adapter binds the inputs, replays G12 or registered profile checks and returns a read-only comparison. The shared design.js bridge checks the current source when present.
 
 [Design feedback](DESIGN-FEEDBACK.md) uses i2p_domain/design_feedback.py for findings and correction evidence and the design_feedback.py connector adapter for G12 replay and single-edit checks. The design.js bridge uses the existing G11 dispatcher and G13 publisher.

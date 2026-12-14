@@ -116,6 +116,21 @@ def design_reuse(request, source, root):
     return reuse(request, source, root)
 
 
+def design_structures(request, source):
+    from .adapters.design_structures import structures
+    return structures(request, source)
+
+
+def design_search(request, source):
+    from .adapters.design_structures import search
+    return search(request, source)
+
+
+def design_select(request, source):
+    from .adapters.design_structures import select
+    return select(request, source)
+
+
 def design_requirements(request, source):
     from i2p_domain.design_requirements import requirements
     return requirements(request, source)
