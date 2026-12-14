@@ -10,9 +10,10 @@ from .design_plan import OPTIONS, compile_plan, fingerprint
 VERSION = "i2p-design-search/1.0"
 
 
-def evaluate(request, source, rows, point, original):
+def evaluate(request, source, rows, point, original, observations=None):
     candidate = edit(request, rows, point)
-    observations = {}
+    if observations is None:
+        observations = {}
     try:
         plan = compile_plan(candidate, source, observations)
     except ValueError as error:
@@ -54,7 +55,7 @@ def rank(records, search):
     return execute_standard(ALGORITHM, dict(args, rows=valid))["result"]
 
 
-def optimize(request, source):
+def optimize(request, source, baseline_observations=None):
     request = dict(request)
     if "selection" in request:
         exact(request["selection"], ("search_sha256", "candidate_id"), "selection")
@@ -69,7 +70,7 @@ def optimize(request, source):
                 production_release="NONE", machine_execution="DISABLED", algorithm=ALGORITHM,
                 target_id=request["target_id"], next_call=None)
     if "search" not in request:
-        baseline = evaluate(request, source, [], (), ())
+        baseline = evaluate(request, source, [], (), (), baseline_observations)
         return dict(base, status="SEARCH_INPUTS", baseline=baseline, **controls(request))
     search = request.pop("search")
     original, points, rounds = variables(request, search)

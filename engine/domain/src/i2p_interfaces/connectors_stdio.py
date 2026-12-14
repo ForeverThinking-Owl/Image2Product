@@ -11,6 +11,7 @@ OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry
               "design_prepare": service.design_prepare,
               "design_remember": service.design_remember,
               "design_reuse": service.design_reuse,
+              "design_feedback": service.design_feedback,
               "design_optimize": service.design_optimize,
               "design_plan": service.design_plan,
               "structure_workflow": service.structure_workflow,

@@ -641,6 +641,11 @@
                 "recheck": "i2p_design_reuse",
                 "scope": "LOCAL_RUNS_ROOT"
               },
+              "feedback": {
+                "diagnose": "i2p_design_feedback",
+                "run_reviewed": "i2p_design_correct",
+                "capture_default": false
+              },
               "plan": "i2p_design_plan",
               "optimize": "i2p_design_optimize",
               "tool": "i2p_design_run",
@@ -750,6 +755,8 @@
               "i2p_design_knowledge",
               "i2p_design_remember",
               "i2p_design_reuse",
+              "i2p_design_feedback",
+              "i2p_design_correct",
               "i2p_design_optimize",
               "i2p_design_plan",
               "i2p_design_run",

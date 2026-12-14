@@ -116,6 +116,12 @@ def design_reuse(request, source, root):
     return reuse(request, source, root)
 
 
+def design_feedback(request, source, capture=False):
+    from .adapters.design_feedback import feedback
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return feedback(request, source, capture)
+
+
 def design_optimize(request, source):
     from .adapters.design_optimize import optimize
     registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)

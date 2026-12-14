@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.33.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.34.0-alpha.1` is the development baseline.
 
 ## Who does what
 
@@ -33,6 +33,10 @@ Use [component assemblies](docs/COMPONENT-ASSEMBLY.md) for stand-alone concepts 
 ## Soft surfaces and cover studies
 
 Use [soft surfaces](docs/SOFT-SURFACE.md) to explore a bicubic foam proposal, prescribe displacement with a declared compression curve and screen top cover strips. Start independently or reuse reference spans from a pinned G8 foam member. Keep the geometric checks, response assumptions and fabric limits separate.
+
+## Design feedback and correction
+
+Use i2p_design_feedback to diagnose nominal failures, compare a proposed repair with the baseline and test each edit by reversing it separately. After review, i2p_design_correct replays the diagnosis, generates and verifies local CAD and can save a checked G13 case. It preserves fixed targets and review gaps. See [Design feedback](docs/DESIGN-FEEDBACK.md).
 
 ## Engineering knowledge and reusable experience
 

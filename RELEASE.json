@@ -1,9 +1,9 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.33.0-alpha.1",
+  "version": "0.34.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 64,
+  "tools": 66,
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -129,6 +129,16 @@
     "tools": ["i2p_design_knowledge", "i2p_design_remember", "i2p_design_reuse"],
     "scope": "LOCAL_RUNS_ROOT",
     "authority": "CONCEPT_ONLY",
+    "manufacturing_status": "HOLD",
+    "production_release": "NONE",
+    "machine_execution": "DISABLED"
+  },
+  "design_feedback": {
+    "schema_version": "i2p-design-feedback/1.0",
+    "tools": ["i2p_design_feedback", "i2p_design_correct"],
+    "authority": "CONCEPT_ONLY",
+    "review_required": true,
+    "capture_default": false,
     "manufacturing_status": "HOLD",
     "production_release": "NONE",
     "machine_execution": "DISABLED"

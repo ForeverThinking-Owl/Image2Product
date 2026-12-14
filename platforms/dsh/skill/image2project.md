@@ -32,6 +32,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For nominal failures use i2p_design_feedback. Inspect the full design, remaining gaps and rollback checks with the user. Follow Design feedback in references/workflow.md. Only after review use i2p_design_correct on the original inputs. Keep capture optional and physical reinspection separate.
+
 Use i2p_design_knowledge for engineering rules or related local cases. Follow Design experience in references/workflow.md. Save replayed searches explicitly with i2p_design_remember. Use i2p_design_reuse only with the new target's constraints. Keep historical evidence separate from current checks.
 
 For constrained alternatives, use i2p_design_optimize on a selected G11 proposal. Follow Design optimization in references/workflow.md. Preserve fixed targets, original test conditions and warnings. Review the chosen design separately before CAD.
@@ -158,7 +160,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (64 active tools)
+# Image2Project tool workflow (66 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -192,6 +194,12 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Design feedback
+
+Use i2p_design_feedback with the current G11 inputs. Omit search for findings and adjustable controls. Supply a G12 search to test corrections under unchanged requirements. Only REVIEW_CORRECTION offers an execution digest. Review before, after, changes, revert_checks and residual warnings. Inspect corrected_plan.arguments with i2p_design_plan and compare plan_sha256. Never infer approval from a digest.
+
+After actual review call i2p_design_correct with the original diagnosis inputs and reviewed_feedback_sha256. Omit resume to generate fresh CAD or supply only verified corrected receipt pairs. Set remember to true only for deliberate local G13 capture. On CAD_STOPPED inspect failed_step and failed_phase. On CAPTURE_FAILED retain the verified resume for retry. Never change evidence to force success. A verified concept leaves manufacturing on hold.
 
 ## Design experience
 

@@ -15,6 +15,7 @@ LIMITS = ["The selected design is a hypothesis. Labels are not engineering input
 
 
 def preflight(result, steps, base, recipe, request, observations):
+    observations["stage"] = "component"
     model = components.assemble(base, recipe)
     foam = soft_surface.targets(model, recipe)
     _, eligible = topology.members(model)
@@ -24,9 +25,9 @@ def preflight(result, steps, base, recipe, request, observations):
     steps.append(("component", dict(recipe=recipe)))
     surface = None
     if "study" in request:
+        observations["stage"] = "surface"
         surface = soft_surface.study(request["study"], foam)
-        if observations is not None:
-            observations["surface"] = surface
+        observations["surface"] = surface
         pattern = surface["pattern"]
         result["surface"] = dict(pattern_status=pattern["status"], failed_strips=pattern["failed_strips"],
                                  response_status=surface["surface"]["response"]["status"])
@@ -34,6 +35,7 @@ def preflight(result, steps, base, recipe, request, observations):
             result["warnings"].append("COVER_"+pattern["status"])
         steps.append(("surface", dict(study=request["study"])))
     if "design" in request:
+        observations["stage"] = "topology"
         zones = topology.subdivision({}, eligible, surface, request["design"])
         result["zones"] = dict(target_id=zones["target_id"], basis=zones["basis"],
                                nominal_cells=len(zones["layout"]["cells"]), checks_pending=zones["checks_pending"])
@@ -41,6 +43,8 @@ def preflight(result, steps, base, recipe, request, observations):
 
 
 def compile_plan(request, source, observations=None):
+    if observations is None:
+        observations = {}
     _fields(request, (), ("briefs", "subjects", "host", "available_tools", "target_id", *OPTIONS), "design")
     require(all(isinstance(request[k], dict) for k in OPTIONS if k in request), "Omit unspecified design sections")
     start = {k: v for k, v in request.items() if k not in OPTIONS}
@@ -77,6 +81,7 @@ def compile_plan(request, source, observations=None):
         result["warnings"].append("NO_FAMILY_INFERENCE")
     if kit is not None:
         require(recipe is None and proposal is None, "A kit is a standalone proposal")
+        observations["stage"] = "kit"
         gaps = kit_gaps(row["family"], kit)
         if gaps:
             return dict(result, status="NEED_KIT_INPUTS", missing=gaps)
@@ -88,6 +93,7 @@ def compile_plan(request, source, observations=None):
             return dict(result, status=row["action"], choices=choices)
     steps, base = [], []
     if proposal is not None:
+        observations["stage"] = "structure"
         require(row["rigid_action"] == "CHOOSE_LAYOUT", "No rigid layout available for this target")
         _fields(proposal, (), ("layout", "parameters", "definition", "profiles"), "rigid proposal")
         if "layout" not in proposal and not suggested:
@@ -104,6 +110,7 @@ def compile_plan(request, source, observations=None):
         result["scope"] = "LAYERED_CONCEPT" if not base else "EXTENDED_RIGID_CONCEPT"
     comparison = compare_roles(item, base, kit, recipe)
     result["role_review"] = comparison
+    observations["roles"] = comparison
     if comparison["status"] != "SAME_ROLE_COUNTS":
         result["warnings"].append(comparison["status"])
     # Bind design inputs and calculated summaries, independently of host tool visibility.

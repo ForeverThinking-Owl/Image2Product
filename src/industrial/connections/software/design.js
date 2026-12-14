@@ -67,18 +67,21 @@ async function dispatch(context,verifyOnly){
     const [handler,id,pin,parents]=actions.get(kind)
     const request=Object.assign({},inputs,...parents.map(k=>pairs.get(k)))
     const reused=Object.hasOwn(resume,id)
+    let phase=reused?'CHECKPOINT':'GENERATION'
     try{
       if(context.signal?.aborted)throw Error('Design run cancelled')
       const output=reused?resume:await handler({...context,args:request,check:false})
       const pair={[id]:output[id],[pin]:output[pin]}
+      if(!reused)phase='READBACK'
       const checked=await handler({...context,check:true,args:{...scope,...pair}})
+      phase='INPUT_BINDING'
       const original=await readRegular(path.dirname(checked.receipt_file),checked.files['request.json'])
       if(!original.equals(bytes(request)))throw Error('Receipt inputs do not match this design and its parents')
       pairs.set(kind,pair)
       Object.assign(pins,pair)
       completed.push({kind,reused,...checked})
     }catch(error){
-      return {...result,ok:false,status:'STOPPED',failed_step:kind,error:String(error.message||error)}
+      return {...result,ok:false,status:'STOPPED',failed_step:kind,failed_phase:phase,error:String(error.message||error)}
     }
   }
   const next=plan.steps[end]?.kind
@@ -100,21 +103,56 @@ export const designKnowledge=context=>queryCases(context,'design_knowledge')
 export const designReuse=context=>queryCases(context,'design_reuse')
 
 export async function designRemember(context){
-  const {args,store,config,runsRoot,signal}=context
-  const {resume,...inputs}=args
+  const {resume,...inputs}=context.args
   const {record,verification}=await readDesign({...context,args:inputs},'design_prepare')
-  const receipts={}
+  let completed=[]
   if(resume!==undefined){
     if(!verification)throw Error('No selected design to verify')
     const result=await dispatch({...context,args:{...verification,resume,
       reviewed_plan_sha256:record.plan_sha256}},true)
     if(!result.ok||result.status!=='CANDIDATES_VERIFIED'||!result.completed.every(row=>row.reused))
       throw Error(result.error??'Incomplete verification')
-    for(const row of result.completed)receipts[row.kind]=row[actions.get(row.kind)[2]]
+    completed=result.completed
   }
+  return publishCase(context,record,completed)
+}
+
+async function publishCase(context,record,completed){
+  const {args,store,config,runsRoot,signal}=context
+  const receipts={}
+  for(const row of completed)receipts[row.kind]=row[actions.get(row.kind)[2]]
   if(store&&sha(bytes(await store.source()))!==args.source_binding_sha256)throw Error('Source changed before capture')
   if(signal?.aborted)throw Error('Capture cancelled')
   await fs.mkdir(runsRoot,{recursive:true})
   return runConnector('design_remember',{root:await fs.realpath(runsRoot),record,receipts},
     {configured:config.pythonPath,signal})
+}
+
+export const designFeedback=context=>readDesign(context,'design_feedback')
+
+export async function designCorrect(context){
+  const {reviewed_feedback_sha256,remember=false,resume,...args}=context.args
+  if(typeof remember!=='boolean'||!digest(reviewed_feedback_sha256)||!args.search)
+    throw Error('Supply the original search, a reviewed correction digest and an optional boolean remember')
+  const {record,...report}=await readDesign({...context,args},'design_feedback',{capture:remember})
+  if(report.status!=='REVIEW_CORRECTION'||report.feedback_sha256!==reviewed_feedback_sha256)
+    throw Error('Blocked or changed correction. Review fresh design feedback before execution.')
+  const cad=await dispatch({...context,args:{...report.corrected_plan.arguments,resume,
+    reviewed_plan_sha256:report.plan_sha256}},false)
+  const result={...report,next_call:null,cad,cad_status:cad.status,resume:cad.resume,
+    capture_status:remember?'NOT_SAVED':'NOT_REQUESTED'}
+  if(!cad.ok||cad.status!=='CANDIDATES_VERIFIED'){
+    return {...result,ok:false,status:'CAD_STOPPED',failed_step:cad.failed_step,
+      failed_phase:cad.failed_phase,error:cad.error}
+  }
+  if(remember){
+    try{
+      const saved=await publishCase(context,record,cad.completed)
+      result.case_sha256=saved.case_sha256
+      result.capture_status=saved.status
+    }catch(error){
+      return {...result,ok:false,status:'CAPTURE_FAILED',error:String(error.message||error)}
+    }
+  }
+  return {...result,status:'CORRECTION_VERIFIED'}
 }

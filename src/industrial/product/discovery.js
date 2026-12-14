@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse} from '../connections/software/design.js'
+import {designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -94,7 +94,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[designKnowledge,'i2p_design_knowledge'],[designRemember,'i2p_design_remember'],
+    const names=new Map([[designFeedback,'i2p_design_feedback'],[designCorrect,'i2p_design_correct'],
+      [designKnowledge,'i2p_design_knowledge'],[designRemember,'i2p_design_remember'],
       [designReuse,'i2p_design_reuse'],[designOptimize,'i2p_design_optimize'],[designPlan,'i2p_design_plan'],[designRun,'i2p_design_run'],
       [topologyPlan,'i2p_topology_plan'],[topologyCad,'i2p_topology_cad'],
       [surfaceStudy,'i2p_surface_study'],[surfaceCad,'i2p_surface_cad'],
@@ -104,7 +105,7 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
       [structurePreflight,'i2p_structure_preflight'],[structureWorkflow,'i2p_structure_workflow']])
     const name=names.get(handler)+(check&&[topologyCad,surfaceCad,componentCad,structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
     register({name,description,parameters,output,
-      isConcurrencySafe:()=>check,timeoutMs:handler===designRun?1500000:[topologyCad,surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
+      isConcurrencySafe:()=>check,timeoutMs:[designRun,designCorrect].includes(handler)?1500000:[topologyCad,surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
       async execute(args,exec){
         return safeResult(async()=>{
           if(Object.keys(args).some(k=>!Object.hasOwn(parameters.properties,k)))throw Error('Unexpected structure CAD input')
@@ -281,6 +282,11 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object({...project,search,selection,search_sha256:binding,resume:checkpoint},['target_id','search','search_sha256']),designRemember)
   cadTool(true,'Test a local case against a new G12 target and its own allowed choices, bounds and priorities. Recompute nominal checks. No writes or CAD.',
     object({...project,search,case_sha256:binding},['target_id','search','case_sha256']),designReuse)
+  cadTool(true,'Diagnose a G11 proposal. Add a G12 search to obtain a bounded correction, change-by-change rollback checks and a review digest. No CAD or writes.',
+    object({...project,search,selection},['target_id']),designFeedback)
+  cadTool(false,'Repeat the original diagnosis inputs with the reviewed feedback digest. Generate and recheck only that corrected concept. Optional corrected checkpoint and explicit local case capture.',
+    object({...project,search,selection,reviewed_feedback_sha256:binding,resume:checkpoint,remember:{type:'boolean'}},
+      ['target_id','search','reviewed_feedback_sha256']),designCorrect)
   cadTool(true,'Omit search for adjustable G11 inputs. Supply search for a finite grid including the baseline. Vary only listed design inputs, enforce hard bounds and cover limits, then rank by ordered objectives. Return a review handoff without running CAD.',
     object({...project,search,selection},['target_id']),designOptimize)
   cadTool(true,'Infer alternative structures from subjects or briefs. Select target_id and add a rigid proposal, role kit or recipe. Preflight optional study and design without writing CAD.',
