@@ -8,6 +8,15 @@ const valid=id=>typeof id==='string'&&/^[0-9a-f]{32}$/.test(id)
 
 async function parent(args,store,runsRoot){
   const {preview_id:id,receipt_sha256:pin}=args
+  // An internal G11 standalone kit can bind directly to a discovery source.
+  // The public G8 input schema never accepts this context.
+  if(args.design_context!==undefined){
+    const context=args.design_context
+    if(context?.schema_version!=='i2p-design/1.0'||!digest(context.plan_sha256)||
+       context.source_binding_sha256!==(store?sha(bytes(await store.source())):null))
+      throw Error('Invalid or stale design context')
+    if(id===undefined&&pin===undefined)return {folder:null,pin:null}
+  }
   if(!store&&id===undefined&&pin===undefined)return {folder:null,pin:null}
   if(!valid(id)||!digest(pin))throw Error('Supply both G2 preview_id and receipt_sha256')
   const folder=path.join(await scope(store,runsRoot,false),id)

@@ -1,5 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
+import {designPlan,designRun} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -93,7 +94,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[topologyPlan,'i2p_topology_plan'],[topologyCad,'i2p_topology_cad'],
+    const names=new Map([[designPlan,'i2p_design_plan'],[designRun,'i2p_design_run'],
+      [topologyPlan,'i2p_topology_plan'],[topologyCad,'i2p_topology_cad'],
       [surfaceStudy,'i2p_surface_study'],[surfaceCad,'i2p_surface_cad'],
       [componentAssembly,'i2p_component_assembly'],[componentCad,'i2p_component_cad'],
       [structureCad,'i2p_structure_cad'],[structureProcess,'i2p_structure_process'],
@@ -101,7 +103,7 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
       [structurePreflight,'i2p_structure_preflight'],[structureWorkflow,'i2p_structure_workflow']])
     const name=names.get(handler)+(check&&[topologyCad,surfaceCad,componentCad,structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
     register({name,description,parameters,output,
-      isConcurrencySafe:()=>check,timeoutMs:[topologyCad,surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
+      isConcurrencySafe:()=>check,timeoutMs:handler===designRun?1500000:[topologyCad,surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
       async execute(args,exec){
         return safeResult(async()=>{
           if(Object.keys(args).some(k=>!Object.hasOwn(parameters.properties,k)))throw Error('Unexpected structure CAD input')
@@ -254,6 +256,18 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object({host,run_id:runIdSchema,source_binding_sha256:binding,available_tools:list(string(),256),
       subjects:list(subject,16,1),briefs:list(brief,16,1),target_id:string(),proposal:design,resume,
       scenario,profile:preflight,trial}),structureWorkflow)
+  const project={host,run_id:runIdSchema,source_binding_sha256:binding,available_tools:list(string(),256),
+    subjects:list(subject,16,1),briefs:list(brief,16,1),target_id:string(),
+    proposal:object(design.properties),recipe,study:surfaceSpec,design:zoneDesign,
+    kit:object({source:string(240),materials:mapOf(material),sections:mapOf(section),
+      modules:{type:'integer',minimum:1,maximum:15}})}
+  const checkpoint=object({preview_id:string(32),receipt_sha256:binding,component_id:string(32),component_sha256:binding,
+    surface_id:string(32),surface_sha256:binding,topology_id:string(32),topology_sha256:binding})
+  cadTool(true,'Infer alternative structures from subjects or briefs. Select target_id and add a rigid proposal, role kit or recipe. Preflight optional study and design without writing CAD.',
+    object(project),designPlan)
+  cadTool(false,'Repeat reviewed design inputs with reviewed_plan_sha256 to run and check local CAD candidates. Optionally stop after one stage or resume with receipt pairs. No production release.',
+    object({...project,reviewed_plan_sha256:binding,stop_after:choice(['structure','component','surface','topology']),
+      resume:checkpoint},['target_id','reviewed_plan_sha256']),designRun)
   expose('structure_draft',
     'Draft a rectangular concept. Start with layout alone for required parameters and an editable definition. Use custom with a definition to recompose. A run requires one subject, host and current guide binding. No CAD or revision.',
     object(proposal,['layout']))

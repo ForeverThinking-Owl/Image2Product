@@ -96,6 +96,12 @@ def structure_verify(folder, receipt_sha256, study_id, study_sha256, scenario, c
     return verify(folder, receipt_sha256, study_id, study_sha256, scenario, configuration(configuration_values))
 
 
+def design_plan(request, source):
+    from .adapters.design_plan import compile_plan
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return compile_plan(request, source)
+
+
 def structure_workflow(request, source, folder, configuration_values=None):
     from .adapters.structure_workflow import workflow
     registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)

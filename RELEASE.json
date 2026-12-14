@@ -1,9 +1,9 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.30.0-alpha.1",
+  "version": "0.31.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 58,
+  "tools": 60,
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -101,6 +101,14 @@
     "schema_version": "i2p-topology/1.0",
     "tools": ["i2p_topology_plan", "i2p_topology_cad", "i2p_topology_cad_check"],
     "algorithms": ["geometry.contact_graph", "geometry.adaptive_surface"],
+    "authority": "CONCEPT_ONLY",
+    "manufacturing_status": "HOLD",
+    "production_release": "NONE",
+    "machine_execution": "DISABLED"
+  },
+  "design_orchestration": {
+    "schema_version": "i2p-design/1.0",
+    "tools": ["i2p_design_plan", "i2p_design_run"],
     "authority": "CONCEPT_ONLY",
     "manufacturing_status": "HOLD",
     "production_release": "NONE",

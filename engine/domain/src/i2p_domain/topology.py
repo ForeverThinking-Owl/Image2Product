@@ -17,7 +17,7 @@ def connectivity(nodes, contacts):
     return dict(graph, contacts=contacts)
 
 
-def product(geometry, report):
+def members(geometry):
     nodes, parts = {}, {}
     definitions = {item["id"]: item for item in geometry["instances"]}
     for part in geometry["members"]:
@@ -32,6 +32,11 @@ def product(geometry, report):
                                    wraps=part.get("inner"), eligible=eligible and all(1 <= s <= 10000 for s in spans)))
         if node["layers"][-1]["eligible"]:
             parts[key] = part
+    return nodes, parts
+
+
+def product(geometry, report):
+    nodes, parts = members(geometry)
     summary = connectivity(nodes, report["contacts"])
     return dict(summary, nodes=list(nodes.values()), groups=geometry["component_groups"],
                 targets=list(parts), evidence="G8_PLANAR_CONTACTS"), parts
@@ -40,6 +45,11 @@ def product(geometry, report):
 def plan(geometry, report, surface, design):
     graph, parts = product(geometry, report)
     result = dict(ok=True, **LIMITS, scope=SCOPE, product=graph, status="SELECT_MEMBER")
+    return subdivision(result, parts, surface, design)
+
+
+def subdivision(result, parts, surface, design):
+    """Allow preflight on nominal members without inferring actual CAD contacts."""
     if surface is not None:
         result["surface_reference"] = dict(target_id=surface["reference"]["foam_id"],
                                            states=["free"] + (["compressed"] if surface["surface"]["compressed"] else []),

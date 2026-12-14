@@ -142,11 +142,11 @@ def _relations(subject, parts, visible):
             node = parents[node]
 
 
-def _variants(card, parts, relations):
+def _variants(card, parts, relations, signal_states=DIRECT):
     """Keep generic role links separate from claims about individual instances."""
     by_role = {}
     for key, part in parts.items():
-        if part["state"] in DIRECT:
+        if part["state"] in signal_states:
             by_role.setdefault(part["role"], []).append(key)
     observed = set()
     for edge in relations:

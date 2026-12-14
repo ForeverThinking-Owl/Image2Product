@@ -1,4 +1,4 @@
-# Image2Project tool workflow (58 active tools)
+# Image2Project tool workflow (60 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Design orchestration
+
+Use i2p_design_plan with current host capabilities, available_tools and G0 subjects or independent G7 briefs. Resolve conflicts and grouped products first. Keep cabinet and rotating shelf profile checks separate. Repeat with target_id. Compare leading alternatives, distinguishing roles, reported links, unresolved roles and questions. Preserve ties. Never parse labels into nominal targets.
+
+Use proposal for rigid G1 geometry, optionally followed by a G8 recipe. An empty proposal requests the missing parameters or a layout choice. For an independent layered concept use recipe or kit. An empty kit reports the missing inputs. Supply a rationale in source, materials and role-keyed G8 sections. Use seat with explicit modules and optional backrest and paired armrest, deck with optional mattress and headboard, or tabletop with leg for four corners or pedestal and optional base. Use explicit recipes for other placements. Optionally supply study for a foam_id and design for an eligible target_id, using the same member when combined. Review role counts, assumptions, warnings, limits and pending CAD checks.
+
+On REVIEW_PLAN repeat the original inputs with reviewed_plan_sha256 in i2p_design_run after design review. The digest alone grants no permission. Use stop_after for structure, component, surface or topology when present. Keep the full resume object and repeat with the original inputs and digest to verify the completed prefix and continue. A complete replay only checks files. Report STOPPED, failed_step and the verified prefix on failure. Preserve all warnings even on CANDIDATES_VERIFIED. Use rigid_handoff for the rigid parent alone. No automatic process, approval or device action follows.
 
 ## Structure workflow
 
