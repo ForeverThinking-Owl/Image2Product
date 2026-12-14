@@ -146,6 +146,21 @@ def assembly_check(request, source, verified=None):
     return check(request, source, verified)
 
 
+def mechanics_model(request, source, verified=None):
+    from .adapters.mechanics import model
+    return model(request, source, verified)
+
+
+def mechanics_check(request, source, verified=None):
+    from .adapters.mechanics import check
+    return check(request, source, verified)
+
+
+def mechanics_feedback(request, source, verified=None):
+    from .adapters.mechanics import feedback
+    return feedback(request, source, verified)
+
+
 def process_catalog(request, source):
     from i2p_domain.process_plan import catalog
     return catalog(request, source)

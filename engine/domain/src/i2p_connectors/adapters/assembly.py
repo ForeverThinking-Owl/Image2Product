@@ -10,9 +10,10 @@ OPTIONS = ("placements", "interfaces")
 DESIGN = ("model_sha256", "decisions")
 
 
-def model(request, source, verified=None):
+def model(request, source, verified=None, *, geometry=None):
     _fields(request, BASE, OPTIONS, "assembly model")
-    geometry = {}
+    if geometry is None:
+        geometry = {}
     route = plan(request["study"], source, verified, geometry=geometry)
     require(route["route_sha256"] == request["route_sha256"], "Changed process route. Repeat G18 planning")
     result = assembly_model.build(request, route, geometry)
@@ -20,10 +21,10 @@ def model(request, source, verified=None):
     return result
 
 
-def design(request, source, verified=None):
+def design(request, source, verified=None, *, geometry=None):
     _fields(request, (*BASE, *DESIGN), OPTIONS, "connection design")
     args = {k: v for k, v in request.items() if k not in DESIGN}
-    graph = model(args, source, verified)
+    graph = model(args, source, verified, geometry=geometry)
     require(graph["model_sha256"] == request["model_sha256"], "Changed contact model. Review interfaces again")
     result = connection_design.resolve(graph, request["decisions"])
     result["design_sha256"] = fingerprint(dict(request=request, result=result))

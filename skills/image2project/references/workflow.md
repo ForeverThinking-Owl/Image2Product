@@ -1,4 +1,4 @@
-# Image2Project tool workflow (81 active tools)
+# Image2Project tool workflow (84 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Component mechanics
+
+Repeat G19 design arguments with design_sha256 in i2p_mechanics_model. Preserve the original study, root archive binding and any component checkpoint. Inspect issues, floor_parts, fixed_points_mm and scenario_template. Never infer hidden supports from anchor_part_id. Use sourced decimal strings, global XYZ in mm and forces in N.
+
+Pass the same arguments, mechanics_sha256 and scenario to i2p_mechanics_check. Declare each uniform box as RIGID (no member strength), BEAM_X or COLUMN_Z. Reuse G17 density with "G17". Source every mass, hardware allocation, interface, limit and load case. Use null for unresolved member, hardware, transfer or capacity. Only REST may take compression alone. Give every part a UDL total including zeros. Null reactions request a unique vertical solution. Lateral loads require an independent full ledger. Inspect stability even when reactions are indeterminate. Report rigid_only, pending_cases, individual findings and HOLD.
+
+For automatic vertical cases call i2p_mechanics_feedback with the same check inputs, check_sha256 and search containing source and positions_mm keyed by support ID. Review at most 32 combinations. Replay the proposed scenario before any separate design change. Never weaken demand, change an allowable or treat a static witness as tested performance. Keep the reviewed cabinet intake separate.
 
 ## Component assembly planning
 

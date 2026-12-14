@@ -1567,11 +1567,12 @@
             "availability": "not_probed",
             "requires": ["Python", "G17 inputs or sourced parts", "Declared profiles for equipment checks"],
             "reference": null,
-            "notes": "Offline routing, cost estimates, connection design and staged assembly screening. Reviewed cabinet intake remains separate.",
+            "notes": "Offline routing, cost estimates, connection design, staged assembly and conditional static checks. Reviewed cabinet intake remains separate.",
             "provider_kind": "engineering_software",
             "execution_route": "legacy_tools",
             "tool_names": ["i2p_process_catalog", "i2p_process_plan", "i2p_process_check",
-                           "i2p_assembly_model", "i2p_assembly_design", "i2p_assembly_check"]
+                           "i2p_assembly_model", "i2p_assembly_design", "i2p_assembly_check",
+                           "i2p_mechanics_model", "i2p_mechanics_check", "i2p_mechanics_feedback"]
           }
         ]
       },

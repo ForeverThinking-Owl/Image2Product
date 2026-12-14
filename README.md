@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.39.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.40.0-alpha.1` is the development baseline.
 
 ## Who does what
 
@@ -35,6 +35,8 @@ Use [component assemblies](docs/COMPONENT-ASSEMBLY.md) for stand-alone concepts 
 Use [soft surfaces](docs/SOFT-SURFACE.md) to explore a bicubic foam proposal, prescribe displacement with a declared compression curve and screen top cover strips. Start independently or reuse reference spans from a pinned G8 foam member. Keep the geometric checks, response assumptions and fabric limits separate.
 
 ## Component connections and assembly
+
+Use [G20 mechanics](docs/MECHANICS.md) to trace loads from a pinned G19 design through individual connections to the floor. Check tipping independently, screen selected beams and columns, and compare declared support locations under unchanged demands. These conditional checks carry no physical load rating.
 
 Use [G19 assembly design](docs/ASSEMBLY-DESIGN.md) to review a G18 study as a contact graph. Resolve attachment methods, reconcile G17 hardware and search staged placement paths in an explicit workspace. Inspect the numbered SVG, tool checks and per-step translations. Keep reviewed cabinet motion and manufacturing evidence separate.
 

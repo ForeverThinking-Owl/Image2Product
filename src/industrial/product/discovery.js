@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
+import {mechanicsModel,mechanicsCheck,mechanicsFeedback,assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -96,7 +96,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[assemblyModel,'i2p_assembly_model'],[assemblyDesign,'i2p_assembly_design'],[assemblyCheck,'i2p_assembly_check'],
+    const names=new Map([[mechanicsModel,'i2p_mechanics_model'],[mechanicsCheck,'i2p_mechanics_check'],[mechanicsFeedback,'i2p_mechanics_feedback'],
+      [assemblyModel,'i2p_assembly_model'],[assemblyDesign,'i2p_assembly_design'],[assemblyCheck,'i2p_assembly_check'],
       [processCatalog,'i2p_process_catalog'],[processPlan,'i2p_process_plan'],[processCheck,'i2p_process_check'],
       [supplyCatalog,'i2p_supply_catalog'],[supplySelect,'i2p_supply_select'],[supplyBom,'i2p_supply_bom'],
       [designStructures,'i2p_design_structures'],[designSearch,'i2p_design_search'],
@@ -393,6 +394,34 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object(connections,connectionKeys),assemblyDesign)
   cadTool(true,'Repeat G19 design inputs with design_sha256 and a staged scenario. Search placement orders, continuous translations, fixtures and listed tools. Return an illustrated guide for review.',
     object({...connections,design_sha256:binding,scenario:staged},[...connectionKeys,'design_sha256','scenario']),assemblyCheck)
+  const staticModel={...connections,design_sha256:binding}
+  const staticKeys=[...connectionKeys,'design_sha256']
+  const sectionProperties=object(Object.fromEntries(['elastic_modulus_MPa','shear_modulus_MPa',
+    'shear_correction_factor','allowable_bending_MPa','allowable_shear_MPa','max_deflection_mm',
+    'min_span_to_thickness','max_deflection_to_span','allowable_compression_MPa','allowable_tension_MPa',
+    'elastic_compression_limit_MPa','elastic_tension_limit_MPa','effective_length_x_mm','effective_length_y_mm',
+    'buckling_safety_factor','max_abs_axial_change_mm'].map(k=>[k,scalar])))
+  const staticPoint={id:string(120),part_id:string(),point_mm:vector}
+  const transfer=object({source:string(240),points_mm:list(vector,64,1),capacity:nullable(object({
+    tension_allowable_N:scalar,compression_allowable_N:scalar,shear_allowable_N:scalar},['compression_allowable_N']))},
+    ['source','capacity'])
+  const statics=all({source:string(240),gravity_m_s2:scalar,min_tipping_margin_mm:scalar,
+    members:mapOf(nullable(all({kind:choice(['RIGID','BEAM_X','COLUMN_Z']),source:string(240),
+      density_kg_m3:string(38),properties:nullable(sectionProperties)}))),
+    hardware:mapOf(nullable(all({part_id:string(),point_mm:vector,source:string(240),unit_mass_kg:string(38)}))),
+    transfers:mapOf(nullable(transfer)),
+    supports:list(all({...staticPoint,source:string(240),friction_coefficient:scalar,normal_allowable_N:scalar}),32,3),
+    load_cases:list(all({id:string(120),source:string(240),point_loads:list(all({...staticPoint,force_N:vector}),16),
+      uniform_vertical_load_N:mapOf(scalar),reactions}),8,1)})
+  const staticCheck={...staticModel,mechanics_sha256:binding,scenario:statics}
+  const caseKeys=[...staticKeys,'mechanics_sha256','scenario']
+  cadTool(true,'Replay a pinned G19 design. Inspect G17 density, hardware, contact directions and fixed force points for static screening.',
+    object(staticModel,staticKeys),mechanicsModel)
+  cadTool(true,'Rebuild the G20 model. Check sourced self-weight, load cases, tipping, reaction balance, transfers, beams and columns. No physical rating.',
+    object(staticCheck,caseKeys),mechanicsCheck)
+  cadTool(true,'Replay a pinned G20 check. Evaluate up to 32 support combinations with unchanged vertical loads and limits. Review only.',
+    object({...staticCheck,check_sha256:binding,search:all({source:string(240),positions_mm:mapOf(list(vector,32,1))})},
+      [...caseKeys,'check_sha256','search']),mechanicsFeedback)
   const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
     sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
     profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),
