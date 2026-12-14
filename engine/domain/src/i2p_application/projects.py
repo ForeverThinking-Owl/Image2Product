@@ -1,0 +1,213 @@
+"""Two public project actions. Keep local CAD publication conditional on the reviewed head."""
+import json
+import re
+import uuid
+import time
+from datetime import datetime, timezone
+from i2p_domain.discovery import _fields
+from i2p_domain.project_engineering import build, differences
+from i2p_domain.project_intent import merge
+from i2p_domain.project_page import page
+from i2p_math.contracts import require, integer
+from .revisions import decode, sha
+
+APPROVE = {"确认","确认方案","确认设计","approve","confirm","确认并导出","approve and export"}
+EXPORT = {"导出","export","重试","retry","确认并导出","approve and export"}
+RESUME = {"","恢复","继续","查看","状态","resume","status","history","历史","按你的建议继续"}
+CAD = {"request.json","geometry.json","assembly.step","model.glb","exploded.svg","report.json",
+       "layers.csv","materials.csv","index.html"}
+DELIVERY = CAD | {"model.html","receipt.json","project.json"}
+
+
+def encode(value):
+    return json.dumps(value,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def history(store, pin, doc):
+    while doc:
+        yield pin,doc
+        if not doc["parent"]:
+            require(doc["revision"]==1,"Missing project parent")
+            break
+        pin = doc["parent"]
+        parent = store.fetch(pin)
+        require(parent["revision"]+1==doc["revision"], "Broken revision chain")
+        doc = parent
+
+
+def output(store, pin, doc, action="", notice=None, execute=False):
+    ir = doc["product_ir"]
+    reviewed = doc["state"]=="REVIEWED"
+    folder = store.folder/pin
+    delivery = None
+    failure = None
+    if reviewed:
+        try:
+            delivery = store.delivery(pin,DELIVERY)
+            if not delivery:
+                failure = store.record_failure(pin)
+        except (ValueError,OSError,KeyError,TypeError):
+            failure = dict(error="Delivery integrity check failed. Retry local CAD to replace the broken package.")
+    files = dict(review=str(folder/"index.html"),project=str(folder/"project.json"))
+    if delivery:
+        files.update(package=str(delivery/"project.zip"),report=str(delivery/"index.html"),
+                     model=str(delivery/"model.html"),step=str(delivery/"assembly.step"))
+    facts = ir["facts"]
+    parts = ir["parts"]
+    result = dict(ok=True,project_id=store.key,revision=doc["revision"],
+                  state="EXPORTED" if delivery else doc["state"],engineering_status=ir["engineering_status"],
+                  manufacturing_status="HOLD",production_release="NONE",machine_execution="DISABLED",
+                  counts={k:len(ir.get(k,[])) for k in ("parts","connections","loads","tolerances","operations","criteria")},
+                  envelope_mm=ir.get("envelope_mm"),clear_height_mm=ir.get("clear_height_mm"),
+                  failed=ir.get("failed",0),open_items=ir["blockers"],files=files,
+                  known={k:f["value"] for k,f in facts.items() if f["basis"]=="USER" and k not in ("members","holes","pin_fit")},
+                  assumptions={k:f["value"] if k!="members" else len(f["value"]) for k,f in facts.items() if f["basis"]!="USER"},
+                  changes={k:v for k,v in doc["delta"].items() if k!="design_sha256"},questions=[])
+    result["evaluated"] = {k:sum(row["status"]!="INCOMPLETE" for row in ir.get(k,[]))
+                           for k in ("loads","tolerances","criteria")}
+    if ir.get("actions"):
+        result["priority_actions"] = ir["actions"][:3]
+    if doc["image"]:
+        result["image"] = dict(doc["image"],interpretation="HOST_OBSERVATIONS_ONLY")
+    if ir["required"]:
+        result.update(next="COMPLETE_BRIEF",questions=[dict(fields=ir["required"],prompt=
+                      "Provide only the missing overall dimensions or support arrangement. A span layout or single sheet can be proposed.")])
+    elif not reviewed:
+        result.update(next="REVIEW",questions=[dict(prompt="Review dimensions, assumptions and open items together. Approve, approve and export local CAD, or edit.")])
+    elif delivery:
+        result.update(next="OPEN_OR_EDIT")
+    else:
+        result.update(next="RETRY" if failure else "EXPORT_OR_EDIT")
+        if failure:
+            result.update(last_error=failure["error"])
+        lease = store.lease(pin)
+        if lease.get("expires",0)>time.time():
+            result.update(next="RESUME",state="EXPORTING",retry_after=lease["expires"])
+        elif execute:
+            job = uuid.uuid4().hex
+            store.lease(pin,encode(dict(job=job,expires=time.time()+480)))
+            result.update(export_task=dict(pin=pin,recipe=ir["recipe"],job=job))
+    if notice:
+        result["notice"] = notice
+    if action in ("history","历史"):
+        result["history"] = [dict(revision=d["revision"],state=d["state"],created=d["created"],
+                                  changed=d["delta"]["parameters"],review=str(store.folder/p/"index.html"))
+                             for p,d in history(store,pin,doc)]
+    selected = next((k for k in parts if action==k.lower() or action=="查看"+k.lower()),None)
+    if selected:
+        result.update(part=parts[selected],related=[c for c in ir["connections"].values() if selected in c["parts"]])
+    return result
+
+
+def publish(store, pin, doc, task):
+    require(pin==task["pin"] and doc["state"]=="REVIEWED", "Design changed. Discard stale export and resume.")
+    require(store.lease(pin).get("job")==task.get("job") and task.get("job"), "Superseded export")
+    if "error" in task:
+        store.lease(pin,encode({}))
+        store.record_failure(pin,encode(dict(error=task["error"][:800],created=now())))
+        return output(store,pin,doc)
+    assets = store.candidate(task["component_id"],task["component_sha256"],CAD)
+    request,report = (decode(assets[k+".json"]) for k in ("request","report"))
+    ir = doc["product_ir"]
+    context = request["design_context"]
+    require(context["plan_sha256"]==pin and context["target_id"]==store.key and request["recipe"]==ir["recipe"],
+            "CAD revision mismatch")
+    contacts = {tuple(sorted((c["from"],c["to"])))+(c["normal_axis"],) for c in report["contacts"]}
+    expected = {tuple(c["parts"])+(c["axis"],) for c in ir["connections"].values()}
+    require(report["ok"] is True and not report["unconfirmed_box_contacts"] and contacts==expected
+            and report["step_solids"]==len(ir["parts"])
+            and sorted(p["instance"] for p in report["members"])==sorted(ir["parts"]), "CAD assembly mismatch")
+    assets["model.html"] = assets.pop("index.html")
+    assets["index.html"] = page(doc,True)
+    assets["project.json"] = encode(doc)
+    require(sha(assets["project.json"])==pin,"Revision serialization changed")
+    assets["manifest.json"] = encode(dict(schema_version="i2p-project-delivery/1.0",revision_sha256=pin,
+            created=now(),files={k:sha(v) for k,v in assets.items()},production_release="NONE"))
+    store.publish(pin,assets)
+    store.lease(pin,encode({}))
+    return output(store,pin,doc)
+
+
+def dispatch(repository, operation, root, request, image=None, environment=None):
+    if operation=="project_publish":
+        store = repository(root,request["project_id"])
+        with store.locked():
+            return publish(store,*store.load(),request)
+    start = operation=="project_start"
+    _fields(request, ("brief",) if start else ("project_id",),
+            ("request_id","changes","observations")+(("reuse_project_id",) if start else ("reply","expected_revision")),
+            "project request")
+    text = request["brief"] if start else request.get("reply","")
+    require(isinstance(text,str) and len(text)<=4000 and (not start or text.strip() or image), "Enter a short brief or image")
+    key = request.get("request_id")
+    if "request_id" in request:
+        require(isinstance(key,str) and re.fullmatch("[A-Za-z0-9_.-]{1,96}",key),"Invalid request id")
+    project_id = (sha(("i2p-project:"+key).encode())[:32] if key else uuid.uuid4().hex) if start else request["project_id"]
+    store = repository(root,project_id,start)
+    command = sha(encode([request,image and image["sha256"]]))
+    action = "" if start else text.strip().lower().rstrip("。.!！")
+    edits = request.get("changes",{})
+    observations = request.get("observations",{})
+    with store.locked():
+        pin,old = store.load()
+        if old and key:
+            for prev,d in history(store,pin,old):
+                if d["request_id"]==key:
+                    require(command==d["command"],"Request id already used with different inputs")
+                    return output(store,pin,old,notice="Already recorded at revision "+str(d["revision"]),
+                                  execute=prev==pin and action in EXPORT)
+        require(start==(old is None),"Project already exists or unavailable")
+        if "expected_revision" in request:
+            require(integer(request["expected_revision"],"revision",1,10**9)==old["revision"],"Stale revision. Resume first.")
+        if old and not key and action not in EXPORT and old["command"]==command:
+            return output(store,pin,old,notice="This change is already recorded. Use a new request id to repeat it.")
+        previous = old["product_ir"] if old else {}
+        review = not start and action in APPROVE
+        if not start and (review or action in EXPORT):
+            require(not edits and not observations,"Apply edits before approving or exporting")
+            if old["state"]=="REVIEWED" or not review or previous["required"]:
+                notice = None if old["state"]=="REVIEWED" else "Complete and review this design before exporting."
+                return output(store,pin,old,notice=notice,execute=action in EXPORT)
+        if not start and not edits and not observations and (action in RESUME or
+                any(action in (k.lower(),"查看"+k.lower()) for k in previous["parts"])):
+            return output(store,pin,old,action)
+        revision = old["revision"]+1 if old else 1
+        experience = None
+        if "reuse_project_id" in request:
+            other = repository(root,request["reuse_project_id"])
+            ref,prior = other.load()
+            require(prior and prior["state"]=="REVIEWED", "Reuse needs a reviewed project")
+            experience = dict(facts=prior["product_ir"]["facts"],identity=other.key+"/"+ref)
+        if review:
+            ir = build(previous["facts"])
+            if ir!=previous:
+                review = False
+        else:
+            try:
+                facts = merge(previous.get("facts",{}),text,edits,observations,revision,experience)
+                ir = build(facts)
+            except ValueError as error:
+                if not old:
+                    raise
+                return dict(output(store,pin,old,notice=str(error)),ok=False,next="CORRECT_EDIT")
+            if old and ir==previous:
+                return output(store,pin,old,notice="No design change recognized. Keep the current revision.")
+        state = "REVIEWED" if review else "NEEDS_INPUT" if ir["required"] else "DRAFT"
+        doc = dict(schema_version="i2p-project/1.0",project_id=project_id,revision=revision,parent=pin,
+                   state=state,brief=text if start else old["brief"],turn=request,created=now(),command=command,
+                   request_id=key,product_ir=ir,delta=differences(previous,ir),reviewed_revision=pin if review else None,
+                   image=store.archive(image) if start else old["image"],
+                   initial_environment=environment if start else old["initial_environment"])
+        html = page(doc)
+        doc["page_sha256"] = sha(html)
+        pin = store.commit(encode(doc),html)
+        result = output(store,pin,doc,execute=action in EXPORT)
+        if not review and action in APPROVE:
+            result["notice"] = "Engineering inputs changed. Review the refreshed design."
+        if start:
+            result["environment"] = environment
+        return result

@@ -6,7 +6,9 @@ Generated from the shared root Skill and workflow.md. DSH uses native i2p_* tool
 
 Image2Project is an industrial-design and manufacturing domain plugin, not a general agent or a CAD/CAM replacement. The host owns conversation, planning and visual reasoning; the plugin owns engineering contracts, capability discovery, evidence, validation and deliverables. External models propose observations or candidates; engineering kernels produce geometry and process data. Never invent a visual observation, provider result or user approval.
 
-Start with i2p_capabilities to discover the provider catalog. It is read-only and offline: existing_adapter means a limited adapter exists, host_managed requires a real host tool, and planned means not callable through this plugin. Availability is not_probed. Call i2p_doctor for the existing runtime; never claim a planned CAD, CAM, simulation or MCP provider is ready. A host-installed MCP server is not automatically accessible from the plugin, but the host may invoke its own configured specialist tools directly. Prefer the existing authorized connection rather than inventing another adapter. Follow the Provider and execution policy below; do not claim an external result belongs to a reviewed project until an implemented intake validates it.
+For a panel furniture project, prefer i2p_project_start with the original brief. It runs its own local readiness check. Continue with i2p_project_continue using project_id and the current reply. Keep the id across turns, resume before a stale edit and pass expected_revision when available. Inspect the review file. Ask just the material decision in questions, never request hashes or a parameter dump. Record an explicit approval only for the displayed design. A local CAD export cannot authorize production. The portable project-only mode exposes these two tools.
+
+For other workflows start with i2p_capabilities to discover the provider catalog. It is read-only and offline: existing_adapter means a limited adapter exists, host_managed requires a real host tool, and planned means not callable through this plugin. Availability is not_probed. Call i2p_doctor for the existing runtime; never claim a planned CAD, CAM, simulation or MCP provider is ready. A host-installed MCP server is not automatically accessible from the plugin, but the host may invoke its own configured specialist tools directly. Prefer the existing authorized connection rather than inventing another adapter. Follow the Provider and execution policy below; do not claim an external result belongs to a reviewed project until an implemented intake validates it.
 
 Use a process-specific engineering route; do not funnel every request through Tripo or a toy pattern. The current executable workflow below is legacy single-image/mesh and template-based functionality. For an unsupported production route, identify missing engineering inputs and the missing provider rather than generating fictional files. A GLB, mesh-derived drawing, or user acceptance is not a production release. Physical validation is a separate stage; engineering evidence and applicable release requirements must not be skipped.
 
@@ -16,7 +18,7 @@ Use a process-specific engineering route; do not funnel every request through Tr
 - Otherwise use the installed command: image2project tools; image2project call TOOL --input /absolute/path/arguments.json.
 - If the command is not on PATH, find this SKILL.md's directory and invoke its own scripts/image2project.mjs with Node 20+ using the absolute script path. The generated skill bundle includes its runtime. Do not guess file paths or execute commands in a different environment.
 - Use the host's image-reading, user-question and file-delivery tools. If the environment cannot read an image, run local commands or access the same file system as the engine, explain the missing capability and stop at the supported boundary. Do not pretend the engine ran.
-- Run i2p_doctor before a new workflow. The migrated industrial domain, application and mathematical operations require Python 3.8+ standard library; check python-domain readiness. If unavailable, report the dependency rather than improvising or duplicating JS business logic. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
+- Run i2p_doctor before other workflows. The migrated industrial domain, application and mathematical operations require Python 3.8+ standard library; check python-domain readiness. If unavailable, report the dependency rather than improvising or duplicating JS business logic. Discover exact input schemas using tools/list or image2project tools. Read references/workflow.md for the tool order.
 
 ## Canonical five-stage workflow (iterative)
 
@@ -146,7 +148,13 @@ When a tool fails, show the precise blocker and do not fabricate an artifact. Re
 
 ---
 
-# Image2Project tool workflow (97 active tools)
+# Image2Project tool workflow (99 active tools)
+
+## Persistent panel projects
+
+1. Pass the brief and optional local image_path to i2p_project_start. When the host can interpret an image, place tentative observations in observations. Keep unmeasured dimensions provisional. Ask only what prevents the next useful step.
+2. Show the review file, changes, failures and assumptions. Send the reply and project_id to i2p_project_continue. No reply resumes. A part ID opens the part record. Use history to see saved revisions. A unique request_id can protect a retried change.
+3. Forward approve or approve and export only after explicit review. An edit invalidates the previous approval. Use export or retry on the reviewed design. Show the returned report and package after verification. State the remaining engineering limits once.
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 

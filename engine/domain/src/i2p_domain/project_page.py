@@ -1,0 +1,111 @@
+"""Offline revision view. All project content enters HTML via escaped text or finite numbers."""
+from html import escape
+from i2p_math.precision import format_number
+
+
+def label(v):
+    if v is None:
+        return "Pending"
+    if type(v) in (float,int):
+        return format_number(v)
+    if isinstance(v,list):
+        return ", ".join(label(x) for x in v)
+    return escape(str(v))
+
+
+def sizes(values):
+    if values is None:
+        return "No remaining substrate"
+    return " × ".join(label(v) for v in values)
+
+
+def drawing(ir):
+    if not ir["parts"]:
+        return "<p>Waiting for "+label(ir["required"])+"</p>"
+    e = ir["envelope_mm"]
+    w,d,h = (e[k] for k in "xyz")
+    off = {a:min(p["origin_mm"][a] for p in ir["parts"].values()) for a in "xyz"}
+    result = ['<svg aria-label="Panel arrangement" viewBox="%s">'%(" ".join(map(str,[-10,-10,w+.44*d+20,h+.26*d+20])))]
+    def order(p):
+        r = p["origin_mm"]
+        return (-r["y"],r["z"],-r["x"])
+    for p in sorted(ir["parts"].values(),key=order):
+        key = label(p["id"])
+        points = []
+        for i in range(8):
+            x,y,z = [p["origin_mm"][a]-off[a]+p["size_mm"][a]*((i>>j)&1) for j,a in enumerate("xyz")]
+            points.append(label(x+.44*y)+","+label(h-z+.26*(d-y)))
+        result.append('<g data-key="'+key+'"><title>'+key+'</title>')
+        for ids in ((1,3,7,5),(0,1,5,4),(4,5,7,6)):
+            result.append('<polygon vector-effect="non-scaling-stroke" points="'+" ".join(points[i] for i in ids)+'"/>')
+        result.append("</g>")
+    return "".join(result)+"</svg>"
+
+
+STYLE = """
+*{box-sizing:border-box}body{margin:auto;max-width:1110px;padding:4vw;font:16px/1.5 system-ui;color:#183836;background:#f5f5ef}
+header,main{display:flex;gap:20px;align-items:center;justify-content:space-between}article,aside{flex:1;min-width:0}
+aside{position:sticky;top:1rem;align-self:flex-start}svg{width:100%;height:55vh}g{fill:#d5b58c;stroke:#594935;cursor:pointer}
+polygon:first-of-type{fill:#baa27c}polygon:last-child{fill:#efdec3}g.active polygon,g:hover polygon{fill:#51c5b5;stroke:#05463c}
+h1{font-size:clamp(25px,4vw,45px);margin:.25em 0}small,b{color:#136e60}a{color:#065e53;font-weight:600}
+details,section{background:white;border-radius:12px;padding:15px;margin:9px 0;overflow-wrap:anywhere}
+details[open]{box-shadow:inset 4px 0 #129580}summary{cursor:pointer;font-weight:650}p{margin:.55em 0}
+nav{display:flex;gap:14px;flex-wrap:wrap}strong{color:#a34e18}li{padding:3px 0}
+@media(max-width:670px){main,header{display:block}aside{position:static}svg{height:32vh}}
+"""
+SCRIPT = """
+const rows=[...document.querySelectorAll('article details')],shapes=[...document.querySelectorAll('g')];
+function show(key){for(const item of shapes)item.classList.toggle('active',item.dataset.key===key)}
+for(const row of rows)row.ontoggle=()=>{if(row.open){for(const other of rows)if(other!==row)other.open=false;show(row.id)}};
+for(const item of shapes)item.onclick=()=>{let row=document.getElementById(item.dataset.key);row.open=true;row.scrollIntoView({block:'nearest'})};
+const selected=rows.find(x=>'#'+x.id===location.hash)||rows[0];if(selected)selected.open=true;
+"""
+
+
+def page(doc, exported=False):
+    ir = doc["product_ir"]
+    links = '<a href="project.json">Project data</a>'
+    if exported:
+        links += ' <a href="model.html">3D viewer</a> <a href="assembly.step">STEP</a> <a href="report.json">CAD checks</a>'
+    lines = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
+             '<title>Project review</title><style>'+STYLE+'</style><body>',
+             '<header><b>IMAGE2PROJECT &nbsp; / &nbsp; REVISION '+str(doc["revision"])+'</b><nav>'+links+'</nav></header>',
+             '<h1>'+("Local CAD package" if exported else "Design review")+'</h1>',
+             '<p>'+label(doc["brief"])+'</p><small>'+label(doc["project_id"])+' · '+doc["state"]+'</small>',
+             '<section><strong>Engineering '+ir["engineering_status"]+'</strong> · '+label(ir["blockers"])+'</section>',
+             '<main><aside>'+drawing(ir)]
+    if ir["parts"]:
+        lines.append('<p>Width × depth × height &nbsp; '+sizes([ir["envelope_mm"][a] for a in "xyz"])+' mm</p>')
+    if ir.get("clear_height_mm") is not None:
+        lines.append('<p>Clear opening &nbsp; '+label(ir["clear_height_mm"])+' mm</p>')
+    lines.append('</aside><article><h2>Parts · mm</h2>')
+    for k,p in sorted(ir["parts"].items()):
+        m = p["material"]
+        lines.extend(['<details id="'+label(k)+'"><summary>'+label(k)+' &nbsp; '+sizes(p["finished_mm"])+'</summary>',
+                      '<p>Net core &nbsp; <b>'+sizes(p["core_mm"])+'</b> · Front band '+label(p["edges"]["vMin"]["band_mm"])+'</p>',
+                      '<p>'+label(m["label"])+' · Density '+label(m.get("density_kg_m3"))+'</p><small>'+label(m["locator"])+'</small>',
+                      '<p>'+" / ".join(label(f["id"])+" · "+label(f["finish"]) for f in p["surfaces"].values())+'</p>',
+                      '<p>'+label(p["operations"])+'</p></details>'])
+    lines.append('</article></main><section><h2>Engineering records</h2>')
+    for key in ("connections","loads","tolerances","operations","criteria"):
+        values = ir.get(key,[])
+        lines.append('<details><summary>'+key.title()+' · '+str(len(values))+'</summary><ul>')
+        for entry in values.values() if isinstance(values,dict) else values:
+            lines.append('<li>'+" · ".join(label(k)+" "+label(v) for k,v in entry.items() if type(v)!=dict)+'</li>')
+        if not values:
+            lines.append('<li>No applicable record or insufficient evidence. See the open items above.</li>')
+        lines.append('</ul></details>')
+    if ir.get("evidence_needed"):
+        lines.append('<details><summary>Who can resolve the open items?</summary><ul>')
+        for row in ir["evidence_needed"]:
+            lines.append('<li><b>'+label(row["owner"])+'</b> · '+label(row["action"])+'</li>')
+        lines.append('</ul></details>')
+    lines.append('</section><section><h2>Design basis</h2><p>Changed inputs · '+label(doc["delta"]["parameters"])+'</p>')
+    for pid,changes in doc["delta"]["sizes"].items():
+        for feature,(old,new) in changes.items():
+            lines.append('<p>'+label(pid)+" · "+label(feature)+" &nbsp; "+sizes(old)+" → "+sizes(new)+'</p>')
+    for k,f in ir["facts"].items():
+        val = f["value"]
+        lines.append('<p><b>'+label(k)+'</b> '+label(len(val) if type(val)==list else val)+' · '+label(f["basis"])+' · '+label(f["source"])+'</p>')
+    lines.append('</section><p>'+label(ir["limitations"])+'</p><script>'+SCRIPT+'</script></body></html>')
+    return "".join(lines).encode()

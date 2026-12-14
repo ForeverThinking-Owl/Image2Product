@@ -1,9 +1,19 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.46.0-alpha.1",
+  "version": "0.47.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 97,
+  "tools": 99,
+  "projects": {
+    "schema_version": "i2p-project/1.0",
+    "tools": ["i2p_project_start", "i2p_project_continue"],
+    "model": "i2p-product/2.0",
+    "scope": "PANEL_FURNITURE",
+    "delivery": "i2p-project-delivery/1.0",
+    "automatic_vision": false,
+    "production_release": "NONE",
+    "machine_execution": "DISABLED"
+  },
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -274,7 +284,8 @@
   "production_release": false,
   "schemas": {
     "run": "i2p-run/1.0",
-    "product": "i2p-product/1.0",
+    "product": "i2p-product/2.0",
+    "archived_product": "i2p-product/1.0",
     "provider_result": "i2p-provider-result/1.0"
   },
   "math_knowledge": {

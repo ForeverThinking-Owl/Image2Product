@@ -78,6 +78,12 @@ def surface_cad(folder, pin, options, directory, configuration_values=None):
     return process(folder, pin, options, directory, configuration(configuration_values))
 
 
+def component_probe(configuration_values=None):
+    from .adapters.component_cad import probe
+    registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)
+    return probe(configuration(configuration_values))
+
+
 def component_cad(folder, pin, recipe, directory, configuration_values=None):
     from .adapters.component_cad import process
     registry.gateway_declaration(cadquery.provider_id, cadquery.capability_id)

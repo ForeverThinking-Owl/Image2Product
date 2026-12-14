@@ -1,0 +1,156 @@
+"""Local project journal. Immutable snapshots and deliveries, replaceable pointers, OS-owned locks."""
+import os
+import re
+import stat
+import tempfile
+import zipfile
+from contextlib import contextmanager
+from pathlib import Path
+from i2p_application.revisions import decode, is_digest, sha
+from i2p_domain.contracts import require
+from .revisions import unsafe
+
+
+def directory(parent, name, create=False):
+    target = parent / name
+    if create:
+        target.mkdir(exist_ok=True)
+    mode = target.lstat()
+    require(stat.S_ISDIR(mode.st_mode) and not unsafe(mode), "Unsafe project directory")
+    return target
+
+
+def read(path, pin=None, limit=64*1024*1024):
+    mode = path.lstat()
+    require(stat.S_ISREG(mode.st_mode) and not unsafe(mode) and mode.st_size <= limit, "Invalid "+path.name)
+    data = path.read_bytes()
+    require(pin is None or sha(data) == pin, "Project integrity error in "+path.name)
+    return data
+
+
+def atomic(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(f.name, path)
+
+
+def identity(key):
+    require(isinstance(key,str) and re.fullmatch("[0-9a-f]{32}",key), "Invalid project or candidate id")
+    return key
+
+
+class Projects:
+    def __init__(self, root, key, create=False):
+        self.key = identity(key)
+        self.root = Path(root)
+        require(self.root.is_absolute() and self.root.resolve(strict=True)==self.root, "Unsafe runs root")
+        folder = directory(self.root, ".projects-v2", create)
+        self.folder = directory(folder, key, create)
+        self.head = self.folder / "HEAD"
+
+    @contextmanager
+    def locked(self):
+        path = self.folder / "lock"
+        try:
+            with path.open("xb") as f:
+                f.write(b"0")
+        except FileExistsError:
+            read(path,limit=1)
+        with path.open("r+b") as lock:
+            try:
+                if os.name=="nt":
+                    import msvcrt
+                    msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+                else:
+                    import fcntl
+                    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except OSError:
+                raise ValueError("Project busy. Resume after the current edit.") from None
+            yield
+
+    def archive(self, image):
+        if not image:
+            return None
+        data = read(Path(image["path"]),image["sha256"],20*1024*1024)
+        atomic(self.folder / image["sha256"],data)
+        return {k:v for k,v in image.items() if k!="path"}
+
+    def load(self):
+        if not os.path.lexists(self.head):
+            return None, None
+        pin = read(self.head,limit=64).decode()
+        doc = self.fetch(pin)
+        image = doc.get("image")
+        if image:
+            require(is_digest(image["sha256"]), "Invalid source identity")
+            read(self.folder / image["sha256"],image["sha256"])
+        return pin, doc
+
+    def fetch(self, pin):
+        require(is_digest(pin), "Invalid project pointer")
+        folder = directory(self.folder, pin)
+        doc = decode(read(folder/"project.json",pin))
+        require(doc["project_id"]==self.key and doc["schema_version"]=="i2p-project/1.0", "Project mismatch")
+        read(folder/"index.html",doc["page_sha256"])
+        return doc
+
+    def commit(self, data, page):
+        pin = sha(data)
+        with tempfile.TemporaryDirectory(dir=self.folder) as tmp:
+            stage = directory(Path(tmp),"revision",True)
+            (stage/"project.json").write_bytes(data)
+            (stage/"index.html").write_bytes(page)
+            stage.rename(self.folder/pin)
+        atomic(self.head,pin.encode())
+        return pin
+
+    def candidate(self, key, receipt, names):
+        parent = directory(directory(self.root,".concepts"),"component-candidates")
+        folder = directory(parent,identity(key))
+        require(is_digest(receipt),"Invalid component receipt")
+        data = read(folder/"receipt.json",receipt)
+        proof = decode(data)
+        require(proof["preview_id"]==key and proof["schema_version"]=="i2p-component-candidate/1.0"
+                and set(proof["files"])==set(names), "Candidate identity mismatch")
+        return dict({"receipt.json":data}, **{k:read(folder/k,proof["files"][k]) for k in names})
+
+    def publish(self, pin, assets):
+        with tempfile.TemporaryDirectory(dir=self.folder) as tmp:
+            stage = directory(Path(tmp),"delivery",True)
+            with zipfile.ZipFile(stage/"project.zip","w",zipfile.ZIP_DEFLATED) as archive:
+                for name,data in assets.items():
+                    (stage/name).write_bytes(data)
+                    archive.writestr(name,data)
+            seal = sha(assets["manifest.json"])+sha(read(stage/"project.zip"))
+            destination = "job-"+os.urandom(16).hex()
+            stage.rename(self.folder/destination)
+        atomic(self.folder/("delivery-"+pin),(destination+seal).encode())
+
+    def delivery(self, pin, names):
+        pointer = self.folder/("delivery-"+pin)
+        if not os.path.lexists(pointer):
+            return None
+        token = read(pointer,limit=164).decode()
+        require(re.fullmatch("job-[0-9a-f]{160}",token), "Invalid delivery pointer")
+        folder = directory(self.folder,token[:36])
+        manifest = decode(read(folder/"manifest.json",token[36:100]))
+        require(manifest["revision_sha256"]==pin and set(manifest["files"])==set(names)
+                and manifest["files"]["project.json"]==pin, "Stale project delivery")
+        for name in names:
+            read(folder/name,manifest["files"][name])
+        read(folder/"project.zip",token[100:])
+        return folder
+
+    def lease(self, pin, data=None):
+        target = self.folder/("lease-"+pin)
+        if data:
+            atomic(target,data)
+        return decode(read(target,limit=1024)) if os.path.lexists(target) else {}
+
+    def record_failure(self, pin, data=None):
+        target = self.folder/("error-"+pin)
+        if data:
+            atomic(target,data)
+        return decode(read(target,limit=8192)) if os.path.lexists(target) else None

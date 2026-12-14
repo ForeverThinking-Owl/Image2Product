@@ -4,6 +4,7 @@ import { executePreferredAlgorithm, mathDefinition } from './math/native-executi
 import { runMath } from './python-domain.js'
 import { inspectHardwareProfile, checkHardwareFit } from './connections/hardware/profiles.js'
 import { registerDiscovery } from './product/discovery.js'
+import { registerProjects } from './product/projects.js'
 import { openProductStore } from './product/store.js'
 import { probeProvider, providerResult, importExternalArtifact } from './gateway/index.js'
 import { recordIterationFeedback } from './workflow/feedback.js'
@@ -78,6 +79,7 @@ export function registerIndustrialTools({register,resolveEnv,config}) {
   const runIdSchema={type:'string',description:'Existing run id'};
   const safeResult=async fn=>{try{return await fn()}catch(e){return {ok:false,error:String(e.message||e)}}};
   registerDiscovery({register,config,resolveEnv,productStore,output:industrialOutput,safeResult,runIdSchema})
+  registerProjects({register,config,resolveEnv,output:industrialOutput,safeResult})
   register({
     name:'i2p_product_get',
     description:'Read historical nominal Product IR, source binding and HEAD revision; stale source requires renewed review.',

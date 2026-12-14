@@ -31,6 +31,10 @@ def partition(cq, model):
 
 def main():
     import cadquery as cq
+    if sys.argv[1:] == ["--probe"]:
+        cube = cq.Solid.makeBox(1, 1, 1)
+        check(cube.isValid(), "Invalid CadQuery test solid")
+        return {"available": True, "version": cq.__version__, "scope": "component solid"}
     model = json.loads(Path("geometry.json").read_bytes())
     solids, owners = partition(cq, model)
     if model["base_count"]:

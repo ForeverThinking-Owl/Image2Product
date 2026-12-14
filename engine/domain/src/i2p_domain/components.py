@@ -46,7 +46,8 @@ def materials(rows):
         require(row["kind"] in KINDS, "Invalid material type")
         for attr in ("specification", "source"):
             known_text(row[attr])
-        finite(row["density_kg_m3"], "nominal density", 0.001, 100000)
+        if row["density_kg_m3"] is not None or row["kind"] != "RIGID":
+            finite(row["density_kg_m3"], "nominal density", 0.001, 100000)
 
 
 def validate_profile(profile, size, build, layered):

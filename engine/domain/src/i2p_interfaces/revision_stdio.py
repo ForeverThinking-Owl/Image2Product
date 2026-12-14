@@ -21,6 +21,10 @@ def dispatch(request):
             request["protocol"] == PROTOCOL, "invalid application request protocol")
     operation, args = request["operation"], request["arguments"]
     require(isinstance(operation, str) and isinstance(args, dict), "invalid application operation")
+    if operation in ("project_start", "project_continue", "project_publish"):
+        from i2p_application.projects import dispatch as project
+        from i2p_storage.projects import Projects
+        return project(Projects, operation, **args)
     if operation == "probe":
         require(not args, "unexpected probe arguments")
         return {"application_protocol": PROTOCOL}

@@ -54,6 +54,7 @@ OPERATIONS = {"capabilities": registry.capabilities, "connection_lock": registry
               "structure_process": service.structure_process,
               "topology_cad": service.topology_cad,
               "surface_cad": service.surface_cad,
+              "component_probe": service.component_probe,
               "component_cad": service.component_cad,
               "structure_cad": service.structure_cad, "execute_mesh": service.execute_mesh, "execute_model": service.execute_model,
               "validate_external_step": service.validate_external_step,
