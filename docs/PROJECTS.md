@@ -2,6 +2,8 @@
 
 The project workflow provides a two-action path from an ordinary brief to a reviewed local CAD package. The initial application is panel furniture. The host interprets the conversation and images. Deterministic rules compose supports, horizontal spans, equal divisions, an optional rear overlay or an explicit connected set of rectangular panels. Product names never select a layout. The existing industry path remains available for plush and for detailed force paths.
 
+[Material planning and costs](PROJECT-MATERIALS.md) run on each complete draft. Query `materials` without creating a revision. A stock or rate change follows the normal edit and review path.
+
 ## A short session
 
 Start a portable server with Node 20+, Python and a writable runs root. Set I2P_PROJECT_ONLY=1 in its environment to expose only the two actions. Native DSH and the default portable registry keep the full tool set. For local CAD use a configured CadQuery interpreter, optionally through I2P_CAD_PYTHON. Use a recent Python for CAD, including Python 3.10+ for the schedule writer. Starting runs a separate isolated test solid using the same interpreter selection as the component worker. A successful probe establishes availability only. Editing works without CadQuery.

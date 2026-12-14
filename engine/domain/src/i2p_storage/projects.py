@@ -51,8 +51,8 @@ class Projects:
         self.head = self.folder / "HEAD"
 
     @contextmanager
-    def locked(self):
-        path = self.folder / "lock"
+    def locked(self, inventory=False):
+        path = self.folder.parent / "stock.lock" if inventory else self.folder / "lock"
         try:
             with path.open("xb") as f:
                 f.write(b"0")
@@ -96,7 +96,30 @@ class Projects:
         read(folder/"index.html",doc["page_sha256"])
         return doc
 
-    def commit(self, data, page):
+    def commit(self, data, page, claims=()):
+        if not claims:
+            return self._commit(data,page)
+        # Serialize only the reservation and HEAD change. An obsolete pointer is inert
+        # unless its owner still has a reviewed HEAD containing the same claim.
+        with self.locked(inventory=True):
+            index = directory(self.folder.parent,"stock-reservations",True)
+            for claim in claims:
+                require(is_digest(claim),"Invalid remnant identity")
+                path = index/claim
+                if not os.path.lexists(path):
+                    continue
+                owner = identity(read(path,limit=32).decode())
+                if owner!=self.key:
+                    _,doc = Projects(self.root,owner).load()
+                    if doc and doc["state"]=="REVIEWED":
+                        stock = doc["product_ir"].get("materials",{}).get("stock",[])
+                        require(not any(r.get("claim")==claim and r["used"] for r in stock),
+                                "Remnant already reserved by another reviewed project. Revise the stock selection.")
+            for claim in claims:
+                atomic(index/claim,self.key.encode())
+            return self._commit(data,page)
+
+    def _commit(self, data, page):
         pin = sha(data)
         with tempfile.TemporaryDirectory(dir=self.folder) as tmp:
             stage = directory(Path(tmp),"revision",True)

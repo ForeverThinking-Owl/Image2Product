@@ -8,6 +8,8 @@ For [persistent projects](PROJECTS.md), src/industrial/product/projects.js handl
 
 [Engineering drawings](PROJECT-DRAWINGS.md) use project_drawings.py for setup frames, project_sheets.py for the paper display list and project_documents.py for publication links. The project_plot adapter invokes the fixed project_plot_engine.py worker in the configured CAD environment.
 
+[Material planning](PROJECT-MATERIALS.md) uses project_stock.py to form demands, search the existing nesting kernel and replay layouts. project_cost.py prices the schedule. project_remnants.py resolves measured offcuts and the project store reserves them. project_stock_page.py renders the sheet plans and project_materials.py binds them to the drawing package.
+
 Source of truth: VERSION and RELEASE.json. The repository root is the single shared core; host-specific adapters are isolated under platforms/. Host-required discovery manifests remain at the root. Build outputs contain generated copies for installation, not additional source implementations.
 
 ```text

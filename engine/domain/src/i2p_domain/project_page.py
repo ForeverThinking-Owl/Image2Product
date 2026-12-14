@@ -72,6 +72,8 @@ def page(doc, exported=False, studio=None):
         links += ' <a href="hardware.csv">Hardware</a> <a href="placements.csv">Placements</a> <a href="features.csv">Features</a>'
     if exported and "appearance" in ir:
         links += ' <a href="appearance.glb">Appearance GLB</a> <a href="surfaces.csv">Surfaces</a> <a href="appearance.json">Visual data</a>'
+    if exported and "materials" in ir:
+        links += ' <a href="materials.html">Materials and costs</a>'
     register = ir.get("drawings")
     if exported and register:
         links += ' <a href="drawings.html">Drawings</a> <a href="drawings.pdf">PDF</a> <a href="bom.csv">BOM</a>'
@@ -89,6 +91,12 @@ def page(doc, exported=False, studio=None):
                   "img-src data: blob:; connect-src blob: data:; base-uri 'none'; form-action 'none'")
         lines.insert(1,'<meta http-equiv="Content-Security-Policy" content="'+policy+'">')
         lines.insert(3,'<style>'+studio["style"]+'</style>'+workspace(studio,doc,exported)+'<div id="record">')
+    if "materials" in ir:
+        from . import project_stock_page
+        mat = ir["materials"]
+        status = mat["basis"]+" / "+mat["status"]+" / "+mat["cost"]["status"]
+        info = project_stock_page.body(mat,doc["delta"].get("material_plan"))
+        lines.insert(-1,'<style>'+project_stock_page.STYLE+'</style><div class="stock31"><details><summary>Sheet plan and costs &nbsp; '+status+'</summary>'+info+'</details></div>')
     if ir["parts"]:
         lines.append('<p>Width × depth × height &nbsp; '+sizes([ir["envelope_mm"][a] for a in "xyz"])+' mm</p>')
     if ir.get("clear_height_mm") is not None:

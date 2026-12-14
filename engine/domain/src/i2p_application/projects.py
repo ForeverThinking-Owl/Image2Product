@@ -11,7 +11,8 @@ from i2p_domain.project_page import page
 from i2p_math.contracts import require, integer
 from .revisions import decode, sha
 from .fitting_schedules import schedules
-from . import project_documents
+from . import project_documents, project_remnants, project_materials
+from i2p_domain import project_stock
 from .project_visual import ARTIFACTS, presentation, studio_page
 
 SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
@@ -57,6 +58,8 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                 names = names | ARTIFACTS
             if "drawings" in ir:
                 names = names | project_documents.names(ir["drawings"])
+            if "materials" in ir:
+                names = names | project_materials.FILES
             delivery = store.delivery(pin,names)
             if not delivery:
                 failure = store.record_failure(pin)
@@ -77,9 +80,18 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                   counts={k:len(ir.get(k,[])) for k in ("parts","connections","loads","tolerances","operations","criteria")},
                   envelope_mm=ir.get("envelope_mm"),clear_height_mm=ir.get("clear_height_mm"),
                   failed=ir.get("failed",0),open_items=ir["blockers"],files=files,
-                  known={k:f["value"] for k,f in facts.items() if f["basis"]=="USER" and k not in ("members","holes","slots","pin_fit","joint_rules","joint_service","movements")},
+                  known={k:f["value"] for k,f in facts.items() if f["basis"]=="USER" and k not in (*project_stock.FIELDS,"members","holes","slots","pin_fit","joint_rules","joint_service","movements")},
                   assumptions={k:f["value"] if k!="members" else len(f["value"]) for k,f in facts.items() if f["basis"]!="USER"},
                   changes={k:v for k,v in doc["delta"].items() if k!="design_sha256"},questions=[])
+    if "materials" in ir:
+        materials = ir["materials"]
+        result["materials"] = project_stock.summary(materials)
+        if delivery:
+            files.update({k:str(delivery/v) for k,v in project_materials.PATHS.items()})
+        if action in ("stock","materials","cost","排料","物料","成本","余料"):
+            result["inventory"] = materials["stock"]
+            result["remnants"] = materials["remnants"]
+            result["estimate"] = materials["cost"]
     register = ir.get("drawings")
     if register:
         sheets = register["sheets"]
@@ -138,6 +150,8 @@ def output(store, pin, doc, action="", notice=None, execute=False):
                              for p,d in history(store,pin,doc)]
     selected = next((k for k in parts if action==k.lower() or action=="查看"+k.lower()),None)
     if selected:
+        if "materials" in ir:
+            result["blank_placement"] = ir["materials"]["placements"].get(selected)
         if delivery and register:
             result["part_drawings"] = [dict(sheet=s["id"],face=s["face"],svg=str(delivery/(s["id"]+".svg")),
                                             dxf=str(delivery/(s["setup"]+".dxf")))
@@ -180,6 +194,8 @@ def publish(store, pin, doc, task, runtime, configuration):
         assets.update(presentation(ir,geometry,assets["model.glb"],pin,encode))
     if "drawings" in ir:
         assets.update(project_documents.documents(doc,pin,geometry,configuration))
+    if "materials" in ir:
+        assets.update(project_materials.package(doc,pin,assets,encode))
     assets["index.html"] = studio_page(doc,runtime,page,geometry,assets.get("appearance.glb"))
     assets["project.json"] = encode(doc)
     require(sha(assets["project.json"])==pin,"Revision serialization changed")
@@ -243,7 +259,7 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
             if old["state"]=="REVIEWED" or not review or previous["required"]:
                 notice = None if old["state"]=="REVIEWED" else "Complete and review this design before exporting."
                 return output(store,pin,old,notice=notice,execute=action in EXPORT)
-        if not start and not edits and not observations and (action in RESUME or
+        if not start and not edits and not observations and (action in RESUME or action in ("stock","materials","cost","排料","物料","成本","余料") or
                 any(action in (k.lower(),"查看"+k.lower()) for k in previous["parts"])):
             return output(store,pin,old,action)
         revision = old["revision"]+1 if old else 1
@@ -260,6 +276,7 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
         else:
             try:
                 facts = merge(previous.get("facts",{}),text,edits,observations,revision,experience)
+                project_remnants.resolve(repository,root,project_id,facts)
                 ir = build(facts,previous.get("appearance"))
             except ValueError as error:
                 if not old:
@@ -275,7 +292,10 @@ def dispatch(repository, operation, root, request, image=None, environment=None,
                    initial_environment=environment if start else old["initial_environment"])
         html = studio_page(doc,runtime,page)
         doc["page_sha256"] = sha(html)
-        pin = store.commit(encode(doc),html)
+        claims = [r["claim"] for r in ir.get("materials",{}).get("stock",[]) if review and r["used"] and "claim" in r]
+        if claims:
+            project_remnants.check_sources(repository,root,ir)
+        pin = store.commit(encode(doc),html,claims)
         result = output(store,pin,doc,execute=action in EXPORT)
         if not review and action in APPROVE:
             result["notice"] = "Engineering inputs changed. Review the refreshed design."
