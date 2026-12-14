@@ -61,9 +61,16 @@ LANGUAGE = system_language()
 def compact(doc):
     ir = doc["product_ir"]
     panels = []
-    for part in ir["parts"].values():
+    faces = (ir.get("appearance") or {}).get("faces") or {}
+    for part_id, part in ir["parts"].items():
         if "origin_mm" in part and "size_mm" in part:
-            panels.append([part[k][a] for k in ("origin_mm","size_mm") for a in "xyz"])
+            box = [part[k][a] for k in ("origin_mm","size_mm") for a in "xyz"]
+            colors = []
+            for face in ("x_max", "y_min", "z_max"):
+                name = "band" if face=="y_min" and part_id+".band" in faces else face
+                color = faces.get(part_id+"."+name,{}).get("color","")
+                colors.append(color if isinstance(color,str) and re.fullmatch("#[a-fA-F0-9]{6}",color) else "")
+            panels.append(box+colors)
     return dict(number=doc["revision"], state=doc["state"], created=doc["created"],
                 note=doc.get("turn",{}).get("reply",""), size=ir.get("envelope_mm",{}),
                 panels=panels, counts={k:len(ir.get(k,{})) for k in
