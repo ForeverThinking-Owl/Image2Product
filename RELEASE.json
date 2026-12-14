@@ -1,9 +1,9 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.36.0-alpha.1",
+  "version": "0.37.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 72,
+  "tools": 75,
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -133,6 +133,17 @@
     "production_release": "NONE",
     "machine_execution": "DISABLED"
   },
+  "supply": {
+    "schema_version": "i2p-supply/1.0",
+    "tools": ["i2p_supply_catalog", "i2p_supply_select", "i2p_supply_bom"],
+    "provider": "supply.local",
+    "read_only": true,
+    "authority": "CONCEPT_ONLY",
+    "manufacturing_status": "HOLD",
+    "production_release": "NONE",
+    "purchasing": "DISABLED",
+    "machine_execution": "DISABLED"
+  },
   "design_structures": {
     "schema_version": "i2p-design-structures/1.0",
     "tools": ["i2p_design_structures", "i2p_design_search", "i2p_design_select"],
@@ -168,7 +179,7 @@
     "machine_execution": "DISABLED"
   },
   "algorithms": 58,
-  "provider_inventory": 63,
+  "provider_inventory": 64,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture",
   "active_profiles": ["frameless_open_equal_shelves", "rotating_corner_shelf"],

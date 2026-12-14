@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
+import {supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -13,6 +13,7 @@ import {bytes, sha} from './store.js'
 
 const book = JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/discovery.json',import.meta.url),'utf8'))
 const layouts = JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/structure_layouts.json',import.meta.url),'utf8'))
+const supply=JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/supply_catalog.json',import.meta.url),'utf8'))
 const object = (properties,required=[]) => ({type:'object',additionalProperties:false,properties,required})
 const list = (items,maxItems,minItems=0) => ({type:'array',items,minItems,maxItems})
 const string = (maxLength=128) => ({type:'string',minLength:1,maxLength})
@@ -94,7 +95,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[designStructures,'i2p_design_structures'],[designSearch,'i2p_design_search'],
+    const names=new Map([[supplyCatalog,'i2p_supply_catalog'],[supplySelect,'i2p_supply_select'],[supplyBom,'i2p_supply_bom'],
+      [designStructures,'i2p_design_structures'],[designSearch,'i2p_design_search'],
       [designSelect,'i2p_design_select'],[designRequirements,'i2p_design_requirements'],[designStrategy,'i2p_design_strategy'],
       [designCompare,'i2p_design_compare'],[designFeedback,'i2p_design_feedback'],[designCorrect,'i2p_design_correct'],
       [designKnowledge,'i2p_design_knowledge'],[designRemember,'i2p_design_remember'],
@@ -307,6 +309,38 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object(exploration,explorationKeys),designSearch)
   cadTool(true,'Replay a G16 search with search_sha256 and a feasible candidate_id. Return exact G11 design inputs for separate review. No CAD or writes.',
     object({...exploration,search_sha256:binding,candidate_id:string(4)},[...explorationKeys,'search_sha256','candidate_id']),designSelect)
+  const supplyKind=choice(supply.kinds)
+  const supplySource=object({publisher:string(240),locator:string(240),accessed_on:string(10),applicability:string(240),
+    url:string(2000)},['publisher','locator','accessed_on','applicability'])
+  const supplyProps=schema=>object(Object.fromEntries(Object.keys(supply.units).map(k=>[k,schema])))
+  const supplyClass={kind:supplyKind,family:string(60),interface:string(60),material_kind:material.properties.kind,grade:string(240)}
+  const supplyRecord=object({id:string(60),...supplyClass,compatible_material_ids:list(string(60),96,1),manufacturer:string(240),model:string(240),
+    specification:string(240),properties:supplyProps(positive),source:supplySource},
+    ['id','kind','family','interface','manufacturer','model','specification','properties','source'])
+  const packs={type:'integer',minimum:1,maximum:1e9}
+  const optionalCount={...packs,minimum:0}
+  const supplyUnit=choice(['count','m2','m3','kg'])
+  const amount={...string(19),description:'Positive decimal string, up to eight fractional places.'}
+  const offer=object({id:string(60),record_id:string(60),supplier:string(240),sku:string(240),region:string(240),
+    currency:string(3),unit:supplyUnit,pack_quantity:amount,pack_price:amount,min_packs:packs,valid_from:string(10),
+    valid_until:string(10),source:supplySource,stock_packs:optionalCount,lead_days:optionalCount},
+    ['id','record_id','supplier','sku','region','currency','unit','pack_quantity','pack_price','min_packs','valid_from','valid_until','source'])
+  const extensions={records:list(supplyRecord,96),offers:list(offer,256)}
+  const market=object({currency:string(3),region:string(240),as_of:string(10),max_lead_days:optionalCount},['currency','region','as_of'])
+  const supplyInput={...extensions,catalog_sha256:binding,market}
+  cadTool(true,'Inspect G17 materials, standard parts, hardware and caller quotes offline. Return source cards, property units and a full snapshot digest.',
+    object({...extensions,kind:supplyKind,query:string(240)}),supplyCatalog)
+  cadTool(true,'Replay G17 records and offers. Filter by kind, family and property bounds. Add baseline_id for substitutions or market and demand for pack pricing.',
+    object({...supplyInput,...supplyClass,baseline_id:string(60),mating_material_id:string(60),criteria:supplyProps(object({min:nonnegative,max:nonnegative,equal:nonnegative})),
+      demand:all({unit:supplyUnit,quantity:amount})},['catalog_sha256','kind','family']),supplySelect)
+  const {run_id:runSchema,source_binding_sha256:sourceSchema,...nested}=exploration
+  const supplyBinding=mapOf({...string(60),type:['string','null']})
+  cadTool(true,'Build a G17 nominal BOM from cabinet parameters and panels, or replay a G16 selection with bindings. Optional existing component checkpoint for curved volumes, accessories and dated market. No orders or CAD execution.',
+    object({...supplyInput,run_id:runSchema,source_binding_sha256:sourceSchema,
+      parameters:mapOf({type:'number'}),panels:supplyBinding,bindings:supplyBinding,
+      checkpoint:all({component_id:string(32),component_sha256:binding}),
+      selection:object({...nested,search_sha256:binding,candidate_id:string(4)},[...explorationKeys,'search_sha256','candidate_id']),
+      items:list(all({id:string(60),record_id:string(60),quantity:packs,part_ids:list(string(),128,1)}),150)},['catalog_sha256']),supplyBom)
   const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
     sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
     profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),

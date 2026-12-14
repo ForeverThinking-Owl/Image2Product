@@ -1,4 +1,4 @@
-# Image2Project tool workflow (72 active tools)
+# Image2Project tool workflow (75 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Supply knowledge
+
+Call i2p_supply_catalog with optional kind, query, sourced records and dated offers. Inspect units, model, variant, source location, date and applicability. Repeat records and offers unchanged with catalog_sha256 for both later tools. Preserve original evidence. Do not put credentials or unauthorized quotes in requests.
+
+Call i2p_supply_select with kind, family, optional interface, grade and criteria keyed by property name with equal or min and max. Use baseline_id for same-family alternatives. Use mating_material_id to require a listed compatibility declaration. For price comparison supply market with as_of, region and currency and demand with unit and decimal-string quantity. Inspect rejected and unknown records. Obtain review before changing the design. For G16, add an explicit color to an eligible component_materials entry before building a pool.
+
+Call i2p_supply_bom with cabinet parameters and panels keyed by every nominal part ID, or with selection containing the original G16 select inputs and bindings keyed by all used material codes. Map each key to a record ID or null. Keep run_id and source_binding_sha256 at the outer level. Optional checkpoint holds component_id and component_sha256 from that exact G11 plan. Accessories need id, record_id, quantity and part_ids. Use market for a declared-quantity price comparison. Review gaps, unverified_accessories and remaining material categories. Pack usage cannot establish cutting yield. Keep pivot fit, drilling and production checks separate.
 
 ## Structure generation and search
 

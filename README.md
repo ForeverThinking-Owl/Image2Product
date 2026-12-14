@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.36.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.37.0-alpha.1` is the development baseline.
 
 ## Who does what
 
@@ -33,6 +33,10 @@ Use [component assemblies](docs/COMPONENT-ASSEMBLY.md) for stand-alone concepts 
 ## Soft surfaces and cover studies
 
 Use [soft surfaces](docs/SOFT-SURFACE.md) to explore a bicubic foam proposal, prescribe displacement with a declared compression curve and screen top cover strips. Start independently or reuse reference spans from a pinned G8 foam member. Keep the geometric checks, response assumptions and fabric limits separate.
+
+## Engineering references and supplier quotes
+
+Use [G17 supply knowledge](docs/SUPPLY.md) to search manufacturer records, compare standard parts and hardware, and review dated supplier quotes. Build a nominal BOM from cabinet parameters or a replayed G16 selection. A matching component receipt can supply curved volumes. The catalog works offline and never orders goods.
 
 ## Structure generation and search
 
@@ -113,7 +117,7 @@ Host-provided reference annotations declare original raster identity, origin and
 - [Shelf stock](docs/ROTATING-CORNER-SHELF.md#select-sheet-stock-and-compensate-exposed-edges) supports material cards, grain, panel faces, compensated substrate DXFs and rough blanks. The optional [steel hub study](docs/ROTATING-CORNER-SHELF.md#review-a-separate-steel-hub) checks a proposed recessed seat and four screws with an independent STEP readback. The original pivot bore stays in the panel drawings. Adopting the new bore requires fresh design review.
 - Shape-to-parameter bridge: verified preview receipts, reviewed semantic axes and an independent anchor provide native-preferred overall dimension suggestions; current input, image and specification evidence takes priority. The saved cabinet revision records the shape reference and the confirmed-versus-predicted dimensions.
 - Shape-first mesh route: archived images, reviewed recognition and constraints, guarded Tripo API, immediate unapproved Web candidate preview with optional local static-mesh proportion inspection, then iterative review, six Blender views, accepted model and final HTML/STL/A3 overview. Meshy remains unconnected. Template-based sewing patterns are separate; the built-in teddy-bear-v7 is not automatic photo-to-pattern reconstruction.
-- The Python connector inventory describes 63 provider entries, not 63 connected services. Tripo's existing tools use the registered Python REST adapter; cadquery.assembly is the first revision-bound Python gateway adapter. The host retains job/receipt orchestration and browser delivery while Python handles CAD probing, execution and engineering validation. Blender rendering, STL export and silhouette relief now call fixed operations through the same Python connector service; a version probe does not prove rendering readiness. Hardware profiles and fit checks do not connect or control actual machinery.
+- The Python connector inventory describes 64 provider entries, including planned services. Tripo's existing tools use the registered Python REST adapter; cadquery.assembly is the first revision-bound Python gateway adapter. The host retains job/receipt orchestration and browser delivery while Python handles CAD probing, execution and engineering validation. Blender rendering, STL export and silhouette relief now call fixed operations through the same Python connector service; a version probe does not prove rendering readiness. Hardware profiles and fit checks do not connect or control actual machinery.
 
 Twenty external-artifact contracts are implemented: `i2p_external_artifact_import` validates nominal open-cabinet CSV, STEP, static GLB, scaled binary STL, a paired reviewed-material BOM CSV / dimension-labelled DXF, declared fixed-datum hole-group inspection JSON, sampled surface inspection JSON, sampled bore inspection JSON, bounded bore-zone inspection JSON, functional-size inspection JSON, integrated quality inspection JSON, a reviewed static assembly feasibility scenario JSON, a bounded coaxial translation search scenario JSON, a reviewed assembly motion scenario JSON, a bounded assembly sequence search scenario JSON, a reviewed structural load scenario JSON, a reviewed vertical panel strength scenario JSON, a reviewed structural stiffness scenario JSON and a reviewed manufacturing process scenario JSON and a reviewed multi-stock cutting optimization scenario JSON. An optional reviewed `material_plan` in Product IR records panel materials, component quantities, part associations and unresolved categories. Paired intake requires a complete declared inventory and validates both actual files in one job. GLB is Web concept, STL a digital shape draft, and CSV, STEP and paired BOM/DXF populate engineering. None implies production release. See [external intake](docs/EXTERNAL-ARTIFACT-INTAKE.md) and [material and drawing contract](docs/BOM-DXF.md).
 

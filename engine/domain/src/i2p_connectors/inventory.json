@@ -2,7 +2,7 @@
   "catalog": {
     "schema_version": "i2p-capability-catalog/1.0",
     "kind": "engineering_capability_inventory",
-    "as_of": "2026-12-10",
+    "as_of": "2026-12-14",
     "policy": {
       "bindings": {
         "existing_adapter": "Limited adapter in source; runtime readiness unknown.",
@@ -1482,6 +1482,19 @@
         "authority": "sourced_reference",
         "priority": "P0",
         "providers": [
+          {
+            "id": "supply.local",
+            "label": "Offline engineering references and declared supplier quotes",
+            "transport": "python_subprocess",
+            "binding": "existing_adapter",
+            "availability": "not_probed",
+            "requires": ["Python", "Sourced caller records for local extensions and pricing"],
+            "reference": null,
+            "notes": "Concept screening only. No live supplier, purchase or manufacturing access.",
+            "provider_kind": "data_service",
+            "execution_route": "legacy_tools",
+            "tool_names": ["i2p_supply_catalog", "i2p_supply_select", "i2p_supply_bom"]
+          },
           {
             "id": "knowledge.mcp",
             "label": "Authorized material / standard / enterprise knowledge MCP",

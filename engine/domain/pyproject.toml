@@ -21,6 +21,6 @@ where = ["src"]
 version = {attr = "i2p_domain.__version__"}
 
 [tool.setuptools.package-data]
-i2p_domain = ["contracts.json", "discovery.json", "structure_layouts.json"]
+i2p_domain = ["contracts.json", "discovery.json", "structure_layouts.json", "supply_catalog.json"]
 i2p_math = ["registry/*.json", "knowledge/*.json", "knowledge/*/*.json"]
 i2p_connectors = ["inventory.json"]

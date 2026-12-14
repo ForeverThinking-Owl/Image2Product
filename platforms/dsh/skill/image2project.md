@@ -32,6 +32,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For materials, standard parts, hardware or supplier comparisons follow Supply knowledge in references/workflow.md. Use i2p_supply_catalog for sources and the catalog digest, i2p_supply_select to screen variants and i2p_supply_bom for a cabinet or a replayed G16 choice. Keep missing values, applicability, compatibility and expired offers visible. Never infer stock or purchase authority.
+
 For alternative constructions use i2p_design_structures with one G11 target. Follow Structure generation and search in references/workflow.md. Declare component options, pin mandatory parts and preserve observed roles. Compare under G15 requirements with i2p_design_search. Replay a feasible candidate using i2p_design_select and review its exact G11 proposal, role gaps and nominal contact assumptions before any CAD operation.
 
 For a multi-goal brief, follow Design requirements in references/workflow.md. Use i2p_design_requirements to preserve the user's words, sources, hard limits, priorities and open questions. Review conflicts before i2p_design_strategy. Pass the unchanged inputs and matching digest to i2p_design_compare. Keep unmeasured qualities open, check Pareto alternatives and obtain review before any separate CAD operation. Profile comparisons still need the existing furniture workflow.
@@ -164,7 +166,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (72 active tools)
+# Image2Project tool workflow (75 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -198,6 +200,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Supply knowledge
+
+Call i2p_supply_catalog with optional kind, query, sourced records and dated offers. Inspect units, model, variant, source location, date and applicability. Repeat records and offers unchanged with catalog_sha256 for both later tools. Preserve original evidence. Do not put credentials or unauthorized quotes in requests.
+
+Call i2p_supply_select with kind, family, optional interface, grade and criteria keyed by property name with equal or min and max. Use baseline_id for same-family alternatives. Use mating_material_id to require a listed compatibility declaration. For price comparison supply market with as_of, region and currency and demand with unit and decimal-string quantity. Inspect rejected and unknown records. Obtain review before changing the design. For G16, add an explicit color to an eligible component_materials entry before building a pool.
+
+Call i2p_supply_bom with cabinet parameters and panels keyed by every nominal part ID, or with selection containing the original G16 select inputs and bindings keyed by all used material codes. Map each key to a record ID or null. Keep run_id and source_binding_sha256 at the outer level. Optional checkpoint holds component_id and component_sha256 from that exact G11 plan. Accessories need id, record_id, quantity and part_ids. Use market for a declared-quantity price comparison. Review gaps, unverified_accessories and remaining material categories. Pack usage cannot establish cutting yield. Keep pivot fit, drilling and production checks separate.
 
 ## Structure generation and search
 

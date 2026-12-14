@@ -18,6 +18,26 @@ const actions=new Map([
 export const designStructures=context=>readDesign(context,'design_structures')
 export const designSearch=context=>readDesign(context,'design_search')
 export const designSelect=context=>readDesign(context,'design_select')
+export const supplyCatalog=context=>readDesign(context,'supply_catalog')
+export const supplySelect=context=>readDesign(context,'supply_select')
+export async function supplyBom(context){
+  const {checkpoint,...args}=context.args
+  if(checkpoint===undefined)return readDesign(context,'supply_bom')
+  if(!args.selection||!checkpoint||Object.keys(checkpoint).sort().join(',')!=='component_id,component_sha256')
+    throw Error('Supply a G16 selection and one complete component checkpoint')
+  const checked=await componentCad({...context,check:true,args:checkpoint})
+  const root=path.dirname(checked.receipt_file)
+  const receipt=await readRegular(root,checked.receipt_file,32768)
+  if(sha(receipt)!==checkpoint.component_sha256)throw Error('Changed component receipt')
+  const {files}=JSON.parse(receipt)
+  async function pinned(name){
+    const data=await readRegular(root,checked.files[name])
+    if(sha(data)!==files[name])throw Error('Changed component file: '+name)
+    return JSON.parse(data)
+  }
+  const verified={checkpoint,inputs:await pinned('request.json'),report:await pinned('report.json')}
+  return readDesign({...context,args},'supply_bom',{verified})
+}
 export const designRequirements=context=>readDesign(context,'design_requirements')
 export const designStrategy=context=>readDesign(context,'design_strategy')
 export const designCompare=context=>readDesign(context,'design_compare')
