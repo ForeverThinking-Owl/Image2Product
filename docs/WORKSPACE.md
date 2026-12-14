@@ -3,7 +3,7 @@
 Use the installed desktop plugin or run the distributed installer with Node 20 or later.
 
 ~~~sh
-node Image2Project-G43.mjs
+node Image2Project-G44.mjs
 ~~~
 
 The installer checks every packaged file, installs the portable plugin and the native DSH adapter under the user's Image2Project configuration directory and opens the workspace. Run it again to reopen the same installation. Use --no-open to print the local paths instead. No account, public port, model API key, cloud upload, telemetry, automatic dependency installation or host configuration edit is required. The host model has its own data handling and pricing. Choose a local model for conversations that must never leave the device. The installer contains the pinned private runtime. Distribute it only where authorized. Maintainers with access to Core can build it using npm run build:desktop.
@@ -33,4 +33,14 @@ The host recognizes the selected objects. For each target call i2p_project_start
 
 ## Privacy and recovery
 
-The viewer uses a random loopback port and a private session address. It stops after 30 idle minutes. Open index.html for the offline snapshot or run the plugin again. Set I2P_LOCAL_WEB=0 before launch for offline indexing only. Do not share the index, local URL or settings. All workspace users and host tools must be trusted. The server accepts only catalog changes from the same origin and serves listed assets after hash checks. It has no general filesystem, upload, deletion, machine or execution endpoint. A blocked local network can leave the offline page available. Corrupt projects can be skipped. Review reported gaps in the agent, preserve a backup and never fix a hash by hand.
+The viewer uses a random loopback port and a private session address. It stops after 30 idle minutes. Open index.html for the offline snapshot or run the plugin again. Set I2P_LOCAL_WEB=0 before launch for offline indexing only. Do not share the index, local URL or settings. All workspace users and host tools must be trusted. The server accepts catalog and contribution actions from the same origin and serves listed assets after hash checks. It has no general filesystem, upload, deletion, machine or execution endpoint. A blocked local network can leave the offline page available. Corrupt projects can be skipped. Review reported gaps in the agent, preserve a backup and never fix a hash by hand.
+
+## Field experience
+
+Visit the official [ForeverThinking site](https://foreverthinking.cn/) or use Contribute on the live desktop. The live tab checks the fixed HTTPS endpoint without a project identifier. The home page and knowledge catalog link to the editor. Use one of the following paths.
+
+- The website requires an explicit internal-review confirmation. A local copy of the website is preview-only.
+- In the workspace, save a short draft, check its contents and confirm submission. Copy to edit. Incomplete formulas need the applicable conditions and unit definitions before sending.
+- In a capable host, i2p_experience_capture accepts a structured summary from the agent without access to the conversation log. The host identifies first-hand knowledge. It may not call the tool on every turn. Capture cannot grant consent. The desktop defaults to local drafts. The workspace user can opt into automatic sharing for future complete agent notes with conditions and evidence, up to six per rolling day. Turn it off at any time. Existing drafts are never bulk-sent.
+
+The notebook is a private SQLite file in the workspace with a 200-record limit. Never sync or share a whole workspace. A receipt means private intake, never public release or engineering validation. A lost response leaves an attempted note. Retry manually with its original ID. Do not create a duplicate. No automatic retry or redirection occurs. Do not submit proprietary material. Basic filtering cannot identify all private information. The sharing preference is scoped to the trusted local workspace, not the host model account.

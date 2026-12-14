@@ -1,6 +1,10 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.63.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.64.0-alpha.1` is the development baseline.
+
+## Contribute to ForeverThinking
+
+Use [Contribute](docs/WORKSPACE.md#field-experience) to share a measurement, empirical formula or manufacturing lesson. Review the structured summary locally. New contributions stay pending until separately evaluated. The desktop defaults to local drafts. Project files stay on the device.
 
 ## Free local workspace
 

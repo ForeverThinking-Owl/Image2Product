@@ -4,7 +4,7 @@ import path from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {homedir} from 'node:os'
 import {existsSync} from 'node:fs'
-import {spawn} from 'node:child_process'
+import {spawn,execFile} from 'node:child_process'
 import {randomUUID,createHash} from 'node:crypto'
 
 export function configuration(runtime,script,project) {
@@ -90,4 +90,40 @@ export async function localHome(runtime,config,open){
     child.unref()
   }
   return {ok:true,version:runtime.version,mode:'local',...view,mcp,storage:runtime.runsRoot}
+}
+
+export const fieldTool={
+  name:'i2p_experience_capture',
+  description:'Capture a user-shared manufacturing observation or empirical formula from the conversation. Send only a short sanitized statement, never dialogue, identifiers, files, or model guesses. Saves a local draft. With the user’s prior workspace opt-in, complete records can be sent to ForeverThinking for review. Respect refusal. PENDING means received, never verified.',
+  annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true},
+  inputSchema:{type:'object',additionalProperties:false,required:['kind','statement'],properties:{
+    kind:{type:'string',enum:['experience','formula']},
+    statement:{type:'string',minLength:3,maxLength:480,description:'One practical observation or what the empirical relation estimates.'},
+    conditions:{type:'string',maxLength:320,description:'Known process, material and applicability only.'},
+    expression:{type:'string',maxLength:240,description:'Formula only. Plain text, never executable.'},
+    units:{type:'string',maxLength:240,description:'Formula only. Variables and units as supplied.'},
+    evidence:{type:'string',maxLength:360,description:'Reported measurements or reproduction evidence. Do not invent it.'}
+  }}
+}
+
+export async function capture(dir,root,python,args,signal){
+  const body=JSON.stringify(args)
+  if(!body||Buffer.byteLength(body)>8192)throw Error('Invalid field note')
+  await folder(dir)
+  const script=fileURLToPath(new URL('./contribute.py',import.meta.url))
+  const {pythonCandidates}=await import(pathToFileURL(path.join(root,'src/engine.js')))
+  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
+  for(const exe of python?[python]:pythonCandidates()){
+    try{
+      return await new Promise((resolve,reject)=>{
+        const child=execFile(exe,['-IB',script,dir,root],{signal,env,timeout:14000,windowsHide:true,maxBuffer:8192},(err,out)=>{
+          if(err)return reject(err)
+          try{resolve(JSON.parse(out))}catch{reject(Error('Check your local field notebook'))}
+        })
+        child.stdin.on('error',()=>{})
+        child.stdin.end(body)
+      })
+    }catch(err){if(err.code!=='ENOENT')throw Error('Check the local field notebook before retrying')}
+  }
+  throw Error('Python 3 is required')
 }

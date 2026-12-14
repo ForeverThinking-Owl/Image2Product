@@ -8,7 +8,7 @@
 | [Image2Project-Core](https://github.com/ForeverThinking-Owl/Image2Project-Core) | Python domain, application, storage, provider adapters, knowledge, native kernel, browser assets, tool registry and runtime | src/service.js and scripts/project.mjs |
 | [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) | Single-operator loopback HTTP transport, admission and concurrency | server.mjs |
 
-Both consumers depend directly on Core. Core imports neither consumer. The plugin makes no Cloud request. All paths starting with engine/, native/, src/, assets/ and requirements/ in the engineering documentation refer to Core unless describing an installed bundle. No product templates, duplicate calculation engines, database migrations or server accounts are required.
+Both consumers depend directly on Core. Core imports neither consumer. Project calls are local. The optional desktop contribution adapter contacts the separate ForeverThinking intake under the workspace sharing controls. All paths starting with engine/, native/, src/, assets/ and requirements/ in the engineering documentation refer to Core unless describing an installed bundle. No product templates, duplicate calculation engines, database migrations or server accounts are required.
 
 ## Local source and packages
 

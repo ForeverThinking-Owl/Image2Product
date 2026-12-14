@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import subprocess
+import sqlite3
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -15,6 +16,8 @@ sys.path.insert(0, str(CORE/"engine/domain/src"))
 from i2p_storage.projects import Projects, directory, read, atomic
 from i2p_application.projects import inventory
 from i2p_math.knowledge import describe
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from contribute import Notebook
 
 os.umask(0o077)
 DOCS = directory(ROOT,"Documents",True)
@@ -216,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         s = self.server
-        if (self.path!=s.prefix+"organize" or self.headers.get_all("Host")!=[s.authority] or
+        if (self.path not in (s.prefix+"organize",s.prefix+"field") or self.headers.get_all("Host")!=[s.authority] or
                 self.headers.get_all("Origin")!=["http://"+s.authority] or
                 self.headers.get_all("Content-Type")!=["application/json"] or
                 self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin" or
@@ -224,6 +227,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(403)
         try:
             length = int(self.headers["Content-Length"])
+            if self.path==s.prefix+"field":
+                if not 0<length<=8192:
+                    return self.respond(413)
+                try:
+                    from i2p_domain.contribution import decode, encode
+                    data=decode(self.rfile.read(length))
+                    book=Notebook(ROOT)
+                    try:
+                        result=book.action(data)
+                    finally:
+                        book.db.close()
+                    s.last=time.monotonic()
+                    return self.respond(200,encode(result),"application/json")
+                except (ValueError,TypeError,RecursionError,sqlite3.Error) as error:
+                    code=str(error)
+                    return self.respond(400,encode({"error":code if code in ("INCOMPLETE","PRIVATE","FULL","STALE") else "INVALID"}),"application/json")
             if not 0<length<=2048:
                 return self.respond(413)
             organize(json.loads(self.rfile.read(length)))

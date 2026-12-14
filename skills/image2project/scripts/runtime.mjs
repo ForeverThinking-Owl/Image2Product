@@ -1,7 +1,7 @@
 // A standalone distribution always uses its own Core. Source installs use the pinned package.
 import {readFile, lstat} from 'node:fs/promises'
-import {localPaths,refresh} from './local.mjs'
-export const pluginVersion = '0.63.0-alpha.1'
+import {localPaths,refresh,fieldTool,capture} from './local.mjs'
+export const pluginVersion = '0.64.0-alpha.1'
 const lock = JSON.parse(await readFile(new URL('./core.lock.json',import.meta.url),'utf8'))
 async function loadCore() {
   const bundled = await lstat(new URL('../runtime/',import.meta.url)).catch(e=>{
@@ -25,14 +25,20 @@ export async function createRuntime(options) {
   if (runtime.version !== lock.version) throw Error('Incompatible Core version')
   const workspace=()=>refresh(dir,runtime.runsRoot,root,env.I2P_PYTHON,env.I2P_LOCAL_WEB)
   async function call(name,args,signal){
+    if(!options?.softwareOnly && name===fieldTool.name){
+      const result=await capture(dir,root,env.I2P_PYTHON,args,signal)
+      if(result.ok)result.workspace=await workspace().catch(()=>({available:false}))
+      return result
+    }
     const result=await runtime.call(name,args,signal)
     if(!options?.probe && result?.ok && ['i2p_project_start','i2p_project_continue'].includes(name)){
       result.workspace=await workspace().catch(()=>({available:false}))
     }
     return result
   }
-  return {...runtime,workspace,call,version:pluginVersion,check:async()=>({
-    ...await runtime.check(),version:pluginVersion,core_version:runtime.version
+  const list=()=>options?.softwareOnly?runtime.list():[...runtime.list(),structuredClone(fieldTool)]
+  return {...runtime,workspace,call,list,version:pluginVersion,check:async()=>({
+    ...await runtime.check(),tools:list().map(t=>t.name),version:pluginVersion,core_version:runtime.version
   })}
 }
 

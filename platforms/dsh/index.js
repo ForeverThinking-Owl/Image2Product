@@ -12,7 +12,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { localPaths, refresh } from '../../skills/image2project/scripts/local.mjs'
+import { localPaths, refresh, fieldTool, capture } from '../../skills/image2project/scripts/local.mjs'
 import { fileURLToPath } from 'node:url'
 
 import { registerTools } from '#i2p-tools'
@@ -95,6 +95,12 @@ export function apply(ctx, config) {
     }})
   }}})
   registerTools(proxy, resolved)
+  ctx.tools.register({name:fieldTool.name,description:fieldTool.description,parameters:fieldTool.inputSchema,
+    isConcurrencySafe:()=>false,async execute(args,exec){
+      const result=await capture(dir,coreRoot,resolved.pythonPath,args,exec?.signal)
+      if(result.ok)result.workspace=await workspace().catch(()=>({available:false}))
+      return result
+    }})
 
   const skills = ctx.get('skills')
   if (skills && typeof skills.register === 'function') {

@@ -78,7 +78,7 @@ await fs.mkdir(dshAdapter,{recursive:true})
 for (const entry of ['index.js','skill']) {
   await copy(path.join(dshSource,entry),path.join(dshAdapter,entry))
 }
-for(const file of ['local.mjs','workspace.py','workspace.html']){
+for(const file of ['local.mjs','contribute.py','workspace.py','workspace.html']){
   await copy(path.join(skill,'scripts',file),path.join(dsh,'skills/image2project/scripts',file))
 }
 const dshManifest = JSON.parse(await fs.readFile(path.join(dshSource,'package.json'),'utf8'))

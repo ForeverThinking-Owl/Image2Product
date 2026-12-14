@@ -29,4 +29,4 @@ for (const name of ['image2project-plugin','dsh-image2project']){
 }
 const payload=JSON.stringify({version,files,blobs})
 const installer=await fs.readFile(new URL('./install-local.mjs',import.meta.url),'utf8')
-await fs.writeFile(path.join(dist,'Image2Project-G43.mjs'),installer.replace('/*BUNDLE*/null',()=>payload))
+await fs.writeFile(path.join(dist,'Image2Project-G44.mjs'),installer.replace('/*BUNDLE*/null',()=>payload))

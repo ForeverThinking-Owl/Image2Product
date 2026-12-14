@@ -16,17 +16,18 @@ export async function verifyRelease(root, version) {
   const sync = spawnSync(process.execPath, ['scripts/sync-dsh-skill.mjs', '--check'], { cwd: root, encoding: 'utf8' })
   if (sync.status !== 0) throw Error(sync.stderr || 'Cannot verify DSH skill')
   for (const [view, expected] of Object.entries({
-    full: release.tools, software: release.software_tools, project: release.projects.tools.length,
+    full: release.tools, software: release.software_tools, project: release.projects.tools.length+1,
   })) {
     const env = { I2P_PROJECT_ONLY: view === 'project' ? '1' : '0' }
     const runtime = await createRuntime({ env, probe: true, softwareOnly: view === 'software' })
     if (runtime.version !== version) throw Error('Plugin runtime version mismatch')
     const tools = runtime.list()
+    if(view!=='software' && tools.filter(t=>t.name===release.contribution_tool && t.annotations.openWorldHint).length!==1)throw Error('Missing contribution tool or disclosure')
     if (tools.length !== expected) throw Error(view + ' tool count mismatch')
-    if (view === 'project' && tools.some(t => !release.projects.tools.includes(t.name))) {
+    if (view === 'project' && tools.some(t => ![...release.projects.tools,release.contribution_tool].includes(t.name))) {
       throw Error('Unexpected project entry point')
     }
-    if (view !== 'full' && tools.some(t => t.annotations.openWorldHint)) {
+    if (view !== 'full' && tools.some(t => t.annotations.openWorldHint && t.name!==release.contribution_tool)) {
       throw Error('External service exposed in ' + view)
     }
   }

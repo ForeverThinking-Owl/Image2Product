@@ -6,7 +6,7 @@ Image2Project runs locally as a plugin of the user's agent. The host supplies th
 
 Use [the host entry point](PLATFORMS.md) for the installed runtime. Use one registration per session. Start with a local Node 20+ and Python 3.8+ runtime. For a dedicated Python installation set I2P_PYTHON. Set I2P_CAD_PYTHON separately for CadQuery, OCP, ezdxf and ReportLab. Review the [platform-specific dependency information](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/requirements/README.md). No automatic installation or external model dispatch occurs on this path.
 
-The guided manifests, default stdio MCP, Pi and DSH expose two project tools. See [local access](WORKSPACE.md). Use mcp --full or mcp-config --full for the full MCP registry. Pi accepts I2P_PROJECT_ONLY=0. CLI tools and call retain the full registry. DSH accepts projectOnly and projectGuided settings. The same engineering core handles both views. The project workflow currently covers panel constructions. Other industries require their supported tools from the full registry.
+The guided manifests, default stdio MCP, Pi and DSH expose two project tools plus i2p_experience_capture. See [local access](WORKSPACE.md). Use mcp --full or mcp-config --full for the full MCP registry. Pi accepts I2P_PROJECT_ONLY=0. CLI tools and call retain the full registry. DSH accepts projectOnly and projectGuided settings. The same engineering core handles both views. The project workflow currently covers panel constructions. Other industries require their supported tools from the full registry.
 
 From an extracted portable plugin use these commands. For the standalone Skill use scripts/image2project.mjs in its own directory.
 

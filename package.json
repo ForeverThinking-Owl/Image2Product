@@ -1,6 +1,6 @@
 {
   "name": "image2project-agent",
-  "version": "0.63.0-alpha.1",
+  "version": "0.64.0-alpha.1",
   "private": true,
   "type": "module",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
@@ -53,6 +53,6 @@
     "RELEASE.json"
   ],
   "dependencies": {
-    "image2project-core": "git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#d8c26b09fe1549de17a43dd25ec01314fd78e625"
+    "image2project-core": "git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#ef2b26d98771bf99cb2fad2f4a6d5c49fda16102"
   }
 }
