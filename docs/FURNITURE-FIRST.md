@@ -1,18 +1,18 @@
-# First industry: panel furniture
+# Archived panel geometry and evidence
 
 > Historical revision reference. Product-specific commands below have been retired. For new work use [industry review](INDUSTRIES.md).
 
-Start with an open rectangular cabinet: full-height sides, inset top/bottom and fixed equally spaced shelves, optional externally applied full back. Overall depth includes the back. No doors, drawers, dividers, toe kick, complex curvature or automated hardware selection. Six independent nominal inputs: overall W/H/D, common panel thickness T, back thickness B (0 means none), shelf count N.
+The legacy open cabinet profile used full-height sides, inset top and bottom, equally spaced fixed shelves and an optional back. Use these relationships only to interpret a stored revision.
 
-Use i2p_furniture_reference for actual pixel annotations and supported camera geometry. It rectifies perspective and proposes proportional dimensions only where justified; unknown calibration cannot establish arbitrary metric scale. Use i2p_calculate (furniture.open_cabinet_preflight) with run_id for trace. Retrieve official specifications and applicable material/part references where available; preserve source. Fill other gaps with design proposals, then i2p_furniture_parameters for consolidated review. i2p_furniture_save recomputes and saves only a solved and confirmed nominal revision.
+The reference fit used actual source-pixel annotations and declared camera geometry. Preserve its hash, scale anchor, axis mapping and unresolved observations. Do not transfer its dimensions to a new project by name.
 
 Key equations (mm): internal width W-2T; body depth D-B; equal opening (H-(N+2)T)/(N+1); shelf base i*(opening+T). Geometry derives each board, location, projected bounds, contacts, quantities and volume. The cut list is a nominal finished-panel schedule, not a final manufacturing blank list.
 
 For nominal connector design, review material_plan and the optional joinery_plan. Supply actual component specifications, material applicability and one decision per nominal contact. The supported straight cylindrical dowel row derives opposed blind holes and checks declared embedding, remaining material, hole-envelope separation, BOM allocation and connectivity. See [joinery contract](JOINERY.md). The review and save paths use the same Python model. Optional tolerance_plan declares source-bound diameter, depth, embed, stock span, face gap and parallel-axis offset intervals/limits for each dowel row. Review the conditional fit_preview; save reconstructs fit_model and preserves failure/unknown status. See [tolerance and fit](TOLERANCE-FIT.md).
 
-Call i2p_connections_refresh and i2p_provider_probe for cadquery.assembly; configure I2P_CAD_PYTHON with CadQuery and trimesh, optional I2P_NATIVE_KERNEL. i2p_provider_execute(capability_id=geometry.assembly, cad_mode=nominal by default) generates a GLB/HTML preview, scaled STL, STEP assembly and each panel, nominal schedule and projection SVG. If a reviewed joinery model exists, this nominal engineering channel also contains joinery-model.json; its CAD/mesh/drawing geometry does not include connectors or bores. Explicit cad_mode=machined_joinery instead generates a separate drilled-panel/cylindrical-dowel STEP engineering draft and fresh readback report from complete reviewed nominal joinery, without Web/print or print_scale. See [machined STEP](MACHINED-STEP.md). i2p_provider_result verifies the receipt and hashes against current revision. Jobs are segregated by input, scripts, reports, logs and delivery type. Default print scale 1:10 is a shape preview, not a full-size prototype.
+Read the existing revision with i2p_product_get. Check the exact job using i2p_provider_result and retain its receipt, revision hash and delivery index. Never execute an archived script.
 
-Current limits: semantic annotations are supplied by the host model or user; multi-column cabinets, doors, drawers, automatic hardware selection, arbitrary machining and toleranced drilled CAD, joint strength, assembly-motion planning, stability and full manufacturing drawings are not complete. The registered manufacturing process route checks reviewed panel blanks, declared edge-banding and nominal dowel holes against source-declared panel-saw, edge-bander, drilling/CNC, tool, setup and operation-precedence constraints. It does not generate CAM/G-code, simulate fixtures/clamps, check guarding or operate machines. Finishing and other operations remain unsupported; physical process qualification and production release remain blocked.
+Use [persistent panel projects](PROJECTS.md) for a new design. Old material declarations and motion studies keep their original scope.
 
 ## Shape-first exploration
 

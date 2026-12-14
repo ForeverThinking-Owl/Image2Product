@@ -94,22 +94,26 @@ const probes = new Map()
  * failing halfway through a render.
  */
 export async function resolvePython({ configured, engineScript, signal } = {}) {
-  const key = pythonCandidates(configured).join('|')
+  const candidates = pythonCandidates(configured)
+  const key = JSON.stringify([engineScript, ...candidates])
   if (probes.has(key)) return probes.get(key)
   const attempt = (async () => {
     const failures = []
-    for (const candidate of pythonCandidates(configured)) {
+    for (const candidate of candidates) {
+      signal?.throwIfAborted()
       try {
         const result = await runEngine(candidate, engineScript, { args: ['--probe'], timeoutMs: 30000, signal })
         return { python: candidate, font: result.font, pillow: true, failures }
       } catch (error) {
+        signal?.throwIfAborted()
         failures.push(candidate + ': ' + (error?.message ?? String(error)))
       }
     }
     return { python: null, failures }
   })()
-  probes.set(key, attempt)
-  return attempt
+  const result = await attempt
+  if (result.python) probes.set(key, result)
+  return result
 }
 
 export function resetPythonProbe() {

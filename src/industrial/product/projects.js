@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {sniffImage,MAX_IMAGE_BYTES} from '../../image.js'
 import {reviewRuntime} from './studio.js'
-import {sha} from './store.js'
+import {sha} from '../records.js'
 import {componentCad} from '../connections/software/component-cad.js'
 import {runConnector,runApplication} from '../python-domain.js'
 
@@ -76,7 +76,7 @@ export function registerProjects({register,config,resolveEnv,output,safeResult})
           }
         })
       }
-    })
+    }, {software:true})
   }
   expose('project_start','Start a persistent panel design from a brief. Optional local image and tentative host observations. Use guided view for the project overview and guide.resume. Returns the project id, one review and local files. No automatic vision or external transfer.',
     ['brief'],{brief:text,image_path:{type:'string',maxLength:4096},reuse_project_id:id})

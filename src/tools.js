@@ -6,11 +6,16 @@ import { repoRootFrom, resolveRunsRoot, runDirOf } from './paths.js'
 import { loadManifest } from './manifest.js'
 import { traceToolCall, tracedStage } from './industrial/workflow/journal.js'
 import { registerIndustrialTools } from './industrial/tools.js'
-import { registerLegacyTools } from './legacy/tools.js'
+import { registerMediaTools } from './media/tools.js'
 
-export function registerTools(ctx, config) {
-  const register = (definition) => {
-    if(config.projectOnly && !['i2p_project_start','i2p_project_continue'].includes(definition.name))return
+export function registerTools(ctx, config, { softwareOnly = false, describe } = {}) {
+  // Unclassified tools are local writes and stay out of the software-only server.
+  const register = (definition, policy = {}) => {
+    if (softwareOnly && !policy.software) return
+    describe?.(definition.name, {
+      readOnlyHint: policy.readOnly === true,
+      openWorldHint: policy.openWorld === true,
+    })
     if (['i2p_tripo_submit','i2p_tripo_status'].includes(definition.name)) {
       // Serialize paid dispatch and status/manifest writes. A crash leaves a lock for manual reconciliation.
       const execute = definition.execute
@@ -57,5 +62,5 @@ export function registerTools(ctx, config) {
   }
 
   registerIndustrialTools({register,resolveEnv,config})
-  registerLegacyTools({register,resolveEnv,config})
+  if (!config.projectOnly) registerMediaTools({register,resolveEnv,config})
 }

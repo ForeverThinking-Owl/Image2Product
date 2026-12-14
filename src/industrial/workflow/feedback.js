@@ -1,7 +1,7 @@
 // Content-addressed, revision-bound feedback. No automatic revision edits, releases or paid retry.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {bytes,sha,digest,safeDir,readRegular} from '../product/store.js';
+import {bytes,sha,digest,safeDir,readRegular} from '../records.js';
 import {providerResult} from '../gateway/index.js';
 import {planIteration} from './iteration-policy.js';
 

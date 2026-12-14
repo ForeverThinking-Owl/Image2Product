@@ -1,7 +1,7 @@
 // Host transport for isolated G9 studies. Never import host-provided file paths.
 import path from 'node:path'
 import {runConnector} from '../../python-domain.js'
-import {bytes,sha} from '../../product/store.js'
+import {bytes,sha} from '../../records.js'
 import {scope,inspect,publish} from './structure-cad.js'
 import {componentCad} from './component-cad.js'
 import {surfacePage} from './surface-viewer.js'

@@ -22,7 +22,7 @@ export function pluginEnv(env=process.env) {
   return {...env,I2P_PROJECT_ONLY:env.I2P_PROJECT_ONLY==='0'?'0':'1',I2P_PROJECT_GUIDED:'1'}
 }
 
-export async function createRuntime({ env = process.env, probe = false } = {}) {
+export async function createRuntime({ env = process.env, probe = false, softwareOnly = false } = {}) {
   const home = path.resolve(env.I2P_HOME || path.join(os.homedir(), '.image2project'))
   const runsRoot = path.resolve(env.I2P_RUNS_ROOT || path.join(home, 'runs'))
   // Stable anchor across hosts. Default runs are siblings of this workspace anchor,
@@ -41,14 +41,14 @@ export async function createRuntime({ env = process.env, probe = false } = {}) {
   }
   const core = await loadCore()
   const registry = new Map()
+  const metadata = new Map()
   core.registerTools({
     tools: { register(def) { if (registry.has(def.name)) throw new Error('duplicate tool: ' + def.name); registry.set(def.name, def) } },
     get(name) { return name === 'workingDirectory' ? { ensure: async () => workspaceRoot } : undefined },
-  }, config)
-  const readOnly = new Set(['i2p_host_capabilities', 'i2p_recognition_guide', 'i2p_product_analysis', 'i2p_structure_draft', 'i2p_structure_cad_check','i2p_structure_process_check','i2p_structure_verify','i2p_structure_package_check','i2p_structure_preflight','i2p_structure_workflow','i2p_design_structures','i2p_design_search','i2p_design_select','i2p_supply_catalog','i2p_supply_select','i2p_supply_bom','i2p_process_catalog','i2p_process_plan','i2p_process_check','i2p_assembly_model','i2p_assembly_design','i2p_assembly_check','i2p_mechanics_model','i2p_mechanics_check','i2p_mechanics_feedback','i2p_simulation_model','i2p_simulation_solve','i2p_simulation_optimize','i2p_contact_mesh','i2p_contact_solve','i2p_contact_refine','i2p_dynamics_modes','i2p_dynamics_response','i2p_dynamics_compare','i2p_verification_plan','i2p_verification_refine','i2p_verification_assess','i2p_engineering_plan','i2p_engineering_search','i2p_industry_plan','i2p_industry_check','i2p_design_requirements','i2p_design_strategy','i2p_design_compare','i2p_design_knowledge','i2p_design_reuse','i2p_design_feedback','i2p_design_optimize','i2p_design_plan','i2p_topology_plan','i2p_topology_cad_check','i2p_surface_study','i2p_surface_cad_check','i2p_component_assembly','i2p_component_cad_check', 'i2p_status', 'i2p_tripo_balance',  'i2p_capabilities', 'i2p_algorithms', 'i2p_calculate', 'i2p_hardware_catalog', 'i2p_hardware_check', 'i2p_product_get', 'i2p_provider_probe', 'i2p_provider_result', 'i2p_project_history'])
+  }, config, { softwareOnly, describe: (name, traits) => metadata.set(name, traits) })
   const list = () => [...registry.values()].map(def => ({
     name: def.name, description: def.description, inputSchema: def.parameters,
-    annotations: { readOnlyHint: readOnly.has(def.name), openWorldHint: ['i2p_tripo_submit','i2p_tripo_balance','i2p_tripo_status'].includes(def.name) },
+    annotations: { ...metadata.get(def.name) },
   }))
   async function call(name, args = {}, signal) {
     const def = registry.get(name)
@@ -61,7 +61,7 @@ export async function createRuntime({ env = process.env, probe = false } = {}) {
     let lockPath
     if (id !== undefined) {
       if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/.test(id) || /[. ]$/.test(id)) throw new Error('invalid run_id')
-      if (!readOnly.has(name)) {
+      if (!metadata.get(name).readOnlyHint) {
         const locks = path.join(runsRoot, '.locks')
         await fs.mkdir(locks, { recursive: true })
         lockPath = path.join(locks, id + '.lock')

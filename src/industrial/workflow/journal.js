@@ -4,7 +4,7 @@ import path from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
 import {runDirOf} from '../../paths.js';
 import {PLUGIN_VERSION} from '../../manifest.js';
-import {bytes,sha,digest,safeDir,readRegular} from '../product/store.js';
+import {bytes,sha,digest,safeDir,readRegular} from '../records.js';
 import {runApplication} from '../python-domain.js';
 const STAGES=new Map();
 for(const [stage,names] of Object.entries({

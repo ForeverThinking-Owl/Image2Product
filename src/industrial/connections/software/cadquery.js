@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {loadViewerAssets,buildWebPage,INLINE_MODEL_LIMIT} from '../../../web.js';
-import {readRegular,sha} from '../../product/store.js';
+import {readRegular,sha} from '../../records.js';
 const assetsDir=fileURLToPath(new URL('../../../../assets/three/',import.meta.url));
 export async function cadViewerHtml({jobDir,rev,articulated=false,prototype,pivotDimensions,stackStatus,joineryStatus,stockStatus,hubStatus}){
  const ir=rev.doc.product_ir,model=await readRegular(jobDir,path.join(jobDir,'web','model.glb'));

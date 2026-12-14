@@ -66,12 +66,7 @@ These checks exclude baseboards, asymmetric motion, arbitrary room geometry, ins
 
 ## Rotating shelf review
 
-Use the same run and set `profile_id` to `rotating_corner_shelf` on all three furniture calls. Leave the profile out for existing open cabinets. Switching profiles requires a fresh run. No generated mesh or Tripo account is required.
-
-1. Archive the primary image, save recognition and select one admitted subject. For replicate or redesign, call `i2p_furniture_reference` with the real `subject_id` and an `observation` like the example below. Omit unknown features. A false structural flag or an unsupported opening count blocks this profile. Use `known_parameters` only for supplied dimensions. No pixel quadrilateral or absolute scale is inferred.
-2. Give `i2p_furniture_parameters` the returned `reference_sha256`, intent and any proposed values. For a new design in an existing run use `intent` equal to `new_design` and provide the desired `motion_intent`. The example's eight input names are height_mm, opening_count, wing_depth_mm, pivot_to_divider_mm, panel_mm, level_offset_mm, shaft_diameter_mm and bore_diameter_mm. Enter targets as `suggestions`, cited specifications as `parameter_sources` and reasoned alternatives as `design_proposals`. Specifications fill gaps before proposals. Only count uses count units. All other fields use mm.
-3. Show the returned local HTML. The plan views depict nominal 90°, 180° and 270° poses. A change to dimensions requires returning the recalculation JSON to the parameter tool. Without reported pose changes require an explicit statement of the user's intended movement. A solved layout still requires the user's confirmation.
-4. Pass the confirmed form JSON unchanged to `i2p_furniture_save`. On source change, regenerate evidence and review again. On revision conflict, reopen with `i2p_product_get` and recreate the form. A new form reuses unchanged targets only from the current revision and the same reference. A draft never changes HEAD.
+The archived rotating_corner_shelf profile binds a subject, source, reviewed dimensions and optional poses. Retrieve the stored revision with i2p_product_get. Keep source changes and unresolved poses visible.
 
 Example observation for reported movement. Timestamps describe one selected subject. Pose names are qualitative, not angle measurements.
 
@@ -96,15 +91,13 @@ For a still, omit poses. Record only what is visible. For optional supporting fi
 
 ### Shelf CAD and motion review
 
-Use the current confirmed revision. Call i2p_provider_probe with provider_id cadquery.assembly and profile_id rotating_corner_shelf. The shelf worker requires CadQuery and OCP in the Python installation selected with I2P_CAD_PYTHON. The cabinet probe has different prerequisites. The plugin never installs dependencies.
-
-Call i2p_provider_execute with run_id, revision_sha256, provider_id cadquery.assembly and capability_id geometry.assembly. Use nominal mode. The optional print_scale is a number from 0.01 to 1 and defaults to 0.1. It affects only the display STL. Cabinet external imports and machined_joinery cannot be used for a shelf.
+Match the archived job to its reviewed revision before interpreting motion or manufacturing records.
 
 The optional motion_scenario specifies a symmetric path from 90° to end_deg, inclusive, up to 270°. Supply inside_corner_axis_distance_mm only for two perpendicular walls at equal perpendicular distances from the pivot. Do not infer the distance from a photograph. The default checks the full ideal wing path with walls NOT_RUN. To compare placements, keep the confirmed revision and execute a new job for each scenario. Changing a viewing angle needs no job or revision.
 
 Call i2p_provider_result with run_id and job_id. Require SUCCEEDED, current_revision, integrity_ok and usable_as_draft before presenting drafts. Inspect shelf_self_clearance, shelf_wall_clearance and shelf_hardware separately. A successful job can show FAIL for a wall collision. Report the checked interval, peak required distance, opening at the peak and any required outward shift. NOT_RUN leaves the issue open. The model excludes hardware travel limits, loads, baseboards and physical validation.
 
-Open web/index.html locally. Use the angle slider, play/pause or 90°/180°/270° presets. Top changes the camera only. Reset restores the initial view. Compare Peak with Show end when the maximum occurs inside the path. Set up another check exports a JSON request for i2p_provider_execute. It leaves the displayed report unchanged. Use a fresh review after a design change. Keep the same revision and execute another job to change the prototype scale.
+Open web/index.html locally. The angle slider, play/pause and pose presets change the view. Compare Peak with Show end for a maximum inside the path. Treat any exported request as a historical record.
 
 Read the three channels in delivery-index.json. Open the Web page for movement. Use the STEP files and CSV schedules for nominal part review. Present print/prototype.stl in mm only after print_prototype passes. Read print/prototype.json for the scale, bounds, geometry changes and mesh checks. Only this 90° print copy thickens the shaft to fill the bores and fuses the solids. It cannot rotate. Report physical_print and device_fit as NOT_RUN. Check supports, clearances, minimum features, material and printer capacity separately before a trial. Legacy jobs without a print channel require a new execution to generate an STL. Never combine outputs from different jobs.
 
@@ -143,7 +136,7 @@ After a successful current-job recheck, open `engineering/shelf-review.html`. Th
 
 For a first study call `i2p_calculate` with `algorithm_id` set to `furniture.rotating_shelf_pivot_fit`. Pass the eight confirmed shelf values in `inputs.parameters` and `inputs.pivot_spec` set to `null`. Read the shaft, available radial space, arm IDs, cap faces, required sleeve count and missing fields. For the 1200 mm example, ten Ø32 bores surround a nominal Ø30 shaft. Only 1 mm per side is available before running clearance, sleeve wall and housing fit are considered. This does not identify a suitable bearing.
 
-Use the following fields only for a documented coaxial unflanged sleeve proposal. Supply the complete object as `inputs.pivot_spec` for the calculation or as `pivot_spec` at the top level of `i2p_provider_execute` for a fresh nominal shelf job. Omit the provider field entirely when the data are unavailable. Do not use it for cabinet or machined jobs.
+Use the following fields only for a documented coaxial unflanged sleeve proposal. Supply the complete object as `inputs.pivot_spec` for the calculation.
 
 | Candidate field | Required evidence |
 |---|---|
@@ -167,7 +160,7 @@ Keep drawings at 1:1 in mm. `OUTLINE` is a closed face boundary. `BORE_THRU` is 
 
 Use this optional study to evaluate a different cap and shaft arrangement without moving any nominal board, changing a hole or changing the total nominal height. The Web scene, full assemblies, original pivot report and display STL retain the baseline. The engineering channel holds a separate 90° subassembly of the bored arms and proposed hardware envelopes. Never combine the two sets of axial parts.
 
-For a calculation call `i2p_calculate` with `algorithm_id` equal to `furniture.rotating_shelf_pivot_stack`. Supply `inputs.parameters`, `inputs.pivot_spec` as specified above and `inputs.stack_spec` as below. For a reviewed shelf CAD job pass both specifications as top-level fields of `i2p_provider_execute`. Omit the stack when its design limits are unavailable. A stack alone, missing limits, extra fields or a change to a nominal datum will be rejected. Supply both specifications again for each new job.
+For a calculation call `i2p_calculate` with `algorithm_id` equal to `furniture.rotating_shelf_pivot_stack`. Supply `inputs.parameters`, `inputs.pivot_spec` as specified above and `inputs.stack_spec` as below. A stack alone, missing limits, extra fields or a change to a nominal datum will be rejected.
 
 | Field in `stack_spec` | Meaning |
 |---|---|
@@ -200,7 +193,7 @@ A signed change is the required dimension minus the reviewed one. With a washer,
 
 ### Review paired shelf dowels
 
-For `i2p_calculate`, select `furniture.rotating_shelf_joinery` and pass `inputs.parameters` and `inputs.joinery_spec`. To create the separate proposal on a reviewed shelf, supply `joinery_spec` at the top level of `i2p_provider_execute` for nominal CadQuery assembly. It works independently of `pivot_spec` and `stack_spec`. Cabinet plans, external intake and the cabinet machining mode stay separate.
+For `i2p_calculate`, select `furniture.rotating_shelf_joinery` and pass `inputs.parameters` and `inputs.joinery_spec`. It works independently of `pivot_spec` and `stack_spec`.
 
 | Field in `joinery_spec` | Meaning |
 |---|---|
@@ -222,7 +215,7 @@ Malformed declarations fail before job creation. A well-formed geometric failure
 
 Run `i2p_calculate` with `algorithm_id` set to `furniture.rotating_shelf_materials` and the eight reviewed dimensions in `inputs.parameters`. Inspect each card's basis, source and `gauge_matches`. There is no automatic selection. The [MEDITE PREMIER specification and sizes](https://mdfosb.com/en/products/medite-premier) supply the nominal 2440 × 1220 mm formats for `PREMIER_16`, `PREMIER_18` and `PREMIER_22`. These are plain sheets. For directional studies, `OAK_MDF_18` and `OAK_MFC_18` are design assumptions for finished sheets including both faces. Verify the actual product and the measured overall thickness. Do not add a veneer to an already full-thickness core without reviewing the resulting dimensions.
 
-Use `furniture.rotating_shelf_stock` with `inputs.parameters` and `inputs.stock_spec` to preview a single material for both wings. To create engineering evidence, pass the same `stock_spec` at the top level of a nominal shelf `i2p_provider_execute` job. This example uses provisional allowances in millimetres.
+Use `furniture.rotating_shelf_stock` with `inputs.parameters` and `inputs.stock_spec` to preview a single material for both wings. This example uses provisional allowances in millimetres.
 
 ```json
 {

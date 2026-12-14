@@ -1,7 +1,7 @@
 // Shared case storage and reinspection admission. Mutations hold the existing product lock.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {bytes,sha,digest,safeDir,readRegular,atomic} from '../product/store.js';
+import {bytes,sha,digest,safeDir,readRegular,atomic} from '../records.js';
 import {runApplication} from '../python-domain.js';
 
 export const QUALITY_TYPE='cabinet_integrated_quality_inspection_json';

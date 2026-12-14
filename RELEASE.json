@@ -1,9 +1,10 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.55.0-alpha.1",
+  "version": "0.56.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
   "tools": 99,
+  "software_tools": 78,
   "projects": {
     "schema_version": "i2p-project/1.0",
     "tools": ["i2p_project_start", "i2p_project_continue"],

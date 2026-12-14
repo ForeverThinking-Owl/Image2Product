@@ -1,7 +1,7 @@
 // Bind one reviewed engineering record to the files the user actually sees.
 import path from 'node:path'
 import fs from 'node:fs/promises'
-import {bytes,sha,digest,readRegular} from '../../product/store.js'
+import {bytes,sha,digest,readRegular} from '../../records.js'
 import {readDesign} from './design.js'
 import {componentCad} from './component-cad.js'
 import {scope,inspect,publish} from './structure-cad.js'

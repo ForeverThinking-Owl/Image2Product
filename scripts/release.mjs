@@ -1,0 +1,57 @@
+// Validate the source contract once, before replacing any package output.
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { createRuntime } from '../skills/image2project/scripts/runtime.mjs'
+
+export async function verifyRelease(root, version) {
+  const read = file => fs.readFile(path.join(root, file), 'utf8')
+  const release = JSON.parse(await read('RELEASE.json'))
+  if ((await read('VERSION')).trim() !== version) throw Error('VERSION mismatch')
+  for (const file of ['RELEASE.json', 'plugin.json', '.codex-plugin/plugin.json',
+    '.claude-plugin/plugin.json', 'qwen-extension.json', 'platforms/doubao/plugin.json',
+    'platforms/dsh/package.json']) {
+    if (JSON.parse(await read(file)).version !== version) throw Error(file + ' version mismatch')
+  }
+  const sync = spawnSync(process.execPath, ['scripts/sync-dsh-skill.mjs', '--check'], { cwd: root, encoding: 'utf8' })
+  if (sync.status !== 0) throw Error(sync.stderr || 'Cannot verify DSH skill')
+  for (const [view, expected] of Object.entries({
+    full: release.tools, software: release.software_tools, project: release.projects.tools.length,
+  })) {
+    const env = { I2P_PROJECT_ONLY: view === 'project' ? '1' : '0' }
+    const runtime = await createRuntime({ env, probe: true, softwareOnly: view === 'software' })
+    const tools = runtime.list()
+    if (tools.length !== expected) throw Error(view + ' tool count mismatch')
+    if (view === 'project' && tools.some(t => !release.projects.tools.includes(t.name))) {
+      throw Error('Unexpected project entry point')
+    }
+    if (view !== 'full' && tools.some(t => t.annotations.openWorldHint)) {
+      throw Error('External service exposed in ' + view)
+    }
+  }
+}
+
+// In a checkout, ship tracked resources only. Exported trees use the same
+// resource type filter and must be built from a clean release archive.
+export async function sourceFilter(root) {
+  let tracked
+  if (await fs.lstat(path.join(root, '.git')).catch(error => {
+    if (error.code !== 'ENOENT') throw error
+  })) {
+    const git = spawnSync('git', ['ls-files', '--cached', '-z'], { cwd: root, encoding: 'utf8' })
+    if (git.status !== 0) throw Error('Cannot enumerate tracked package inputs')
+    tracked = new Set(git.stdout.split('\0'))
+  }
+  const excluded = new Set(['__pycache__', 'node_modules', 'dist', 'build', 'runs', 'runtime'])
+  const resources = /^(?:LICENSE|VERSION|[\w.-]+\.(?:md|js|mjs|py|json|toml|css|txt|cpp|hpp|yml))$/
+  return async source => {
+    const name = path.basename(source)
+    const file = path.relative(root, source).split(path.sep).join('/')
+    if (excluded.has(name) || (name.startsWith('.') &&
+        !['.claude-plugin','.codex-plugin','.mcp.json'].includes(name))) return false
+    const stat = await fs.lstat(source)
+    if (stat.isSymbolicLink()) throw Error('Unexpected package symlink ' + file)
+    if (stat.isDirectory()) return true
+    return stat.isFile() && resources.test(name) && (!tracked || tracked.has(file))
+  }
+}

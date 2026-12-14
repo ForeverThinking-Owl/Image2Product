@@ -7,7 +7,7 @@ import {currentContext,selectionDigest} from '../../../guard.js';
 import {runDirOf,resolveRunArtifact,sha256File,toStoredPath} from '../../../paths.js';
 import {runEngine} from '../../../engine.js';
 import {loadViewerAssets,buildWebPage,INLINE_MODEL_LIMIT} from '../../../web.js';
-import {safeDir,readRegular,sha,bytes} from '../../product/store.js';
+import {safeDir,readRegular,sha,bytes} from '../../records.js';
 import {formatEngineeringNumber} from '../../product/display-number.js';
 
 const ASSETS=fileURLToPath(new URL('../../../../assets/three/',import.meta.url));

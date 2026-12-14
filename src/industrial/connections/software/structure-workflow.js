@@ -1,7 +1,7 @@
 // Validate the live source or pinned snapshots on both sides of a read-only handoff.
 import path from 'node:path'
 import {runConnector} from '../../python-domain.js'
-import {bytes,sha} from '../../product/store.js'
+import {bytes,sha} from '../../records.js'
 import {scope,structureCad} from './structure-cad.js'
 import {structureProcess} from './structure-process.js'
 import {structurePackage} from './structure-package.js'

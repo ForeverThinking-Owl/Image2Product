@@ -10,7 +10,7 @@ import {structureCad} from '../connections/software/structure-cad.js'
 import {structureProcess,structureVerify} from '../connections/software/structure-process.js'
 import {structurePackage,structurePreflight} from '../connections/software/structure-package.js'
 import {runDomain} from '../python-domain.js'
-import {bytes, sha} from './store.js'
+import {bytes, sha} from '../records.js'
 
 const book = JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/discovery.json',import.meta.url),'utf8'))
 const processes=JSON.parse(readFileSync(new URL('../../../engine/domain/src/i2p_domain/process_catalog.json',import.meta.url),'utf8'))
@@ -80,7 +80,7 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
           return result
         })
       }
-    })
+    }, {readOnly:true, software:operation==='structure_draft'})
   }
   const binding = {...string(64),minLength:64,pattern:'^[0-9a-f]{64}$'}
   expose('host_capabilities',
@@ -95,28 +95,29 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     radius_mm:{type:'number',minimum:0.01},points_mm:list(list({type:'number'},2,2),32,3)},['type'])
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
+  const names=new Map([[industryPlan,'i2p_industry_plan'],[industryBuild,'i2p_industry_build'],
+    [industryCheck,'i2p_industry_check'],[engineeringPlan,'i2p_engineering_plan'],[engineeringSearch,'i2p_engineering_search'],
+    [engineeringSelect,'i2p_engineering_select'],[verificationPlan,'i2p_verification_plan'],[verificationRefine,'i2p_verification_refine'],
+    [verificationAssess,'i2p_verification_assess'],[dynamicsModes,'i2p_dynamics_modes'],[dynamicsResponse,'i2p_dynamics_response'],
+    [dynamicsCompare,'i2p_dynamics_compare'],[contactMesh,'i2p_contact_mesh'],[contactSolve,'i2p_contact_solve'],[contactRefine,'i2p_contact_refine'],
+    [simulationModel,'i2p_simulation_model'],[simulationSolve,'i2p_simulation_solve'],[simulationOptimize,'i2p_simulation_optimize'],
+    [mechanicsModel,'i2p_mechanics_model'],[mechanicsCheck,'i2p_mechanics_check'],[mechanicsFeedback,'i2p_mechanics_feedback'],
+    [assemblyModel,'i2p_assembly_model'],[assemblyDesign,'i2p_assembly_design'],[assemblyCheck,'i2p_assembly_check'],
+    [processCatalog,'i2p_process_catalog'],[processPlan,'i2p_process_plan'],[processCheck,'i2p_process_check'],
+    [supplyCatalog,'i2p_supply_catalog'],[supplySelect,'i2p_supply_select'],[supplyBom,'i2p_supply_bom'],
+    [designStructures,'i2p_design_structures'],[designSearch,'i2p_design_search'],
+    [designSelect,'i2p_design_select'],[designRequirements,'i2p_design_requirements'],[designStrategy,'i2p_design_strategy'],
+    [designCompare,'i2p_design_compare'],[designFeedback,'i2p_design_feedback'],[designCorrect,'i2p_design_correct'],
+    [designKnowledge,'i2p_design_knowledge'],[designRemember,'i2p_design_remember'],
+    [designReuse,'i2p_design_reuse'],[designOptimize,'i2p_design_optimize'],[designPlan,'i2p_design_plan'],[designRun,'i2p_design_run'],
+    [topologyPlan,'i2p_topology_plan'],[topologyCad,'i2p_topology_cad'],
+    [surfaceStudy,'i2p_surface_study'],[surfaceCad,'i2p_surface_cad'],
+    [componentAssembly,'i2p_component_assembly'],[componentCad,'i2p_component_cad'],
+    [structureCad,'i2p_structure_cad'],[structureProcess,'i2p_structure_process'],
+    [structureVerify,'i2p_structure_verify'],[structurePackage,'i2p_structure_package'],
+    [structurePreflight,'i2p_structure_preflight'],[structureWorkflow,'i2p_structure_workflow']])
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[industryPlan,'i2p_industry_plan'],[industryBuild,'i2p_industry_build'],
-      [industryCheck,'i2p_industry_check'],[engineeringPlan,'i2p_engineering_plan'],[engineeringSearch,'i2p_engineering_search'],
-      [engineeringSelect,'i2p_engineering_select'],[verificationPlan,'i2p_verification_plan'],[verificationRefine,'i2p_verification_refine'],
-      [verificationAssess,'i2p_verification_assess'],[dynamicsModes,'i2p_dynamics_modes'],[dynamicsResponse,'i2p_dynamics_response'],
-      [dynamicsCompare,'i2p_dynamics_compare'],[contactMesh,'i2p_contact_mesh'],[contactSolve,'i2p_contact_solve'],[contactRefine,'i2p_contact_refine'],
-      [simulationModel,'i2p_simulation_model'],[simulationSolve,'i2p_simulation_solve'],[simulationOptimize,'i2p_simulation_optimize'],
-      [mechanicsModel,'i2p_mechanics_model'],[mechanicsCheck,'i2p_mechanics_check'],[mechanicsFeedback,'i2p_mechanics_feedback'],
-      [assemblyModel,'i2p_assembly_model'],[assemblyDesign,'i2p_assembly_design'],[assemblyCheck,'i2p_assembly_check'],
-      [processCatalog,'i2p_process_catalog'],[processPlan,'i2p_process_plan'],[processCheck,'i2p_process_check'],
-      [supplyCatalog,'i2p_supply_catalog'],[supplySelect,'i2p_supply_select'],[supplyBom,'i2p_supply_bom'],
-      [designStructures,'i2p_design_structures'],[designSearch,'i2p_design_search'],
-      [designSelect,'i2p_design_select'],[designRequirements,'i2p_design_requirements'],[designStrategy,'i2p_design_strategy'],
-      [designCompare,'i2p_design_compare'],[designFeedback,'i2p_design_feedback'],[designCorrect,'i2p_design_correct'],
-      [designKnowledge,'i2p_design_knowledge'],[designRemember,'i2p_design_remember'],
-      [designReuse,'i2p_design_reuse'],[designOptimize,'i2p_design_optimize'],[designPlan,'i2p_design_plan'],[designRun,'i2p_design_run'],
-      [topologyPlan,'i2p_topology_plan'],[topologyCad,'i2p_topology_cad'],
-      [surfaceStudy,'i2p_surface_study'],[surfaceCad,'i2p_surface_cad'],
-      [componentAssembly,'i2p_component_assembly'],[componentCad,'i2p_component_cad'],
-      [structureCad,'i2p_structure_cad'],[structureProcess,'i2p_structure_process'],
-      [structureVerify,'i2p_structure_verify'],[structurePackage,'i2p_structure_package'],
-      [structurePreflight,'i2p_structure_preflight'],[structureWorkflow,'i2p_structure_workflow']])
+    if (!names.has(handler)) throw new Error('Unregistered engineering handler')
     const name=names.get(handler)+(check&&[topologyCad,surfaceCad,componentCad,structureCad,structureProcess,structurePackage].includes(handler)?'_check':'')
     register({name,description,parameters,output,
       isConcurrencySafe:()=>check,timeoutMs:[engineeringSearch,engineeringSelect,designRun,designCorrect].includes(handler)?1500000:[industryBuild,topologyCad,surfaceCad,componentCad,structurePackage].includes(handler)?420000:handler===structureCad?260000:350000,
@@ -129,7 +130,7 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
           return store&&!check?store.locked(run):run()
         })
       }
-    })
+    }, {readOnly:check, software:true})
   }
   cadTool(false,'Rebuild a complete G1 proposal and export local concept STEP, GLB, exploded SVG and interactive HTML. No production approval or Product IR revision.',
     object({...proposal,profiles},['layout','parameters']))

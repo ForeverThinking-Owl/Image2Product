@@ -4,7 +4,7 @@
 
 ## Admission and scope
 
-Use the existing cadquery.assembly provider, geometry.assembly capability and i2p_provider_execute with cad_mode=machined_joinery and the actual current reviewed revision_sha256. Omit print_scale. The default cad_mode=nominal remains unchanged and produces the original three channels, including unmachined STEP and the separate joinery-model.json when applicable. This explicit mode creates an independent engineering-only job, not a replacement for the default Web/print/engineering workflow.
+Archived cadquery.assembly jobs with cad_mode=machined_joinery contain a separate engineering-only record tied to revision_sha256. Nominal jobs contain the unmachined STEP and a separate joinery-model.json when applicable. Verify each job independently through i2p_provider_result.
 
 The reviewed cabinet must have a valid material_plan, joinery_plan and joinery_model with NOMINAL_CONNECTIONS_COMPLETE and 1–64 connectors (up to 128 blind holes and 55 panels). This lower execution limit is distinct from the 512-connector nominal model limit. The source-bound straight cylindrical dowel and opposed flat-bottom cylindrical bores are modeled as true B-Rep solids/features, not meshes or 2D circles. This is simplified nominal geometry, not a manufacturer's detailed hardware model; no threads, grooves, chamfers, toleranced solid geometry, actual drill tip geometry or additional joint types. Optional declared tolerance analysis is separate from nominal CAD. Panel size and diameter/length/depth/embedding values used by the worker must be at least 0.1 mm and at most 100000 mm. No automatic repair, reselection of hardware, change of HEAD or manufacturing authorization.
 

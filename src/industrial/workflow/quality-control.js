@@ -1,6 +1,6 @@
 // Verify actual integrated jobs before creating quality events; do not mutate Product IR.
 import path from 'node:path';
-import {bytes,sha,digest,readRegular} from '../product/store.js';
+import {bytes,sha,digest,readRegular} from '../records.js';
 import {runApplication} from '../python-domain.js';
 import {providerResult} from '../gateway/index.js';
 import {QUALITY_TYPE,uuid,exact,readCase,appendCase,checkReinspectionBinding} from './quality-records.js';

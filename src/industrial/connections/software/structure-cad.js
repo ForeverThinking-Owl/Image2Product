@@ -4,7 +4,7 @@ import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {runConnector} from '../../python-domain.js'
-import {bytes,sha,digest,safeDir,readRegular} from '../../product/store.js'
+import {bytes,sha,digest,safeDir,readRegular} from '../../records.js'
 import {loadViewerAssets} from '../../../web.js'
 import {structurePage} from './structure-viewer.js'
 

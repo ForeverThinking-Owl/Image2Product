@@ -8,7 +8,7 @@ The initial cabinet contract establishes a computational A/B/C datum from labell
 
 ## Reviewed requirements
 
-Use optional surface_plan through i2p_furniture_parameters and i2p_furniture_save after nominal geometry solves. Joinery, tolerance_plan and gdt_plan are not prerequisites. The closed surface_plan object has one key, parts, a map with every nominal part ID (4..55 panels). Each value is null (unresolved), or:
+The optional surface_plan belongs to the archived nominal geometry. Joinery, tolerance_plan and gdt_plan are not prerequisites. The closed surface_plan object has one key, parts, a map with every nominal part ID (4..55 panels). Each value is null (unresolved), or:
 
 - datum_method: ORDERED_LS_PANEL_ABC.
 - source_locator, applicability: real reviewed non-placeholder source and scope.

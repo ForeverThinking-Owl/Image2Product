@@ -1,4 +1,5 @@
 // Build local installable folders + ZIPs, never publish or upload them.
+import { verifyRelease, sourceFilter } from './release.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,6 +18,11 @@ const installSpec = process.env.I2P_CLI_INSTALL_SPEC ||
 if (!installSpec || !/^(?:git\+https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\.git#[a-f0-9]{40}|(?:@[A-Za-z0-9_.-]+\/)?[A-Za-z0-9_.-]+@\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$/.test(installSpec)) {
   throw new Error('Build from a Git checkout or set I2P_CLI_INSTALL_SPEC to a pinned npm package or Git commit. No credentials in the spec.')
 }
+await verifyRelease(root, version)
+const filter = await sourceFilter(root)
+async function copy(source, target) {
+  await fs.cp(source, target, { recursive: true, filter })
+}
 await fs.mkdir(dist, { recursive: true })
 async function fresh(name) {
   const folder = path.join(dist, name)
@@ -27,20 +33,20 @@ async function fresh(name) {
 async function copyRuntime(target) {
   await fs.mkdir(target, { recursive: true })
   for (const entry of ['src','engine','assets','native','requirements','LICENSE']) {
-    await fs.cp(path.join(root, entry), path.join(target, entry), { recursive: true })
+    await copy(path.join(root, entry), path.join(target, entry))
   }
   await writeJSON(path.join(target, 'package.json'), {name:manifest.name,version,type:'module',private:true,license:manifest.license,engines:manifest.engines})
 }
 async function copySkill(target, standalone = true) {
-  await fs.cp(skill, target, { recursive: true })
+  await copy(skill, target)
   if (standalone) await copyRuntime(path.join(target, 'runtime'))
 }
 const portable = await fresh('image2project-plugin')
 for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','README.md','LICENSE','mcp','AGENTS.md','VERSION','RELEASE.json','docs']) {
-  await fs.cp(path.join(root, entry), path.join(portable, entry), { recursive: true })
+  await copy(path.join(root, entry), path.join(portable, entry))
 }
 await copySkill(path.join(portable, 'skills', 'image2project'))
-await fs.cp(path.join(root,'platforms','pi'),path.join(portable,'platforms','pi'),{recursive:true})
+await copy(path.join(root,'platforms','pi'),path.join(portable,'platforms','pi'))
 await writeJSON(path.join(portable,'package.json'),{name:manifest.name,version,type:'module',private:true,
   license:manifest.license,keywords:['pi-package'],engines:manifest.engines,pi:manifest.pi,bin:manifest.bin})
 const market=JSON.parse(await fs.readFile(path.join(root,'.agents/plugins/marketplace.json'),'utf8'))
@@ -56,15 +62,14 @@ const dshSource = path.join(root,'platforms','dsh')
 const dshAdapter = path.join(dsh,'platforms','dsh')
 await fs.mkdir(dshAdapter,{recursive:true})
 for (const entry of ['index.js','skill']) {
-  await fs.cp(path.join(dshSource,entry),path.join(dshAdapter,entry),{recursive:true})
+  await copy(path.join(dshSource,entry),path.join(dshAdapter,entry))
 }
 const dshManifest = JSON.parse(await fs.readFile(path.join(dshSource,'package.json'),'utf8'))
-if (dshManifest.version !== version) throw Error('DSH manifest version mismatch')
 await writeJSON(path.join(dsh,'package.json'),dshManifest)
-for (const entry of ['README.md','cordis.patch.yml']) await fs.cp(path.join(dshSource,entry),path.join(dsh,entry))
+for (const entry of ['README.md','cordis.patch.yml']) await copy(path.join(dshSource,entry),path.join(dsh,entry))
 await fs.writeFile(path.join(dsh,'index.js'),"export * from './platforms/dsh/index.js'\n")
 const doubao = await fresh('image2project-doubao')
-await fs.cp(path.join(root,'platforms','doubao','plugin.json'), path.join(doubao,'plugin.json'))
+await copy(path.join(root,'platforms','doubao','plugin.json'), path.join(doubao,'plugin.json'))
 await fs.mkdir(path.join(doubao,'com.doubao'))
 const cliTemplate = await fs.readFile(path.join(root,'platforms','doubao','com.doubao','cli.json'),'utf8')
 await writeJSON(path.join(doubao,'com.doubao','cli.json'), JSON.parse(cliTemplate.replaceAll('__I2P_INSTALL_SPEC__',installSpec)))

@@ -1,7 +1,7 @@
 // Bind a generated-shape proposal to actual archived candidate evidence.
 import path from 'node:path';
 import {currentContext} from '../../guard.js';
-import {bytes,sha,digest,canonical,readRegular} from './store.js';
+import {bytes,sha,digest,canonical,readRegular} from '../records.js';
 import {exact} from '../math/contracts.js';
 import {executePreferredAlgorithm,executeStandardAlgorithm} from '../math/native-execution.js';
 export const shapeDimensions=['width_mm','height_mm','depth_mm'];
@@ -43,26 +43,6 @@ export async function readShapeEvidence({root,runsRoot,repoRoot,runId},request,s
  const largest=Math.max(...p.extent_model_units);
  if(!p.normalized_to_largest.every((v,i)=>v>=1e-6&&v<=1&&close(v,p.extent_model_units[i]/largest)))throw Error('invalid or unsupported shape ratios');
  return {request:ref,model_sha256:receipt.model_sha256,provider_id:receipt.provider_id,source_binding:source,proportions:p,ratios:Object.fromEntries(shapeDimensions.map(id=>[id,p.normalized_to_largest[axisIndex[ref.axis_map[id]]]])),web_file:html};
-}
-
-// Pure browser helper; it fills only empty fields from the chosen independent anchor.
-// The actual import/save recalculates using the registered native-preferred algorithm.
-// Recompute only untouched shape-generated fields and blanks; preserve user edits,
-// sourced values and previous reviewed revisions. Self-contained for offline HTML.
-export function browserShapeRefresh(ratios,anchorField,known,tracked={}){
- const updates={},nextTracked={},stale=[];
- const a=known[anchorField],r=ratios[anchorField];
- const anchorValid=typeof a==='number'&&Number.isFinite(a)&&a>=1e-6&&a<=100000&&r>=1e-6&&r<=1;
- for(const id of ['width_mm','height_mm','depth_mm']){
-  if(id===anchorField)continue;
-  const old=known[id],owned=Object.hasOwn(tracked,id)&&old===tracked[id];
-  if(!owned&&old!==null&&old!==undefined)continue;
-  const v=anchorValid?a*ratios[id]/r:null;
-  const valid=typeof v==='number'&&Number.isFinite(v)&&v>=1e-6&&v<=100000;
-  if(valid){updates[id]=v;nextTracked[id]=v;if(owned&&Math.abs(v-old)>1e-12*Math.max(1,Math.abs(old)))stale.push(id);}
-  else if(owned){updates[id]=null;stale.push(id);}
- }
- return {updates,tracked:nextTracked,stale};
 }
 
 export async function evaluateShape(evidence,known,{signal,configured,execute=executePreferredAlgorithm}={}){

@@ -1,5 +1,25 @@
 # Repository and project layout
 
+## Entry points and recovery
+
+Identify the record before choosing a tool. Keep each identifier in its original storage root.
+
+| Input already available | Next action | Verification boundary |
+| --- | --- | --- |
+| Brief for a supported panel assembly | i2p_project_start | Check the local environment, resolve requirements and review the proposal |
+| project_id | i2p_project_continue with status or audit | Resume the current revision, check evidence and use expected_revision for edits |
+| Explicit panel recipe or plush pieces | i2p_industry_plan, then i2p_industry_build after review | Reopen with i2p_industry_check and the original review ID and digest |
+| Image or mesh run_id | i2p_status, then the matching media stage | Recover the original run, check approval and retained source hashes |
+| Archived revision or provider job | i2p_project_history, i2p_product_get, i2p_provider_result | Reconstruct only the recorded profile and check the job against its own revision |
+
+A project-only session exposes the first two actions. For other work the host must provide a matching tool surface. Keep the archived source binding when it is required by discovery. A missing receipt stays unresolved. No automatic migration, inferred approval or replay of saved programs occurs.
+
+## Shared boundaries
+
+The composition root in src/tools.js applies locks and tracing to registered definitions. Registration declares software eligibility, read-only status and external access alongside each tool. The software server filters before registration. MCP and CLI use the same metadata. Native hosts keep the tool's independent concurrency policy. The project-only view stops after registering project actions.
+
+Python project_delivery.py binds the CAD request, revision, recipe, fittings and assembly report at publication and audit. The worker file inventory is shared. During audit the worker's index.html maps to model.html because the project has its own index page. Older packages keep their original evidence level.
+
 For [persistent projects](PROJECTS.md), src/industrial/product/projects.js handles tool transport and verified local CAD calls. The Python application in i2p_application/projects.py controls state transitions. The i2p_domain/project_* modules cover intent, part composition, engineering and offline review. i2p_storage/projects.py owns the local journal, OS lock and package integrity. This namespace is separate from archived Product IR 1.0 runs.
 
 [Fitting geometry](FITTINGS.md) uses project_fittings.py for supplier references and input contracts, project_features.py for joint decisions, feature coordinates, motion and process dependencies, and fitting_schedules.py for export. The component adapter expands reviewed plans with fitting_geometry.py. The isolated fitting_engine.py performs solid subtraction and interference checks before the existing STEP and GLB verification.
@@ -106,11 +126,13 @@ Image2Project/
           machined_step.py    fixed OCCT drilled-panel and nominal-dowel worker
   assets/                     viewer assets with upstream license
   src/tools.js                composition root: registration, locks, trace
-  src/legacy/                 original mesh and template workflow
+  src/media/                  image, mesh, review, delivery and supplied pattern tools
   src/industrial/
     tools.js                  industrial tool definitions
     math/                     thin Python math bridge and numerical verification
-    product/                  Product IR, evidence and parameter review
+    product/                  active project transport, discovery and review UI
+    records.js                canonical JSON, hashes and local file operations
+    archive/                  run evidence, original profiles and historical replay
     workflow/                 feedback, quality case storage/orchestration, event journal and revision transitions
     gateway/                  shared job/receipt orchestration; Python provider routing and external intake
     connections/
@@ -122,6 +144,8 @@ Image2Project/
   third_party/mcp/              optional pinned local checkout, ignored by Git
   build/, dist/                 generated build/install artifacts, ignored
 ```
+
+Build from a clean checkout or a clean exported source tree. Packaging checks manifest versions, generated DSH instructions and tool views before replacing outputs. Git checkouts restrict copied inputs to tracked resources. Exported trees lack a Git index, so keep unrelated files outside the source tree.
 
 Run `npm run build:packages` to assemble the portable plugin, standalone Skill, Doubao connector and self-contained `dist/dsh-image2project/` package. The DSH adapter imports the shared registry from the root; generated bundles preserve the same relative layout. Install DSH from its generated package. Runtime projects, temporary development fixtures, verification logs and generated artifacts are outside source control. The following is the runtime layout, not tracked project data. CLI/MCP defaults to ~/.image2project/runs; DSH retains its configured root. An existing run keeps its legacy paths.
 
@@ -177,7 +201,7 @@ Version dimensions: plugin semantic version, schema versions, algorithm versions
 
 `industrial/shape-candidates/<preview_id>/web/index.html`, `web/model.glb` and `receipt.json` are separate unapproved candidate snapshots, tied to actual model and recognition hashes. Each preview receives a new ID. The optional inspection record describes static generated-scene extents and ratios; absolute size and semantic axes are unconfirmed. These files are never mistaken for final Web delivery or a reviewed engineering revision.
 
-Cabinet parameter review accepts shape_reference with preview receipt identity, reviewed semantic axes and independent anchor field. Each approved revision stores shape_binding with source and model digests, candidate ratios, native-preferred calculations and actual confirmed dimensions. Read historical revisions against their archived receipt, and require current source/recognition/prompt when applying a candidate to a new revision. Never replace a confirmed dimension silently.
+Archived cabinet parameter review recorded shape_reference with preview receipt identity, reviewed semantic axes and independent anchor field. Each approved revision stores shape_binding with source and model digests, candidate ratios, native-preferred calculations and actual confirmed dimensions. Read historical revisions against their archived receipt, and require current source/recognition/prompt when applying a candidate to a new revision. Never replace a confirmed dimension silently.
 
 Manufacturing process implementation: engine/domain/src/i2p_math/manufacturing/process.py (operation DAG and declared machine/tool envelope checker); engine/domain/src/i2p_domain/manufacturing_process.py (reviewed Product IR feature reconstruction and revision-bound process intake). The accepted report is engineering/manufacturing-process-scenario.json; source bytes are archived as inputs/external-manufacturing-process.json.
 

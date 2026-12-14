@@ -12,9 +12,23 @@ const mathScript=fileURLToPath(new URL('../../engine/domain/mathematics.py',impo
 const connectorScript=fileURLToPath(new URL('../../engine/domain/connectors.py',import.meta.url));
 export const domainContracts=JSON.parse(readFileSync(new URL('../../engine/domain/src/i2p_domain/contracts.json',import.meta.url),'utf8'));
 const protocol='i2p-python-domain/1.0';
-const operations=new Set(['host_capabilities','recognition_guide','product_analysis','structure_draft','probe','normalize_proposals','complete_design','design_record','normalize_sources','fill_sources','source_record','normalize_annotations','plan_iteration','build_cabinet_ir','build_rotating_shelf_ir','rotating_shelf_inputs','rotating_shelf_reference','build_joinery_model','build_fit_model','build_gdt_model','build_surface_model','build_bore_model']);
-const applicationOperations=new Set(['project_start','project_continue','project_publish','probe','revision_head','revision_read','revision_review','revision_history','external_intake_describe','external_intake_validate','quality_snapshot','quality_case_replay']);
-const mathOperations=new Set(['algorithms','execute','native_probe','native_check','format_number','execute_standard','validate_stock_pieces']);
+const operations = new Set([
+  'host_capabilities', 'recognition_guide', 'product_analysis', 'structure_draft', 'probe',
+  'normalize_proposals', 'complete_design', 'design_record', 'normalize_sources', 'fill_sources',
+  'source_record', 'normalize_annotations', 'plan_iteration', 'build_cabinet_ir',
+  'build_rotating_shelf_ir', 'rotating_shelf_inputs', 'rotating_shelf_reference',
+  'build_joinery_model', 'build_fit_model', 'build_gdt_model', 'build_surface_model',
+  'build_bore_model'
+])
+const applicationOperations = new Set([
+  'project_start', 'project_continue', 'project_publish', 'probe', 'revision_head',
+  'revision_read', 'revision_review', 'revision_history', 'external_intake_describe',
+  'external_intake_validate', 'quality_snapshot', 'quality_case_replay'
+])
+const mathOperations = new Set([
+  'algorithms', 'execute', 'native_probe', 'native_check', 'format_number', 'execute_standard',
+  'validate_stock_pieces'
+])
 
 function checkSourceUrls(operation,result){
  const records=operation==='normalize_sources'?result:
@@ -25,7 +39,49 @@ function checkSourceUrls(operation,result){
   if(!['https:','http:'].includes(url.protocol)||url.username||url.password||!url.hostname||url.hostname==='localhost')throw Error('public HTTP(S) source URL required');
  }
 }
-const connectorOperations=new Set(['capabilities','connection_lock','providers','describe','probe','structure_cad','project_environment','component_probe','component_cad','surface_cad','topology_cad','structure_process','structure_verify','structure_package','structure_preflight','structure_workflow','design_plan','design_optimize','design_structures','design_search','design_select','supply_catalog','supply_select','supply_bom','process_catalog','process_plan','process_check','assembly_model','assembly_design','assembly_check','mechanics_model','mechanics_check','mechanics_feedback','simulation_model','simulation_solve','simulation_optimize','contact_mesh','contact_solve','contact_refine','dynamics_modes','dynamics_response','dynamics_compare','verification_plan','verification_refine','verification_assess','engineering_plan','engineering_search','engineering_select','industry_plan','design_requirements','design_strategy','design_compare','design_feedback','design_knowledge','design_prepare','design_remember','design_reuse','execute_mesh','execute_model','validate_external_step','verify_machined_step','verify_rotating_shelf']);
+// Explicit connector allowlist. Group simulations and studies by their worker budget.
+const studies = new Set([
+  'structure_process', 'structure_verify', 'structure_workflow', 'design_plan', 'design_optimize',
+  'design_structures', 'design_search', 'design_select', 'supply_catalog', 'supply_select',
+  'supply_bom', 'process_catalog', 'process_plan', 'process_check', 'assembly_model',
+  'assembly_design', 'assembly_check', 'mechanics_model', 'mechanics_check', 'mechanics_feedback',
+  'simulation_model', 'simulation_solve', 'simulation_optimize', 'contact_mesh', 'contact_solve',
+  'contact_refine', 'dynamics_modes', 'dynamics_response', 'dynamics_compare',
+  'verification_plan', 'verification_refine', 'verification_assess', 'engineering_plan',
+  'industry_plan', 'design_requirements', 'design_strategy', 'design_compare', 'design_feedback',
+  'design_knowledge', 'design_prepare', 'design_remember', 'design_reuse'
+])
+const connectorOperations = new Set([
+  ...studies,
+  'capabilities', 'connection_lock', 'providers', 'describe', 'probe', 'structure_cad',
+  'project_environment', 'component_probe', 'component_cad', 'surface_cad', 'topology_cad',
+  'structure_package', 'structure_preflight', 'engineering_search', 'engineering_select',
+  'execute_mesh', 'execute_model', 'validate_external_step', 'verify_machined_step',
+  'verify_rotating_shelf'
+])
+const connectorTimeouts = new Map([
+  ['project_environment',105000], ['engineering_search',1350000], ['engineering_select',1350000],
+  ['structure_package',390000], ['component_cad',390000], ['surface_cad',390000], ['topology_cad',390000],
+  ['structure_cad',240000], ['validate_external_step',150000], ['verify_machined_step',175000],
+  ['execute_mesh',390000], ['probe',70000], ['component_probe',70000],
+])
+const modelTimeouts = new Map([
+  ['connect',195000], ['balance',100000], ['upload',190000],
+  ['submit',130000], ['poll',70000], ['download',320000],
+])
+
+function timeoutFor(channel, operation, args, options) {
+  if (channel === 'math') return 35000
+  if (channel === 'application') return operation === 'project_publish' ? 90000 : 30000
+  if (channel !== 'connector') return 15000
+  if (studies.has(operation)) return 310000
+  if (operation === 'execute_model') return modelTimeouts.get(args.operation) ?? 15000
+  if (operation === 'verify_rotating_shelf') {
+    return (options.shelfJoinery ? 480000 : 335000) + (options.shelfHub ? 145000 : 0)
+  }
+  return connectorTimeouts.get(operation) ?? 15000
+}
+
 async function callPython(channel,operation,args={},options={}){
  const application=channel==='application',math=channel==='math',connector=channel==='connector';
  const allowed=connector?connectorOperations:math?mathOperations:application?applicationOperations:operations;
@@ -41,12 +97,12 @@ async function callPython(channel,operation,args={},options={}){
  });
  if(Buffer.byteLength(payload,'utf8')>inputLimit)throw Error(channel+' request exceeds size limit');
  const explicit=options.configured||process.env.I2P_PYTHON;
- const modelTimeout=operation==='execute_model'?({connect:195000,balance:100000,upload:190000,submit:130000,poll:70000,download:320000}[args.operation]??15000):15000;
+ const timeout=timeoutFor(channel,operation,args,options);
  for(const python of explicit?[explicit]:pythonCandidates()){
   if(options.signal?.aborted)throw Error('domain call cancelled');
   let output;
   try{
-   const running=exec(python,['-I','-B',entry],{signal:options.signal,timeout:connector?(operation==='project_environment'?105000:['engineering_search','engineering_select'].includes(operation)?1350000:['structure_package','component_cad','surface_cad','topology_cad'].includes(operation)?390000:['structure_process','structure_verify','structure_workflow','design_plan','design_optimize','design_structures','design_search','design_select','supply_catalog','supply_select','supply_bom','process_catalog','process_plan','process_check','assembly_model','assembly_design','assembly_check','mechanics_model','mechanics_check','mechanics_feedback','simulation_model','simulation_solve','simulation_optimize','contact_mesh','contact_solve','contact_refine','dynamics_modes','dynamics_response','dynamics_compare','verification_plan','verification_refine','verification_assess','engineering_plan','engineering_search','engineering_select','industry_plan','design_requirements','design_strategy','design_compare','design_feedback','design_knowledge','design_prepare','design_remember','design_reuse'].includes(operation)?310000:operation==='structure_cad'?240000:operation==='execute_model'?modelTimeout:operation==='validate_external_step'?150000:operation==='verify_rotating_shelf'?(options.shelfJoinery?480000:335000)+(options.shelfHub?145000:0):operation==='verify_machined_step'?175000:operation==='execute_mesh'?390000:operation==='execute'?(options.shelfJoinery?690000:410000)+(options.shelfHub?280000:0):['probe','component_probe'].includes(operation)?70000:15000):math?35000:application?(operation==='project_publish'?90000:30000):15000,maxBuffer:outputLimit,windowsHide:true,encoding:'utf8'});
+   const running=exec(python,['-I','-B',entry],{signal:options.signal,timeout,maxBuffer:outputLimit,windowsHide:true,encoding:'utf8'});
    running.child.stdin.on('error',()=>{});
    running.child.stdin.end(payload,'utf8');
    output=await running;

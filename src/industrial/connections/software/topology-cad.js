@@ -1,7 +1,7 @@
 // Pin the product and optional field separately. Files never come from host-supplied paths.
 import path from 'node:path'
 import {runConnector} from '../../python-domain.js'
-import {bytes,sha,readRegular} from '../../product/store.js'
+import {bytes,sha,readRegular} from '../../records.js'
 import {scope,inspect,publish} from './structure-cad.js'
 import {structurePage} from './structure-viewer.js'
 import {componentCad} from './component-cad.js'

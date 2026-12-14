@@ -8,6 +8,7 @@ from . import project_documents, project_materials, project_instructions, projec
 from .project_materials import safe
 from .fitting_schedules import schedules, table
 from .revisions import decode, sha
+from .project_delivery import CAD, verified_report
 from .project_visual import surface_table
 from .appearance_glb import motion_frames
 
@@ -42,17 +43,11 @@ def verify(doc,pin,assets):
     """Reconcile the CAD receipt and drawing worker records with regenerated schedules."""
     ir = doc["product_ir"]
     require(sha(assets["project.json"])==pin,"Different project.json")
-    request = decode(assets["request.json"])
-    context = request["design_context"]
-    require(context["plan_sha256"]==pin and context["target_id"]==doc["project_id"] and
-            request["recipe"]==ir["recipe"] and request["fabrication"]==ir["fabrication"],"CAD inputs mismatch")
+    report = verified_report(doc, pin, assets)
     receipt = decode(assets["receipt.json"])
-    cad = {"assembly.step","model.glb","request.json","geometry.json","report.json","index.html",
-           "exploded.svg","layers.csv","materials.csv"}
-    require(set(receipt["files"])==cad,"CAD receipt incomplete")
+    require(set(receipt["files"])==CAD,"CAD receipt incomplete")
     for name,digest in receipt["files"].items():
         require(sha(assets["model.html" if name=="index.html" else name])==digest,"CAD receipt mismatch in "+name)
-    report = decode(assets["report.json"])
     project_documents.verify_stock(ir,decode(assets["geometry.json"]))
     index = decode(assets["drawing-index.json"])
     check = index["verification"]
@@ -135,7 +130,7 @@ def snapshot(doc,pin,proof,errors,encode):
     return render(data,encode)
 
 
-def inspect(store,pin,doc,result,delivery,names,encode,validate_cad):
+def inspect(store,pin,doc,result,delivery,names,encode):
     ir = doc["product_ir"]
     status = "FAILED" if result.get("last_error") else "PENDING"
     if result.get("last_error","").startswith("Delivery integrity check failed."):
@@ -149,7 +144,6 @@ def inspect(store,pin,doc,result,delivery,names,encode,validate_cad):
             if "quality" not in ir:
                 status = "LEGACY"
             else:
-                validate_cad(ir,decode(assets["report.json"]))
                 for module in (project_materials,project_instructions,project_quality):
                     compare(module.package(doc,pin,assets,encode),assets)
                 proof = verify(doc,pin,assets)

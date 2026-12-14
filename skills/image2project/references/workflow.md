@@ -28,7 +28,7 @@ The canonical workflow is bidirectional: recognize → authorized specialist sha
 
 ## Product discovery before engineering
 
-Use this read-only workflow when the host has partial evidence, several products share an image or the product profile is uncertain. These tools work without a specialist model. They never create a design revision or authorize a provider. A host with a known supported product can continue using its existing reference workflow.
+Use this read-only workflow when the host has partial evidence, several products share an image or the manufacturing process is uncertain. These tools work without a specialist model. They never create a design revision or authorize a provider. A host with a known supported product can continue using its existing reference workflow.
 
 1. Call `i2p_host_capabilities` with a `host` object. Declare `inspect_image`, `decompose_structure`, `ask_user` and `exchange_files` as true, false or null. Unknown values may be omitted. Repeat the relevant declaration on each call. The plugin remembers no session permissions.
 2. Call `i2p_recognition_guide` with `host`, an optional `family` and, for an archived image, `run_id`. Inspect the available roles, links, questions and source. A guide reads the raster header and verifies the archived bytes. The host inspects the pixels.

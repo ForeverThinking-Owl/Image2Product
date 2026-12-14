@@ -1,7 +1,7 @@
 // Fixed public metadata sources; no keys, project uploads, costs or auto-upgrades.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {bytes,sha,safeDir,readRegular} from '../product/store.js';
+import {bytes,sha,safeDir,readRegular} from '../records.js';
 import {runConnector} from '../python-domain.js';
 export const connectionLock=(options={})=>runConnector('connection_lock',{},options);
 async function readPublic(url,signal){

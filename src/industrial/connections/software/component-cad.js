@@ -1,7 +1,7 @@
 // The G2 parent is optional. A run-bound candidate must keep its original G2 pins.
 import path from 'node:path'
 import {runConnector} from '../../python-domain.js'
-import {bytes,sha,digest,atomic,readRegular} from '../../product/store.js'
+import {bytes,sha,digest,atomic,readRegular} from '../../records.js'
 import {scope,inspect,publish} from './structure-cad.js'
 
 const valid=id=>typeof id==='string'&&/^[0-9a-f]{32}$/.test(id)

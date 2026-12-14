@@ -17,6 +17,7 @@ from i2p_domain import project_stock, project_installation
 from . import project_quality, project_audit, project_guide
 from i2p_domain import project_audit as audit
 from i2p_domain.project_quality import QUERIES as QUALITY
+from .project_delivery import CAD, DELIVERY, verified_report
 from .project_visual import ARTIFACTS, presentation, studio_page
 
 SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
@@ -24,9 +25,8 @@ SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
 APPROVE = {"确认","确认方案","确认设计","approve","confirm","确认并导出","approve and export"}
 EXPORT = {"导出","export","重试","retry","确认并导出","approve and export"}
 RESUME = {"","恢复","继续","查看","状态","resume","status","history","历史","按你的建议继续"}
-CAD = {"request.json","geometry.json","assembly.step","model.glb","exploded.svg","report.json",
-       "layers.csv","materials.csv","index.html"}
-DELIVERY = CAD | {"model.html","receipt.json","project.json"}
+QUERIES = (RESUME | project_guide.LINKS | set(audit.QUERIES) | set(QUALITY)
+           | set(project_installation.QUERIES) | project_stock.QUERIES)
 
 
 def encode(value):
@@ -105,7 +105,7 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
         result["materials"] = project_stock.summary(materials)
         if delivery:
             files.update({k:str(delivery/v) for k,v in project_materials.PATHS.items()})
-        if action in ("stock","materials","cost","排料","物料","成本","余料"):
+        if action in project_stock.QUERIES:
             result["inventory"] = materials["stock"]
             result["remnants"] = materials["remnants"]
             result["estimate"] = materials["cost"]
@@ -201,23 +201,10 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
         if delivery:
             files.update({k:str(delivery/v) for k,v in project_audit.PATHS.items()})
     if check and "export_task" not in result:
-        project_audit.inspect(store,pin,doc,result,delivery,names,encode,validate_cad)
+        project_audit.inspect(store,pin,doc,result,delivery,names,encode)
         if guided:
             result["arrangement"] = drawing(ir)
     return result
-
-
-def validate_cad(ir,report):
-    plan = ir.get("fabrication")
-    instances = list(ir["parts"])
-    if plan:
-        instances.extend(plan["bands"])
-        instances.extend(h["id"] for h in plan["hardware"] if h["solid"])
-    contacts = {tuple(sorted((c["from"],c["to"])))+(c["normal_axis"],) for c in report["contacts"]}
-    expected = {tuple(c["parts"])+(c["axis"],) for c in ir["connections"].values()}
-    require(report["ok"] is True and not report["unconfirmed_box_contacts"] and contacts==expected
-            and report["step_solids"]==len(instances)
-            and sorted(p["instance"] for p in report["members"])==sorted(instances), "CAD assembly mismatch")
 
 
 def publish(store, pin, doc, task, runtime, configuration, show):
@@ -228,14 +215,10 @@ def publish(store, pin, doc, task, runtime, configuration, show):
         store.record_failure(pin,encode(dict(error=task["error"][:800],created=now())))
         return show(store,pin,doc)
     assets = store.candidate(task["component_id"],task["component_sha256"],CAD)
-    request,report = (decode(assets[k+".json"]) for k in ("request","report"))
+    require(store.key==doc["project_id"], "Wrong project")
+    report = verified_report(doc, pin, assets)
     ir = doc["product_ir"]
-    context = request["design_context"]
-    require(context["plan_sha256"]==pin and context["target_id"]==store.key and request["recipe"]==ir["recipe"],
-            "CAD revision mismatch")
     plan = ir.get("fabrication")
-    require(request.get("fabrication")==plan,"Wrong fitting revision")
-    validate_cad(ir,report)
     if plan:
         assets.update(schedules(plan,report))
     assets["model.html"] = assets.pop("index.html")
@@ -349,7 +332,7 @@ def run_project(repository,operation,root,request,image,environment,runtime,conf
             if old["state"]=="REVIEWED" or not review or previous["required"]:
                 notice = None if old["state"]=="REVIEWED" else "Complete and review this design before exporting."
                 return show(store,pin,old,notice=notice,execute=action in EXPORT)
-        if not start and not edits and not observations and (action in RESUME or action in project_guide.LINKS or action in audit.QUERIES or action in QUALITY or action in project_installation.QUERIES or action in ("stock","materials","cost","排料","物料","成本","余料") or
+        if not start and not edits and not observations and (action in QUERIES or
                 any(action in (k.lower(),"查看"+k.lower()) for k in previous["parts"])):
             return show(store,pin,old,action)
         if guarded and not start and "expected_revision" not in request:

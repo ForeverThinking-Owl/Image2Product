@@ -1,7 +1,7 @@
 // Host boundary for archived media, run state verification.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {digest,sha,safeDir,readRegular,intents} from './store.js';
+import {digest,sha,safeDir,readRegular} from '../records.js';
 import {sniffImage,MAX_IMAGE_BYTES} from '../../image.js';
 const maxBytes=64*1024*1024;
 

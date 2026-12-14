@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {runConnector} from '../../python-domain.js'
-import {bytes,sha,digest,safeDir,readRegular} from '../../product/store.js'
+import {bytes,sha,digest,safeDir,readRegular} from '../../records.js'
 import {scope,inspect} from './structure-cad.js'
 
 const artifacts=['plan.json','report.json','members.csv','bands.csv','hardware.csv','holes.csv','drilled-cores.step']

@@ -14,6 +14,7 @@ from . import project_cost as cost
 
 DEFAULT = dict(kerf_mm=3.2,trim_mm=5,allowance_mm=0,minimum_mm=[200,100],objective="COST",
                grain={},lock_rotation=[],materials={})
+QUERIES = {"stock","materials","cost","排料","物料","成本","余料"}
 FIELDS = ("stock","cutting","rates","remnants")
 
 
