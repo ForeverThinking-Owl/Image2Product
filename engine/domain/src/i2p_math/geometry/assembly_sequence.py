@@ -24,7 +24,7 @@ def contained(box, workspace):
     return all(l<=a<=b<=h for a,b,l,h in zip(*box,*workspace))
 
 
-def parse_inputs(inputs):
+def parse_inputs(inputs, *, partial_joints=False):
     exact(inputs, ('parts','joints','anchor_part_id','initial_translations_mm','final_translations_mm',
                    'route_policy','precedence','workspace_mm','fixtures','tool_access','max_search_checks'))
     policy=inputs['route_policy'];require(policy in POLICIES,'invalid sequence route policy')
@@ -46,7 +46,7 @@ def parse_inputs(inputs):
         normalized.append({**row,'checkpoint':checkpoints[cp]})
     base={k:inputs[k] for k in ('parts','joints','anchor_part_id','initial_translations_mm')}
     base.update(steps=[{'id':mapping[p],'part_id':p,'end_translation_mm':final[p]} for p in movers],tool_access=normalized)
-    parts,joints,start,_,parsed_tools=parse_motion(base)
+    parts,joints,start,_,parsed_tools=parse_motion(base, partial_joints=partial_joints)
     parsed_tools=[(tool[0],row['checkpoint'],*tool[2:]) for tool,row in zip(parsed_tools,tools)]
     # Precedence applies only to moving panels. Require a consistent partial order.
     precedence=inputs['precedence'];require(isinstance(precedence,list) and len(precedence)<=105,'precedence edge limit')
@@ -113,8 +113,38 @@ def access_check(tool,panels,pins,current,workspace,fixtures):
     return row
 
 
+COMPONENTS = "engineering.component_sequence_search"
+
+
+def component_search(**request):
+    """Allow mixed contact graphs while retaining every declared physical pin."""
+    pairs = request.pop("attachment_pairs")
+    parsed = parse_inputs(request, partial_joints=True)
+    parts, joints, start, goal, movers = parsed[:5]
+    require(len(movers) == len(parts) - 1, "Stage each non-anchor component")
+    require(isinstance(pairs, list) and 1 <= len(pairs) <= 120, "Invalid attachment graph")
+    links = {p: set() for p in parts}
+    for pair in pairs:
+        require(isinstance(pair, list) and len(pair) == 2 and all(ident(p) in parts for p in pair),
+                "Unknown attachment part")
+        a, b = pair
+        require(a != b and b not in links[a], "Duplicate attachment or self link")
+        links[a].add(b)
+        links[b].add(a)
+    for owners, *_ in joints.values():
+        require(owners[1] in links[owners[0]], "Unlinked pin")
+    result = search_staged(parsed, links)
+    result["search_scope"] = "STAGED_COMPONENT_ENVELOPES_AND_DECLARED_DOWELS"
+    result["unmodelled"] = ["non-dowel connectors", "rotation", "force", "deformation"]
+    return result
+
+
 def solve(inputs):
-    parts,joints,start,goal,movers,pred,workspace,fixtures,tools,policy,budget=parse_inputs(inputs)
+    return search_staged(parse_inputs(inputs))
+
+
+def search_staged(parsed, links=None):
+    parts,joints,start,goal,movers,pred,workspace,fixtures,tools,policy,budget=parsed
     panels,pins,preinstalled=geometry(parts,joints)
     initial=segment(panels,pins,start,None,ZERO)
     initial_env=environment_check(panels,pins,start,None,ZERO,workspace,fixtures)
@@ -150,6 +180,10 @@ def solve(inputs):
         current={p:goal[p] if p in placed else start[p] for p in parts}
         for pid in movers:
             if pid in placed or not pred[pid]<=placed:continue
+            if links is not None and not links[pid].difference(all_movers - placed):
+                record(dict(placed=sorted(placed), part_id=pid, status='INDETERMINATE',
+                            first_conflict=dict(kind='NO_PLACED_NEIGHBOUR')))
+                continue
             for route,waypoints in routes(start[pid],goal[pid],policy):
                 stats['attempted_routes']+=1;state=dict(current);steps=[];block=None
                 for end in waypoints:

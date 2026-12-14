@@ -176,6 +176,8 @@ Manufacturing integration implementation: engine/domain/src/i2p_math/manufacturi
 
 [Manufacturing preflight](STRUCTURE-PREFLIGHT.md) uses structure_preflight_intake.py to read pinned G5 archives and replay nesting. The domain module structure_preflight.py compares declared setups, lot dimensions and first-article readings using the shared fit.py solver, linear chains and planar fixture checks.
 
+[Assembly design](ASSEMBLY-DESIGN.md) uses i2p_domain/assembly_model.py for contact and gap interfaces, connection_design.py for hardware and layouts and assembly_guide.py for staging and illustrations. The assembly.py connector adapter replays the G18 study. The registered component sequence search shares continuous geometry and order search with the original strict dowel solver.
+
 [Process planning](PROCESS-ROUTING.md) uses i2p_domain/process_catalog.json for operation contracts, process_plan.py for stock, nominal features and precedence, and process_check.py for resource and cost screening. The process.py connector adapter replays the bound G17 inventory and G16 geometry. It leaves the separate manufacturing_process.py cabinet intake and production authority unchanged.
 
 [Supply knowledge](SUPPLY.md) uses i2p_domain/supply_catalog.json for references and unit names, supply.py for screening and quote comparison, and supply_bom.py for nominal material inventory. The supply connector replays G16 selections. The host transport can check an existing component receipt before passing its pinned inputs and report to Python. The supply.local entry under knowledge.materials uses dedicated read-only tools.

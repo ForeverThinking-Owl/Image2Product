@@ -173,14 +173,15 @@
     "kind": "numerical_algorithm",
     "version": "1.0.0",
     "title": "Bounded staged assembly order and monotone route search",
-    "statement": "A state records the set of panels that have reached their specified final translations. Remaining panels retain their initial translations. Only panels whose declared predecessors are in the set may move; each direct or monotone axis-permutation path is checked with exact continuous relative-motion certificates. Check tool access obligations at the resulting stationary state. Because each completed transition leaves the same geometry for a given state and tool operations do not modify it, future feasibility is independent of the incoming order and route: fully explored dead states can be memoized, and alternative successful paths to the same state need not be revisited. For fixed-orientation linear translation in a closed rectangular workspace, containment at both endpoints ensures containment throughout by convexity. Reuse swept interval separation for declared stationary fixture envelopes.",
+    "statement": "A state records the set of panels that have reached their specified final translations. Remaining panels retain their initial translations. A move requires all declared predecessors to be in the set. The component variant also requires an attachment to an already placed part. Check each direct or monotone axis-permutation path with exact continuous relative-motion certificates. Check tool access obligations at the resulting stationary state. Because each completed transition leaves the same geometry for a given state and tool operations do not modify it, future feasibility is independent of the incoming order and route. Fully explored dead states can be memoized, and alternative successful paths to the same state need not be revisited. For fixed-orientation linear translation in a closed rectangular workspace, containment at both endpoints ensures containment throughout by convexity. Reuse swept interval separation for declared stationary fixture envelopes.",
     "assumptions": [
-      "Fixed initial/final translations, all panels present, preinstalled dowels, one panel completed at a time; stationary enclosing tool/fixture boxes",
-      "Exact rational certificates for the existing ideal geometry; bounded finite route family and work budget; conservative unresolved collisions do not establish physical interference",
+      "Fixed initial/final translations, all parts present, any declared dowels preinstalled, one part completed at a time with stationary tool and fixture envelopes",
+      "Exact rational certificates apply to the stated geometry and bounded route family. Conservative envelope conflicts do not establish physical interference.",
       "No general rotational/group/detour search, tool actuation or manufacturing qualification"
     ],
     "algorithms": [
-      "engineering.assembly_sequence_search"
+      "engineering.assembly_sequence_search",
+      "engineering.component_sequence_search"
     ]
   },
   {

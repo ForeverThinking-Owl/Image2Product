@@ -742,6 +742,39 @@
       "source": null
     },
     {
+      "id": "engineering.component_sequence_search",
+      "group": "engineering",
+      "version": "1.0.0",
+      "status": "implemented",
+      "backend_policy": "python_preferred",
+      "native_operation": null,
+      "native_transport": null,
+      "input_adapter": "python",
+      "fallback_backend": "python_stdlib",
+      "input_fields": [
+        "parts",
+        "joints",
+        "anchor_part_id",
+        "initial_translations_mm",
+        "final_translations_mm",
+        "route_policy",
+        "precedence",
+        "workspace_mm",
+        "fixtures",
+        "tool_access",
+        "max_search_checks",
+        "attachment_pairs"
+      ],
+      "description": "Bounded staged component placement over mixed attachment graphs with optional preinstalled dowels",
+      "formula": "Start from the anchor. Expand precedence-ready neighbours of placed parts using exact swept envelope checks. Memoize exhausted placement sets.",
+      "assumptions": [
+        "All non-anchor parts move once at fixed orientation. The declared links constrain order only.",
+        "Boxes and declared straight dowels only. Other connector geometry, actuation, support and physical fit are outside the model.",
+        "The finite route family and work budget cannot establish general infeasibility."
+      ],
+      "source": null
+    },
+    {
       "id": "engineering.assembly_sequence_search",
       "group": "engineering",
       "version": "1.0.0",

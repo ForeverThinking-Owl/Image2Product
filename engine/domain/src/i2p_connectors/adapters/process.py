@@ -17,7 +17,7 @@ def stock_form(record):
     return {"FOAM": "foam", "FABRIC": "fabric", "FINISH": "coating"}[kind]
 
 
-def from_bom(request, source, verified):
+def from_bom(request, source, verified, geometry=None):
     original = request["bom"]
     require(isinstance(original, dict) and (verified is None or "selection" in original), "Expected G17 inputs")
     solids = {}
@@ -66,15 +66,17 @@ def from_bom(request, source, verified):
                                             "Supply a separate developed blank. The envelope is provisional."))
         parts.append(dict(id=pid, material_id=line["record_id"], form=form, size_mm=route.span(dims),
                           profile=profile, source=row["source"]["locator"] if row else None))
+    if geometry is not None:
+        geometry.update(solids=solids, records=records)
     upstream = {k: result.get(k) for k in ("bom_sha256", "catalog_sha256", "plan_sha256", "checkpoint",
                                            "market", "subtotal", "mass_kg", "gaps", "role_review", "unresolved")}
     return dict(parts=parts, envelope_mm=envelope, accessories=accessories, upstream=upstream, issues=issues)
 
 
-def plan(request, source, verified=None):
+def plan(request, source, verified=None, *, geometry=None):
     if isinstance(request, dict) and "bom" in request:
         _fields(request, ("bom", "bom_sha256"), OPTIONS, "BOM process study")
-        model = from_bom(request, source, verified)
+        model = from_bom(request, source, verified, geometry)
     else:
         _fields(request, ("parts",), (*OPTIONS, "assembly_mm"), "declared process study")
         require(source is None and verified is None, "Declared parts require an independent study")

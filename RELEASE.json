@@ -1,9 +1,9 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.38.0-alpha.1",
+  "version": "0.39.0-alpha.1",
   "channel": "alpha",
   "native_kernel": "0.5.0",
-  "tools": 78,
+  "tools": 81,
   "product_discovery": {
     "schema_version": "i2p-discovery/1.0",
     "tools": ["i2p_host_capabilities", "i2p_recognition_guide", "i2p_product_analysis"],
@@ -133,6 +133,16 @@
     "production_release": "NONE",
     "machine_execution": "DISABLED"
   },
+  "assembly_design": {
+    "schema_version": "i2p-assembly/1.0",
+    "tools": ["i2p_assembly_model", "i2p_assembly_design", "i2p_assembly_check"],
+    "algorithm": "engineering.component_sequence_search",
+    "read_only": true,
+    "authority": "CONCEPT_ONLY",
+    "manufacturing_status": "HOLD",
+    "production_release": "NONE",
+    "machine_execution": "DISABLED"
+  },
   "process_planning": {
     "schema_version": "i2p-process/1.0",
     "tools": ["i2p_process_catalog", "i2p_process_plan", "i2p_process_check"],
@@ -189,7 +199,7 @@
     "production_release": "NONE",
     "machine_execution": "DISABLED"
   },
-  "algorithms": 58,
+  "algorithms": 59,
   "provider_inventory": 64,
   "hardware_profiles": 9,
   "active_industry": "panel_furniture",

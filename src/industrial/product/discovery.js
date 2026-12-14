@@ -1,6 +1,6 @@
 // Host transport. The same vocabulary drives the tool schemas and the Python rules.
 import {readFileSync} from 'node:fs'
-import {processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
+import {assemblyModel,assemblyDesign,assemblyCheck,processCatalog,processPlan,processCheck,supplyCatalog,supplySelect,supplyBom,designStructures,designSearch,designSelect,designRequirements,designStrategy,designCompare,designPlan,designRun,designOptimize,designKnowledge,designRemember,designReuse,designFeedback,designCorrect} from '../connections/software/design.js'
 import {structureWorkflow} from '../connections/software/structure-workflow.js'
 import {topologyPlan,topologyCad} from '../connections/software/topology-cad.js'
 import {surfaceStudy,surfaceCad} from '../connections/software/surface-cad.js'
@@ -96,7 +96,8 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
   const profiles = {type:'object',additionalProperties:profile,
     description:'Optional member ID to vertical extrusion profile. Default box. Use equal XY spans for a cylinder.'}
   function cadTool(check,description,parameters,handler=structureCad) {
-    const names=new Map([[processCatalog,'i2p_process_catalog'],[processPlan,'i2p_process_plan'],[processCheck,'i2p_process_check'],
+    const names=new Map([[assemblyModel,'i2p_assembly_model'],[assemblyDesign,'i2p_assembly_design'],[assemblyCheck,'i2p_assembly_check'],
+      [processCatalog,'i2p_process_catalog'],[processPlan,'i2p_process_plan'],[processCheck,'i2p_process_check'],
       [supplyCatalog,'i2p_supply_catalog'],[supplySelect,'i2p_supply_select'],[supplyBom,'i2p_supply_bom'],
       [designStructures,'i2p_design_structures'],[designSearch,'i2p_design_search'],
       [designSelect,'i2p_design_select'],[designRequirements,'i2p_design_requirements'],[designStrategy,'i2p_design_strategy'],
@@ -369,6 +370,29 @@ export function registerDiscovery({register,config,resolveEnv,productStore,outpu
     object({...archive,study:object(processStudy),route_sha256:binding,profiles:list(capability,96),assignments:mapOf(string(60)),
       costing:object({source:string(240),currency:string(3),material_cost:fee,waste_cost:fee},['source','currency','waste_cost'])},
     ['study','route_sha256','profiles']),processCheck)
+  const memberPose=all({origin_mm:triplet({type:'number'}),axes:choice(['xyz','xzy','yxz','yzx','zxy','zyx'])})
+  const graph={...archive,study:object(processStudy),route_sha256:binding,anchor_part_id:string(),
+    placements:mapOf(memberPose),interfaces:list(all({from:string(),to:string(),axis,max_gap_mm:nonnegative,source:string(240)}),120)}
+  const graphKeys=['study','route_sha256','anchor_part_id']
+  const joint=object({method:choice(['FREE','REST','BOND','WELD','SEW','DOWEL','TENON','SCREW','HINGE','SLIDE']),
+    source:string(240),count:decision.properties.count,item_id:string(60),entry_part_id:string(),row_axis:axis,
+    pitch_mm:mm,depth_from_mm:mm,depth_to_mm:mm,embed_from_mm:mm,embed_to_mm:mm,min_embed_mm:mm,
+    min_axial_clearance_mm:mm,min_edge_web_mm:mm,min_bottom_web_mm:mm,min_between_holes_mm:mm,
+    width_mm:mm,height_mm:mm,depth_mm:mm,axis,travel:positive,travel_limit_mm:positive},['method','source'])
+  const connections={...graph,model_sha256:binding,decisions:mapOf(nullable(joint))}
+  const connectionKeys=[...graphKeys,'model_sha256','decisions']
+  const access=all({id:string(100),checkpoint:string(120),part_id:string(),face_axis:axis,
+    face_side:choice(['min','max']),target_mm:vector,envelope_size_mm:vector,approach_mm:scalar})
+  const staged=all({source:string(240),initial_translations_mm:mapOf(vector),workspace_mm:assembly.properties.workspace_mm,
+    route_policy:assembly.properties.route_policy,max_search_checks:assembly.properties.max_search_checks,
+    precedence:list(all({before:string(),after:string()}),105),tool_access:list(access,32),
+    fixtures:list(all({id:string(100),origin_mm:vector,size_mm:vector}),16)})
+  cadTool(true,'Replay G18 study and route digest. Derive G19 contact faces, separated interfaces and hardware options. Supply placements only for independent parts.',
+    object(graph,graphKeys),assemblyModel)
+  cadTool(true,'Repeat the G19 model inputs with model_sha256 and one decision per contact. Check connections, coverage, hardware inventory and nominal layouts.',
+    object(connections,connectionKeys),assemblyDesign)
+  cadTool(true,'Repeat G19 design inputs with design_sha256 and a staged scenario. Search placement orders, continuous translations, fixtures and listed tools. Return an illustrated guide for review.',
+    object({...connections,design_sha256:binding,scenario:staged},[...connectionKeys,'design_sha256','scenario']),assemblyCheck)
   const strategy={...project,...needs,requirements_sha256:binding,rationale:string(240),
     sample_limits:{type:'boolean'},variables:search.properties.variables,refinements:search.properties.refinements,
     profile:object({profile_id:choice(['frameless_open_equal_shelves','rotating_corner_shelf']),

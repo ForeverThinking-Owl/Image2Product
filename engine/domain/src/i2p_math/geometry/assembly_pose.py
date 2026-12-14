@@ -88,7 +88,7 @@ def separated(a,b):
     return False
 
 
-def parse(inputs):
+def parse(inputs, *, partial_joints=False):
     exact(inputs,('parts','joints','anchor_part_id','candidates'))
     parts={}
     require(isinstance(inputs['parts'],list) and 2<=len(inputs['parts'])<=MAX_PARTS,'assembly panel limit')
@@ -98,7 +98,7 @@ def parse(inputs):
         parts[pid]=(o,s)
     anchor=ident(inputs['anchor_part_id']);require(anchor in parts,'unknown anchor panel')
     joints={};bores={pid:[] for pid in parts}
-    require(isinstance(inputs['joints'],list) and 1<=len(inputs['joints'])<=MAX_JOINTS,'assembly connector limit')
+    require(isinstance(inputs['joints'],list) and (0 if partial_joints else 1)<=len(inputs['joints'])<=MAX_JOINTS,'assembly connector limit')
     for j in inputs['joints']:
         exact(j,('id','part_ids','from_entry_mm','to_entry_mm','from_direction','to_direction',*JOINT_SIZES,*JOINT_MINIMA,
                  'gap_limits_mm','from_clearance_limits_mm','to_clearance_limits_mm','max_entry_offset_mm','max_axis_sine_squared'))
@@ -126,7 +126,8 @@ def parse(inputs):
         expanded=connected|{p for pids,*_ in joints.values() if connected.intersection(pids) for p in pids}
         if expanded==connected:break
         connected=expanded
-    require(connected==set(parts),'joint graph must connect every panel')
+    if not partial_joints:
+        require(connected==set(parts),'joint graph must connect every panel')
     candidates=inputs['candidates'];require(isinstance(candidates,list) and 1<=len(candidates)<=MAX_CANDIDATES,'candidate count limit')
     parsed={}
     for c in candidates:

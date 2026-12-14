@@ -32,6 +32,8 @@ RECOGNIZE, SOLVE, PROFESSIONAL_EXECUTION and DELIVER form a bidirectional design
 
 For uncertain products or multi-object images, follow the product discovery section of references/workflow.md. Declare actual session abilities with i2p_host_capabilities. Use i2p_recognition_guide to inspect roles, questions and the current source binding. Give i2p_product_analysis the observations for each subject. These tools are advisory and read-only. They never inspect pixels for meaning. If the host cannot see the image, use genuine USER_REPORTED facts or leave details unknown. Never claim a user decision from an inferred part. Keep the five discovery families separate from the two executable furniture profiles. Follow each next_action and retain unknown label units. Use the normal reference and review steps for a supported candidate.
 
+For assembly relationships use i2p_assembly_model, i2p_assembly_design and i2p_assembly_check. Follow Component assembly planning in references/workflow.md. Review each relationship, hardware allocation, workspace and tool obligation. Report missing or blocked paths separately from untested connector geometry and physical feasibility. Retain the existing reviewed cabinet checks.
+
 For concept manufacturing studies follow Process planning in references/workflow.md. Use i2p_process_catalog for supported stock and feature inputs. Plan with i2p_process_plan, then replay the same study and route digest in i2p_process_check. Report unpriced work, missing profiles and manufacturing conflicts. Preserve locked assignments. Use the existing reviewed cabinet manufacturing intake for its dedicated checks. Never generate controller commands from a concept route.
 
 For materials, standard parts, hardware or supplier comparisons follow Supply knowledge in references/workflow.md. Use i2p_supply_catalog for sources and the catalog digest, i2p_supply_select to screen variants and i2p_supply_bom for a cabinet or a replayed G16 choice. Keep missing values, applicability, compatibility and expired offers visible. Never infer stock or purchase authority.
@@ -168,7 +170,7 @@ For integrated cutting and fixture planning, first obtain a reviewed cabinet_cut
 
 ---
 
-# Image2Project tool workflow (78 active tools)
+# Image2Project tool workflow (81 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -202,6 +204,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Component assembly planning
+
+Repeat the original G18 study and route_sha256 with anchor_part_id in i2p_assembly_model. Preserve archived bindings at the root. Only independent parts need placements keyed by part ID with origin_mm and axes. Review the returned contact IDs, separated interfaces, supported methods and hardware choices. Contact alone cannot establish a connector.
+
+Repeat model inputs with model_sha256 and decisions keyed by contact ID in i2p_assembly_design. Each decision needs method, source and applicable dimensions. Keep open contacts null. Review stock compatibility, quantity, joint margins and any conflicting G18 joins. Replan upstream if the source design changes.
+
+Repeat the design inputs with design_sha256 and scenario in i2p_assembly_check. Supply sourced initial translations, a fixed anchor, workspace, explicit fixtures, tool access targets, precedence, policy and budget. Use decimal strings for motion geometry. Inspect endpoint and segment conflicts, search status, provisional contacts, exploded_svg and numbered steps. Reverse translations alone cannot authorize disassembly. Never substitute a nominal witness for reviewed Product IR or physical tests.
 
 ## Process planning
 

@@ -31,12 +31,14 @@ from ..geometry.datum_registration import ALGORITHM as DATUM_REGISTRATION, check
 from ..geometry.assembly_pose import ALGORITHM as ASSEMBLY_POSE, parse as parse_assembly_pose, solve as common_dowel_pose
 from ..geometry.assembly_translation import ALGORITHM as COAXIAL_TRANSLATION, difference_bounds, solve as coaxial_translation_search
 from ..geometry.assembly_motion import ALGORITHM as ASSEMBLY_MOTION, parse_inputs as parse_assembly_motion, solve as assembly_translation_motion
+from ..geometry.assembly_sequence import COMPONENTS, component_search
 from ..geometry.assembly_sequence import ALGORITHM as ASSEMBLY_SEQUENCE, parse_inputs as parse_assembly_sequence, solve as assembly_sequence_search
 from ..structural_load import BEAM as BEAM_SERVICE, ALGORITHM as STRUCTURAL_LOAD, beam as beam_service_check, parse_inputs as parse_structural_load, solve as cabinet_load_path_check
 from ..vertical_strength import ALGORITHM as VERTICAL_STRENGTH, parse as parse_vertical_strength, solve as vertical_member_strength_check
 from ..structural_stiffness import ALGORITHM as STRUCTURAL_STIFFNESS, parse_inputs as parse_structural_stiffness, solve as cabinet_stiffness_racking_check
 
 KEYWORD_OPERATIONS = {
+    COMPONENTS: component_search,
     optimization.ALGORITHM: optimization.solve,
     topology.GRAPH: topology.graph,
     topology.PATCHES: topology.subdivide,

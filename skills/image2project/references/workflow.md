@@ -1,4 +1,4 @@
-# Image2Project tool workflow (78 active tools)
+# Image2Project tool workflow (81 active tools)
 
 The canonical workflow is bidirectional: recognize → authorized specialist shape candidate and early Web preview → solve and complete design ⇄ renewed recognition and professional execution ⇄ three final deliveries → optional hardware. User, model, software or hardware feedback can return to the affected stage. Query i2p_project_history and i2p_product_get; record feedback with i2p_iteration_feedback. Do not mix different revisions or execution batches.
 
@@ -32,6 +32,14 @@ A text-only host can try the following call to `i2p_product_analysis` when the u
 ```
 
 The analysis keeps the printed size unresolved and proposes possible structures. A visible leg alone cannot establish a complete support count. The five discovery families share one vocabulary and rule engine. Only the open cabinet and rotating shelf have engineering profiles.
+
+## Component assembly planning
+
+Repeat the original G18 study and route_sha256 with anchor_part_id in i2p_assembly_model. Preserve archived bindings at the root. Only independent parts need placements keyed by part ID with origin_mm and axes. Review the returned contact IDs, separated interfaces, supported methods and hardware choices. Contact alone cannot establish a connector.
+
+Repeat model inputs with model_sha256 and decisions keyed by contact ID in i2p_assembly_design. Each decision needs method, source and applicable dimensions. Keep open contacts null. Review stock compatibility, quantity, joint margins and any conflicting G18 joins. Replan upstream if the source design changes.
+
+Repeat the design inputs with design_sha256 and scenario in i2p_assembly_check. Supply sourced initial translations, a fixed anchor, workspace, explicit fixtures, tool access targets, precedence, policy and budget. Use decimal strings for motion geometry. Inspect endpoint and segment conflicts, search status, provisional contacts, exploded_svg and numbered steps. Reverse translations alone cannot authorize disassembly. Never substitute a nominal witness for reviewed Product IR or physical tests.
 
 ## Process planning
 

@@ -34,13 +34,13 @@ def shifted(box,t):return tuple(add(p,t) for p in box)
 def interval_wire(interval):return [rational(x) for x in interval]
 
 
-def parse_inputs(inputs):
+def parse_inputs(inputs, *, partial_joints=False):
     exact(inputs,('parts','joints','anchor_part_id','initial_translations_mm','steps','tool_access'))
     require(isinstance(inputs['initial_translations_mm'],dict),'initial panel translations required')
     poses={p:{'quaternion_wxyz':['1','0','0','0'],'translation_mm':t} for p,t in inputs['initial_translations_mm'].items()}
     base={k:inputs[k] for k in ('parts','joints','anchor_part_id')}
     base['candidates']=[{'id':'initial','poses':poses}]
-    parts,joints,parsed=parse(base)
+    parts,joints,parsed=parse(base, partial_joints=partial_joints)
     initial={p:t for p,(_,t) in parsed['initial'].items()}
     anchor=inputs['anchor_part_id'];steps=inputs['steps'];tools=inputs['tool_access']
     require(isinstance(steps,list) and 1<=len(steps)<=MAX_STEPS,'motion step limit')
