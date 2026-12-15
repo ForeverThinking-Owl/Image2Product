@@ -1,6 +1,6 @@
-// The desktop owns workspace discovery. Keep the wire schemas pinned to Core.
+// Extend a private copy of the pinned Core tool schemas with desktop-only project actions.
 import {fileURLToPath} from 'node:url'
-import {localPaths,refresh,fieldTool,capture,observer} from './local.mjs'
+import {localPaths,refresh,workspaceAccess,fieldTool,capture,observer} from './local.mjs'
 import {tools,project} from './project.mjs'
 export const pluginVersion='0.64.0-alpha.3'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
@@ -9,6 +9,30 @@ export function desktopTools(){
   const resume=list.find(t=>t.name==='i2p_project_continue')
   resume.description=resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
   resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
+  list.find(t=>t.name==='i2p_project_start').inputSchema.properties.proposal_mode={
+    type:'string',enum:['host'],
+    description:'Prefer host for a host-led panel layout. Give explicit dimensions and provisional construction via observations. Missing panel choices remain open. Omit for a provisional storage concept from a short brief. Verify suggested dimensions and service inputs separately.'}
+  const label={type:'string',minLength:1,maxLength:120}
+  list.find(t=>t.name==='i2p_project_start').inputSchema.properties.design_target={
+    type:'object',additionalProperties:false,required:['subject','draft_only','features'],
+    description:'For a photo, inventory the subject before modeling. Count visible groups twice. Record each important shape, front, fitting and accessory even if unsupported. Keep hidden mechanisms hypothetical. Host observation only. No file paths.',
+    properties:{subject:label,draft_only:{type:'boolean'},features:{type:'array',minItems:1,maxItems:32,items:{
+      type:'object',additionalProperties:false,required:['id','kind','label','critical','basis'],
+      properties:{id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,critical:{type:'boolean'},
+        basis:{enum:['HOST_OBSERVATION','HYPOTHESIS']},count:{type:'integer',minimum:1,maximum:1000},
+        kind:{enum:['body','curved_profile','front','drawer','handle','tray','arm','foot','decoration','finish','support','divider','other']}}}}}}
+  const digest={type:'string',pattern:'^[a-f0-9]{64}$'}
+  const note={type:'string',minLength:1,maxLength:480}
+  resume.inputSchema.properties.review_stage={
+    type:'string',enum:['concept','scheme','detail','process','delivery','inspection'],
+    description:'Read collaborative_review for this stage separately with the project ID and optional expected_revision. Does not change the design. Follow collaborative_review.agent_step for the next read, failure or evidence group.'}
+  resume.inputSchema.properties.host_review={
+    type:'object',additionalProperties:false,
+    description:'Record a local advisory host assessment only. Include review_stage, expected_revision, request_id and any selection. Copy both digests from collaborative_review. Never use to approve, certify or change calculations.',
+    required:['revision_sha256','base_review_sha256','outcome','requirements','usability','risks','check_ids'],
+    properties:{revision_sha256:digest,base_review_sha256:{anyOf:[digest,{type:'null'}]},
+      outcome:{type:'string',enum:['NO_CONCERN','DISCUSS','REVISE']},requirements:note,usability:note,risks:note,
+      check_ids:{type:'array',maxItems:32,uniqueItems:true,items:{type:'string',pattern:'^V[0-9]{3,}$'}}}}
   const axis=maximum=>({type:'array',minItems:1,maxItems:15,items:{type:'number',minimum:1,maximum}})
   const scalar={type:['number','string']}
   const coordinate={type:'array',items:scalar,minItems:2,maxItems:2}
@@ -26,8 +50,23 @@ export function desktopTools(){
       budget:{type:'object',additionalProperties:false,required:['amount','currency'],properties:{amount:{type:'string'},currency:{type:'string',pattern:'^[A-Z]{3}$'}}},
       objective:{type:'string',enum:['deflection','cost','net_yield','features','hardware','balanced']}}}
   for(const tool of list){
+    const observations=tool.inputSchema.properties.observations
+    if(observations){
+      tool.inputSchema.properties.correction_scope={type:'object',minProperties:1,additionalProperties:false,
+        description:'Host layouts only. Record user-authorized dimensional corrections with a start or sourced parameter update. Example {"width_mm":[550,850]} keeps the other layout choices and material fixed. The original envelope can be outside the range. The host can narrow an existing range only. It cannot remove or widen it.',
+        properties:Object.fromEntries(['width_mm','height_mm','depth_mm','thickness_mm'].map(k=>[k,
+          {type:'array',minItems:2,maxItems:2,items:{type:'number',minimum:1,maximum:k==='thickness_mm'?150:10000}}]))}
+      observations.description='Provisional choices only. Include the complete candidate panel layout for host mode. Put user requirements in changes. Read plugin.overridden_suggestions on the result. Never guess loads, limits, prices or evidence.'
+      observations.properties={...observations.properties,
+        construction:{type:'string',enum:['spans','sheet']},sides:{type:'integer',minimum:0,maximum:2},
+        top:{type:'boolean'},bottom:{type:'boolean'},
+        dividers:{type:'integer',minimum:0,maximum:10,description:'Number of interior shelf levels. Two shelves means 2, even with no vertical partitions.'},
+        thickness_mm:{type:'number',minimum:1,maximum:150},band_mm:{type:'number',minimum:0,maximum:20},
+        back_mm:{type:'number',minimum:0,maximum:150}}
+    }
     const changes=tool.inputSchema.properties.changes
     if(!changes)continue
+    changes.description='Reported requirements. They cannot confirm user authority, release a restriction or approve an export.'
     changes.properties={...changes.properties,design_constraints:constraints,floor_contacts_mm:contacts,stability:{type:'object',
       additionalProperties:false,required:['source','mass_kg','center_of_mass_mm','gravity_m_s2','min_tipping_margin_mm','load_cases'],
       properties:{source:{type:'string',minLength:1,maxLength:240},mass_kg:scalar,center_of_mass_mm:xyz,gravity_m_s2:scalar,
@@ -61,7 +100,7 @@ export function desktopTools(){
       study_sha256:{type:'string',pattern:'^[a-f0-9]{64}$',description:'Optional draft guard from compare with identical objective and choices.'}
     }}
   const id=resume.inputSchema.properties.project_id
-  const local='Call with only project_id "workspace" on first connection to create or find the local workspace, even offline. Return workspace.index to the user.'
+  const local='Call with only project_id "workspace" on first connection to create or find the local workspace, even offline. Show workspace.access in the user’s language and workspace.index as the local fallback.'
   resume.description=local+' Use reply "design plan" alone with a local project to see verification and failure history. '+resume.description
   id.description=local+' '+id.description
   id.pattern='^workspace$|'+id.pattern
@@ -72,7 +111,7 @@ export async function createRuntime(options={}){
   const paths=localPaths(env,!options.probe||options.setup)
   const {dir,runs,home,config,knowledge}=paths
   const root=fileURLToPath(new URL('.',import.meta.url))
-  const workspace=()=>refresh(paths,root,env.I2P_PYTHON,env.I2P_LOCAL_WEB)
+  const workspace=(open=false)=>refresh(paths,root,env.I2P_PYTHON,env.I2P_LOCAL_WEB,open)
   const list=()=>options.softwareOnly?structuredClone(tools):desktopTools()
   // MCP discovery must not wait for Python to index a large workspace.
   const observe=observer(config,options.native||(options.stdio&&env.I2P_CONNECTOR))
@@ -88,6 +127,7 @@ export async function createRuntime(options={}){
     if(name==='i2p_project_continue'&&args?.project_id==='workspace'){
       if(options.softwareOnly||Object.keys(args).length!==1)return {ok:false,error:'WORKSPACE_ONLY'}
       const view=await workspace()
+      view.access=await workspaceAccess(view)
       await note('workspace')
       return {ok:true,execution:'local',version:pluginVersion,workspace:view}
     }

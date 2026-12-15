@@ -4,9 +4,9 @@ The desktop runs all panel project commands locally. Installation needs Node 20+
 
 ## First connection
 
-After host approval and any required reload, call i2p_project_continue with project_id workspace. Show workspace.index. Calling environment separately verifies workspace writes, evaluates the shelf-beam algorithm and probes the CAD interpreter. This is a local test. A successful installer test cannot confirm registration in the current host session.
+After host approval and any required reload, call i2p_project_continue with project_id workspace. Explain workspace.access in the user’s language and show workspace.index as the offline fallback. Calling environment separately verifies workspace writes, evaluates the shelf-beam algorithm and probes the CAD interpreter. This is a local test. A successful installer test cannot confirm registration in the current host session.
 
-Use project_id recent with optional search to find a name, label or ID. Review the selection, then pass guide.resume unchanged when editing. Changes require the current expected_revision. Keep request_id stable when retrying. Project identities and design decisions come from pinned Core. The local adapter stores the Core reference with each revision.
+Use project_id recent with optional search to find a name, label or ID. Review the selection, then pass guide.resume unchanged when editing. Changes require the current expected_revision. Keep request_id stable when retrying. Image2Project manages project identity, coordinates the host review and records the Core reference with each revision. Core supplies reproducible checks. Only the user can approve the displayed design.
 
 ## Optional CAD
 
@@ -17,6 +17,12 @@ For STEP, PDF and DXF export use a reviewed local interpreter with CadQuery, ezd
 Each local project requires its .local-core marker, immutable revision records and bound engineering reports. Unrecognized folders are excluded from the gallery, recent results and method reuse. Back up Workspace and Config together. The desktop never submits projects or inspection records to an engineering service.
 
 New notebooks default to local storage. Existing automatic sharing choices are preserved separately for knowledge and requests. Review the switches on Home. Enable I2P_OFFLINE=1 before launch to block plugin service traffic and submissions. Restart the host and viewer when changing these settings. Model calls, browser links and host network policies are separate.
+
+## Collaborative review
+
+Use the local project continuation action with the current project and the selected review_stage to inspect a stage separately. The host checks intent, applicability and unresolved assumptions. The plugin assembles the project evidence and identifies follow-up tasks. Core provides the quantitative review derived from the bound report. Treat host assessments as revision-specific advisory records. Submit changes or approvals in separate calls.
+
+The legacy engineering status may stay INCOMPLETE even when a design is ready for a visual discussion. Read individual findings, failed checks and unresolved evidence. Keep actual verification results separate from stage readiness. When migrating a workspace preserve every journal and its review files, including separate advisory records.
 
 ## Review and workspace advisories
 

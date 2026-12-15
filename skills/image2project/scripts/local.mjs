@@ -160,7 +160,7 @@ async function prepareWorkspace({home,dir,runs,runtime,config,resources,knowledg
   if(!(await fs.lstat(marker)).isFile() || await fs.readFile(marker,'utf8')!=='Image2Project/1\n')throw Error('Invalid project store')
 }
 
-export async function refresh(paths,root,python,web){
+export async function refresh(paths,root,python,web,open=false){
   const {home,dir,runs,runtime,config,resources,knowledge}=paths
   await prepareWorkspace(paths)
   const script=fileURLToPath(new URL('./workspace.py',import.meta.url))
@@ -168,7 +168,7 @@ export async function refresh(paths,root,python,web){
   for(const exe of python?[python]:pythonCandidates()){
     try{
       const view=await new Promise((resolve,reject)=>{
-        const child=spawn(exe,['-IB',script,dir,runs,root,web==='0'?'offline':'live',process.execPath,config,resources,knowledge],
+        const child=spawn(exe,['-IB',script,dir,runs,root,web==='0'?'offline':'live',process.execPath,config,resources,knowledge,...(open===true?['--open']:[])],
           {env,detached:true,stdio:['ignore','pipe','ignore'],windowsHide:true})
         const timer=setTimeout(()=>{child.kill();reject(Error('Workspace timeout'))},20000)
         child.once('error',err=>{clearTimeout(timer);reject(err)})
@@ -188,19 +188,37 @@ export async function refresh(paths,root,python,web){
         const {buffer}=await file.read(Buffer.alloc(prefix.length),0,prefix.length,0)
         if(!buffer.equals(prefix))throw Error('Workspace index unavailable')
       }finally{await file.close()}
-      return {home,runtime,config,root:dir,index,projects:runs,knowledge,resources,online:view.online}
+      return {home,runtime,config,root:dir,index,projects:runs,knowledge,resources,online:view.online,...(view.browser_error?{browser_error:true}:{})}
     }catch(err){if(err.code!=='ENOENT')throw err}
   }
   throw Error('Python 3.10+ is required. Set I2P_PYTHON to the interpreter path.')
+}
+
+// Return durable entry points only. The live URL contains a private session key.
+export async function workspaceAccess(view){
+  const index='Open the local index in your browser: '+view.index
+  if(!view.online)return 'The live viewer is unavailable. '+index
+  const start=process.env.I2P_OFFLINE==='1'?'Start-Offline':'Start'
+  const name=process.platform==='win32'?start+'.cmd':process.platform==='darwin'?start+'.command':null
+  // A double-click does not inherit custom shell paths. Avoid opening a different store.
+  if(name&&!path.relative(localPaths({}).dir,view.root)){
+    const launcher=fileURLToPath(new URL('../../../'+name,import.meta.url))
+    if((await stat(launcher).catch(()=>null))?.isFile()){
+      return 'Double-click this file to start or reopen the local Web workspace in your default browser: '+launcher
+    }
+  }
+  return index+' For the live workspace, run image2project local --open with the same workspace settings.'
 }
 
 export async function localHome(runtime,config,open){
   const dir=runtime.workspaceRoot
   await prepareWorkspace(runtime.paths)
   const mcp=await installConfig(runtime,config)
-  const view=await runtime.workspace()
-  if(open){
-    const cmd=process.platform==='darwin'?'open':process.platform==='win32'?'explorer.exe':'xdg-open'
+  const windows=process.platform==='win32'
+  const view=await runtime.workspace(open&&windows)
+  if(view.browser_error)process.stderr.write('Open the local index manually: '+view.index+'\n')
+  if(open&&!windows){
+    const cmd=process.platform==='darwin'?'open':'xdg-open'
     let target=view.index
     if(view.online){
       const {url}=JSON.parse(await fs.readFile(path.join(dir,'.workspace-session'),'utf8'))
@@ -210,7 +228,7 @@ export async function localHome(runtime,config,open){
     child.on('error',()=>process.stderr.write('Open the local index manually.\n'))
     child.unref()
   }
-  return {ok:true,version:runtime.version,mode:'workspace',engineering:'local',...view,mcp,mcp_preserved:mcp===null,storage:runtime.runsRoot}
+  return {ok:true,version:runtime.version,mode:'workspace',engineering:'local',...view,access:await workspaceAccess(view),mcp,mcp_preserved:mcp===null,storage:runtime.runsRoot}
 }
 
 export const fieldTool={

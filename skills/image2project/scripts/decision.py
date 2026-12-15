@@ -1,17 +1,9 @@
 """Revision-bound host tasks. Archived checks supply the verdicts, never the host."""
 from collections import Counter
 from library import review_file
+from collaborative_review import pending_evidence
 
-SPAN = ("width_mm","depth_mm","thickness_mm","material","interior_supports","part_sizes","load_N","payload_N")
-JOINT = ("joint_service","joint_rules","divider_mount","pin_fit")
-INPUTS = {
-    "max_deflection":SPAN+("deflection_limit_mm",),
-    "min_clear_width_mm":("design_constraints","width_mm","thickness_mm","interior_supports","part_sizes"),
-    "min_clear_height_mm":("design_constraints","height_mm","thickness_mm","dividers","top","bottom","part_sizes"),
-    "budget":("design_constraints","rates","stock","remnants","cutting","material","joint_rules"),
-    "distributed_joint_force":SPAN+JOINT,"per_position_force_N":JOINT,"diametral_clearance":JOINT,
-    "tipping":("stability","floor_contacts_mm"),"sliding":("stability","floor_contacts_mm")
-}
+from i2p_domain.engineering_review import CHECK_INPUTS as INPUTS
 
 
 def pick(row,*keys):
@@ -20,6 +12,8 @@ def pick(row,*keys):
 
 def fact(row):
     info = pick(row,"basis","unit","source","sources","revision")
+    if info.get("basis")=="USER":
+        info["basis"] = "LEGACY_UNVERIFIED"
     value = row.get("value")
     if isinstance(value,(list,dict)):
         info["entries"] = len(value)
@@ -114,22 +108,6 @@ def verification(report,doc):
     return rows
 
 
-def pending_evidence(report):
-    """Plan the work that could not produce a numerical verdict. Keep it outside check counts."""
-    reasoning = report.get("structural_reasoning",{})
-    for path in reasoning.get("paths",[]):
-        if path["missing"]:
-            yield dict(target=path["target"],missing=path["missing"],load_N=path["load_N"],
-                       joints=[pick(b,"joint","sku","reaction_N","peak_N","status") for b in path["branches"]],
-                       action="Confirm the total bay load, bearing path and position stiffness. Match ratings to the actual joints and stock.",
-                       acceptance="Recalculate with qualified supports. Resolve missing path evidence and check each demand against its rating.")
-    floor = reasoning.get("stability",{})
-    if floor.get("missing") and "geometry" not in floor["missing"]:
-        yield dict(target="assembly",missing=floor["missing"],
-                   action="Source the body case, contacts and applicable floor loads separately from bay loads.",
-                   acceptance="Check each declared case against its required tipping margin and sliding capacity.")
-
-
 def tasks(ir,response,report,study,failures,gaps,pending):
     steps = []
     def add(key,status,actor,instruction,**data):
@@ -205,6 +183,16 @@ def decide(store,pin,doc,report,response,detail):
     pending = list(pending_evidence(report))
     active = dict(applied=True) if receipt and not study else study
     steps = tasks(ir,response,report,active,failed,gaps,pending)
+    from design_target import comparison
+    target = comparison(doc)
+    if target["blockers"] and not failed and response["ok"] and not response.get("notice"):
+        steps.insert(0,dict(id="RECONCILE_TARGET",status="READY",actor="HOST",after=[],
+                            blockers=target["blockers"],
+                            instruction="Compare the actual parts against the reference. Report omissions and unsupported features. Keep the study unapproved."))
+    if target["blockers"] or target["draft_only"]:
+        for step in steps:
+            if step["id"] in ("DESIGN_REVIEW","DELIVERY"):
+                step.update(status="BLOCKED",reason=target["blockers"] or ["DRAFT_ONLY"])
     focus = next((s for s in steps if s["status"] in ("READY","NEEDS_INPUT","REVIEW")),steps[-1])
     causes = trace(store,doc,failed)
     discarded = study.get("rejections") or rejected(study)

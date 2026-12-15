@@ -1,8 +1,10 @@
 # Five-stage iterative workflow
 
+This is the broader operator lifecycle. For the local panel plugin use the [desktop protocol](AGENT-PLUGIN.md) and [six review stages](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#stage-and-state). An operator tool listed here requires separate registration.
+
 Start at the [agent entry point](AGENT-PLUGIN.md). Use [persistent panel projects](PROJECTS.md) for revisioned design, [industry review](INDUSTRIES.md) for explicit assemblies, and the [recovery map](PROJECT-STRUCTURE.md#entry-points-and-recovery) for existing records.
 
-The stages describe how a project progresses. See [the five participants](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#architecture) for who supplies evidence, performs work and checks the results. RECOGNIZE ⇄ SOLVE ⇄ PROFESSIONAL_EXECUTION ⇄ DELIVER form a design loop. For image-led work, prefer an authorized provisional shape and early Web review when useful. A specified parametric design can proceed directly to solving. Final engineering execution and delivery require a reviewed revision. Hardware is optional.
+The stages describe how a project progresses. See [the participants and review roles](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#architecture) for who supplies evidence, performs work and checks the results. RECOGNIZE ⇄ SOLVE ⇄ PROFESSIONAL_EXECUTION ⇄ DELIVER form a design loop. For image-led work, prefer an authorized provisional shape and early Web review when useful. A specified parametric design can proceed directly to solving. Final engineering execution and delivery require a reviewed revision. Hardware is optional.
 
 | Feedback | Return stage | Version rule |
 |---|---|---|

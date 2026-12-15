@@ -108,6 +108,7 @@ async function connect(host,locations,entry,python,env,check){
     if(report.offline)env.I2P_OFFLINE='1'
     const view=check?cli(['workspace']).workspace:cli(['local',...(options['no-open']?[]:['--open'])])
     report.index=view.index
+    report.access=view.access
     const file=path.join(view.config,'.agent-'+host+'.json')
     const status=await fs.lstat(file).catch(()=>null)
     let last
@@ -116,8 +117,13 @@ async function connect(host,locations,entry,python,env,check){
     }
     report.observed=last?.build===build&&['initialized','listed','registered','workspace'].includes(last.stage)?
       {stage:last.stage,at:last.at}:null
+    report.expected_build=build
+    if(!report.observed&&/^[a-f0-9]{12}$/.test(last?.build)&&last.build!==build)
+      report.last_other_build={build:last.build,at:last.at}
     report.ok=report.profile!=='needs_setup'
-    const step=host==='pi'?'Use /reload in Pi.':host==='dsh'?'Reopen DeepSeek Harness Desktop.':
+    const step=host==='workbuddy'&&report.last_other_build?
+      'The last observed WorkBuddy session used another build. Finish active work, quit WorkBuddy from About, reopen it and verify the connector under Custom Connectors.':
+      host==='pi'?'Use /reload in Pi.':host==='dsh'?'Reopen DeepSeek Harness Desktop.':
       'Allow the connector if prompted and reload the host.'
     report.next=!report.ok?'Run --connect '+host+' after authorization.':
       report.disabled?'Enable Image2Project in the host if authorized.':

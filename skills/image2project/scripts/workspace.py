@@ -16,6 +16,9 @@ from urllib.parse import unquote
 ROOT, RUNS, CORE = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from library import Projects, project_parent, directory, read, atomic, review_file
+import collaborative_review as joint
+import local_consent
+from review_view import localized_view, I18N
 from contribute import Notebook
 from inspection import evidence, submit
 
@@ -67,6 +70,15 @@ def system_language():
 
 
 LANGUAGE = system_language()
+
+
+
+def language_script(home=False):
+    marker = " data-home" if home else ""
+    return f'<script data-locale="{LANGUAGE}"{marker}>{I18N.decode()}</script>'
+
+
+TEMPLATE = TEMPLATE.replace("<!--LANGUAGE-->", language_script(home=True))
 
 
 def compact(doc):
@@ -181,6 +193,7 @@ def snapshot():
                     raise ValueError("Invalid revision chain")
                 seen.add(pin)
                 version = compact(doc)
+                report = None
                 prefix = entry.name+"/"+pin+"/"
                 version.update(key=prefix,files=[])
                 files[prefix+"review/project.json"] = (entry/pin/"project.json",pin)
@@ -210,6 +223,15 @@ def snapshot():
                             files[prefix+"files/"+name] = (folder/name,digest)
                     except INVALID:
                         version["damaged"] = True
+                if report and not version.get("reviewWarning"):
+                    try:
+                        status = "DAMAGED" if version.get("damaged") else "MANIFEST_ONLY" if version["files"] else "PENDING"
+                        journal = joint.history(entry,pin,report)
+                        version["collaboration"] = joint.summary(doc,pin,report,journal,status)
+                        if not project["versions"] and status=="PENDING":
+                            version["consent"] = local_consent.binding(doc,pin,report,journal)
+                    except INVALID + (AttributeError,):
+                        version["collaborationWarning"] = True
                 project["versions"].append(version)
                 pin = doc.get("parent")
                 if pin:
@@ -218,6 +240,10 @@ def snapshot():
                 evidence(store,{v["key"].split("/")[1]:v for v in project["versions"]},files)
             except INVALID + (AttributeError,):
                 project["evidenceWarning"]=True
+            for version in project["versions"]:
+                if "collaboration" in version:
+                    joint.attach_records(version["collaboration"], version.get("evidence", []),
+                                         project.get("evidenceWarning", False))
             projects.append(project)
             allowed.update(files)
         except INVALID:
@@ -295,7 +321,7 @@ class Handler(BaseHTTPRequestHandler):
         s = self.server
         importing = self.path==s.prefix+"documents"
         mime = "application/octet-stream" if importing else "application/json"
-        if (self.path not in (s.prefix+"organize",s.prefix+"field",s.prefix+"documents",s.prefix+"inspection") or self.headers.get_all("Host")!=[s.authority] or
+        if (self.path not in (s.prefix+"authorize",s.prefix+"organize",s.prefix+"field",s.prefix+"documents",s.prefix+"inspection") or self.headers.get_all("Host")!=[s.authority] or
                 self.headers.get_all("Origin")!=["http://"+s.authority] or
                 self.headers.get_all("Content-Type")!=[mime] or
                 self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin" or
@@ -341,7 +367,12 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 if not 0<length<=2048:
                     return self.respond(413)
-                organize(json.loads(self.rfile.read(length)))
+                action = local_consent.issue if self.path==s.prefix+"authorize" else None
+                request = json.loads(self.rfile.read(length))
+                if action:
+                    action(RUNS,request)
+                else:
+                    organize(request)
             s.last = time.monotonic()
             ready(s.url,announce=False)
         except INVALID:
@@ -366,6 +397,9 @@ class Handler(BaseHTTPRequestHandler):
                 target,digest = s.assets[key]
                 body = read_asset(target,digest)
                 mime = TYPES[target.suffix[1:].lower()]
+                if mime=="text/html" and RUNS in target.parents:
+                    body = localized_view(body,LANGUAGE)
+                    mime += "; charset=utf-8"
                 if mime=="text/plain":
                     mime += "; charset=utf-8"
             else:
@@ -436,7 +470,16 @@ def ready(url,announce=True):
     body,_ = render(url,True)
     atomic(INDEX,body)
     if announce:
-        print(json.dumps({"online":bool(url)}),flush=True)
+        status = {"online":bool(url)}
+        # Use the Windows URL association. Only an explicit CLI open may
+        # launch a browser, never discovery, background refresh or shutdown.
+        if os.name=="nt" and sys.argv[9:]==["--open"]:
+            try:
+                target = url if re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}/[0-9a-f]{48}/",url) else str(INDEX)
+                os.startfile(target)
+            except OSError:
+                status["browser_error"] = True
+        print(json.dumps(status),flush=True)
         sys.stdout.close()
 
 

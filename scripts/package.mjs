@@ -90,10 +90,15 @@ export async function buildPackages(dist) {
   await fs.mkdir(path.join(portable,'.agents','plugins'),{recursive:true})
   await writeJSON(path.join(portable,'.agents','plugins','marketplace.json'),market)
   // Launch only the local workspace. No account, install script or host profile edits.
-  await fs.writeFile(path.join(portable,'Start.command'),
-    '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\nexec node skills/image2project/scripts/image2project.mjs local --open\n',{mode:0o755})
-  await fs.writeFile(path.join(portable,'Start.cmd'),
-    '@echo off\r\nnode "%~dp0skills\\image2project\\scripts\\image2project.mjs" local --open\r\nif errorlevel 1 pause\r\n')
+  for(const offline of [false,true]){
+    const name=offline?'Start-Offline':'Start'
+    await fs.writeFile(path.join(portable,name+'.command'),
+      '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\n'+(offline?'export I2P_OFFLINE=1\n':'')+
+      'exec node skills/image2project/scripts/image2project.mjs local --open\n',{mode:0o755})
+    await fs.writeFile(path.join(portable,name+'.cmd'),
+      '@echo off\r\nsetlocal\r\n'+(offline?'set "I2P_OFFLINE=1"\r\n':'')+
+      'node "%~dp0skills\\image2project\\scripts\\image2project.mjs" local --open\r\nif errorlevel 1 pause\r\n')
+  }
   const standalone = await fresh('image2project-skill')
   await copySkill(standalone)
   // DSH is a self-contained npm package using the same desktop transport.

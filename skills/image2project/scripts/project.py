@@ -92,7 +92,7 @@ def recent(args):
 def candidate(store,task,configuration,runtime):
     """Create one revision-bound, checked CAD candidate in the local journal."""
     from i2p_connectors.adapters import component_cad
-    from i2p_application import projects as app
+    import desktop_delivery as app
     from i2p_storage.projects import directory as child
     from i2p_application.project_delivery import verified_report
     doc = store.fetch(task["pin"])

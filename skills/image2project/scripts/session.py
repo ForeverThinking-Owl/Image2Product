@@ -1,4 +1,4 @@
-"""Desktop transaction owner. Core proposes a revision. Only this adapter advances HEAD."""
+"""Desktop transaction owner. Validate every staged change before advancing HEAD."""
 import os
 from dataclasses import replace
 from functools import partial
@@ -6,9 +6,14 @@ from functools import partial
 from itertools import islice
 
 from decision import decide, remember
+import collaborative_review as joint
+import design_target
+import local_consent
+from layout_policy import proposal_policy, correction_scope, protect_revision, comparison_choices
 from design_memory import recall
 from library import atomic, directory, read, review_file
-from i2p_application import projects as app
+import desktop_flow as app
+import desktop_delivery as delivery
 from i2p_domain import design_optimization as optimization, engineering_review
 from i2p_domain.contracts import require
 
@@ -80,12 +85,38 @@ def handoff(response,study,applied):
                              strategy=study["strategy"])
 
 
+def bounded_handoff(step, study, options, scope):
+    """Keep a completed comparison from telling the host to repeat the same search."""
+    if not study or not scope or "compare_once" not in step:
+        return
+    if options is None and study.get("winner"):
+        # The automatic study did not inspect every parent of this project.
+        # Ask for one current comparison before offering a bound draft.
+        return
+    step.pop("compare_once")
+    step["comparison"] = study["status"]
+    if options is not None and options.get("mode") == "draft":
+        step["instruction"] = "Check this revision and its unresolved failures. Do not repeat the draft."
+    elif not study.get("winner"):
+        step["instruction"] = ("No improvement among the tested choices. Keep this revision. Ask before changing the scope."
+                               if study["next"] == "STOP" else
+                               "Resolve the comparison prerequisites before trying another alternative.")
+    elif not study["generated"]:
+        choices = comparison_choices(scope, options.get("choices"), study["objective"])
+        step["draft_if_authorized"] = dict(options, mode="draft", choices=choices, study_sha256=study["study_sha256"])
+        step["instruction"] = "Check the proposed tradeoff. Only with edit authority use draft_if_authorized as optimization with guide.resume and a fresh request_id. Reassess the new draft."
+
+
 class Session:
     def __init__(self,repository,root,workspace,core,env,viewer,configuration,guided):
         self.repository,self.root,self.workspace = repository,root,workspace
         self.core,self.env,self.viewer = core,env,viewer
         self.configuration,self.guided = configuration,guided
         self.show = partial(app.output,guided=guided)
+        self.host_layout = False
+
+    def propose(self,facts,propose):
+        proposal_policy(facts,propose,self.host_layout)
 
     def rules(self):
         # No notebook, chat, draft contribution, URL or tool argument is a rule source.
@@ -112,7 +143,9 @@ class Session:
         else:
             atomic(path,body)
         doc.update(desktop_core=self.core,review_sha256=report["report_sha256"],review_file_sha256=digest)
-        page = app.studio_page(doc,self.viewer,app.page)
+        if self.host_layout:
+            doc["desktop_proposal_mode"] = "host"
+        page = delivery.desktop_review(doc,self.viewer,delivery.page)
         doc["page_sha256"] = app.sha(page)
         pin = store.commit(app.encode(doc),page,proposal.claims)
         result = app.committed(self.show,store,pin,doc,cmd,self.env,report)
@@ -120,17 +153,18 @@ class Session:
 
     def plan(self,store,pin,doc,cmd,*,trial=False):
         return app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
-                               self.guided,True,policy=self.rules,trial=trial)
+                               self.guided,True,policy=self.rules,trial=trial,proposal_policy=self.propose)
 
     def study(self,store,ir,report,rules,revision,options,prior=()):
         reason = report["structural_reasoning"]
         inferred = "stability_margin_mm" if "floor_contacts_mm" in options.get("choices",{}) else reason["objective"]
         objective = options.get("objective",inferred or "deflection")
+        choices = comparison_choices(self.correction_scope,options.get("choices"),objective)
         hints = []
-        if not options.get("choices") and options.get("reuse_experience",True):
+        if not choices and options.get("reuse_experience",True):
             hints = recall(self.root,store.key,ir,reason["strategy"])
-        return optimization.study(ir,report,rules,revision,objective,options.get("choices"),options.get("weights"),hints,
-                                  max_rounds=options.get("max_rounds",1),min_gain=options.get("min_gain",0),visited=prior)
+        return optimization.study(ir,report,rules,revision,objective,choices,options.get("weights"),hints,
+                                  max_rounds=options.get("max_rounds",1),min_gain=options.get("min_gain",0),visited=prior,proposal_policy=self.propose)
 
     def optimize(self,store,pin,doc,cmd,options,current,report):
         # The ordinary read path has already checked identity, retries and stale revisions.
@@ -165,28 +199,77 @@ class Session:
         return proposal,study
 
     def dispatch(self,operation,request):
+        request,stage,submission = joint.request_args(operation,request)
         detail = operation=="project_continue" and request.get("reply","").strip().lower().rstrip("。.!！") in PLAN
         if detail:
             require(set(request)<={"project_id","selection","expected_revision","reply"},"Read the design plan separately")
             request = {k:v for k,v in request.items() if k!="reply"}
         publish = operation=="project_publish"
-        cmd,options = (None,None) if publish else prepare(operation,request)
+        host_start = "proposal_mode" in request
+        scoped = "correction_scope" in request
+        target = None
+        if "design_target" in request:
+            require(operation=="project_start","Targets are immutable within a project")
+            target = design_target.validate(request["design_target"])
+        if host_start or scoped or target:
+            require(not host_start or (operation=="project_start" and request["proposal_mode"]=="host"),
+                    "Invalid proposal mode")
+            if scoped:
+                require(host_start or (operation=="project_continue" and request.get("changes")
+                        and request.get("request_id") and type(request.get("expected_revision")) is int
+                        and set(request) <= {"project_id","selection","request_id","expected_revision","changes","correction_scope"}),
+                        "Bind correction scope to a host start or a separate versioned parameter update")
+                correction_scope(request["correction_scope"])
+            cmd,options = prepare(operation,{k:v for k,v in request.items() if k not in ("proposal_mode","correction_scope","design_target")})
+            cmd = replace(cmd,digest=app.sha(app.encode([request,None])))
+        else:
+            cmd,options = (None,None) if publish else prepare(operation,request)
         study = None
         key = request["project_id"] if publish else cmd.project_id
         store = self.repository(self.root,key,bool(cmd and cmd.start))
         with store.locked():
             pin,doc = store.load()
+            self.host_layout = host_start or bool(doc and doc.get("desktop_proposal_mode")=="host")
+            require(not scoped or self.host_layout, "Correction scope requires a host-led project")
+            prior_scope = doc.get("desktop_correction_scope") if doc else None
+            scope = self.correction_scope = request.get("correction_scope",prior_scope)
+            if prior_scope and scoped:
+                require(scope and all(k in prior_scope and prior_scope[k][0]<=v[0]<=v[1]<=prior_scope[k][1]
+                                      for k,v in scope.items()), "Cannot remove or widen a recorded correction scope")
+            if scope and options and options.get("mode")=="draft":
+                require(options.get("study_sha256"),"Compare this scoped revision before drafting")
             if doc:
                 report = review_file(store.folder,doc)[1]
+                if submission is not None and doc.get("selection"):
+                    require(request.get("selection"),"Forward the current product selection for host review")
             else:
                 report = None
+            receipt = None
             if publish:
-                result = app.publish(store,pin,doc,request,self.viewer,self.configuration,self.show)
+                local_consent.verify(store,pin,doc,report,"export",request.get("job"))
+            elif doc and cmd.action in app.APPROVE | app.EXPORT:
+                require(cmd.action not in app.APPROVE & app.EXPORT,"Confirm approval and export separately")
+                require(request.get("expected_revision")==doc["revision"],"Resume and check the current revision")
+                if cmd.action in app.EXPORT:
+                    receipt = local_consent.verify(store,pin,doc,report,"export")
+                elif doc["state"]!="REVIEWED":
+                    local_consent.verify(store,pin,doc,report,"approve")
+            if publish:
+                result = delivery.publish(store,pin,doc,request,self.viewer,self.configuration,self.show)
             else:
                 result = self.plan(store,pin,doc,cmd)
                 if options is not None:
                     result,study = self.optimize(store,pin,doc,cmd,options,result,report)
                 if isinstance(result,app.Proposal):
+                    design_target.record(result.design,doc,target,request)
+                    if doc and result.design["state"] != "REVIEWED":
+                        protect_revision(doc,report,result,prior_scope)
+                        if scoped and scope != prior_scope:
+                            protect_revision(doc,report,result,scope)
+                    if scope:
+                        result.design["desktop_correction_scope"] = scope
+                    if scoped:
+                        result.design["turn"] = dict(result.design["turn"],correction_scope=scope)
                     if options is None and result.design["state"]!="REVIEWED":
                         study = self.study(store,result.design["product_ir"],result.report,
                                            result.rules,result.design["revision"]+1,{})
@@ -194,6 +277,8 @@ class Session:
                     report = result.report
                     result,pin,doc = self.commit(store,cmd,doc,result)
             if "export_task" in result:
+                require(receipt is not None,"Export requires a local confirmation")
+                atomic(receipt,result["export_task"]["job"].encode())
                 return result
             action = cmd.action if cmd else ""
             # Take all handoff fields from the same locked revision, including retries.
@@ -228,5 +313,24 @@ class Session:
                 response["decision"] = decide(store,pin,doc,report,response,detail or not self.guided)
                 if "guide" in response:
                     response["guide"]["decision_step"] = response["decision"]["next_task"]["id"]
+                if response["ok"]:
+                    try:
+                        audit = result.get("audit",{})
+                        if "cases" not in audit:
+                            cases,damaged = app.project_audit.evidence(store,pin,app.encode)
+                            status = "MANIFEST_ONLY" if os.path.lexists(store.folder/("delivery-"+pin)) else "PENDING"
+                            audit = dict(audit,cases=cases,damaged_cases=damaged,delivery=status)
+                        response["collaborative_review"] = joint.assessment(
+                            store,pin,doc,report,audit,stage,submission,detail=bool(stage or detail))
+                        step = response["collaborative_review"]["agent_step"]
+                        bounded_handoff(step, study, options, scope)
+                        if ("guide" in response and response["next"] in ("REVIEW","REVISE") and not response.get("notice")
+                                and options is None and step["action"] != "USER_REVIEW"):
+                            response["guide"].update(actor="HOST", instruction=step["instruction"])
+                    except (ValueError,TypeError,KeyError,OSError,AttributeError,RecursionError):
+                        if stage:
+                            raise
+                        # A summary failure must not invite replay of an already committed edit.
+                        response["collaborative_review"] = dict(available=False,next_action="CHECK_RECORDS")
                 return response
             return app.present(store,result,action,self.guided)

@@ -4,7 +4,7 @@ Image2Project runs locally as a plugin of the user's agent. The host supplies th
 
 ## Start the plugin
 
-Use one [host entry point](PLATFORMS.md). On first connection the desktop Agent calls `i2p_project_continue` with only `{"project_id":"workspace"}` to locate or initialize the local workspace. Return `workspace.index`. This request works offline. The desktop creates, calculates, reviews and saves projects on this device with the pinned Core subset. STEP and drawing export require a local CAD environment. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
+Use one [host entry point](PLATFORMS.md). On first connection the desktop Agent calls `i2p_project_continue` with only `{"project_id":"workspace"}` to locate or initialize the local workspace. Explain `workspace.access` in the user’s language and give `workspace.index` as the offline fallback. This request works offline. The desktop creates, calculates, reviews and saves projects on this device with the pinned Core subset. STEP and drawing export require a local CAD environment. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
 
 From an extracted portable plugin use these commands. For the standalone Skill use scripts/image2project.mjs in its own directory.
 
@@ -20,12 +20,12 @@ The second command prints local configuration and leaves host settings untouched
 
 Run i2p_project_continue with only project_id set to environment for a setup check. CAD probing is separate from project creation. The CLI project-check also prints the tool names, version and runs root. These operations may create the local data directory and a temporary write test. No design or inspection event is created by the setup check.
 
-This runs a local arithmetic probe and checks the CAD interpreter.
+The environment probe checks local arithmetic and the CAD interpreter.
 
 ## Session protocol
 
-1. For panel work call i2p_project_start with a minimal brief. Use observations for provisional structure and changes only for actual requirements. A supplied image is archived locally. There is no automatic vision or data transfer.
-2. Use view guided where it is not the host default. Read guide.actor, guide.instruction, next, known, assumptions and audit.priority. For COMPLETE_BRIEF use available evidence before asking one combined question for material geometric choices. Keep optional service, rate and inspection unknowns visible. Never substitute trial values for verified evidence.
+1. For panel work call i2p_project_start with a brief. When the agent owns the layout, select `proposal_mode` value `host` at creation and supply the [design inputs](COLLABORATIVE-REVIEW.md#design-inputs). Use observations for provisional structure and changes only for actual requirements. The desktop receives structured observations from the host. Keep the source image with the host and preserve uncertainty about hidden details.
+2. Use the guided view. Read `decision.next_task`, `collaborative_review`, `guide`, assumptions and `audit.priority`. Read `collaborative_review.next_action` for the active stage. Follow the [collaborative review contract](COLLABORATIVE-REVIEW.md) for revision-bound host input. For COMPLETE_BRIEF use available evidence before asking one combined question for material geometric choices. Keep optional service, rate and inspection unknowns visible. Never substitute trial values for verified evidence.
 3. Present files.overview for decisions and files.review for interactive edits. The overview is a local snapshot beside the project journal. Its relative links depend on that journal. Send the portable package for independent use after export.
 4. Copy guide.resume into the next i2p_project_continue request. Include the displayed expected_revision with edits, approval and export. Send explicit approval only for that exact revision. A rejected edit keeps the old design. A stale response requires fresh review. Use a distinct request_id per intended change and reuse it on a transport retry.
 5. After approval and a request for export, the host can submit approve and export. Check state EXPORTED and audit.delivery VERIFIED before presenting files.folder and files.report. Audit and specimen replay run automatically in guided mode. Distinguish engineering decisions from verified files. Review assumptions, appearance, real hardware, service loads and physical acceptance separately.
@@ -39,6 +39,10 @@ This runs a local arithmetic probe and checks the CAD interpreter.
 | reply set to a part ID | Dimensions and available drawing, stock and inspection references |
 | reply set to drawings, materials, assembly, quality or delivery | Relevant files and selected records |
 | reply set to audit | Live integrity and risk summary |
+| reply set to design plan | Task sequence, provenance and failure history |
+| reply set to engineering review | Bound engineering report with per-check evidence |
+| review_stage in a separate read | Three-party review for the selected stage |
+| host_review in a separate write | Advisory assessment for the exact revision and base review |
 | view set to full | Detailed compatible records for a focused investigation |
 
 Guided endpoints require revision checks for changes even when requesting full detail. A model switch does not change the revision. For a different harness on the same trusted computer, configure the same absolute I2P_RUNS_ROOT or I2P_HOME. A configured DSH runsRoot takes precedence. Keep different users in separate roots. Use recent to find local projects.

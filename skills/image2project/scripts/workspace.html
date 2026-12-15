@@ -85,15 +85,40 @@ header{min-height:68px}header>span{font-weight:550}.title{margin:25px 0 18px}.ti
 .evidenceRow{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 0;border-top:1px solid #dee6df}
 .evidenceRow a{color:#16533f;font-size:13px;text-decoration:underline}
 .reviewGrid{display:grid;gap:8px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));margin:16px 0}.reviewGrid .row{gap:8px;flex-wrap:wrap;border-bottom:1px solid #dde5dd;padding:8px 0}
+.joint{margin:18px 0}.lenses,.jointGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lenses{grid-template-columns:repeat(6,minmax(0,1fr));padding:4px;border-radius:12px;background:#eff3ef;gap:3px}
+.lenses button{text-align:center;border:none;background:transparent;color:#3d554c;min-width:0;padding:10px 4px;border-radius:9px;font-weight:600}
+.lenses button[aria-pressed=true]{background:#145c4b;color:white}
+.jointNext{background:#e9f4ee;border-left:3px solid #17715a;margin:15px 0;padding:12px;color:#18513e}
+.jointNext b{margin-right:10px}.jointNext.failed,.badge.fail{background:#fee9e6;color:#992e25;border-color:#b84234}
+.jointGrid article{border:1px solid #dde5dd;border-radius:12px;padding:16px;overflow-wrap:anywhere}
+.jointGrid h3{font-size:14px;margin:0 0 10px;color:#44665c}.jointGrid p,.jointGrid details{font-size:13px;margin:7px 0 0}
+.joint details{padding:8px 14px}.jointGrid details{padding:7px 10px}.jointGaps summary{padding:10px 0;font-weight:600}
+.gap{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #e3eae6;overflow-wrap:anywhere}
+.gap small{display:block;margin-top:3px}.gapStates{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;max-width:40%}.gap .badge{flex-shrink:0}
+@media(max-width:900px){.lenses{grid-template-columns:repeat(3,minmax(0,1fr))}.jointGrid{grid-template-columns:1fr}}
 </style></head><body>
 <aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.64.0-alpha.3</small></div></aside>
 <main><header></header><div id="notice"></div><div id="view"></div></main>
 <dialog><div class="row"><h3 id="filename"></h3><button class="btn" id="close" aria-label="Close">×</button></div><div id="content" class="scroll"></div></dialog>
+<!--LANGUAGE-->
 <script>
 const data=/*WORKSPACE*/null
 const $=s=>document.querySelector(s)
-let zh=(data.language||navigator.language).toLowerCase().startsWith('zh')
+let zh=i2pLanguage.chinese
 const cn={
+ "model.open_cabinet": ["开放式矩形柜", "用外形尺寸和板件参数描述开放式矩形柜体。"],
+ "algorithm.cabinet_preflight": ["柜体不完整参数预检", "在参数尚未补齐时，检查已知尺寸和约束。"],
+ "heuristic.reference_fit": ["柜体参考照片验收规则", "判断照片是否适合作为柜体设计的参考。"],
+ "model.rotating_corner_shelf": ["错层双翼转角架", "描述两片刚性翼板绕同一支点错层转动的结构。"],
+ "formula.rounded_corner_sweep": ["圆角旋转的最大投影", "计算旋转圆角在指定方向上的最大投影。"],
+ "model.rotating_shelf_pivot_fit": ["错层架臂同轴套筒极限尺寸", "在最不利尺寸组合下检查套筒配合。"],
+ "model.rotating_shelf_pivot_stack": ["双翼架转轴就位与抬升限值", "分析转轴在就位和抬升状态下的尺寸界限。"],
+ "model.rotating_shelf_joinery": ["错层架接头成对盲孔木榫", "说明错层接头中成对木榫与盲孔的布置。"],
+ "model.rotating_shelf_sleeve_catalog": ["候选套筒的轴孔公称尺寸变化", "比较不同目录套筒所需的座孔及轴径变化。"],
+ "model.rotating_shelf_materials": ["层架板材规格比较", "对比层架候选板材的公称规格。"],
+ "model.rotating_shelf_stock": ["封边补偿与层架毛坯方向", "根据封边和纹理方向确定毛坯尺寸。"],
+ "model.rotating_shelf_hub": ["架臂内嵌钢制轮毂与四颗平头螺钉", "评估采用内嵌钢制轮毂和四颗齐平螺钉的新架臂方案。"],
  "constant.pi": [
   "圆周率",
   "圆的周长与直径之比。"
@@ -483,16 +508,140 @@ function bindMeasurements(p,v){
   finally{btn.disabled=false}
  }
 }
+const reviewLenses=new Map()
+function jointPanel(v,area,state){
+ const model=v.collaboration
+ if(!model)return v.collaborationWarning?'<p class="danger">'+t('Collaborative review unavailable. Check the archived report.','三方审核暂不可用，请核对归档报告。')+'</p>':''
+ const stages={concept:t('Concept','概念设计'),scheme:t('Proposal','方案设计'),detail:t('Detail','详细设计'),process:t('Process','工艺设计'),delivery:t('Delivery','交付审核'),inspection:t('Inspection','实物检验')}
+ const order=Object.keys(stages),selected=reviewLenses.get(v.key)||model.default_stage
+ const focus=model.stages[selected],host=model.assessments[selected],plugin=model.plugin
+ const names={
+  RECONCILE_TARGET:t('Compare the reference with actual parts and disclose missing features.','逐项核对原图与实际部件，说明缺失特征。'),
+  HOST_REVIEW:t('Ask the host agent to review the requirements, usability and risks.','请宿主智能体复核需求、使用场景和潜在风险。'),
+  REVISE_DESIGN:t('Review the proposed revisions with the host agent.','与宿主智能体确认需要修改的方案。'),
+  CHECK_HOST_HISTORY:t('Restore the assessment history before adding a new review.','请先恢复已损坏的宿主审核记录。'),
+  DISCUSS_FINDINGS:t('Resolve the open questions in the host assessment.','与宿主智能体核实尚未确认的事项。'),
+  COMPLETE_BRIEF:t('Complete the missing design inputs.','先补充生成方案所需的参数。'),
+  CHECK_RECORDS:t('Check the project records and delivery status.','核对项目记录与交付状态。'),
+  REVIEW_SPECIMENS:t('Review the latest specimen records separately.','请另行复核最新样件记录。'),
+  CORRECT_AND_RETEST:t('Correct failed checks and recalculate the design.','先处理不满足项，再重新计算。'),
+  SOURCE_EVIDENCE:t('Find sources for the missing inputs below.','为下方缺失的输入查找依据。'),
+  CONFIRM_ASSUMPTIONS:t('Confirm the proposed values and review assumptions.','核实建议参数和适用条件。'),
+  USER_REVIEW:t('Review this version with the user.','请用户复核当前版本。')}
+ const outcomes={NO_CONCERN:t('No concerns reported','未提出异议'),REVISE:t('Revision suggested','建议修改'),DISCUSS:t('Discussion needed','待讨论'),PENDING:t('Awaiting host','待宿主审核'),UNAVAILABLE:t('Record unavailable','记录不可用')}
+ const terms={
+   total_load_N:t('Distributed load including self weight (N)','含自重的分布总载荷（N）'),deflection_limit_mm:t('Deflection limit (mm)','允许挠度（mm）'),
+   material_confirmation:t('Actual material grade and lot','实际材料等级与批次'),fit_limits:t('Mating tolerances','配合公差'),
+   selected_method_and_limits:t('Connection method and fit limits','连接方式和配合限值'),fitting_qualification:t('Hardware compatibility and rating','五金适配及额定承载依据'),
+   assembly_path:t('Real tools and assembly clearances','实际工装与装配空间'),density_for_mass:t('Material density','材料密度'),
+   process_capability:t('Workshop process capability','加工能力'),physical_inspection:t('Archived design requires specimen tests. See records separately.','归档设计要求样件实测，记录另列'),
+   stability:t('Support and anchorage verification','支撑与锚固验证'),stock_match:t('Candidate material','候选材料'),
+   stock_layout:t('Trial stock layout','试排方案'),max_deflection:t('Deflection','挠度'),envelope:t('Envelope','外形尺寸'),
+   depth_pm_mm:t('Depth tolerance','深度公差'),diameter_pm_mm:t('Diameter tolerance','直径公差'),
+   position_pm_mm:t('Position tolerance','位置公差'),size_pm_mm:t('Size tolerance','尺寸公差'),
+   sheet_setup:t('Setup rate','装夹费率'),cut_per_m:t('Cutting rate','锯切费率'),finish_per_m2:t('Finishing rate','饰面费率'),
+   fitting_each:t('Fitting rate','五金安装费率'),assembly:t('Assembly rate','总装费率'),inspection_each:t('Inspection rate','检验费率'),
+   width_mm:t('Width','宽度'),height_mm:t('Height','高度'),depth_mm:t('Depth','深度'),thickness_mm:t('Thickness','板厚'),
+   sides:t('Side panels','侧板'),top:t('Top panel','顶板'),bottom:t('Bottom panel','底板'),dividers:t('Dividers','隔板'),
+   band_mm:t('Edging','封边'),back_mm:t('Back panel','背板'),construction:t('Construction','结构方案'),
+   floor_contacts_mm:t('Floor contact points (mm)','地面支撑点（mm）'),joint_service:t('In-service joint data','连接件使用条件'),
+   DELIVERY_MANIFEST_ONLY:t('File hashes checked. Ask the host to audit the full package.','已核对清单中的文件校验值，请宿主审核完整交付包。'),
+   AUDIT_MISMATCH:t('Project records disagree','项目记录不一致'),DAMAGED_SPECIMENS:t('Check specimen records','样件记录校验异常'),
+   CHECK_SPECIMENS:t('Review current sample records separately','请单独核对本版样件记录'),FAILED_SPECIMENS:t('A sample record reports failure','存在不满足的样件记录'),
+   REPORTED:t('Reported','用户报告'),SIMULATED:t('Simulated','模拟'),PASS:t('Passed','满足'),FAIL:t('Failed','不满足'),
+   MISSING:t('Missing','未填写'),UNSPECIFIED:t('No limits','限值未设'),INDETERMINATE:t('Indeterminate','无法判定'),BLOCKED:t('Blocked','受阻'),
+   DELIVERY_DAMAGED:t('Delivery integrity failed','交付校验失败'),DELIVERY_PENDING:t('No delivery yet','尚未交付'),
+   DRAWING_COVERAGE:t('Drawing and part IDs differ','图纸与零件编号不一致'),BROKEN_REFERENCES:t('Broken part references','零件引用异常')
+ }
+ const term=k=>{
+   if(Object.hasOwn(terms,k))return esc(terms[k])
+   const prefix={'stock.':t('Stock price','原板单价'),'hardware.':t('Hardware price','五金单价'),'features.':t('Machining rate','加工费率')}
+   const p=Object.keys(prefix).find(p=>k.startsWith(p))
+   return p?prefix[p]+' · '+esc(k.slice(p.length)):esc(k)
+ }
+ const active=c=>c.status==='FAIL'||order.indexOf(c.stage)<=order.indexOf(selected)
+ const current=model.checks.filter(active),later=model.checks.filter(c=>!active(c))
+ const core=current.filter(c=>c.area!=='evidence')
+ const labels={FAIL:t('Failed','不满足'),INCOMPLETE:t('Missing inputs','待补依据'),REVIEW:t('Review','需复核'),WITHIN_ASSUMPTIONS:t('Conditional','条件内满足'),NOT_APPLICABLE:t('N/A','不适用')}
+ const unscored=model.pending_evidence.map(x=>({...x,stage:'detail',area:'structure',status:'INCOMPLETE'}))
+ const counts=Object.keys(labels).map(k=>[k,core.filter(c=>c.status===k).length]).filter(([,n])=>n)
+ const section=(name,content)=>'<article><h3>'+name+'</h3>'+content+'</article>'
+ let html='<div class="joint" data-review="'+esc(v.number)+'"><div class="lenses" role="group" aria-label="'+t('Review stage','审核阶段')+'">'
+ html+=order.map(k=>'<button type="button" data-lens="'+k+'" aria-pressed="'+(selected===k)+'">'+stages[k]+'</button>').join('')+'</div>'
+ html+='<p class="sub">'+t('Review scope only. Switching stages leaves the project unchanged.','切换阶段只改变查看范围，项目进度不变。')+'</p>'
+ html+='<div class="jointNext'+(focus.counts.FAIL?' failed':'')+'"><b>'+t('Next','下一步')+'</b> '+esc(names[focus.next_action])+'</div>'
+ const hostNote=host?'<details><summary>'+t('Read assessment','查看意见')+'</summary>'+['requirements','usability','risks'].map((k,i)=>'<p><b>'+[t('Requirements','需求'),t('Usability','使用场景'),t('Risks','风险')][i]+'</b> '+esc(host[k])+'</p>').join('')+'<small>'+esc(host.check_ids.join(' · '))+'</small></details>':''
+ const proposed=Object.keys(plugin.proposed),reported=Object.keys(plugin.reported)
+ html+='<div class="jointGrid">'+section(t('Host agent','宿主智能体'),'<b>'+outcomes[focus.host]+'</b><p>'+t('Advisory opinion only','仅供设计参考')+'</p>'+hostNote)
+ html+=section('Image2Project','<b>'+plugin.parts+t(' parts · ',' 个零件 · ')+plugin.connections+t(' connections',' 处连接')+'</b>'+
+   (plugin.required.length?'<p>'+t('Required','缺失参数')+' · '+plugin.required.map(term).join('、')+'</p>':'')+
+   (reported.length?'<details><summary>'+t('Unverified reports','转述及历史待核参数')+' · '+reported.length+'</summary><p>'+reported.map(term).join(' · ')+'</p></details>':'')+
+   (proposed.length?'<details><summary>'+t('Proposed inputs','建议参数')+' · '+proposed.length+'</summary><p>'+proposed.map(term).join(' · ')+'</p></details>':'')+
+   (plugin.correction_scope?'<p>'+t('Allowed correction','允许调整')+' · '+Object.entries(plugin.correction_scope).map(([k,v])=>term(k)+' '+esc(v.join('–'))+' mm').join(' · ')+'</p>':'')+
+   (plugin.overridden_suggestions||[]).map(r=>'<p>'+term(r.field)+' · '+t('Recorded value retained','保留已记录的值')+' '+esc(r.applied)+t(' · Proposed ',' · 原建议 ')+esc(r.suggested)+'</p>').join('')+
+   plugin.specimens.map(r=>'<p>'+term(r.mode)+' · '+term(r.status)+' × '+esc(r.count)+'</p>').join('')+
+   focus.issues.map(k=>'<p class="'+(['DELIVERY_PENDING','DELIVERY_MANIFEST_ONLY','CHECK_SPECIMENS'].includes(k)?'sub':'danger')+'">'+term(k)+'</p>').join(''))
+ html+=section(t('Core · calculations','Core · 计算核验'),'<b>'+t('Current checks · ','当前工程检查 · ')+core.length+'</b><p>'+counts.map(([k,n])=>labels[k]+' '+n).join(' · ')+'</p><p>'+t('Separate evidence records · ','另列依据记录 · ')+(current.length-core.length)+'</p>')+'</div>'
+ function findings(rows,caption,expand){
+   const grouped=new Map()
+   for(const c of rows){
+     if(!['INCOMPLETE','REVIEW','FAIL'].includes(c.status))continue
+     for(const k of c.missing.length?c.missing:[c.metric]){
+       const g=grouped.get(k)||{key:k,ids:new Set(),targets:new Set(),areas:new Set(),statuses:new Set()}
+       if(c.id)g.ids.add(c.id)
+       g.targets.add(c.target)
+       g.areas.add(area[c.area]||c.area)
+       g.statuses.add(c.status)
+       grouped.set(k,g)
+     }
+   }
+   if(!grouped.size)return ''
+   return '<details class="jointGaps"'+(expand?' open':'')+'><summary>'+caption+' · '+grouped.size+'</summary>'+
+     [...grouped.values()].sort((a,b)=>Number(b.statuses.has('FAIL'))-Number(a.statuses.has('FAIL'))).map(g=>{
+       const targets=[...g.targets].map(x=>x==='project'?t('Project','项目'):x==='assembly'?t('Assembly','总成'):x)
+       const refs=[[...g.areas].join(' / '),targets.join(', '),[...g.ids].join(', ')].filter(Boolean)
+       const badges=['FAIL','INCOMPLETE','REVIEW'].filter(k=>g.statuses.has(k)).map(state).join('')
+       return '<div class="gap"><div><b>'+term(g.key)+'</b><small>'+esc(refs.join(' · '))+'</small></div><div class="gapStates">'+badges+'</div></div>'
+     }).join('')+'</details>'
+ }
+ html+=findings(current.concat(unscored.filter(active)),t('Current issues grouped by input','当前待办（按输入合并）'),true)
+ html+=findings(later.concat(unscored.filter(c=>!active(c))),t('Later stages','后续阶段待办'),false)
+ return html+'</div>'
+}
+function targetPanel(v){
+ const p=v.collaboration?.plugin, target=p?.target
+ if(!target)return ''
+ const status={UNKNOWN:t('Unknown','无法判断'),PARTIAL:t('Partial','部分建模'),MISSING:t('Missing','缺失'),COUNT_ONLY:t('Inventory only','仅核对部件'),COUNT_CONFLICT:t('Count conflict','数量冲突')}
+ const origin={HOST_REPORTED:t('Host reported','宿主转述'),HOST_PROPOSAL:t('Host proposal','宿主提案'),LEGACY_UNVERIFIED:t('Legacy, unverified','历史来源待核'),PROPOSAL:t('Provisional','暂定值'),EXPERIENCE:t('Reuse','历史经验')}
+ let html='<h3>'+t('Parameter sources','参数来源')+'</h3><p>'+Object.entries(p.origins).map(([k,n])=>esc(origin[k]||k)+' × '+esc(n)).join(' · ')+'</p>'
+ if(target.source==='HOST_ONLY'){
+  html+='<h3>'+t('Reference vs model','原图目标与实际模型')+' · '+esc(target.subject)+'</h3><p>'+t('Host observations only. The original image is unbound. Visual match unverified.','仅有宿主记录，未绑定原图，未验证外观一致性。')+'</p>'
+  for(const f of target.features){
+   const label=f.basis==='HYPOTHESIS'?t('Hypothesis','假设'):t('Observed','观察')
+   html+='<div class="row"><span>'+esc(f.id)+' · '+label+' · '+esc(f.label)+(f.count?' × '+esc(f.count):'')+'</span><b>'+esc(status[f.status])+' '+esc(f.parts.join(', '))+'</b></div>'
+  }
+ }else if(target.blockers.length)html+='<p>'+t('Missing reference inventory','缺少原图特征清单')+'</p>'
+ const checkLabels={BOX:t('Drawer box','抽屉盒体'),GUIDES:t('Guides','导向机构'),STROKE_CLEARANCE:t('Travel clearance','行程间隙'),ATTACHMENT:t('Attachment','固定方式'),OFFSET_LOAD:t('Eccentric load','偏载'),STABILITY:t('Stability','稳定性'),CONNECTION:t('Connection','连接'),CLEARANCE:t('Clearance','间隙'),GROUND_CONTACT:t('Floor contact','落地点'),FRONT_ATTACHMENT:t('Front attachment','正面连接'),POSITION:t('Position','安装位置'),PROFILE_GEOMETRY:t('Profile','轮廓'),MANUFACTURABILITY:t('Manufacturability','可制造性')}
+ if(target.pending_checks&&Object.keys(target.pending_checks).length)html+='<details><summary>'+t('Checks missing from this model','当前模型尚未覆盖的核验')+'</summary>'+Object.entries(target.pending_checks).map(([id,keys])=>'<p>'+esc(id)+' · '+keys.map(k=>esc(checkLabels[k]||k)).join(' · ')+'</p>').join('')+'</details>'
+ if(target.draft_only||target.blockers.length)html+='<p class="danger">'+t('Draft only. Approval and export blocked.','仅限草案，不能批准或导出。')+'</p>'
+ if(!data.offline&&v.consent){
+  const label=v.consent.operation==='approve'?t('Authorize design approval','授权确认设计'):t('Authorize one export','授权一次导出')
+  html+='<button class="btn" data-consent="true">'+label+' · V'+esc(v.number)+'</button>'
+ }
+ return html
+}
 function engineeringPanel(v){
  if(v.reviewWarning)return '<p class="danger">'+t('Review integrity check failed. Restore the original report.','审阅报告校验失败，请恢复原始报告。')+'</p>'
  const r=v.decision
  if(!r)return ''
  const area={geometry:t('Geometry','几何'),structure:t('Structure','结构'),material:t('Material','材料'),manufacturing:t('Process','工艺'),assembly:t('Assembly','装配'),cost:t('Cost','成本'),inspection:t('Inspection plan','检验计划'),evidence:t('Evidence','证据')}
  const labels={FAIL:t('Failed','不满足'),INCOMPLETE:t('Incomplete','缺少依据'),WITHIN_ASSUMPTIONS:t('Conditional','条件内满足'),REVIEW:t('Review','需复核'),NOT_APPLICABLE:t('N/A','不适用')}
- const state=k=>'<span class="badge '+(k==='WITHIN_ASSUMPTIONS'?'':'warm')+'">'+esc(labels[k]||k)+'</span>'
+ const state=k=>'<span class="badge '+(k==='WITHIN_ASSUMPTIONS'?'':k==='FAIL'?'fail':'warm')+'">'+esc(labels[k]||k)+'</span>'
  const key=v.key+'review/engineering.json'
  const mm=x=>Number.isFinite(x)?esc(Number(x.toPrecision(6)))+' mm':'—'
- let html='<section><div class="row"><h2>'+t('Engineering review','工程审阅')+' · V'+esc(v.number)+'</h2>'+state(r.status)+'</div>'
+ let html='<section class="engineeringPanel"><div class="row"><h2>'+t('Engineering review','工程审阅')+' · V'+esc(v.number)+'</h2><small>'+t('Design only · No production release','仅限设计审核 · 未放行生产')+'</small></div>'
+ html+=targetPanel(v)+jointPanel(v,area,state)
+ html+='<details class="rawChecks"><summary>'+t('All archived checks','全部归档检查')+' · '+esc(r.count)+' '+state(r.status)+'</summary>'
  html+='<p class="sub">'+esc(r.count)+t(' checks · ',' 项检查 · ')+esc(r.triggered)+t(' workspace rules triggered. Design only.',' 条工作区规则触发。仅用于设计复核。')+'</p>'
  html+='<div class="reviewGrid">'+Object.entries(r.areas).map(([k,value])=>'<div class="row"><b>'+esc(area[k]||k)+'</b>'+state(value)+'</div>').join('')+'</div>'
  if(r.loads.length){
@@ -501,7 +650,7 @@ function engineeringPanel(v){
   if(r.more)html+='<p>'+t('See all spans in the report.','其余构件见完整报告。')+'</p>'
   html+='</details>'
  }
- return html+'<a class="btn" target="_blank" rel="noopener" href="'+esc(data.offline?data.local[key]:key)+'">'+t('Full report · JSON','完整报告 · JSON')+'</a></section>'
+ return html+'<a class="btn" target="_blank" rel="noopener" href="'+esc(data.offline?data.local[key]:key)+'">'+t('Full report · JSON','完整报告 · JSON')+'</a></details></section>'
 }
 function home(p,v){
  const done=v.files.length>0
@@ -517,7 +666,7 @@ function home(p,v){
  if(done)html+='<details><summary>'+t('Delivery folder','交付文件夹')+'</summary><pre>'+esc(v.folder)+'</pre></details><h2>'+t('Engineering documents','工程资料')+'</h2><div class="cards">'+cards.filter(([n])=>v.files.includes(n)).map(([n,label,i])=>anchor(v,n,'card','<div class="tile">'+icon(i)+'</div><span><b>'+label+'</b><small>'+n+'</small></span>')).join('')+'</div>'
  else html+='<section><h3>'+t('Review before export','复核后导出')+'</h3><p>'+t('Open the proposal and continue in your agent with the project ID.','请先查看方案，使用项目 ID 在 Agent 中继续修改、复核和导出。')+'</p></section>'
  html+=inspectionPanel(p,v)
- html+='<h2>'+t('Revision history','版本记录')+'</h2>'+p.versions.map((r,i)=>'<button class="item" data-rev="'+i+'"><small>V'+r.number+(i===rev?' ●':'')+'</small>'+esc(r.note|| (r.number===1?t('Initial design','初始设计'):t('Parameter update','参数调整')))+'<span>'+esc(r.created.slice(0,16).replace('T',' '))+'</span></button>').join('')
+ html+='<h2>'+t('Revision history','版本记录')+'</h2>'+p.versions.map((r,i)=>'<button class="item" data-rev="'+i+'"><small>V'+r.number+(i===rev?' ●':'')+'</small>'+esc(r.note==='approve'?t('Approved','已复核确认'):r.note|| (r.number===1?t('Initial design','初始设计'):t('Parameter update','参数调整')))+'<span>'+esc(r.created.slice(0,16).replace('T',' '))+'</span></button>').join('')
  return html
 }
 function search(){
@@ -657,7 +806,7 @@ async function update(b){
 }
 function references(){
  const add=data.offline?'':'<button id="add" class="btn primary">'+t('Choose files','选择文件')+' ＋</button>'
- return '<div class="dropzone"><div class="row"><h2>'+(data.offline?t('Local references','本地资料目录'):t('Drop references here','将资料拖到这里'))+'</h2>'+add+'</div><p>'+t('Copy into Documents on this computer. PDF, images, notes, CSV, GLB, STEP or DXF up to 64 MiB each. Existing files stay intact.','文件只复制到本机 Documents，不覆盖同名文件。支持 PDF、图片、文本、CSV、GLB、STEP 和 DXF，单个文件最大 64 MiB。')+'</p>'+pathline(data.references)+'<div id="importStatus" role="status"></div></div><input type="search" aria-label="'+t('Search documents','检索资料')+'" placeholder="'+t('Find references','搜索本地资料')+'"><div id="results"></div>'+(data.offline?'':'<input hidden id="picker" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.md,.txt,.csv,.glb,.step,.stp,.dxf">')
+ return '<div class="dropzone"><div class="row"><h2>'+(data.offline?t('Local references','本地资料目录'):t('Drop references here','将资料拖到这里'))+'</h2>'+add+'</div><p>'+t('Copy into the local reference folder. PDF, images, notes, CSV, GLB, STEP or DXF up to 64 MiB each. Existing files stay intact.','文件只复制到本机资料目录，不覆盖同名文件。支持 PDF、图片、文本、CSV、GLB、STEP 和 DXF，单个文件最大 64 MiB。')+'</p>'+pathline(data.references)+'<div id="importStatus" role="status"></div></div><input type="search" aria-label="'+t('Search documents','检索资料')+'" placeholder="'+t('Find references','搜索本地资料')+'"><div id="results"></div>'+(data.offline?'':'<input hidden id="picker" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.md,.txt,.csv,.glb,.step,.stp,.dxf">')
 }
 function importer(){
  const zone=$('.dropzone'),button=$('#add'),picker=$('#picker'),status=$('#importStatus')
@@ -831,7 +980,7 @@ function render(){
  $('#device').textContent=t('Local workspace','本机工作区')
  $('#recent').textContent=t('Projects','全部项目')+' / '+projects.length
  $('#projects').innerHTML=projects.map((item,i)=>item.meta.archived?'':'<button class="project '+(i===pid?'active':'')+'" data-project="'+i+'"><span>'+esc(item.meta.name||item.selection?.label||item.brief||title(item))+'</span><small>'+esc(item.id.slice(0,8).toUpperCase())+' · V'+item.versions[0].number+'</small></button>').join('')
- $('header').innerHTML='<span>'+t('Workspace','工作区')+'　/　'+labels[page]+'</span><div class="row">'+(data.offline&&data.live?'<a class="btn primary" href="'+esc(data.live)+'">'+t('Open local server','进入本地服务')+'</a>':'')+'<button id="lang">'+(zh?'EN':'中文')+'</button><button id="refresh">'+icon(8)+t('Refresh','刷新')+'</button></div>'
+ $('header').innerHTML='<span>'+t('Workspace','工作区')+'　/　'+labels[page]+'</span><div class="row">'+(data.offline&&data.live?'<a class="btn primary" href="'+esc(data.live)+'">'+t('Open local server','进入本地服务')+'</a>':'')+'<button id="lang" lang="'+(zh?'en':'zh-CN')+'" title="'+t('Switch to Chinese','切换到英文')+'">'+(zh?'English':'中文')+'</button><button id="refresh">'+icon(8)+t('Refresh','刷新')+'</button></div>'
  if(data.skipped)$('#notice').innerHTML='<p class="danger">'+data.skipped+' '+t('unavailable projects','个项目无法读取')+'</p>'
  let html='<div class="title"><h1>'+(page===4?t('Design workspace','设计工作台'):labels[page])+'</h1>'+(page===4?'<small>'+ (data.offline?t('Offline snapshot','离线快照'):t('Local workspace','本机工作区'))+'</small>':'')
  if(p&&page<2)html+='<div class="start"><select aria-label="'+t('Project','项目')+'"  id="choose">'+projects.map((q,i)=>'<option value="'+i+'" '+(pid===i?'selected':'')+'>'+esc((q.meta.name||title(q))+(q.selection?.target_id?' · '+q.selection.target_id:''))+'</option>').join('')+'</select><select aria-label="'+t('Revision','版本')+'"  id="versions">'+p.versions.map((r,i)=>'<option value="'+i+'" '+(rev===i?'selected':'')+'>V'+r.number+(i===0?t(' · Latest',' · 最新'):'')+'</option>').join('')+'</select></div>'
@@ -884,6 +1033,24 @@ document.addEventListener('click',async e=>{
  }
  const b=e.target.closest('button')
  if(!b)return
+ if(b.dataset.consent){
+  const v=projects[pid].versions[rev]
+  if(data.offline||!v.consent||!confirm(b.textContent+' · '+v.consent.pin.slice(0,12)+'? '+t('Valid for 15 minutes for this version only. Open items remain. No production release.','仅本版有效，15 分钟内可用。保留待核项，不代表生产放行。')))return
+  b.disabled=true
+  try{
+   const r=await fetch('authorize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v.consent)})
+   if(!r.ok)throw Error()
+   b.textContent=t('Authorized. Continue in the host.','已授权，请返回宿主继续。')
+  }catch{b.textContent=t('Refresh and recheck the current version','请刷新并核对当前版本')}
+  return
+ }
+ if(b.dataset.lens){
+  const v=projects[pid].versions[rev]
+  reviewLenses.set(v.key,b.dataset.lens)
+  b.closest('.engineeringPanel').outerHTML=engineeringPanel(v)
+  $('.engineeringPanel [aria-pressed=true]').focus({preventScroll:true})
+  return
+ }
  if(b.dataset.path){
   try{await navigator.clipboard.writeText(b.dataset.path);b.textContent=t('Copied','已复制')}
   catch{prompt(t('Copy this folder path','复制此文件夹路径'),b.dataset.path)}
@@ -905,7 +1072,7 @@ document.addEventListener('click',async e=>{
   }
   listProjects();return
  }
- else if(b.id==='lang')zh=!zh
+ else if(b.id==='lang'){i2pLanguage.saveLanguage(zh?'en':'zh');switchLanguage(!zh);return}
  else if(b.id==='close')return $('dialog').close()
  else if(b.id==='refresh')return location.reload()
  else if(b.id==='copy'){try{await navigator.clipboard.writeText(projects[pid].id);b.textContent=t('Copied','已复制')}catch{b.textContent=projects[pid].id}return}
@@ -916,5 +1083,24 @@ document.addEventListener('click',async e=>{
  if(location.hash==='#documents'&&page!==5)location.hash=''
  render();scrollTo(0,0)
 })
+function switchLanguage(value){
+ if(zh===value)return
+ // A language change in a second tab must not discard a draft or a measurement form.
+ const fields=()=>Array.from($('#view').querySelectorAll('textarea,select,input:not([type=checkbox]):not([type=radio])'))
+ const previous=fields().map(el=>({id:el.id,name:el.name,type:el.type,value:el.value,files:el.files}))
+ const open=Array.from($('#view').querySelectorAll('details'),el=>el.open)
+ zh=value
+ render()
+ fields().forEach((el,index)=>{
+  const old=previous[index]
+  if(!old||old.id!==el.id||old.name!==el.name||old.type!==el.type)return
+  if(el.type==='file'){if(old.files?.length)el.files=old.files}
+  else el.value=old.value
+  if(el.id==='kind')el.dispatchEvent(new Event('change'))
+  if(el.oninput&&old.value)el.dispatchEvent(new Event('input'))
+ })
+ $('#view').querySelectorAll('details').forEach((el,index)=>{if(open[index])el.open=true})
+}
+i2pLanguage.onChange(switchLanguage)
 render()
 </script></body></html>

@@ -10,9 +10,9 @@ const script=fileURLToPath(new URL('./project.py',import.meta.url))
 const failure=error=>({ok:false,execution:'local',error})
 const MiB=1024*1024
 
-function validInput(tool,args){
+function validInput(tool,args,extra=[]){
   if(!tool||!args||typeof args!=='object'||Array.isArray(args))return false
-  if(Object.keys(args).some(k=>!Object.hasOwn(tool.inputSchema.properties,k)))return false
+  if(Object.keys(args).some(k=>!extra.includes(k)&&!Object.hasOwn(tool.inputSchema.properties,k)))return false
   // No local paths, attachments, transcripts or credentials in nested open records.
   function clean(v,keys=[]){
     if(tool.name==='i2p_project_continue'&&keys.length===3&&keys.join('.')==='inspection.acquisition.csv'){
@@ -50,10 +50,15 @@ export async function project(env,paths,name,args,signal){
     if(!tool||!args||Array.isArray(args)||typeof args!=='object')return failure('INVALID_PROJECT_REQUEST')
     const start=name==='i2p_project_start'
     const {search,optimization,...wire}=args
+    if(args.review_stage!==undefined||args.host_review!==undefined){
+      if(start||args.project_id==='recent'||args.project_id==='environment'||args.inspection!==undefined||
+         optimization!==undefined)
+        return failure('INVALID_STAGE_REVIEW')
+    }
     if(optimization!==undefined&&(start||args.inspection!==undefined))return failure('INVALID_STUDY_REQUEST')
     if(search!==undefined&&(start||args.project_id!=='recent'||typeof search!=='string'||search.length>120))return failure('SEARCH_REQUIRES_RECENT')
     if(Buffer.byteLength(JSON.stringify(args))>MiB)return failure('INPUT_LIMIT')
-    if(!validInput(tool,wire))return failure('ENGINEERING_ARGUMENTS_REQUIRED')
+    if(!validInput(tool,wire,start?["proposal_mode","correction_scope","design_target"]:["review_stage","host_review","correction_scope"]))return failure('ENGINEERING_ARGUMENTS_REQUIRED')
     const response=await desktop(env,paths,JSON.stringify({start,args,node:process.version}),signal)
     return {execution:'local',...response}
   }catch(error){

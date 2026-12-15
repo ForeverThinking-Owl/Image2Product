@@ -13,9 +13,19 @@ The desktop creates, calculates, reviews and saves projects on this device with 
 
 Use --setup for a host selection menu, --detect for profile hints or --connect followed by one authorized application ID (workbuddy, pi, dsh, qwen, claude-desktop, codex). Run --check with the same ID to compare settings and repeat local self-tests. The installer saves backups next to edited settings. Keep them private. The desktop shows the most recent local registration or request, with a timestamp. A saved profile may still need trust or a host reload. The standalone local command does not edit agent profiles.
 
+## Display language
+
+Select **中文** or **English** at the top of the workspace or a project page. The local viewer uses the desktop language on first use, remembers your choice in the browser and updates other open views. It applies the display layer after verifying each HTML file, including archived reviews. The original project text, downloaded files and revision checksums remain unchanged. Open HTML through the local viewer for bilingual navigation. Files opened directly from a delivery folder retain their archived content.
+
+## Review a project
+
+Start in Overview and select the revision. Use the stage view to inspect the host assessment, the plugin's project checks and Core's quantitative findings together. A stage selects the review question. Only an explicit user decision can approve the displayed revision. A host review cannot change a recorded calculation. Use the full engineering report for check targets, assumptions, limits and missing inputs. The count of triggered workspace rules covers only those local advisories.
+
+A design review, package verification and physical inspection each have a different scope. Keep unverified evidence visible when showing an early design. Ask the agent to reopen the current revision before applying an edit from an older page.
+
 ## First connection
 
-The installer and desktop agents create or reopen the same local workspace regardless of the launch directory. Pi, DeepSeek Harness and MCP prepare the index at startup. No project is required. The Agent can retrieve the paths with `i2p_project_continue` and only `{"project_id":"workspace"}`, or run `image2project workspace`. The result includes `workspace.index`, `workspace.root`, `workspace.projects`, `workspace.knowledge`, `workspace.resources`, `workspace.config`, `workspace.home` and `workspace.runtime`. The online flag indicates a local loopback viewer only. Keep the viewer session URL private.
+The installer and desktop agents create or reopen the same local workspace regardless of the launch directory. Pi, DeepSeek Harness and MCP prepare the index at startup. No project is required. The Agent can retrieve the paths with `i2p_project_continue` and only `{"project_id":"workspace"}`, or run `image2project workspace`. The result includes `workspace.index`, `workspace.root`, `workspace.projects`, `workspace.knowledge`, `workspace.resources`, `workspace.config`, `workspace.home` and `workspace.runtime`. The installer opens the default browser unless you pass `--no-open`. To reopen the workspace, follow `workspace.access` (or `access` in the installer report). For a standard desktop installation, double-click `Start.cmd` on Windows or `Start.command` on macOS in the indicated plugin folder. With `I2P_OFFLINE=1`, use the indicated `Start-Offline` launcher to keep external connections disabled while using the local viewer. Open `workspace.index` directly for offline browsing. The online flag indicates a local loopback viewer only. Keep the viewer session URL private.
 
 New Windows installations prefer an empty, writable `D:\Image2Project` and otherwise use `%USERPROFILE%\Image2Project`. The automatic drive selection checks a profile marker to avoid opening another account's store. Use a private directory with appropriate OS permissions on shared computers. New macOS and Linux installations use `~/Image2Project`.
 
@@ -82,4 +92,4 @@ The desktop is a technical preview. Open the current exported revision in Overvi
 
 Use event 0 for a new specimen case. Append with the previous event number, matching specimen, mode and stage, plus a fresh acquisition ID. Large workspace imports are split into bounded events with numbered acquisition IDs. After interruption check the case and its saved history before retrying with the identical original input. No event replaces a prior reading. The direct Agent transport caps each UTF-8 request at 1 MiB. Use the workspace for larger forms.
 
-Verified events include the report, results, findings, record, original event and manifest. Open saved events offline from the local index.Inspection records do not authorize manufacture.
+Verified events include the report, results, findings, record, original event and manifest. Open saved events offline from the local index. Inspection records do not authorize manufacture.

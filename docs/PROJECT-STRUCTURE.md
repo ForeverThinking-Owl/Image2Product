@@ -2,33 +2,42 @@
 
 ## Entry points and recovery
 
-Identify the record before choosing a tool. Keep each identifier in its original storage root.
+Identify the record first. Preserve each identifier and digest in its original storage root. A display label or a recent-project search can help locate a design but cannot authorize edits.
 
-| Input already available | Next action | Verification boundary |
+| Desktop starting point | Operation | Verify |
 | --- | --- | --- |
-| Brief for a supported panel assembly | i2p_project_start | Check the local environment, resolve requirements and review the proposal |
-| project_id | i2p_project_continue with status or audit | Resume the current revision, check evidence and use expected_revision for edits |
-| Explicit panel recipe or plush pieces | i2p_industry_plan, then i2p_industry_build after review | Reopen with i2p_industry_check and the original review ID and digest |
-| Image or mesh run_id | i2p_status, then the matching media stage | Recover the original run, check approval and retained source hashes |
-| Archived revision or provider job | i2p_project_history, i2p_product_get, i2p_provider_result | Reconstruct only the recorded profile and check the job against its own revision |
+| Host connection | `i2p_project_continue` with only `{"project_id":"workspace"}` | Current session access, `workspace.access` and the offline index |
+| Selected panel project | `i2p_project_start` with a brief, stable selection if needed and request ID | Current source and target, scoped facts, assumptions and revision |
+| Existing project | `i2p_project_continue` with the project ID | Read the latest `guide.resume` before a separate edit |
+| Review or unresolved finding | Continue with a separate `review_stage` query, or use the engineering report and design plan | [Review protocol](COLLABORATIVE-REVIEW.md), input sources and bound checks |
+| Exported package or inspection event | Continue with `reply` set to `audit` or the appropriate inspection query | Revision identity, package hashes and individual specimen history |
 
-A project-only session exposes the first two actions. For other work the host must provide a matching tool surface. Keep the archived source binding when it is required by discovery. A missing receipt stays unresolved. No automatic migration, inferred approval or replay of saved programs occurs.
+The optional field note action has no project authority. See [runtime dispatch](ARCHITECTURE.md) and [agent workflow](AGENT-PLUGIN.md).
 
 ## Shared boundaries
 
-The project application is the host-independent boundary for proposed edits. In i2p_domain, project_request.py resolves scope, units and preservation instructions. project_intent.py merges explicit values and proposals. project_structure.py applies sizes before deriving contacts. The application checks the staged result against the request before committing. project_coverage.py reads the trace and summarizes engineering evidence independently of delivery checks. See [scoped edits](PROJECTS.md#scoped-edits).
+Plugin code lives under `skills/image2project/scripts/`. The desktop transaction owner in `session.py` coordinates the project lock and publication. The local store keeps the following files under `Workspace/Projects/<project_id>/` or the configured project root.
 
-Only the application commits a design revision. Keep parsing, geometry and scope checks in the shared Python layer when adding a transport. Preserve the original turn and supply the displayed revision. A client must never convert a failed part edit into a project-wide change.
+| Record | Purpose |
+| --- | --- |
+| `HEAD` and `<revision_sha256>/project.json` | Current revision pointer and immutable design |
+| `<revision_sha256>/index.html` | Review page bound to the design |
+| `review-<file_sha256>.json` | Private engineering report, with the internal report digest also recorded in the design |
+| `host-review-<revision_sha256>.json` | Optional local chain of stage assessments for one revision |
+| Delivery pointer and package manifest | Verified outputs for the reviewed design, including the project page and model view |
 
-The composition root in src/tools.js applies locks and tracing to registered definitions. Registration declares software eligibility, read-only status and external access alongside each tool. The software server filters before registration. MCP and CLI use the same metadata. Native hosts keep the tool's independent concurrency policy. The project-only view stops after registering project actions.
+An unavailable report is an evidence problem. Restore a coherent backup before relying on it. Avoid editing a pointer, inferring approval or regenerating a historical receipt. Read the [workspace guide](WORKSPACE.md) for the browser and file entry points.
 
-Python project_delivery.py binds the CAD request, revision, recipe, fittings and assembly report at publication and audit. The worker file inventory is shared. During audit the worker's index.html maps to model.html because the project has its own index page. Older packages keep their original evidence level.
+### Pinned project modules
 
-For [persistent projects](PROJECTS.md), src/industrial/product/projects.js handles tool transport and verified local CAD calls. The Python application in i2p_application/projects.py controls state transitions. The i2p_domain/project_* modules cover intent, part composition, engineering and offline review. i2p_storage/projects.py owns the local journal, OS lock and package integrity. This namespace is separate from archived Product IR 1.0 runs.
+The desktop resolves [scoped edits](PROJECTS.md#scoped-edits) in `edit_scope.py`, constraints in `brief_constraints.py` and language in `brief.py`. The [pinned subset](CORE-SERVICE.md) supplies `design_facts.py` for validation and provenance, `project_structure.py` for geometry and contacts, and `panel_axes.py` for verifying the actual result. The plugin rejects invalid proposals before advancing the project.
+
+The plugin owns transitions in `desktop_flow.py` and publication in `desktop_delivery.py`. Core's `project_delivery.py` verifies the CAD request, revision, recipe, fittings and assembly report. The worker's index.html becomes model.html because the project has its own index page. Core still provides individual rendering, quality, audit and storage adapters. Its standalone project controller and text parser are excluded from desktop builds.
+
 
 [Fitting geometry](FITTINGS.md) uses project_fittings.py for supplier references and input contracts, project_features.py for joint decisions, feature coordinates, motion and process dependencies, and fitting_schedules.py for export. The component adapter expands reviewed plans with fitting_geometry.py. The isolated fitting_engine.py performs solid subtraction and interference checks before the existing STEP and GLB verification.
 
-[Surface and motion review](APPEARANCE.md) resolves face assignments in project_appearance.py. The application builds a separate GLB in appearance_glb.py and binds the offline payload and schedules in project_visual.py. The domain renders the workspace with studio_page.py. Browser controls and presentation styles live under src/industrial/product/studio.js and studio.css.
+[Surface and motion review](APPEARANCE.md) resolves face assignments in project_appearance.py. The application builds a separate GLB in appearance_glb.py and binds the offline payload and schedules in project_visual.py. The domain renders the project studio with studio_page.py. The desktop renders its separate workspace in workspace.py. Browser controls and presentation styles live under src/industrial/product/studio.js and studio.css.
 
 [Engineering drawings](PROJECT-DRAWINGS.md) use project_drawings.py for setup frames, project_sheets.py for the paper display list and project_documents.py for publication links. The project_plot adapter invokes the fixed project_plot_engine.py worker in the configured CAD environment.
 
@@ -40,7 +49,11 @@ For [persistent projects](PROJECTS.md), src/industrial/product/projects.js handl
 
 [Project audit](PROJECT-AUDIT.md) uses domain project_audit.py for traceability, change impact and grouped decisions, project_audit_page.py for offline review and application project_audit.py for replay and artifact checks. Storage verifies archive contents and stores derived reports independently.
 
-[Agent plugin](AGENT-PLUGIN.md) uses the shared composition root, portable scripts and native bridges under platforms/pi and platforms/dsh. The connector project_environment.py checks the local runtime. Application project_guide.py projects existing results into a compact handoff. Domain project_guide_page.py renders the local overview.
+[Agent plugin](AGENT-PLUGIN.md) uses the shared composition root, portable scripts and native bridges under platforms/pi and platforms/dsh. The connector project_environment.py checks the local runtime. The plugin uses `desktop_guide.py` for a compact handoff and `guide_page.py` for the local overview.
+
+## Source map
+
+The tree below includes the wider standalone Core registry and older evidence workflows. Only files listed in desktop.lock.json enter the desktop kernel.
 
 The plugin version is recorded in VERSION and RELEASE.json. The [Core lock](CORE-SERVICE.md) binds the engineering runtime. Host adapters are isolated under platforms/. Host-required discovery manifests remain at the root. Build outputs contain generated copies for installation, not additional source implementations.
 
@@ -48,8 +61,9 @@ The plugin version is recorded in VERSION and RELEASE.json. The [Core lock](CORE
 Image2Project/
   AGENTS.md, VERSION, RELEASE.json, README.md
   docs/                         architecture, workflow, delivery, installation
-  skills/image2project/          shared host instructions and CLI/MCP shims
+  skills/image2project/          host instructions, project session and adapters
   platforms/                    host-specific adapters and manifests
+    pi/                         native Pi adapter
     dsh/                        DSH entry, package metadata, patch and generated Skill
     doubao/                     Doubao desktop plugin and CLI connector
   mcp/                          local engineering MCP configuration
@@ -58,6 +72,7 @@ Image2Project/
   dist/                        generated plugin packages, ignored
 Image2Project-Cloud/
   field/                      optional field note intake
+  engineering.mjs             separate operator transport
 Image2Project-Core/
   src/service.js              shared registry runtime and project service
   scripts/                    standalone CLI and knowledge synchronization
@@ -157,7 +172,11 @@ Image2Project-Core/
 
 Build from a clean checkout or a clean exported source tree. Packaging checks manifest versions, generated DSH instructions and tool views before replacing outputs. Git checkouts restrict copied inputs to tracked resources. Exported trees lack a Git index, so keep unrelated files outside the source tree.
 
-Run `npm run build:packages` to assemble the portable plugin, standalone Skill, Doubao connector and self-contained `dist/dsh-image2project/` package. The DSH import map resolves the shared registry from Core in development and from the bundled runtime after packaging. Install DSH from its generated package. Runtime projects, temporary development fixtures, verification logs and generated artifacts are outside source control. The following is the runtime layout, not tracked project data. The desktop uses Workspace/Projects or a dedicated I2P_RUNS_ROOT.
+Run `npm run build:packages` to assemble the portable plugin, standalone Skill, Doubao connector and self-contained `dist/dsh-image2project/` package. Install DSH from its generated package, which includes the pinned desktop subset. Runtime projects, temporary development fixtures, verification logs and generated artifacts are outside source control.
+
+## Historical runs and specialist tools
+
+The following layout belongs to the broader operator registry. It is separate from the desktop project journal described above. For a bound industry review use the matching industry check and the original digest. For an image or mesh run use its original status and media tools. For an archived provider job recover the matching revision, receipt and event history under the original operator root. These tools require separate registration. The desktop does not migrate historical jobs or replay archived scripts.
 
 ```text
 <runs>/<run_id>/
@@ -215,7 +234,7 @@ Archived cabinet parameter review recorded shape_reference with preview receipt 
 
 Manufacturing process implementation: engine/domain/src/i2p_math/manufacturing/process.py (operation DAG and declared machine/tool envelope checker); engine/domain/src/i2p_domain/manufacturing_process.py (reviewed Product IR feature reconstruction and revision-bound process intake). The accepted report is engineering/manufacturing-process-scenario.json; source bytes are archived as inputs/external-manufacturing-process.json.
 
-Manufacturing integration implementation: engine/domain/src/i2p_math/manufacturing/nesting.py (multi-stock optimizer/verifier), engine/domain/src/i2p_math/manufacturing/fixtures.py (planar fixture exclusion), and engine/domain/src/i2p_domain/manufacturing_process.py (revision-bound combined cutting/process/fixture intake). See docs/INTEGRATED-NESTING-AND-FIXTURES.md.
+Manufacturing integration implementation: engine/domain/src/i2p_math/manufacturing/nesting.py (multi-stock optimizer/verifier), engine/domain/src/i2p_math/manufacturing/fixtures.py (planar fixture exclusion), and engine/domain/src/i2p_domain/manufacturing_process.py (revision-bound combined cutting/process/fixture intake). See [integrated nesting and fixtures](INTEGRATED-NESTING-AND-FIXTURES.md).
 
 [Structure CAD](STRUCTURE-CAD.md) uses the fixed structure_engine.py worker and structure_cad.py adapter in engine/domain/src/i2p_connectors/adapters/. The shared host bridge and offline viewer are under src/industrial/connections/software/. Run-linked candidates live under industrial/structure-candidates/. Standalone candidates live under <runs>/.concepts/structure-candidates/. Neither path stores reviewed revisions.
 

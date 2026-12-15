@@ -1,61 +1,77 @@
 # Industrial plugin architecture
 
-Current version **0.64.0-alpha.3**. Image2Project gives general-purpose agents a common way to describe a product, apply engineering rules and verify deliverables. The host coordinates the task. The user decides the design intent, confirms the nominal design and authorizes external actions.
-
 ## Architecture
 
-The five participants describe **who does the work**. The [five-stage workflow](FIVE-STAGE-WORKFLOW.md) describes **when to do it**. One participant can contribute at several stages. A project can use local engineering software without a generation service or a connected machine.
+The host agent and Image2Project lead product design together. Image2Project delegates quantitative work to Image2Project-Core. All three contribute to engineering review, and the user retains the decision to approve a particular design. Each participant has a different question to answer.
+
+| Reviewer | Question | Evidence and action |
+| --- | --- | --- |
+| Host agent | Does the proposal serve this user in this environment? | Interpret images and the brief, distinguish observation from hypothesis, check applicability, find sources, explain tradeoffs and request the few decisions still needed. Report a scoped assessment when the host has done that work. |
+| Image2Project | Is the right information present and consistent for this stage and revision? | Bind the subject, preserve constraints and input origins, reconcile requirements, parts, operations, files and evidence. Group repeated gaps and route each issue to the person or tool that can resolve it. |
+| Image2Project-Core | What follows from these inputs under these assumptions? | Evaluate applicable mathematical models and validated empirical formulas. Report targets, values, units, limits, margins, missing inputs, failures and the scope of each calculation. Keep the result reproducible. |
 
 ```mermaid
-flowchart TD
-    A[Host agent] <-->|Intent, evidence and findings| P[Image2Project]
-    P <-->|Optional shape candidates| M[Specialist AI models]
-    P <-->|Engineering inputs and artifacts| S[Engineering software]
-    H[Hardware] -->|Declared limits and measured evidence| P
-    A -.->|Authorized host tool| M
-    A -.->|Authorized host tool| S
+flowchart LR
+  U[User] <-->|Intent and decisions| H[Host agent]
+  H <-->|Proposals, evidence and questions| P[Image2Project]
+  P <-->|Inputs, methods and checks| K[Image2Project-Core]
+  P --> R[Review for one stage and revision]
+  R --> H
+  P <-->|Authorized local operation| E[Engineering software]
+  P -.->|Optional field contribution| C[Image2Project-Cloud]
 ```
 
-Solid arrows show the information each participant contributes. Dashed arrows show how a host can use an existing connection directly. Hardware evidence enters through declared profiles or supported file imports. Live device access is outside the current plugin.
+The five participants in the broader industrial workflow are the host, Image2Project, specialist models, engineering software and hardware. Core provides the calculation layer within that workflow. External models can propose shapes. Engineering software can produce artifacts. Equipment profiles and measured observations can supply evidence. Check actual access, consent, input identity and validation coverage before relying on any of them. The desktop has no machine control.
 
-| Participant | Responsibility | What the next participant can rely on |
-|---|---|---|
-| General-purpose host agent | Understand intent, inspect available evidence, suggest parts and relationships, coordinate tools and obtain decisions. | Observations with a source, explicit hypotheses and actual user decisions. |
-| Image2Project | Maintain engineering knowledge, units, algorithms, product rules, versioned Product IR, provider contracts and verification. | A reviewed design revision, unresolved constraints, and checks tied to specific artifacts and jobs where supported. |
-| Specialist AI model | Propose shape, appearance or relative proportions when the task benefits from generation. | A candidate for visual review. Scale, hidden construction and material properties need independent evidence. |
-| Engineering software | Execute a defined CAD, analysis or process operation with the specified geometry, units and assumptions. | Actual files or numerical results for independent checks within the supported scope. |
-| Hardware | Physically prototype, manufacture or measure under separate operational control. | Declared equipment limits for planning and real observations for feedback. A profile alone cannot establish availability, calibration or physical success. |
+Cloud is optional. A local project requires no project upload, remote review, model key in the plugin or Cloud service. The host chooses its own model and network policy. Treat a shared reference, a private field submission and a verified project input as different records. No review automatically promotes a submitted formula into executable code.
 
-The shared core owns the engineering rules across Codex, Pi, WorkBuddy, DeepSeek Harness, Claude Code, QwenWork and Doubao. Keep host installation and transport differences in the [host adapters](PLATFORMS.md). See the [runtime architecture](ARCHITECTURE.md) for the implementation split.
+## Design and review loop
+
+1. **Interpret.** The host identifies the selected subject, intended use, hard constraints, preferences and gaps in the evidence. Use provisional observations for hypotheses. Preserve negation, units, part scope and original measurements.
+2. **Propose.** The plugin recovers the correct project and revision. Select `proposal_mode` value `host` when the agent supplies the layout. Prefer structured changes for explicit, unambiguous requirements. Check the current constraints before editing. Existing natural-language parsing and panel proposal defaults remain available for compatibility.
+3. **Calculate.** Core evaluates the declared inputs and reports applicability. A calculation that requires a missing load or limit stays open. Hypothetical geometry and material values remain proposals.
+4. **Review.** The plugin presents the stage, the host assessment if supplied, the project checks and the quantitative results together. Missing input, a measured failure and an unreviewed hypothesis have different remedies. Do not average them into a score.
+5. **Resolve.** The agent checks existing evidence, retrieves authorized references and asks only for decisions that still affect the design. The plugin applies authorized changes to a new revision, requests fresh calculations and exposes the new findings. Stop if there is no new evidence, different permitted choice or necessary decision.
+6. **Deliver.** The user explicitly approves the displayed design and requests the supported outputs. Verify the package independently. Inspection uses separately identified specimens, measurements and criteria. A reviewed design or verified package never grants production authority.
+
+### Stage and state
+
+The review stage sets the question being asked. It does not change the stored design state, approve the project or mark deferred work complete. The [five-stage operator workflow](FIVE-STAGE-WORKFLOW.md) describes a different lifecycle for specialist routes.
+
+| Review stage | What to discuss |
+| --- | --- |
+| `concept` | Intended use, subject identity, feasibility, unsupported assumptions |
+| `scheme` | Envelope, layout, material candidates, user constraints |
+| `detail` | Part geometry, interfaces, loads, verification limits and margins |
+| `process` | Stock, prices, operations, tolerances, assembly and equipment assumptions |
+| `delivery` | Approval scope, current revision, matching artifacts, BOM and audit |
+| `inspection` | Actual specimen identity, readings, limits, uncertainty, follow-up |
+
+**Example.** A change from 836 to 900 mm width increases the clear span from 800 to 864 mm in a model with two 18 mm side panels. The host should check whether the intended contents still fit. The plugin should preserve depth and height, report affected parts and group the two shelf checks by their shared missing inputs. Core can verify the dimensions while leaving deflection unresolved until the total distributed load and the permissible deflection are known. An incomplete quote can wait during appearance review. It still blocks a complete cost claim.
+
+### Conflicts and authority
+
+- Keep an observed failure visible even when another check lacks evidence. The host may challenge the assumptions and request a recalculation. Its assessment cannot override an existing numerical result.
+- Bind every finding to its source and revision. Record a missing host assessment as missing. Never infer approval from an advisory note, user silence, a previous revision or an existing delivery.
+- A design change needs its own request. A new review of archived numbers leaves the underlying engineering report intact. A different evidence source or calculation basis requires a fresh calculation before claiming a changed result.
+- Keep material properties, test results, limits and permissions in their original scope. The [project audit](PROJECT-AUDIT.md) independently reports consistency, package integrity and inspection evidence.
 
 ## From an image to a proposed structure
 
-[Product discovery](PRODUCT-DISCOVERY.md) implements the advisory handoff. The host declares current capabilities and supplies evidence. The plugin checks source binding, subject scope and structural consistency before proposing next steps. Only the established engineering workflows can save reviewed designs.
+The desktop relies on actual host vision or user observations. In a scene with more than one object, use stable source and target identities. Mark occluded parts as proposed. Keep dimensions without reliable units unresolved. An independent measurement or desired dimension can anchor the design. A generated mesh alone cannot establish hidden construction, materials or actual scale.
 
-Adapt to the evidence and tools available in the current session. Check whether the host can inspect this image, read project files and invoke the required operations. Judge the proposed structure by its evidence, regardless of which agent produced it. A single complete proposal and a guided review over several turns must meet the same engineering checks.
-
-| Available evidence | Host action | Plugin action |
-|---|---|---|
-| The host can inspect the original and identify parts | Select the subject. Report visible features, occlusions, relationships and reliable annotations. Separate hidden structure proposals from observations. | Bind the source identity, check the supported profile and validate supplied fields and constraints. |
-| The host sees the product but cannot resolve a feature | Use the profile's questions and preflight findings to revisit that feature. Ask for a missing view or decision only when it matters. | Derive what follows from known inputs. Retain missing values, identify conflicts and expose the review form where supported. |
-| The host cannot inspect the image | Use genuine user observations where the contract permits them. For an explicitly requested new design, use supplied requirements. Otherwise identify the missing evidence. | Preserve the source requirements of the selected route. Leave unsupported recognition or reconstruction incomplete. |
-
-For example, on a furniture poster the host can associate a printed size with the dining table while leaving its unit unconfirmed. A perspective view may suggest tapered supports. Their count behind the tabletop, joint design and internal material can remain unknown. A proposed mounting plate is a design decision. A generated mesh cannot turn that proposal into evidence of the original construction.
-
-Use [industry engineering](INDUSTRIES.md) for new panel and plush designs. Historical profile data belongs to archived revisions.
-
-For rigid structures supply an explicit member definition. For general combinations use component recipes and search over attachment rules.
-
-[Structure CAD](STRUCTURE-CAD.md) uses the local CadQuery interpreter to generate concept files for a complete proposal. Its receipt covers a single unapproved preview. The revision-bound cabinet and shelf gateway remains the route for engineering delivery.
+Use the two [panel actions](PROJECTS.md) for supported assemblies. For other work inspect the active session first. The standalone operator routes for [discovery](PRODUCT-DISCOVERY.md), [industry review](INDUSTRIES.md) and [concept CAD](STRUCTURE-CAD.md) have their own input and evidence contracts.
 
 ## Capability contracts
 
-1. **Discover the actual operation.** Inspect the host's exposed tools, schemas, version, file access and permissions. Use `i2p_doctor` for the local runtime and `i2p_capabilities` for the read-only [provider inventory](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/engine/domain/src/i2p_connectors/inventory.json). Its `provider_kind` values are `ai_model`, `engineering_software` and `data_service`. Data services supply references. Hardware has a separate catalog.
+1. Inspect the actual tool list, schemas, file access, permissions and software availability. Use the desktop environment query before offering CAD. Only an operator session that exposes `i2p_capabilities` can query that wider registry.
 2. **Choose a route.** Prefer an authorized, trusted host connection that meets the operation and evidence requirements. Prefer official APIs for AI services and trusted MCP, then APIs, SDKs or CLIs for engineering software. Use a fixed plugin adapter where an operation, consent check, transaction or verification step needs one. A host MCP tool can be available to the agent without being callable by the plugin.
-3. **Check readiness and consent.** Read `binding`, `execution_route`, `tool_names` and prerequisites together. An `existing_adapter` covers only its declared operations. A `host_managed` entry needs an actual host tool. A `planned` entry has no plugin execution route. Treat `not_probed` as unknown. Use `i2p_connections_refresh` for supported connections and `i2p_provider_probe` for the selected software and profile. Verify scope, data transfer and cost permissions before sending data or incurring charges.
+3. **Check readiness and consent.** Read `binding`, `execution_route`, `tool_names` and prerequisites together. An `existing_adapter` covers only its declared operations. A `host_managed` entry needs an actual host tool. A `planned` entry has no plugin execution route. Treat `not_probed` as unknown. In a matching standalone operator session use `i2p_connections_refresh` for supported connections and `i2p_provider_probe` for the selected software and profile. Verify scope, data transfer and cost permissions before sending data or incurring charges.
 4. **Check what came back.** Inspect actual artifacts and preserve their provenance, input revision, hashes, warnings and check results where applicable. A provider's success flag cannot establish geometric agreement. Keep missing or failed checks visible even when file generation succeeds.
 
-### Execution and evidence
+### Execution and evidence for specialist routes
+
+The following references describe separate operators and extensions. They require their own registered actions and permissions. The desktop project package covers the [documented panel outputs](PROJECTS.md).
 
 - **Host tools.** For a host-produced engineering file, inspect `i2p_capabilities.external_artifact_intakes`. Only a matching [external artifact intake](EXTERNAL-ARTIFACT-INTAKE.md) can bind it to a reviewed cabinet revision through `i2p_external_artifact_import` and a fresh `i2p_provider_result` check. The receipt covers the file and its validation. It cannot attest to independent provider identity or prove how the file was produced. Without an applicable intake, keep the file as an external draft.
 - **Specialist models.** Tripo's single-image REST adapter uses `connector_tools`. Preserve approved input identity, submission locks, exclusive paid attempts and durable task IDs. Reconcile an ambiguous submission before any new paid action. Meshy is listed as `planned` and `not_connected`.
@@ -66,7 +82,7 @@ For example, the cabinet STEP intake checks closed rectangular solids in the rev
 
 ### Extending the plugin
 
-Keep domain knowledge, reusable part and assembly rules, mathematical operations and validation in the shared core. Before adding a product or adapter, identify the missing engineering capability and check whether existing components and contracts can express it. A new provider entry or standalone formula alone cannot enable a new product workflow.
+Keep design orchestration and product decisions in the plugin and host. Keep the reusable mathematical operations, formula applicability checks and deterministic validation in Core. Before adding a product or adapter, identify the missing engineering capability and check whether existing components and contracts can express it. A new provider entry or standalone formula alone cannot enable a new product workflow.
 
 Document setup, units, permitted inputs, artifacts, failure behavior and acceptance checks. Use the [local MCP](../mcp/README.md) and [project layout](PROJECT-STRUCTURE.md) for existing interfaces. Keep operations bounded and exclude arbitrary scripts, shell commands and URL forwarding. Keep vendor source checkout pinned and disabled until reviewed. Do not automatically install or upgrade providers. Provider discovery, estimation, execution, polling, cancellation and validation remain distinct capabilities. Advertise only the implemented subset.
 
@@ -78,7 +94,7 @@ Each part should eventually select its process based on material, quantity, tole
 
 ## Delivery
 
-See [delivery contract](DELIVERY-CONTRACT.md). Engineering data may include:
+For the desktop use [project delivery and audit](PROJECT-AUDIT.md). The broader [delivery contract](DELIVERY-CONTRACT.md) describes potential formats for specialist routes. Check actual support for each requested format.
 - Requirements, calculations, material/part specifications, assumptions and risk.
 - Native CAD, STEP (verify AP242/PMI support when needed), dimensioned PDF/DXF, assembly and BOM.
 - Process-specific STL/3MF/slicer files, CNC tooling/workholding and checked postprocessor output, sheet-metal patterns and bend tables, cutting layouts, mold/forming files, sewing patterns/dies, EDA source and verified manufacturing files.
@@ -92,26 +108,4 @@ For image-led designs, prefer an unapproved early Web review when an authorized 
 
 ## Engineering verification and feedback
 
-The user confirms the nominal design before final engineering execution. Use a new job for each execution of the same revision. If software or physical feedback changes the design, review the new revision and retain earlier evidence as history. A measured defect and a proposed correction are separate records.
-
-Optional size_inspection in a reviewed tolerance contact adds source-bound actual-size sampling and RFS/MMC/LMC hole-position requirements. A separate functional-size evidence task evaluates guarded local readings and independently reported full-span envelope/axis/pose records for identified physical pin/two-hole specimens. It uses the reviewed design's diameter limits, preserves all nominal fit results and never asserts virtual-boundary surface or axial/physical fit conformity. See [functional size inspection](FUNCTIONAL-SIZE-INSPECTION.md).
-
-The integrated quality contract binds actual same-specimen evidence to an explicitly checked computational datum correspondence, reuses the existing validators and retains independent subreports. The archived combined evidence is distinct from immutable design revisions and from production authorization. See [quality inspection](QUALITY-INSPECTION.md).
-
-The manufacturing quality-control lifecycle preserves independent, content-addressed case events for observed findings, reviewed action, reported execution and actual reinspection. A completed corrective case is a conditional engineering record, not a production state, physical root-cause proof or new delivery channel. See [manufacturing quality control](MANUFACTURING-QUALITY-CONTROL.md).
-
-The static assembly feasibility route reuses the reviewed cabinet's joinery and tolerance models and evaluates ideal dimensions and shared rigid panel poses. Its sufficient containment and static envelope witness is separate from measured quality, worst-case fit, general pose optimization and assembly motion. See [assembly feasibility](ASSEMBLY-FEASIBILITY.md).
-
-A separate bounded coaxial translation search synthesizes common panel translations from reviewed ideal dimensions and bounded domains, checks restricted linear feasibility, and verifies generated static candidates with the existing assembly kernel. It does not optimize arbitrary rotations, nonlinear collisions or insertion paths. See [coaxial translation search](COAXIAL-TRANSLATION-SEARCH.md).
-
-The reviewed motion route evaluates a fixed initial staged inventory and an explicit ordered list of continuous single-panel linear moves with preinstalled dowels. Exact relative overlap intervals and conservative receiving-bore/foreign-envelope certificates are separate from final static verification and the declared normal tool approach checks. It is not an automatic general assembly planner, physical tool/fixture evaluation or manufacturing approval. See [assembly motion](ASSEMBLY-MOTION.md).
-
-Bounded automatic assembly sequence search extends the verified explicit motion route with a finite state graph, direct/axis-order alternatives, reviewed precedence and source-bound stationary workspace/fixture/tool envelopes. It yields a checked witness or explicitly unresolved outcome without changing Product IR or approving physical work. See [assembly sequence search](ASSEMBLY-SEQUENCE-SEARCH.md).
-
-Structural load screening extends the first cabinet route with source-bound mass/center and mechanical declarations, explicit nominal load paths, an exact unique vertical reaction solve, conditional full-span shelf/top beam checks, joint allowable interaction and floor friction/tipping criteria. It keeps independent fit, geometry, motion, quality and physical structural qualification distinct. No load rating or release is inferred. See [structural load analysis](STRUCTURAL-LOAD.md).
-
-Vertical-member screening extends the load route with first-order side/back axial and biaxial normal stresses, signed elastic axial change and guarded ideal Euler references. Reuse the original load ledger and source-reviewed member properties. Eccentric compression stability, real restraint, local failure, racking and physical qualification remain separate. See [vertical member strength](VERTICAL-PANEL-STRENGTH.md).
-
-The bounded stiffness route adds source-reviewed joint and support springs, optional uniform panel shear, compatible force redistribution and first-order cabinet drift/diagonal checks. It reuses the original independent equilibrium and capacity screen rather than inventing load sharing or suppressing mechanisms. Physical racking, restraint, local and nonlinear stability and manufacturing qualification remain separate. See [structural stiffness](STRUCTURAL-STIFFNESS.md).
-
-The manufacturing process route reconstructs the current cabinet's required panel-cut, edge-band and nominal dowel-hole features from reviewed Product IR/material/joinery inputs. A revision-bound scenario binds those features to declared machine, tool and setup profiles, validates operation precedence and static machine envelopes, and returns a logical route. It deliberately stops before CAM, fixture simulation, live machine connectivity, machine operation and safety approval. See [manufacturing process planning](MANUFACTURING-PROCESS-PLANNING.md).
+Use the [operator reference index](README.md#specialist-and-historical-references) for the independent quality, motion, structural and manufacturing scenarios. Their inputs and limits stay attached to the original evidence. The active desktop [inspection flow](PROJECT-QUALITY.md) keeps specimen histories separate from the design journal. A corrective proposal needs its own review and any applicable reinspection before claiming improvement.

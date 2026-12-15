@@ -2,7 +2,7 @@
 
 See the [agent plugin workflow](AGENT-PLUGIN.md). Choose one integration per host. Install the portable plugin to a stable local folder before registration. WorkBuddy with DeepSeek is the baseline for manual acceptance. The session model is selected by the agent host.
 
-Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. Desktop entry points share the same local project journal. Only the viewer, local storage and note handling run on the desktop. Source builds require the pinned Core development dependency.
+Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. Desktop entry points share the same local project journal. The desktop runs the project session, pinned calculations, engineering review, viewer, local storage, note handling and optional CAD export. Source builds require the pinned Core development dependency.
 
 ## Agent-assisted setup
 
@@ -21,7 +21,7 @@ For [Pi](https://docs.pi.dev/latest/packages) and [DSH Desktop](https://github.c
 
 ## Pi
 
-Install the installed portable package using the Pi package loader. It declares platforms/pi/index.mjs as the extension and includes the shared Skill.
+Register the portable package using the Pi package loader. It declares platforms/pi/index.mjs as the extension and includes the shared Skill.
 
 ~~~sh
 pi install /absolute/path/image2project-plugin
@@ -32,7 +32,7 @@ The standalone Skill with CLI access remains available as a fallback. See https:
 ## Claude Code
 
 ~~~sh
-claude --plugin-dir /absolute/path/Image2Project
+claude --plugin-dir /absolute/path/image2project-plugin
 ~~~
 The full portable bundle contains .claude-plugin/plugin.json and .mcp.json using CLAUDE_PLUGIN_ROOT. Inspect /mcp. Do not copy only SKILL.md. https://code.claude.com/docs/en/plugins-reference
 
@@ -46,9 +46,9 @@ codex plugin add image2project@image2project-local
 codex mcp list
 ~~~
 
-Alternatively register the MCP entry alone:
+Alternatively register the MCP entry alone.
 ~~~sh
-codex mcp add image2project -- node /absolute/path/Image2Project/skills/image2project/scripts/image2project.mjs project-mcp
+codex mcp add image2project -- node /absolute/path/image2project-plugin/skills/image2project/scripts/image2project.mjs project-mcp
 ~~~
 The standalone skill can live at ~/.agents/skills/image2project. Cloud execution is not equivalent to local execution. https://developers.openai.com/plugins/build/plugins
 

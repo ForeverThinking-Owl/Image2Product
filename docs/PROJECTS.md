@@ -1,6 +1,6 @@
 # Persistent panel projects
 
-The project workflow provides a two-action path from an ordinary brief to a reviewed CAD folder. The initial application is panel furniture. The host interprets the conversation and images. Deterministic rules compose supports, horizontal spans, equal divisions, an optional rear overlay or an explicit connected set of rectangular panels. Product names never select a layout. The existing industry path remains available for plush and for detailed force paths.
+The project workflow provides a two-action path from an ordinary brief to a reviewed CAD folder. The initial application is panel furniture. The host interprets the conversation and images. Deterministic rules compose supports, horizontal spans, equal divisions, an optional rear overlay or an explicit connected set of rectangular panels. Product names never select a layout. The [standalone industry path](INDUSTRIES.md) requires a separate operator toolset for plush and detailed force paths.
 
 [Material planning and costs](PROJECT-MATERIALS.md) run on each complete draft. Query `materials` without creating a revision. A stock or rate change follows the normal edit and review path.
 
@@ -17,10 +17,10 @@ The project workflow provides a two-action path from an ordinary brief to a revi
 Use the [desktop setup](WORKSPACE.md) for native, CLI and MCP sessions. New desktop projects use the local runtime. The field note tool is independent.
 
 ```sh
-I2P_PROJECT_ONLY=1 node skills/image2project/scripts/image2project.mjs mcp
+node skills/image2project/scripts/image2project.mjs project-mcp
 ```
 
-Call i2p_project_start once. For example, the host can forward this brief.
+Call i2p_project_start once for a new design. This example uses the compatibility defaults. For explicit agent ownership of the layout, supply `"proposal_mode":"host"` at creation and the layout fields described in [design inputs](COLLABORATIVE-REVIEW.md#design-inputs).
 
 ```json
 {"brief":"Storage, max width 1200 mm, max height 1800 mm, depth 350 mm, outside warm white, inside light wood."}
@@ -44,10 +44,10 @@ Only relay approval actually given for the displayed design. The tool accepts a 
 
 ## Evidence and decisions
 
-- Start accepts a brief and optional observations, changes, selection, reuse_project_id and request_id. The host interprets images without passing them to the project tools.
-- Continue accepts project_id and optional reply, observations, changes, expected_revision and request_id. Send the displayed revision number when clients can race. A request ID uniquely identifies a recorded change within a project. A start ID selects a stable local project. A repeated operation returns current state without applying the old edit to a newer version. Use a distinct ID to deliberately repeat a relative edit.
+- Start accepts a brief and optional observations, changes, selection, reuse_project_id, proposal_mode and request_id. The host interprets images without passing them to the project tools.
+- Continue accepts project_id and optional reply, observations, changes, expected_revision and request_id. Forward guide.resume unchanged for edits, approval and export. Use the [collaborative review protocol](COLLABORATIVE-REVIEW.md) for stage queries and separate host assessments. A request ID uniquely identifies a recorded change within a project. A start ID selects a stable local project. A repeated operation returns current state without applying the old edit to a newer version. Use a distinct ID to deliberately repeat a relative edit.
 - Explicit entries take priority over host proposals. A reviewed source project may contribute provisional material, finish, thickness and band preferences with a pinned origin. Approval, geometry, external consent, service loads, fit limits and physical evidence never transfer. An explicit null in changes clears a value. Proposals are regenerated where applicable.
-- Separate available limits from finished dimensions. Trial stock, depth and subdivision pitch are editable heuristics. The full space limit is a provisional envelope with no installation allowance. Inspect the assumptions and actual dimensions together. A missing geometric prerequisite triggers a single combined request. Engineering evidence is assigned to the relevant specialist in the report. It does not block a geometry study.
+- Separate available limits from finished dimensions. Compatibility defaults for trial stock, depth and subdivision pitch are editable heuristics. The full space limit is a provisional envelope with no installation allowance. Inspect the assumptions and actual dimensions together. A missing geometric prerequisite triggers a single combined request. Engineering evidence is assigned to the relevant specialist in the report. It does not block a geometry study.
 - G17 matches local catalog records by stock and thickness, preferring the highest documented modulus for the trial. The source includes its applicability. A mean property cannot establish allowable stress. Missing density suppresses the mass total. The current project action does no live purchasing, web lookup or standards certification.
 - The [drawing register](PROJECT-DRAWINGS.md) links panel dimensions, positive-axis setups and process steps. Check environment.cad.drawings for the ezdxf and ReportLab imports required by new project exports.
 - See [fitting selection and feature coverage](FITTINGS.md) for the current automatic path, motion limits and local schedules.
@@ -57,7 +57,7 @@ Only relay approval actually given for the displayed design. The tool accepts a 
 
 ## Scoped edits
 
-Forward the original turn in reply. For example, use `H03 thickness 25 mm` and then `H03 depth 330 mm` with the revision returned by the preceding response. Local sizes require an existing part and expected_revision in both views. For a structured single action use the following fields alongside the real project_id.
+Prefer a structured change for unambiguous parameters. Preserve the original scope, units and negation. The compatibility parser also accepts a natural-language reply. For example, use `H03 thickness 25 mm` and then `H03 depth 330 mm` with the revision returned by the preceding response. Local sizes require an existing part and expected_revision in both views. For a structured single action use the following fields alongside the real project_id.
 
 ```json
 {

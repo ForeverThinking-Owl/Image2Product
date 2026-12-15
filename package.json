@@ -50,6 +50,7 @@
     "skills/",
     "platforms/",
     "scripts/",
+    "!scripts/verify-collaborative.py",
     "docs/",
     "README.md",
     "LICENSE",
@@ -59,6 +60,6 @@
     "RELEASE.json"
   ],
   "devDependencies": {
-    "image2project-core": "git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#0e9a2accee33032a99c28a73f86931cdb9aa1dad"
+    "image2project-core": "git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#57fdb193930cd944193189a15967ab9bacd271cd"
   }
 }

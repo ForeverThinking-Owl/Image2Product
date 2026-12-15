@@ -5,9 +5,18 @@ import path from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
 import {createHash} from 'node:crypto'
 
+const desktopAdapters = new Set([
+  'from i2p_application import project_documents, project_materials, project_instructions, project_quality, project_audit',
+  'from i2p_application import project_remnants, project_materials, project_instructions, project_quality, project_audit',
+  'from i2p_application.fitting_schedules import schedules',
+  'from i2p_application.project_delivery import CAD, DELIVERY, verified_report',
+  'from i2p_application.project_visual import ARTIFACTS, presentation, studio_page',
+  'from i2p_application.revisions import decode, sha',
+])
+
 export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
 const payload=Object.keys(desktop.files).map(name=>'kernel/'+name)
-const local = [...payload,'desktop.lock.json','project.mjs','project.py','session.py','design_memory.py','decision.py','client-digest.mjs','inspection.py','inspection.mjs','engineering.json','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace.py']
+const local = [...payload,'desktop.lock.json','project.mjs','project.py','session.py','brief.py','brief_constraints.py','edit_scope.py','desktop_flow.py','desktop_delivery.py','desktop_guide.py','guide_page.py','collaborative_review.py','design_target.py','local_consent.py','review_view.py','layout_policy.py','design_memory.py','decision.py','client-digest.mjs','inspection.py','inspection.mjs','engineering.json','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace-i18n.js','workspace.py']
 const programs = [...local,'image2project.mjs','mcp.mjs','runtime.mjs','software-mcp.mjs']
 const instructions = ['SKILL.md','references/workflow.md']
 const under = (prefix, names) => names.map(name => prefix + name)
@@ -16,7 +25,7 @@ const layouts = new Map([
   ['image2project-plugin', {
 
     files:['.agents/plugins/marketplace.json','.claude-plugin/plugin.json','.codex-plugin/plugin.json',
-      '.mcp.json','LICENSE','README.md','RELEASE.json','Start.cmd','Start.command','VERSION',
+      '.mcp.json','LICENSE','README.md','RELEASE.json','Start.cmd','Start.command','Start-Offline.cmd','Start-Offline.command','VERSION',
       'mcp/software.json','mcp.json','package.json','platforms/pi/index.mjs','plugin.json','qwen-extension.json',
       ...under(skill,instructions),...under(skill+'scripts/',programs)]
   }],
@@ -51,7 +60,9 @@ export async function clientFiles(folder) {
         const code = await fs.readFile(path.join(folder,name),'utf8')
         const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bzipfile\b/
         const coreImports=/\bcadquery\b|i2p_application|i2p_storage|i2p_connectors/
-        if (serverOnly.test(code) || (!/scripts\/(?:project|session)\.py$/.test(name) && coreImports.test(code))) {
+        const adapter=/scripts\/desktop_(?:flow|delivery)\.py$/.test(name)
+        const checked=adapter?code.split(/\r?\n/).filter(line=>!desktopAdapters.has(line)).join('\n'):code
+        if (serverOnly.test(code) || (!/scripts\/project\.py$/.test(name) && coreImports.test(checked))) {
           throw Error('Service code in client: '+name)
         }
       }
