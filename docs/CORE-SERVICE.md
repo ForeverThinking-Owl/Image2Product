@@ -16,19 +16,19 @@ See [execution boundaries](LOCAL-RUNTIME.md). The desktop consumes the pinned re
 
 ## Local source and packages
 
-Use Node 20+, Python 3.8+ and a Git credential helper authorized for the private Core repository. CAD dependencies belong on the compute host.
+Use Node 20+, Python 3.10+ and a Git credential helper authorized for the private Core repository. CAD dependencies belong on the compute host.
 
 ~~~sh
-npm install --ignore-scripts --no-audit --no-fund
+npm install --ignore-scripts --no-audit --no-fund --no-package-lock
 node skills/image2project/scripts/image2project.mjs project-check
 npm run build:packages
 ~~~
 
-In a disconnected build environment, create a tarball with npm pack from the matching, clean Core commit and install it with npm install --offline --ignore-scripts --no-save --no-package-lock followed by the absolute tarball path. Check the installed runtime digest before use. Do not replace the pinned Git dependency in source. The portable plugin, standalone Skill and DSH archives embed a verified runtime. The Doubao connector needs an installed CLI and access to its pinned installation source. Existing G37 installations keep their bundled code until upgraded. Do not overlay a new installation onto an old one.
+For an offline build, copy the exact clean Core source into node_modules/image2project-core in both checkouts. Do not use symlinks. Both builds check the pinned runtime digest. The [release workflow](RELEASING.md) keeps the client, engineering and field distributions separate.
 
 ## Contract and recovery
 
-Desktop adapters share one HTTPS client. Core also exposes a restricted envelope for standalone clients and Cloud. The two project actions use the same schema definitions and the same project application as the plugin. Use the live tool list from GET /api/v1/tools or node scripts/project.mjs --describe in Core. Send one envelope to Core stdin or POST /api/v1/call.
+Desktop adapters share one HTTPS client. Core also exposes a restricted envelope for standalone clients and Cloud. The two project actions use the same schema definitions and the same project application as the plugin. Inspect the service via node scripts/project.mjs --describe in Core. The desktop transport submits envelopes to /engineering/v1/jobs.
 
 ~~~json
 {

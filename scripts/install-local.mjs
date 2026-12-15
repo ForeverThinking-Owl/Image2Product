@@ -7,10 +7,25 @@ import path from 'node:path'
 import {spawnSync} from 'node:child_process'
 const bundle=/*BUNDLE*/null
 if (!bundle || Number(process.versions.node.split('.')[0])<20) throw Error('Use the complete installer with Node 20+')
-if(process.argv.slice(2).some(s=>s!=='--no-open'))throw Error('Unknown option')
+const options=process.argv.slice(2)
+if(options.length>1||options.some(s=>!['--no-open','--version','--verify'].includes(s)))throw Error('Unknown option')
 const home=path.resolve(process.env.I2P_HOME||path.join(homedir(),'.image2project'))
 const parent=path.join(home,'plugins')
 const digest=data=>createHash('sha256').update(data).digest('hex')
+if(!/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(bundle.version))throw Error('Invalid version')
+for(const [rel,id] of Object.entries(bundle.files)){
+  if(!/^(image2project-plugin|dsh-image2project)\/[a-zA-Z0-9._/-]+$/.test(rel)||
+     rel.split('/').some(part=>!part||part==='.'||part==='..'))throw Error('Invalid package path')
+  if(!/^[a-f0-9]{64}$/.test(id)||digest(Buffer.from(bundle.blobs[id],'base64'))!==id)throw Error('Invalid blob: '+rel)
+}
+for(const name of ['image2project-plugin','dsh-image2project']){
+  const id=bundle.files[name+'/package.json']
+  if(JSON.parse(Buffer.from(bundle.blobs[id],'base64')).version!==bundle.version)throw Error('Version mismatch')
+}
+if(options.includes('--verify')||options.includes('--version')){
+  console.log(options.includes('--version')?bundle.version:JSON.stringify({version:bundle.version,files:Object.keys(bundle.files).length,verified:true}))
+  process.exit(0)
+}
 const root=path.join(parent,bundle.version+'-'+digest(JSON.stringify(bundle.files)).slice(0,12))
 await fs.mkdir(parent,{recursive:true,mode:0o700})
 const exists=await fs.lstat(root).catch(e=>{if(e.code!=='ENOENT')throw e})
@@ -18,7 +33,6 @@ if (exists && !exists.isDirectory())throw Error('Invalid plugin folder')
 const tmp=exists?null:await fs.mkdtemp(path.join(parent,'install-'))
 try{
   for(const [rel,id] of Object.entries(bundle.files)){
-    if(!/^(image2project-plugin|dsh-image2project)\//.test(rel)||rel.split('/').includes('..')||rel.includes('\\'))throw Error('Invalid package path')
     const file=path.join(tmp||root,rel)
     if(tmp){
       await fs.mkdir(path.dirname(file),{recursive:true,mode:0o700})

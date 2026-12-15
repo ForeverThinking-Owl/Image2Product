@@ -1,6 +1,6 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.64.0-alpha.1",
+  "version": "0.64.0-alpha.2",
   "channel": "alpha",
   "default_access": {"mode": "remote_required", "workspace": "local", "engineering_parameters": "remote", "local_fallback": false, "project_upload": false, "paid_services": false},
   "core": {

@@ -32,6 +32,7 @@ export async function clientFiles(folder, lock) {
     for (const entry of await fs.readdir(path.join(folder,prefix),{withFileTypes:true})) {
       const name = prefix + entry.name
       if (entry.isDirectory()) {
+        if(!layout.files.some(file=>file.startsWith(name+'/')) && !(name==='docs' && path.basename(folder)==='image2project-plugin'))throw Error('Unexpected client directory: '+name)
         await visit(name+'/')
         continue
       }

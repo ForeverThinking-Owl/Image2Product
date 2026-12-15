@@ -2,7 +2,7 @@
 import {fileURLToPath} from 'node:url'
 import {localPaths,prepareWorkspace,refresh,fieldTool,capture} from './local.mjs'
 import {engineering,tools} from './remote.mjs'
-export const pluginVersion='0.64.0-alpha.1'
+export const pluginVersion='0.64.0-alpha.2'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
 export async function createRuntime(options={}){
   const env=options.env??process.env

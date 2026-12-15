@@ -1,6 +1,6 @@
 # Image2Project
 
-**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.64.0-alpha.1` is the development baseline.
+**Image2Project is an industrial design and manufacturing plugin for general-purpose AI agents.** Version `0.64.0-alpha.2` is the development baseline.
 
 ## Contribute to ForeverThinking
 
@@ -168,19 +168,14 @@ Earlier furniture revisions and evidence are historical. The host can inspect th
 
 ## Local installation
 
-Install Node.js 20 or newer. Python 3.8+ is required for the migrated domain, application, mathematical and connector services. Pillow, a suitable font, Blender, CadQuery and trimesh are required only for their relevant capabilities. Shelf CAD uses CadQuery with OCP and a built-in mesh reader. Probe with the shelf profile because the default cabinet checks different dependencies. Build the optional C++17 kernel with CMake. Install from an authorized local checkout of this private repository.
+Use Node 20+ and Python 3.10+. Check the installer digest against the trusted release receipt before executing it. The installer checks its contents and keeps the workspace separate from versioned plugin files.
 
 ~~~sh
-npm install --ignore-scripts --no-audit --no-fund
-npm install -g .
-image2project --version
-image2project doctor
-image2project tools
-image2project call i2p_capabilities
-npm run build:native
+node Image2Project-G44.mjs --verify
+node Image2Project-G44.mjs
 ~~~
 
-The Python math execution service owns registry-driven backend selection and native binary version/hash verification. The standard native build or I2P_NATIVE_KERNEL (absolute executable path) enables existing native-preferred routes. All 51 active algorithms have Python-owned typed interfaces. Twelve native-preferred contracts have a standard-library fallback when the binary is absent. Superseded JavaScript math implementations and native codecs are deleted. NumPy, SciPy and SymPy appear as optional metadata only, not executable backends. See [runtime architecture](docs/ARCHITECTURE.md). Fourteen algorithm contracts prefer C++, two require it, and thirty-seven are Python-only. Use I2P_REQUIRE_NATIVE=1 to require the binary for migrated contracts. Cabinet preflight, layout and nominal face contacts prefer native execution; actual backend provenance is recorded for each calculation. Layout and contacts retain exact compatibility checks for stored revisions. Configure I2P_CAD_PYTHON for the dedicated CadQuery/trimesh environment. Reviewed Linux/Python 3.12 dependency versions are in Image2Project-Core/requirements/. See [native kernel](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/native/README.md).
+Use [platform installation](docs/PLATFORMS.md) for individual adapters and [release engineering](docs/RELEASING.md) for version changes, source builds and rollback. Native and CAD dependencies belong on the engineering host.
 
 ## Host adapters
 
@@ -208,8 +203,8 @@ AI models prefer official APIs; engineering software prefers trusted MCP, then A
 Read [AGENTS.md](AGENTS.md), [project layout](docs/PROJECT-STRUCTURE.md), [RELEASE.json](RELEASE.json), [architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md), [five-stage workflow](docs/FIVE-STAGE-WORKFLOW.md), [algorithm governance](docs/LAYERS-AND-ALGORITHMS.md), [furniture implementation](docs/FURNITURE-FIRST.md) and [delivery contract](docs/DELIVERY-CONTRACT.md).
 
 ~~~sh
-npm run build:native
-npm run build:packages
+npm run build
+npm run verify
 ~~~
 
 Install the pinned private Core dependency first. Core is a build-time dependency. Only the static knowledge catalog and the field note contract are included from that dependency. Host-specific adapters live in `platforms/`; discovery manifests required at the root by their hosts remain there. `npm run build:packages` produces four local directories including a self-contained DSH installation at `dist/dsh-image2project/`. Install DSH from that folder, not the adapter source directory. The repository contains implementation, required resources, current documentation and build tools. Local builds are not published. Generated projects, temporary development fixtures and verification artifacts stay outside source control.

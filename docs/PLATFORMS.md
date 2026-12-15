@@ -1,12 +1,12 @@
-# Platform installation — 0.64.0-alpha.1
+# Platform installation — 0.64.0-alpha.2
 
-See the [agent plugin workflow](AGENT-PLUGIN.md). Choose one integration per host. Extract the portable plugin to a stable local folder before registration. WorkBuddy with DeepSeek is the baseline for manual acceptance. The session model is selected by the agent host.
+See the [agent plugin workflow](AGENT-PLUGIN.md). Choose one integration per host. Install the portable plugin to a stable local folder before registration. WorkBuddy with DeepSeek is the baseline for manual acceptance. The session model is selected by the agent host.
 
 Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. All desktop entry points use the required remote engineering service. Only the viewer, local storage and note handling run on the desktop. Source builds require the pinned Core development dependency.
 
 ## Pi
 
-Install the extracted portable package using the Pi package loader. It declares platforms/pi/index.mjs as the extension and includes the shared Skill.
+Install the installed portable package using the Pi package loader. It declares platforms/pi/index.mjs as the extension and includes the shared Skill.
 
 ~~~sh
 pi install /absolute/path/image2project-plugin
@@ -23,7 +23,7 @@ The full portable bundle contains .claude-plugin/plugin.json and .mcp.json using
 
 ## Codex
 
-The extracted portable plugin includes a local marketplace. Keep the marketplace path free of a hash character because clients can parse it as a Git reference.
+The installed portable plugin includes a local marketplace. Keep the marketplace path free of a hash character because clients can parse it as a Git reference.
 
 ~~~sh
 codex plugin marketplace add /absolute/path/image2project-plugin
@@ -39,7 +39,7 @@ The standalone skill can live at ~/.agents/skills/image2project. Cloud execution
 
 ## Qwen Code
 
-Use the extracted portable folder with the Qwen Code extension loader. The root qwen-extension.json resolves the server path from the extension directory. Inspect the registered tools before starting. See https://qwenlm.github.io/qwen-code-docs/en/users/extension/introduction/.
+Use the installed portable folder with the Qwen Code extension loader. The root qwen-extension.json resolves the server path from the extension directory. Inspect the registered tools before starting. See https://qwenlm.github.io/qwen-code-docs/en/users/extension/introduction/.
 
 ## WorkBuddy and QwenWork
 
@@ -50,7 +50,7 @@ https://docs.qwenwork.cn/features/connectors
 
 ## Doubao
 
-Desktop Skill + CLI connector package: plugin.json, com.doubao/cli.json and shared skill. Mobile/web cannot run local Node/Blender paths. Private Git checkout installation needs user-owned credentials; never package them. Build pins the CLI install spec to a Git commit or explicit version. Actual client import and public store validation have not been performed.
+For a complete offline CLI installation run `npm install --global --offline --ignore-scripts ./dist/image2project-plugin` on the desktop first. The source-only Git CLI lacks the two generated client resources. Desktop Skill + CLI connector package includes plugin.json, com.doubao/cli.json and shared skill. Mobile/web cannot run local Node/Blender paths. Private Git checkout installation needs user-owned credentials; never package them. Build pins the CLI install spec to a Git commit or explicit version. Actual client import and public store validation have not been performed.
 https://open.doubao.com/document/plugin-docs-center/getting-started/what-is-plugin
 
 ## DeepSeek Harness
@@ -59,7 +59,7 @@ https://open.doubao.com/document/plugin-docs-center/getting-started/what-is-plug
 npm run build:packages
 dsh plugin --profile desktop add ./dist/dsh-image2project
 ~~~
-DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registration, package identity and the generated shared Skill. Do not install the source-only `platforms/dsh/` directory as a standalone package. For a separately built native kernel, configure I2P_NATIVE_KERNEL with its absolute path or install it into the package's native/bin directory. Ordinary DeepSeek chat does not imply local execution. See [the DSH adapter README](../platforms/dsh/README.md).
+DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registration, package identity and the generated shared Skill. Do not install the source-only `platforms/dsh/` directory as a standalone package. Native kernels run on the remote engineering host. Ordinary DeepSeek chat does not imply local execution. See [the DSH adapter README](../platforms/dsh/README.md).
 
 ## Build outputs
 

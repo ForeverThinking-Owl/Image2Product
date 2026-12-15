@@ -3,10 +3,11 @@
 Use the installed desktop plugin or run the distributed installer with Node 20 or later.
 
 ~~~sh
+node Image2Project-G44.mjs --verify
 node Image2Project-G44.mjs
 ~~~
 
-The installer verifies the desktop files and opens the local workspace. Run it again to reopen it. Use --no-open to print local paths. Install Node 20+ and Python 3.10+. The host supplies its own model. Installation and browsing do not start a remote job.
+Compare the installer SHA-256 with the trusted receipt first. Use --version or --verify without writing files or opening the browser. The installer verifies the desktop files and opens the local workspace. Run it again to reopen it. Use --no-open to print local paths. Install Node 20+ and Python 3.10+. The host supplies its own model. Installation and browsing do not start a remote job.
 
 Engineering requires the remote service at https://foreverthinking.cn. The two project tools send a concise brief, design parameters, selected product IDs, relevant observations, review actions and any supplied inspection facts over HTTPS. Keep source images, conversations, secrets, identifying information and unrelated files out of tool arguments. Use the host to interpret images. Never send paths or entire workspaces. If transmission is declined or the service is unavailable, stop engineering. You can still browse existing work. No local CAD fallback or implicit upload of an old project.
 

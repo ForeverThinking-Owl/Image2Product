@@ -1,0 +1,81 @@
+// Produce one consistent set of adapters and desktop installer. No external services.
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {createHash} from 'node:crypto'
+import {execFileSync} from 'node:child_process'
+import {isDeepStrictEqual} from 'node:util'
+import {buildPackages} from './package.mjs'
+import {desktopSource,installerName} from './desktop.mjs'
+import {clientFiles} from './client-files.mjs'
+
+const root=fileURLToPath(new URL('../',import.meta.url))
+const dist=path.join(root,'dist'),work=path.join(root,'build')
+const folders=['image2project-plugin','image2project-skill','dsh-image2project','image2project-doubao']
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
+const stat=file=>fs.lstat(file).catch(e=>{if(e.code!=='ENOENT')throw e})
+const read=file=>fs.readFile(file,'utf8')
+const schema='i2p-client-build/1'
+async function inventory(dir,core){
+  const files={}
+  for(const name of folders){
+    const folder=path.join(dir,name)
+    for(const file of await clientFiles(folder,core)){
+      files[name+'/'+file]=sha(await fs.readFile(path.join(folder,file)))
+    }
+  }
+  const installer=path.join(dir,installerName)
+  if(!(await fs.lstat(installer)).isFile())throw Error('Invalid installer')
+  files[installerName]=sha(await fs.readFile(installer))
+  return files
+}
+async function verify(dir){
+  if(!(await fs.lstat(dir)).isDirectory())throw Error('Invalid build directory')
+  const names=[...folders,installerName,'BUILD.json']
+  const file=path.join(dir,'BUILD.json')
+  if(!isDeepStrictEqual((await fs.readdir(dir)).sort(),names.sort())||!(await fs.lstat(file)).isFile())throw Error('Unexpected build contents')
+  const content=await read(file)
+  const meta=JSON.parse(content)
+  const version=(await read(path.join(root,'VERSION'))).trim()
+  const lock=JSON.parse(await read(path.join(root,'skills/image2project/scripts/core.lock.json')))
+  const installer=path.join(dir,installerName)
+  if(meta.schema!==schema||meta.version!==version||!isDeepStrictEqual(meta.core,lock)||
+     !isDeepStrictEqual(await inventory(dir,lock),meta.files)||
+     await read(installer)!==await desktopSource(dir))throw Error('Build inventory mismatch')
+  const result=JSON.parse(execFileSync(process.execPath,[installer,'--verify'],{encoding:'utf8'}))
+  if(!result.verified||result.version!==version)throw Error('Installer verification failed')
+  return {version,manifest_sha256:sha(content),installer_sha256:meta.files[installerName],files:Object.keys(meta.files).length}
+}
+async function build(){
+  await fs.mkdir(work,{recursive:true})
+  if(!(await fs.lstat(work)).isDirectory())throw Error('Invalid build root')
+  const lock=path.join(work,'building')
+  await fs.mkdir(lock)
+  const backup=path.join(work,'previous')
+  try{
+    if(!await stat(dist)&&await stat(backup))await fs.rename(backup,dist)
+    const stage=path.join(lock,'dist')
+    const metadata=await buildPackages(stage)
+    await fs.writeFile(path.join(stage,installerName),await desktopSource(stage))
+    const info={schema,...metadata,files:await inventory(stage,metadata.core)}
+    await fs.writeFile(path.join(stage,'BUILD.json'),JSON.stringify(info,null,2)+'\n')
+    const receipt=await verify(stage)
+    const old=await stat(dist)
+    if(old){
+      if(!old.isDirectory()||(await fs.readdir(dist)).some(name=>![...folders,installerName,'BUILD.json'].includes(name)))throw Error('Move unrelated files out of dist first')
+      const previous=await stat(backup)
+      if(previous&&(!previous.isDirectory()||(await fs.readdir(backup)).some(name=>![...folders,installerName,'BUILD.json'].includes(name))))throw Error('Move unrelated files out of build/previous first')
+      await fs.rm(backup,{recursive:true,force:true})
+      await fs.rename(dist,backup)
+    }
+    try{await fs.rename(stage,dist)}
+    catch(error){
+      if(old)await fs.rename(backup,dist)
+      throw error
+    }
+    return receipt
+  }finally{await fs.rm(lock,{recursive:true,force:true})}
+}
+if(process.argv.length>3||(process.argv[2]&&process.argv[2]!=='--verify'))throw Error('Use build or verify')
+execFileSync(process.execPath,['scripts/version.mjs'],{cwd:root})
+console.log(JSON.stringify(process.argv[2]?await verify(path.resolve(process.env.I2P_VERIFY_DIR||dist)):await build()))

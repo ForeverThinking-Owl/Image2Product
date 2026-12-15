@@ -1,6 +1,6 @@
 {
   "name": "image2project-agent",
-  "version": "0.64.0-alpha.1",
+  "version": "0.64.0-alpha.2",
   "private": true,
   "type": "module",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
@@ -26,11 +26,17 @@
     ]
   },
   "scripts": {
-    "build:packages": "node scripts/package.mjs",
-    "build:desktop": "node scripts/package.mjs && node scripts/desktop.mjs",
+    "build:packages": "node scripts/build.mjs",
+    "build:desktop": "node scripts/build.mjs",
     "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
     "vendor:mcp": "node scripts/vendor-mcp.mjs",
-    "mcp:software": "node skills/image2project/scripts/software-mcp.mjs"
+    "mcp:software": "node skills/image2project/scripts/software-mcp.mjs",
+    "build": "node scripts/build.mjs",
+    "verify": "node scripts/build.mjs --verify",
+    "version:check": "node scripts/version.mjs",
+    "version:set": "node scripts/version.mjs --set",
+    "release": "python3 -IB scripts/distribute.py",
+    "release:verify": "python3 -IB scripts/distribute.py --verify"
   },
   "files": [
     "plugin.json",

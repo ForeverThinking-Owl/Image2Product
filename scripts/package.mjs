@@ -9,107 +9,119 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const dist = path.join(root, 'dist')
-const skill = path.join(root, 'skills', 'image2project')
-const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
-const version = manifest.version
-const writeJSON = (file, value) => fs.writeFile(file, JSON.stringify(value, null, 2) + '\n')
-const git = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' })
-const revision = git.status === 0 ? git.stdout.trim() : ''
-const installSpec = process.env.I2P_CLI_INSTALL_SPEC ||
-  (/^[a-f0-9]{40}$/.test(revision) ? 'git+https://github.com/ForeverThinking-Owl/Image2Project.git#' + revision : '')
-if (!installSpec || !/^(?:git\+https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\.git#[a-f0-9]{40}|(?:@[A-Za-z0-9_.-]+\/)?[A-Za-z0-9_.-]+@\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$/.test(installSpec)) {
-  throw new Error('Build from a Git checkout or set I2P_CLI_INSTALL_SPEC to a pinned npm package or Git commit. No credentials in the spec.')
-}
-const lock = JSON.parse(await fs.readFile(path.join(skill,'scripts','core.lock.json'),'utf8'))
-if (manifest.devDependencies['image2project-core'] !== 'git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+lock.commit) {
-  throw Error('Core dependency and lock disagree')
-}
-await verifyCore(lock)
-await verifyRelease(root, version)
-// The client has distinct network disclosures but must match Core argument contracts.
-const live=(await createProjectService({runsRoot:root})).describe().tools
-const publicTools=JSON.parse(await fs.readFile(path.join(skill,'scripts/engineering.json'),'utf8'))
-const shape=tools=>JSON.parse(JSON.stringify(tools.map(({name,inputSchema})=>({name,inputSchema})),
-  (key,value)=>key==='description'?undefined:value))
-if(!isDeepStrictEqual(shape(live),shape(publicTools)))throw Error('Stale remote client schemas')
-const filter = await sourceFilter(root)
-async function copy(source, target) {
-  await fs.cp(source, target, { recursive: true, filter })
-}
-await fs.mkdir(dist, { recursive: true })
-async function fresh(name) {
-  const folder = path.join(dist, name)
-  await fs.rm(folder, { force: true, recursive: true })
-  await fs.mkdir(folder, { recursive: true })
-  return folder
-}
-async function clientResources(target){
-  const src=path.join(coreRoot,'engine/domain/src')
-  await copy(path.join(src,'i2p_domain/contribution.py'),path.join(target,'i2p_domain/contribution.py'))
-  await copy(path.join(src,'i2p_math/knowledge/catalog.json'),path.join(target,'catalog.json'))
-}
-async function copySkill(target, standalone = true) {
-  await copy(skill, target)
-  if (standalone) await clientResources(path.join(target,'scripts'))
-}
-const portable = await fresh('image2project-plugin')
-for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','LICENSE','mcp/software.json','VERSION']) {
-  await copy(path.join(root, entry), path.join(portable, entry))
-}
-// Ship the desktop contract, without the operator's native engine inventory.
-const release=JSON.parse(await fs.readFile(path.join(root,'RELEASE.json'),'utf8'))
-const fields=['schema_version','version','channel','default_access','core','tools','software_tools','contribution_tool']
-await writeJSON(path.join(portable,'RELEASE.json'),{
-  ...Object.fromEntries(fields.map(key=>[key,release[key]])),projects:{tools:release.projects.tools,schema_version:release.projects.schema_version}
-})
-// Keep source maintenance instructions and service deployment guidance out of host prompts.
-await copy(path.join(root,'docs/WORKSPACE.md'),path.join(portable,'README.md'))
-await copy(path.join(root,'docs/LOCAL-RUNTIME.md'),path.join(portable,'docs/LOCAL-RUNTIME.md'))
-await copySkill(path.join(portable, 'skills', 'image2project'))
-await copy(path.join(root,'platforms','pi'),path.join(portable,'platforms','pi'))
-await writeJSON(path.join(portable,'package.json'),{name:manifest.name,version,type:'module',private:true,
-  license:manifest.license,keywords:['pi-package'],engines:manifest.engines,pi:manifest.pi,bin:manifest.bin})
-const market=JSON.parse(await fs.readFile(path.join(root,'.agents/plugins/marketplace.json'),'utf8'))
-market.plugins[0].source.path='./'
-await fs.mkdir(path.join(portable,'.agents','plugins'),{recursive:true})
-await writeJSON(path.join(portable,'.agents','plugins','marketplace.json'),market)
-// Launch only the local workspace. No account, install script or host profile edits.
-await fs.writeFile(path.join(portable,'Start.command'),
-  '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\nexec node skills/image2project/scripts/image2project.mjs local --open\n',{mode:0o755})
-await fs.writeFile(path.join(portable,'Start.cmd'),
-  '@echo off\r\nnode "%~dp0skills\\image2project\\scripts\\image2project.mjs" local --open\r\nif errorlevel 1 pause\r\n')
-const standalone = await fresh('image2project-skill')
-await copySkill(standalone)
-// DSH is a self-contained npm package using the same desktop transport.
-const dsh = await fresh('dsh-image2project')
+export async function buildPackages(dist) {
+  const skill = path.join(root, 'skills', 'image2project')
+  const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
+  const version = manifest.version
+  const writeJSON = (file, value) => fs.writeFile(file, JSON.stringify(value, null, 2) + '\n')
+  const git = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' })
+  const revision = git.status === 0 ? git.stdout.trim() : ''
+  const installSpec = process.env.I2P_CLI_INSTALL_SPEC ||
+    (/^[a-f0-9]{40}$/.test(revision) ? 'git+https://github.com/ForeverThinking-Owl/Image2Project.git#' + revision : '')
+  if (!installSpec || !/^(?:git\+https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\.git#[a-f0-9]{40}|(?:@[A-Za-z0-9_.-]+\/)?[A-Za-z0-9_.-]+@\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$/.test(installSpec)) {
+    throw new Error('Build from a Git checkout or set I2P_CLI_INSTALL_SPEC to a pinned npm package or Git commit. No credentials in the spec.')
+  }
+  const lock = JSON.parse(await fs.readFile(path.join(skill,'scripts','core.lock.json'),'utf8'))
+  if (manifest.devDependencies['image2project-core'] !== 'git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+lock.commit) {
+    throw Error('Core dependency and lock disagree')
+  }
+  const verifiedCore=new Set(await verifyCore(lock))
+  const corePackage=JSON.parse(await fs.readFile(path.join(coreRoot,'package.json')))
+  if(corePackage.version!==lock.version)throw Error('Core package version mismatch')
+  await verifyRelease(root, version)
+  // The client has distinct network disclosures but must match Core argument contracts.
+  const descriptor=(await createProjectService({runsRoot:root})).describe()
+  if(descriptor.version!==lock.version || descriptor.protocol!==lock.protocol)throw Error('Core protocol or version mismatch')
+  const live=descriptor.tools
+  const publicTools=JSON.parse(await fs.readFile(path.join(skill,'scripts/engineering.json'),'utf8'))
+  const shape=tools=>JSON.parse(JSON.stringify(tools.map(({name,inputSchema})=>({name,inputSchema})),
+    (key,value)=>key==='description'?undefined:value))
+  if(!isDeepStrictEqual(shape(live),shape(publicTools)))throw Error('Stale remote client schemas')
+  const filter = await sourceFilter(root)
+  async function copy(source, target) {
+    await fs.cp(source, target, { recursive: true, filter })
+  }
+  await fs.mkdir(dist, { recursive: true })
+  async function fresh(name) {
+    const folder = path.join(dist, name)
+    await fs.mkdir(folder)
+    return folder
+  }
+  async function clientResources(target){
+    // Dependency files are outside the client's Git index. Only admit verified resources.
+    for(const [source,destination] of [['i2p_domain/contribution.py','i2p_domain/contribution.py'],
+                                        ['i2p_math/knowledge/catalog.json','catalog.json']]){
+      const relative='engine/domain/src/'+source
+      if(!verifiedCore.has(relative))throw Error('Unverified client resource '+source)
+      const file=path.join(target,destination)
+      await fs.mkdir(path.dirname(file),{recursive:true})
+      await fs.copyFile(path.join(coreRoot,relative),file)
+    }
+  }
+  async function copySkill(target, standalone = true) {
+    await copy(skill, target)
+    if (standalone) await clientResources(path.join(target,'scripts'))
+  }
+  const portable = await fresh('image2project-plugin')
+  for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','LICENSE','mcp/software.json','VERSION']) {
+    await copy(path.join(root, entry), path.join(portable, entry))
+  }
+  // Ship the desktop contract, without the operator's native engine inventory.
+  const release=JSON.parse(await fs.readFile(path.join(root,'RELEASE.json'),'utf8'))
+  if(release.core.protocol!==lock.protocol || release.default_access.mode!=='remote_required' ||
+     release.default_access.local_fallback!==false || release.default_access.project_upload!==false)throw Error('Invalid desktop contract')
+  const fields=['schema_version','version','channel','default_access','core','tools','software_tools','contribution_tool']
+  await writeJSON(path.join(portable,'RELEASE.json'),{
+    ...Object.fromEntries(fields.map(key=>[key,release[key]])),projects:{tools:release.projects.tools,schema_version:release.projects.schema_version}
+  })
+  // Keep source maintenance instructions and service deployment guidance out of host prompts.
+  await copy(path.join(root,'docs/WORKSPACE.md'),path.join(portable,'README.md'))
+  await copy(path.join(root,'docs/LOCAL-RUNTIME.md'),path.join(portable,'docs/LOCAL-RUNTIME.md'))
+  await copySkill(path.join(portable, 'skills', 'image2project'))
+  await copy(path.join(root,'platforms','pi'),path.join(portable,'platforms','pi'))
+  await writeJSON(path.join(portable,'package.json'),{name:manifest.name,version,type:'module',private:true,
+    license:manifest.license,keywords:['pi-package'],engines:manifest.engines,pi:manifest.pi,bin:manifest.bin})
+  const market=JSON.parse(await fs.readFile(path.join(root,'.agents/plugins/marketplace.json'),'utf8'))
+  market.plugins[0].source.path='./'
+  await fs.mkdir(path.join(portable,'.agents','plugins'),{recursive:true})
+  await writeJSON(path.join(portable,'.agents','plugins','marketplace.json'),market)
+  // Launch only the local workspace. No account, install script or host profile edits.
+  await fs.writeFile(path.join(portable,'Start.command'),
+    '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\nexec node skills/image2project/scripts/image2project.mjs local --open\n',{mode:0o755})
+  await fs.writeFile(path.join(portable,'Start.cmd'),
+    '@echo off\r\nnode "%~dp0skills\\image2project\\scripts\\image2project.mjs" local --open\r\nif errorlevel 1 pause\r\n')
+  const standalone = await fresh('image2project-skill')
+  await copySkill(standalone)
+  // DSH is a self-contained npm package using the same desktop transport.
+  const dsh = await fresh('dsh-image2project')
 
-const dshSource = path.join(root,'platforms','dsh')
-const dshAdapter = path.join(dsh,'platforms','dsh')
-await fs.mkdir(dshAdapter,{recursive:true})
-for (const entry of ['index.js','skill']) {
-  await copy(path.join(dshSource,entry),path.join(dshAdapter,entry))
+  const dshSource = path.join(root,'platforms','dsh')
+  const dshAdapter = path.join(dsh,'platforms','dsh')
+  await fs.mkdir(dshAdapter,{recursive:true})
+  for (const entry of ['index.js','skill']) {
+    await copy(path.join(dshSource,entry),path.join(dshAdapter,entry))
+  }
+  const scripts=path.join(dsh,'skills/image2project/scripts')
+  await copy(path.join(skill,'scripts'),scripts)
+  await clientResources(scripts)
+  const dshManifest = JSON.parse(await fs.readFile(path.join(dshSource,'package.json'),'utf8'))
+  await writeJSON(path.join(dsh,'package.json'),dshManifest)
+  for (const entry of ['README.md','cordis.patch.yml']) await copy(path.join(dshSource,entry),path.join(dsh,entry))
+  await fs.writeFile(path.join(dsh,'index.js'),"export * from './platforms/dsh/index.js'\n")
+  const doubao = await fresh('image2project-doubao')
+  await copy(path.join(root,'platforms','doubao','plugin.json'), path.join(doubao,'plugin.json'))
+  await fs.mkdir(path.join(doubao,'com.doubao'))
+  const cliTemplate = await fs.readFile(path.join(root,'platforms','doubao','com.doubao','cli.json'),'utf8')
+  await writeJSON(path.join(doubao,'com.doubao','cli.json'), JSON.parse(cliTemplate.replaceAll('__I2P_INSTALL_SPEC__',installSpec)))
+  // Doubao's connector launches the installed CLI, so no stdio MCP config is
+  // included and no private runtime source is uploaded in its plugin folder.
+  await copySkill(path.join(doubao,'skills','image2project'), false)
+  await fs.rm(path.join(doubao,'skills','image2project','scripts'), { force:true, recursive:true })
+  await fs.writeFile(path.join(doubao,'skills','image2project','SKILL.md'),
+    (await fs.readFile(path.join(skill,'SKILL.md'),'utf8')).replace(
+      '- If the command is not on PATH, find this SKILL.md\'s directory and invoke its own scripts/image2project.mjs with Node 20+ using the absolute script path. The generated skill bundle includes its runtime. Do not guess file paths or execute commands in a different environment.',
+      '- Use the installed Image2Project CLI connector on the desktop. If image2project is not available, stop and ask the user to install the CLI. This package does not support mobile/cloud execution.'))
+  const outputs = [portable, standalone, doubao, dsh]
+  for (const folder of outputs) await clientFiles(folder, lock)
+  return {version,core:lock,cli:installSpec}
 }
-const scripts=path.join(dsh,'skills/image2project/scripts')
-await copy(path.join(skill,'scripts'),scripts)
-await clientResources(scripts)
-const dshManifest = JSON.parse(await fs.readFile(path.join(dshSource,'package.json'),'utf8'))
-await writeJSON(path.join(dsh,'package.json'),dshManifest)
-for (const entry of ['README.md','cordis.patch.yml']) await copy(path.join(dshSource,entry),path.join(dsh,entry))
-await fs.writeFile(path.join(dsh,'index.js'),"export * from './platforms/dsh/index.js'\n")
-const doubao = await fresh('image2project-doubao')
-await copy(path.join(root,'platforms','doubao','plugin.json'), path.join(doubao,'plugin.json'))
-await fs.mkdir(path.join(doubao,'com.doubao'))
-const cliTemplate = await fs.readFile(path.join(root,'platforms','doubao','com.doubao','cli.json'),'utf8')
-await writeJSON(path.join(doubao,'com.doubao','cli.json'), JSON.parse(cliTemplate.replaceAll('__I2P_INSTALL_SPEC__',installSpec)))
-// Doubao's connector launches the installed CLI, so no stdio MCP config is
-// included and no private runtime source is uploaded in its plugin folder.
-await copySkill(path.join(doubao,'skills','image2project'), false)
-await fs.rm(path.join(doubao,'skills','image2project','scripts'), { force:true, recursive:true })
-await fs.writeFile(path.join(doubao,'skills','image2project','SKILL.md'),
-  (await fs.readFile(path.join(skill,'SKILL.md'),'utf8')).replace(
-    '- If the command is not on PATH, find this SKILL.md\'s directory and invoke its own scripts/image2project.mjs with Node 20+ using the absolute script path. The generated skill bundle includes its runtime. Do not guess file paths or execute commands in a different environment.',
-    '- Use the installed Image2Project CLI connector on the desktop. If image2project is not available, stop and ask the user to install the CLI. This package does not support mobile/cloud execution.'))
-const outputs = [portable, standalone, doubao, dsh]
-for (const folder of outputs) await clientFiles(folder, lock)
-console.log(JSON.stringify({ version, outputs, dsh_package:dsh, doubao_cli_install_spec:installSpec, note:'Local artifacts only; not uploaded or published.' },null,2))
