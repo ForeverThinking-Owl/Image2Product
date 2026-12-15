@@ -14,6 +14,7 @@ import concepts
 import concept_view
 import local_consent
 import production_guide
+import calculation_view
 from layout_policy import correction_scope, protect_revision, comparison_choices
 from design_memory import recall
 from library import atomic, directory, read, review_file
@@ -301,11 +302,14 @@ class Session:
             summary,path,digest = production_guide.snapshot(store,pin,doc,
                 review["plugin"],review["failed_checks"],review["host"]["outcome"],lesson)
             if lesson and summary["interactive"]:
-                production_guide.signal(self.workspace,pin,summary["lesson"])
+                production_guide.signal(self.workspace,pin,summary["lesson"],summary["calculation"]["context"])
             response["files"]["production_guide"] = str(path)
+            summary["calculation"] = calculation_view.handoff(summary["calculation"],not self.guided,lesson)
             response["production_guide"] = dict(summary,sha256=digest,
                 stations=production_guide.handoff(doc["product_ir"],not self.guided))
             response["guide"]["instruction"] = ("Open the matching guide. Identify the part, datum and prerequisite. "
+                "Inspect production_guide.calculation. To focus a check use production guide calculation Vnnn "
+                "with its exact ID and guide.resume. Read view full for prior results, cases and review receipts. "
                 "Use production_guide.stations in order. If truncated or checking limits, repeat with view full. "
                 "Use the 3D views when available. Ask the operator to explain the face, datum, sequence and hold conditions "
                 "before revealing answers. Never claim comprehension without a response. Flag failures, missing limits "

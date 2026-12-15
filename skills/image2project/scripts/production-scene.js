@@ -57,25 +57,139 @@ function station(T,m,root){
   const current=()=>mode===1?ops[index]:mode===4?opFor(detail[index]):entry()?.op
   const assembly=()=>mode===2?fit[index]:entry()?.step
   const cut=()=>cuts.find(c=>c.step===current()?.step)
-  const focus=()=>item((mode===5&&issues[index]?.part)||assembly()?.part||entry()?.pid||cut()?.part||current()?.parts[0]||data[index]?.part)
-  const total=()=>[data.length,ops.length,fit.length,qa.length,detail.length,issues.length][mode]
+  const focus=()=>item((mode===6&&checks[index]?.parts[0])||(mode===5&&issues[index]?.part)||assembly()?.part||entry()?.pid||cut()?.part||current()?.parts[0]||data[index]?.part)
+  const calc=m.calculation,checks=calc.checks
+  const metric=c=>({max_deflection:t('Peak deflection','最大挠度'),tipping:t('Tipping margin','抗倾覆边距'),
+    sliding:t('Sliding','抗滑移'),distributed_joint_force:t('Joint demand','节点受力'),
+    inspection_plan:t('Inspection plan','检验计划'),installation_route:t('Assembly path','装入路径'),
+    features_exportable:t('Feature export','加工特征导出'),stock_match:t('Stock match','材料匹配'),
+    envelope:t('Envelope','外形尺寸')})[c.metric]||c.metric
+  const value=x=>Array.isArray(x)?x.map(value).join(' / '):typeof x==='object'&&x!==null?JSON.stringify(x):num(x)
+  const statusName=x=>({FAIL:t('Failed · hold','未通过 · 暂停'),INCOMPLETE:t('Evidence missing','缺少依据'),
+    REVIEW:t('Review','待复核'),WITHIN_ASSUMPTIONS:t('Within assumptions','仅在假设内满足')})[x]||x
+  function calcCard(c,choices,heading){
+    const stage=calc.stages[c.stage],b=c.load,path=c.path
+    const unit=c.unit?' '+c.unit:''
+    let html=heading(t('ENGINEERING REVIEW','联合审阅')+'   /   '+c.id,c.target+' · '+metric(c))+
+      choices(checks,x=>x.id+' · '+x.target+' · '+metric(x)+' · '+statusName(x.status))+
+      '<div class="'+(c.status==='WITHIN_ASSUMPTIONS'?'lead':'alert')+'">'+esc(statusName(c.status))+'</div>'+
+      '<div>'+fact(t('Core result','计算结果'),value(c.value)+unit)+fact(t('Limit','限值'),(c.operator||'')+' '+value(c.limit)+unit)+
+      fact(t('Margin','余量'),value(c.margin)+unit)+'</div>'
+    if(c.before&&calc.previous.facts_changed)html+='<small>'+t('Inputs changed. Recheck the load case.','输入已变，须重新核对工况。')+'</small>'
+    if(c.before)html+=fact(t('Prior / limit','上版值 / 限值'),'V'+calc.previous.revision+' · '+value(c.before.value)+' / '+value(c.before.limit)+unit+' · '+statusName(c.before.status))
+    if(b){
+      html+='<div class="lead"><b>δ = 5WL³ / (384EI)</b><br>I = bh³ / 12</div>'+
+        '<div>'+fact(t('Uniform total W','均布总载 W'),num(b.load_N)+' N · '+b.load_basis)+fact('L × b × h',dims(b.dimensions_mm)+' mm')+
+        fact('E',num(b.modulus_MPa)+' MPa · '+b.material)+fact(t('Peak stress','弯曲应力峰值'),num(b.stress_MPa)+' MPa')+'</div>'+
+        '<small>'+t('Simply supported elastic span. No creep, shear or joint failure model.','简支、线弹性、均布总载。未计蠕变、剪切或节点破坏。')+'</small>'
+    }
+    if(path){
+      html+='<details open class="answer"><summary>'+t('Load path','载荷传递')+' · '+esc(statusName(path.status))+'</summary>'
+      for(const branch of path.branches){
+        html+='<b>'+esc(branch.route.join(' → '))+'</b>'+fact(t('Reaction','支反力'),num(branch.reaction_N)+' N')
+        if(branch.capacity_N!=null)html+=fact(t('Per fitting limit','单件限值'),num(branch.capacity_N)+' N · '+branch.rating_source)+
+          fact(t('Reserve','余量'),num(branch.reserve_N)+' N')
+        for(const p of branch.positions){
+          html+=fact(p.id,num(p.vertical_N)+' N')
+          for(const f of Object.values(calc.features).filter(x=>x.connector===p.id))
+            html+=btn('op'+f.step,f.part+' · '+f.sheet+' / '+f.mark)
+        }
+      }
+      html+='<small>'+esc(calc.load_scope)+'</small></details>'
+    }
+    if(c.floor)html+=fact(t('Projected center','合力作用点投影'),dims(c.floor.center)+' mm')+
+      fact(t('Sliding reserve','抗滑余量'),num(c.floor.case.sliding_reserve_N)+' N')
+    const missing=[...new Set([...(c.missing||[]),...(path?.missing||[])])]
+    if(missing.length)html+='<div class="alert">'+t('Missing · ','缺项 · ')+esc(missing.map(k=>k==='matched_joint_rating'?t('Matching fitting capacity and stock','缺少与板材及五金型号匹配的额定承载依据'):k).join(' / '))+'</div>'
+    html+=fact(t('Plugin action','插件建议'),stage.next_action)+fact(t('Agent · stage','Agent · 本阶段'),stage.host||t('No opinion','暂无意见'))
+    if(stage.unresolved.length)html+=fact(t('Open at stage','本阶段未结事项'),stage.unresolved.join(' / '))
+    if(calc.open_findings.some(x=>x.check_ids.includes(c.id)))
+      html+='<div class="alert">'+t('Open discussion or revision request','本项仍有未结异议或修改要求')+'</div>'
+    for(const row of calc.history.filter(x=>c.notes.includes(x.request_id))){
+      html+='<details class="answer"><summary>'+esc(row.request_id+' · '+row.assessment.outcome)+'</summary>'+
+        esc(row.assessment.risks)+'<br>'+link('note'+calc.history.indexOf(row),t('Review record','复议记录'))+'</details>'
+    }
+    if(!calc.journal_available||calc.damaged)html+='<div class="alert">'+t('Evidence damaged · hold','证据链损坏，暂停')+'</div>'
+    html+='<details class="answer"><summary>'+t('Inputs and limits','来源与适用范围')+'</summary>'+
+      esc([c.algorithm,value(c.source),...(c.assumptions||[]),c.action].filter(Boolean).join(' · '))+'</details>'
+    const links=c.features.map(id=>calc.features[id]).filter(x=>x.quality.length)
+    if(links.length)html+='<details class="answer"><summary>'+t('Related setups','相关加工面')+' · '+links.length+'</summary><div class="bar picks">'+
+      links.map(x=>btn('op'+x.step,x.part+' · '+x.sheet+' / '+x.mark)).join('')+'</div></details>'
+    return html+'<div class="bar bottom">'+link('calc'+c.id,t('Full record','完整依据'))+link('s6',t('Review history','意见与试件'))+'</div>'
+  }
+  function floorScene(c){
+    const {polygon,center,edge}=c.floor,all=polygon.concat(center?[center]:[])
+    const xs=all.map(p=>p[0]),ys=all.map(p=>p[1])
+    const lo=[Math.min(...xs),Math.min(...ys)],hi=[Math.max(...xs),Math.max(...ys)]
+    const scale=Math.min(555/(hi[0]-lo[0]),280/(hi[1]-lo[1]))
+    const plot=p=>[360+(p[0]-(hi[0]+lo[0])/2)*scale,242-(p[1]-(hi[1]+lo[1])/2)*scale]
+    let svg=text([360,30],c.target+' · '+t('Support polygon · plan XY','支承多边形 · XY 俯视'))+
+      '<polygon points="'+polygon.map(plot).join(' ')+'" fill="#c6e3dd" stroke="#09675f" stroke-width="2.5"/>'
+    if(c.metric==="tipping"&&edge.length===2)svg+=line(plot(edge[0]),plot(edge[1]),'#b9471b',5)
+    for(const p of polygon)svg+=circle(plot(p),5,'#0b6055')
+    if(center){
+      const p=plot(center)
+      svg+=circle(p,9,'#9e401d')+circle(p,4,'#fff')+text([clamp(p[0],100,620),p[1]-23],t('Resultant','合力投影'))
+    }
+    if(c.metric==='sliding')return svg+text([360,423],t('Sliding reserve ','抗滑余量 ')+num(c.floor.case.sliding_reserve_N)+' N')+
+      text([360,458],t('Check tipping independently.','抗倾覆单独判定。'))
+    return svg+text([360,423],t('Critical edge distance ','临界边有向距离 ')+num(c.floor.case.minimum_edge_distance_mm)+' mm')+
+      text([360,458],t('Sliding is checked separately.','抗滑移单独判定。'))
+  }
+  function forceOverlay(c){
+    let svg=text([360,24],c.id+' · '+c.target+' · '+metric(c))
+    if(!c.load)return svg
+    const target=group.get(c.target),center=target.position.clone()
+    const point=(f,z)=>project(center.clone().add(new V(f*target.scale.x,0,z*target.scale.z)))
+    function arrow(a,b,color){
+      const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)
+      if(d<8)return ''
+      let marks=line(a,b,color,2.8)
+      for(const sign of [1,-1])marks+=line(b,[b[0]-(dx*10+sign*dy*5)/d,b[1]-(dy*10-sign*dx*5)/d],color,2.8)
+      return marks
+    }
+    const top=point(0,.5)
+    if(c.load.load_N!=null){
+      for(const f of [-.4,-.2,0,.2,.4]){
+        const p=point(f,.5)
+        svg+=arrow([p[0],p[1]-42],p,'#ae481c')
+      }
+      svg+=text([top[0],top[1]-66],t('Total ','合计 ')+num(c.load.load_N)+' N')
+    }
+    for(const branch of c.path?.branches||[]){
+      const p=branch.route.map(name=>group.get(name)).find(mesh=>mesh&&mesh!==target)
+      if(!p)continue
+      const b=point(p.position.x<center.x?-.5:.5,-.5)
+      svg+=arrow([b[0],b[1]+45],b,'#056e64')+text([b[0],b[1]+62],num(+branch.reaction_N.toFixed(3))+' N')
+    }
+    if(typeof c.value==='number'&&c.limit>0){
+      const x=80,y=432,w=560,k=w/Math.max(c.limit,c.value,1e-12)
+      svg+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="12" fill="#ccdcda"/>'+
+        '<rect x="'+x+'" y="'+y+'" width="'+c.value*k+'" height="12" fill="'+(c.status==='FAIL'?'#ad481c':'#09675f')+'"/>'+
+        line([x+c.limit*k,y-5],[x+c.limit*k,y+17],'#163840',3)+text([360,469],
+          t('Peak ','峰值 ')+num(c.value)+' mm   /   '+t('Limit ','限值 ')+num(c.limit)+' mm')
+    }else svg+=text([360,462],t('Insufficient evidence for a comparison','比较依据不足'))
+    return svg
+  }
+  const total=()=>[data.length,ops.length,fit.length,qa.length,detail.length,issues.length,checks.length][mode]
   const detail=cuts.filter(c=>!c.review_only).sort((a,b)=>a.step-b.step)
   const issues=m.access.conflicts
   const assemblyTopics=['assembly','pick','anchor','prefit','align','insert','seating','driver','verify','hold']
-  const guideActions={face:'Identify the entry face',datum:'Trace the zero',section:'Check the section',joint:'Identify the fitting',assembly:'Check placement',interference:'Find the blocker',inspect:'Verify limits'}
-  let feedback=null,slice=0,showPin=true,lesson=null,follow=true,lastCue='',returnQuestion=-1
+  const guideActions={calculation:'Review the calculation',face:'Identify the entry face',datum:'Trace the zero',section:'Check the section',joint:'Identify the fitting',assembly:'Check placement',interference:'Find the blocker',inspect:'Verify limits'}
+  let evidenceChanged=false,feedback=null,slice=0,showPin=true,lesson=null,follow=true,lastCue='',returnQuestion=-1
   function applyLesson(l){
     if(!l||(!Object.hasOwn(guideActions,l.topic)&&!assemblyTopics.includes(l.topic))||!Number.isInteger(l.step)||l.step<1)return
     const idx=detail.findIndex(c=>c.step===l.step)
-    const k=l.topic==='interference'?5:assemblyTopics.includes(l.topic)?2:['joint','section'].includes(l.topic)?4:1
+    const k=l.topic==='calculation'?6:l.topic==='interference'?5:assemblyTopics.includes(l.topic)?2:['joint','section'].includes(l.topic)?4:1
     const target=k===4?idx:l.step-1
-    if(target<0||target>=[data.length,ops.length,fit.length,qa.length,detail.length,issues.length][k])return
+    if(target<0||target>=[data.length,ops.length,fit.length,qa.length,detail.length,issues.length,checks.length][k])return
     if(k===2&&l.topic!=='assembly'&&(l.topic==='seating'?!fit[target].seating_view:!fit[target].phases.includes(l.topic)))return
     lesson=l
     go(k,target,true,l.topic)
   }
   function why(l){
     const note=feedback===null?'':feedback?t('That choice matches. Now verify the rest. ','这一项选对了，还要核对其他条件。'):t('That choice conflicts with this revision. Stop and compare. ','所选做法与本版不符，先暂停对照。')
+    if(mode===6)return t('Check assumptions, scope and unresolved findings.','先核对计算前提、适用范围及未决意见。')
     if(mode===2)return note+t('Explain the prerequisites and when to pause.','请复述前置条件和暂停条件。')
     const xy={face:'先认板件，再确认从哪一面进刀。用零点核对是否看反。',datum:'先找零点，再读有效坐标。封边后的数值不要重复扣边。',section:'沿加工面往里看。分清孔深、余壁和贯通。',joint:'把销身或五金与孔对齐，看埋入段和孔底余量。',assembly:'按前序件和允许方向复述，受阻时暂停。',interference:'先说出哪条路径被拒绝，再判断是碰撞、规则限制还是空间不足。',inspect:'先核对限值和来源。缺少标准不能判合格。'}
     const c=cut()
@@ -195,6 +309,7 @@ function station(T,m,root){
   }
   function setCamera(reference=null){
     angle=.56;pitch=.36;zoom=1
+    if(mode===6)zoom=.88
     if(mode===2){
       const side=assembly().entry
       if(['align','insert','verify'].includes(trial.phase)){
@@ -219,7 +334,7 @@ function station(T,m,root){
     const bounds=new T.Box3()
     for(const p of data){
       const mesh=group.get(p.part),active=id===p.part
-      mesh.visible=(isolated||picking)?active:step?fit.slice(0,fit.indexOf(step)+1).some(k=>k.part===p.part):true
+      mesh.visible=mode===6&&checks[index].parts.length?checks[index].parts.includes(p.part):(isolated||picking)?active:step?fit.slice(0,fit.indexOf(step)+1).some(k=>k.part===p.part):true
       const shift=new V(),size=xyz(p.size),low=xyz(p.origin)
       if(job&&isolated&&p.core_mm){
         for(const k of Object.keys(p.bands)){
@@ -237,7 +352,7 @@ function station(T,m,root){
       if(moving&&active)shift.copy(offset).multiplyScalar(1-trial.position())
       const center=low.addScaledVector(size,.5).add(shift)
       mesh.scale.copy(size);mesh.position.copy(center)
-      mesh.userData={active,shift}
+      mesh.userData={active:mode===6?checks[index].parts[0]===p.part:active,shift}
       if(mesh.visible){
         bounds.expandByObject(mesh)
         if(moving&&active){
@@ -283,6 +398,10 @@ function station(T,m,root){
     }
     if(mode===4){
       get('drawing').innerHTML=cutSection(m,detail[index],slice,showPin,{num,t,text,line,badge,esc})
+      return
+    }
+    if(mode===6&&checks[index].floor){
+      get('drawing').innerHTML=floorScene(checks[index])
       return
     }
     if(mode===5){
@@ -410,6 +529,7 @@ function station(T,m,root){
       if(Math.hypot(dx,dy)>5)key+=line(z,[z[0]+dx,z[1]+dy],triad[i],2.5)+text([z[0]+1.43*dx,z[1]+1.43*dy],axes[i].toUpperCase())
     }
     if(omitted)key+=text([360,474],t('Some cuts shown as markers only. Check the sheet.','部分特征仅标点，未切出实体。请对照加工图。'))
+    if(mode===6)marks+=forceOverlay(checks[index])
     get('drawing').innerHTML=svg+labels+marks+key
   }
   const btn=(cmd,label,active=false,off=false)=>'<button type="button" data-act="'+cmd+'"'+(active?' aria-pressed="true"':'')+(off?' disabled':'')+'>'+esc(label)+'</button>'
@@ -463,6 +583,7 @@ function station(T,m,root){
     const parts='<div class="bar picks">'+data.map((r,k)=>btn('part'+k,r.part,r.part===p.part)).join('')+'</div>'
     const next=(ref='')=>'<div class="bar bottom">'+btn('prev',t('Back','上一步'),false,!index)+ref+btn('next',t('Next','下一步'),false,index+1>=total())+'</div>'
     if(mode===4)return detailCard(c)
+    if(mode===6)return calcCard(checks[index],choices,heading)
     if(mode===5)return issueCard(issues[index])+trial.contrast(index)
     if(mode===0){
       const b=ops.filter(r=>r.edge&&r.parts[0]===p.part)
@@ -526,19 +647,20 @@ function station(T,m,root){
   function redraw(){
     stop()
     qa=questions()
-    const views=[t('Identify','识件'),t('Machine','加工'),t('Rehearse','装配演练'),t('Explain','复述'),t('Section','剖视'),t('Rejected paths','受阻方向')+' '+issues.length]
+    const views=[t('Identify','识件'),t('Machine','加工'),t('Rehearse','装配演练'),t('Explain','复述'),t('Section','剖视'),t('Rejected paths','受阻方向')+' '+issues.length,t('Review','计算审阅')]
     const sectional=mode===2&&(trial.teaching()||trial.local>=0)
-    const tools=sectional?'':mode===4?btn('center',t('Center section','中心剖面')):mode===5?btn('mode0',t('Parts','返回识件')):btn('reset',t('Reset','复位'))+btn('minus','−')+btn('plus','＋')+(mode===0?btn('apart',t('Separate','分解'),apart):'')
+    const tools=sectional||mode===6&&checks[index].floor?'':mode===4?btn('center',t('Center section','中心剖面')):mode===5?btn('mode0',t('Parts','返回识件')):btn('reset',t('Reset','复位'))+btn('minus','−')+btn('plus','＋')+(mode===0?btn('apart',t('Separate','分解'),apart):'')
     root.innerHTML='<div class="identity">'+(m.modified?'<span>'+t('Recheck changes ','改版复核 ')+m.modified+'</span>':'')+
       esc(m.brief)+'</div><div class="bar tabs"><strong>'+t('Workshop 3D','三维工艺交底')+'　<small style="display:inline">V'+m.revision+' · mm</small></strong>'+
-      [0,1,4,2,5,3].map(k=>btn('mode'+k,views[k],k===mode,(k===2&&!fit.length)||(k===4&&!detail.length)||(k===5&&!issues.length))).join('')+'</div>'+
+      [0,1,4,2,5,6,3].map(k=>btn('mode'+k,views[k],k===mode,(k===2&&!fit.length)||(k===4&&!detail.length)||(k===5&&!issues.length))).join('')+'</div>'+
       '<div class="zone"><div class="view"><div class="bar"><div class="bar">'+tools+'</div><small>'+
-      (sectional?t('Joint · local section','连接 · 局部剖视'):mode===4?t('Selected feature · nominal section','当前特征 · 名义截面'):mode===5?t('Blocked directions','受阻方向'):mode===0?t('Drag to orbit · tap to select','拖动旋转 · 点选零件或孔位'):t('Drag to orbit · reset to align','拖动旋转 · 复位对正'))+'</small></div>'+
+      (mode===6?t('Evidence only · force arrows are symbolic','审阅示意 · 箭头表示载荷方向，不按力值缩放'):sectional?t('Joint · local section','连接 · 局部剖视'):mode===4?t('Selected feature · nominal section','当前特征 · 名义截面'):mode===5?t('Blocked directions','受阻方向'):mode===0?t('Drag to orbit · tap to select','拖动旋转 · 点选零件或孔位'):t('Drag to orbit · reset to align','拖动旋转 · 复位对正'))+'</small></div>'+
       '<svg id="drawing" viewBox="0 0 720 494" role="img" tabindex="0" aria-label="'+esc(focus())+' · '+(mode===4||mode===5?views[mode]:t('3D model. Arrow keys rotate.','三维模型，方向键旋转。'))+'"></svg>'+
       '<small>'+t('Nominal geometry only · no threads, complete hinge shapes or toolpaths','仅供核对名义几何 · 不含螺纹牙型、完整铰链外形及机床刀路')+
       (apart?t(' · separated for identification only',' · 分解仅供识件'):mode===2?t(' · stop on interference',' · 有干涉时暂停'):'')+'</small></div>'+
       '<div class="detail" aria-live="polite">'+(lesson?'<p class="lead">'+esc(why(lesson))+'</p>':'')+panel()+
       (returnQuestion>=0?btn('retry',t('Try again','返回复述')):'')+'</div></div>'+
+      (evidenceChanged?'<div class="alert">'+t('Review changed. Open the latest guide.','审阅记录已更新，请打开最新工位页。')+'</div>':'')+
       (live?'<div class="bar sync">'+btn('follow',follow?t('Pause following','暂停跟随'):t('Follow agent','跟随 Agent'),follow)+
       '<small>'+t('Local agent view · no answers stored','仅跟随本机同版本视角 · 不保存回答')+'</small></div>':'')+
       '<div class="alert"><b>'+t('HOLD · no release','暂停 · 未放行')+'</b>　'+t('Missing limits ','缺检验限值 ')+m.missing+
@@ -589,6 +711,12 @@ function station(T,m,root){
     if(cmd.startsWith('mode')){
       const k=+cmd.slice(-1),id=focus()
       const first=ops.findIndex(o=>o.parts.includes(id))
+      if(k===6){
+        const related=c=>c.parts.includes(id)
+        const row=checks.find(c=>related(c)&&c.status==='FAIL')||checks.find(c=>c.load&&related(c))||
+          checks.find(c=>c.status==='FAIL')||checks.find(c=>c.load)||checks.find(related)||checks[0]
+        return go(6,checks.indexOf(row))
+      }
       if(k===4)return go(4,Math.max(0,detail.findIndex(x=>x===cut()||(!cut()&&x.part===id))))
       return go(k,k===1?Math.max(0,first):k===0?data.indexOf(part(id)):0)
     }
@@ -604,7 +732,7 @@ function station(T,m,root){
   root.addEventListener('change',ev=>{if(ev.target.id==='choices')go(mode,+ev.target.value)})
   root.addEventListener('input',ev=>{if(ev.target.id==='slice'){slice=ev.target.value/100;draw()}else if(ev.target.id==='slide'&&mode===2)trial.seek(ev.target.value/100)})
   const rotate=(x,y)=>{
-    if(mode>=4||mode===2&&(trial.teaching()||trial.local>=0))return
+    if(mode===4||mode===5||mode===6&&checks[index].floor||mode===2&&(trial.teaching()||trial.local>=0))return
     angle-=x;pitch=clamp(pitch+y,-1.57078,1.57078)
     draw()
   }
@@ -637,7 +765,8 @@ function station(T,m,root){
   document.addEventListener('click',ev=>{
     const a=ev.target.closest('a.scene-link')
     if(a){
-      if(a.dataset.fit)go(2,+a.dataset.fit-1)
+      if(a.dataset.calc)go(6,+a.dataset.calc-1)
+      else if(a.dataset.fit)go(2,+a.dataset.fit-1)
       else go(1,+a.dataset.op-1)
     }
   })
@@ -654,7 +783,10 @@ function station(T,m,root){
           if(r.status===200){
             const cue=await r.json()
             if(follow&&cue.pin===m.pin&&cue.id!==lastCue){
-              lastCue=cue.id;returnQuestion=-1;feedback=null;applyLesson(cue)
+              lastCue=cue.id
+              evidenceChanged=cue.context!==calc.context
+              if(evidenceChanged)redraw()
+              else {returnQuestion=-1;feedback=null;applyLesson(cue)}
               root.scrollIntoView({block:"start"})
             }
           }

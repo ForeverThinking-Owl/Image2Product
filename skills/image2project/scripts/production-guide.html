@@ -85,6 +85,12 @@ tr:has(:target),article:target{background:#fff1c7}summary{margin-top:16px}
 #station .quiz p{margin:5px 0;font-size:14px}
 #station #travel{font-weight:700;font-variant-numeric:tabular-nums}
 #station #playTrial{min-width:72px}
+.proof{overflow-wrap:anywhere}
+.proof td,.proof th{white-space:normal;overflow-wrap:anywhere;min-width:90px}
+.proof td:nth-child(2){min-width:200px}
+.proof h3{margin-top:20px}
+.proof a{display:inline-block;margin-right:6px}
+@media print{.proof td,.proof th,.proof td:nth-child(2){min-width:0}.proof details>*{display:block!important}}
 </style></head>
 <body><input type="checkbox" id="zh"><label for="zh">中文 / English ⇄</label><main><!--CONTENT--></main>
 <script type="application/json" id="station-data"><!--SCENE-DATA--></script>

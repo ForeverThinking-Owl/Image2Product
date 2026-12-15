@@ -31,7 +31,13 @@ def encode(value):
 
 def validate_assessment(item, pin, checks):
     fields = {"revision_sha256", "base_review_sha256", "outcome", "requirements", "usability", "risks", "check_ids"}
-    require(type(item) is dict and set(item) == fields, "Invalid host assessment fields")
+    require(type(item) is dict and set(item)-{"recheck"} == fields, "Invalid host assessment fields")
+    if "recheck" in item:
+        record = item["recheck"]
+        require(type(record) is dict and set(record)=={"finding_sha256","owner","basis"} and
+                isinstance(record["finding_sha256"],str) and re.fullmatch("[a-f0-9]{64}",record["finding_sha256"]) and
+                all(type(record[k]) is str and record[k].isprintable() and record[k].strip() and len(record[k])<=480
+                    for k in ("owner","basis")), "Identify one earlier finding, its reviewer and evidence")
     require(item["revision_sha256"] == pin, "Stale assessment. Read this revision first.")
     require(item["outcome"] in OUTCOMES, "Unsupported assessment outcome")
     for name in ("requirements", "usability", "risks"):
@@ -41,6 +47,32 @@ def validate_assessment(item, pin, checks):
     ids = item["check_ids"]
     require(type(ids) is list and len(ids) <= 32 and all(isinstance(k, str) and k in checks for k in ids)
             and len(set(ids)) == len(ids), "Use unique check IDs from this revision")
+
+
+def validate_followup(items, stage, assessment, checks):
+    """An explicit evidence-backed reply can settle one discussion, never a revision request."""
+    if "recheck" not in assessment:
+        return
+    digest = assessment["recheck"]["finding_sha256"]
+    row = next((r for r in items if r["sha256"]==digest),None)
+    require(row and row["stage"]==stage and row["assessment"]["outcome"]=="DISCUSS" and
+            not any(r["assessment"].get("recheck",{}).get("finding_sha256")==digest and
+                    r["assessment"]["outcome"]=="NO_CONCERN" for r in items),
+            "Reference an open discussion in the same stage and revision")
+    ids = assessment["check_ids"]
+    require(ids and row["assessment"]["check_ids"] and set(ids)==set(row["assessment"]["check_ids"]),
+            "Recheck the original set of cited checks")
+    if assessment["outcome"]=="NO_CONCERN":
+        require(all(checks[k]["status"]=="WITHIN_ASSUMPTIONS" and not checks[k].get("missing") for k in ids),
+                "Do not close failed or incomplete checks")
+    else:
+        require(assessment["outcome"]=="REVISE","Escalate to revision or submit a supported recheck")
+
+
+def open_entries(items):
+    closed = {v["recheck"]["finding_sha256"] for r in items for v in [r["assessment"]]
+              if "recheck" in v and v["outcome"]=="NO_CONCERN"}
+    return [r for r in items if r["assessment"]["outcome"]!="NO_CONCERN" and r["sha256"] not in closed]
 
 
 def read_history(path, pin, checks):
@@ -55,6 +87,7 @@ def read_history(path, pin, checks):
         payload = {k:v for k,v in row.items() if k != "sha256"}
         require(hashlib.sha256(encode(payload)).hexdigest() == row["sha256"], "Invalid review digest")
         validate_assessment(row["assessment"], pin, checks)
+        validate_followup(items[:len(seen)], row["stage"], row["assessment"], checks)
         require(row["assessment"]["base_review_sha256"] == previous, "Invalid review chain")
         previous = row["sha256"]
         seen.add(row["request_id"])
@@ -64,7 +97,7 @@ def read_history(path, pin, checks):
 def history(folder, pin, report, stage=None, submission=None):
     """Read or append under the desktop project lock. Nothing is carried across revisions."""
     path = folder/("host-review-" + pin + ".json")
-    checks = {"V%03d" % i for i in range(1, len(report["checks"])+1)}
+    checks = {"V%03d" % i:c for i,c in enumerate(report["checks"],1)}
     try:
         items = read_history(path, pin, checks)
     except (ValueError, TypeError, KeyError, AttributeError, OSError, RecursionError):
@@ -82,6 +115,7 @@ def history(folder, pin, report, stage=None, submission=None):
             receipt = dict(sha256=previous["sha256"], replayed=True)
         else:
             require(assessment["base_review_sha256"] == base, "Stale host review. Refresh the assessment first.")
+            validate_followup(items,stage,assessment,checks)
             require(len(items) < MAX_REVIEWS, "Host review journal is full for this revision")
             row = dict(stage=stage, request_id=request_id, assessment=assessment,
                        created=datetime.now(timezone.utc).isoformat(timespec="seconds"))
@@ -197,9 +231,10 @@ def summary(doc, pin, report, journal, delivery):
     current = "concept" if facts["required"] else "delivery" if doc["state"] == "REVIEWED" else "scheme"
     latest = {r["stage"]:r for r in journal["entries"]}
     # An additional favorable opinion cannot clear an earlier finding on this revision.
-    concerns = [r for r in journal["entries"] if r["assessment"]["outcome"] != "NO_CONCERN"]
+    concerns = open_entries(journal["entries"])
     facts["open_findings"] = [dict(stage=r["stage"],outcome=r["assessment"]["outcome"],
-                                   request_id=r["request_id"]) for r in concerns]
+                                   request_id=r["request_id"],finding_sha256=r["sha256"],
+                                   check_ids=r["assessment"]["check_ids"]) for r in concerns]
     checks = []
     for number,row in enumerate(rows, 1):
         checks.append(dict(id="V%03d" % number, stage=stage_of(row), area=row["area"],
@@ -254,7 +289,8 @@ def stage_summary(stage, checks, plugin, latest, available, gaps):
         action = "CHECK_RECORDS"
     else:
         action = "USER_REVIEW"
-    return dict(next_action=action, host=outcome or ("PENDING" if available else "UNAVAILABLE"),
+    open_here = [r["request_id"] for r in plugin["open_findings"] if r["stage"]==stage]
+    return dict(next_action=action, unresolved=open_here, host=outcome or ("PENDING" if available else "UNAVAILABLE"),
                 issues=issues, counts=dict(Counter(c["status"] for c in active)), deferred=later)
 
 def needs(view, stage):
@@ -317,6 +353,8 @@ def agent_step(doc, report, view, stage, missing, detail):
     step = dict(action=focus["next_action"])
     if failures:
         step.update(failures=failures[:4], failure_count=len(failures))
+        if ir.get("quality"):
+            step["locate"] = dict(resume,reply="production guide calculation "+failures[0]["id"])
     if focus["next_action"] in ("CHECK_RECORDS","CHECK_HOST_HISTORY"):
         step.update(instruction="Inspect the reported records before relying on this revision.")
     elif failures:
@@ -342,7 +380,7 @@ def agent_step(doc, report, view, stage, missing, detail):
     if not failures and not ir["required"] and stage in ("concept","scheme","detail"):
         fields = ("width_mm","depth_mm","height_mm","thickness_mm","dividers","material","divider_mount")
         step["proposal"] = {k:facts[k]["value"] for k in fields if k in view["plugin"]["proposed"]}
-        if (stage == "scheme" and focus["host"] == "NO_CONCERN" and not focus["issues"]
+        if (stage == "scheme" and focus["host"] == "NO_CONCERN" and not focus["issues"] and not view["plugin"]["open_findings"]
                 and not view["plugin"]["target"]["blockers"]
                 and view["stages"]["detail"]["host"] == "PENDING"):
             step["read"] = dict(resume, review_stage="detail")
@@ -369,6 +407,10 @@ def assessment(store, pin, doc, report, audit, stage=None, submission=None, deta
     if delivery in ("INVALID","FAILED"):
         delivery = "DAMAGED"
     cases, damaged = audit["cases"], audit.get("damaged_cases")
+    if submission and "recheck" in submission[1] and submission[1]["outcome"]=="NO_CONCERN":
+        require(not damaged and audit.get("consistency")!="MISMATCH" and delivery!="DAMAGED" and
+                not any(r.get("current",True) and r["status"]=="FAIL" for r in cases),
+                "Review conflicting specimen or audit evidence before reconsidering a discussion")
     journal = history(store.folder, pin, report, stage, submission)
     view = summary(doc, pin, report, journal, delivery)
     attach_records(view, cases, damaged, audit.get("consistency") == "MISMATCH")
@@ -392,7 +434,7 @@ def assessment(store, pin, doc, report, audit, stage=None, submission=None, deta
         result["plugin"]["field_origins"] = doc["field_origins"]
         result["host"].update(assessments=view["assessments"], history_count=len(journal["entries"]),
                               unresolved=[dict(stage=r["stage"],request_id=r["request_id"],**r["assessment"])
-                                          for r in journal["entries"] if r["assessment"]["outcome"]!="NO_CONCERN"])
+                                          for r in open_entries(journal["entries"])],history=journal["entries"])
         result.update(stages=view["stages"], needs=missing, quantitative=numeric,
                       pending_evidence=view["pending_evidence"],
                       evidence=[c for c in view["checks"] if c["area"]=="evidence"])

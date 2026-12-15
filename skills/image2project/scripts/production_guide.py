@@ -13,6 +13,7 @@ from html import escape
 from pathlib import Path
 
 from library import atomic, read, require
+import calculation_view
 
 QUERIES = {"production guide", "生产交底"}
 TEMPLATE = Path(__file__).with_name("production-guide.html").read_text(encoding="utf-8")
@@ -49,33 +50,46 @@ def review(doc):
     ops = {x["id"]:x for x in ir["operations"]}
     order = ir["sequence"]
     require(len(set(order))==len(order)==len(ops)==len(ir["operations"]) and set(order)==set(ops))
+    def verify(valid,ref):
+        if not valid:
+            raise ValueError("Drawing / operation conflict · "+ref)
+    refs = {c["operation"]:sheet["id"] for sheet in ir["drawings"]["sheets"] for c in sheet.get("cuts",[])}
     seen = set()
     for key in order:
         op = ops[key]
-        require(set(op["predecessors"])<=seen and set(op["part_ids"])<=ir["parts"].keys())
+        verify(set(op["predecessors"])<=seen and set(op["part_ids"])<=ir["parts"].keys(),
+               refs.get(key,"sequence")+" / "+key+" · "+", ".join(sorted(set(op["predecessors"])-seen)))
         seen.add(key)
+    features = {f["hole_id"]:f for f in ir["fabrication"]["features"]}
     cuts = {}
     for sheet in ir["drawings"]["sheets"]:
         if sheet.get("cuts"):
             part = ir["parts"][sheet["part"]]
             plane = "uvn".replace(sheet["face"][0],"")
-            require(plane==sheet["plane"] and sheet["axes"]=="".join(part["axes"]["uvn".index(a)] for a in plane))
+            ref = sheet["id"]+" / "+", ".join(c["operation"] for c in sheet["cuts"])
+            verify(plane==sheet["plane"] and sheet["axes"]=="".join(part["axes"]["uvn".index(a)] for a in plane),ref)
         for cut in sheet.get("cuts",[]):
             key = cut["operation"]
-            require(key not in cuts and key in ops and order[cut["step"]-1]==key
-                    and ops[key]["part_ids"]==[sheet["part"]] and sheet["face"]==cut["face"])
-            require((ops[key].get("datum")=="FINISHED")==("finished_point_mm" in cut))
+            ref = sheet["id"]+" / "+key
+            verify(key not in cuts and key in ops and order[cut["step"]-1]==key
+                    and ops[key]["part_ids"]==[sheet["part"]] and sheet["face"]==cut["face"] and plane==cut["plane"],ref)
+            verify((ops[key].get("datum")=="FINISHED")==("finished_point_mm" in cut),ref)
             if cut["kind"]=="SUPPORT_BORE":
+                original = features[cut["id"]]
+                if not (original["part_id"]==sheet["part"] and original["entry_face"]==cut["face"] and
+                        cut["point_mm"]==[original["local_entry_mm"][a] for a in plane] and
+                        original["depth_mm"]==cut["depth_mm"] and original["diameter_mm"]==cut["diameter_mm"]):
+                    raise ValueError("Drawing mismatch "+sheet["id"]+" / "+key)
                 axis = part["axes"]["uvn".index(sheet["face"][0])]
-                require(cut["direction"]==("-" if sheet["face"].endswith("_max") else "+")+axis)
+                verify(cut["direction"]==("-" if sheet["face"].endswith("_max") else "+")+axis,ref)
                 require(ops[key]["entry_face"]==cut["face"] and ops[key]["feature"]==cut["id"])
             bands = ["band:"+sheet["part"]+":"+edge for edge,row in part["edges"].items() if row["band_mm"]]
             if "finished_point_mm" in cut:
                 expected = [x+part["edges"][edge]["band_mm"] for x,edge in zip(cut["point_mm"],("uMin","vMin"))]
-                require(plane=="uv" and bands and cut["finished_point_mm"]==expected and
-                        all(band in seen and order.index(band)<order.index(key) for band in bands))
+                verify(plane=="uv" and bands and cut["finished_point_mm"]==expected and
+                        all(band in seen and order.index(band)<order.index(key) for band in bands),ref)
             else:
-                require(all(band in seen and order.index(key)<order.index(band) for band in bands))
+                verify(all(band in seen and order.index(key)<order.index(band) for band in bands),ref)
             cuts[key] = cut
     quality = ir["quality"]
     for check in quality["characteristics"].values():
@@ -425,7 +439,7 @@ def render(doc,pin,summary):
                    tr("Substrate","净板"),tr("Edge · thickness","封边 · 厚度"),tr("Finished","成品")],rows)
     fittings = "　".join(e(x["sku"])+" × "+e(x["quantity"]) for x in plan["bom"])
     stages = [tr("Identify","核图领料"),tr("Sequence","加工顺序"),tr("Setups","加工定位"),
-              tr("Trial fit","装配预演"),tr("Inspection","首检交接")]
+              tr("Trial fit","装配预演"),tr("Inspection","首检交接"),tr("Calculations","计算审阅")]
     nav = ''.join(jump("s"+str(i),str(i)+"　"+title) for i,title in enumerate(stages,1))
     def heading(i,desc):
         return '<h2 id="s'+str(i)+'">0'+str(i)+'　'+stages[i-1]+'</h2><p>'+tr(*desc)+'</p>'
@@ -474,6 +488,10 @@ def render(doc,pin,summary):
         body.append('<section class="warn"><b>'+tr("Stop and isolate work in progress. Check against the prior revision.",
                     "改版复核 · 暂停流转，隔离在制件，核对原版与现版。")+'</b>')
         rows = []
+        affected = [x["id"][5:] for x in summary["changes"] if x["id"].startswith("Part ")]
+        if affected:
+            body.append('<p>'+tr("Check cut stock, drilled parts and fitted assemblies containing these parts",
+                                "核查已下料、已制孔的零件及含以下零件的在装总成")+' · '+e(" / ".join(affected))+'</p>')
         for change in summary["changes"]:
             key = change["id"]
             if key.startswith("Part "):
@@ -653,6 +671,10 @@ def render(doc,pin,summary):
     for item in ir.get("actions",[]):
         body.append('<p>'+e(item["target"])+' · '+e(item["reason"])+'　'+e(item["recommendation"])+'</p>')
     body.append('<small>'+tr("Review digest","审阅摘要")+'　'+e(doc["review_sha256"])+'</small>')
+    calc = summary["calculation"]
+    body.append(heading(6,("Read each result with its assumptions. Specimen events and advisory notes are separate.",
+                            "逐项核对计算结果与适用条件。试件记录、Agent 意见与 Core 结论分别保留。")))
+    body.append(calculation_view.appendix(calc,tr,e,jump,table))
     template = TEMPLATE
     if any("\u4e00"<=ch<="\u9fff" for ch in doc["brief"]):
         template = template.replace('id="zh"','id="zh" checked')
@@ -660,7 +682,7 @@ def render(doc,pin,summary):
         module,script,policy = viewer()
         model = scene_data(ir)
         require(isinstance(pin,str) and re.fullmatch(r"[a-f0-9]{64}",pin))
-        model.update(revision=doc["revision"],pin=pin,lesson=summary.get("lesson"),
+        model.update(calculation=calc,revision=doc["revision"],pin=pin,lesson=summary.get("lesson"),
                      failed=summary["failed_checks"],missing=missing,
                      brief=doc["brief"],modified=len(summary["changes"]))
         payload = json.dumps(model,separators=(",",":"),ensure_ascii=True,allow_nan=False).replace("<","\\u003c")
@@ -720,6 +742,10 @@ def lesson_request(text):
             return {}
         if raw.startswith(key+" "):
             args = raw[len(key):].split()
+            if len(args)==2 and args[0] in ("calculation","计算") and re.fullmatch(r"v[0-9]{3,6}",args[1]):
+                n = int(args[1][1:])
+                if n>0 and args[1]=="v%03d"%n:
+                    return dict(topic="calculation",step=n)
             if len(args)!=2 or args[0] not in TOPICS or not re.fullmatch(r"[1-9][0-9]{0,3}",args[1]):
                 raise ValueError("Use production guide and a topic with the exact step number")
             return dict(topic=TOPICS[args[0]],step=int(args[1]))
@@ -776,8 +802,8 @@ def conflicts(install):
     return sorted(rows,key=lambda r:not any(b.startswith("fixture:") or b=="workspace" for b in r["blockers"]))
 
 
-def signal(workspace,pin,lesson):
-    notice = dict(pin=pin,topic=lesson["topic"],step=lesson["step"],id=secrets.token_hex(8),created=time.time())
+def signal(workspace,pin,lesson,context):
+    notice = dict(pin=pin,context=context,topic=lesson["topic"],step=lesson["step"],id=secrets.token_hex(8),created=time.time())
     atomic(workspace/".presentation-focus",json.dumps(notice).encode())
 
 
@@ -785,9 +811,15 @@ def snapshot(store,pin,doc,plugin,failures,host,lesson=None):
     folder = store.folder
     require(doc["project_id"]==folder.name)
     summary = review(doc)
-    if lesson:
-        summary["lesson"] = lesson_for(doc["product_ir"],lesson)
     prior = store.fetch(doc["parent"]) if doc.get("parent") else None
+    calc = calculation_view.packet(store,pin,doc,prior,plugin["delivery"])
+    summary["calculation"] = calc
+    if lesson and lesson["topic"]=="calculation":
+        require(1<=lesson["step"]<=len(calc["checks"]))
+        r = calc["checks"][lesson["step"]-1]
+        summary["lesson"] = dict(lesson,check_id=r["id"],target=r["target"])
+    elif lesson:
+        summary["lesson"] = lesson_for(doc["product_ir"],lesson)
     delta = changes(prior["product_ir"],doc["product_ir"]) if prior else []
     summary.update(open_findings=plugin["open_findings"],failed_checks=failures,process_review=host,
                    delivery=plugin["delivery"],changes=delta,responsible=["QUALITY","PROCESS_ENGINEERING"])

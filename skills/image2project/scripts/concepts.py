@@ -12,7 +12,7 @@ SECTIONS = ("deck_mm", "web_mm", "post_mm", "rail_height_mm")
 SCORES = {"volume": "volume_mm3", "parts": "part_count", "deflection": "deflection_mm"}
 LIMITS = ("min_opening_mm", "min_clear_height_mm", "max_parts")
 REQUIRED = {"intent", "surface", "access", "sections"}
-OPTIONAL = {"service", "objective", "max_rounds", "screen", *LIMITS}
+OPTIONAL = {"verify_grid","service", "objective", "max_rounds", "screen", *LIMITS}
 # No part IDs, stock selections, hardware or service evidence are rebound by a topology change.
 ENVELOPE = {"width_mm", "height_mm", "depth_mm", "width_limit_mm", "height_limit_mm", "depth_limit_mm"}
 COMMON = ENVELOPE | {"purpose", "material", "band_mm", "load_N", "deflection_limit_mm", "design_constraints"}
@@ -27,6 +27,7 @@ def validate(options):
     require(options["surface"] in ("continuous", "seams_allowed"), "Specify whether deck seams are acceptable")
     require(options.get("objective", "volume") in SCORES, "Unknown concept objective")
     integer(options.get("max_rounds", design_loop.ROUNDS), "max_rounds", 1, 4)
+    require(type(options.get("verify_grid",False)) is bool,"Use a boolean for verify_grid")
     sizes = options["sections"]
     require(isinstance(sizes, dict) and set(sizes) <= set(SECTIONS) and "deck_mm" in sizes
             and ("post_mm" in sizes) == ("rail_height_mm" in sizes)
@@ -124,6 +125,33 @@ def rank(row, objective):
             len(row["failed_metrics"]), score(objective), score("volume"), score("parts"), row["id"])
 
 
+def verify_grid(req,sizes,search):
+    """Exhaust only the single-bay, access-compatible section grid, separate from the ranked search."""
+    original = {fingerprint(r["spec"]):r for r in search}
+    visited,extra,excluded = [],[],[]
+    for conflicts,seed in systems(sizes,req):
+        names = [key for key in SECTIONS if key in seed]
+        for values in product(*(sizes[k] for k in names)):
+            spec = dict(seed,**dict(zip(names,values)))
+            if conflicts:
+                excluded.append(spec)
+                continue
+            require(len(visited)<32,"Narrow the single-bay verification grid to 32 compatible combinations")
+            found = original.get(fingerprint(spec))
+            report = concept_review.evaluate(spec,req)
+            if found:
+                require(fingerprint(report)==found["report_sha256"],"Grid replay differs from the reviewed candidate")
+                row = found
+            else:
+                row = dict(report,id="G%02d"%(len(extra)+1),spec=spec,report_sha256=fingerprint(report),
+                           method="GRID_ONLY",panel_draft=False)
+                extra.append(row)
+            visited.append(row["id"])
+    return dict(scope="Single bay, declared sections only",combinations=len(visited)+len(excluded),
+                checked=visited,excluded=excluded,supplement=extra,
+                passed=[r["id"] for r in [*search,*extra] if r["id"] in visited and r["status"]=="WITHIN_ASSUMPTIONS"])
+
+
 def compare(doc, options):
     sizes = validate(options)
     facts = doc["product_ir"]["facts"]
@@ -186,6 +214,7 @@ def compare(doc, options):
                 screen=req.get("screen"), outside_screen=excluded, draft_inputs=draft_inputs, candidates=rows,
                 envelope_basis={k: facts[k]["basis"] for k in concept_review.DIMENSIONS},
                 missing=rows[0]["missing"], winner=best and best["id"],
+                grid=verify_grid(req,sizes,rows) if options.get("verify_grid") else None,
                 convergence=dict(method="FUNCTIONAL", history=history, rounds=len(history), max_rounds=rounds,
                                  evaluations=len(rows), stop=stop))
 
@@ -227,11 +256,25 @@ def handoff(response, study, guided):
     else:
         action = "REVISE_CONCEPT"
         message = "Explain the limiting checks. Change the permitted sections or functional assumptions only with new input."
+    grid = study.get("grid")
+    supplemental = [r["id"] for r in grid["supplement"] if r["id"] in grid["passed"]] if grid else []
+    if supplemental and "concept_warning" not in response:
+        message = ("Explain the separately checked matches "+", ".join(supplemental)+
+                   " and their trade-offs. Use view full for scope and report hashes. "
+                   "These checks are read-only. Keep the original ranking and stop reason.")
+        if not lead:
+            action = "REVIEW_CONCEPT"
     result = dict(study, next=action, panel_drafts=eligible, instruction=message)
     if lead in eligible:
         result["concept_draft"] = dict(study_sha256=study["study_sha256"], candidate_id=lead)
     if guided:
-        keys = ("id", "status", "round", "method", "parent", "spec", "metrics", "failed_metrics", "panel_draft")
+        keys = ("id", "report_sha256", "status", "round", "method", "parent", "spec", "metrics", "failed_metrics", "panel_draft")
+        if study.get("grid"):
+            grid = study["grid"]
+            result["grid"] = dict(combinations=grid["combinations"],checked=grid["checked"],passed=grid["passed"],
+                                  supplemental_ids=[x["id"] for x in grid["supplement"]],
+                                  supplement=[{k:x[k] for k in ("id","report_sha256","status","metrics","spec")}
+                                              for x in grid["supplement"]])
         result["candidates"] = [{k: row[k] for k in keys} for row in study["candidates"]]
         focus = study["candidates"][0]
         result["focus"] = {k: focus[k] for k in ("id", "members", "connections", "load_paths", "checks", "limitations")}

@@ -26,6 +26,9 @@ article p,details{margin-top:12px;font-size:.9rem}article p{padding:8px;border-l
 .failure{border-color:#bd492e}details{border-top:1px solid #dae4df;padding-top:10px}
 summary{cursor:pointer;font-weight:650}ul{margin:6px 0;padding-left:18px}li{padding:2px}
 footer{padding:20px 0}code{user-select:all}article{break-inside:avoid}
+.matrix{overflow:auto;margin-bottom:22px}table{width:100%;border-collapse:collapse;background:white}
+td,th{padding:7px;border-bottom:1px solid #dce7e4;white-space:nowrap;text-align:right}
+a,.calc summary{color:#00675d;font-weight:bold}article:target{outline:3px solid #d47637}
 @media print{body,header{background:white;color:#163a38}header dt,header small{color:#375c57}.board{grid-template-columns:1fr 1fr}}
 """
 
@@ -58,7 +61,7 @@ def entry(name, value):
     return f"<div><dt>{name}</dt><dd>{value}</dd></div>"
 
 
-def projection(members, identity):
+def projection(members, identity, highlight=None):
     # Look from +X, -Y, +Z. The low Y face is the front of the product.
     def project(x, y, z):
         return (x+y)*sqrt(3)/2, (x-y)/2-z
@@ -87,6 +90,8 @@ def projection(members, identity):
         role = member.get("role") or member.get("kind")
         deck = "deck" in str(role).lower() or "deck" in str(member.get("kind")).lower()
         shades = ("#d7a562","#ad7539","#f8d597") if deck else ("#83bdb2","#48877e","#c7e4dc")
+        if highlight:
+            shades = ("#e97a38","#b8431d","#ffb269") if member["id"]==highlight else ("#bad2ce","#8db3af","#dce8e6")
         svg.append(f'<g><title>{text(member.get("id"))} · {text(role)}</title>')
         for face, tint in zip(((0,4,5,1), (4,6,7,5), (1,5,7,3)), shades):
             points = " ".join(f"{200+(x-cx)*scale:.2f},{104+(y-cy)*scale:.2f}"
@@ -106,6 +111,63 @@ def check_line(check):
             f' · limit {number(check.get("limit"), unit)}')
 
 
+def calculation(row):
+    checks = [c for c in row.get("checks",[]) if c["metric"]=="deflection_mm"]
+    if not checks or not row.get("beam_cases"):
+        return ""
+    c,m = checks[0],row["metrics"]
+    out = ['<details class="calc"><summary>Assembly deflection · '+label(c["status"])+
+           ' · margin '+number(c["margin"],"mm")+'</summary>',
+           '<p>Peak deck + peak rail = '+number(m["deck_deflection_mm"])+' + '+number(m["rail_deflection_mm"])+' = '+
+           number(m["deflection_mm"],"mm")+' · limit '+number(c["limit"],"mm")+'</p>',
+           '<p>δ = 5WL³ / (384EI) · I = bh³ / 12. Each span uses a uniform total load and simple supports. '+
+           'Only peaks are combined. Joint strength, whole-body stability and a stress field are outside this estimate.</p>']
+    for beam in row["beam_cases"]:
+        q = beam["inputs"]
+        out.append('<details><summary>'+text(beam["target"])+' · '+number(beam["deflection_mm"],"mm")+'</summary>'+
+                   projection(row["members"],text(row["id"]),beam["target"])+'<small>W = '+number(q["total_load_N"],"N")+
+                   ' · E = '+number(q["elastic_modulus_MPa"],"MPa")+' · L × b × h = '+
+                   ' × '.join(number(q[k]) for k in ("span_mm","depth_mm","thickness_mm"))+' mm</small></details>')
+    return "".join(out)+'</details>'
+
+
+def comparison(study):
+    grid = study.get("grid")
+    if not grid:
+        return ""
+    by_id = {r["id"]:r for r in [*study["candidates"],*grid["supplement"]]}
+    rows = [by_id[k] for k in grid["checked"]]
+    out = ['<section><h2>Independent single-bay replay</h2><p>Combinations · '+str(grid["combinations"])+
+           ' · excluded by opening / screen rules · '+str(len(grid["excluded"]))+' · checked · '+str(len(rows))+
+           ' · covered by original search · '+str(len(rows)-len(grid["supplement"]))+
+           '</p><p>G rows are supplemental checks only. Original ranking and stop reason are unchanged.</p></section>']
+    if rows:
+        base = min((r for r in study["candidates"] if r["id"] in grid["checked"]
+                    and not set(r["failed_metrics"])-{"deflection_mm"}
+                    and r["metrics"].get("deflection_mm") is not None),
+                   key=lambda r:r["metrics"]["deflection_mm"],default=None)
+        if base:
+            out.append('<p>Changes in peak, height and opening are relative to the lowest original peak without another failed check · '+
+                       text(base["id"])+'. Positive means larger. Verdict uses unrounded results.</p>')
+        out.append('<div class="matrix"><table><thead><tr><th>Candidate</th><th>Deck / post / rail (mm)</th>'+
+                   '<th>Peak (mm)</th><th>Height (mm)</th><th>Opening (mm)</th><th>Volume (mm³)</th><th>Verdict</th></tr></thead><tbody>')
+        for r in rows:
+            key = text(r["id"])
+            spec = " / ".join(number(r["spec"].get(k)) for k in ("deck_mm","post_mm","rail_height_mm"))
+            cells = ""
+            for k in ("deflection_mm","clear_height_mm","opening_mm","volume_mm3"):
+                current = r["metrics"].get(k)
+                val = number(current)
+                if base and r!=base and k!="volume_mm3" and current is not None and base["metrics"].get(k) is not None:
+                    delta = current-base["metrics"][k]
+                    val += "<small> Δ "+("+" if delta>0 else "")+number(delta)+"</small>"
+                cells += "<td>"+val+"</td>"
+            out.append('<tr><td><a href="#row-'+key+'">'+key+'</a></td><td>'+spec+'</td>'+cells+
+                       '<td>'+label(r["status"])+'</td></tr>')
+        out.append("</tbody></table></div>")
+    return "".join(out)
+
+
 def card(row, winner):
     identity, spec = text(row.get("id")), row.get("spec") or {}
     status = row.get("status")
@@ -121,11 +183,13 @@ def card(row, winner):
     members = row.get("members") or []
     metrics = row.get("metrics") or {}
     values = "".join(entry(name, number(metrics.get(key), unit)) for key,name,unit in OUTPUTS)
-    content = [f'''<article class="{"lead" if lead else ""}"><div class="row">
-        <small>{"Leading concept · " if lead else ""}Round {text(row.get("round"))}{parent}</small>
+    content = [f'''<article id="row-{identity}" class="{"lead" if lead else ""}"><div class="row">
+        <small>{"Leading concept · " if lead else ""}{"Supplemental" if row.get("method")=="GRID_ONLY" else "Round "+text(row.get("round"))}{parent}</small>
         <b class="{tone}">{label(status)}</b></div><h2>{identity} · {support}</h2>
         <small>Span {span} · Bays {text(spec.get("bays"))}{closed}</small>
         <figure>{projection(members, identity)}<figcaption>{sizes}</figcaption></figure><dl>{values}</dl>''']
+    content.append(calculation(row))
+    content.append("<small>Report SHA-256 · "+text(row.get("report_sha256"))+"</small>")
     passed = []
     for check in row.get("checks") or []:
         if check.get("status") == "PASS":
@@ -171,6 +235,9 @@ def render(study):
         inputs.append(entry("Outside this screen", ", ".join(map(label, excluded))))
     intent = "<p><strong>Function</strong> · " + text(study["intent"]) + "</p>" if study.get("intent") else ""
     cards = "".join(card(row, winner) for row in rows)
+    grid = study.get("grid") or {}
+    if grid.get("supplement"):
+        cards += "".join(card(row,None) for row in grid["supplement"])
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -181,5 +248,5 @@ def render(study):
     <section aria-label="Requirements"><dl>{"".join(inputs)}</dl>
     <p>Ranked under the stated assumptions. These diagrams show proposed members only.
     A missing result remains open. This study grants no design approval or production release.</p></section>
-    <div class="board">{cards or "<p>No candidates were returned.</p>"}</div>
+    {comparison(study)}<div class="board">{cards or "<p>No candidates were returned.</p>"}</div>
     <footer>Study SHA-256 · <code>{text(study.get("study_sha256"))}</code></footer></main></body></html>'''

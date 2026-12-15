@@ -35,6 +35,9 @@ export function desktopTools(){
     required:['revision_sha256','base_review_sha256','outcome','requirements','usability','risks','check_ids'],
     properties:{revision_sha256:digest,base_review_sha256:{anyOf:[digest,{type:'null'}]},
       outcome:{type:'string',enum:['NO_CONCERN','DISCUSS','REVISE']},requirements:note,usability:note,risks:note,
+      recheck:{type:'object',additionalProperties:false,required:['finding_sha256','owner','basis'],
+        description:'Explicit same-stage follow-up on one open DISCUSS finding. Use identical check_ids. Only a verified in-scope check permits NO_CONCERN. Never closes REVISE or grants release.',
+        properties:{finding_sha256:digest,owner:note,basis:note}},
       check_ids:{type:'array',maxItems:32,uniqueItems:true,items:{type:'string',pattern:'^V[0-9]{3,}$'}}}}
   const axis=maximum=>({type:'array',minItems:1,maxItems:15,items:{type:'number',minimum:1,maximum}})
   const scalar={type:['number','string']}
@@ -72,6 +75,7 @@ export function desktopTools(){
         properties:{source:{type:'string',minLength:1,maxLength:240},load_N:{type:'number',minimum:1e-9,maximum:1e9},
           elastic_modulus_MPa:{type:'number',minimum:1e-9,maximum:1e9},deflection_limit_mm:length}},
       objective:{type:'string',enum:['volume','parts','deflection'],default:'volume'},
+      verify_grid:{type:'boolean',description:'Separately replay up to 32 access-compatible single-bay combinations. Supplemental G IDs are read-only and never search winners.'},
       max_rounds:{type:'integer',minimum:1,maximum:4,default:3}
     }}
   resume.inputSchema.properties.concept_draft={

@@ -13,7 +13,7 @@ FILES = ("inspection.html","inspection-results.csv","findings.csv","inspection-r
 HEADER = "revision_sha256 id sheet mark face nominal unit value error_mm".split()
 
 
-def evidence(store, versions, files):
+def evidence(store, versions, files, *, selected=None):
     """Walk only committed event heads. A broken chain must not hide the design."""
     seen = set()
     heads = []
@@ -36,10 +36,19 @@ def evidence(store, versions, files):
             state = proof["state"]
             event = json.loads(read(folder/"event.json",manifest["files"]["event.json"]))
             pin = state["revision_sha256"]
+            if selected is not None and pin not in versions:
+                versions[pin] = dict(number=store.fetch(pin)["revision"],key=pin+"/")
             require(pin in versions and versions[pin]["number"]==proof["revision"]==event["revision"]
                     and event["pin"]==pin and proof["project_id"]==store.folder.name
                     and proof["history"][-1]==event and len(proof["history"])==state["event"]
                     and (prior is None or prior["history"][:-1]==proof["history"]))
+            if selected is not None and pin==selected:
+                require(proof["plan_sha256"]==versions[pin]["plan"])
+                measured = {key:{k:v for k,v in result.items() if k in ("value","error_mm","status","margin_mm")}
+                            for key,result in state["outcome"]["results"].items() if result.get("value") is not None}
+                versions[pin].setdefault("verified",[]).append(dict(case=state["case_id"],event=state["event"],
+                    specimen=state["specimen"],mode=state["mode"],status=state["outcome"]["status"],
+                    digest=digest,readings=measured,findings=list(state["outcome"]["findings"])))
             pending.append((digest,folder,manifest,versions[pin],state))
             prior,digest = proof,manifest["parent"]
         require(prior and prior["state"]["event"]==1)
@@ -56,6 +65,17 @@ def evidence(store, versions, files):
                 status=state["outcome"]["status"],acquisitions=state["acquisitions"]))
     for version in versions.values():
         version.get("evidence",[]).sort(key=lambda item:(item["case"],-item["event"]))
+
+
+def for_review(store,pin,doc):
+    if not (store.folder/"quality-index").exists():
+        return [],False
+    page = dict(number=doc["revision"],key=pin+"/",plan=doc["product_ir"]["quality"]["plan_sha256"])
+    try:
+        evidence(store,{pin:page},{},selected=pin)
+        return sorted(page.get("verified",[]),key=lambda r:(r["case"],-r["event"])),False
+    except (OSError,KeyError,ValueError,TypeError,AttributeError,IndexError,RecursionError):
+        return [],True
 
 
 def filled_rows(template,content):

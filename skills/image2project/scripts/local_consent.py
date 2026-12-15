@@ -10,7 +10,8 @@ from library import Projects, atomic, read, review_file
 def binding(doc, pin, report, journal):
     target = comparison(doc)
     # An additional opinion cannot silently resolve a concern on the same model.
-    unresolved = any(r["assessment"]["outcome"]!="NO_CONCERN" for r in journal["entries"])
+    from collaborative_review import open_entries
+    unresolved = open_entries(journal["entries"])
     if (target["draft_only"] or target["blockers"] or not journal["available"]
             or unresolved
             or any(c["status"]=="FAIL" for c in report["checks"])
