@@ -80,10 +80,108 @@ def rejected(study):
     return list(groups.values())
 
 
+def assess_trials(study,ir,report,rules,revision):
+    """Rebuild a diverse shortlist against exactly the same facts, rule pack and next revision."""
+    from decimal import Decimal
+    from decision_view import geometry
+    from i2p_domain import design_facts, design_optimization as core, engineering_review
+    from i2p_domain.design import fingerprint
+    from i2p_domain.contracts import require
+
+    require(study["baseline_sha256"]==report["report_sha256"],"Changed report during candidate review")
+    winner = study.get("winner")
+    available = [r for r in study["candidates"] if r["status"] in ("IMPROVED","NO_GAIN")]
+    short = []
+    if winner:
+        require(winner in available and winner["status"]=="IMPROVED","Unverified decision")
+        short.append(winner)
+    ranked = sorted(available,key=lambda r:(r.get("pareto") is False,-Decimal(r["improvement"]),len(r["changes"]),r["id"]))
+    def signature(row):
+        metrics = row["metrics"]
+        return tuple(metrics.get(k) for k in ("deflection","max_span_mm","reserve_N","stability_margin_mm",
+                                              "parts","features","hardware","net_yield","cost","clearance_mm"))
+    # Prefer additional improvements to negative controls, then diversify change families.
+    for diverse,positive in ((True,True),(False,True),(True,False),(False,False)):
+        for row in ranked:
+            if len(short)>=3:
+                break
+            if positive and row["status"]!="IMPROVED":
+                continue
+            if any(signature(x)==signature(row) for x in short):
+                continue
+            if diverse and (row.get("pareto") is False or
+                    any(set(row["changes"])==set(x["changes"]) for x in short)):
+                continue
+            short.append(row)
+    evidence = {}
+    for row in short:
+        patch = row["changes"]
+        future = design_facts.apply_facts(ir["facts"],{},patch,{},revision,parts=ir["parts"])
+        core.mark_trial(future,patch)
+        model,replay = engineering_review.calculate(future,rules,ir.get("appearance"))
+        require(replay["report_sha256"]==row["report_sha256"]==row["metrics"]["report_sha256"] and
+                replay["experience"]["pack_sha256"]==report["experience"]["pack_sha256"] and
+                not any(x["status"]=="FAIL" for x in replay["checks"]),"Shortlist replay did not match the trial")
+        evidence[row["id"]] = geometry(model,replay)
+    if evidence:
+        study.pop("study_sha256")
+        study["replay"] = evidence
+        study["study_sha256"] = fingerprint(study)
+    return study
+
+
+def comparison_record(study):
+    """Keep a compact comparison for the offline guide. Never reconstruct draft arguments here."""
+    from i2p_domain.design import fingerprint
+    winner = study["winner"]
+    data = pick(study,"baseline_sha256","study_sha256","baseline","weights","objective","strategy",
+                "status","next","missing","convergence","generated","replay","load_scope")
+    data["selected"] = winner["id"] if winner else None
+    data["candidates"] = []
+    for row in study["candidates"]:
+        item = pick(row,"id","round","method","parent","changes","reason","status","report_sha256",
+                    "improvement","pareto","failed_count","missing","new_unpriced_items","new_open_fits",
+                    "unresolved_joints","violations","rechecked","failed_checks","metrics")
+        item["from"] = {k:study["variables"][k]["current"] for k in row["changes"]}
+        data["candidates"].append(item)
+    return dict(data,comparison_sha256=fingerprint(data))
+
+
+def explain(data):
+    rows = data["candidates"]
+    replay = data.get("replay",{})
+    base = data.get("baseline",{})
+    from decision_view import rationale
+    selected = data["selected"]
+    summary = dict(rationale=rationale(data),selected=selected,objective=data["objective"],weights=data.get("weights",{}),
+                   study_sha256=data["study_sha256"],report_sha256=data["baseline_sha256"],
+                   evaluated=len(rows),rejected=sum(r["status"]=="REJECTED" for r in rows),
+                   stop=data["convergence"]["stop"],missing=data.get("missing",[]),
+                   authority="COMPARISON_ONLY",production_release="NONE",shortlist=[])
+    for row in sorted((x for x in rows if x["id"] in replay),key=lambda x:x["id"]!=selected):
+        m = row["metrics"]
+        delta = {key:m[key]-base[key] for key in ("deflection","max_span_mm","net_yield","clearance_mm","reserve_N",
+                 "stability_margin_mm","features","parts","hardware","cost","open_fit_count")
+                 if m.get(key) is not None and base.get(key) is not None}
+        summary["shortlist"].append(dict(id=row["id"],changes=row["changes"],delta=delta,
+               report_sha256=row["report_sha256"],points=m.get("score",{}).get("points"),gain=row["improvement"],
+               critical_target=m.get("critical_target"),remaining=m["blocking"],
+               missing=replay[row["id"]]["missing"],rechecked=row.get("rechecked",[])[:4]))
+    if selected:
+        summary["instruction"] = ("Show the selected trial, its rechecked failures and the strongest alternatives. "
+            "Explain changed dimensions, access, load scope, fabrication effort and missing evidence. "
+            "Preserve all outstanding objections. Compare explicit permitted choices before any authorized draft.")
+    else:
+        summary["instruction"] = ("No recommended change. Keep this revision. Explain rejected trials and the stopping reason. "
+            "Obtain missing evidence or different permitted choices before another search.")
+    return summary
+
+
 def remember(study):
     # Preserve a bounded explanation of an automatic comparison with its draft.
     # Never authorize a later change from this record or import a private rule pack.
     saved = pick(study,"baseline_sha256","objective","strategy","convergence","missing","status","next")
+    saved["comparison"] = comparison_record(study)
     saved["rejections"] = rejected(study)[:15]
     saved["lineage"] = lineage(study)
     if study["winner"]:

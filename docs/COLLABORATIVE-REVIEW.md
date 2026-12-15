@@ -95,6 +95,14 @@ The drawing follows the full-span uniform-load elastic curve in the [FE Referenc
 
 The concept comparison uses the original candidate with the smallest available peak and no other failed check in the displayed set. Select a candidate to see changed sections, matching member inputs, component peaks, opening, height and volume. Each pair is scoped to a single study. Selection is read-only and does not alter convergence or the winner.
 
+## Autonomous repair comparisons
+
+A start or edit runs the local search before recording the revision. Core rejects failed engineering checks, missing required inputs, lost evidence and constraint violations. For a failed span with stock yield available and no conflicting declared priority or physical gain threshold, the plugin requests Core's balanced ranking. Its default weights are 4 for deflection, 2 each for net yield and feature count, and 1 each for parts and hardware. Fifty points denotes the baseline. These weights encode preferences only. The comparison keeps cost, strength evidence, access, qualified joints and stability visible even when a field has no score. An explicit objective or weights take precedence. Contact alternatives remain separate and must come from the project.
+
+The plugin replays up to three distinct outcomes against the original facts, next revision, pinned engine and rule pack. It includes the selected trial, prefers diverse eligible improvements, and can show non-improving controls. A replay must reproduce the original candidate report digest. The signed-off workflow is unchanged. Agent suggestions cannot confirm an edit, a physical cause, an allowable stress, approval or export.
+
+Read decision.comparison for the shortlist, metric deltas, relative points, unmeasured criteria, stop reason and report digests. Open files.decision for the matching read-only Web report. An explicit comparison produces its own snapshot. The workspace retains the automatic comparison bound to that revision. Selection on a page only switches views. Refer to the current journal and specimen evidence before acting. Compare newly authorized choices in a separate request before submitting an authorized draft.
+
 ## Reading evidence
 
 The Web workspace checks the files named in the delivery manifest. Only the full application audit can report a verified delivery. Design requirements for a physical test remain in the archived report. The separate specimen summary counts the latest event for each case on this revision. Reported observations and simulations remain distinct. A failed record or broken history is surfaced independently of the host opinion. An unresolved support path or floor contact can require input before any numerical verdict exists. Such inputs appear in the grouped needs without adding check IDs or changing the recorded counts.

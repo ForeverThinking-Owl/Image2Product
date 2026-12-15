@@ -6,7 +6,8 @@ from functools import partial
 
 from itertools import islice
 
-from decision import decide, remember
+from decision import decide, remember, assess_trials, comparison_record, explain
+import decision_view
 import collaborative_review as joint
 import design_target
 import design_loop
@@ -175,6 +176,14 @@ class Session:
     def study(self,store,ir,report,rules,revision,options,prior=()):
         reason = report["structural_reasoning"]
         inferred = "stability_margin_mm" if "floor_contacts_mm" in options.get("choices",{}) else reason["objective"]
+        # For a failed span prefer Core's multi-objective screen when the yield input is available.
+        # Preserve explicit objectives and thresholds expressed in physical units.
+        if (reason["strategy"]=="REDUCE_DEFLECTION" and inferred=="deflection" and
+                "objective" not in options and not options.get("min_gain") and
+                (ir.get("materials",{}).get("metrics") or {}).get("net_yield") is not None):
+            preferred = ir["facts"].get("design_constraints",{}).get("value",{}).get("objective")
+            if preferred in (None,"balanced"):
+                inferred = "balanced"
         objective = options.get("objective",inferred or "deflection")
         rounds = options.get("max_rounds",design_loop.ROUNDS)
         choices = comparison_choices(self.correction_scope,options.get("choices"),objective,rounds)
@@ -183,8 +192,9 @@ class Session:
         hints = []
         if not choices and options.get("reuse_experience",True):
             hints = recall(self.root,store.key,ir,reason["strategy"])
-        return design_loop.run(ir,report,rules,revision,objective,choices,options.get("weights"),hints,
-                               rounds,options.get("min_gain",0),prior)
+        study = design_loop.run(ir,report,rules,revision,objective,choices,options.get("weights"),hints,
+                                rounds,options.get("min_gain",0),prior)
+        return assess_trials(study,ir,report,rules,revision)
 
     def optimize(self,store,pin,doc,cmd,options,current,report):
         # The ordinary read path has already checked identity, retries and stale revisions.
@@ -252,6 +262,34 @@ class Session:
             spec=row["spec"],inputs=study["options"],screen_sha256=row["report_sha256"],
             convergence=study["convergence"],report_sha256=proposal.report["report_sha256"])
         return proposal
+
+    def present_decision(self,store,pin,doc,response,record,fresh):
+        decision = response["decision"]
+        review = response.get("collaborative_review",{})
+        try:
+            path,sha = decision_view.snapshot(store,pin,doc,record)
+            response["files"]["decision"] = str(path)
+            summary = explain(record)
+            summary.update(page_sha256=sha,revision_sha256=pin,origin="CURRENT_SEARCH" if fresh else "ARCHIVED")
+            decision["comparison"] = summary
+            step = review.get("agent_step",{})
+            step["comparison_page"] = "files.decision"
+            if (review.get("available") is False or review.get("plugin",{}).get("open_findings")
+                    or step.get("action") in ("CHECK_RECORDS","CHECK_HOST_HISTORY","RECONCILE_TARGET")
+                    or decision["next_task"]["id"] in ("RECONCILE","RECONCILE_TARGET","CHECK_DELIVERY")):
+                summary["instruction"] = "Review unresolved evidence and objections first. Treat the page as a calculation snapshot only."
+                step.pop("draft_if_authorized",None)
+            elif step.get("failures") and "draft_if_authorized" not in step:
+                step["instruction"] = summary["instruction"]
+            if "guide" in response:
+                response["guide"]["decision_review"] = summary["instruction"]
+            if decision["next_task"]["id"] in ("CHECK_AUTHORIZATION","REVISE_STRATEGY","DEFINE_SCOPE"):
+                decision["next_task"]["comparison_page"] = "files.decision"
+                decision["next_task"]["instruction"] = summary["instruction"]
+        except (ValueError,KeyError,IndexError,TypeError,OSError):
+            # A derived file failure must never replay a committed design change.
+            decision["comparison_warning"] = "Cannot verify the comparison page. Check the report before using any suggestion."
+            review.get("agent_step",{}).pop("draft_if_authorized",None)
 
     def show_concepts(self,store,response,study):
         for key,ext,body in (("concept_model",".json",app.encode(study)),
@@ -492,6 +530,12 @@ class Session:
                         response["guide"]["production_query"] = dict(
                             tool="i2p_project_continue",arguments=dict(response["guide"]["resume"],reply="production guide"),
                             instruction="For shop planning, read this version before explaining work. Report missing evidence and holds.")
+                if (response["ok"] and not response.get("notice") and
+                        not response.get("optimization",{}).get("applied")):
+                    record = (comparison_record(study) if study and options is not None else
+                              doc.get("automatic_study",{}).get("comparison"))
+                    if record and (record["candidates"] or response["decision"].get("failure_trace") or options is not None):
+                        self.present_decision(store,pin,doc,response,record,study is not None)
                 if "concept_origin" in doc:
                     response["concept_origin"] = doc["concept_origin"]
                 if (response["ok"] and not concept_args and cmd and not cmd.start and cmd.action in app.RESUME

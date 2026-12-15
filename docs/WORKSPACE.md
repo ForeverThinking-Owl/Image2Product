@@ -113,3 +113,7 @@ The agent reads trial_assembly and uses "production guide <phase> <step>" with a
 Open the calculation tab or section 06. Select a check to see the linked parts, source, limits and assumptions. For a loaded span trace each reaction to the fitting, drawing and inspection reference. For stability inspect the support polygon, critical edge and projected resultant. Sliding and tipping are independent checks. Read the complete history for open findings and specimen records, including simulations.
 
 Use the current guide.resume and reply "production guide calculation V002" with the relevant check ID. A changed evidence context requires the latest guide. Saved copies remain frozen. Historical drawings and opinions never become current evidence by opening a page.
+
+## Design alternatives
+
+The revision view links to an offline comparison when the automatic search has trials or failures. Inspect the diagnosis and supporting limits, then switch between the replayed candidates. Both front views use one scale per pair. Inspect each trial in the ledger for its changes, score, failed checks and available report digest. A dash represents missing evidence. The page preserves a calculation snapshot and never updates the design, measurements or approvals. A later comparison with custom priorities is available through files.decision on that request.

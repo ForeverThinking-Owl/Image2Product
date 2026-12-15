@@ -19,6 +19,7 @@ from library import Projects, project_parent, directory, read, atomic, review_fi
 import collaborative_review as joint
 import local_consent
 import production_guide
+import decision_view
 from review_view import localized_view, I18N
 from contribute import Notebook
 from inspection import evidence, submit
@@ -244,6 +245,14 @@ def snapshot():
                         files[prefix+"review/production.html"] = (path,digest)
                     except INVALID + (AttributeError,IndexError):
                         version["shopWarning"] = True
+                comparison = doc.get("automatic_study",{}).get("comparison")
+                if comparison and report and (comparison["candidates"] or doc["product_ir"].get("failed")):
+                    try:
+                        path,sha = decision_view.snapshot(store,pin,doc,comparison)
+                        files[prefix+"review/decision.html"] = (path,sha)
+                        version["optionsReview"] = dict(selected=comparison["selected"],count=len(comparison["candidates"]))
+                    except INVALID + (AttributeError,IndexError):
+                        version["optionsWarning"] = True
                 project["versions"].append(version)
                 pin = doc.get("parent")
                 if pin:

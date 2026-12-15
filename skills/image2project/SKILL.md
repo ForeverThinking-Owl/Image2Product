@@ -55,6 +55,12 @@ When coverage matters, use concepts.verify_grid for up to 32 compatible single-b
 
 The desktop creates, calculates, reviews and saves projects on this device with the pinned Core subset. STEP and drawing export require a local CAD environment. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
 
+## Reviewing repair options
+
+Start with decision.failure_trace, decision.comparison and files.decision when present. Read the selected trial, replayed alternatives, changes from baseline and unresolved evidence. Name the actual failed objects and limits. Separate hypotheses about physical causes from input changes seen in the calculations. Report any lost opening, added hardware, unavailable prices, trial stock basis, unverified support or strength data. Explain at least one rejected alternative when available. State the stopping reason if none is recommended. Never fabricate another feasible choice.
+
+For a failed span with available stock yield, the default balanced study compares deflection, yield, operations on features, parts and fittings. Follow explicit objectives and weights. A preferred study inside a revision is advisory. When authority or priorities change, run a separate comparison on the current revision using the permitted choices. Do not replay an archived digest as a fresh authorization. Preserve unresolved host objections and use only current, separately authorized draft arguments. Verify the rebuilt report before reviewing the next revision.
+
 ## Local design loop
 
 After a panel start or edit, inspect engineering_review and optimization before asking for review. Follow collaborative_review.next_action for stage coordination and decision.next_task for technical follow-up. Keep design approval separate. For the complete task order, input provenance, verification criteria and failure history use reply "design plan" with guide.resume. Identify explicit locks, minimum openings, budget currency and priorities. Confirm ambiguous requirements before applying them. Respect all recorded locks even when proposing alternatives. If geometry is incomplete use existing sourced observations or ask for the missing dimension. For a failed span read the automatic comparison. On resume use reply "optimize" or "优化" if needed. Keep hypothetical sizes and materials separate from the current design.

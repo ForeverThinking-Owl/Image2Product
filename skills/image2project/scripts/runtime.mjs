@@ -118,7 +118,7 @@ export function desktopTools(){
       min_gain:{type:'number',minimum:0,maximum:1000000000,default:0,description:'Minimum positive incremental gain in objective units or balanced points.'},
       reuse_experience:{type:'boolean',default:true,description:'Recheck compatible locally reviewed methods in automatic comparisons only.'},
       objective:{type:'string',enum:[...metrics,'balanced','stability_margin_mm','clearance_mm'],
-        description:'Omit to follow the engineering diagnosis. Use stability_margin_mm separately for floor patterns or balanced for tradeoffs. Maximize yield, clearance, stability margin and minimum rated joint reserve, minimize other metrics.'},
+        description:'Omit to follow the diagnosis. A failed span with available stock yield defaults to the balanced comparison unless a different priority or physical threshold applies. Read files.decision and decision.comparison for evidence. Use stability_margin_mm separately for floor patterns or balanced for tradeoffs. Maximize yield, clearance, stability margin and minimum rated joint reserve, minimize other metrics.'},
       weights:{type:'object',additionalProperties:false,minProperties:2,
         description:'Only for balanced. Set 2 or more priorities. Cost requires complete prices and reserve_N requires declared ratings.',
         properties:Object.fromEntries(metrics.map(k=>[k,{type:'integer',minimum:1,maximum:100}]))},
