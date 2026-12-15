@@ -286,6 +286,10 @@ def render(doc,pin,summary):
             if key.startswith("Part "):
                 name = tr("Recheck drawing","重核图纸")+' · '+e(key[5:])
                 old,new = tr("Previous sheet","旧图待隔离"),tr("Verify revision","核对新版")
+            elif key.startswith("band:"):
+                _,pid,edge = key.split(":")
+                name = tr("Edge · order / thickness / length","封边 · 顺序 / 厚度 / 净长")+' · '+e(pid)+' '+EDGE[edge]
+                old,new = ((" / ".join(map(e,v)) if v else "—") for v in (change["before"],change["after"]))
             elif key.endswith(" · Z"):
                 name = tr("Bearing height","承托面高度")+' · '+e(key)
                 old,new = e(change["before"]),e(change["after"])
@@ -443,6 +447,14 @@ def changes(before,after):
     """Flag changed panel sheets, bore coordinates, bearing heights and inspection targets."""
     def items(ir):
         result = {}
+        operations = {op["id"]:op for op in ir.get("operations",[])}
+        by_part = {}
+        for key in ir.get("sequence",[]):
+            if key.startswith("band:"):
+                pid = key.split(":")[1]
+                by_part[pid] = by_part.get(pid,0)+1
+                values = operations[key]["values"]
+                result[key] = [by_part[pid],values["band_mm"],values["length_mm"]]
         for key,part in ir.get("drawings",{}).get("parts",{}).items():
             result["Part "+key] = part["content_sha256"]
         for sheet in ir.get("drawings",{}).get("sheets",[]):
