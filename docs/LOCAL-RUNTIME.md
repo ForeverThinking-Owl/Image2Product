@@ -54,7 +54,7 @@ After changing the file, request "refresh rules" or "刷新规则" with the disp
 
 ## Automatic panel studies
 
-A failed deflection check on a new or edited local design triggers an in-memory comparison. Missing geometry or service evidence produces a list of missing inputs. The agent can repeat the screen with the existing continue action and reply "optimize" or "优化". Generated alternatives have no write authority. The desktop never sends a study to a legacy server.
+A failed deflection check on a new or edited local design triggers an in-memory comparison. A complete shelf draft without failed checks can also receive an automatic balanced study. Missing geometry or service evidence produces a list of missing inputs. The agent can repeat the screen with the existing continue action and reply "optimize" or "优化". Generated alternatives have no write authority. The desktop never sends a study to a legacy server.
 
 For a scoped search pass guide.resume and an optimization object to i2p_project_continue. For example, when the user permits only a material change, use the following additional fields to calculate and save a better draft in one call. Generate a unique request_id for each new write.
 
@@ -69,8 +69,29 @@ For a scoped search pass guide.resume and an optimization object to i2p_project_
 }
 ```
 
-Use mode "compare" for a read-only study. Supported options are width_mm, depth_mm, thickness_mm and material. The grid is capped at 16 combinations including unchanged values. Alternatives keep all other inputs fixed. Objectives are deflection, net_yield or cost. Yield and cost cannot reduce the worst structural margin. Missing prices prevent cost ranking. Explicit member layouts need individual engineering review.
+Use mode "compare" for a read-only study. Supported options are width_mm, depth_mm, thickness_mm, material, interior_supports, divider_mount and joint_rules. The grid is capped at 16 combinations including unchanged values. Alternatives keep all other inputs fixed. Objectives are deflection, net_yield, cost, parts, hardware, features, reserve_N and balanced. A candidate cannot reduce the worst structural margin or a declared joint reserve. Missing prices prevent cost ranking. Explicit member layouts need individual engineering review.
 
 The desktop rechecks the current model and rule pack under the project lock. A strict improvement with no failed checks or new blocking risks is rebuilt by the normal project planner. Only an identical winning review digest may advance the journal to DRAFT. The revision records the choices, proposed changes and review digests. An optional study_sha256 binds a draft to a comparison with the same explicit choices. Keep the same request_id and arguments on retries. Earlier deliveries remain attached to their original reviewed revisions.
 
 The search compares a finite set under a fixed total distributed load. Check self weight, supports, material specifications, trial stock and outstanding evidence before relying on the result. No approval, export, field submission or production release occurs automatically.
+
+### Support and fitting alternatives
+
+Use the following field with guide.resume for an in-memory comparison of unchanged versus divided spans and fixed versus removable mounting. Keep the size and material fixed by omitting those axes. To apply the highest ranked feasible improvement, use draft mode only within the authorized domain and supply a fresh request_id.
+
+```json
+{
+  "optimization": {
+    "mode": "compare",
+    "objective": "balanced",
+    "choices": {"interior_supports": [1], "divider_mount": ["REMOVABLE"]},
+    "weights": {"deflection": 4, "net_yield": 2, "features": 2, "hardware": 1, "parts": 1}
+  }
+}
+```
+
+The example uses the defaults. Other balanced weights must select at least two metrics using integers 1 through 100. Scores compare each candidate with the baseline of 50 using the share of the combined pair favoring the selected direction. A pair of zeros ties. Use score.components and pareto to understand the tradeoffs. Scores do not represent physical acceptance. Missing price or rating evidence blocks any study requiring it.
+
+Use zero to two interior uprights within the 16-panel limit. The top and bottom remain continuous. Interior shelf levels split into equal bays. Verify usable width, support reactions, upright strength, anchorage, stability and actual weight separately. The full declared load is screened independently on each bay. A topology change with targeted features, joint evidence or installation overrides requires individual review.
+
+Mounting choices are FIXED or REMOVABLE. Each joint_rules option maps existing joint IDs to specific fitting SKUs. The planner rebuilds the contact graph, checks placement, bore collisions and declared ratings, and reviews the resulting assembly. Unverified tolerances and entirely unpriced trial items remain open. A study digest binds the baseline, objective, weights, options and evaluated results.

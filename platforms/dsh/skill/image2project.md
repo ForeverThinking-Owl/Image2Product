@@ -16,7 +16,9 @@ After a panel start or edit, inspect calculation, engineering_review and optimiz
 
 Use i2p_project_continue with guide.resume, a fresh request_id and a separate optimization object. When allowed alternatives are already clear, run mode "draft" directly with only those choices. The tool searches, rechecks and saves one improved draft. Never treat generated options as permission. If the scope is unclear, compare first and ask once about the necessary tradeoff. Do not widen the domain, weaken a limit, invent evidence or repeat an unchanged search.
 
-Check applied, optimization_receipt and the returned review. Report the selected changes, before and after values, worst margin, yield and cost tradeoffs, remaining risks and assumptions. Reconfirm total load including self weight after a change. Ask for explicit design review before approval or export. See references/workflow.md for fields and stopping conditions.
+When improving a layout, compare objective "balanced" and inspect the Pareto alternatives before asking the user. Choose priorities from the request. Prefer the documented default weights if priorities are unspecified and disclose them. Preserve required clear openings. Changing interior_supports or switching divider_mount needs permission for those changes. A service rating applies only to its declared fitting and stock pair. Never use a preference score as a safety threshold.
+
+Check applied, optimization_receipt and the returned review. Report the selected changes, before and after values, worst margin, yield and cost tradeoffs, remaining risks and assumptions. For divided spans report the largest clear span and the full separate load per bay. Check the upright load path, stability, new fit gaps and unpriced items. Reconfirm total load including self weight after a change. Ask for explicit design review before approval or export. See references/workflow.md for fields and stopping conditions.
 
 ## Engineering review
 
@@ -121,8 +123,20 @@ Send a standalone optimization object on i2p_project_continue. Never combine it 
 {"optimization":{"mode":"compare","objective":"deflection","choices":{"material":["MDF","particleboard"]}}}
 ```
 
-Use deflection to minimize the largest calculated deflection in mm, net_yield to maximize net sheet utilization or cost to minimize fully priced direct cost in one currency. Offer only feasible alternatives in width_mm, depth_mm, thickness_mm or material (particleboard, MDF or plywood). Keeping each current value is always considered. The product of each list length plus one must fit within 16. Unlisted inputs remain fixed. A default deflection comparison without choices can suggest hypothetical changes to width and material.
+Use deflection to minimize the largest calculated deflection in mm, net_yield to maximize net sheet utilization or cost to minimize fully priced direct cost in one currency. Offer only permitted alternatives in width_mm, depth_mm, thickness_mm, material (particleboard, MDF or plywood), interior_supports, divider_mount or joint_rules. Keeping each current value is always considered. The product of each list length plus one must fit within 16. Unlisted inputs remain fixed. A default deflection comparison without choices can suggest hypothetical changes to width and material.
 
-For a pre-authorized domain send mode "draft", choices, guide.resume including selection, and a fresh request_id. A separate compare is optional. To bind a previous explicit comparison pass its study_sha256 inside optimization with the same objective and choices. Retry an interrupted write with identical arguments. On stale revision resume and check the new constraints. Stop on NEEDS_INPUT, NEEDS_CHOICES, UNSUPPORTED or NO_IMPROVEMENT until new evidence or options exist. Inspect candidate rejection reasons and never present a trial layout as purchased stock.
+For an unchanged outer envelope, compare support and connection options with the following field alongside guide.resume.
+
+```json
+{"optimization":{"objective":"balanced","choices":{"interior_supports":[1],"divider_mount":["REMOVABLE"]}}}
+```
+
+Interior supports 0, 1 or 2 split each original shelf level into 1, 2 or 3 equal bays. Keep the full distributed load per bay for individual screening. Verify remaining clear width for the intended use. Do not transfer targeted part features, ratings or installation constraints across changed topology. The first segment retains its level ID, additional segments use _2 and _3. Inspect added_parts, removed_parts, unresolved_joints, new_open_fits and new_unpriced_items where present.
+
+Use divider_mount FIXED or REMOVABLE. For a specific fitting use joint_rules as a list of maps from current joint IDs to catalog SKUs. Each map is one alternative. Preserve unrelated overrides. Use reserve_N only with declared forces, both stock identities and sourced capacities. Never fabricate a load rating from a SKU.
+
+For balanced ranking the default relative weights are deflection 4, net_yield 2, features 2, hardware 1 and parts 1. To override, set weights with at least two integers between 1 and 100. Include cost only with complete prices. Higher net_yield and reserve_N are preferred, lower values for other metrics. Each metric can also be a single objective. The baseline scores 50. Show score.components and actual quantities. A pareto flag identifies a feasible alternative with no other eligible option at least as good on every selected metric and better on one. Do not promote a REJECTED option. NO_GAIN preserves the baseline.
+
+For a pre-authorized domain send mode "draft", choices, guide.resume including selection, and a fresh request_id. A separate compare is optional. To bind a previous explicit comparison pass its study_sha256 inside optimization with the same objective, weights and choices. Retry an interrupted write with identical arguments. On stale revision resume and check the new constraints. Stop on NEEDS_INPUT, NEEDS_CHOICES, UNSUPPORTED or NO_IMPROVEMENT until new evidence or options exist. Inspect candidate rejection reasons and never present a trial layout as purchased stock.
 
 Only applied=true means this call wrote the new draft. For a retry or later resume, match optimization_receipt.report_sha256 to the current engineering_review.report_sha256 and check the revision. Treat optimizer-selected values as proposals. A complete calculation still requires independent evidence and explicit review.

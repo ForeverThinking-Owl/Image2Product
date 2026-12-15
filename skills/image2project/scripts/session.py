@@ -21,9 +21,11 @@ def prepare(operation,request):
         return app.prepare(operation,request),None
     options = args.pop("optimization")
     require(set(args)<={"project_id","selection","expected_revision","request_id"} and isinstance(options,dict)
-            and set(options)<={"mode","objective","choices","study_sha256"},"Use optimization separately")
+            and set(options)<={"mode","objective","choices","weights","study_sha256"},"Use optimization separately")
     draft = options.get("mode","compare")=="draft"
     require(draft or options.get("mode","compare")=="compare","Invalid optimization mode")
+    if "weights" in options:
+        require(isinstance(options["weights"],dict),"Invalid scoring weights")
     if "choices" in options:
         optimization.domain(options["choices"])
     if draft:
@@ -42,12 +44,18 @@ def automatic(proposal):
         return None
     if optimization.missing(ir) or any(r["status"]=="FAIL" for r in ir.get("loads",[])):
         return optimization.study(ir,proposal.report,proposal.rules,proposal.design["revision"]+1)
+    if ir["facts"].get("dividers",{}).get("value") and not ir["failed"]:
+        # Explore connection and bay tradeoffs in memory, without editing a valid draft.
+        return optimization.study(ir,proposal.report,proposal.rules,proposal.design["revision"]+1,"balanced")
     return None
 
 
 def handoff(response,study,applied):
     step = "REVIEW_DRAFT" if applied else study["next"]
     response["optimization"] = dict(study,applied=applied,next=step)
+    if (not applied and study["generated"] and study["status"]=="NO_IMPROVEMENT"
+            and not study["baseline"]["failed"]):
+        return
     if "guide" not in response or response["next"] in ("COMPLETE_BRIEF","CORRECT_FEATURES"):
         return
     messages = {
@@ -56,7 +64,7 @@ def handoff(response,study,applied):
         "DEFINE_CHOICES": "Use allowed alternatives for this objective. Keep other dimensions fixed.",
         "STOP": "Keep this revision. Report the remaining constraints and do not repeat the same search.",
         "REVIEW_MEMBERS": "Review explicit members individually. Keep the current revision.",
-        "REVIEW_DRAFT": "Check the new report, remaining risks and total load including self weight. Show the draft for explicit review."
+        "REVIEW_DRAFT": "Check the new report, per-bay loads including self weight, support load paths and fitting evidence. Show the draft for explicit review."
     }
     response["guide"].update(actor="HOST",instruction=messages[step],optimization_step=step)
 
@@ -115,7 +123,7 @@ class Session:
         if not report or engineering_review.calculate(ir["facts"],rules)[1]["report_sha256"]!=report["report_sha256"]:
             return dict(current,ok=False,next="REFRESH",error="Refresh rules and inspect the new review first."),None
         study = optimization.study(ir,report,rules,doc["revision"]+1,
-                                   options.get("objective","deflection"),options.get("choices"))
+                                   options.get("objective","deflection"),options.get("choices"),options.get("weights"))
         if "study_sha256" in options:
             require(options["study_sha256"]==study["study_sha256"],"Study changed. Compare again.")
         winner = study["winner"]
@@ -129,8 +137,10 @@ class Session:
                 "Optimization recheck failed. Resume and compare again.")
         proposal.design["turn"] = dict(cmd.request,optimization=options)
         proposal.design["optimization"] = dict(study_sha256=study["study_sha256"],objective=study["objective"],
-                choices=options["choices"],changes=winner["changes"],baseline_sha256=study["baseline_sha256"],
+                weights=study["weights"],choices=options["choices"],changes=winner["changes"],baseline_sha256=study["baseline_sha256"],
                 report_sha256=proposal.report["report_sha256"],improvement=winner["improvement"])
+        if "score" in winner["metrics"]:
+            proposal.design["optimization"]["score"] = winner["metrics"]["score"]
         return proposal,study
 
     def dispatch(self,operation,request):
@@ -179,6 +189,6 @@ class Session:
                       and cmd.action in app.RESUME and doc["state"]=="DRAFT"
                       and any(r["status"]=="FAIL" for r in ir.get("loads",[]))):
                     response["guide"].update(actor="HOST",optimization_step="COMPARE",
-                        instruction="A span exceeds its limit. Use reply optimize to compare before review.")
+                        instruction="A span exceeds its limit. Use reply optimize to compare supports, materials and connections before review.")
                 return response
             return app.present(store,result,action,self.guided)

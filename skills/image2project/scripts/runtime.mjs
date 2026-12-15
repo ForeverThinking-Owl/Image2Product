@@ -11,15 +11,25 @@ export function desktopTools(){
   resume.description=resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
   resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
   const axis=maximum=>({type:'array',minItems:1,maxItems:15,items:{type:'number',minimum:1,maximum}})
+  const metrics=['deflection','net_yield','cost','parts','hardware','features','reserve_N']
   resume.inputSchema.properties.optimization={
     type:'object',additionalProperties:false,
     description:'Local panel study only. Use separately. Compare automatically, then draft only inside user-authorized choices with guide.resume and a new request_id. Never approves or exports.',
     properties:{
       mode:{type:'string',enum:['compare','draft'],default:'compare'},
-      objective:{type:'string',enum:['deflection','net_yield','cost'],default:'deflection'},
+      objective:{type:'string',enum:[...metrics,'balanced'],default:'deflection',
+        description:'Use balanced to score feasible alternatives across metrics. Maximize yield and minimum rated joint reserve, minimize other metrics.'},
+      weights:{type:'object',additionalProperties:false,minProperties:2,
+        description:'Only for balanced. Set 2 or more priorities. Cost requires complete prices and reserve_N requires declared ratings.',
+        properties:Object.fromEntries(metrics.map(k=>[k,{type:'integer',minimum:1,maximum:100}]))},
       choices:{type:'object',additionalProperties:false,
         description:'Alternatives, including keeping each current value. At most 16 combinations. Omit for read-only automatic deflection trials.',
         properties:{width_mm:axis(10000),depth_mm:axis(10000),thickness_mm:axis(150),
+          interior_supports:{type:'array',minItems:1,maxItems:3,items:{type:'integer',minimum:0,maximum:2},
+            description:'Interior uprights dividing every shelf level into equal bays. Use full load per bay. Requires permission to change openings.'},
+          divider_mount:{type:'array',minItems:1,maxItems:2,items:{type:'string',enum:['FIXED','REMOVABLE']}},
+          joint_rules:{type:'array',minItems:1,maxItems:15,items:{type:'object',minProperties:1,maxProperties:120,additionalProperties:{type:'string'}},
+            description:'Alternative maps of existing joint IDs to specific catalog SKUs. Preserve unlisted rules. Never infer capacities.'},
           material:{type:'array',minItems:1,maxItems:3,items:{type:'string',enum:['MDF','particleboard','plywood']}}}},
       study_sha256:{type:'string',pattern:'^[a-f0-9]{64}$',description:'Optional draft guard from compare with identical objective and choices.'}
     }}
