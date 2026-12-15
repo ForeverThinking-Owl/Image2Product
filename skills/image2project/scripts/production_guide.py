@@ -1,5 +1,10 @@
 """Revision-local production preview. Never infer completion, tolerance or release."""
+import base64
+import gzip
+import io
 import hashlib
+import json
+from functools import lru_cache
 import os
 from html import escape
 from pathlib import Path
@@ -220,6 +225,52 @@ def machining(p,sheet,numbers,hardware,subset=False):
             e(" / ".join(sheet["plane"].upper())),tr("Depth / inward","深度 / 进刀"),tr("Check","核查")],rows)+
             details+'</div></div></article>')
 
+@lru_cache(maxsize=1)
+def viewer():
+    """Reuse the exact offline Three.js core already pinned by the desktop distribution."""
+    here = Path(__file__).resolve().parent
+    base = here/"kernel"
+    if not base.exists() and (here.parents[2]/"scripts/package.mjs").is_file():
+        base = here.parents[2]/"dist/image2project-plugin/skills/image2project/scripts/kernel"
+    lock = json.loads(read(here/"desktop.lock.json"))
+    assets = json.loads(read(base/"viewer.json",lock["files"]["viewer.json"]))["assets"]
+    source = read(here/"production-scene.js").decode().replace("\r\n","\n")
+    require("</script" not in source.lower())
+    policy = base64.b64encode(hashlib.sha256(source.encode()).digest()).decode()
+    # Compress the locked module once per process. Omit timestamps for repeatable guide hashes.
+    buffer = io.BytesIO()
+    with gzip.GzipFile(fileobj=buffer, mode="wb",mtime=0,compresslevel=6) as stream:
+        stream.write(base64.b64decode(assets["three.core.js"],validate=True))
+    return base64.b64encode(buffer.getvalue()).decode(),source,policy
+
+
+def scene_data(ir):
+    """Keep machining points, feature identifiers and route offsets in the engineering frame."""
+    frames = handoff(ir,True)
+    for row in frames["materials"]:
+        part = ir["parts"][row["part"]]
+        row.update(origin=part["origin_mm"],size=part["size_mm"],
+                   bands={k:v["band_mm"] for k,v in part["edges"].items()})
+    for target,step in zip(frames["trial_assembly"],ir["installation"]["steps"]):
+        target.update(offset=step["offset_mm"],operations=step["operations"])
+    ids = ir["sequence"]
+    cuts = {c["operation"]:c for sheet in ir["drawings"]["sheets"] for c in sheet.get("cuts",[])}
+    geometry = {f["hole_id"]:f for f in ir["fabrication"]["features"]}
+    for row in frames["features"]:
+        cut = cuts[ids[row["step"]-1]]
+        feature = geometry[cut["id"]]
+        require(feature["part_id"]==row["part"])
+        entry = feature["end_mm"] if cut["kind"]=="COUNTERSINK" else feature["entry_mm"]
+        row.update(entry=entry,sheet_point=cut["point_mm"],connector=cut["connector"],
+                   size=cut.get("size_mm"),head=cut.get("head_mm"),radius=cut.get("radius_mm"))
+    for op,key in zip(frames["sequence"],ids):
+        op["id"] = key
+    frames.update(route=ir["installation"]["status"],quality=ir["quality"]["status"],
+                  supports=[{k:h[k] for k in ("id","parts","sku","start_mm","length_mm","diameter_mm","axis","sign")}
+                            for h in ir["fabrication"]["hardware"] if h["method"]=="SUPPORT"])
+    return frames
+
+
 def render(doc,pin,summary):
     ir = doc["product_ir"]
     parts,quality,plan = ir["parts"],ir["quality"],ir["fabrication"]
@@ -266,6 +317,7 @@ def render(doc,pin,summary):
     status = tr("HOLD · verify limits with quality","暂停 · 请质检员补齐检验标准") if missing else tr(
         "HOLD · check plans and actual specimens","暂停 · 核对计划与实际试件")
     body = [f'<header>Image2Project　 /　 V{doc["revision"]}　 ·　 mm <b>{tr("Planning only · no release","仅供工艺预演 · 未放行")}</b></header>',
+            '<div id="station" hidden></div><div id="scene-note" hidden></div>',
             '<div class="hero"><div><small>'+e(doc["project_id"])+'</small><h1>'+tr("Production guide","生产交底")+
             '</h1><p>'+e(doc["brief"])+'</p><p>'+tr("Revision created","版本创建于")+' '+e(doc["created"])+
             '</p><small>SHA256　'+e(pin)+'</small><p class="warn">'+status+' · '+e(missing)+
@@ -277,6 +329,31 @@ def render(doc,pin,summary):
                 if summary["delivery"]=="MANIFEST_ONLY" else tr("Plan only, delivery unavailable","仅有计划，未见交付包"))
     body.append('<p>'+evidence+' · '+tr("No signed work order here. Confirm with quality and process engineering.",
                  "本页无签发工单。请质检和工艺人员核对放行依据。")+'</p>')
+    # Keep a printable, spoken sequence even when the 3D module cannot start.
+    cards = []
+    for pid,p in parts.items():
+        cards.append(e(pid)+" · "+e(p["material"]["label"])+" · "+tr("Net panel","净板")+" "+dims(p["core_mm"]))
+    for sheet in ir["drawings"]["sheets"]:
+        holes = [c for c in sheet.get("cuts",[]) if c["kind"]=="SUPPORT_BORE"]
+        if not holes:
+            continue
+        c = holes[0]
+        ref = tr("from finished edges","按成品边量") if "finished_point_mm" in c else tr("from substrate","按净板边量")
+        points = "　".join(e(x["mark"])+" "+e(" / ".join(map(str,point(x)))) for x in holes)
+        cards.append(e(sheet["part"])+" · "+tr("Support bores","托销孔")+" "+e(sheet["face"])+" · "+ref+
+                     " "+e(sheet["plane"].upper())+" · "+points+" · "+tr("Inward","进刀")+" "+e(c["direction"]))
+    if setup.get("supports"):
+        cards.append(tr("Keep the fixture engaged. Fit the pins before seating the panel.",
+                        "工装保持固定，先核对托销，再试放层板。")+" "+
+                     "　".join(e(x["receiver"])+" / "+e(x["shelf"])+" "+tr("gap","间隙")+" "+e(x["gap_mm"])
+                                for x in setup["supports"]))
+    if ir["installation"]["steps"]:
+        cards.append(tr("Trial sequence · verify clearance at every step","试装顺序 · 每步核对进入空间")+"　"+
+                     " → ".join(e(x["part"]) for x in ir["installation"]["steps"]))
+    cards.append(status+" · "+tr("Isolate mismatched parts. Never substitute these targets for measurements.",
+                 "错版、受阻或翘动时暂停并隔离在制件，不得把标称值当作实测。"))
+    body.append('<details id="briefing" open><summary>'+tr("Shift briefing · read aloud in mm","班前交底 · 请按毫米复述")+
+                '</summary><ol>'+''.join('<li>'+card+'</li>' for card in cards)+'</ol></details>')
     if summary["changes"]:
         body.append('<section class="warn"><b>'+tr("Stop and isolate work in progress. Check against the prior revision.",
                     "改版复核 · 暂停流转，隔离在制件，核对原版与现版。")+'</b>')
@@ -347,6 +424,7 @@ def render(doc,pin,summary):
         role = ("Quality","质检") if tag in ("inspect","final") else (
                ("Assembly","装配") if tag in ("place","assembly") else ("Fabrication","加工"))
         links = [marks[k]] if k in marks else []
+        links.append('<a class="scene-link" href="#station" data-op="'+str(ids[k])+'">3D</a>')
         if k in inspection_ops:
             links.append(jump("q"+str(ids[k]),tr("Inspect","检验")))
         if tag=="assembly":
@@ -379,6 +457,7 @@ def render(doc,pin,summary):
             direction = tr("Seat the pins on the receiving faces first. Check all bearing points after placement.",
                            "先在接收板指定内面装好托销，再放入层板。就位后逐点检查贴合，翘动时暂停。")+'<br>'+direction
         step_refs = [jump("op"+str(ids[key]),str(ids[key])) for key in step["operations"] if key in ids]
+        step_refs.append('<a class="scene-link" href="#station" data-fit="'+str(step["number"])+'">3D</a>')
         body.append('<article id="fit'+str(step["number"])+'" class="split"><figure>'+assembly(parts,current,placed)+'</figure><div><h3>'+
                     str(step["number"])+" · "+e(current)+'</h3><p>'+direction+'</p><p>'+
                     tr("Verify prior operations","核对前序工序号")+'　'+(" · ".join(step_refs) or "—")+'</p><p>'+
@@ -440,7 +519,22 @@ def render(doc,pin,summary):
     template = TEMPLATE
     if any("\u4e00"<=ch<="\u9fff" for ch in doc["brief"]):
         template = template.replace('id="zh"','id="zh" checked')
-    return template.replace("<!--CONTENT-->",''.join(body)).encode()
+    try:
+        module,script,policy = viewer()
+        model = scene_data(ir)
+        model.update(revision=doc["revision"],failed=summary["failed_checks"],missing=missing,
+                     brief=doc["brief"],modified=len(summary["changes"]))
+        payload = json.dumps(model,separators=(",",":"),ensure_ascii=True,allow_nan=False).replace("<","\\u003c")
+    except (ValueError,KeyError,TypeError,IndexError,OSError,AttributeError):
+        summary["interactive"] = False
+        template = template.replace('<div id="scene-note" hidden></div>',
+                    '<div id="scene-note">'+tr("3D unavailable. Check the drawings below.","三维视图不可用，请核对下方图纸。")+'</div>')
+        page = template.split('<script type="application/json"')[0].replace("<!--CONTENT-->",''.join(body))
+        return (page+"</body></html>").encode()
+    summary["interactive"] = True
+    template = template.replace("<!--SCENE-CSP-->",policy).replace("<!--SCENE-DATA-->",payload).replace(
+        "<!--SCENE-LIB-->",module).replace("<!--SCENE-SCRIPT-->",script)
+    return template.replace("<!--CONTENT-->","".join(body)).encode()
 
 
 def changes(before,after):

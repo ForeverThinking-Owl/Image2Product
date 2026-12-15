@@ -302,7 +302,9 @@ class Session:
                 stations=production_guide.handoff(doc["product_ir"],not self.guided))
             response["guide"]["instruction"] = ("Open the matching guide. Identify the part, datum and prerequisite. "
                 "Use production_guide.stations in order. If truncated or checking limits, repeat with view full. "
-                "Flag failures, missing limits and unresolved findings. No production release.")
+                "Use the 3D views when available. Ask the operator to explain the face, datum, sequence and hold conditions "
+                "before revealing answers. Never claim comprehension without a response. Flag failures, missing limits "
+                "and unresolved findings. No production release.")
             return response
 
     def dispatch(self,operation,request):

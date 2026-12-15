@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-<!--SCENE-CSP-->' blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Production guide · 生产交底 | Image2Project</title>
 <style>
 *{box-sizing:border-box}html{scroll-padding-top:82px}
@@ -24,5 +24,82 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #dce7e5;overflow
 tr:has(:target),article:target{background:#fff1c7}summary{margin-top:16px}
 @media(max-width:850px){.hero,.split{grid-template-columns:1fr}body{padding:10px}article,.hero{padding:14px}label{font-size:13px}header b{display:block;margin:0}header{padding:14px}}
 @media print{@page{size:A4 landscape;margin:13mm}body{width:auto;padding:0;background:white;font-size:10pt}label,input,nav{display:none}header{position:fixed;top:-11mm;color:#162e34;background:white;padding:0}header b{color:#903500}article,tr,figure,h2{break-inside:avoid}h2,h3{break-after:avoid}.scroll{overflow:visible}table{font-size:9pt;table-layout:fixed}td,th{overflow-wrap:anywhere;white-space:normal;padding:4px}td small{font-size:8pt;min-width:0}.hero,.split{grid-template-columns:1fr 1fr}svg{max-height:68mm}}
+[hidden],.scene-link{display:none!important}
+@media screen{
+ .interactive .scene-link{display:inline!important}
+ .interactive .hero{display:grid;grid-template-columns:1fr;padding:14px 22px;background:#f8fbfa}
+ .interactive .hero figure,.interactive .hero h1{display:none}
+ .interactive .hero p,.interactive .hero small{margin:3px 0}
+ .interactive .hero>div>small:first-child{display:block}
+ .interactive .hero p:first-of-type{font-size:18px;font-weight:650}
+ .interactive .hero p.warn{display:none}
+}
+#station{background:#fff;border:1px solid #cbdedc;--ink:#133f46;--teal:#006b60;color:var(--ink)}
+#station button,#station select{font:inherit;font-size:14px;font-weight:620;color:var(--ink);background:#fff;border:1px solid #c8dbd9;border-radius:8px;padding:8px 12px;cursor:pointer;line-height:1.4;max-width:100%}
+#station button:hover,#station button:focus-visible{border-color:#017867;background:#e0f2eb}
+#station button[aria-pressed=true],#station .primary{background:#09675f;border-color:#09675f;color:#fff}
+#station button:disabled{opacity:.44;cursor:default}
+#station .bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#station .tabs{padding:14px 18px;border-bottom:1px solid #d6e5e3}
+#station .tabs strong{margin-right:auto;font-size:18px;letter-spacing:.03em}
+#station .zone{display:grid;grid-template-columns:minmax(0,1.86fr) minmax(305px,1fr)}
+#station .view{position:relative;background-color:#eaf1f1;background-image:radial-gradient(#ccdbdc 1px,transparent 1px);background-size:19px 19px;display:flex;flex-direction:column;min-width:0;padding:14px;justify-content:space-between}
+#station .view svg{max-height:none;aspect-ratio:720/494;touch-action:none;user-select:none;cursor:grab;overflow:visible;flex:1;min-height:245px}
+#station .view svg:active{cursor:grabbing}
+#station .view svg [data-part],#station .view svg [data-bore]{cursor:pointer}
+#station text{stroke:none;font:600 16px system-ui,'Microsoft YaHei',sans-serif;fill:#173b42}
+#station text.bubble{fill:white;font-size:16px}
+#station text.dim{font-size:15px;stroke:white;stroke-width:4;paint-order:stroke}
+#station .view button{padding:6px 11px;font-size:13px}
+#station .view small{font-size:12px}
+#station .view .bar{justify-content:space-between}
+#station .detail{padding:20px;display:flex;flex-direction:column;gap:12px;min-width:0;border-left:1px solid #d6e4e2}
+#station .detail h3,#station p{margin:0}
+#station h3{font-size:21px;line-height:1.3}
+#station .over{font-size:12px;font-weight:700;letter-spacing:.09em;color:var(--teal)}
+#station .fact{display:grid;grid-template-columns:33% 1fr;gap:10px;font-size:14px;border-top:1px solid #e2ecea;padding:7px 0}
+#station .fact span{color:#507271}
+#station .lead{background:#eaf5f0;border-radius:9px;padding:12px;font-size:15px;line-height:1.55}
+#station .alert{color:#863808;background:#fff3df;padding:10px 14px;font-size:14px;border-top:1px solid #f1d4a7}
+#station .detail .bottom{margin-top:auto;justify-content:space-between}
+#station .bottom a{font-size:13px}
+#station .answer{padding:12px;background:#f1f6f4;border-radius:8px}
+#station .answer summary{margin:0}
+#station input[type=range]{position:static;opacity:1;accent-color:#007367;width:100%}
+#station .picks button{font-size:13px;padding:6px 10px}
+#station .identity{font-size:14px;padding:10px 18px 0;color:#346363;font-weight:650}
+#station .identity span{display:inline-block;color:#934313;margin-right:14px}
+#briefing{padding:15px 20px;background:#fff;border:1px solid #d3e3de;border-radius:10px;margin:12px 0}
+#briefing summary{margin:0}#briefing li{padding:5px}#briefing li::marker{font-weight:bold;color:#13675d}
+@media print{#briefing{break-inside:avoid}#briefing>ol{display:block!important}}
+#scene-note{padding:12px;background:#fff0de}
+@media(max-width:890px){#station .zone{grid-template-columns:1fr}#station .detail{border:0;padding:15px}#station .view svg{max-height:390px}#station .tabs{padding:10px}#station .tabs strong{width:100%;font-size:16px}#station .tabs button{flex:1;padding:8px 5px}#station .view{padding:9px}#station .view .bar{gap:4px}}
+@media print{#station,#scene-note{display:none!important}}
 </style></head>
-<body><input type="checkbox" id="zh"><label for="zh">中文 / English ⇄</label><main><!--CONTENT--></main></body></html>
+<body><input type="checkbox" id="zh"><label for="zh">中文 / English ⇄</label><main><!--CONTENT--></main>
+<script type="application/json" id="station-data"><!--SCENE-DATA--></script>
+<script type="application/octet-stream" id="three-source"><!--SCENE-LIB--></script>
+<script><!--SCENE-SCRIPT--></script><!-- Three.js
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+-->
+</body></html>
