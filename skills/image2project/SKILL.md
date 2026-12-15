@@ -11,6 +11,14 @@ Image2Project is an industrial-design and manufacturing domain plugin, not a gen
 
 New desktop projects run in the local workspace using the pinned Core subset. Local calculation, revision history and design review work offline. STEP and drawing export require a compatible local CAD environment. Never switch a failed local job to a remote service. Existing service-managed projects still use https://foreverthinking.cn or the configured HTTPS origin. Explain the transfer and obtain authorization before using that route. It sends a short brief, selected product IDs, design parameters, observations, actions and any supplied inspection facts. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
 
+## Local design loop
+
+After a panel start or edit, inspect calculation, engineering_review and optimization before asking for review. Handle guide.optimization_step first. If geometry is incomplete use existing sourced observations or ask for the missing dimension. For a failed span read the automatic comparison. On resume use reply "optimize" or "优化" if needed. Keep hypothetical sizes and materials separate from the current design.
+
+Use i2p_project_continue with guide.resume, a fresh request_id and a separate optimization object. When allowed alternatives are already clear, run mode "draft" directly with only those choices. The tool searches, rechecks and saves one improved draft. Never treat generated options as permission. If the scope is unclear, compare first and ask once about the necessary tradeoff. Do not widen the domain, weaken a limit, invent evidence or repeat an unchanged search.
+
+Check applied, optimization_receipt and the returned review. Report the selected changes, before and after values, worst margin, yield and cost tradeoffs, remaining risks and assumptions. Reconfirm total load including self weight after a change. Ask for explicit design review before approval or export. See references/workflow.md for fields and stopping conditions.
+
 ## Engineering review
 
 For a local project read engineering_review, review_binding and the separate audit. Use reply "engineering review" (or "工程审阅") to inspect the full report. Explain failures first, then missing evidence, assumptions and comparison margins in the declared units. A positive margin only applies to that check. Preserve the original constraints when comparing alternatives. Never turn a conditional calculation into a production decision.

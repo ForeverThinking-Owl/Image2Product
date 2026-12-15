@@ -10,6 +10,14 @@ Image2Project is an industrial-design and manufacturing domain plugin, not a gen
 
 New desktop projects run in the local workspace using the pinned Core subset. Local calculation, revision history and design review work offline. STEP and drawing export require a compatible local CAD environment. Never switch a failed local job to a remote service. Existing service-managed projects still use https://foreverthinking.cn or the configured HTTPS origin. Explain the transfer and obtain authorization before using that route. It sends a short brief, selected product IDs, design parameters, observations, actions and any supplied inspection facts. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
 
+## Local design loop
+
+After a panel start or edit, inspect calculation, engineering_review and optimization before asking for review. Handle guide.optimization_step first. If geometry is incomplete use existing sourced observations or ask for the missing dimension. For a failed span read the automatic comparison. On resume use reply "optimize" or "优化" if needed. Keep hypothetical sizes and materials separate from the current design.
+
+Use i2p_project_continue with guide.resume, a fresh request_id and a separate optimization object. When allowed alternatives are already clear, run mode "draft" directly with only those choices. The tool searches, rechecks and saves one improved draft. Never treat generated options as permission. If the scope is unclear, compare first and ask once about the necessary tradeoff. Do not widen the domain, weaken a limit, invent evidence or repeat an unchanged search.
+
+Check applied, optimization_receipt and the returned review. Report the selected changes, before and after values, worst margin, yield and cost tradeoffs, remaining risks and assumptions. Reconfirm total load including self weight after a change. Ask for explicit design review before approval or export. See references/workflow.md for fields and stopping conditions.
+
 ## Engineering review
 
 For a local project read engineering_review, review_binding and the separate audit. Use reply "engineering review" (or "工程审阅") to inspect the full report. Explain failures first, then missing evidence, assumptions and comparison margins in the declared units. A positive margin only applies to that check. Preserve the original constraints when comparing alternatives. Never turn a conditional calculation into a production decision.
@@ -78,7 +86,8 @@ The desktop exposes only the two engineering actions and the field note action. 
 
 1. Pass a concise engineering brief to i2p_project_start. When the host can interpret an image, place tentative observations in observations. Keep unmeasured dimensions provisional. Ask only what prevents the next useful step.
 2. Show the review file, changes, failures and assumptions. Send the reply and project_id to i2p_project_continue. No reply resumes. A part ID opens the part record. Use history to see saved revisions. A unique request_id can protect a retried change.
-3. Forward approve or approve and export only after explicit review. An edit invalidates the previous approval. Use export or retry on the reviewed design. Show the returned report and package after verification. State the remaining engineering limits once.
+3. Before approval, handle automatic load screening. For a local study use the protocol below.
+4. Forward approve or approve and export only after explicit review. An edit invalidates the previous approval. Use export or retry on the reviewed design. Show the returned report and package after verification. State the remaining engineering limits once.
 
 Use changes.finishes for an explicit surface edit. Keys are outside, inside, edge, hardware or existing face IDs such as H03.z_max. A patch may contain preset, sRGB color in #rrggbb form, grain (u, v, long or short), roughness and metalness (0 to 1). A null target removes its override. Keep the panel stock separate from the visual proposal. Show files.report with the generated appearance GLB and surface schedule. Relay I2P_EDIT as the complete reply with project_id and retain its revision guard.
 
@@ -101,3 +110,19 @@ The project review includes the fitting inventory and feature count. Forward exp
 ## Scoped size changes
 
 Resume first and retain the original instruction. A part patch is a separate action. Use changes.part_sizes.H03.thickness_mm to address H03 only, for example. Send null for an existing override to restore its default. Never apply the number to a global field after a rejection. Check the changed part, linked contacts, clearances and inspection criteria. If a requested local feature is unavailable, preserve the previous revision and explain the constraint.
+
+
+
+## Bounded local optimization
+
+Send a standalone optimization object on i2p_project_continue. Never combine it with another edit, inspection, reply or approval. To compare a material change while holding geometry fixed, use the current guide.resume with this field.
+
+```json
+{"optimization":{"mode":"compare","objective":"deflection","choices":{"material":["MDF","particleboard"]}}}
+```
+
+Use deflection to minimize the largest calculated deflection in mm, net_yield to maximize net sheet utilization or cost to minimize fully priced direct cost in one currency. Offer only feasible alternatives in width_mm, depth_mm, thickness_mm or material (particleboard, MDF or plywood). Keeping each current value is always considered. The product of each list length plus one must fit within 16. Unlisted inputs remain fixed. A default deflection comparison without choices can suggest hypothetical changes to width and material.
+
+For a pre-authorized domain send mode "draft", choices, guide.resume including selection, and a fresh request_id. A separate compare is optional. To bind a previous explicit comparison pass its study_sha256 inside optimization with the same objective and choices. Retry an interrupted write with identical arguments. On stale revision resume and check the new constraints. Stop on NEEDS_INPUT, NEEDS_CHOICES, UNSUPPORTED or NO_IMPROVEMENT until new evidence or options exist. Inspect candidate rejection reasons and never present a trial layout as purchased stock.
+
+Only applied=true means this call wrote the new draft. For a retry or later resume, match optimization_receipt.report_sha256 to the current engineering_review.report_sha256 and check the revision. Treat optimizer-selected values as proposals. A complete calculation still requires independent evidence and explicit review.

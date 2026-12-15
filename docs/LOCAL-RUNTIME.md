@@ -51,3 +51,26 @@ An optional UTF-8 Knowledge/engineering-rules.json under the returned workspace 
 Use unique IDs and change the version when revising a rule. The scope requires one or more exact matches on material_id, role or target (the part ID). Conditions combine with AND. Use span_mm, thickness_mm, deflection_mm or margin_mm and one of <, <=, >, >=. Missing inputs remain visible even when another part triggers the rule. A catalog material match is tentative. No expressions, scripts or arbitrary fields are evaluated. Local advice cannot make a failed check pass.
 
 After changing the file, request "refresh rules" or "刷新规则" with the displayed guide.resume and a fresh request_id. Changed results create a new draft even for a previously reviewed design. Review that draft before explicit approval. Repeating an unchanged refresh creates no revision. If the file is malformed, correct it before editing. Removing the file and refreshing removes its rules from the new draft only. A damaged archived report requires restoring its original bytes from backup.
+
+## Automatic panel studies
+
+A failed deflection check on a new or edited local design triggers an in-memory comparison. Missing geometry or service evidence produces a list of missing inputs. The agent can repeat the screen with the existing continue action and reply "optimize" or "优化". Generated alternatives have no write authority. The desktop never sends a study to a legacy server.
+
+For a scoped search pass guide.resume and an optimization object to i2p_project_continue. For example, when the user permits only a material change, use the following additional fields to calculate and save a better draft in one call. Generate a unique request_id for each new write.
+
+```json
+{
+  "request_id": "material-study-001",
+  "optimization": {
+    "mode": "draft",
+    "objective": "deflection",
+    "choices": {"material": ["MDF", "particleboard"]}
+  }
+}
+```
+
+Use mode "compare" for a read-only study. Supported options are width_mm, depth_mm, thickness_mm and material. The grid is capped at 16 combinations including unchanged values. Alternatives keep all other inputs fixed. Objectives are deflection, net_yield or cost. Yield and cost cannot reduce the worst structural margin. Missing prices prevent cost ranking. Explicit member layouts need individual engineering review.
+
+The desktop rechecks the current model and rule pack under the project lock. A strict improvement with no failed checks or new blocking risks is rebuilt by the normal project planner. Only an identical winning review digest may advance the journal to DRAFT. The revision records the choices, proposed changes and review digests. An optional study_sha256 binds a draft to a comparison with the same explicit choices. Keep the same request_id and arguments on retries. Earlier deliveries remain attached to their original reviewed revisions.
+
+The search compares a finite set under a fixed total distributed load. Check self weight, supports, material specifications, trial stock and outstanding evidence before relying on the result. No approval, export, field submission or production release occurs automatically.

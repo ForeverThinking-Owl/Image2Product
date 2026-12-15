@@ -1,10 +1,64 @@
 """Desktop transaction owner. Core proposes a revision. Only this adapter advances HEAD."""
 import os
+from dataclasses import replace
 from functools import partial
 
 from library import atomic, directory, read, review_file
 from i2p_application import projects as app
-from i2p_domain import engineering_review
+from i2p_domain import design_optimization as optimization, engineering_review
+from i2p_domain.contracts import require
+
+
+def prepare(operation,request):
+    if operation!="project_continue":
+        return app.prepare(operation,request),None
+    args = dict(request)
+    if args.get("reply","").strip().lower().rstrip("。.!！") in ("optimize","优化"):
+        args.pop("reply")
+        require("optimization" not in args,"Use a single optimization request")
+        args["optimization"] = {}
+    if "optimization" not in args:
+        return app.prepare(operation,request),None
+    options = args.pop("optimization")
+    require(set(args)<={"project_id","selection","expected_revision","request_id"} and isinstance(options,dict)
+            and set(options)<={"mode","objective","choices","study_sha256"},"Use optimization separately")
+    draft = options.get("mode","compare")=="draft"
+    require(draft or options.get("mode","compare")=="compare","Invalid optimization mode")
+    if "choices" in options:
+        optimization.domain(options["choices"])
+    if draft:
+        require(options.get("choices") and "expected_revision" in args and "request_id" in args,
+                "Draft needs authorized choices, expected_revision and request_id")
+    else:
+        require("study_sha256" not in options,"Use study_sha256 only for a draft")
+    # A replay must match the original search, even when different grids have the same winner.
+    cmd = app.prepare(operation,args)
+    return replace(cmd,digest=app.sha(app.encode([request,None]))),options
+
+
+def automatic(proposal):
+    ir = proposal.design["product_ir"]
+    if proposal.design["state"]=="REVIEWED":
+        return None
+    if optimization.missing(ir) or any(r["status"]=="FAIL" for r in ir.get("loads",[])):
+        return optimization.study(ir,proposal.report,proposal.rules,proposal.design["revision"]+1)
+    return None
+
+
+def handoff(response,study,applied):
+    step = "REVIEW_DRAFT" if applied else study["next"]
+    response["optimization"] = dict(study,applied=applied,next=step)
+    if "guide" not in response or response["next"] in ("COMPLETE_BRIEF","CORRECT_FEATURES"):
+        return
+    messages = {
+        "CHECK_AUTHORIZED_CHOICES": "Use only already authorized alternatives in draft mode. Otherwise explain tradeoffs and ask which changes are allowed.",
+        "SUPPLY_INPUTS": "Use sourced inputs if available. Ask only for missing evidence relevant to the objective. Never guess loads or limits.",
+        "DEFINE_CHOICES": "Use allowed alternatives for this objective. Keep other dimensions fixed.",
+        "STOP": "Keep this revision. Report the remaining constraints and do not repeat the same search.",
+        "REVIEW_MEMBERS": "Review explicit members individually. Keep the current revision.",
+        "REVIEW_DRAFT": "Check the new report, remaining risks and total load including self weight. Show the draft for explicit review."
+    }
+    response["guide"].update(actor="HOST",instruction=messages[step],optimization_step=step)
 
 
 class Session:
@@ -45,9 +99,44 @@ class Session:
         result = app.committed(self.show,store,pin,doc,cmd,self.env,report)
         return result,pin,doc
 
+    def plan(self,store,pin,doc,cmd,*,trial=False):
+        return app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
+                               self.guided,True,policy=self.rules,trial=trial)
+
+    def optimize(self,store,pin,doc,cmd,options,current,report):
+        # The ordinary read path has already checked identity, retries and stale revisions.
+        if not current["ok"] or current.get("notice"):
+            return current,None
+        draft = options.get("mode")=="draft"
+        if draft and doc.get("selection"):
+            require(cmd.request.get("selection"),"Forward the current product selection")
+        rules = self.rules()
+        ir = doc["product_ir"]
+        if not report or engineering_review.calculate(ir["facts"],rules)[1]["report_sha256"]!=report["report_sha256"]:
+            return dict(current,ok=False,next="REFRESH",error="Refresh rules and inspect the new review first."),None
+        study = optimization.study(ir,report,rules,doc["revision"]+1,
+                                   options.get("objective","deflection"),options.get("choices"))
+        if "study_sha256" in options:
+            require(options["study_sha256"]==study["study_sha256"],"Study changed. Compare again.")
+        winner = study["winner"]
+        if not draft or not winner:
+            return current,study
+        # Rebuild through the real transaction including all project and remnant guards.
+        edit = app.prepare("project_continue",dict(cmd.request,changes=winner["changes"]))
+        proposal = self.plan(store,pin,doc,replace(edit,digest=cmd.digest),trial=True)
+        require(isinstance(proposal,app.Proposal) and proposal.design["state"]=="DRAFT"
+                and proposal.report["report_sha256"]==winner["metrics"]["report_sha256"],
+                "Optimization recheck failed. Resume and compare again.")
+        proposal.design["turn"] = dict(cmd.request,optimization=options)
+        proposal.design["optimization"] = dict(study_sha256=study["study_sha256"],objective=study["objective"],
+                choices=options["choices"],changes=winner["changes"],baseline_sha256=study["baseline_sha256"],
+                report_sha256=proposal.report["report_sha256"],improvement=winner["improvement"])
+        return proposal,study
+
     def dispatch(self,operation,request):
         publish = operation=="project_publish"
-        cmd = None if publish else app.prepare(operation,request)
+        cmd,options = (None,None) if publish else prepare(operation,request)
+        study = None
         key = request["project_id"] if publish else cmd.project_id
         store = self.repository(self.root,key,bool(cmd and cmd.start))
         with store.locked():
@@ -59,9 +148,12 @@ class Session:
             if publish:
                 result = app.publish(store,pin,doc,request,self.viewer,self.configuration,self.show)
             else:
-                result = app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
-                                         self.guided,True,policy=self.rules)
+                result = self.plan(store,pin,doc,cmd)
+                if options is not None:
+                    result,study = self.optimize(store,pin,doc,cmd,options,result,report)
                 if isinstance(result,app.Proposal):
+                    if options is None:
+                        study = automatic(result)
                     report = result.report
                     result,pin,doc = self.commit(store,cmd,doc,result)
             if "export_task" in result:
@@ -78,5 +170,15 @@ class Session:
                     response["files"]["engineering_review"] = str(store.folder/("review-"+doc["review_file_sha256"]+".json"))
                 response["calculation"] = dict(engineering_review.load_summary(ir),revision_sha256=pin,
                                                core=doc["desktop_core"]["commit"])
+                if "optimization" in doc:
+                    response["optimization_receipt"] = doc["optimization"]
+                if study:
+                    applied = doc.get("optimization",{}).get("study_sha256")==study["study_sha256"]
+                    handoff(response,study,applied)
+                elif ("guide" in response and response["ok"] and not options and cmd and not cmd.start
+                      and cmd.action in app.RESUME and doc["state"]=="DRAFT"
+                      and any(r["status"]=="FAIL" for r in ir.get("loads",[]))):
+                    response["guide"].update(actor="HOST",optimization_step="COMPARE",
+                        instruction="A span exceeds its limit. Use reply optimize to compare before review.")
                 return response
             return app.present(store,result,action,self.guided)

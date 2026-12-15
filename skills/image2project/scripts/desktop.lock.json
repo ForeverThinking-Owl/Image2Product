@@ -1,9 +1,9 @@
 {
   "core": {
-    "commit": "6cfc400416562b91c9b5da2df39ffc6093673a33",
+    "commit": "870253203172bd950ad8cbe320bb5255edbde7c3",
     "protocol": "i2p-engineering/1.0",
     "version": "0.64.0-alpha.3",
-    "runtime_sha256": "e8cdb41105d26856d98cfc4fbdb1e0e8daa38eb83f8f505668683bf3e83ead4c"
+    "runtime_sha256": "14666ac4e40f2d1a6ebd2c71e39d43244c3fff18e6a1c16c7ca73767f3203a3d"
   },
   "files": {
     "i2p_application/__init__.py": "cf63bc335155548b1b264a4e752f9b09177f865c5b28c45aede98a066f4e7527",
@@ -19,7 +19,7 @@
     "i2p_application/project_quality.py": "bdf7625094841716d2d86ad0e20ae58b1396209aaf6124eb8a3bd0753e7601e4",
     "i2p_application/project_remnants.py": "a52762a918de00614b14a6b6d7bd814be348cfc98c75229dcd108a23dfbd8a9d",
     "i2p_application/project_visual.py": "0b3a0d79f8468dbee5cae8fe442732b7e6649d889b9d59ca207385b005d21e7f",
-    "i2p_application/projects.py": "9ddc06f327ad083c8edaece7362fbe453b5b258c0bfb30bce373660a0f9eba93",
+    "i2p_application/projects.py": "fa6b7c7477739ba66ebe059647fd9d59c4748cb0279aff3d46d79e7fc56851bb",
     "i2p_application/revisions.py": "41927e442e5d428a9752f03572e8957744fd47ff5d6ff6e611ace21dfa2ba1ca",
     "i2p_connectors/__init__.py": "a13af69881e5a542ea8e656c4012805605e571aa08fc2c28b241281549a71f7f",
     "i2p_connectors/adapters/__init__.py": "ea3710a15a6d4e390169fbd73cb9ac36d66ac91a5de1a3da48ec2cc4bde842b1",
@@ -43,6 +43,7 @@
     "i2p_domain/contracts.py": "8fab87099e30fa503e367721c8a4be89d275709b12602e0b7ac20f0f4989ce9c",
     "i2p_domain/design.py": "ec46f9509bdb1e37e706a7b03f44370918606cba2f20949343bb4a7acadd945e",
     "i2p_domain/design_knowledge.py": "10499b843f7ae37cb630a4ba593c9310a12b8027486f5064ba3b7abf96774ea6",
+    "i2p_domain/design_optimization.py": "d1cf03c09c2c6f452fc5e2a0153465b36ce3f9079e40b17f99568f3e269ac55a",
     "i2p_domain/design_requirements.py": "55f47d88f30a6031bb7aec722fa221a28089158ae2b825692d38d9b204dbccc5",
     "i2p_domain/design_search.py": "a04998a0ed95d584484ef6849fae3cd3155a7152585a144ee61bae3300968af9",
     "i2p_domain/discovery.json": "659388eca7703e332dce2b46eceb0d49919ebe174499d8e8f4287e59b25baa64",

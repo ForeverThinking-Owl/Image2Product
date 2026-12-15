@@ -10,6 +10,19 @@ export function desktopTools(){
   const resume=list.find(t=>t.name==='i2p_project_continue')
   resume.description=resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
   resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
+  const axis=maximum=>({type:'array',minItems:1,maxItems:15,items:{type:'number',minimum:1,maximum}})
+  resume.inputSchema.properties.optimization={
+    type:'object',additionalProperties:false,
+    description:'Local panel study only. Use separately. Compare automatically, then draft only inside user-authorized choices with guide.resume and a new request_id. Never approves or exports.',
+    properties:{
+      mode:{type:'string',enum:['compare','draft'],default:'compare'},
+      objective:{type:'string',enum:['deflection','net_yield','cost'],default:'deflection'},
+      choices:{type:'object',additionalProperties:false,
+        description:'Alternatives, including keeping each current value. At most 16 combinations. Omit for read-only automatic deflection trials.',
+        properties:{width_mm:axis(10000),depth_mm:axis(10000),thickness_mm:axis(150),
+          material:{type:'array',minItems:1,maxItems:3,items:{type:'string',enum:['MDF','particleboard','plywood']}}}},
+      study_sha256:{type:'string',pattern:'^[a-f0-9]{64}$',description:'Optional draft guard from compare with identical objective and choices.'}
+    }}
   const id=resume.inputSchema.properties.project_id
   const local='Call with only project_id "workspace" on first connection to create or find the local workspace, even offline. Return workspace.index to the user.'
   resume.description=local+' '+resume.description
