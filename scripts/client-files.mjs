@@ -48,7 +48,7 @@ export async function clientFiles(folder, lock) {
       }
       if (/\.(?:py|m?js)$/.test(name)) {
         const code = await fs.readFile(path.join(folder,name),'utf8')
-        if (/I2P_(?:CLOUD|GATEWAY)_|foreverthinking-inbox|\.cloud-jobs|\/v1\/jobs\b|\barchive\.writestr\(/.test(code)) {
+        if (/I2P_(?:CLOUD|GATEWAY)_|foreverthinking-inbox|\.cloud-jobs|\/v1\/jobs\b|\bzipfile\b/.test(code)) {
           throw Error('Service code in client: '+name)
         }
       }

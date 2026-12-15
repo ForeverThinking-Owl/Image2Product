@@ -10,10 +10,11 @@ import sys
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 
 ROOT, RUNS, CORE = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
 sys.path.insert(0, str(CORE/"engine/domain/src"))
-from i2p_storage.projects import Projects, directory, read, atomic
+from i2p_storage.projects import Projects, project_parent, directory, read, atomic
 from i2p_application.projects import inventory
 from i2p_math.knowledge import describe
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -23,7 +24,7 @@ os.umask(0o077)
 DOCS = directory(ROOT,"Documents",True)
 LABELS = ROOT/"catalog.json"
 INDEX = ROOT/"index.html"
-SESSION = ROOT/".local-session"
+SESSION = ROOT/".workspace-session"
 TEMPLATE = Path(__file__).with_name("workspace.html").read_text(encoding="utf-8")
 KNOWLEDGE = describe()["knowledge"]["entries"]
 TYPES = {"html":"text/html", "csv":"text/plain", "json":"application/json", "pdf":"application/pdf",
@@ -104,6 +105,25 @@ def organize(change):
     atomic(LABELS,body)
 
 
+DOCUMENT_TYPES = {"pdf","png","jpg","jpeg","webp","md","txt","csv","glb","step","stp","dxf"}
+
+
+def import_reference(name, source, size):
+    # Copy a single local file. Never accept a path or replace an existing item.
+    name = unquote(name,errors="strict")
+    if (not name or name.startswith(".") or name.strip()!=name or len(name.encode())>220 or
+            re.search(r'[\x00-\x1f\x7f/\\:*?"<>|]',name) or
+            re.fullmatch(r"(?i:con|prn|aux|nul|com[0-9]|lpt[0-9])",name.split(".")[0].rstrip()) or
+            Path(name).suffix.lower()[1:] not in DOCUMENT_TYPES):
+        raise ValueError("Invalid reference")
+    content = source.read(size)
+    if len(content)!=size:
+        raise ValueError("Incomplete reference")
+    target = directory(ROOT,"Documents")/name
+    with target.open("xb") as f:
+        f.write(content)
+
+
 def documents(files):
     # Only opt-in reference files. Never open links, scripts, settings or journals.
     directory(ROOT,"Documents")
@@ -113,8 +133,7 @@ def documents(files):
         children[:] = [n for n in children if not n.startswith(".") and (base/n).resolve()==base/n]
         for name in sorted(names):
             file = base/name
-            if name.startswith(".") or file.suffix.lower()[1:] not in {
-                    "pdf","png","jpg","jpeg","webp","md","txt","csv","glb","step","stp","dxf"}:
+            if name.startswith(".") or file.suffix.lower()[1:] not in DOCUMENT_TYPES:
                 continue
             try:
                 stat = file.lstat()
@@ -132,9 +151,10 @@ def documents(files):
 def snapshot():
     projects, allowed, skipped = [], {}, 0
     catalog = labels()
-    if not (RUNS/".projects-v2").exists():
+    try:
+        parent = project_parent(RUNS)
+    except FileNotFoundError:
         return projects, allowed, skipped
-    parent = directory(RUNS,".projects-v2")
     for entry in parent.iterdir():
         if not re.fullmatch("[a-f0-9]{32}",entry.name):
             continue
@@ -143,7 +163,7 @@ def snapshot():
             pin, doc = store.load()
             if not doc:
                 continue
-            project = dict(id=entry.name, brief=doc["brief"], versions=[],meta=catalog.get(entry.name,{}),
+            project = dict(id=entry.name,folder=str(entry), brief=doc["brief"], versions=[],meta=catalog.get(entry.name,{}),
                            selection=doc.get("selection",{}))
             files, seen = {}, set()
             while pin:
@@ -184,7 +204,7 @@ def snapshot():
 def render(url, offline=False):
     projects, files, skipped = snapshot()
     data = dict(language=LANGUAGE,projects=projects,knowledge=KNOWLEDGE,skipped=skipped,live=url,
-                storage=str(RUNS),offline=offline)
+                root=str(ROOT),storage=str(RUNS),offline=offline)
     data["documents"] = documents(files)
     data["references"] = str(DOCS)
     if offline:
@@ -226,15 +246,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         s = self.server
-        if (self.path not in (s.prefix+"organize",s.prefix+"field") or self.headers.get_all("Host")!=[s.authority] or
+        importing = self.path==s.prefix+"documents"
+        mime = "application/octet-stream" if importing else "application/json"
+        if (self.path not in (s.prefix+"organize",s.prefix+"field",s.prefix+"documents") or self.headers.get_all("Host")!=[s.authority] or
                 self.headers.get_all("Origin")!=["http://"+s.authority] or
-                self.headers.get_all("Content-Type")!=["application/json"] or
+                self.headers.get_all("Content-Type")!=[mime] or
                 self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin" or
                 self.headers.get_all("Transfer-Encoding") or len(self.headers.get_all("Content-Length",[]))!=1):
             return self.respond(403)
         try:
             length = int(self.headers["Content-Length"])
-            if self.path==s.prefix+"field":
+            if importing:
+                if not 0<length<=64*1024*1024:
+                    return self.respond(413)
+                names=self.headers.get_all("X-File-Name",[])
+                if len(names)!=1:
+                    return self.respond(400)
+                import_reference(names[0],self.rfile,length)
+            elif self.path==s.prefix+"field":
                 if not 0<length<=8192:
                     return self.respond(413)
                 try:
@@ -250,9 +279,10 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError,TypeError,RecursionError,sqlite3.Error) as error:
                     code=str(error)
                     return self.respond(400,encode({"error":code if code in ("INCOMPLETE","PRIVATE","FULL","STALE") else "INVALID"}),"application/json")
-            if not 0<length<=2048:
-                return self.respond(413)
-            organize(json.loads(self.rfile.read(length)))
+            else:
+                if not 0<length<=2048:
+                    return self.respond(413)
+                organize(json.loads(self.rfile.read(length)))
             s.last = time.monotonic()
             ready(s.url,announce=False)
         except INVALID:
@@ -296,7 +326,7 @@ class Local(HTTPServer):
 
 def background():
     # An OS lock disappears automatically when a host kills the viewer.
-    lock = (ROOT/".viewer.lock").open("a+b")
+    lock = (ROOT/".workspace.lock").open("a+b")
     try:
         if os.name=="nt":
             import msvcrt
@@ -329,6 +359,10 @@ def background():
             while time.monotonic()-s.last < 1800:
                 s.handle_request()
                 if INDEX.stat().st_mtime_ns!=stamp:
+                    # An older viewer may write its last offline index during upgrade.
+                    with INDEX.open("rb") as current:
+                        if not current.read(128).startswith(b"<!doctype html><!-- workspace-v2 -->"):
+                            ready(s.url,announce=False)
                     stamp = INDEX.stat().st_mtime_ns
                     s.last = time.monotonic()
         finally:

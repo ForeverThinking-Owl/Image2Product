@@ -92,10 +92,10 @@
     "machine_execution": "DISABLED"
   },
   "structure_package": {
-    "schema_version": "i2p-structure-package/1.0",
+    "schema_version": "i2p-structure-package/2.0",
     "tools": ["i2p_structure_package", "i2p_structure_package_check"],
     "algorithms": ["manufacturing.nesting_optimize", "manufacturing.nesting_verify"],
-    "formats": ["DXF", "STEP", "CSV", "JSON", "HTML", "ZIP"],
+    "formats": ["DXF", "STEP", "CSV", "JSON", "HTML"],
     "authority": "CONCEPT_ONLY",
     "production_release": "NONE",
     "machine_execution": "DISABLED"

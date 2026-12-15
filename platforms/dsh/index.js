@@ -12,7 +12,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { localPaths, refresh, fieldTool, capture } from '../../skills/image2project/scripts/local.mjs'
+import { localPaths, prepareWorkspace, refresh, fieldTool, capture } from '../../skills/image2project/scripts/local.mjs'
 import { fileURLToPath } from 'node:url'
 
 import { registerTools } from '#i2p-tools'
@@ -83,12 +83,16 @@ export function apply(ctx, config) {
   const coreRoot=existsSync(bundled)?root:path.join(root,'node_modules/image2project-core')
   const {dir}=localPaths({...process.env,I2P_RUNS_ROOT:resolved.runsRoot})
   const workspace=()=>refresh(dir,path.resolve(resolved.runsRoot),coreRoot,resolved.pythonPath,process.env.I2P_LOCAL_WEB)
-  if(resolved.projectOnly)workspace().catch(()=>{})
+  resolved.workspaceRoot ||= process.env.I2P_WORKSPACE || dir
+  const ready=prepareWorkspace(dir,path.resolve(resolved.runsRoot)).then(()=>null,error=>error)
+  if(resolved.projectOnly)ready.then(error=>error || workspace()).catch(()=>{})
   const proxy=Object.create(ctx)
   Object.defineProperty(proxy,'get',{value:ctx.get.bind(ctx)})
   Object.defineProperty(proxy,'tools',{value:{register(def){
     if (!['i2p_project_start','i2p_project_continue'].includes(def.name))return ctx.tools.register(def)
     return ctx.tools.register({...def,async execute(...args){
+      const error=await ready
+      if(error)throw error
       const result=await def.execute(...args)
       if(result?.ok)result.workspace=await workspace().catch(()=>({available:false}))
       return result
@@ -97,6 +101,8 @@ export function apply(ctx, config) {
   registerTools(proxy, resolved)
   ctx.tools.register({name:fieldTool.name,description:fieldTool.description,parameters:fieldTool.inputSchema,
     isConcurrencySafe:()=>false,async execute(args,exec){
+      const error=await ready
+      if(error)throw error
       const result=await capture(dir,coreRoot,resolved.pythonPath,args,exec?.signal)
       if(result.ok)result.workspace=await workspace().catch(()=>({available:false}))
       return result

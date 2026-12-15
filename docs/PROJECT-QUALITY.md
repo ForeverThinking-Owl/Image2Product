@@ -80,6 +80,6 @@ Reinspection uses a new acquisition ID, a different normalized reading set and e
 
 ## Evidence and recovery
 
-Each case write produces inspection.html, inspection-record.json, inspection-results.csv and findings.csv in a new sealed directory. The inspection record retains event inputs and computed decisions. The response previews up to twelve measured findings. Review items also include missing limit groups and failed design interfaces. The original design ZIP remains unchanged. For audit keep both the design and the inspection records.
+Each case write produces inspection.html, inspection-record.json, inspection-results.csv and findings.csv in a new sealed directory. The inspection record retains event inputs and computed decisions. The response previews up to twelve measured findings. Review items also include missing limit groups and failed design interfaces. The original design folder remains unchanged. For audit keep both the design and the inspection records.
 
 The existing project lock serializes updates. An atomic index points to per-case manifest chains. Case reads verify all archived event files, fetch the bound reviewed project snapshots and replay the transitions. An old inspection stays historical after a design edit. If a write is interrupted, read the case before retrying. These local checks detect inconsistent files. They do not authenticate people, independently verify instruments, implement an ERP or guarantee tamper-proof retention.

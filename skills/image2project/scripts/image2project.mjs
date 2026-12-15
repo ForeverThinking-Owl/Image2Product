@@ -27,7 +27,8 @@ async function main() {
     return print(await localHome(runtime,config,rest.length===1))
   }
   if(command==='project-check'){
-    const result=await runtime.check()
+    const workspace=await runtime.workspace()
+    const result={...await runtime.check(),workspace}
     print(result)
     if(!result.ok)process.exitCode=1
     return

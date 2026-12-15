@@ -1,4 +1,4 @@
-// Build local installable folders + ZIPs, never publish or upload them.
+// Build local installable folders, never publish or upload them.
 import { root as coreRoot, verifyCore } from 'image2project-core/integrity'
 import { clientFiles } from './client-files.mjs'
 import { verifyRelease, sourceFilter } from './release.mjs'
@@ -12,7 +12,6 @@ const skill = path.join(root, 'skills', 'image2project')
 const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
 const version = manifest.version
 const writeJSON = (file, value) => fs.writeFile(file, JSON.stringify(value, null, 2) + '\n')
-const python = process.env.I2P_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
 const git = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' })
 const revision = git.status === 0 ? git.stdout.trim() : ''
 const installSpec = process.env.I2P_CLI_INSTALL_SPEC ||
@@ -104,31 +103,13 @@ await fs.mkdir(path.join(doubao,'com.doubao'))
 const cliTemplate = await fs.readFile(path.join(root,'platforms','doubao','com.doubao','cli.json'),'utf8')
 await writeJSON(path.join(doubao,'com.doubao','cli.json'), JSON.parse(cliTemplate.replaceAll('__I2P_INSTALL_SPEC__',installSpec)))
 // Doubao's connector launches the installed CLI, so no stdio MCP config is
-// included and no private runtime source is uploaded in its plugin archive.
+// included and no private runtime source is uploaded in its plugin folder.
 await copySkill(path.join(doubao,'skills','image2project'), false)
 await fs.rm(path.join(doubao,'skills','image2project','scripts'), { force:true, recursive:true })
 await fs.writeFile(path.join(doubao,'skills','image2project','SKILL.md'),
   (await fs.readFile(path.join(skill,'SKILL.md'),'utf8')).replace(
     '- If the command is not on PATH, find this SKILL.md\'s directory and invoke its own scripts/image2project.mjs with Node 20+ using the absolute script path. The generated skill bundle includes its runtime. Do not guess file paths or execute commands in a different environment.',
     '- Use the installed Image2Project CLI connector on the desktop. If image2project is not available, stop and ask the user to install the CLI. This package does not support mobile/cloud execution.'))
-// Portable ZIP and QwenWork/WorkBuddy skill ZIP use root-level manifest/SKILL.md.
-const zipCode = [
-  'import os,sys,zipfile,json',
-  'root,out=sys.argv[1:]',
-  'with zipfile.ZipFile(out,"w",compression=zipfile.ZIP_DEFLATED) as z:',
-  '    for name in json.load(sys.stdin):',
-  '        p=os.path.join(root,name)',
-  '        info=zipfile.ZipInfo.from_file(p,name)',
-  '        info.date_time=(2026,1,1,0,0,0)',
-  '        info.compress_type=zipfile.ZIP_DEFLATED',
-  '        with open(p,"rb") as f:z.writestr(info,f.read())',
-].join('\n')
-const outputs = []
-for (const [folder,name] of [[portable,'image2project-plugin'],[standalone,'image2project-skill'],[doubao,'image2project-doubao'],[dsh,'dsh-image2project']]) {
-  const output = path.join(dist,name+'-'+version+'.zip')
-  const files = await clientFiles(folder,lock)
-  const result = spawnSync(python, ['-c',zipCode,folder,output], { encoding:'utf8',input:JSON.stringify(files) })
-  if (result.status !== 0) throw new Error('ZIP build requires Python 3: ' + (result.stderr || result.error?.message || 'unknown error'))
-  outputs.push(output)
-}
+const outputs = [portable, standalone, doubao, dsh]
+for (const folder of outputs) await clientFiles(folder, lock)
 console.log(JSON.stringify({ version, outputs, dsh_package:dsh, doubao_cli_install_spec:installSpec, note:'Local artifacts only; not uploaded or published.' },null,2))

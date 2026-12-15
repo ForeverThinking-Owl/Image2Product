@@ -138,7 +138,7 @@ Use [structure verification](docs/STRUCTURE-VERIFICATION.md) to test staged asse
 
 ## Manufacturing review packages
 
-Use [manufacturing review packages](docs/STRUCTURE-PACKAGE.md) to compare declared inventory with actual rough blanks. The plugin rechecks the process study and verification scenario, verifies the cut layout and exports an offline review page and ZIP with dimensioned drawings, per-face DXFs, STEP, schedules, a BOM and proposed operation dependencies. These files remain on hold.
+Use [manufacturing review packages](docs/STRUCTURE-PACKAGE.md) to compare declared inventory with actual rough blanks. The plugin rechecks the process study and verification scenario, verifies the cut layout and exports a local folder containing an offline review page, dimensioned drawings, per-face DXFs, STEP, schedules, a BOM and proposed operation dependencies. These files remain on hold.
 
 ## Manufacturing preflight
 
@@ -189,9 +189,9 @@ The Python math execution service owns registry-driven backend selection and nat
 | Pi | Native extension and shared Skill |
 | Claude Code | .claude-plugin/plugin.json and .mcp.json |
 | Codex | plugin.json and mcp.json, or local MCP/Skill |
-| WorkBuddy | Standalone Skill ZIP and local connector |
+| WorkBuddy | Standalone Skill folder and local connector |
 | Qwen Code | qwen-extension.json and local MCP |
-| QwenWork | Standalone Skill ZIP and local connector |
+| QwenWork | Standalone Skill folder and local connector |
 | Doubao | Desktop-specific plugin and CLI connector |
 | DeepSeek Harness | platforms/dsh/ adapter; generated dist/dsh-image2project package |
 
@@ -212,7 +212,7 @@ npm run build:native
 npm run build:packages
 ~~~
 
-Install the pinned private Core dependency first. Generated local runtimes include the approved Core files. Host-specific adapters live in `platforms/`; discovery manifests required at the root by their hosts remain there. `npm run build:packages` produces four ZIPs and a self-contained DSH installation folder at `dist/dsh-image2project/`. Install DSH from that folder, not the adapter source directory. The repository contains implementation, required resources, current documentation and build tools. Local builds are not published. Generated projects, temporary development fixtures and verification artifacts stay outside source control.
+Install the pinned private Core dependency first. Generated local runtimes include the approved Core files. Host-specific adapters live in `platforms/`; discovery manifests required at the root by their hosts remain there. `npm run build:packages` produces four local directories including a self-contained DSH installation at `dist/dsh-image2project/`. Install DSH from that folder, not the adapter source directory. The repository contains implementation, required resources, current documentation and build tools. Local builds are not published. Generated projects, temporary development fixtures and verification artifacts stay outside source control.
 
 Fresh installations use ~/Image2Project/Projects and existing local journals retain ~/.image2project/runs. For advanced integrations, configure I2P_HOME, I2P_RUNS_ROOT and I2P_WORKSPACE for shared access. Set TRIPO_API_KEY in the environment or ~/.image2project/tripo_api_key.txt. Never commit credentials or run data. I2P_PYTHON, I2P_BLENDER, I2P_FONT, I2P_TRIPO_DOMAIN and I2P_TRIPO_MODEL configure optional engines. DSH retains its configured root and credential settings. See [privacy](docs/PRIVACY.md).
 

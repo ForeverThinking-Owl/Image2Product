@@ -1,6 +1,6 @@
 // A standalone distribution always uses its own Core. Source installs use the pinned package.
 import {readFile, lstat} from 'node:fs/promises'
-import {localPaths,refresh,fieldTool,capture} from './local.mjs'
+import {localPaths,prepareWorkspace,refresh,fieldTool,capture} from './local.mjs'
 export const pluginVersion = '0.64.0-alpha.1'
 const lock = JSON.parse(await readFile(new URL('./core.lock.json',import.meta.url),'utf8'))
 async function loadCore() {
@@ -21,7 +21,8 @@ export async function createRuntime(options) {
   const {core,root} = await (pending ??= loadCore())
   const env=options?.env??process.env
   const {dir,runs}=localPaths(env)
-  const runtime = await core.createRuntime({...options,env:{...env,I2P_RUNS_ROOT:runs}})
+  if(!options?.probe)await prepareWorkspace(dir,runs)
+  const runtime = await core.createRuntime({...options,env:{...env,I2P_WORKSPACE:env.I2P_WORKSPACE||dir,I2P_RUNS_ROOT:runs}})
   if (runtime.version !== lock.version) throw Error('Incompatible Core version')
   const workspace=()=>refresh(dir,runtime.runsRoot,root,env.I2P_PYTHON,env.I2P_LOCAL_WEB)
   async function call(name,args,signal){

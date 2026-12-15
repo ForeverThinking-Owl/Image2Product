@@ -47,7 +47,7 @@ Use the extracted portable folder with the Qwen Code extension loader. The root 
 
 ## WorkBuddy and QwenWork
 
-Import the standalone Skill ZIP using the desktop skill/extension interface. Add a local command connector using image2project mcp-config --project, or a CLI-enabled workspace. Do not overwrite unrelated MCP settings. Actual client behavior/permissions need on-device validation.
+Import the standalone Skill folder using the desktop skill/extension interface. Add a local command connector using image2project mcp-config --project, or a CLI-enabled workspace. Do not overwrite unrelated MCP settings. Actual client behavior/permissions need on-device validation.
 https://open.workbuddy.cn/docs/connector
 https://docs.qwenwork.cn/features/skills
 https://docs.qwenwork.cn/features/connectors
@@ -67,4 +67,4 @@ DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registr
 
 ## Build outputs
 
-Run npm run build:packages. Output ZIPs include image2project-plugin, image2project-skill, dsh-image2project and image2project-doubao with the current version suffix. The DSH archive contains the same standalone files as dist/dsh-image2project/. The Doubao package uses its desktop CLI connector. Keep credentials and run data out of the packages. These builds are for local testing.
+Run npm run build:packages. Output directories include image2project-plugin, image2project-skill, dsh-image2project and image2project-doubao. Install DSH from dist/dsh-image2project/. The Doubao package uses its desktop CLI connector. Keep credentials and run data out of the packages. These builds are for local testing.

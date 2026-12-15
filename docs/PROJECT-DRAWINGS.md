@@ -64,7 +64,7 @@ A new record replaces the previous set. Null removes it. Size applies to core sp
 | datums.csv | Crosswalk from feature and connector IDs to face, local and global axes, profile, depth, through flag, bore tolerance and operation. Join to features.csv, hardware.csv and placements.csv by their original IDs. |
 | drawing-index.json | Register, coordinate convention, revision and process hashes, tolerance sources, worker versions and per-file hashes. The project manifest covers this register and the original CAD package. |
 
-The exporter checks the reviewed revision and feature inventory, matches CAD blank and band origins and sizes, and validates machining frames and process references. A fixed isolated worker reopens every DXF and audits units, layer assignment, circles, closed contours, slot arc bulges, dimensions, notes and entity count. Publication checks the SVG root, PDF envelope and expected file set. Resume verifies individual hashes and the project ZIP. These checks cannot establish correctness of the supplied design, supplier choice, actual fit or production readiness.
+The exporter checks the reviewed revision and feature inventory, matches CAD blank and band origins and sizes, and validates machining frames and process references. A fixed isolated worker reopens every DXF and audits units, layer assignment, circles, closed contours, slot arc bulges, dimensions, notes and entity count. Publication checks the SVG root, PDF envelope and expected file set. Resume verifies the manifest and individual file hashes. These checks cannot establish correctness of the supplied design, supplier choice, actual fit or production readiness.
 
 ## Runtime
 

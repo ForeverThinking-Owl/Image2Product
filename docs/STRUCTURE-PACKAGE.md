@@ -1,12 +1,12 @@
 # Manufacturing review packages
 
-Use this local workflow after a [process study](STRUCTURE-PROCESS.md). It produces a concept-level review archive for sheet and round-bar designs. It always retains HOLD, production release NONE and machine execution DISABLED. Existing reviewed cabinet cutting plans and rotating shelf jobs remain separate.
+Use this local workflow after a [process study](STRUCTURE-PROCESS.md). It produces a concept-level review folder for sheet and round-bar designs. It always retains HOLD, production release NONE and machine execution DISABLED. Existing reviewed cabinet cutting plans and rotating shelf jobs remain separate.
 
 ## Generate and check
 
 1. Call `i2p_structure_package` with the original `preview_id`, `receipt_sha256`, `study_id`, `study_sha256` and `run_id` when present. Omit stock and scenario. NEED_STOCK lists the members and a template with the original material codes and gauges.
 2. Submit those identifiers, completed `stock` and the original [verification scenario](STRUCTURE-VERIFICATION.md#example-scenario) with assembly and stability. Resistance is optional. Use MCP or `image2project call i2p_structure_package --input /absolute/path/request.json`. The tool replays the G3 design, checks the drilled STEP and reruns G4. No supplied verification status, custom path, script or approval flag is accepted. Use a local CadQuery environment with ezdxf in `I2P_CAD_PYTHON`.
-3. Bad contracts are errors. REVISE_STOCK means the bounded search found no feasible arrangement and writes no package. This does not prove infeasibility. REVIEW_REQUIRED returns a separate ZIP, manifest, printable HTML page and receipt. Read all holds including failed and incomplete load cases. A package can document a failed design.
+3. Bad contracts are errors. REVISE_STOCK means the bounded search found no feasible arrangement and writes no package. This does not prove infeasibility. REVIEW_REQUIRED returns a review folder, manifest, printable HTML page and receipt. Read all holds including failed and incomplete load cases. A package can document a failed design.
 4. Keep `package_id` and `package_sha256` separately. Send these and the four parent identifiers with the original run ID, if applicable, to `i2p_structure_package_check`. PACKAGE_FILES_VERIFIED checks the current source, both complete parents, the receipt and all three output files. It does not rerun the analysis or release the design.
 
 ## Stock example
@@ -31,13 +31,13 @@ For the [round coffee table](STRUCTURE-PROCESS.md#declare-the-plan), use this `s
 - All stock dimensions are numeric mm. Stock trim applies to each edge of the sheet or each end of the bar. It is additional to G3 member trim. Kerf applies to each split in the trimmed region. The registered bounded optimizer compares feasible plans by cost and waste. The verifier replays tree geometry, availability, grain, material, dimensions, kerf and coverage. A candidate offcut requires remeasurement. No global optimum is claimed.
 - The G4 assembly search currently accepts 2 to 16 members and up to 64 dowels. The proposal stages each non-anchor member separately. Inspect the assembly report before attempting a physical trial.
 
-## Read the archive
+## Read the folder
 
-Each archive includes the following files. Review source labels, prices, assumptions and embedded design information before sharing.
+Each folder includes the following files. Review source labels, prices, assumptions and embedded design information before sharing.
 
 | Files | Interpretation |
 | --- | --- |
-| index.html, manifest.json | Offline drawings, stock and verification overview. The manifest binds the parent receipts, checks, holds and SHA-256 of every other entry. The full ZIP is bound by the external package receipt. |
+| index.html, manifest.json | Offline drawings, stock and verification overview. The manifest binds the parent receipts, checks, holds and SHA-256 of every other entry. The external receipt binds the manifest. |
 | assembly.step, drilled-cores.step | Finished G2 reference and separate drilled G3 substrates. Applied bands and hardware are absent from the drilled solids. |
 | drawings/, drawing-index.csv | One 1:1 mm DXF per unbanded profile and a drawing for each face with blind holes. The index maps H numbers to original hole IDs. Each file is reopened and audited before packaging. |
 | members.csv, bands.csv, holes.csv, hardware.csv | Pinned G3 schedules. Band lengths are net. Accessory quantities do not imply modeled geometry. |

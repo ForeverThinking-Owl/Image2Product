@@ -25,7 +25,7 @@ export function localPaths(env=process.env){
   const custom=home!==path.join(homedir(),'.image2project')
   const base=custom?path.join(home,'Workspace'):path.join(homedir(),'Image2Project')
   const previous=path.join(home,'runs')
-  const standard=custom||(!existsSync(path.join(base,'Projects'))&&existsSync(previous))?previous:path.join(base,'Projects')
+  const standard=(!existsSync(path.join(base,'Projects'))&&existsSync(previous))?previous:path.join(base,'Projects')
   const runs=path.resolve(env.I2P_RUNS_ROOT||standard)
   const suffix=createHash('sha256').update(runs).digest('hex').slice(0,12)
   const dir=runs===standard?base:path.join(base,'Stores',suffix)
@@ -38,7 +38,7 @@ async function folder(dir){
   // Never replace an unrelated index in a pre-existing folder.
   const marker=path.join(dir,'.image2project-workspace')
   if(!existsSync(marker)){
-    for(const file of ['index.html','image2project.mcp.json','.local-session','.viewer.lock']){
+    for(const file of ['index.html','image2project.mcp.json','.local-session','.viewer.lock','.workspace-session','.workspace.lock']){
       if(await fs.lstat(path.join(dir,file)).catch(e=>{if(e.code!=='ENOENT')throw e}))throw Error('Choose an empty workspace')
     }
     await fs.writeFile(marker,'Image2Project/1\n',{flag:'wx',mode:0o600}).catch(e=>{if(e.code!=='EEXIST')throw e})
@@ -46,9 +46,25 @@ async function folder(dir){
   if((await fs.readFile(marker,'utf8'))!=='Image2Project/1\n')throw Error('Invalid workspace')
 }
 
-export async function refresh(dir,runs,root,python,web){
+export async function prepareWorkspace(dir,runs){
   await folder(dir)
-  await fs.mkdir(runs,{recursive:true,mode:0o700})
+  for(const target of [path.join(dir,'Documents'),runs]){
+    await fs.mkdir(target,{recursive:true,mode:0o700})
+    if(!(await fs.lstat(target)).isDirectory())throw Error('Use real directories for projects and documents')
+  }
+  // Opt into visible product folders only for a fresh desktop store.
+  if(runs!==path.join(dir,'Projects') || existsSync(path.join(runs,'.projects-v2')))return
+  const marker=path.join(runs,'.image2project-journal')
+  const entries=await fs.readdir(runs)
+  if(entries.length && !entries.includes(path.basename(marker)))return
+  if(!entries.length){
+    await fs.writeFile(marker,'Image2Project/1\n',{flag:'wx',mode:0o600}).catch(e=>{if(e.code!=='EEXIST')throw e})
+  }
+  if(!(await fs.lstat(marker)).isFile() || await fs.readFile(marker,'utf8')!=='Image2Project/1\n')throw Error('Invalid project store')
+}
+
+export async function refresh(dir,runs,root,python,web){
+  await prepareWorkspace(dir,runs)
   const script=fileURLToPath(new URL('./workspace.py',import.meta.url))
   const {pythonCandidates}=await import(pathToFileURL(path.join(root,'src/engine.js')))
   const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
@@ -82,7 +98,7 @@ export async function localHome(runtime,config,open){
     const cmd=process.platform==='darwin'?'open':process.platform==='win32'?'explorer.exe':'xdg-open'
     let target=view.index
     if(view.online){
-      const {url}=JSON.parse(await fs.readFile(path.join(dir,'.local-session'),'utf8'))
+      const {url}=JSON.parse(await fs.readFile(path.join(dir,'.workspace-session'),'utf8'))
       if(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}\/[a-f0-9]{48}\/$/.test(url))target=url
     }
     const child=spawn(cmd,[target],{stdio:'ignore',shell:false})
