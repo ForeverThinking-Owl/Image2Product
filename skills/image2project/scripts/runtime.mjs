@@ -83,7 +83,7 @@ export function desktopTools(){
     description:'Local panel study only. Use separately. Compare automatically, then draft only inside user-authorized choices with guide.resume and a new request_id. Never approves or exports.',
     properties:{
       mode:{type:'string',enum:['compare','draft'],default:'compare'},
-      max_rounds:{type:'integer',minimum:1,maximum:4,default:1,description:'One grid or 2 to 4 block search rounds with explicit choices and at most 15 neighbors per round.'},
+      max_rounds:{type:'integer',minimum:1,maximum:4,default:3,description:'Adaptive search uses Core failures to generate or combine alternatives. Up to 15 per round. Use 1 for a single grid. Draft only within explicit authorized choices.'},
       min_gain:{type:'number',minimum:0,maximum:1000000000,default:0,description:'Minimum positive incremental gain in objective units or balanced points.'},
       reuse_experience:{type:'boolean',default:true,description:'Recheck compatible locally reviewed methods in automatic comparisons only.'},
       objective:{type:'string',enum:[...metrics,'balanced','stability_margin_mm','clearance_mm'],
@@ -92,7 +92,7 @@ export function desktopTools(){
         description:'Only for balanced. Set 2 or more priorities. Cost requires complete prices and reserve_N requires declared ratings.',
         properties:Object.fromEntries(metrics.map(k=>[k,{type:'integer',minimum:1,maximum:100}]))},
       choices:{type:'object',additionalProperties:false,
-        description:'Alternatives, including keeping each current value. Default grid at most 16 combinations. Omit for read-only diagnosis and automatic comparisons.',
+        description:'Alternatives, including keeping each current value. Up to 15 neighbors per round. A single grid permits 16 combinations including the baseline. Omit for read-only diagnosis and automatic comparisons.',
         properties:{floor_contacts_mm:{type:'array',items:contacts,minItems:1,maxItems:15},width_mm:axis(10000),height_mm:axis(10000),depth_mm:axis(10000),thickness_mm:axis(150),
           interior_supports:{type:'array',minItems:1,maxItems:3,items:{type:'integer',minimum:0,maximum:2},
             description:'Interior uprights dividing every shelf level into equal bays. Use full load per bay. Requires permission to change openings.'},

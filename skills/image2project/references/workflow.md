@@ -39,7 +39,7 @@ Send a standalone optimization object on i2p_project_continue. Never combine it 
 {"optimization":{"mode":"compare","objective":"deflection","choices":{"material":["MDF","particleboard"]}}}
 ```
 
-Use deflection to minimize the largest calculated deflection in mm, net_yield to maximize net sheet utilization or cost to minimize fully priced direct cost in one currency. Offer only permitted alternatives in width_mm, height_mm, depth_mm, thickness_mm, material (particleboard, MDF or plywood), interior_supports, divider_mount or joint_rules. Keeping each current value is always considered. For the default single grid the product of each list length plus one must fit within 16. Unlisted inputs remain fixed. A default deflection comparison without choices can suggest hypothetical changes to width and material.
+Use deflection to minimize the largest calculated deflection in mm, net_yield to maximize net sheet utilization or cost to minimize fully priced direct cost in one currency. Offer only permitted alternatives in width_mm, height_mm, depth_mm, thickness_mm, material (particleboard, MDF or plywood), interior_supports, divider_mount or joint_rules. Keeping each current value is always considered. For max_rounds=1 the product of each list length plus one must fit within 16. Unlisted inputs remain fixed. A default deflection comparison without choices can suggest hypothetical changes to width and material.
 
 For an unchanged outer envelope, compare support and connection options with the following field alongside guide.resume.
 
@@ -53,13 +53,13 @@ Use divider_mount FIXED or REMOVABLE. For a specific fitting use joint_rules as 
 
 For balanced ranking the default relative weights are deflection 4, net_yield 2, features 2, hardware 1 and parts 1. To override, set weights with at least two integers between 1 and 100. Include cost only with complete prices. Higher net_yield and reserve_N are preferred, lower values for other metrics. Each metric can also be a single objective. The baseline scores 50. Show score.components and actual quantities. A pareto flag identifies a feasible alternative with no other eligible option at least as good on every selected metric and better on one. Do not promote a REJECTED option. NO_GAIN keeps the last accepted result or the baseline.
 
-For a pre-authorized domain send mode "draft", choices, guide.resume including selection, and a fresh request_id. A separate compare is optional. To bind a previous explicit comparison pass its study_sha256 inside optimization with the same objective, weights, choices, min_gain and max_rounds. Retry an interrupted write with identical arguments. On stale revision resume and check the new constraints. Stop on NEEDS_INPUT, NEEDS_CHOICES, UNSUPPORTED or NO_IMPROVEMENT until new evidence or options exist. Inspect candidate rejection reasons and never present a trial layout as purchased stock.
+For a pre-authorized domain send mode "draft", choices, guide.resume including selection, and a fresh request_id. With a recorded correction_scope, use draft_if_authorized from the current comparison, including its digest. Otherwise a separate compare is optional. To bind a previous explicit comparison pass its study_sha256 inside optimization with the same objective, weights, choices, min_gain and max_rounds. Retry an interrupted write with identical arguments. On stale revision resume and check the new constraints. Stop on NEEDS_INPUT, NEEDS_CHOICES, UNSUPPORTED or NO_IMPROVEMENT until new evidence or options exist. Inspect candidate rejection reasons and never present a trial layout as purchased stock.
 
 Only applied=true means this call wrote the new draft. For a retry or later resume, match optimization_receipt.report_sha256 to the current engineering_review.report_sha256 and check the revision. Treat optimizer-selected values as proposals. A complete calculation still requires independent evidence and explicit review.
 
 ## Structural diagnosis
 
-On a start or edit, read calculation.strategy. Use reply "optimize" for an automatic comparison on resume. Keep explicit project constraints fixed. Inspect the critical load path in engineering_review.structural_reasoning.paths, then the full review for every case. Each branch reports nominal reactions, fitting positions and a base-plane trace. Equal stiffness is a conditional assumption for redundant positions. Missing stiffness, geometry or ratings remains open.
+On a start or edit, read engineering_review.structural_reasoning.strategy. Use reply "optimize" for an automatic comparison on resume. Keep explicit project constraints fixed. Inspect the critical load path in engineering_review.structural_reasoning.paths, then the full review for every case. Each branch reports nominal reactions, fitting positions and a base-plane trace. Equal stiffness is a conditional assumption for redundant positions. Missing stiffness, geometry or ratings remains open.
 
 - REDUCE_DEFLECTION compares span, material and layout alternatives at the stated total load.
 - CHANGE_FITTINGS compares compatible rated SKUs. Check both stock IDs, the declared force and calculated peak. A combination may be required when several nodes fail.
@@ -90,4 +90,12 @@ For a separate project with these permitted changes, a read-only multi-round com
 {"optimization":{"objective":"deflection","choices":{"width_mm":[1000,1100],"depth_mm":[380,410],"material":["MDF"]},"max_rounds":4,"min_gain":0.01}}
 ```
 
-Use 2 to 4 rounds only with explicit choices. Each round explores up to 15 neighbors. Supports and mounting move together, other axes move individually. Keep the best feasible draft so far. NO_GAIN or BELOW_MIN_GAIN ends improvement. NO_FEASIBLE_CHANGE, REPEATED_DESIGN and EXHAUSTED identify rejected or exhausted options. ROUND_LIMIT is a search bound. Disclose remaining gaps and avoid claims of global optimality. No search approves or exports a draft.
+The desktop defaults to three rounds of at most 15 new trials each. Use max_rounds from 1 to 4. An explicit domain limits all follow-up trials. A single round evaluates a finite grid. For multiple rounds the first pass groups supports and mounting, then considers other axes independently. Core returns failed metrics and possible dimensional corrections. A later batch may combine changes from rejected trials. Every calculation starts from the original facts and retains the service loads, locks, evidence and scoring baseline.
+
+Use the same project selection and expected_revision throughout. For example, when the user permits only one additional support and an exterior height of 1332 mm, the following request body fragment authorizes one verified draft. Omit mode or use compare to preview the entire search first.
+
+```json
+{"optimization":{"mode":"draft","objective":"deflection","choices":{"interior_supports":[1],"height_mm":[1332]},"max_rounds":3}}
+```
+
+Read candidate id, parent, method, changes, failed_checks and rechecked. Compare each reported value against its bound and cite its target. A changed input is a lead, never proof of causality. The receipt retains the selected lineage. CONSTRAINTS_MET means the original failures were rechecked within assumptions on a better candidate. Confirm applied and inspect remaining before reporting a draft. NO_GAIN, BELOW_MIN_GAIN, NO_FURTHER_IMPROVEMENT, NO_FEASIBLE_CHANGE, REPEATED_DESIGN, EXHAUSTED and ROUND_LIMIT end the search. Only resume after a relevant change to the inputs or permitted alternatives. Distinguish a bounded stop from a global optimum. No search approves or exports a design.

@@ -16,20 +16,21 @@ def correction_scope(scope):
     return scope
 
 
-def comparison_choices(scope, supplied, objective):
+def comparison_choices(scope, supplied, objective, rounds):
     """Pick reversible trials only. The quantitative engine checks and ranks them."""
-    if not scope or objective == "stability_margin_mm":
+    if not scope:
         return supplied
     if supplied:
+        require(objective != "stability_margin_mm","Contact alternatives outside the correction scope")
         for key,values in supplied.items():
             require(key in scope, "Alternative outside the recorded correction scope: "+key)
             low, high = scope[key]
             require(all(low <= v <= high for v in values), "Alternative outside the authorized range: "+key)
         return supplied
-    # Two endpoints plus the unchanged option on each axis stay inside the 16-case limit.
-    # Additional axes require explicit choices. A partial sample is never an infeasibility proof.
-    axes = sorted(scope)[:2]
-    return {key: list(dict.fromkeys(scope[key])) for key in axes}
+    if rounds==1:
+        return {key:list(dict.fromkeys(scope[key])) for key in sorted(scope)[:2]}
+    # Three samples on each of at most four axes fit the neighbor budget.
+    return {key:sorted({low,(low+high)/2,high}) for key,(low,high) in sorted(scope.items())}
 
 
 def protect_revision(old, report, proposal, scope):
@@ -40,7 +41,7 @@ def protect_revision(old, report, proposal, scope):
                if before.get(k,{}).get("value") != after.get(k,{}).get("value")}
     design = changed & (LAYOUT_FIELDS | {"material","width_mm","height_mm","depth_mm","thickness_mm",
                         "band_mm","interior_supports","members","part_sizes","holes","slots","finishes",
-                        "outside","inside","movements","joint_rules","pin_fit"})
+                        "outside","inside","movements","joint_rules","pin_fit","floor_contacts_mm"})
     if scope:
         for key in sorted(changed):
             # Initial completion may bind a missing choice, never replace a locked one.

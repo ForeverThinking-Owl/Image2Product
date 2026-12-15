@@ -8,6 +8,7 @@ from itertools import islice
 from decision import decide, remember
 import collaborative_review as joint
 import design_target
+import design_loop
 import local_consent
 from layout_policy import correction_scope, protect_revision, comparison_choices
 from design_memory import recall
@@ -48,7 +49,9 @@ def prepare(operation,request):
     require(draft or options.get("mode","compare")=="compare","Invalid optimization mode")
     if "weights" in options:
         require(isinstance(options["weights"],dict),"Invalid scoring weights")
-    optimization.domain(options.get("choices",{}),options.get("max_rounds",1))
+    rounds = options.get("max_rounds",design_loop.ROUNDS)
+    require(type(rounds) is int and 1<=rounds<=4,"Use one to four search rounds")
+    optimization.domain(options.get("choices",{}),rounds if options.get("choices") else 1)
     if draft:
         require(options.get("choices") and "expected_revision" in args and "request_id" in args,
                 "Draft needs authorized choices, expected_revision and request_id")
@@ -87,24 +90,39 @@ def handoff(response,study,applied):
 
 def bounded_handoff(step, study, options, scope):
     """Keep a completed comparison from telling the host to repeat the same search."""
-    if not study or not scope or "compare_once" not in step:
+    if not study or step["action"] in ("CHECK_RECORDS","CHECK_HOST_HISTORY","RECONCILE_TARGET",
+                                       "REVISE_DESIGN","DISCUSS_FINDINGS"):
         return
-    if options is None and study.get("winner"):
-        # The automatic study did not inspect every parent of this project.
-        # Ask for one current comparison before offering a bound draft.
+    if "convergence" not in study:
         return
-    step.pop("compare_once")
     step["comparison"] = study["status"]
-    if options is not None and options.get("mode") == "draft":
-        step["instruction"] = "Check this revision and its unresolved failures. Do not repeat the draft."
-    elif not study.get("winner"):
-        step["instruction"] = ("No improvement among the tested choices. Keep this revision. Ask before changing the scope."
-                               if study["next"] == "STOP" else
-                               "Resolve the comparison prerequisites before trying another alternative.")
-    elif not study["generated"]:
-        choices = comparison_choices(scope, options.get("choices"), study["objective"])
-        step["draft_if_authorized"] = dict(options, mode="draft", choices=choices, study_sha256=study["study_sha256"])
-        step["instruction"] = "Check the proposed tradeoff. Only with edit authority use draft_if_authorized as optimization with guide.resume and a fresh request_id. Reassess the new draft."
+    step["stop"] = study["convergence"]["stop"]
+    if options and options.get("mode")=="draft" and study.get("winner"):
+        step.update(instruction="Review the rebuilt draft, open evidence and original failed checks. Do not repeat the write.")
+        return
+    if not study.get("winner"):
+        if study["next"]=="STOP":
+            step.pop("compare_once",None)
+            if step.get("failures"):
+                step["instruction"] = "Keep this revision. Report the limiting checks. Resume search only with new evidence or permitted alternatives."
+        elif study.get("missing"):
+            step.pop("compare_once",None)
+            step["inputs"] = study["missing"]
+        return
+    if "study_sha256" not in study:
+        # A compact archived summary is never a write capability.
+        return
+    step.pop("compare_once",None)
+    step["candidate"] = study["winner"]["changes"]
+    if study["generated"]:
+        if step.get("failures"):
+            step["instruction"] = "Show the proposed repair and remaining risks. Use only explicitly authorized choices to draft."
+        return
+    params = options or {}
+    choices = comparison_choices(scope,params.get("choices"),study["objective"],study["convergence"]["max_rounds"])
+    step["draft_if_authorized"] = dict(params,mode="draft",choices=choices,study_sha256=study["study_sha256"])
+    if step.get("failures"):
+        step["instruction"] = "With edit authority, send draft_if_authorized as optimization using guide.resume and a fresh request_id. Recheck the draft."
 
 
 class Session:
@@ -153,12 +171,15 @@ class Session:
         reason = report["structural_reasoning"]
         inferred = "stability_margin_mm" if "floor_contacts_mm" in options.get("choices",{}) else reason["objective"]
         objective = options.get("objective",inferred or "deflection")
-        choices = comparison_choices(self.correction_scope,options.get("choices"),objective)
+        rounds = options.get("max_rounds",design_loop.ROUNDS)
+        choices = comparison_choices(self.correction_scope,options.get("choices"),objective,rounds)
+        if self.correction_scope and objective=="stability_margin_mm":
+            return design_loop.outside_scope(report,objective,rounds)
         hints = []
         if not choices and options.get("reuse_experience",True):
             hints = recall(self.root,store.key,ir,reason["strategy"])
-        return optimization.study(ir,report,rules,revision,objective,choices,options.get("weights"),hints,
-                                  max_rounds=options.get("max_rounds",1),min_gain=options.get("min_gain",0),visited=prior)
+        return design_loop.run(ir,report,rules,revision,objective,choices,options.get("weights"),hints,
+                               rounds,options.get("min_gain",0),prior)
 
     def optimize(self,store,pin,doc,cmd,options,current,report):
         # The ordinary read path has already checked identity, retries and stale revisions.
@@ -186,6 +207,7 @@ class Session:
         proposal.design["turn"] = dict(cmd.request,optimization=options)
         proposal.design["optimization"] = dict(study_sha256=study["study_sha256"],objective=study["objective"],
                 convergence=study["convergence"],baseline_revision_sha256=pin,
+                lineage=design_loop.lineage(study),
                 weights=study["weights"],choices=options["choices"],changes=winner["changes"],baseline_sha256=study["baseline_sha256"],
                 report_sha256=proposal.report["report_sha256"],improvement=winner["improvement"])
         if "score" in winner["metrics"]:

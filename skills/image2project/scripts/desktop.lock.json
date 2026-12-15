@@ -1,9 +1,9 @@
 {
   "core": {
-    "commit": "0b70dc9d39e551429a27b20fea3de9aa424aa6a7",
+    "commit": "ff9e0a1444e822182b153eeec90d5134013d008f",
     "protocol": "i2p-engineering/1.0",
     "version": "0.64.0-alpha.3",
-    "runtime_sha256": "5fc849743fdd396b44868cc0b013eddf91b1b2086bcb9f7ac194f70760082be6"
+    "runtime_sha256": "71fa04f6497597afa61712b81d1bb8b7d64458a7f698729e3ea87e75c5f6d1f6"
   },
   "files": {
     "i2p_application/__init__.py": "cf63bc335155548b1b264a4e752f9b09177f865c5b28c45aede98a066f4e7527",
@@ -42,7 +42,7 @@
     "i2p_domain/design.py": "ec46f9509bdb1e37e706a7b03f44370918606cba2f20949343bb4a7acadd945e",
     "i2p_domain/design_facts.py": "efd836e862cab1703167eec0db75d34258b12f03f7f6267d6b19808948126608",
     "i2p_domain/design_knowledge.py": "10499b843f7ae37cb630a4ba593c9310a12b8027486f5064ba3b7abf96774ea6",
-    "i2p_domain/design_optimization.py": "3f9464742683cff3ef35b2d8efdb601b1bb6b48a24949b99186bdb10dfa3914d",
+    "i2p_domain/design_optimization.py": "0a2272e0b863b17210bbfad932161e69cbae4e51181a63c3bdd1c68e6c0136c7",
     "i2p_domain/design_requirements.py": "55f47d88f30a6031bb7aec722fa221a28089158ae2b825692d38d9b204dbccc5",
     "i2p_domain/design_scoring.py": "a9cad2069ecbd10f579821c11955572ed917510def83a610784e19b3b72e4944",
     "i2p_domain/design_search.py": "a04998a0ed95d584484ef6849fae3cd3155a7152585a144ee61bae3300968af9",

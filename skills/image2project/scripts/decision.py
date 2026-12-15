@@ -1,5 +1,6 @@
 """Revision-bound host tasks. Archived checks supply the verdicts, never the host."""
 from collections import Counter
+from design_loop import lineage
 from library import review_file
 from collaborative_review import pending_evidence
 
@@ -74,7 +75,7 @@ def rejected(study):
             continue
         reason = c["reason"]
         entry = groups.setdefault(reason,dict(reason=reason,count=0,
-            example=pick(c,"changes","round","violations","failed_checks","unresolved_joints")))
+            example=pick(c,"id","parent","method","changes","round","violations","failed_checks","unresolved_joints","missing")))
         entry["count"] += 1
     return list(groups.values())
 
@@ -84,6 +85,7 @@ def remember(study):
     # Never authorize a later change from this record or import a private rule pack.
     saved = pick(study,"baseline_sha256","objective","strategy","convergence","missing","status","next")
     saved["rejections"] = rejected(study)[:15]
+    saved["lineage"] = lineage(study)
     if study["winner"]:
         saved["winner"] = pick(study["winner"],"changes","improvement")
     return saved
@@ -212,6 +214,8 @@ def decide(store,pin,doc,report,response,detail):
         result["study_origin"] = "COMPARISON" if response.get("optimization") else "ARCHIVED_COMPARISON"
     if "convergence" in study or "convergence" in receipt:
         result["convergence"] = study.get("convergence",receipt.get("convergence"))
+    if detail:
+        result["lineage"] = lineage(study) if "candidates" in study else (study or receipt).get("lineage",[])
     if not response["ok"]:
         result["rejected_request"] = pick(response,"error","next","intent")
     if detail:
