@@ -78,11 +78,9 @@ class Notebook:
         CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,content TEXT NOT NULL,digest TEXT UNIQUE,
             channel TEXT,consent TEXT,created INTEGER,attempted INTEGER DEFAULT 0,receipt TEXT);
         CREATE TABLE IF NOT EXISTS preference(id INTEGER PRIMARY KEY, enabled INTEGER);
-        -- Only fresh workspaces get both defaults. Preserve legacy knowledge
-        -- choices and leave the new request scope off on existing notebooks.
-        INSERT OR IGNORE INTO preference SELECT 2, CASE WHEN EXISTS
-          (SELECT 1 FROM preference WHERE id=1) THEN 0 ELSE 1 END;
-        INSERT OR IGNORE INTO preference VALUES(1,1);
+        -- Consent is independent by category. Preserve existing choices.
+        INSERT OR IGNORE INTO preference VALUES(2,0);
+        INSERT OR IGNORE INTO preference VALUES(1,0);
         """)
 
     def enabled(self,scope="knowledge"):

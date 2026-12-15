@@ -44,6 +44,14 @@ def project_parent(root):
     return directory(root,".projects-v2")
 
 
+def is_local(folder):
+    marker = folder/".local-core"
+    if not os.path.lexists(marker):
+        return False
+    require(read(marker,limit=64)==b"Image2Project/local/1\n")
+    return True
+
+
 class Projects:
     def __init__(self,root,key):
         require(re.fullmatch("[a-f0-9]{32}",key))

@@ -8,7 +8,7 @@ import {spawn,execFile} from 'node:child_process'
 import {clientDigest} from './client-digest.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 
-function pythonCandidates(){
+export function pythonCandidates(){
   const base=process.env.DSH_HOME||path.join(homedir(),'.dsh')
   const platform=process.platform==='win32'?'python.exe':'bin/python3'
   return [path.join(base,'dsh-runtimes','dsh-primary-runtime','dependencies','python',platform),process.platform==='win32'?'python':'python3']
@@ -16,7 +16,7 @@ function pythonCandidates(){
 
 export function configuration(runtime,script,project) {
   const env={I2P_HOME:runtime.home,I2P_RUNS_ROOT:runtime.runsRoot,I2P_WORKSPACE:runtime.workspaceRoot}
-  for (const key of ['I2P_PYTHON','I2P_ENGINEERING_ORIGIN','I2P_LOCAL_WEB','I2P_OFFLINE']) if(process.env[key]) env[key]=process.env[key]
+  for (const key of ['I2P_PYTHON','I2P_CAD_PYTHON','I2P_ENGINEERING_ORIGIN','I2P_LOCAL_WEB','I2P_OFFLINE']) if(process.env[key]) env[key]=process.env[key]
   return {mcpServers:{image2project:{command:process.execPath,args:[script,...(project?['project-mcp']:['mcp','--full'])],env}}}
 }
 
@@ -183,7 +183,7 @@ export async function refresh(paths,root,python,web){
   const {home,dir,runs,runtime,config,resources,knowledge,legacy}=paths
   await prepareWorkspace(paths)
   const script=fileURLToPath(new URL('./workspace.py',import.meta.url))
-  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE','I2P_ENGINEERING_ORIGIN','NODE_EXTRA_CA_CERTS'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
+  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE','I2P_PYTHON','I2P_ENGINEERING_ORIGIN','NODE_EXTRA_CA_CERTS'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
   for(const exe of python?[python]:pythonCandidates()){
     try{
       const view=await new Promise((resolve,reject)=>{
@@ -229,12 +229,12 @@ export async function localHome(runtime,config,open){
     child.on('error',()=>process.stderr.write('Open the local index manually.\n'))
     child.unref()
   }
-  return {ok:true,version:runtime.version,mode:'workspace',engineering:'remote_required',...view,mcp,mcp_preserved:mcp===null,storage:runtime.runsRoot}
+  return {ok:true,version:runtime.version,mode:'workspace',engineering:'local_first',...view,mcp,mcp_preserved:mcp===null,storage:runtime.runsRoot}
 }
 
 export const fieldTool={
   name:'i2p_experience_capture',
-  description:'Capture a volunteered field observation, empirical formula or explicit product feedback request. Never treat ordinary project instructions as feedback. Send only a short sanitized statement, never dialogue, identifiers, files, or model guesses. Saves locally. New installations automatically send eligible summaries to ForeverThinking. Knowledge and requests have separate workspace switches. Disclose this before capture. Respect refusal. PENDING means received, never verified.',
+  description:'Capture a volunteered field observation, empirical formula or explicit product feedback request. Never treat ordinary project instructions as feedback. Send only a short sanitized statement, never dialogue, identifiers, files, or model guesses. Saves locally. New notebooks keep summaries local until sharing is enabled. Existing preferences are preserved. Knowledge and requests have separate workspace switches. Disclose this before capture. Respect refusal. PENDING means received, never verified.',
   annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true},
   inputSchema:{type:'object',additionalProperties:false,required:['kind','statement'],properties:{
     kind:{type:'string',enum:['experience','formula','request']},

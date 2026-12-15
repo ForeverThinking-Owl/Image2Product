@@ -1,4 +1,4 @@
-// Only the service computes. Locally, publish verified individual files and pointers.
+// Legacy v1 projects only. Locally, publish verified individual files and pointers.
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {createHash,randomBytes,randomUUID} from 'node:crypto'
@@ -49,6 +49,7 @@ async function publish(runs,result,inventory,syncAsset){
   const parent=path.basename(runs)==='Projects'&&await stat(path.join(runs,'.image2project-journal'))&&
     !await stat(path.join(runs,'.projects-v2'))?runs:await directory(runs,'.projects-v2')
   const dir=await directory(parent,result.project_id)
+  if(await stat(path.join(dir,'.local-core')))fail('LOCAL_PROJECT_CONFLICT')
   const files=new Map()
   let size=0
   for(const {name,digest,size:bytes} of entries){
@@ -128,6 +129,7 @@ async function publish(runs,result,inventory,syncAsset){
   const guard=path.join(dir,'.publish.lock')
   const handle=await fs.open(guard,'wx',0o600).catch(()=>fail('WORKSPACE_BUSY'))
   try{
+    if(await stat(path.join(dir,'.local-core')))fail('LOCAL_PROJECT_CONFLICT')
     if(await stat(headFile)&&!chain.has((await read(headFile,64)).toString()))fail('LOCAL_HISTORY_CONFLICT')
     if(result.cases&&Array.isArray(result.cases.current)){
       const cases=result.cases.current.map(({case_id,event})=>({case_id,event}))
@@ -144,7 +146,7 @@ async function publish(runs,result,inventory,syncAsset){
 }
 
 // Strip unfilled rows only after checking ALL supplied template cells and identities.
-async function measurements(args,runs){
+export async function measurements(args,runs){
   const {inspection}=args, {acquisition}=inspection
   if(!id.test(args.project_id)||!Number.isInteger(args.expected_revision)||'readings' in acquisition)fail('BAD_MEASUREMENTS')
   const rows=acquisition.csv.replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').replace(/\n$/,'').split('\n')
@@ -191,7 +193,7 @@ async function measurements(args,runs){
   return {...args,request_id,inspection:{...inspection,acquisition:{...acquisition,csv:filled.join('\n')+'\n'}}}
 }
 
-function validInput(tool,args){
+export function validInput(tool,args){
   if(!tool||!args||typeof args!=='object'||Array.isArray(args))return false
   if(Object.keys(args).some(k=>!Object.hasOwn(tool.inputSchema.properties,k)))return false
   // No local paths, attachments, transcripts or credentials in nested open records.

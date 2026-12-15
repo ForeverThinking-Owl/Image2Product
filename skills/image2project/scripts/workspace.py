@@ -15,7 +15,7 @@ from urllib.parse import unquote
 
 ROOT, RUNS, CORE = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from library import Projects, project_parent, directory, read, atomic
+from library import Projects, project_parent, directory, read, atomic, is_local
 from contribute import Notebook
 from inspection import evidence, submit
 
@@ -173,7 +173,7 @@ def snapshot():
             pin, doc = store.load()
             if not doc:
                 continue
-            project = dict(id=entry.name,folder=str(entry), brief=doc["brief"], versions=[],meta=catalog.get(entry.name,{}),
+            project = dict(id=entry.name,local=is_local(entry),folder=str(entry), brief=doc["brief"], versions=[],meta=catalog.get(entry.name,{}),
                            selection=doc.get("selection",{}))
             files, seen = {}, set()
             while pin:
@@ -314,7 +314,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond(400)
                 import_reference(names[0],self.rfile,length)
             elif self.path==s.prefix+"inspection":
-                if os.environ.get("I2P_OFFLINE")=="1" or len(sys.argv)<6:
+                if len(sys.argv)<6:
                     return self.respond(403)
                 if not 0<length<=8*1024*1024:
                     return self.respond(413)
@@ -390,6 +390,9 @@ class Local(HTTPServer):
 
 
 def background():
+    # Reuse only a viewer with the same code and outbound policy.
+    policy=hashlib.sha256(json.dumps([str(CORE),os.environ.get("I2P_OFFLINE"),
+        os.environ.get("I2P_ENGINEERING_ORIGIN")]).encode()).hexdigest()
     # An OS lock disappears automatically when a host kills the viewer.
     lock = (ROOT/".workspace.lock").open("a+b")
     try:
@@ -404,6 +407,8 @@ def background():
             try:
                 session=json.loads(read(SESSION,limit=1024))
                 url=session["url"]
+                if session.get("policy")!=policy:
+                    return ready("")
                 if session["runs"]==str(RUNS) and re.fullmatch(r"http://127\.0\.0\.1:[0-9]{1,5}/[0-9a-f]{48}/",url):
                     return ready(url)
                 raise ValueError("Separate workspaces required")
@@ -416,7 +421,7 @@ def background():
         s.url = "http://"+s.authority+s.prefix
         s.assets = {}
         s.timeout = 2
-        atomic(SESSION,json.dumps(dict(url=s.url,runs=str(RUNS))).encode())
+        atomic(SESSION,json.dumps(dict(url=s.url,runs=str(RUNS),policy=policy)).encode())
         try:
             ready(s.url)
             s.last = time.monotonic()

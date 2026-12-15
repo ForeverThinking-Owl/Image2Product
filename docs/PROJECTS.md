@@ -1,6 +1,6 @@
 # Persistent panel projects
 
-The project workflow provides a two-action path from an ordinary brief to a reviewed CAD folder from the remote service. The initial application is panel furniture. The host interprets the conversation and images. Deterministic rules compose supports, horizontal spans, equal divisions, an optional rear overlay or an explicit connected set of rectangular panels. Product names never select a layout. The existing industry path remains available for plush and for detailed force paths.
+The project workflow provides a two-action path from an ordinary brief to a reviewed CAD folder. The initial application is panel furniture. The host interprets the conversation and images. Deterministic rules compose supports, horizontal spans, equal divisions, an optional rear overlay or an explicit connected set of rectangular panels. Product names never select a layout. The existing industry path remains available for plush and for detailed force paths.
 
 [Material planning and costs](PROJECT-MATERIALS.md) run on each complete draft. Query `materials` without creating a revision. A stock or rate change follows the normal edit and review path.
 
@@ -14,7 +14,7 @@ The project workflow provides a two-action path from an ordinary brief to a revi
 
 ## A short session
 
-Use the [desktop setup](WORKSPACE.md) for native, CLI and MCP sessions. The two project actions always require remote execution. The field note tool is independent.
+Use the [desktop setup](WORKSPACE.md) for native, CLI and MCP sessions. New desktop projects use the local runtime. The field note tool is independent.
 
 ```sh
 I2P_PROJECT_ONLY=1 node skills/image2project/scripts/image2project.mjs mcp
@@ -33,7 +33,7 @@ Keep project_id across sessions. Call i2p_project_continue with that ID and the 
 | width 1160, height 1760, 3 shelves, thickness 18 mm, back panel 5 mm, edge band 1 mm, particleboard | Rebuild the graph and open a review |
 | outside matte graphite, inside walnut | Preview the exterior and interior finish proposal |
 | H03 | Inspect a part and its contact records |
-| approve and export | Record explicit approval and verify a CAD folder from the remote service |
+| approve and export | Record explicit approval and verify a CAD folder for the current revision |
 | edge band 2 mm | Recompute net sizes, feature checks and operations. Retire the previous approval for new work |
 | history | List revisions, changed fields and saved review pages |
 | Omit reply | Restore the current state and verify available files |

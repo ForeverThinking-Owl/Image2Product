@@ -4,27 +4,27 @@
 
 ## Contribute to ForeverThinking
 
-Use [Contribute](docs/WORKSPACE.md#field-experience) to share a measurement, empirical formula or manufacturing lesson. Review submissions and receipts in your local workspace. New contributions enter private review. Share improvement requests separately from engineering evidence. **New workspaces automatically send eligible Agent summaries to ForeverThinking for internal review.** Turn both categories off on Home or manage each in Contribute. Manual notes require confirmation. See [privacy](docs/PRIVACY.md). Project files stay on the device.
+Use [Contribute](docs/WORKSPACE.md#field-experience) to share a measurement, empirical formula or manufacturing lesson. Review submissions and receipts in your local workspace. New contributions enter private review. Share improvement requests separately from engineering evidence. **New workspaces keep Agent summaries local by default.** Enable either sharing category in Contribute. Manual notes require confirmation. See [privacy](docs/PRIVACY.md). Project files stay on the device.
 
 ## Connect a desktop agent
 
 Use [one-click setup](docs/INSTALL.md) or ask the local agent to run the verified installer with `--connect workbuddy` after authorization. Pi and DeepSeek Harness Desktop use `--connect pi` and `--connect dsh` for native packages. WorkBuddy with a DeepSeek model uses the WorkBuddy option. Qwen Code, Claude Desktop and Codex have separate settings. Run `npm run build` then `npm run build:installer` to create the archive in build/.
 
-## Local workspace and required remote engineering
+## Local workspace and engineering
 
-Use the [desktop workflow](docs/WORKSPACE.md) for the desktop edition. Run the supplied local installer with Node 20+ on the computer that should own the files. The Agent prepares the local workspace on first connection. Use `i2p_project_continue` with only `{"project_id":"workspace"}` or `image2project workspace` to retrieve the paths offline. The plugin opens a bilingual workspace with project selection, revision history, drawings, BOM, inspection records, reference files and searchable engineering knowledge. The engineering service is required for every design action and export. Read the [data boundary](docs/LOCAL-RUNTIME.md) before use. The host supplies its own model.
+Use the [desktop workflow](docs/WORKSPACE.md) for the desktop edition. Run the supplied local installer with Node 20+ on the computer that should own the files. The Agent prepares the local workspace on first connection. Use `i2p_project_continue` with only `{"project_id":"workspace"}` or `image2project workspace` to retrieve the paths offline. The plugin opens a bilingual workspace with project selection, revision history, drawings, BOM, inspection records, reference files and searchable engineering knowledge. New projects run locally, including calculation and review. CAD export requires local dependencies. Read the [data boundary](docs/LOCAL-RUNTIME.md) before use. The host supplies its own model.
 
 ## Shared engineering service
 
-[Image2Project-Core](https://github.com/ForeverThinking-Owl/Image2Project-Core) owns the engineering source. This repository owns host adapters, the shared Skill, CLI, MCP and packaging. [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) runs the required remote engineering service. The client retains projects and local viewing. See [service boundaries and upgrades](docs/CORE-SERVICE.md).
+[Image2Project-Core](https://github.com/ForeverThinking-Owl/Image2Project-Core) owns the engineering source. This repository owns host adapters, the shared Skill, CLI, MCP and packaging. [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) serves existing cloud projects and handles optional field submissions. The desktop owns new project journals. See [service boundaries and upgrades](docs/CORE-SERVICE.md).
 
 ## Agent plugin MVP
 
-[Install the plugin and check the environment](docs/AGENT-PLUGIN.md). The host selects the model. Pi and DeepSeek Harness have native adapters. Codex, Claude Code and Qwen Code can discover the local MCP service through plugin manifests. WorkBuddy, QwenWork and other hosts can use local stdio or a Skill with CLI access. The first design checks remote readiness automatically. Ask for a project overview, resume across sessions and hand off the verified package.
+[Install the plugin and check the environment](docs/AGENT-PLUGIN.md). The host selects the model. Pi and DeepSeek Harness have native adapters. Codex, Claude Code and Qwen Code can discover the local MCP service through plugin manifests. WorkBuddy, QwenWork and other hosts can use local stdio or a Skill with CLI access. Check local capabilities with project-check. Ask for a project overview, resume across sessions and hand off the verified package.
 
 ## Start a design project
 
-Use [the two project actions](docs/PROJECTS.md) for panel furniture. Pass a brief to `i2p_project_start`. Use `i2p_project_continue` with the returned project ID for edits, part inspection, review and remote CAD export. Omit the reply to resume. The engine can propose dimensions and stock, derive net sizes, screen applicable interfaces and save every design revision. Unknown physical properties stay unresolved. The desktop exposes two remote project actions and the contribution tool. The remaining engineering references describe the standalone Core registry.
+Use [the two project actions](docs/PROJECTS.md) for panel furniture. Pass a brief to `i2p_project_start`. Use `i2p_project_continue` with the returned project ID for edits, part inspection, review and local CAD export. Omit the reply to resume. The engine can propose dimensions and stock, derive net sizes, screen applicable interfaces and save every design revision. Unknown physical properties stay unresolved. The desktop exposes two project actions and the contribution tool. The remaining engineering references describe the standalone Core registry.
 
 [Fittings and features](docs/FITTINGS.md) connect the chosen parts to nominal holes, rounded pockets, countersinks, support pins, dowels and edge bands in local STEP and GLB. The review separates supplier dimensions from proposed installation details. Changing a joint or a panel recomputes the schedules and invalidates the prior export.
 

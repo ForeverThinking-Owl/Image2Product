@@ -20,7 +20,7 @@ Use inspection.expected_event from the latest inspection.event for append, revie
 
 For project audits use `reply` set to `audit` alone. Inspect `audit.stages`, `audit.risks`, `audit.impact` and `audit.cases`. Lead with decisions affected by the changes. Link the live report and part trace. The sealed design snapshot excludes subsequent specimen records. Ask only for unresolved inputs that materially affect the requested decision.
 
-A guided project uses the same two actions in native, MCP and CLI sessions. Keep the exact ID, expected_revision and any request_id across retries. Resume before repeating an interrupted export. If CAD is unavailable, preserve the local draft and recheck the remote service. Do not install dependencies automatically. Use delivery for the available engineering files and drawings for the PDF, STEP and BOM.
+A guided project uses the same two actions in native, MCP and CLI sessions. Keep the exact ID, expected_revision and any request_id across retries. Resume before repeating an interrupted export. If CAD is unavailable, preserve the local draft and check local CAD dependencies. Do not install dependencies automatically. Use delivery for the available engineering files and drawings for the PDF, STEP and BOM.
 
 The project review includes the fitting inventory and feature count. Forward explicit edits such as removable shelves, a left hinged front or a revised band. Moving a span releases incompatible fixed contacts. Use movements for explicit motion and joint_rules only for specific interface overrides. A hinge cup is a mounting study. A slide check screens the panel travel only. Keep the distinction when showing the result.
 

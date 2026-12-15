@@ -25,7 +25,7 @@ export async function serve(runtime, input = process.stdin, output = process.std
       observe('initialized')
       const info = { protocolVersion: version, serverInfo: { name: 'image2project', version: runtime.version }, capabilities: { tools: {} } }
       if (runtime.desktop) {
-        info.instructions = 'On first use, call i2p_project_continue with only {"project_id":"workspace"} and show workspace.index. This works offline. Engineering sends design inputs to a remote service. Explain that before sending any. Capture only volunteered field notes after explaining sharing settings.'
+        info.instructions = 'On first use, call i2p_project_continue with only {"project_id":"workspace"} and show workspace.index. This works offline. New projects use local engineering. Disclose and authorize remote use before continuing legacy cloud projects. Capture only volunteered field notes after explaining sharing settings.'
       }
       return reply(id, info)
     }

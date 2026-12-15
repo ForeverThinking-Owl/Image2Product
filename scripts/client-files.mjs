@@ -3,8 +3,11 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
+import {createHash} from 'node:crypto'
 
-const local = ['client-digest.mjs','inspection.py','inspection.mjs','engineering.json','remote.mjs','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace.py']
+export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
+const payload=Object.keys(desktop.files).map(name=>'kernel/'+name)
+const local = [...payload,'desktop.lock.json','project.mjs','project.py','client-digest.mjs','inspection.py','inspection.mjs','engineering.json','remote.mjs','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace.py']
 const programs = [...local,'core.lock.json','image2project.mjs','mcp.mjs','runtime.mjs','software-mcp.mjs']
 const instructions = ['SKILL.md','references/workflow.md']
 const under = (prefix, names) => names.map(name => prefix + name)
@@ -42,9 +45,17 @@ export async function clientFiles(folder, lock) {
           !isDeepStrictEqual(JSON.parse(await fs.readFile(path.join(folder,name),'utf8')),lock)) {
         throw Error('Stale client lock: '+name)
       }
-      if (/\.(?:py|m?js)$/.test(name)) {
+      const member = name.split('scripts/kernel/')[1]
+      if (member || entry.name==='desktop.lock.json') {
+        const body=await fs.readFile(path.join(folder,name))
+        if (desktop.commit!==lock.commit || (member
+          ? createHash('sha256').update(body).digest('hex')!==desktop.files[member]
+          : !isDeepStrictEqual(JSON.parse(body),desktop))) throw Error('Unverified desktop component: '+name)
+      } else if (/\.(?:py|m?js)$/.test(name)) {
         const code = await fs.readFile(path.join(folder,name),'utf8')
-        if (/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bcadquery\b|i2p_application|i2p_storage|i2p_connectors|\bzipfile\b/.test(code)) {
+        const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bzipfile\b/
+        const coreImports=/\bcadquery\b|i2p_application|i2p_storage|i2p_connectors/
+        if (serverOnly.test(code) || (!name.endsWith('scripts/project.py') && coreImports.test(code))) {
           throw Error('Service code in client: '+name)
         }
       }

@@ -2,11 +2,11 @@
 import {createProjectService} from 'image2project-core'
 import {isDeepStrictEqual} from 'node:util'
 import { root as coreRoot, verifyCore } from 'image2project-core/integrity'
-import { clientFiles } from './client-files.mjs'
+import { clientFiles, desktop } from './client-files.mjs'
 import { verifyRelease, sourceFilter } from './release.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {clientDigest} from '../skills/image2project/scripts/client-digest.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export async function buildPackages(dist) {
@@ -40,7 +40,18 @@ export async function buildPackages(dist) {
     await fs.mkdir(folder)
     return folder
   }
+  // The exact dependency closure is reviewed separately from the full Core pin.
+  const {reviewRuntime}=await import(pathToFileURL(path.join(coreRoot,'src/industrial/product/studio.js')))
+  const viewer=JSON.stringify(await reviewRuntime())
   async function clientResources(target){
+    for(const name of Object.keys(desktop.files)){
+      const relative='engine/domain/src/'+name
+      const dest=path.join(target,'kernel',name)
+      if(name!=='viewer.json'&&!verifiedCore.has(relative))throw Error('Unknown kernel member '+name)
+      await fs.mkdir(path.dirname(dest),{recursive:true})
+      if(name==='viewer.json')await fs.writeFile(dest,viewer)
+      else await fs.copyFile(path.join(coreRoot,relative),dest)
+    }
     // Dependency files are outside the client's Git index. Only admit verified resources.
     for(const [source,destination] of [['i2p_domain/contribution.py','i2p_domain/contribution.py'],
                                         ['i2p_math/knowledge/catalog.json','catalog.json']]){
@@ -61,7 +72,7 @@ export async function buildPackages(dist) {
   }
   // Ship the desktop contract, without the operator's native engine inventory.
   const release=JSON.parse(await fs.readFile(path.join(root,'RELEASE.json'),'utf8'))
-  if(release.core.protocol!==lock.protocol || release.default_access.mode!=='remote_required' ||
+  if(release.core.protocol!==lock.protocol || release.default_access.mode!=='local_first' ||
      release.default_access.local_fallback!==false || release.default_access.project_upload!==false)throw Error('Invalid desktop contract')
   const fields=['schema_version','version','channel','default_access','core','tools','software_tools','contribution_tool']
   await writeJSON(path.join(portable,'RELEASE.json'),{

@@ -2,7 +2,7 @@
 
 See the [agent plugin workflow](AGENT-PLUGIN.md). Choose one integration per host. Install the portable plugin to a stable local folder before registration. WorkBuddy with DeepSeek is the baseline for manual acceptance. The session model is selected by the agent host.
 
-Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. All desktop entry points use the required remote engineering service. Only the viewer, local storage and note handling run on the desktop. Source builds require the pinned Core development dependency.
+Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. Desktop entry points share the same local project journal. Only the viewer, local storage and note handling run on the desktop. Source builds require the pinned Core development dependency.
 
 ## Agent-assisted setup
 
@@ -74,7 +74,7 @@ https://open.doubao.com/document/plugin-docs-center/getting-started/what-is-plug
 npm run build:packages
 dsh plugin --profile desktop add ./dist/dsh-image2project
 ~~~
-DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registration, package identity and the generated shared Skill. Do not install the source-only `platforms/dsh/` directory as a standalone package. Native kernels run on the remote engineering host. Ordinary DeepSeek chat does not imply local execution. See [the DSH adapter README](../platforms/dsh/README.md).
+DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registration, package identity and the generated shared Skill. Do not install the source-only `platforms/dsh/` directory as a standalone package. Desktop projects use the reviewed standard backend. Ordinary DeepSeek chat does not imply local execution. See [the DSH adapter README](../platforms/dsh/README.md).
 
 ## Build outputs
 

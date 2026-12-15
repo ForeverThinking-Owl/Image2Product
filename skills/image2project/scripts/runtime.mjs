@@ -1,12 +1,15 @@
 // The desktop owns workspace discovery. Keep the wire schemas pinned to Core.
 import {fileURLToPath} from 'node:url'
 import {localPaths,refresh,fieldTool,capture,observer} from './local.mjs'
-import {engineering,tools} from './remote.mjs'
+import {tools} from './remote.mjs'
+import {project} from './project.mjs'
 export const pluginVersion='0.64.0-alpha.3'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
 export function desktopTools(){
   const list=structuredClone([...tools,fieldTool])
   const resume=list.find(t=>t.name==='i2p_project_continue')
+  resume.description=resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
+  resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
   const id=resume.inputSchema.properties.project_id
   const local='Call with only project_id "workspace" on first connection to create or find the local workspace, even offline. Return workspace.index to the user.'
   resume.description=local+' '+resume.description
@@ -40,7 +43,7 @@ export async function createRuntime(options={}){
     }
     const result=!options.softwareOnly&&name===fieldTool.name
       ?await capture(legacy?dir:knowledge,root,env.I2P_PYTHON,args,signal)
-      :await engineering(env,config,runs,name==='i2p_doctor'?'i2p_project_continue':name,
+      :await project(env,paths,name==='i2p_doctor'?'i2p_project_continue':name,
           name==='i2p_doctor'?{project_id:'environment'}:args,signal)
     // A committed operation must not look retryable if only the subsequent refresh failed.
     if(result.ok&&!options.probe)result.workspace=await workspace().catch(error=>({available:false,error:error.message}))

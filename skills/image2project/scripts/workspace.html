@@ -433,8 +433,9 @@ function anchor(v,name,cls,body){
 function inspectionPanel(p,v){
  const items=v.evidence||[]
  const current=v===p.versions[0]
- const live=current&&!data.offline&&!data.paused&&v.files.includes("measurements.csv")
+ const live=current&&!data.offline&&(p.local||!data.paused)&&v.files.includes("measurements.csv")
  let html=''
+ if(p.local)html+='<p class="sub">'+t('Local project · stored and calculated on this device','本地项目 · 在本机保存和计算')+'</p>'
  if(p.expiry)html+='<p class="sub">'+(Date.now()>=p.expiry?t('Remote retention window passed. Local copies remain readable.','远程保留期已过，已保存的本地文件仍可查看。'):t('Remote retention until approximately ','远程资料预计保留至 ')+esc(new Date(p.expiry).toLocaleString())+t(' without activity.','，以最后一次操作为准。'))+'</p>'
  if(p.evidenceWarning)html+='<p class="danger">'+t('Some inspection records could not be verified. Reopen the case with your agent.','部分检验记录未通过校验，请通过 Agent 重新读取该检验。')+'</p>'
  if(v.missingCases?.length||v.moreCases)html+='<p class="danger">'+t('Check remote records before expiry. Some events may only be on the service. Ask your agent to retrieve each case.','请在到期前核对检验记录。部分事件可能仅在云端，请让 Agent 按编号读取并保存。')+' '+esc(v.missingCases.join(', '))+'</p>'
@@ -451,7 +452,7 @@ function inspectionPanel(p,v){
  }
  if(live){
   const fields=[['case',t('Case ID','检验编号')],['specimen',t('Specimen ID','样件编号')],['acq',t('Acquisition ID','本次采集编号')],['operator',t('Operator code','操作员代号')],['instrument',t('Instrument','量具')],['source',t('Evidence source','数据来源')],['error_mm',t('Error bound (mm)','误差界（毫米）')],['error_source',t('Error source','误差依据')]]
-  html+='<details><summary>'+t('Import measurement CSV','导入测量表 CSV')+'</summary><p class="sub">'+t('Use this revision’s template. Enter codes instead of names. Confirm to send only completed rows, acquisition details and project references for engineering inspection.','请使用本版测量表，使用代号代替姓名。确认后仅向工程服务发送已填行、采集信息和项目引用，供检验使用。')+'</p><form id="measure"><div class="measureGrid">'
+  html+='<details><summary>'+t('Import measurement CSV','导入测量表 CSV')+'</summary><p class="sub">'+(p.local?t('Use the current template. Completed readings stay in this local project.','请使用本版测量表，已填写的读数将保存在本地项目中。'):t('Use this revision’s template. Enter codes instead of names. Confirm to send only completed rows, acquisition details and project references for engineering inspection.','请使用本版测量表，使用代号代替姓名。确认后仅向工程服务发送已填行、采集信息和项目引用，供检验使用。'))+'</p><form id="measure"><div class="measureGrid">'
   html+='<label>'+t('Evidence','证据类别')+'<select name="mode"><option value="SIMULATED">'+t('Simulation','模拟')+'</option><option value="REPORTED">'+t('Reported','现场实测')+'</option></select></label>'
   html+='<label>'+t('Stage','检验阶段')+'<select name="stage"><option value="FIRST_ARTICLE">'+t('First article','首件')+'</option><option value="IN_PROCESS">'+t('In process','过程')+'</option><option value="FINAL">'+t('Final','终检')+'</option></select></label>'
   for(const [k,title] of fields)html+='<label>'+title+'<input name="'+k+'" required maxlength="240" autocomplete="off"></label>'
@@ -469,7 +470,7 @@ function bindMeasurements(p,v){
   const acquisition={id:values.get('acq')}
   for(const k of ['operator','instrument','source','error_mm','error_source'])acquisition[k]=values.get(k)
   const item={project:p.id,pin:v.key.split('/')[1],case:values.get('case'),specimen:values.get('specimen'),mode:values.get('mode'),stage:values.get('stage'),expected:Number(values.get('expected')),acquisition,confirmed:true}
-  if(!confirm([t('Submit filled rows for inspection?','确认发送已填读数用于检验？'),'V'+v.number,item.case,item.specimen,item.mode,acquisition.id].join(' · ')))return
+  if(!confirm([p.local?t('Save readings locally?','确认在本机保存读数？'):t('Submit filled rows for inspection?','确认发送已填读数用于检验？'),'V'+v.number,item.case,item.specimen,item.mode,acquisition.id].join(' · ')))return
   btn.disabled=true
   status.textContent=t('Verifying and saving…','正在核验并保存…')
   try{
@@ -586,7 +587,7 @@ function portfolio(){
  const tabs=[t('Active','进行中'),t('Starred','收藏'),t('Archived','已归档'),t('All','全部')]
  const links=[[5,1,t('References','本地资料'),data.documents.length],[2,2,t('Knowledge','工程知识'),data.knowledge.length],[7,9,t('Deliveries','交付中心'),deliveries().filter(r=>!r.v.damaged).length]]
  const shortcuts='<div class="shortcuts">'+links.map(([page,i,label,n])=>'<button data-page="'+page+'"><span class="tile">'+icon(i)+'</span><b>'+label+'</b><small>'+n+'</small></button>').join('')+'</div>'
- return feature()+pathline(data.root)+'<p class="sub">'+t('Engineering runs remotely. Only send necessary design details. Reference files and verified copies stay on this computer.','工程计算在远程服务执行，请只提交必要的设计参数。资料库和已校验的结果副本保存在本机。')+'</p>'+(projects.length?shortcuts:guide())+(data.offline?'<div id="sharing">'+t('Offline snapshot. Open the local service for live sharing settings.','离线快照。请进入本地服务查看自动提交设置。')+'</div>':'<section id="sharing" aria-live="polite"></section>')+
+ return feature()+pathline(data.root)+'<p class="sub">'+t('New projects are saved and calculated here. Existing cloud projects still use their original service.','新项目在本机保存和计算。已有云端项目仍通过原服务处理。')+'</p>'+(projects.length?shortcuts:guide())+(data.offline?'<div id="sharing">'+t('Offline snapshot. Open the local service for live sharing settings.','离线快照。请进入本地服务查看自动提交设置。')+'</div>':'<section id="sharing" aria-live="polite"></section>')+
  '<div class="shelfTitle"><h2>'+t('Project gallery','项目画廊')+'<small>'+String(projects.length).padStart(2,'0')+'</small></h2><div class="find">'+searchIcon+'<input type="search" id="global" aria-label="'+t('Search workspace','检索工作区')+'" placeholder="'+t('Find designs, revisions or files','搜索项目、版本或文件')+'"></div></div><div class="start filters">'+tabs.map((x,i)=>'<button data-filter="'+i+'" aria-pressed="'+(i===filter)+'" class="btn '+(i===filter?'primary':'')+'">'+x+'</button>').join('')+'<small id="matches" aria-live="polite"></small></div><div id="results"></div>'
 }
 let filter=0
@@ -731,7 +732,7 @@ function fieldList(){
  const {items}=notebook
  const pending=items.filter(x=>x.receipt)
  const scopes=scopesOf(notebook)
- $('#consent').innerHTML=(notebook.offline?'<strong>'+t('Offline mode · transmission paused','离线模式 · 已暂停发送')+'</strong>':'')+'<h3>'+t('Automatic Agent submissions','Agent 自动提交')+'</h3><p>'+t('On for new installations. Each switch covers only new Agent summaries in its category. Observations and formulas require conditions and evidence. Up to six automatic attempts per day in total. No draft backlog, chat history or attachments.','新安装默认开启，仅适用于开启后 Agent 新识别的对应类别。经验和公式需有条件和依据。两类合计每 24 小时最多自动尝试 6 次。不补发旧草稿，不附带对话或文件。')+'</p>'+
+ $('#consent').innerHTML=(notebook.offline?'<strong>'+t('Offline mode · transmission paused','离线模式 · 已暂停发送')+'</strong>':'')+'<h3>'+t('Automatic Agent submissions','Agent 自动提交')+'</h3><p>'+t('Off for new installations. Each switch covers only new Agent summaries in its category. Observations and formulas require conditions and evidence. Up to six automatic attempts per day in total. No draft backlog, chat history or attachments.','新安装默认关闭，仅适用于开启后 Agent 新识别的对应类别。经验和公式需有条件和依据。两类合计每 24 小时最多自动尝试 6 次。不补发旧草稿，不附带对话或文件。')+'</p>'+
  scopes.map(([scope,label,on])=>'<div class="row"><b>'+label+'</b><button class="btn" aria-pressed="'+on+'" aria-label="'+label+'" data-auto="'+scope+'" >'+(on?t('On · disable','已开启 · 关闭'):t('Off · enable','已关闭 · 开启'))+'</button></div>').join('')+
  '<p class="sub">'+t('Only the summary, optional details, random ID, source, format and permission go to ForeverThinking for internal review. Manual drafts always need confirmation.','仅发送摘要、所填补充信息、随机编号、渠道、格式和授权标记至 ForeverThinking 供内部审核。手动草稿始终逐条确认。')+'</p>'
  for(const b of $('#consent').querySelectorAll('button')){

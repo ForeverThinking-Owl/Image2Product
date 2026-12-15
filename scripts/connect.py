@@ -85,7 +85,9 @@ def probe(server, index):
     messages = [dict(jsonrpc="2.0", id=1, method="initialize", params=hello),
                 dict(jsonrpc="2.0", method="notifications/initialized"),
                 dict(jsonrpc="2.0", id=2, method="tools/list"),
-                dict(jsonrpc="2.0", id=3, method="tools/call", params=args)]
+                dict(jsonrpc="2.0", id=3, method="tools/call", params=args),
+                dict(jsonrpc="2.0", id=4, method="tools/call", params=dict(name=args["name"],
+                     arguments=dict(project_id="environment")))]
     env = {**os.environ, **server["env"], "I2P_OFFLINE":"1", "I2P_LOCAL_WEB":"0"}
     env.pop("I2P_CONNECTOR", None)
     data = b"".join((json.dumps(m)+"\n").encode() for m in messages)
@@ -93,14 +95,18 @@ def probe(server, index):
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=55)
     require(reply.returncode == 0, "MCP_START_FAILED")
     frames = [json.loads(line) for line in reply.stdout.splitlines()]
-    require([f.get("id") for f in frames] == [1,2,3] and all("result" in f for f in frames), "MCP_PROTOCOL")
-    init, listing, call = [f["result"] for f in frames]
+    require([f.get("id") for f in frames] == [1,2,3,4] and all("result" in f for f in frames), "MCP_PROTOCOL")
+    init, listing, call, probe_result = [f["result"] for f in frames]
     require(init["serverInfo"]["name"] == NAME and init["protocolVersion"] == hello["protocolVersion"], "MCP_PROTOCOL")
     require(len(listing["tools"]) == 3 and {t["name"] for t in listing["tools"]} == TOOLS, "MCP_TOOLS")
     result = call.get("structuredContent", {})
     require(not call.get("isError") and result.get("ok") and result.get("execution") == "local" and
             result["workspace"]["index"] == index and Path(index).is_file(), "MCP_WORKSPACE")
-    return dict(protocol=init["protocolVersion"], tools=sorted(TOOLS), workspace=index), Path(result["workspace"]["config"])
+    status = probe_result.get("structuredContent", {})
+    require(status.get("ok") and status.get("execution")=="local" and status.get("workspace_writable")
+            and status.get("engineering")=="local" and status.get("cloud")=="offline","LOCAL_CORE_FAILED")
+    return dict(protocol=init["protocolVersion"], tools=sorted(TOOLS), workspace=index,
+                local_core=status["core"]["commit"], cad=status["cad"]), Path(result["workspace"]["config"])
 
 
 def compatible(old, server, host):

@@ -42,6 +42,7 @@ with zipfile.ZipFile(archive,"w",compression=zipfile.ZIP_DEFLATED) as z:
     script.external_attr = 0o100755 << 16
     z.writestr(script,unix)
     z.write(root/"docs/INSTALL.md","INSTALL.md")
+    z.write(root/"docs/LOCAL-RUNTIME.md","LOCAL-RUNTIME.md")
 with zipfile.ZipFile(archive) as z:
     if z.testzip() or z.read(installer.name)!=payload:
         raise ValueError("Archive verification failed")

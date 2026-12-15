@@ -3,11 +3,12 @@ import csv
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
 
-from library import Projects, directory, read, require
+from library import Projects, directory, read, require, is_local
 
 FILES = ("inspection.html","inspection-results.csv","findings.csv","inspection-record.json","event.json")
 HEADER = "revision_sha256 id sheet mark face nominal unit value error_mm".split()
@@ -16,9 +17,19 @@ HEADER = "revision_sha256 id sheet mark face nominal unit value error_mm".split(
 def evidence(store, versions, files):
     """Walk only committed event heads. A broken chain must not hide the design."""
     seen = set()
-    for marker in store.folder.glob("evidence-*"):
-        digest = marker.name[9:]
-        require(read(marker,limit=64).decode()==digest)
+    heads = []
+    if is_local(store.folder):
+        path = store.folder/"quality-index"
+        if path.exists():
+            body = read(path,limit=4*1024*1024)
+            require(hashlib.sha256(body[64:]).hexdigest().encode()==body[:64])
+            heads = [value["digest"] for value in json.loads(body[64:]).values()]
+    else:
+        for marker in store.folder.glob("evidence-*"):
+            digest = marker.name[9:]
+            require(read(marker,limit=64).decode()==digest)
+            heads.append(digest)
+    for digest in heads:
         pending = []
         prior = None
         while digest:
@@ -81,6 +92,7 @@ def submit(runs,root,node,item):
     require(set(item)=={"project","pin","csv","case","specimen","mode","stage","acquisition","expected","confirmed"}
             and item["confirmed"] is True)
     store = Projects(runs,item["project"])
+    require(is_local(store.folder) or os.environ.get("I2P_OFFLINE")!="1")
     pin,doc = store.load()
     require(pin==item["pin"] and doc["state"]=="REVIEWED")
     folder = store.delivery(pin)

@@ -8,11 +8,11 @@
 | [Image2Project-Core](https://github.com/ForeverThinking-Owl/Image2Project-Core) | Python domain, application, storage, provider adapters, knowledge, native kernel, browser assets, tool registry and runtime | src/service.js and scripts/project.mjs |
 | [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) | Engineering HTTPS transport, workspace isolation, queues, website, intake and operator review | engineering.mjs, desktop.mjs and field/ |
 
-Both consumers depend directly on Core. Core imports neither consumer. Project calls require Cloud. The optional desktop contribution adapter contacts the separate ForeverThinking intake under the workspace sharing controls. All paths starting with engine/, native/, src/, assets/ and requirements/ in the engineering documentation refer to Core unless describing an installed bundle. No product templates, duplicate calculation engines, database migrations or server accounts are required.
+Both consumers depend directly on Core. Core imports neither consumer. The desktop owns new projects. Service-managed projects continue through Cloud v1. The optional desktop contribution adapter contacts the separate ForeverThinking intake under the workspace sharing controls. All paths starting with engine/, native/, src/, assets/ and requirements/ in the engineering documentation refer to Core unless describing an installed bundle. No product templates, duplicate calculation engines, database migrations or server accounts are required.
 
 ## Client distribution
 
-See [execution boundaries](LOCAL-RUNTIME.md). The desktop consumes the pinned remote protocol. Only the static catalog and field contract come from Core during packaging.
+See [execution boundaries](LOCAL-RUNTIME.md). The desktop verifies the full Core pin at build time and bundles only approved files from desktop.lock.json plus the static catalog and field contract. Review each new dependency and digest before updating that allowlist.
 
 ## Local source and packages
 
@@ -40,7 +40,7 @@ Desktop adapters share one HTTPS client. Core also exposes a restricted envelope
 
 Desktop adapters submit an engineering envelope over HTTPS. On completion they verify result bytes and return paths within their own local workspace. See the [Cloud transport](https://github.com/ForeverThinking-Owl/Image2Project-Cloud#readme).
 
-Desktop and service storage are independent. Only the service owns live engineering decisions. Previously mirrored files remain readable after expiry.
+Desktop and service storage are independent. Only the recorded owner may advance a project. Previously mirrored files remain readable after expiry.
 
 ## Upgrade and rollback
 

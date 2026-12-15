@@ -1,4 +1,4 @@
-// Native DSH adapter to the same remote-only tools as MCP and Pi.
+// Native DSH adapter to the same local-first tools as MCP and Pi.
 import {readFileSync} from 'node:fs'
 import {nativeEnv} from '../../skills/image2project/scripts/local.mjs'
 import {createRuntime,desktopTools} from '../../skills/image2project/scripts/runtime.mjs'
