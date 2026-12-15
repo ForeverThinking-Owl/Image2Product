@@ -15,7 +15,7 @@ Respond to any trust prompt in the host. Start a new session if needed. Ask the 
 
 ## Start a design project
 
-1. The host interprets the brief or image, separates observations from proposals and asks for decisions that affect the design. Use `i2p_project_start` for each selected subject. Set `"proposal_mode":"host"` at creation when the agent supplies the layout. Images remain with the host on this path.
+1. The host interprets the brief or image, separates observations from proposals and asks for decisions that affect the design. Use `i2p_project_start` for each selected subject. Supply tentative layout choices in `observations`. Use `source_type` to identify text, image or mixed input. Image and mixed projects require a design target at creation. Images remain with the host on this path.
 2. Image2Project binds the request to a local project, gathers engineering checks from its pinned Core subset and saves a draft. Track input sources, assumptions and the revision. Inspect the [interactive view](docs/APPEARANCE.md) and [part details](docs/PROJECTS.md).
 3. Read `collaborative_review` alongside the design and engineering evidence. The agent checks intent and applicability, Image2Project checks completeness and consistency, and Core supplies the quantitative findings. Resolve missing inputs relevant to the current stage. A host assessment cannot change a calculation or approve the design.
 4. Continue with `i2p_project_continue` and the current `guide.resume`. Use a new request ID for a new change. Recalculate and recheck the affected parts after edits. Reconcile a stale revision before retrying.
@@ -25,7 +25,7 @@ The third desktop action, `i2p_experience_capture`, handles voluntary field note
 
 ## Who does what
 
-The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. **Image2Project-Core** provides mathematical and empirical methods, parameter calculations and reproducible checks. The pinned runtime still includes compatibility paths for parsing, panel proposals, journal primitives and rendering. The [architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md#architecture) distinguishes the intended ownership from the current implementation.
+The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. **Image2Project-Core** provides mathematical and empirical methods, parameter calculations and reproducible checks. All layouts come from explicit inputs. The pinned runtime provides geometry, journal primitives and rendering support. The [architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md#architecture) distinguishes the intended ownership from the current implementation.
 
 **Image2Project-Cloud** operates separately. Desktop panel calculation, review and export stay local. Optional sharing uses a separate field intake. The [specialist references](docs/README.md#specialist-and-historical-references) document additional Core operators and historical records. Inspect the tools actually registered in the session.
 

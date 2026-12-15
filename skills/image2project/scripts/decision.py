@@ -12,8 +12,6 @@ def pick(row,*keys):
 
 def fact(row):
     info = pick(row,"basis","unit","source","sources","revision")
-    if info.get("basis")=="USER":
-        info["basis"] = "LEGACY_UNVERIFIED"
     value = row.get("value")
     if isinstance(value,(list,dict)):
         info["entries"] = len(value)
@@ -189,10 +187,17 @@ def decide(store,pin,doc,report,response,detail):
         steps.insert(0,dict(id="RECONCILE_TARGET",status="READY",actor="HOST",after=[],
                             blockers=target["blockers"],
                             instruction="Compare the actual parts against the reference. Report omissions and unsupported features. Keep the study unapproved."))
-    if target["blockers"] or target["draft_only"]:
+    review = response.get("collaborative_review",{})
+    findings = review.get("plugin",{}).get("open_findings",[])
+    blocked = review.get("next_action") in ("CHECK_HOST_HISTORY","CHECK_RECORDS")
+    if not failed and (blocked or review.get("next_action") in ("REVISE_DESIGN","DISCUSS_FINDINGS")):
+        steps.insert(0,dict(id=review["next_action"],status="READY",actor="HOST",after=[],
+                            findings=findings, instruction=review.get("agent_step",{}).get(
+                                "instruction","Verify the bound records before continuing.")))
+    if target["blockers"] or target["draft_only"] or findings or blocked:
         for step in steps:
             if step["id"] in ("DESIGN_REVIEW","DELIVERY"):
-                step.update(status="BLOCKED",reason=target["blockers"] or ["DRAFT_ONLY"])
+                step.update(status="BLOCKED",reason=target["blockers"] or findings or ([review["next_action"]] if blocked else ["DRAFT_ONLY"]))
     focus = next((s for s in steps if s["status"] in ("READY","NEEDS_INPUT","REVIEW")),steps[-1])
     causes = trace(store,doc,failed)
     discarded = study.get("rejections") or rejected(study)
@@ -206,7 +211,7 @@ def decide(store,pin,doc,report,response,detail):
     elif study:
         result["study_origin"] = "COMPARISON" if response.get("optimization") else "ARCHIVED_COMPARISON"
     if "convergence" in study or "convergence" in receipt:
-        result["convergence"] = (study or receipt)["convergence"]
+        result["convergence"] = study.get("convergence",receipt.get("convergence"))
     if not response["ok"]:
         result["rejected_request"] = pick(response,"error","next","intent")
     if detail:

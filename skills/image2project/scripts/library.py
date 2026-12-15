@@ -49,6 +49,12 @@ def is_local(folder):
     return True
 
 
+def validate_record(doc):
+    require(all(k in doc for k in ("desktop_core","review_sha256","review_file_sha256","field_origins")))
+    require(doc.get("source_type") in ("text","image","mixed"))
+    require((doc["source_type"] == "text") == ("design_target" not in doc))
+
+
 class Projects:
     def __init__(self,root,key):
         require(re.fullmatch("[a-f0-9]{32}",key))
@@ -69,7 +75,7 @@ class Projects:
         folder=directory(self.folder,pin)
         doc=json.loads(read(folder/"project.json",pin))
         require(doc["project_id"]==self.folder.name and doc["schema_version"]=="i2p-project/1.0")
-        require(all(k in doc for k in ("desktop_core","review_sha256","review_file_sha256")))
+        validate_record(doc)
         read(folder/"index.html",doc["page_sha256"])
         return doc
 

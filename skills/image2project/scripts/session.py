@@ -9,7 +9,7 @@ from decision import decide, remember
 import collaborative_review as joint
 import design_target
 import local_consent
-from layout_policy import proposal_policy, correction_scope, protect_revision, comparison_choices
+from layout_policy import correction_scope, protect_revision, comparison_choices
 from design_memory import recall
 from library import atomic, directory, read, review_file
 import desktop_flow as app
@@ -113,10 +113,6 @@ class Session:
         self.core,self.env,self.viewer = core,env,viewer
         self.configuration,self.guided = configuration,guided
         self.show = partial(app.output,guided=guided)
-        self.host_layout = False
-
-    def propose(self,facts,propose):
-        proposal_policy(facts,propose,self.host_layout)
 
     def rules(self):
         # No notebook, chat, draft contribution, URL or tool argument is a rule source.
@@ -143,8 +139,6 @@ class Session:
         else:
             atomic(path,body)
         doc.update(desktop_core=self.core,review_sha256=report["report_sha256"],review_file_sha256=digest)
-        if self.host_layout:
-            doc["desktop_proposal_mode"] = "host"
         page = delivery.desktop_review(doc,self.viewer,delivery.page)
         doc["page_sha256"] = app.sha(page)
         pin = store.commit(app.encode(doc),page,proposal.claims)
@@ -153,7 +147,7 @@ class Session:
 
     def plan(self,store,pin,doc,cmd,*,trial=False):
         return app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
-                               self.guided,True,policy=self.rules,trial=trial,proposal_policy=self.propose)
+                               self.guided,True,policy=self.rules,trial=trial)
 
     def study(self,store,ir,report,rules,revision,options,prior=()):
         reason = report["structural_reasoning"]
@@ -164,7 +158,7 @@ class Session:
         if not choices and options.get("reuse_experience",True):
             hints = recall(self.root,store.key,ir,reason["strategy"])
         return optimization.study(ir,report,rules,revision,objective,choices,options.get("weights"),hints,
-                                  max_rounds=options.get("max_rounds",1),min_gain=options.get("min_gain",0),visited=prior,proposal_policy=self.propose)
+                                  max_rounds=options.get("max_rounds",1),min_gain=options.get("min_gain",0),visited=prior)
 
     def optimize(self,store,pin,doc,cmd,options,current,report):
         # The ordinary read path has already checked identity, retries and stale revisions.
@@ -205,22 +199,25 @@ class Session:
             require(set(request)<={"project_id","selection","expected_revision","reply"},"Read the design plan separately")
             request = {k:v for k,v in request.items() if k!="reply"}
         publish = operation=="project_publish"
-        host_start = "proposal_mode" in request
+        starting = operation == "project_start"
         scoped = "correction_scope" in request
         target = None
-        if "design_target" in request:
-            require(operation=="project_start","Targets are immutable within a project")
-            target = design_target.validate(request["design_target"])
-        if host_start or scoped or target:
-            require(not host_start or (operation=="project_start" and request["proposal_mode"]=="host"),
-                    "Invalid proposal mode")
+        if starting or scoped:
+            if starting:
+                require(request.get("proposal_mode","host")=="host","Invalid proposal mode")
+                if "design_target" in request:
+                    target = design_target.validate(request["design_target"])
+                source = design_target.source_type(request, target)
             if scoped:
-                require(host_start or (operation=="project_continue" and request.get("changes")
+                require(starting or (operation=="project_continue" and request.get("changes")
                         and request.get("request_id") and type(request.get("expected_revision")) is int
                         and set(request) <= {"project_id","selection","request_id","expected_revision","changes","correction_scope"}),
                         "Bind correction scope to a host start or a separate versioned parameter update")
                 correction_scope(request["correction_scope"])
-            cmd,options = prepare(operation,{k:v for k,v in request.items() if k not in ("proposal_mode","correction_scope","design_target")})
+            desktop_fields = {"correction_scope"}
+            if starting:
+                desktop_fields.update(("source_type","proposal_mode","design_target"))
+            cmd,options = prepare(operation,{k:v for k,v in request.items() if k not in desktop_fields})
             cmd = replace(cmd,digest=app.sha(app.encode([request,None])))
         else:
             cmd,options = (None,None) if publish else prepare(operation,request)
@@ -229,8 +226,9 @@ class Session:
         store = self.repository(self.root,key,bool(cmd and cmd.start))
         with store.locked():
             pin,doc = store.load()
-            self.host_layout = host_start or bool(doc and doc.get("desktop_proposal_mode")=="host")
-            require(not scoped or self.host_layout, "Correction scope requires a host-led project")
+            if starting and doc:
+                require(doc["source_type"] == source and doc.get("design_target") == target,
+                        "Selected product already has a different source or reference. Resume it or choose another target.")
             prior_scope = doc.get("desktop_correction_scope") if doc else None
             scope = self.correction_scope = request.get("correction_scope",prior_scope)
             if prior_scope and scoped:
@@ -249,7 +247,9 @@ class Session:
                 local_consent.verify(store,pin,doc,report,"export",request.get("job"))
             elif doc and cmd.action in app.APPROVE | app.EXPORT:
                 require(cmd.action not in app.APPROVE & app.EXPORT,"Confirm approval and export separately")
-                require(request.get("expected_revision")==doc["revision"],"Resume and check the current revision")
+                replay = (cmd.action in app.APPROVE and request.get("request_id")
+                          and doc["request_id"] == request["request_id"] and doc["command"] == cmd.digest)
+                require(replay or request.get("expected_revision")==doc["revision"],"Resume and check the current revision")
                 if cmd.action in app.EXPORT:
                     receipt = local_consent.verify(store,pin,doc,report,"export")
                 elif doc["state"]!="REVIEWED":
@@ -261,6 +261,7 @@ class Session:
                 if options is not None:
                     result,study = self.optimize(store,pin,doc,cmd,options,result,report)
                 if isinstance(result,app.Proposal):
+                    result.design["source_type"] = source if starting else doc["source_type"]
                     design_target.record(result.design,doc,target,request)
                     if doc and result.design["state"] != "REVIEWED":
                         protect_revision(doc,report,result,prior_scope)
@@ -288,11 +289,7 @@ class Session:
                 response = app.present(store,result,action,self.guided)
                 response["review_binding"] = dict(revision_sha256=pin,core=doc["desktop_core"]["commit"],origin="ARCHIVED")
                 response["files"]["engineering_review"] = str(store.folder/("review-"+doc["review_file_sha256"]+".json"))
-                response["calculation"] = dict(engineering_review.load_summary(ir),revision_sha256=pin,
-                                               core=doc["desktop_core"]["commit"])
                 reasoning = report["structural_reasoning"]
-                if reasoning:
-                    response["calculation"]["strategy"] = reasoning["strategy"]
                 if "optimization" in doc:
                     response["optimization_receipt"] = doc["optimization"]
                 if study:
@@ -310,9 +307,6 @@ class Session:
                       and reasoning and (ir.get("failed") or reasoning["strategy"]=="COMPLETE_SERVICE_INPUTS")):
                     response["guide"].update(actor="HOST",optimization_step="COMPARE",strategy=reasoning["strategy"],
                         instruction="Read engineering_review.structural_reasoning and use reply optimize for the active strategy before review.")
-                response["decision"] = decide(store,pin,doc,report,response,detail or not self.guided)
-                if "guide" in response:
-                    response["guide"]["decision_step"] = response["decision"]["next_task"]["id"]
                 if response["ok"]:
                     try:
                         audit = result.get("audit",{})
@@ -323,7 +317,7 @@ class Session:
                         response["collaborative_review"] = joint.assessment(
                             store,pin,doc,report,audit,stage,submission,detail=bool(stage or detail))
                         step = response["collaborative_review"]["agent_step"]
-                        bounded_handoff(step, study, options, scope)
+                        bounded_handoff(step, study or doc.get("automatic_study"), options, scope)
                         if ("guide" in response and response["next"] in ("REVIEW","REVISE") and not response.get("notice")
                                 and options is None and step["action"] != "USER_REVIEW"):
                             response["guide"].update(actor="HOST", instruction=step["instruction"])
@@ -332,5 +326,8 @@ class Session:
                             raise
                         # A summary failure must not invite replay of an already committed edit.
                         response["collaborative_review"] = dict(available=False,next_action="CHECK_RECORDS")
+                response["decision"] = decide(store,pin,doc,report,response,detail or not self.guided)
+                if "guide" in response:
+                    response["guide"]["decision_step"] = response["decision"]["next_task"]["id"]
                 return response
             return app.present(store,result,action,self.guided)

@@ -8,7 +8,7 @@ KINDS = ("body","curved_profile","front","drawer","handle","tray","arm","foot",
          "decoration","finish","support","divider","other")
 ROLES = {"front":"moving_overlay","support":"support","divider":"divider"}
 DRAFT = re.compile(r"不批准|不导出|仅(?:做)?草案|只做草案|draft.only|do not (?:approve|export)|no (?:approval|export)",re.I)
-IMAGE = re.compile(r"图中|按图|图片|照片|参考图|如图|看图|原图|photo|image|pictured",re.I)
+IMAGE = re.compile(r"图中|按图|图片|照片|参考图|如图|看图|原图|\b(?:photos?|images?|pictured)\b",re.I)
 
 
 def require(ok, reason):
@@ -51,8 +51,14 @@ def leaves(value, prefix=""):
         yield prefix,value
 
 
-def basis(fact):
-    return "LEGACY_UNVERIFIED" if fact["basis"]=="USER" else fact["basis"]
+def source_type(request, target):
+    """Product selection identifies the object independently of its input medium."""
+    visual = bool(target or request.get("image") or IMAGE.search(str(request.get("brief",""))))
+    source = request.get("source_type", "image" if visual else "text")
+    require(source in ("text","image","mixed"), "Invalid source type")
+    require(source != "text" or not visual, "A visual reference requires an image or mixed source")
+    require(source == "text" or target, "Supply design_target before starting an image or mixed project")
+    return source
 
 
 def origins(doc, old=None):
@@ -63,9 +69,8 @@ def origins(doc, old=None):
     turn = doc.get("turn",{})
     for name,fact in doc["product_ir"]["facts"].items():
         previous = dict(leaves(before[name]["value"],"/"+name)) if name in before else {}
-        source = basis(fact)
-        channel = {"PROPOSAL":"layout","EXPERIENCE":"reuse","HOST_PROPOSAL":"observations",
-                   "LEGACY_UNVERIFIED":"archive"}.get(source,"derived")
+        source = fact["basis"]
+        channel = {"EXPERIENCE":"reuse","HOST_PROPOSAL":"observations"}.get(source,"derived")
         if source=="HOST_REPORTED":
             channel = "changes" if name in (turn.get("changes") or {}) else "brief" if doc["revision"]==1 else "reply"
         if channel=="changes" and turn.get("reply","").startswith("I2P_EDIT "):
@@ -91,6 +96,8 @@ def origins(doc, old=None):
 
 def record(doc,old,target,request):
     previous = old or {}
+    if not old:
+        doc["turn"] = dict(doc["turn"], source_type=doc["source_type"])
     if target:
         doc["design_target"] = target
         doc["turn"] = dict(doc["turn"],design_target=target)
@@ -98,19 +105,17 @@ def record(doc,old,target,request):
         doc["design_target"] = previous["design_target"]
     doc["draft_only"] = bool(previous.get("draft_only") or (target and target["draft_only"])
                              or DRAFT.search(doc["brief"]) or DRAFT.search(request.get("reply","")))
-    if old and "field_origins" not in old:
-        old = dict(old,field_origins=origins(old))
     doc["field_origins"] = origins(doc,old)
 
 
 def comparison(doc):
     target = doc.get("design_target")
     parts = doc["product_ir"]["parts"]
-    result = dict(source="HOST_ONLY" if target else "NO_TARGET",visual="NOT_VERIFIED",
+    result = dict(source_type=doc["source_type"],source="HOST_ONLY" if target else "NO_TARGET",visual="NOT_VERIFIED",
                   draft_only=bool(doc.get("draft_only") or DRAFT.search(doc["brief"])),
                   features=[],blockers=[])
     if not target:
-        if doc.get("selection") or IMAGE.search(doc["brief"]):
+        if doc["source_type"] != "text":
             result["blockers"].append("MISSING_TARGET")
         return result
     result.update(subject=target["subject"],target_sha256=digest([doc["project_id"],doc.get("selection"),target]))

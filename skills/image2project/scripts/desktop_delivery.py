@@ -9,14 +9,14 @@ from i2p_application.revisions import decode, sha
 from i2p_application.fitting_schedules import schedules
 from i2p_application.project_delivery import CAD, DELIVERY, verified_report
 from i2p_application.project_visual import ARTIFACTS, presentation, studio_page
-from review_view import localized_view
+from review_view import build_view
 from i2p_domain.project_page import page
 
 SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
 
 
 def desktop_review(*args):
-    return localized_view(studio_page(*args))
+    return build_view(studio_page(*args))
 
 
 def encode(value):

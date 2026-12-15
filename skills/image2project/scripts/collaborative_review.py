@@ -164,8 +164,8 @@ def coverage(ir, delivery):
     routes = {op["id"] for op in ir.get("operations", [])}
     unresolved = [pid for pid,p in ir["parts"].items() if not set(p.get("operations", [])) <= routes]
     proposed = {name:f["basis"] for name,f in ir["facts"].items()
-                if f["basis"] in ("HOST_PROPOSAL", "PROPOSAL", "EXPERIENCE")}
-    reported = {name:design_target.basis(f) for name,f in ir["facts"].items()
+                if f["basis"] in ("HOST_PROPOSAL", "EXPERIENCE")}
+    reported = {name:f["basis"] for name,f in ir["facts"].items()
                 if name not in proposed}
     return dict(required=ir["required"], reported=reported, proposed=proposed, parts=len(parts), connections=len(connections),
                 dangling_connections=invalid, dangling_operations=unresolved,
@@ -178,9 +178,9 @@ def overridden_suggestions(doc):
     conflicts = []
     for name,value in (doc.get("turn",{}).get("observations") or {}).items():
         record = facts.get(name,{})
-        if (record.get("basis") in ("HOST_REPORTED","USER","LEGACY_UNVERIFIED") and record.get("value") != value
+        if (record.get("basis") == "HOST_REPORTED" and record.get("value") != value
                 and isinstance(value,(int,float,str,bool)) and isinstance(record["value"],(int,float,str,bool))):
-            conflicts.append(dict(field=name,suggested=value,applied=record["value"],basis=design_target.basis(record)))
+            conflicts.append(dict(field=name,suggested=value,applied=record["value"],basis=record["basis"]))
     return conflicts
 
 
@@ -189,13 +189,17 @@ def summary(doc, pin, report, journal, delivery):
     facts = coverage(doc["product_ir"], delivery)
     facts["target"] = design_target.comparison(doc)
     facts["origins"] = dict(Counter(r["basis"] for r in
-                                    (doc.get("field_origins") or design_target.origins(doc)).values()))
+                                    (doc["field_origins"]).values()))
     facts["overridden_suggestions"] = overridden_suggestions(doc)
     facts["correction_scope"] = doc.get("desktop_correction_scope")
-    facts["proposal_mode"] = doc.get("desktop_proposal_mode","compatibility")
+    facts["proposal_mode"] = "host"
     gaps = [dict(target=x["target"], missing=x["missing"]) for x in pending_evidence(report)]
     current = "concept" if facts["required"] else "delivery" if doc["state"] == "REVIEWED" else "scheme"
     latest = {r["stage"]:r for r in journal["entries"]}
+    # An additional favorable opinion cannot clear an earlier finding on this revision.
+    concerns = [r for r in journal["entries"] if r["assessment"]["outcome"] != "NO_CONCERN"]
+    facts["open_findings"] = [dict(stage=r["stage"],outcome=r["assessment"]["outcome"],
+                                   request_id=r["request_id"]) for r in concerns]
     checks = []
     for number,row in enumerate(rows, 1):
         checks.append(dict(id="V%03d" % number, stage=stage_of(row), area=row["area"],
@@ -237,10 +241,9 @@ def stage_summary(stage, checks, plugin, latest, available, gaps):
         action = "COMPLETE_BRIEF"
     elif not available:
         action = "CHECK_HOST_HISTORY"
-    elif outcome == "REVISE":
-        action = "REVISE_DESIGN"
-    elif outcome == "DISCUSS":
-        action = "DISCUSS_FINDINGS"
+    elif plugin["open_findings"]:
+        action = ("REVISE_DESIGN" if any(r["outcome"] == "REVISE" for r in plugin["open_findings"])
+                  else "DISCUSS_FINDINGS")
     elif not outcome:
         action = "HOST_REVIEW"
     elif (gaps and now >= STAGES.index("detail")) or any(c["status"] == "INCOMPLETE" for c in active):
@@ -326,7 +329,7 @@ def agent_step(doc, report, view, stage, missing, detail):
                     instruction="Recount the reference independently. Compare with actual modeled parts. Report omissions, conflicts and unsupported geometry. Keep a partial study as a draft. Do not claim visual acceptance.")
     elif ir["required"]:
         step.update(fields=ir["required"], instruction="Propose reversible layout choices in observations. Ask only for unresolved constraints.")
-    elif focus["host"] in ("REVISE","DISCUSS"):
+    elif focus["next_action"] in ("REVISE_DESIGN","DISCUSS_FINDINGS"):
         step.update(instruction="Address the recorded concern before progressing to another stage.")
     elif focus["host"] == "PENDING":
         step.update(instruction="Assess fit, usability and risks against the actual model. Cite relevant check IDs in an advisory host_review.")
@@ -386,8 +389,10 @@ def assessment(store, pin, doc, report, audit, stage=None, submission=None, deta
     if "receipt" in journal:
         result["host"]["receipt"] = journal["receipt"]
     if detail:
-        result["plugin"]["field_origins"] = doc.get("field_origins") or design_target.origins(doc)
-        result["host"].update(assessments=view["assessments"], history_count=len(journal["entries"]))
+        result["plugin"]["field_origins"] = doc["field_origins"]
+        result["host"].update(assessments=view["assessments"], history_count=len(journal["entries"]),
+                              unresolved=[dict(stage=r["stage"],request_id=r["request_id"],**r["assessment"])
+                                          for r in journal["entries"] if r["assessment"]["outcome"]!="NO_CONCERN"])
         result.update(stages=view["stages"], needs=missing, quantitative=numeric,
                       pending_evidence=view["pending_evidence"],
                       evidence=[c for c in view["checks"] if c["area"]=="evidence"])

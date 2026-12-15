@@ -188,8 +188,6 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
         if guided:
             result["arrangement"] = drawing(ir)
             result["target_review"] = target
-    if action in REPORT and "review_sha256" not in doc:
-        result["_design_report"] = engineering_review.review(ir)
     return result
 
 
@@ -276,8 +274,7 @@ def prepare(operation,request,image=None):
     return Command(project_id,start,request,text,action,image,command)
 
 
-def plan_locked(repository,root,store,pin,old,cmd,show,guided,guarded,policy=None,*,trial=False,
-                proposal_policy):
+def plan_locked(repository,root,store,pin,old,cmd,show,guided,guarded,policy=None,*,trial=False):
     """Validate a command against one locked desktop revision and stage its effects."""
     request,project_id,start = cmd.request,cmd.project_id,cmd.start
     action,text,image,command = cmd.action,cmd.text,cmd.image,cmd.digest
@@ -356,12 +353,11 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,guarded,policy=Non
     if review or refresh:
         checked = old["intent"]
         ir,report = engineering_review.calculate(previous["facts"],rules)
-        saved = old.get("review_sha256")
-        if policy and review and (saved and saved!=report["report_sha256"]
-                                  or not saved and rules["rules"]):
+        saved = old["review_sha256"]
+        if policy and review and saved!=report["report_sha256"]:
             return dict(show(store,pin,old),ok=False,next="REFRESH",
                         error="Review inputs changed. Use refresh rules and review the new draft before approval.")
-        if refresh and saved and saved==report["report_sha256"]:
+        if refresh and saved==report["report_sha256"]:
             return show(store,pin,old,notice="The engineering review is already current.")
         if ir!=previous:
             checked = dict(status="UNASSESSED")
@@ -369,7 +365,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,guarded,policy=Non
     else:
         try:
             facts = merge(previous.get("facts",{}),text,edits,observations,revision,experience,
-                          parts=previous.get("parts",{}),intent=intent,proposal_policy=proposal_policy)
+                          parts=previous.get("parts",{}),intent=intent)
             if "part_sizes" in intent["requested"] and "expected_revision" not in request:
                 return dict(show(store,pin,old),ok=False,next="REFRESH",
                             error="Resume before changing part sizes. Supply expected_revision.")

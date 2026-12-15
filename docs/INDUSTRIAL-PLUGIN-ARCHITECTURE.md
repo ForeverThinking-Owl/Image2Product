@@ -28,7 +28,7 @@ Cloud is optional. A local project requires no project upload, remote review, mo
 ## Design and review loop
 
 1. **Interpret.** The host identifies the selected subject, intended use, hard constraints, preferences and gaps in the evidence. Use provisional observations for hypotheses. Preserve negation, units, part scope and original measurements.
-2. **Propose.** The plugin recovers the correct project and revision. Select `proposal_mode` value `host` when the agent supplies the layout. Prefer structured changes for explicit, unambiguous requirements. Check the current constraints before editing. Existing natural-language parsing and panel proposal defaults remain available for compatibility.
+2. **Propose.** The plugin recovers the correct project and revision. The host supplies provisional choices in observations and explicit requirements in changes. Confirm the starting dimensions and preserved fields before editing.
 3. **Calculate.** Core evaluates the declared inputs and reports applicability. A calculation that requires a missing load or limit stays open. Hypothetical geometry and material values remain proposals.
 4. **Review.** The plugin presents the stage, the host assessment if supplied, the project checks and the quantitative results together. Missing input, a measured failure and an unreviewed hypothesis have different remedies. Do not average them into a score.
 5. **Resolve.** The agent checks existing evidence, retrieves authorized references and asks only for decisions that still affect the design. The plugin applies authorized changes to a new revision, requests fresh calculations and exposes the new findings. Stop if there is no new evidence, different permitted choice or necessary decision.

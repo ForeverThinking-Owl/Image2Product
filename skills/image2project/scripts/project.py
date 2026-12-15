@@ -10,7 +10,7 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from library import Projects as Journal, read, project_parent, directory, atomic, is_local
+from library import Projects as Journal, read, project_parent, directory, atomic, is_local, validate_record
 
 ROOT, WORKSPACE = (Path(s).resolve(strict=True) for s in sys.argv[1:3])
 SPEC = json.loads(read(HERE/"desktop.lock.json"))
@@ -152,7 +152,7 @@ def run(start,args,node):
 
         def fetch(self,pin):
             doc = super().fetch(pin)
-            require(all(k in doc for k in ("desktop_core","review_sha256","review_file_sha256")),"INVALID_LOCAL_RECORD")
+            validate_record(doc)
             return doc
 
     configuration = dict(pythonPath=sys.executable,cadPythonPath=os.environ.get("I2P_CAD_PYTHON",""))

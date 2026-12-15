@@ -22,7 +22,7 @@ New notebooks default to local storage. Existing automatic sharing choices are p
 
 Use the local project continuation action with the current project and the selected review_stage to inspect a stage separately. The host checks intent, applicability and unresolved assumptions. The plugin assembles the project evidence and identifies follow-up tasks. Core provides the quantitative review derived from the bound report. Treat host assessments as revision-specific advisory records. Submit changes or approvals in separate calls.
 
-The legacy engineering status may stay INCOMPLETE even when a design is ready for a visual discussion. Read individual findings, failed checks and unresolved evidence. Keep actual verification results separate from stage readiness. When migrating a workspace preserve every journal and its review files, including separate advisory records.
+The engineering status may stay INCOMPLETE even when a design is ready for a visual discussion. Read individual findings, failed checks and unresolved evidence. Keep actual verification results separate from stage readiness. When migrating a workspace preserve every journal and its review files, including separate advisory records.
 
 ## Review and workspace advisories
 

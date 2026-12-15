@@ -76,7 +76,7 @@ def loads(line,put):
 
 
 def extract_finishes(line, colors, original=""):
-    """Keep the original scope labels for compatible projects. Scope a finish to one face when named."""
+    """Scope an explicit finish to its named face or surface group."""
     records,labels = {},{}
     last = None
     for section in re.split(r"[，,。;；\n]|(?=里面|内部|内侧|外面|外部|外侧|inside|outside)",line):
@@ -145,7 +145,6 @@ def global_values(text):
     if future:
         put("future", future.group())
         line = line[:future.start()]+" "+line[future.end():]
-    line = re.sub(r"(封边|板厚|宽度?|高度?|深度?)\s*(?:由|从)\s*\d+(?:\.\d+)?\s*(?:mm|毫米)?\s*(?=改为|改成|调整为)",r"\1",line)
     line = re.sub(COUNT+r"块(?:固定)?(层板|隔板)(?=改为|改成|调整为)",r"\2",line)
     for dim, word in DIM.items():
         pattern = r"(空间|墙边|可用|最大|限制|上限|最多|不超过|maximum\s*|max\s*)?\s*(?:"+word+r")\s*(最多|不能超过|不超过|限制|上限|≤|<=|至多|最大|at most)?"+LINK+NUMBER+UNIT
@@ -214,11 +213,10 @@ def global_values(text):
     return data
 
 
-def merge(previous, text, changes, observations, revision, experience=None, *, parts=None, intent=None,
-          proposal_policy):
+def merge(previous, text, changes, observations, revision, experience=None, *, parts=None, intent=None):
     supplied = set(changes) if isinstance(changes,dict) else set()
     text,changes = project_constraints.extract(expand_size(text),changes,previous,parts or {})
-    text,changes,protected = project_request.prepare(text,changes,observations,parts or {})
+    text,changes,protected = project_request.prepare(text,changes,observations,parts or {},previous)
     facts = previous
     pattern = r"(增加|新增|添加|加上|多加|加|减少|减去|去掉|移除|删掉|删除|拿掉|减)\s*"+COUNT+r"\s*(?:块|个|片)?\s*(?:固定|活动|可调)?(?:层板|隔板|搁板)"
     matches = list(re.finditer(pattern,text))
@@ -259,8 +257,5 @@ def merge(previous, text, changes, observations, revision, experience=None, *, p
     if intent is not None:
         intent.update(requested={**parsed,**changes},protected=sorted(protected))
         intent["text_fields"] = sorted(parsed.keys() | (changes.keys()-supplied))
-    previous = {k: dict(v, basis="LEGACY_UNVERIFIED") if v["basis"] == "USER" else v
-                for k,v in previous.items()}
     return apply_facts(previous,parsed,changes,observations,revision,experience,
-                       reported_basis="HOST_REPORTED",
-                       parts=parts,proposal_policy=proposal_policy)
+                       parts=parts)

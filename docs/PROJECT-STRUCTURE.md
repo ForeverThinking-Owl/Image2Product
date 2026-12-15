@@ -222,7 +222,7 @@ The following layout belongs to the broader operator registry. It is separate fr
       receipt.json, receipt.sha256, delivery-index.json
 ```
 
-The project history tool reports recorded events and immutable transition links. Direct legacy files and earlier records are preserved; do not infer missing past events or claim full historical coverage. Every new CAD job is self-contained for inspection, with independent input/output hashes. A new design revision makes previous jobs historical. Re-execution of the same revision creates a new job; no automatic release or selective regeneration is implied.
+The project history tool reports recorded events and immutable transition links. Use the current journal to trace each revision.
 
 Version dimensions: plugin semantic version, schema versions, algorithm versions, C++ kernel version, provider/model version and public capability snapshot, Product IR content digest, transition digest and execution UUID. Never substitute one for another.
 

@@ -20,10 +20,10 @@ Use the [desktop setup](WORKSPACE.md) for native, CLI and MCP sessions. New desk
 node skills/image2project/scripts/image2project.mjs project-mcp
 ```
 
-Call i2p_project_start once for a new design. This example uses the compatibility defaults. For explicit agent ownership of the layout, supply `"proposal_mode":"host"` at creation and the layout fields described in [design inputs](COLLABORATIVE-REVIEW.md#design-inputs).
+Call i2p_project_start once per product. Supply the [design inputs](COLLABORATIVE-REVIEW.md#design-inputs). The following proposal respects the available space and leaves the service inputs open.
 
 ```json
-{"brief":"Storage, max width 1200 mm, max height 1800 mm, depth 350 mm, outside warm white, inside light wood."}
+{"brief":"Storage, max width 1200 mm, max height 1800 mm, depth 350 mm, outside warm white, inside light wood.","source_type":"text","observations":{"construction":"spans","top":true,"bottom":true,"sides":2,"width_mm":1160,"height_mm":1760,"dividers":3,"thickness_mm":18,"back_mm":5,"band_mm":1}}
 ```
 
 Keep project_id across sessions. Call i2p_project_continue with that ID and the current reply. The following are successive reply values.
@@ -33,7 +33,6 @@ Keep project_id across sessions. Call i2p_project_continue with that ID and the 
 | width 1160, height 1760, 3 shelves, thickness 18 mm, back panel 5 mm, edge band 1 mm, particleboard | Rebuild the graph and open a review |
 | outside matte graphite, inside walnut | Preview the exterior and interior finish proposal |
 | H03 | Inspect a part and its contact records |
-| approve and export | Record explicit approval and verify a CAD folder for the current revision |
 | edge band 2 mm | Recompute net sizes, feature checks and operations. Retire the previous approval for new work |
 | history | List revisions, changed fields and saved review pages |
 | Omit reply | Restore the current state and verify available files |
@@ -44,10 +43,10 @@ Only relay approval actually given for the displayed design. The tool accepts a 
 
 ## Evidence and decisions
 
-- Start accepts a brief and optional observations, changes, selection, reuse_project_id, proposal_mode and request_id. The host interprets images without passing them to the project tools.
+- Start accepts a brief and optional observations, changes, selection, reuse_project_id, source_type, design_target, correction_scope, proposal_mode and request_id. The host interprets images without passing them to the project tools.
 - Continue accepts project_id and optional reply, observations, changes, expected_revision and request_id. Forward guide.resume unchanged for edits, approval and export. Use the [collaborative review protocol](COLLABORATIVE-REVIEW.md) for stage queries and separate host assessments. A request ID uniquely identifies a recorded change within a project. A start ID selects a stable local project. A repeated operation returns current state without applying the old edit to a newer version. Use a distinct ID to deliberately repeat a relative edit.
 - Explicit entries take priority over host proposals. A reviewed source project may contribute provisional material, finish, thickness and band preferences with a pinned origin. Approval, geometry, external consent, service loads, fit limits and physical evidence never transfer. An explicit null in changes clears a value. Proposals are regenerated where applicable.
-- Separate available limits from finished dimensions. Compatibility defaults for trial stock, depth and subdivision pitch are editable heuristics. The full space limit is a provisional envelope with no installation allowance. Inspect the assumptions and actual dimensions together. A missing geometric prerequisite triggers a single combined request. Engineering evidence is assigned to the relevant specialist in the report. It does not block a geometry study.
+- Keep space limits separate from nominal dimensions. The host supplies all provisional layout inputs. The plugin lists missing geometric choices and reports unresolved evidence independently.
 - G17 matches local catalog records by stock and thickness, preferring the highest documented modulus for the trial. The source includes its applicability. A mean property cannot establish allowable stress. Missing density suppresses the mass total. The current project action does no live purchasing, web lookup or standards certification.
 - The [drawing register](PROJECT-DRAWINGS.md) links panel dimensions, positive-axis setups and process steps. Check environment.cad.drawings for the ezdxf and ReportLab imports required by new project exports.
 - See [fitting selection and feature coverage](FITTINGS.md) for the current automatic path, motion limits and local schedules.
@@ -57,7 +56,7 @@ Only relay approval actually given for the displayed design. The tool accepts a 
 
 ## Scoped edits
 
-Prefer a structured change for unambiguous parameters. Preserve the original scope, units and negation. The compatibility parser also accepts a natural-language reply. For example, use `H03 thickness 25 mm` and then `H03 depth 330 mm` with the revision returned by the preceding response. Local sizes require an existing part and expected_revision in both views. For a structured single action use the following fields alongside the real project_id.
+Prefer a structured change for unambiguous parameters. Preserve the original scope, units and negation. The desktop parser also accepts a natural-language reply. For example, use `H03 thickness 25 mm` and then `H03 depth 330 mm` with the revision returned by the preceding response. Local sizes require an existing part and expected_revision in both views. For a structured single action use the following fields alongside the real project_id.
 
 ```json
 {
@@ -79,7 +78,7 @@ Use one named part and one dimension per natural language turn. The structured p
 
 ### Reading the result
 
-`intent` records checks against recognized fields. CHECKED covers only inputs understood by the bounded parser and the staged size checks. UNASSESSED includes older revisions. UNCHANGED adds no revision. REJECTED retains the existing head. Read `direct_mm` as previous and requested sizes, `linked_parts` for affected neighbours and `changed_outputs` for downstream records. An unchanged or rejected turn is returned to its caller without replacing the stored review. An approved revision retains the last design edit.
+`intent` records checks against recognized fields. CHECKED covers only inputs understood by the bounded parser and the staged size checks. UNASSESSED indicates an operation with no evaluated edit intent. UNCHANGED adds no revision. REJECTED retains the existing head. Read `direct_mm` as previous and requested sizes, `linked_parts` for affected neighbours and `changed_outputs` for downstream records. An unchanged or rejected turn is returned to its caller without replacing the stored review. An approved revision retains the last design edit.
 
 `coverage` counts parts by evidence status for connections, load screening, interface tolerances, operation plans and dimensional inspection criteria. Query a part ID for its `part_coverage` or request audit in full view for all parts. NOT_MODELLED means no direct load screen on that part. A plan or nominal connection still needs physical evidence. Review the independent engineering_status, audit.consistency and audit.delivery values before using a verified file. A perfectly reproducible package may still contain a failed engineering check.
 

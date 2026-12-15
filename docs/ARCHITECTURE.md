@@ -19,9 +19,9 @@ Keep host-specific differences at the adapter boundary. Use Python for business 
 
 The host is responsible for visual claims, user decisions and its own network policy. A successful local probe cannot establish that the current agent has permission or access. Keep stdio local and workspace session URLs private. Project operations never require the Cloud operator service. Optional field sharing has [separate controls](PRIVACY.md).
 
-## Standalone Core and older records
+## Standalone Core
 
-The sections below document the broader Core operator registry and historical evidence formats. Consult the matching Core version and registered tools before using those routes. Desktop setup requires Node 20+ and Python 3.10+ with SQLite. Additional operator prerequisites belong to the relevant operator release.
+The sections below document the broader Core operator registry and evidence formats. Consult the matching Core version and registered tools before using those routes. Desktop setup requires Node 20+ and Python 3.10+ with SQLite. Additional operator prerequisites belong to the relevant operator release.
 
 The domain core is the engine/domain/src/i2p_domain package, with independent contracts, proposals, sources, evidence, feedback, product and protocol modules. The fixed-operation bridge uses the configured Python interpreter, bounds messages and execution time, and supports cancellation. Plain domain operations do not require Pillow or a CAD package. Host-side revision locks and canonical serialization remain unchanged.
 

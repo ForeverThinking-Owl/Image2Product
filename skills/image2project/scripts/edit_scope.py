@@ -7,13 +7,13 @@ from i2p_domain.panel_axes import AXES
 
 NUMBER = r"(-?\d+(?:\.\d+)?)"
 UNIT = r"\s*(mm|cm|毫米|厘米|公分|米|m(?![a-z]))?"
-LINK = r"\s*(?:(?:[为是约取到:=：]|调整为|改成|改为|改到|设为|设置为|厚度?|仍为|is\b|to\b|of\b)\s*){0,3}"
+LINK = r"\s*(?:(?:[为是约取到:=：]|调整为|调整到|调到|调为|改成|改为|改到|设为|设置为|厚度?|仍为|is\b|to\b|of\b)\s*){0,3}"
 FIELDS = {"thickness_mm":r"加厚|减薄|板厚(?:度)?|厚度?|thickness", "depth_mm":r"深度?|depth",
           "width_mm":r"宽度?|width", "height_mm":r"高度?|height"}
 DIMENSIONS = {**FIELDS, "back_mm":r"背板|back panel", "band_mm":r"封边|edge band"}
 NEGATIVE = re.compile(r"不要|不用|别|不得|禁止|不许|无需|不再|不改|不去掉|不删除|不取消|不增加|不减少|"
                       r"\b(?:do not|don't|never|not)\b", re.I)
-KEEP = re.compile(r"不动|不变|保持原|维持原|不调整|不修改|保留原|\b(?:unchanged|keep|preserve)\b",re.I)
+KEEP = re.compile(r"不动|不变|保持|维持|不调整|不修改|保留原|\b(?:unchanged|keep|preserve)\b",re.I)
 # A negative presence request explicitly removes a component. A negated
 # action such as 'do not remove' must never reach the removal parser.
 REMOVE = re.compile(r"^不要(?:背板|层板|顶板|底板|门板|顶底板)$")
@@ -67,12 +67,45 @@ def local_size(clause, pid):
     raise ValueError("Use one explicit part ID and a supported dimension, e.g. H03 depth 330 mm.")
 
 
-def prepare(text, changes, observations, parts):
+LABEL = "(?:"+"|".join(DIMENSIONS.values())+")"
+TRANSITION = re.compile("("+LABEL+r")\s*(?:由|从|from\b)\s*"+NUMBER+UNIT+
+                        r"\s*(?:改为|改成|改到|调整为|调整到|调到|调为|变为|变成|到|至|to\b)\s*"+
+                        NUMBER+UNIT+r"(?![\d.a-z])",re.I)
+EDIT = re.compile("("+LABEL+r")\s*(?:由|从|from\b|改|变为|设为|设置为|调|to\b)",re.I)
+RETAINED = re.compile("("+LABEL+")"+LINK+NUMBER+UNIT,re.I)
+
+
+def field_name(label):
+    return next(k for k,w in DIMENSIONS.items() if re.fullmatch(w,label,re.I))
+
+
+def normalize_edits(text, previous):
+    """Validate both endpoints before the scalar parser sees the destination."""
+    def replace(match):
+        label,old,old_unit,new,unit = match.groups()
+        field = field_name(label)
+        require(field in previous and previous[field]["value"] == millimetres(old,old_unit or unit),
+                "Starting value does not match the current revision: "+field)
+        return label+" "+new+(unit or old_unit or "mm")
+    text = TRANSITION.sub(replace,text)
+    for match in EDIT.finditer(text):
+        require(re.match(LINK+NUMBER,text[match.end(1):],re.I),
+                "Unresolved dimension edit: "+match[1])
+    check_units(text)
+    return text
+
+
+def prepare(text, changes, observations, parts, previous=None):
     require(isinstance(changes,dict) and isinstance(observations,dict),"Expected project changes and observations")
     # Some hosts use the exact schema field names as labels in prose.
     text = re.sub(r"\b(width|depth|height)_mm\b",r"\1",text,flags=re.I)
     check_units(text)
     active,protected,local = [],set(),{}
+    # Keep a coordinated list of retained dimensions in the same clause.
+    def retain_group(match):
+        group = match[0]
+        return group.replace("、"," ") if KEEP.search(group) else group
+    text = re.sub(r"[^，,。;；\n!！]+",retain_group,text)
     for clause in CLAUSES.split(text.strip()):
         clause = clause.strip().rstrip(".")
         if not clause:
@@ -99,6 +132,12 @@ def prepare(text, changes, observations, parts):
         if (negative and not REMOVE.fullmatch(clause)) or KEEP.search(clause):
             # Ignore a pure instruction to retain a value. Do not apply part of a mixed edit.
             require(not re.search(r"但是|但要|改为.*改为|\bbut\b",clause,re.I),"Separate changes from retained values")
+            if not negative and not PART_CODE.search(clause):
+                require(not EDIT.search(clause),"Separate changes from retained values")
+                for m in RETAINED.finditer(clause):
+                    key = field_name(m[1])
+                    require(previous and key in previous and previous[key]["value"] == millimetres(m[2],m[3]),
+                            "Retained value does not match the current revision: "+key)
             # A negated part instruction cannot authorize any accompanying patch.
             if PART_CODE.search(clause):
                 protected.add("unchanged")
@@ -156,4 +195,4 @@ def prepare(text, changes, observations, parts):
     if "other_parts" in protected:
         require(local or "part_sizes" in edits or not active and not edits and not observations,
                 "Specify the part whose size may change.")
-    return "，".join(active),edits,protected
+    return normalize_edits("，".join(active),previous or {}),edits,protected

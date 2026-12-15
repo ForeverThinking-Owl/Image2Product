@@ -11,7 +11,10 @@ export function desktopTools(){
   resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.proposal_mode={
     type:'string',enum:['host'],
-    description:'Prefer host for a host-led panel layout. Give explicit dimensions and provisional construction via observations. Missing panel choices remain open. Omit for a provisional storage concept from a short brief. Verify suggested dimensions and service inputs separately.'}
+    description:'All designs are host-led. Supply provisional layout in observations. Missing choices remain open.'}
+  list.find(t=>t.name==='i2p_project_start').inputSchema.properties.source_type={
+    type:'string',enum:['text','image','mixed'],
+    description:'Source of the design. Selection identifies the product for any source. Image and mixed inputs require design_target at start.'}
   const label={type:'string',minLength:1,maxLength:120}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.design_target={
     type:'object',additionalProperties:false,required:['subject','draft_only','features'],
@@ -56,7 +59,7 @@ export function desktopTools(){
         description:'Host layouts only. Record user-authorized dimensional corrections with a start or sourced parameter update. Example {"width_mm":[550,850]} keeps the other layout choices and material fixed. The original envelope can be outside the range. The host can narrow an existing range only. It cannot remove or widen it.',
         properties:Object.fromEntries(['width_mm','height_mm','depth_mm','thickness_mm'].map(k=>[k,
           {type:'array',minItems:2,maxItems:2,items:{type:'number',minimum:1,maximum:k==='thickness_mm'?150:10000}}]))}
-      observations.description='Provisional choices only. Include the complete candidate panel layout for host mode. Put user requirements in changes. Read plugin.overridden_suggestions on the result. Never guess loads, limits, prices or evidence.'
+      observations.description='Provisional choices only. Supply the candidate panel layout explicitly. Put user requirements in changes. Read plugin.overridden_suggestions on the result. Never guess loads, limits, prices or evidence.'
       observations.properties={...observations.properties,
         construction:{type:'string',enum:['spans','sheet']},sides:{type:'integer',minimum:0,maximum:2},
         top:{type:'boolean'},bottom:{type:'boolean'},

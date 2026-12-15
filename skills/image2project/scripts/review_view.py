@@ -20,16 +20,18 @@ body:not([data-studio=ready]) #studio #i2p-language{position:fixed;visibility:vi
 </section>""".encode()
 
 
-def localized_view(body, locale=""):
-    """Older verified pages get the same fallback at read time, without rewriting the archive."""
-    if MARK in body:
-        return body.replace(MARK,b'<script data-i2p-display data-locale="'+locale.encode()+b'"',1)
+def localized_view(body, locale):
+    return body.replace(MARK,b'<script data-i2p-display data-locale="'+locale.encode()+b'"',1)
+
+
+def build_view(body):
+    """Embed the script-free layout while rendering the immutable review."""
     if STUDIO in body:
         svg = re.search(b'<svg aria-label="Panel arrangement"[^>]*>.*?</svg>',body,re.S)
         rev = re.search(rb'REVISION ([0-9]+)',body)
         if svg and rev:
             section = FALLBACK.replace(b"{REV}",rev[1]).replace(b"{SVG}",svg[0])
             body = body.replace(STUDIO,section+STUDIO,1)
-    script = MARK.replace(b'""',b'"'+locale.encode()+b'"')+b'>'+I18N+b'</script>'
+    script = MARK+b'>'+I18N+b'</script>'
     before, end, tail = body.rpartition(b"</body>")
     return before + script + end + tail if end else body + script

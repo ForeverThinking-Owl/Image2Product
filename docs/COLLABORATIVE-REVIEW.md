@@ -2,23 +2,23 @@
 
 The local desktop combines three independent contributions for one immutable design revision. The host interprets the brief, proposes a design and evaluates use and risks. Image2Project owns workflow, completeness, revision binding and presentation. Core supplies reproducible calculations and check results. Digital review never certifies a physical product.
 
-[中文 · 三方工程审核与升级路线](COLLABORATIVE-REVIEW.zh-CN.md)
+[中文 · 三方工程审核](COLLABORATIVE-REVIEW.zh-CN.md)
 
 ## Short requests
 
-For a bookcase or shelf brief without a host layout, the plugin can propose a concept at 800 × 350 × 1680 mm (width, depth, height), with 18 mm stock and provisional subdivisions. Explicit values and space limits take precedence. A proposal has no load rating. Confirm clearance, installation space and intended use. Write compact triples with explicit axes and a shared unit, such as `W x D x H 90 x 35 x 126 cm`. Use host mode when supplying a different arrangement.
+The host proposes a reversible layout in observations, even for a short brief. A product name alone leaves the layout open. Keep measurements separate from proposals. Space limits remain bounds.
 
 Read `collaborative_review.agent_step` with the current revision. Its optional `read` is a complete set of read-only continue arguments. A scheme assessment may lead to a detail read with assumptions still open. Exact replies such as `审核方案`, `检查结构` and `查看交付` request stage reads. They cannot carry an edit or approval. For an evidence group, resolve applicable sources before asking a focused question. Failed comparisons take priority and include up to four numerical findings. The complete report remains authoritative. Use `compare_once` only for a bounded comparison. A successful comparison can return draft_if_authorized for the optimization field, bound to the exact choices and study hash. Any draft still requires edit authority, a new request ID and a fresh revision check.
 
 ## Design inputs
 
-Use `i2p_project_start` with a short brief. Add `"proposal_mode":"host"` at creation to keep the host in charge of the layout across edits and optimization. The layout heuristic is skipped. Supply `sides` explicitly with the other listed layout choices. The compatibility path remains the default for existing clients. Explicit member validation, dimensional constraints and numerical checks apply in both modes. Separate reported `changes` from provisional `observations`. These use the established project units. Prefer structured parameters on edits, retaining any source wording that constrains scope. A host can propose an entire layout via observations. For a supported span assembly give construction, sides, top, bottom, dividers, thickness_mm, back_mm and band_mm together with the three dimensions from the user or proposal. The desktop assesses missing choices. It delegates incomplete legacy briefs to the pinned compatibility defaults and exposes their origin. Do not put loads, inspection limits, approvals or measurements into observations. A maximum dimension is a constraint. In host mode, supply a separate actual or proposed dimension to use within it. In the current turn, `plugin.overridden_suggestions` identifies differing scalar suggestions superseded by user facts. Count interior shelf levels using `dividers`. For two fixed shelves use `dividers=2` and `divider_mount=FIXED`.
+Use `i2p_project_start` with a brief. All layouts are host-led. The optional declaration `"proposal_mode":"host"` has the same semantics as omission. Supply reported inputs in changes and proposed values in observations. For spans supply sides, top, bottom, dividers, thickness_mm, back_mm, band_mm and all three exterior dimensions. Supply band_mm for explicit members. Use an explicit zero for no banding.
 
 Use `i2p_project_continue` with the project's ID and displayed revision. Edits create a revision. A host assessment is a separate local annotation. It never edits geometry, supplies engineering facts, marks evidence verified, authorizes export or approves a design.
 
 ## Bounded corrections
 
-Use optional `correction_scope` only with explicit user authorization on a host start, or on an isolated update with `changes`, `expected_revision` and a new request ID. It maps permitted dimensional fields to inclusive minimum and maximum values in mm. For example, `{"width_mm":[550,850]}` allows a starting width of 900 and later correction to 550 through 850. Other layout fields and material remain fixed. Evidence can be added separately. Constraints apply to actual changes, including proposal and optimization results, before publishing a revision. Uncommitted reads and rejected updates do not set a scope. A later update may only narrow a recorded scope. Null and wider ranges are refused. Check the returned scope. A request reporting authorization is not proof of user consent.
+Use optional `correction_scope` only with explicit user authorization on a host start, or on an isolated update with `changes`, `expected_revision` and a new request ID. It maps permitted dimensional fields to inclusive minimum and maximum values in mm. For example, `{"width_mm":[550,850]}` allows a starting width of 900 and later correction to 550 through 850. Existing unscoped layout fields and material remain fixed. While NEEDS_INPUT, missing initial choices can be filled. A scoped field must satisfy its range on first assignment during completion. Evidence can be added separately. Constraints apply to actual changes, including proposal and optimization results, before publishing a revision. Uncommitted reads and rejected updates do not set a scope. A later update may only narrow a recorded scope. Null and wider ranges are refused. Check the returned scope. A request reporting authorization is not proof of user consent.
 
 When a scope exists, the plugin selects endpoint trials on up to two dimensional axes in sorted field order. Core evaluates those options alongside the unchanged case. Supply explicit permitted choices to compare more axes or intermediate candidates. A sample cannot prove that no other design is feasible. Stability assessments remain separate.
 
@@ -75,12 +75,12 @@ The local journal stores a bounded, hash-linked assessment history separately fr
 
 The Web workspace checks the files named in the delivery manifest. Only the full application audit can report a verified delivery. Design requirements for a physical test remain in the archived report. The separate specimen summary counts the latest event for each case on this revision. Reported observations and simulations remain distinct. A failed record or broken history is surfaced independently of the host opinion. An unresolved support path or floor contact can require input before any numerical verdict exists. Such inputs appear in the grouped needs without adding check IDs or changing the recorded counts.
 
-## Migration and verification
+## Verification
 
-1. Inventory installed entry points and separate desktop documentation from operator references. Keep existing requests, delivery manifests and archived checks readable.
-2. Introduce the host assessment, desktop stage checks, Core quantitative projection and capability discovery. Test no-review defaults, stale and conflicting submissions, failed checks, new revisions, stage switching and bilingual rendering on isolated projects.
-3. Migrate remaining legacy proposal, presentation and persistence responsibilities behind those boundaries. Require parity for supported edits, explicit members, optimization, approval and rechecks before retiring a compatibility path.
-4. Introduce remote numerical services only with a verified contract, explicit authorization, reproducible version binding and independent access tests. Desktop review works locally.
+1. Start with identical text inputs with and without selection. Both must allow the same local confirmation when eligible.
+2. Confirm that a limit or a product name alone cannot create a layout. Complete an incomplete scoped design and reject an edit to a locked field.
+3. Submit a multi-axis edit. Verify both endpoints, preserved dimensions and the revision. An unresolved transition, stale start value or conflicting patch must leave HEAD unchanged.
+4. Test review replay, outstanding findings across stages, renewed calculations after edits and separate approval and export confirmations.
 
 ## Reference inventory and consent
 
@@ -99,10 +99,10 @@ Before a photo-based start, identify the subject with selection and attach a des
 }
 ```
 
-Compare the model with collaborative_review.plugin.target on each revision. A named role can establish an inventory count only. Unsupported items and missing links stay visible in pending_checks. The current host-only path cannot bind image bytes or establish a visual match. Photo targets stay in draft. Existing selection-only records without a target are treated conservatively. New assessment notes cannot erase a concern on the same revision.
+Compare the model with collaborative_review.plugin.target on each revision. A named role can establish an inventory count only. Unsupported items and missing links stay visible in pending_checks. The current host-only path cannot bind image bytes or establish a visual match. Photo targets stay in draft. Selection binds product identity only. Set source_type to text, image or mixed. An image or mixed source requires design_target before any revision is created. New assessment notes cannot erase a concern on the same revision.
 
-Use the design plan read to inspect plugin.field_origins. JSON pointers identify leaves in the fact values. Repeated values retain their source. Input from text, pasted edits and changes is reported. Estimates remain proposals. Unverified historical USER values are labeled on read. Inspect the immutable archive for the original spelling. No field confirmation is inferred from a host opinion or design approval.
+Use the design plan read to inspect plugin.field_origins. JSON pointers identify leaves in the fact values. Repeated values retain their source. Input from text, pasted edits and changes is reported. Estimates remain proposals. No field confirmation is inferred from a host opinion or design approval.
 
 For eligible drafts the online local workspace offers a confirmation for one operation on the current revision and assessment chain. It expires after 15 minutes. Approve and export in separate turns. Export consumes a confirmation when scheduling its job. Publication checks the current revision, confirmation and job again. Reconfirm a retry. This local workflow separates MCP arguments from a workspace action within one operating-system account. It does not provide identity attestation against other processes with local file access.
 
-New desktop review pages carry their own language switch and a static SVG from the same panel record. The workspace decorates older verified responses in memory. The static view carries the revision number and does not establish visual acceptance.
+New desktop review pages carry their own language switch and a static SVG from the same panel record. The static view carries the revision number and does not establish visual acceptance.
