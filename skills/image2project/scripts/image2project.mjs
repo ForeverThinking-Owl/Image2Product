@@ -26,7 +26,7 @@ async function main() {
   if(command==='workspace'&&rest.length)throw Error('Use workspace without arguments')
   const probe=['project-check','local','mcp-config','workspace'].includes(command)
   const env=projectMode?pluginEnv():process.env
-  const runtime=await createRuntime({env,probe,setup:command!=='mcp-config'})
+  const runtime=await createRuntime({env,probe,setup:command!=='mcp-config',stdio:['mcp','project-mcp'].includes(command)})
   if(command==='local'||command==='mcp-config'){
     const {configuration,localHome}=await import('./local.mjs')
     const config=configuration(runtime,fileURLToPath(import.meta.url),projectMode)
@@ -44,6 +44,7 @@ async function main() {
   if (command === 'workspace') return print(await runtime.call('i2p_project_continue',{project_id:'workspace'}))
   if (command === 'mcp'||command==='project-mcp') {
     await serve(runtime)
+    await runtime.ready
     return
   }
   if (command === 'tools') { print({ version: runtime.version, runs_root: runtime.runsRoot, workspace: runtime.workspaceRoot, index: runtime.initial.index, tools: runtime.list() }); return }

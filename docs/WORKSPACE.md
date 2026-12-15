@@ -4,7 +4,7 @@ Use the installed desktop plugin or run the distributed installer with Node 20 o
 
 ~~~sh
 node Image2Project-G44.mjs --verify
-node Image2Project-G44.mjs
+node Image2Project-G44.mjs --setup
 ~~~
 
 Compare the installer SHA-256 with the trusted receipt first. Use --version or --verify without writing files or opening the browser. The installer verifies the desktop files and opens the local workspace. Run it again to reopen it. Use --no-open to print local paths. Install Node 20+ and Python 3.10+. The host supplies its own model. Installation and browsing do not start a remote job.
@@ -12,6 +12,8 @@ Compare the installer SHA-256 with the trusted receipt first. Use --version or -
 Engineering requires the remote service at https://foreverthinking.cn. The two project tools send a concise brief, design parameters, selected product IDs, relevant observations, review actions and any supplied inspection facts over HTTPS. Keep source images, conversations, secrets, identifying information and unrelated files out of tool arguments. Use the host to interpret images. Never send paths or entire workspaces. If transmission is declined or the service is unavailable, stop engineering. You can still browse existing work. No local CAD fallback or implicit upload of an old project.
 
 The client stores a random private workspace key for the service origin. Keep the folder private. The service keeps temporary state for 24 hours of inactivity by default. Older local projects and expired remote projects remain viewable locally. Use a new target and a new review for further engineering. Back up the original workspace before upgrading.
+
+Use --setup for a host selection menu, --detect for profile hints or --connect followed by one authorized application ID (workbuddy, pi, dsh, qwen, claude-desktop, codex). Run --check with the same ID to compare settings and repeat local self-tests. The installer saves backups next to edited settings. Keep them private. The desktop shows the most recent local registration or request, with a timestamp. A saved profile may still need trust or a host reload. The standalone local command does not edit agent profiles.
 
 ## First connection
 

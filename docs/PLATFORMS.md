@@ -4,6 +4,21 @@ See the [agent plugin workflow](AGENT-PLUGIN.md). Choose one integration per hos
 
 Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. All desktop entry points use the required remote engineering service. Only the viewer, local storage and note handling run on the desktop. Source builds require the pinned Core development dependency.
 
+## Agent-assisted setup
+
+Start with the [desktop installer](INSTALL.md). The available profile locations are:
+
+| ID | Target |
+| --- | --- |
+| workbuddy | WorkBuddy desktop user file `~/.workbuddy/mcp.json` |
+| pi | Local package in the Pi agent settings (respects PI_CODING_AGENT_DIR) |
+| dsh | Bundled DSH Desktop command and the initialized desktop profile under DSH_HOME |
+| qwen | `~/.qwen/settings.json` |
+| claude-desktop | Claude Desktop user configuration under the OS application data directory |
+| codex | User config.toml under CODEX_HOME or ~/.codex |
+
+For [Pi](https://docs.pi.dev/latest/packages) and [DSH Desktop](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.md) avoid additional MCP registration. The setup program uses the [Codex MCP](https://developers.openai.com/codex/mcp/), [Qwen](https://qwenlm.github.io/qwen-code-docs/en/developers/tools/mcp-server/), [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) and [WorkBuddy](https://open.workbuddy.cn/docs/connector) stdio conventions. User profile locations and actual host acceptance can vary by distribution. The manual options below are alternatives.
+
 ## Pi
 
 Install the installed portable package using the Pi package loader. It declares platforms/pi/index.mjs as the extension and includes the shared Skill.
@@ -43,7 +58,7 @@ Use the installed portable folder with the Qwen Code extension loader. The root 
 
 ## WorkBuddy and QwenWork
 
-Import the standalone Skill folder using the desktop skill/extension interface. Add a local command connector using image2project mcp-config --project, or a CLI-enabled workspace. Do not overwrite unrelated MCP settings. Actual client behavior/permissions need on-device validation.
+For WorkBuddy, prefer the workbuddy installer target. For manual access, import the standalone Skill folder using the desktop skill/extension interface. Add a local command connector using image2project mcp-config --project, or a CLI-enabled workspace. Do not overwrite unrelated MCP settings. Actual client behavior/permissions need on-device validation.
 https://open.workbuddy.cn/docs/connector
 https://docs.qwenwork.cn/features/skills
 https://docs.qwenwork.cn/features/connectors

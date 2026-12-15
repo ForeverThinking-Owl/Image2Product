@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url'
 import {homedir} from 'node:os'
 import disk from 'node:fs'
 import {spawn,execFile} from 'node:child_process'
+import {clientDigest} from './client-digest.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 
 function pythonCandidates(){
@@ -25,6 +26,33 @@ async function save(file,body) {
   const tmp=file+'.'+randomUUID()
   await fs.writeFile(tmp,body,{flag:'wx',mode:0o600})
   try { await fs.rename(tmp,file) } finally { await fs.rm(tmp,{force:true}) }
+}
+
+// Native hosts load a local package directly. Recover its install home even
+// when the graphical host does not inherit the installer's shell environment.
+export function nativeEnv(){
+  const env={...process.env}
+  const folder=fileURLToPath(new URL('../../../../',import.meta.url))
+  const plugins=path.dirname(folder)
+  if(!env.I2P_HOME&&path.basename(plugins)==='plugins'&&path.basename(path.dirname(plugins))==='Runtime'&&
+      /-([a-f0-9]{12})$/.test(path.basename(folder))){
+    env.I2P_HOME=path.dirname(path.dirname(plugins))
+  }
+  return env
+}
+
+// A local observation is historical, never a permission or proof of current availability.
+export function observer(config,host){
+  if(!['pi','dsh','workbuddy','qwen','claude-desktop','codex'].includes(host))return
+  let build,last
+  return async stage=>{
+    if(stage===last)return
+    try{
+      build??=(await clientDigest()).slice(0,12)
+      await save(path.join(config,'.agent-'+host+'.json'),JSON.stringify({stage,build,at:Date.now()}))
+      last=stage
+    }catch{ /* Reporting is optional and must never change an operation's outcome. */ }
+  }
 }
 
 // Also embedded verbatim in the standalone installer. No dependency on cwd.

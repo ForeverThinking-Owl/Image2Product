@@ -229,10 +229,28 @@ def snapshot():
     return projects, allowed, skipped
 
 
+def connections():
+    rows = []
+    for host in ("workbuddy","pi","dsh","qwen","claude-desktop","codex"):
+        try:
+            setup = json.loads(read(CONFIG/(".setup-"+host+".json"),limit=512))
+            if not re.fullmatch("[0-9a-f]{12}",setup["build"]):
+                continue
+            row = dict(host=host,stage="configured",at=int(setup["at"]))
+            rows.append(row)
+            last = json.loads(read(CONFIG/(".agent-"+host+".json"),limit=512))
+            if last["build"]==setup["build"] and last["stage"] in ("initialized","listed","registered","workspace"):
+                row.update(stage=last["stage"],at=int(last["at"]))
+        except INVALID:
+            continue
+    return rows
+
+
 def render(url, offline=False):
     projects, files, skipped = snapshot()
     data = dict(language=LANGUAGE,projects=projects,knowledge=KNOWLEDGE,skipped=skipped,live=url,
                 root=str(ROOT),storage=str(RUNS),offline=offline,paused=os.environ.get("I2P_OFFLINE")=="1")
+    data["connections"] = connections()
     data["documents"] = documents(files)
     data["references"] = str(DOCS)
     if offline:
@@ -344,6 +362,9 @@ class Handler(BaseHTTPRequestHandler):
             if key in ("","index.html"):
                 body,s.assets = render(s.url)
                 mime = "text/html; charset=utf-8"
+            elif key=="connections":
+                body=json.dumps(connections()).encode()
+                mime="application/json"
             elif key in s.assets:
                 target,digest = s.assets[key]
                 body = read_asset(target,digest)

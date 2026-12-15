@@ -1,6 +1,6 @@
 // The desktop owns workspace discovery. Keep the wire schemas pinned to Core.
 import {fileURLToPath} from 'node:url'
-import {localPaths,refresh,fieldTool,capture} from './local.mjs'
+import {localPaths,refresh,fieldTool,capture,observer} from './local.mjs'
 import {engineering,tools} from './remote.mjs'
 export const pluginVersion='0.64.0-alpha.3'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
@@ -21,12 +21,22 @@ export async function createRuntime(options={}){
   const root=fileURLToPath(new URL('.',import.meta.url))
   const workspace=()=>refresh(paths,root,env.I2P_PYTHON,env.I2P_LOCAL_WEB)
   const list=()=>options.softwareOnly?structuredClone(tools):desktopTools()
-  // Finish publishing the local index before accepting the first engineering action.
-  const initial=options.probe?null:await workspace()
+  // MCP discovery must not wait for Python to index a large workspace.
+  const observe=observer(config,options.native||(options.stdio&&env.I2P_CONNECTOR))
+  const ready=options.probe?null:workspace()
+  if(options.stdio)ready.catch(error=>process.stderr.write('Image2Project workspace: '+error.message+'\n'))
+  const initial=options.stdio?null:await ready
+  const note=async stage=>{
+    if(!observe)return
+    try{await ready;await observe(stage)}catch{ /* Tool calls surface startup failures. */ }
+  }
   async function call(name,args,signal){
+    if(options.stdio)await ready
     if(name==='i2p_project_continue'&&args?.project_id==='workspace'){
       if(options.softwareOnly||Object.keys(args).length!==1)return {ok:false,error:'WORKSPACE_ONLY'}
-      return {ok:true,execution:'local',version:pluginVersion,workspace:await workspace()}
+      const view=await workspace()
+      await note('workspace')
+      return {ok:true,execution:'local',version:pluginVersion,workspace:view}
     }
     const result=!options.softwareOnly&&name===fieldTool.name
       ?await capture(legacy?dir:knowledge,root,env.I2P_PYTHON,args,signal)
@@ -36,6 +46,6 @@ export async function createRuntime(options={}){
     if(result.ok&&!options.probe)result.workspace=await workspace().catch(error=>({available:false,error:error.message}))
     return result
   }
-  return {paths,home,runsRoot:runs,workspaceRoot:dir,workspace,initial,list,call,version:pluginVersion,
+  return {paths,home,note,ready,desktop:!options.softwareOnly,runsRoot:runs,workspaceRoot:dir,workspace,initial,list,call,version:pluginVersion,
     check:async()=>({...await call('i2p_project_continue',{project_id:'environment'}),tools:list().map(t=>t.name),version:pluginVersion})}
 }

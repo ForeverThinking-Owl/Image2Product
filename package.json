@@ -28,6 +28,7 @@
   "scripts": {
     "build:packages": "node scripts/build.mjs",
     "build:desktop": "node scripts/build.mjs",
+    "build:installer": "python3 -IB scripts/desktop-zip.py",
     "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
     "vendor:mcp": "node scripts/vendor-mcp.mjs",
     "mcp:software": "node skills/image2project/scripts/software-mcp.mjs",

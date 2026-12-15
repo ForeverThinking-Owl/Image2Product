@@ -6,6 +6,10 @@
 
 Use [Contribute](docs/WORKSPACE.md#field-experience) to share a measurement, empirical formula or manufacturing lesson. Review submissions and receipts in your local workspace. New contributions enter private review. Share improvement requests separately from engineering evidence. **New workspaces automatically send eligible Agent summaries to ForeverThinking for internal review.** Turn both categories off on Home or manage each in Contribute. Manual notes require confirmation. See [privacy](docs/PRIVACY.md). Project files stay on the device.
 
+## Connect a desktop agent
+
+Use [one-click setup](docs/INSTALL.md) or ask the local agent to run the verified installer with `--connect workbuddy` after authorization. Pi and DeepSeek Harness Desktop use `--connect pi` and `--connect dsh` for native packages. WorkBuddy with a DeepSeek model uses the WorkBuddy option. Qwen Code, Claude Desktop and Codex have separate settings. Run `npm run build` then `npm run build:installer` to create the archive in build/.
+
 ## Local workspace and required remote engineering
 
 Use the [desktop workflow](docs/WORKSPACE.md) for the desktop edition. Run the supplied local installer with Node 20+ on the computer that should own the files. The Agent prepares the local workspace on first connection. Use `i2p_project_continue` with only `{"project_id":"workspace"}` or `image2project workspace` to retrieve the paths offline. The plugin opens a bilingual workspace with project selection, revision history, drawings, BOM, inspection records, reference files and searchable engineering knowledge. The engineering service is required for every design action and export. Read the [data boundary](docs/LOCAL-RUNTIME.md) before use. The host supplies its own model.

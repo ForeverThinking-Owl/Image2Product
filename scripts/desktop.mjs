@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {createHash} from 'node:crypto'
+import {clientDigest} from '../skills/image2project/scripts/client-digest.mjs'
 import {installation} from '../skills/image2project/scripts/local.mjs'
 import {clientFiles} from './client-files.mjs'
 
@@ -21,7 +22,12 @@ export async function desktopSource(dist) {
       blobs[id]=bytes.toString('base64')
     }
   }
-  const payload=JSON.stringify({version,files,blobs})
+  const client=await clientDigest(path.join(dist,'image2project-plugin/skills/image2project/scripts'))
+  const payload=JSON.stringify({version,files,blobs,client})
   const installer=await fs.readFile(new URL('./install-local.mjs',import.meta.url),'utf8')
-  return installer.replace('/*INSTALLATION*/null',()=>installation.toString()).replace('/*BUNDLE*/null',()=>payload)
+  const hosts=await fs.readFile(new URL('./agent-install.mjs',import.meta.url),'utf8')
+  const connector=await fs.readFile(new URL('./connect.py',import.meta.url),'utf8')
+  return installer.replace('/*INSTALLATION*/null',()=>installation.toString())
+    .replace('/*HOSTS*/',()=>hosts.replace('/*CONNECT*/null',()=>JSON.stringify(connector)))
+    .replace('/*BUNDLE*/null',()=>payload)
 }

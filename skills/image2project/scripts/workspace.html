@@ -560,6 +560,27 @@ function listDeliveries(){
    '<div class="start"><button class="btn primary" data-project="'+i+'" data-j="'+j+'">'+t('Open revision','打开版本')+icon(7)+'</button>'+(v.damaged?'':links)+'</div>'+pathline(v.folder)+'</section>'
  }).join('')||'<section class="empty">'+icon(9)+(q?t('No matching deliveries','未找到匹配的交付'):t('Approve a revision and ask your agent to export. Its files will appear here.','确认方案后，请 Agent 导出。图纸、清单和模型会按项目版本显示在这里。'))+'<button class="btn" data-page="4">'+t('Home','返回工作台')+'</button></section>'
 }
+function agentPanel(){
+ const names={workbuddy:'WorkBuddy',pi:'Pi',dsh:'DeepSeek Harness',qwen:'Qwen Code','claude-desktop':'Claude Desktop',codex:'Codex'}
+ const stages={configured:t('Waiting for host','等待客户端加载'),initialized:t('MCP initialized','MCP 已握手'),listed:t('Tools listed','已读取工具列表'),registered:t('Tools registered','原生工具已注册'),workspace:t('Workspace call succeeded','工作区调用成功')}
+ const rows=data.connections.map(({host,stage,at})=>'<div class="row"><b>'+names[host]+'</b><span class="badge">'+stages[stage]+'</span><small>'+esc(new Date(at).toLocaleString())+'</small></div>').join('')
+ if(!rows)return ''
+ const hint=data.connections.some(r=>r.stage!=='workspace')?'<p>'+t('Approve the connector if prompted. Reload the agent and ask it to open the Image2Project workspace.','按客户端提示授权。重新加载后，告诉 Agent「打开 Image2Project 工作区」。')+'</p>':''
+ return '<section><h3>'+t('Agent setup','Agent 接入')+'</h3>'+rows+hint+'<small>'+t('Local checks passed. Last observed activity is shown for each installation.','本地自检已通过。这里显示每个客户端最近一次接入记录。')+'</small></section>'
+}
+async function refreshAgents(){
+ if(document.hidden||!$('#agents'))return
+ try{
+  const response=await fetch('connections',{cache:'no-store'})
+  if(!response.ok)return
+  data.connections=await response.json()
+  if($('#agents'))$('#agents').innerHTML=agentPanel()
+ }catch{}
+}
+if(!data.offline&&data.connections.length){
+ const timer=setInterval(refreshAgents,4000)
+ setTimeout(()=>clearInterval(timer),180000)
+}
 function portfolio(){
  const searchIcon='<svg class="icon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg>'
  const tabs=[t('Active','进行中'),t('Starred','收藏'),t('Archived','已归档'),t('All','全部')]
@@ -794,6 +815,7 @@ function render(){
  let html='<div class="title"><h1>'+(page===4?t('Design workspace','设计工作台'):labels[page])+'</h1>'+(page===4?'<small>'+ (data.offline?t('Offline snapshot','离线快照'):t('Local workspace','本机工作区'))+'</small>':'')
  if(p&&page<2)html+='<div class="start"><select aria-label="'+t('Project','项目')+'"  id="choose">'+projects.map((q,i)=>'<option value="'+i+'" '+(pid===i?'selected':'')+'>'+esc((q.meta.name||title(q))+(q.selection?.target_id?' · '+q.selection.target_id:''))+'</option>').join('')+'</select><select aria-label="'+t('Revision','版本')+'"  id="versions">'+p.versions.map((r,i)=>'<option value="'+i+'" '+(rev===i?'selected':'')+'>V'+r.number+(i===0?t(' · Latest',' · 最新'):'')+'</option>').join('')+'</select></div>'
  html+='</div>'
+ if(page===4||page===3)html+='<div id="agents">'+agentPanel()+'</div>'
  if(page===4)html+=portfolio()+(data.offline?'<p class="muted">'+t('Open the local server to rename, star or archive projects.','进入本地服务可重命名、收藏和归档项目。')+'</p>':'')
  else if(page===7)html+='<input type="search" id="findDelivery" aria-label="'+t('Search deliveries','搜索交付')+'" placeholder="'+t('Find a project, revision or file','搜索项目、版本或文件')+'"><div id="results"></div>'
  else if(page===6)html+=contribution()

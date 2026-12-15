@@ -10,6 +10,8 @@ export async function serve(runtime, input = process.stdin, output = process.std
   let version = supported[0]
   let queue = Promise.resolve()
   const pending = new Map()
+  let events = Promise.resolve()
+  const observe = stage => { events = events.then(() => runtime.note?.(stage)) }
   const send = obj => output.write(JSON.stringify(obj) + '\n')
   const reply = (id, result) => send({ jsonrpc: '2.0', id, result })
   const error = (id, code, message) => send({ jsonrpc: '2.0', id, error: { code, message } })
@@ -20,17 +22,26 @@ export async function serve(runtime, input = process.stdin, output = process.std
       if (!isObject(params) || typeof p.protocolVersion !== 'string') return error(id, -32602, 'Invalid initialization')
       version = supported.includes(p.protocolVersion) ? p.protocolVersion : supported[0]
       initialized = true
-      return reply(id, { protocolVersion: version, serverInfo: { name: 'image2project', version: runtime.version }, capabilities: { tools: {} } })
+      observe('initialized')
+      const info = { protocolVersion: version, serverInfo: { name: 'image2project', version: runtime.version }, capabilities: { tools: {} } }
+      if (runtime.desktop) {
+        info.instructions = 'On first use, call i2p_project_continue with only {"project_id":"workspace"} and show workspace.index. This works offline. Engineering sends design inputs to a remote service. Explain that before sending any. Capture only volunteered field notes after explaining sharing settings.'
+      }
+      return reply(id, info)
     }
     if (method === 'ping') return reply(id, {})
     if (!initialized) return error(id, -32002, 'Initialize first')
-    if (method === 'tools/list') return reply(id, { tools: runtime.list() })
+    if (method === 'tools/list') {
+      observe('listed')
+      return reply(id, { tools: runtime.list() })
+    }
     if (method === 'tools/call') {
       if (!isObject(params) || typeof p.name !== 'string' || (p.arguments !== undefined && !isObject(p.arguments))) {
         return error(id, -32602, 'Invalid tool call')
       }
       if (!runtime.list().some(tool => tool.name === p.name)) return error(id, -32602, 'Unknown tool: ' + p.name)
       try {
+        await events
         const result = await runtime.call(p.name, p.arguments || {}, controller.signal)
         const isError = result?.ok === false && ('error' in result || 'errors' in result)
         const payload = { content: [{ type: 'text', text: JSON.stringify(result) }], isError }
@@ -61,4 +72,5 @@ export async function serve(runtime, input = process.stdin, output = process.std
   })
   await new Promise(resolve => rl.once('close', resolve))
   await queue
+  await events
 }
