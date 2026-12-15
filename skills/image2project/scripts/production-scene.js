@@ -54,11 +54,143 @@ function station(T,m,root){
   const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
   let mode=0,index=0,zoom=1,apart=false,angle=.56,pitch=.36,progress=1,frame=0,drag=null,qa=[]
   const entry=()=>mode===3?qa[index]:null
-  const current=()=>mode===1?ops[index]:entry()?.op
+  const current=()=>mode===1?ops[index]:mode===4?opFor(detail[index]):entry()?.op
   const assembly=()=>mode===2?fit[index]:entry()?.step
   const cut=()=>cuts.find(c=>c.step===current()?.step)
-  const focus=()=>item(assembly()?.part||entry()?.pid||cut()?.part||current()?.parts[0]||data[index]?.part)
-  const total=()=>[data.length,ops.length,fit.length,qa.length][mode]
+  const focus=()=>item((mode===5&&issues[index]?.part)||assembly()?.part||entry()?.pid||cut()?.part||current()?.parts[0]||data[index]?.part)
+  const total=()=>[data.length,ops.length,fit.length,qa.length,detail.length,issues.length][mode]
+  const detail=cuts.filter(c=>!c.review_only).sort((a,b)=>a.step-b.step)
+  const issues=m.access.conflicts
+  const guideActions={face:'Identify the entry face',datum:'Trace the zero',section:'Check the section',joint:'Identify the fitting',assembly:'Check placement',interference:'Find the blocker',inspect:'Verify limits'}
+  let feedback=null,slice=0,showPin=true,lesson=null,follow=true,lastCue='',returnQuestion=-1
+  function applyLesson(l){
+    if(!l||!Object.hasOwn(guideActions,l.topic)||!Number.isInteger(l.step)||l.step<1)return
+    const idx=detail.findIndex(c=>c.step===l.step)
+    const k=l.topic==='interference'?5:l.topic==='assembly'?2:['joint','section'].includes(l.topic)?4:1
+    const target=k===4?idx:l.step-1
+    if(target<0||target>=[data.length,ops.length,fit.length,qa.length,detail.length,issues.length][k])return
+    lesson=l
+    go(k,target,true)
+  }
+  function why(l){
+    const note=feedback===null?'':feedback?t('That choice matches. Now verify the rest. ','这一项选对了，还要核对其他条件。'):t('That choice conflicts with this revision. Stop and compare. ','所选做法与本版不符，先暂停对照。')
+    const xy={face:'先认板件，再确认从哪一面进刀。用零点核对是否看反。',datum:'先找零点，再读有效坐标。封边后的数值不要重复扣边。',section:'沿加工面往里看。分清孔深、余壁和贯通。',joint:'把销身或五金与孔对齐，看埋入段和孔底余量。',assembly:'按前序件和允许方向复述，受阻时暂停。',interference:'先说出哪条路径被拒绝，再判断是碰撞、规则限制还是空间不足。',inspect:'先核对限值和来源。缺少标准不能判合格。'}
+    const c=cut()
+    let fact=''
+    if(l.topic==='datum'&&c){
+      fact=datum(c)+' · '+pos(c)+' mm. '
+      if(c.datum==='FINISHED'&&c.sheet_point.some((x,i)=>x!==c.point_mm[i]))
+        fact+=t('Before banding the same point reads ','同一点在封边前的净板坐标为 ')+c.sheet_point.map(num).join(' / ')+' mm. '
+    }
+    if(l.topic==='face'&&c)fact=c.part+' · '+faceLabel(c)+'. '
+    if(l.topic==='assembly'&&assembly())fact=assembly().part+' · '+sides()[assembly().entry]+'. '
+    return note+fact+t(guideActions[l.topic]+'. Explain it again in your own words.',xy[l.topic])
+  }
+  function conflictLabel(b){
+    if(b==='entry-rule')return t('Entry rule','指定进入方向限制')
+    if(b==='temporary-support')return t('Seat from above only','临时支承要求从上方放入')
+    if(b==='slide-axis')return t('Wrong sliding axis','滑动轴不符')
+    if(b==='workspace')return t('Outside workspace','超出操作空间')
+    if(b.startsWith('fixture:'))return t('Fixture intersection ','工装干涉 ')+b.slice(8)
+    if(part(b))return t('Panel intersection ','板件干涉 ')+b
+    if(m.connections.some(h=>h.id===b))return t('Fitting obstruction ','五金阻挡 ')+b
+    if(b.startsWith('J.'))return t('Joint entry constraint ','连接方向限制 ')+b
+    return b
+  }
+  function issueScene(r){
+    // The path envelope is projected from Core's exact start and end poses. Never animate a rejected approach.
+    const selected=part(r.part),offset=r.offset||[0,0,0]
+    const boxes=[]
+    if(selected){
+      const start=xyz(selected.origin).add(v(offset)),end=xyz(selected.origin),size=xyz(selected.size)
+      boxes.push({low:start.clone().min(end),high:start.clone().max(end).add(size),color:'#e2b573',label:t('Travel envelope','移动包络')})
+      boxes.push({low:end.clone(),high:end.clone().add(size),color:'#21847d',label:selected.part})
+    }
+    for(const b of r.blockers){
+      const p=part(b),f=m.fixtures.find(x=>'fixture:'+x.id===b)
+      if(p||f){
+        const low=p?xyz(p.origin):v(f.origin_mm)
+        boxes.push({low,high:low.clone().add(p?xyz(p.size):v(f.size_mm)),color:'#bf4926',label:p?b:f.id})
+      }
+    }
+    const axis=offset.findIndex(n=>n!==0),lateral=axis===0?1:0,vertical=axis<0?2:axis
+    const xy=pt=>[pt.getComponent(lateral),pt.getComponent(vertical)]
+    const region=new T.Box3()
+    for(const b of boxes){region.expandByPoint(b.low);region.expandByPoint(b.high)}
+    if(!boxes.length)return text([360,245],t('No confirmed approach','没有确认可用的进入方向'))
+    const a=xy(region.min),b=xy(region.max),scale=Math.min(510/(b[0]-a[0]),285/(b[1]-a[1]))
+    const proj=pt=>{const [x,y]=xy(pt);return [360+(x-(a[0]+b[0])/2)*scale,242-(y-(a[1]+b[1])/2)*scale]}
+    let svg=text([360,36],t('Rejected approach','被拒绝的进入方向')+'   '+(r.part||'')+'  /  '+r.side+'   ·   '+axes[lateral].toUpperCase()+'–'+axes[vertical].toUpperCase())
+    boxes.forEach(({low,high,label,color},i)=>{
+      const [x,y]=proj(low),[right,top]=proj(high)
+      svg+='<polygon points="'+[[x,y],[right,y],[right,top],[x,top]].join(' ')+'" fill="'+color+'" fill-opacity="'+(i===0 ? .2:.82)+'" stroke="'+color+'" stroke-width="2" '+(i?'':'stroke-dasharray="6 4"')+'/>'
+      if(i===0)svg+=text([360,75],label)
+      else if(i<6){
+        const tag=[i===1?75:643,i===1?342:128+(i-2)*64]
+        svg+=line([(x+right)/2,(y+top)/2],tag,color)+badge(tag,label,i>1)
+      }
+    })
+    svg+=text([360,430],t('Blocked · do not replay this approach','已拦截 · 不演示受阻路径'))
+    return svg+text([360,459],t('Projection only · read the Core findings','投影仅供定位 · 结论以 Core 检查项为准'))
+  }
+  function partGeometry(mesh,p,job,isolated){
+    const stage=isolated?job.step:Infinity
+    const low=mesh.position.clone().sub(mesh.userData.shift).addScaledVector(mesh.scale,-.5)
+    const mask=cuts.filter(f=>f.part===p.part&&f.step<=stage&&!f.review_only)
+    const key=[...low.toArray(),...mesh.scale.toArray(),mask.length].join(',')
+    if(mesh.stockKey!==key){
+      if(mesh.solid)mesh.solid.geometry.dispose()
+      mesh.solid=panelSolid(T,p,low,mesh.scale,mask)
+      mesh.geometry=mesh.solid.geometry
+      mesh.stockKey=key
+    }
+    return mesh.solid
+  }
+  function detailCard(c){
+    const h=m.connections.find(x=>x.id===c.connector)
+    const pin=h&&h.method!=='HINGE'
+    const attrs=pin?fact(t('Hardware','五金'),h.sku+' · Ø'+num(h.diameter_mm)+' × '+num(h.length_mm))+
+      fact(t('Parts','关联板件'),list(h.parts)):''
+    let extra=''
+    if(pin&&['SUPPORT','DOWEL'].includes(h.method)){
+      const sign=c.direction[0]==='+'?1:-1
+      const a=(h.start_mm[h.axis]-c.entry[h.axis])*sign
+      const embed=Math.max(a,a+h.length_mm*h.sign*sign)
+      extra=fact(t('Engagement','孔内埋入'),num(embed)+' mm')+
+        fact(t('Bottom gap','孔底余量'),num(c.depth_mm-embed)+' mm')+
+        fact(t('Ø difference','标称直径差'),num(c.diameter_mm-h.diameter_mm)+' mm')
+      if(h.method==='SUPPORT'){
+        const support=m.setup.supports?.find(x=>x.receiver===c.part&&x.shelf===h.parts[1])
+        if(support)extra+=fact(t('Reach − gap','外伸 − 板间隙'),num(support.reach_mm)+' − '+num(support.gap_mm)+' = '+num(support.reach_mm-support.gap_mm))
+      }
+    }
+    const links=detail.map((x,k)=>'<option value="'+k+'"'+(c===x?' selected':'')+'>#'+x.step+' · '+esc(x.part+' '+x.mark+' '+nameOf(opFor(x)))+'</option>').join('')
+    return '<div class="over">'+t('LOCAL SECTION · mm','局部剖视 · mm')+'</div><h3>'+esc(c.part+' / '+c.sheet+' / '+c.mark)+'</h3>'+
+      '<select id="choices" aria-label="'+t('Feature','特征')+'">'+links+'</select>'+
+      '<div class="bar">'+btn('op'+c.step,t('Entry face','回到加工面'))+btn('center',t('Center','回中心'))+
+      (pin?btn('pin',t('Fitting','五金'),showPin):'')+'</div>'+
+      '<small>'+t('Slide section across the feature','横移切面，查看开口变化')+'</small><input id="slice" type="range" min="-99" max="99" value="'+Math.round(slice*100)+'" aria-label="'+t('Section offset','切面偏移')+'">'+
+      '<div>'+fact(t('Feature','特征'),drill(c))+fact(t('Bottom','孔槽底部'),c.chain.through?t('Through','贯通'):t('Wall ','余壁 ')+num(c.chain.wall_mm)+' mm')+attrs+extra+'</div>'+
+      '<small>'+t('Local nominal section only. No retention or fit approval.','局部名义剖面。仅显示当前板件和选中五金轴身，不代表已验证配合或承载。')+'</small>'+
+      '<div class="bar bottom">'+btn('prev',t('Previous','上一处'),false,!index)+link('q'+c.step,t('Inspect','检验'))+btn('next',t('Next','下一处'),false,index+1===detail.length)+'</div>'
+  }
+  function chainCard(c){
+    if(!c.chain)return ''
+    const rows=c.chain.axes.map(a=>{
+      const values=[a.near_band_mm,a.core_position_mm,a.feature_span_mm,a.remainder_mm,a.far_band_mm]
+      return fact(a.axis.toUpperCase()+' → '+num(a.finished_mm),values.map(num).join(' + '))
+    })
+    return '<details class="answer" '+(lesson?.topic==='datum'?'open':'')+'><summary>'+t('Dimension chain','展开尺寸链')+'</summary><small>'+
+      t('Near strip + core position + slot span + remainder + far strip. Bores use centers.','近边厚 + 净板定位 + 槽跨度 + 剩余距离 + 远边厚。孔按中心算，跨度取 0。')+'</small>'+rows.join('')+'</details>'
+  }
+  function issueCard(r){
+    return '<div class="over">'+t('ACCESS REVIEW','进入空间复核')+' · '+(index+1)+' / '+issues.length+'</div><h3>'+esc((r.part||'—')+' · '+r.side)+'</h3>'+
+      '<select id="choices" aria-label="'+t('Rejected paths','受阻路径')+'">'+issues.map((x,k)=>'<option value="'+k+'"'+(index===k?' selected':'')+'>'+esc('#'+(k+1)+' '+(x.part||'')+' '+x.side+' · '+conflictLabel(x.blockers[0]))+'</option>').join('')+'</select>'+
+      '<div class="alert">'+r.blockers.map(x=>esc(conflictLabel(x))).join('<br>')+'</div>'+
+      fact(t('Route','当前计划'),m.route==='ROUTE_FOUND'?t('Other route found','另有候选路径'):t('No full route','没有完整路线'))+
+      '<p class="hint">'+t('Review the fixture, entry constraints and real access. A rejected alternative is not a failure of a different path.','复核工装、限定进入方向和实际空间。只拦截该方向，其他路线须按各自检查结果判断。')+'</p>'+
+      '<div class="bar bottom">'+btn('prev',t('Previous','上一项'),false,!index)+btn('next',t('Next','下一项'),false,index+1===issues.length)+'</div>'
+  }
   function setCamera(){
     angle=.56;pitch=.36;zoom=1
     const c=cut()
@@ -129,13 +261,23 @@ function station(T,m,root){
     return result
   }
   function draw(){
+    if(mode===4){
+      get('drawing').innerHTML=cutSection(m,detail[index],slice,showPin,{num,t,text,line,badge,esc})
+      return
+    }
+    if(mode===5){
+      get('drawing').innerHTML=issueScene(issues[index])
+      return
+    }
     const {dir,id,job,step,offset,isolated}=setup(),sel=cut()
-    let svg='',labels='',marks=''
+    let svg='',labels='',marks='',omitted=false
     const anchor=new V()
     const colors=[['#98bfbf','#b4d6d1','#d2e8e0'],['#ce8450','#edb379','#ffdb9d']]
     const sorted=ordered(dir),fitIndex=fit.indexOf(step)
     for(const mesh of sorted){
       const p=part(mesh.name),model=mesh.matrixWorld,hot=mesh.userData.active
+      const stock=partGeometry(mesh,p,job,isolated)
+      if(cuts.some(c=>c.part===p.part&&!c.review_only&&(!isolated||c.step<=job.step)&&!stock.cavities.some(k=>k.c===c)))omitted=true
       const corners=Array.from({length:8},(_,i)=>new V(i&1 ? .5:-.5,i&2 ? .5:-.5,i&4 ? .5:-.5).applyMatrix4(model))
       svg+='<g data-part="'+esc(mesh.name)+'">'
       for(let i=0;i<3;i++){
@@ -143,7 +285,10 @@ function station(T,m,root){
         if(Math.abs(dir[k])<1e-6)continue
         const pts=[start,start|a,start|a|b,start|b].map(j=>project(corners[j]))
         const color=colors[hot?1:0][i]
-        svg+='<polygon points="'+pts.join(' ')+'" fill="'+color+'"'+style(hot?'#8f542e':'#315761',1.35)+'/>'
+        const face=stock.faces[k+(start?1:-1)]
+        const stroke=style(hot?'#8f542e':'#315761',1.35)
+        if(face.holes.length)svg+=solidFace(face,mesh.userData.shift,project,color,stroke,start?1:-1)
+        else svg+='<polygon points="'+pts.join(' ')+'" fill="'+color+'"'+stroke+'/>'
         if(k===p.axes[2]&&isolated){
           for(const edge of Object.keys(p.bands)){
             const op=ops.find(o=>o.edge===edge&&o.parts[0]===id)
@@ -159,9 +304,8 @@ function station(T,m,root){
         const pending=isolated&&c.step>job.step
         if(pending&&(!sel||sel.sheet!==c.sheet||sel.kind!==c.kind))continue
         const xy=project(at(c.part,c.entry)),active=c===sel
-        const r=clamp((c.diameter_mm||3)*camera.zoom/2,2.3,32)
-        svg+='<g data-bore="'+c.step+'">'+(pending?circle(xy,r+1.5,'#385f65')+circle(xy,r,'#fff'):
-          circle(xy,r+1.1,'#fff')+circle(xy,r,'#254652'))+'</g>'
+        if(pending)svg+='<g data-bore="'+c.step+'">'+circle(xy,4,'#385f65')+circle(xy,2.5,'#fff')+'</g>'
+        if(!pending&&!stock.cavities.some(k=>k.c===c))svg+=circle(xy,3,'#b54729')
         if(active||isolated&&sel&&sel.sheet===c.sheet&&sel.kind===c.kind){
           const dx=xy[0]>360?-42:42,dy=xy[1]>247?36:-36
           marks+='<g data-bore="'+c.step+'">'+line(xy,[xy[0]+dx,xy[1]+dy],'#833914')+badge([xy[0]+dx,xy[1]+dy],c.mark,active)+'</g>'
@@ -221,6 +365,7 @@ function station(T,m,root){
       const dx=q[0]-o[0],dy=q[1]-o[1]
       if(Math.hypot(dx,dy)>5)key+=line(z,[z[0]+dx,z[1]+dy],triad[i],2.5)+text([z[0]+1.43*dx,z[1]+1.43*dy],axes[i].toUpperCase())
     }
+    if(omitted)key+=text([360,474],t('Some cuts shown as markers only. Check the sheet.','部分特征仅标点，未切出实体。请对照加工图。'))
     get('drawing').innerHTML=svg+labels+marks+key
   }
   const btn=(cmd,label,active=false,off=false)=>'<button type="button" data-act="'+cmd+'"'+(active?' aria-pressed="true"':'')+(off?' disabled':'')+'>'+esc(label)+'</button>'
@@ -233,14 +378,14 @@ function station(T,m,root){
     const p=data[0]
     q(t('What stock and net size do you need for ','拿哪种料，净板尺寸是多少？ ')+p.part+t('?',''),
       p.material+' · '+p.label+' · '+dims(p.core_mm)+' mm. '+t('Check grade and batch before issuing.','发料前核对等级和批次。'),{pid:p.part})
-    const c=pins[0]||cuts[0]
+    const c=pins[0]||detail.find(x=>x.kind!=='SLOT')||detail[0]
     if(c){
       const other=pins.find(o=>o.part!==c.part&&o.direction!==c.direction)
       q(c.part+' · '+c.mark+'  '+t('Which face and datum?','哪个面加工，从哪里量？'),
-        [faceLabel(c),datum(c),pos(c),drill(c)].join(' · '),{op:opFor(c)})
+        [faceLabel(c),datum(c),pos(c),drill(c)].join(' · '),{op:opFor(c),check:'datum',feature:c})
       if(other)q(other.part+'  '+t('What changes on the opposite face?','换到对侧板，方向怎样变化？'),
-        c.part+' '+faceLabel(c)+' → '+other.part+' '+faceLabel(other)+' · '+pos(other),{op:opFor(other)})
-      const b=ops.filter(o=>o.edge&&o.parts[0]===c.part)
+        c.part+' '+faceLabel(c)+' → '+other.part+' '+faceLabel(other)+' · '+pos(other),{op:opFor(other),check:'face',feature:other})
+      const b=ops.filter(o=>o.edge&&o.parts[0]===c.part&&c.kind!=='SLOT')
       if(b.length)q(t('Which comes first here, boring or banding?','这块板是先制孔还是先封边？'),
         datum(c)+' · '+b.map(o=>'#'+o.step+' '+edgeName(o.edge)).join(' / ')+' · '+t('Bore','制孔')+' #'+c.step+
         (c.datum==='FINISHED'?t('. Do not subtract the strip again.','。已按成品边定位，不能再扣一次封边厚度。'):''),{op:opFor(c)})
@@ -253,11 +398,17 @@ function station(T,m,root){
     }
     const s=fit.find(k=>k.fittings.some(id=>m.supports.some(h=>h.id===id)))||fit.at(-1)
     if(s)q(s.part+' · '+t('How does it enter? What must be checked first?','从哪里装入？先核对什么？'),
-      sides()[s.entry]+' · '+t('Prior parts ','前序件 ')+list(s.requires)+' · '+t('Fittings ','五金 ')+list(s.fittings)+' · '+t('Stop on interference or rocking.','干涉、翘动时暂停。'),{step:s})
+      sides()[s.entry]+' · '+t('Prior parts ','前序件 ')+list(s.requires)+' · '+t('Fittings ','五金 ')+list(s.fittings)+' · '+t('Stop on interference or rocking.','干涉、翘动时暂停。'),{step:s,check:s.entry==='BASE'?null:'assembly'})
     q(t('Can you release this work? Who must check it?','当前能否放行？缺什么、由谁核对？'),
       t('Hold. Missing limits: ','暂停。缺检验限值 ')+m.missing+t(' · failed checks: ',' 项 · 未通过项 ')+list(m.failed)+
       t('. Quality checks limits and actual readings. Process engineering checks the setup.','. 质检核对标准和实测，工艺员核对基准和工装。'),{pid:p.part})
     return out
+  }
+  function options(q){
+    if(!q.check)return []
+    if(q.check==='datum')return [['SUBSTRATE',t('Substrate edge','从净板边量')],['FINISHED',t('Finished edge','从成品边量')]]
+    const a=(q.feature?.direction||q.step.entry)[1]
+    return ['-'+a,'+'+a].map(d=>[d,q.check==='face'?t('Cut toward ','进刀 ')+d:sides()[d]])
   }
   function panel(){
     const p=part(focus()),o=current(),c=cut(),s=assembly(),i=index+1
@@ -266,16 +417,18 @@ function station(T,m,root){
     const choices=(rows,format)=>'<select id="choices" aria-label="'+t('Choose step','选择步骤')+'">'+rows.map((r,k)=>'<option value="'+k+'"'+(k===index?' selected':'')+'>'+esc(format(r,k))+'</option>').join('')+'</select>'
     const parts='<div class="bar picks">'+data.map((r,k)=>btn('part'+k,r.part,r.part===p.part)).join('')+'</div>'
     const next=(ref='')=>'<div class="bar bottom">'+btn('prev',t('Back','上一步'),false,!index)+ref+btn('next',t('Next','下一步'),false,index+1>=total())+'</div>'
+    if(mode===4)return detailCard(c)
+    if(mode===5)return issueCard(issues[index])
     if(mode===0){
       const b=ops.filter(r=>r.edge&&r.parts[0]===p.part)
       const local=cuts.filter(x=>x.part===p.part)
-      const first=local.find(x=>x.kind==='SUPPORT_BORE')||local[0]
+      const first=local.find(x=>x.kind==='SUPPORT_BORE')||local.find(x=>x.kind==='SLOT')||local.find(x=>!x.review_only)
       return heading(t('01   /   STOCK & PARTS','01   /   核图领料'),p.part+'  ·  '+p.material)+parts+
         tip(p.label+' · '+t('Confirm actual stock and grain.','核对料签、实际板厚和纹向。'))+
         '<div>'+fact(t('Local axes','局部轴向'),'U V N → '+p.axes.toUpperCase().split('').join(' '))+
         fact(t('Grain','纹向'),p.grain)+fact(t('Rough','毛坯'),dims(p.rough_mm))+fact(t('Substrate','净板'),dims(p.core_mm))+
         fact(t('Bands','封边顺序'),list(b.map(r=>edgeName(r.edge)+' '+num(r.band_mm))))+fact(t('Finished','成品'),dims(p.finished_mm))+'</div>'+
-        '<div class="bar bottom">'+link('s1',t('Stock list','领料表'))+(first?btn('op'+first.step,t('Locate bores','查看加工面')):btn('op'+ops.find(x=>x.parts.includes(p.part)).step,t('Operations','查看工序')))+'</div>'
+        '<div class="bar bottom">'+link('s1',t('Stock list','领料表'))+(first?btn('op'+first.step,t('Entry face','查看加工面'))+btn((first.connector?'joint':'section')+first.step,first.connector?t('Fitting section','连接剖面'):t('Section','局部剖视')):btn('op'+ops.find(x=>x.parts.includes(p.part)).step,t('Operations','查看工序')))+'</div>'
     }
     if(mode===1){
       const tests=probes.filter(x=>x.step===o.step),missing=tests.filter(x=>!x.source)
@@ -287,24 +440,33 @@ function station(T,m,root){
         content+=tip(c.review_only?t('Envelope only. Do not drill.','仅示意包络，不能据此制孔。'):datum(c)+' · '+pos(c))+
           '<div>'+fact(t('Sheet / mark','图号 / 标记'),c.sheet+' / '+c.mark)+fact(t('Face','面别'),faceLabel(c))+fact(t('Feature','加工特征'),drill(c))+
           (c.datum==='FINISHED'?fact(t('Core check','净板复核'),c.sheet_point.map(num).join(' / ')):'')+'</div>'+
-          '<small>'+(c.kind==='SUPPORT_BORE'?t('Support bores only. ','仅显示托销孔。'):'')+
+          '<small>'+(c.kind==='SUPPORT_BORE'?t('Only support bores are labeled. ','仅标注托销孔。'):'')+
           t('Hollow marks are later operations.','空心标记为后续工序。')+'</small>'
+        if(!c.review_only){
+          content+='<div class="bar">'+btn('section'+c.step,t('Section A–A','剖视 A–A'))+
+            (c.connector?btn('joint'+c.step,t('Fitting','查看五金')):'')+'</div>'+chainCard(c)
+        }
         const same=cuts.filter(x=>x.sheet===c.sheet&&x.kind===c.kind)
         if(same.length>1)content+='<div class="bar picks">'+same.map(x=>btn('op'+x.step,x.mark,x===c)).join('')+'</div>'
       }else if(o.edge){
         content+=tip(edgeName(o.edge)+' · '+t('Apply strip along highlighted edge. Verify the capped corner.','按高亮边核对封边方向和包角。'))+fact(t('Thickness','厚度'),num(o.band_mm))+fact(t('Net length','净长'),num(o.length_mm))
       }else if(o.fitting){
         content+=tip(o.sku+' · '+o.fitting)+fact(t('Parts','关联零件'),list(o.parts))
+        content+=detail.filter(f=>f.connector===o.fitting).map(f=>btn('joint'+f.step,f.part+' · '+t('Section','连接剖面'))).join(' ')
       }else if(o.task==='PANEL_CUT'){
         content+=tip(p.label)+fact(t('Rough','毛坯'),dims(p.rough_mm))+fact(t('Size to','净板定尺'),dims(p.core_mm))
       }else if(o.task==='ASSEMBLE'){
         content+=tip(t('Verify all preceding checks and use the step view.','先核实前序检查和工装约束，再看分步试装。'))+btn('mode2',t('Assembly steps','装配步骤'),false,!fit.length)
       }else content+=tip(t('Verify actual specimens and release evidence separately.','须另行核对实物检验和放行记录。'))
       content+=fact(t('After','前序工号'),list(o.after.map(x=>'#'+x)))
+      if(lesson?.topic==='inspect')for(const r of tests){
+        content+=fact(r.metric,r.limits?r.limits.join(' … '):r.source||t('Missing limit · hold','缺限值 · 暂停'))
+      }
       if(tests.length)content+=fact(t('Inspection','核查项'),tests.length+t(' items · missing limits ',' 项 · 缺限值 ')+missing.length)
       return content+next(link(tests.length?'q'+i:'op'+i,tests.length?t('Inspect','首检表'):t('Sequence','工序表')))
     }
     if(mode===2&&s){
+      const blocked=issues.map((r,k)=>[r,k]).filter(([r])=>r.part===s.part)
       const supporting=s.fittings.filter(key=>m.supports.some(h=>h.id===key))
       return heading(t('03   /   TRIAL FIT ','03   /   试装 ')+i+' / '+fit.length,s.part+' · '+sides()[s.entry])+
         choices(fit,r=>r.step+'  '+r.part+' · '+sides()[r.entry])+
@@ -316,12 +478,15 @@ function station(T,m,root){
           list(m.setup.supports.filter(a=>a.shelf===s.part).map(a=>a.receiver+' '+num(a.gap_mm)+' mm'))):'')+
         fact(t('Route','路线筛查'),m.route==='ROUTE_FOUND'?t('Nominal only','仅名义路径'):m.route)+'</div>'+
         (s.offset.some(Boolean)?'<div class="bar">'+btn('play',t('Replay entry','演示装入'))+'<small>'+t('Drag to inspect travel','拖动查看位置')+'</small></div><input id="slide" aria-label="'+t('Travel','装入位置')+'" type="range" min="0" max="100" value="'+Math.round(progress*100)+'">':'')+
+        (blocked.length?'<small>'+t('Rejected alternatives','已拦截的其他方向')+'</small><div class="bar picks">'+blocked.map(([r,k])=>btn('issue'+k,r.side)).join('')+'</div>':'')+
         next(link('fit'+s.step,t('Step card','装配卡')))
     }
     const q=entry()
     return heading(t('04   /   SAY IT BACK ','04   /   现场复述 ')+i+' / '+qa.length,q.question)+
       tip(t('Say the answer first. Then compare it with this revision.','请先口头说出做法和暂停条件，再对照本版依据。'))+
+      '<div class="bar">'+options(q).map(([key,label])=>btn('choose'+key,label)).join('')+'</div>'+
       '<details class="answer"><summary>'+t('Check the answer','展开核对答案')+'</summary><p>'+esc(q.answer)+'</p></details>'+
+      '<div class="bar">'+btn('explain',t('Show me again','还没看懂，换个视角讲'))+'</div>'+
       '<small>'+t('Practice only. No score or sign-off is recorded.','仅供班组练习，不计分、不代签、不记录完工。')+'</small>'+
       next(link(q.op?'op'+q.op.step:q.step?'fit'+q.step.step:i===qa.length?'s5':'s1',t('Source','查看依据')))
   }
@@ -329,32 +494,65 @@ function station(T,m,root){
   function redraw(){
     stop()
     qa=questions()
-    const views=[t('Identify','识件'),t('Machine','加工'),t('Trial fit','试装'),t('Explain','复述')]
-    const tools=btn('reset',t('Reset','复位'))+btn('minus','−')+btn('plus','＋')+(mode===0?btn('apart',t('Separate','分解'),apart):'')
+    const views=[t('Identify','识件'),t('Machine','加工'),t('Trial fit','试装'),t('Explain','复述'),t('Section','剖视'),t('Rejected paths','受阻方向')+' '+issues.length]
+    const tools=mode===4?btn('center',t('Center section','中心剖面')):mode===5?btn('mode0',t('Parts','返回识件')):btn('reset',t('Reset','复位'))+btn('minus','−')+btn('plus','＋')+(mode===0?btn('apart',t('Separate','分解'),apart):'')
     root.innerHTML='<div class="identity">'+(m.modified?'<span>'+t('Recheck changes ','改版复核 ')+m.modified+'</span>':'')+
       esc(m.brief)+'</div><div class="bar tabs"><strong>'+t('Workshop 3D','三维工艺交底')+'　<small style="display:inline">V'+m.revision+' · mm</small></strong>'+
-      views.map((name,k)=>btn('mode'+k,name,k===mode,k===2&&!fit.length)).join('')+'</div>'+
+      [0,1,4,2,5,3].map(k=>btn('mode'+k,views[k],k===mode,(k===2&&!fit.length)||(k===4&&!detail.length)||(k===5&&!issues.length))).join('')+'</div>'+
       '<div class="zone"><div class="view"><div class="bar"><div class="bar">'+tools+'</div><small>'+
-      (mode===0?t('Drag to orbit · tap to select','拖动旋转 · 点选零件或孔位'):t('Drag to orbit · reset to align','拖动旋转 · 复位对正'))+'</small></div>'+
-      '<svg id="drawing" viewBox="0 0 720 494" role="img" tabindex="0" aria-label="'+esc(focus())+' · '+t('3D model. Arrow keys rotate.','三维模型，方向键旋转。')+'"></svg>'+
-      '<small>'+t('Orange = selected · nominal envelopes and markers · no toolpaths','橙色为当前件 · 外形、孔位和销轴为示意，不是机床刀路')+
+      (mode===4?t('Selected feature · nominal section','当前特征 · 名义截面'):mode===5?t('Blocked directions','受阻方向'):mode===0?t('Drag to orbit · tap to select','拖动旋转 · 点选零件或孔位'):t('Drag to orbit · reset to align','拖动旋转 · 复位对正'))+'</small></div>'+
+      '<svg id="drawing" viewBox="0 0 720 494" role="img" tabindex="0" aria-label="'+esc(focus())+' · '+(mode===4||mode===5?views[mode]:t('3D model. Arrow keys rotate.','三维模型，方向键旋转。'))+'"></svg>'+
+      '<small>'+t('Nominal geometry only · no threads, complete hinge shapes or toolpaths','仅供核对名义几何 · 不含螺纹牙型、完整铰链外形及机床刀路')+
       (apart?t(' · separated for identification only',' · 分解仅供识件'):mode===2?t(' · stop on interference',' · 有干涉时暂停'):'')+'</small></div>'+
-      '<div class="detail" aria-live="polite">'+panel()+'</div></div>'+
+      '<div class="detail" aria-live="polite">'+(lesson?'<p class="lead">'+esc(why(lesson))+'</p>':'')+panel()+
+      (returnQuestion>=0?btn('retry',t('Try again','返回复述')):'')+'</div></div>'+
+      (live?'<div class="bar sync">'+btn('follow',follow?t('Pause following','暂停跟随'):t('Follow agent','跟随 Agent'),follow)+
+      '<small>'+t('Local agent view · no answers stored','仅跟随本机同版本视角 · 不保存回答')+'</small></div>':'')+
       '<div class="alert"><b>'+t('HOLD · no release','暂停 · 未放行')+'</b>　'+t('Missing limits ','缺检验限值 ')+m.missing+
-      t(' · failed checks ',' 项 · 未通过 ')+m.failed.length+'　'+link('s5',t('Review holds','查看暂停原因'))+'</div>'
+      t(' · failed checks ',' 项 · 未通过 ')+m.failed.length+
+      (m.route!=='ROUTE_FOUND'?t(' · no complete assembly path',' · 装配路线不完整')+(issues.length?btn('issue0',t('Locate blocker','定位受阻处')):''):'')+'　'+link('s5',t('Review holds','查看暂停原因'))+'</div>'
     draw()
   }
-  function go(view,n){
-    if(view===2&&!fit.length)return
+  function go(view,n,keep=false){
+    if(!keep){lesson=null;returnQuestion=-1;feedback=null}
+    if((view===2&&!fit.length)||(view===4&&!detail.length)||(view===5&&!issues.length))return
+    slice=0;showPin=keep?lesson?.topic!=='section':true
     mode=view;index=clamp(n,0,total()-1);progress=1;apart=false
     setCamera();redraw()
   }
   function action(cmd){
+    if(cmd==='pin'){showPin=!showPin;return redraw()}
+    if(cmd==='center'){slice=0;return redraw()}
+    if(cmd==='follow'){follow=!follow;return redraw()}
+    if(cmd.startsWith('choose')&&mode===3){
+      const q=entry(),key=cmd.slice(6)
+      if(!options(q).some(([id])=>id===key))return
+      const correct=q.check==='datum'?q.feature.datum:q.check==='face'?q.feature.direction:q.step.entry
+      feedback=key===correct
+      returnQuestion=index
+      return applyLesson({topic:q.check,step:q.op?.step||q.step.step})
+    }
+    if(cmd==='retry')return go(3,returnQuestion)
+    if(cmd==='explain'){
+      const q=entry()
+      returnQuestion=index
+      if(q.op)return applyLesson({topic:q.check||'datum',step:q.op.step})
+      if(q.step)return applyLesson({topic:'assembly',step:q.step.step})
+      if(index===qa.length-1&&probes.length)return applyLesson({topic:'inspect',step:probes[0].step})
+      if(index&&pins.length)return applyLesson({topic:'joint',step:pins[0].step})
+      return go(0,0,true)
+    }
+    if(cmd.startsWith('issue'))return go(5,+cmd.slice(5))
+    if(cmd.startsWith('section')||cmd.startsWith('joint')){
+      feedback=null
+      return applyLesson({topic:cmd.startsWith('section')?'section':'joint',step:Number(cmd.match(/[0-9]+/)[0])})
+    }
     if(cmd.startsWith('part'))return go(0,+cmd.slice(4))
     if(cmd.startsWith('op'))return go(1,+cmd.slice(2)-1)
     if(cmd.startsWith('mode')){
       const k=+cmd.slice(-1),id=focus()
       const first=ops.findIndex(o=>o.parts.includes(id))
+      if(k===4)return go(4,Math.max(0,detail.findIndex(x=>x===cut()||(!cut()&&x.part===id))))
       return go(k,k===1?Math.max(0,first):k===0?data.indexOf(part(id)):0)
     }
     if(cmd==='prev'||cmd==='next')return go(mode,index+(cmd==='prev'?-1:1))
@@ -378,8 +576,9 @@ function station(T,m,root){
     if(button)action(button.dataset.act)
   })
   root.addEventListener('change',ev=>{if(ev.target.id==='choices')go(mode,+ev.target.value)})
-  root.addEventListener('input',ev=>{if(ev.target.id==='slide'){stop();progress=ev.target.value/100;draw()}})
+  root.addEventListener('input',ev=>{if(ev.target.id==='slice'){slice=ev.target.value/100;draw()}else if(ev.target.id==='slide'){stop();progress=ev.target.value/100;draw()}})
   const rotate=(x,y)=>{
+    if(mode>=4)return
     angle-=x;pitch=clamp(pitch+y,-1.57078,1.57078)
     draw()
   }
@@ -416,7 +615,28 @@ function station(T,m,root){
     }
   })
   zh.addEventListener('change',redraw)
+  const live=typeof location!=="undefined"&&location.protocol==="http:"&&location.hostname==="127.0.0.1"&&
+    location.pathname.endsWith("/"+m.pin+"/review/production.html")
   go(0,0)
+  if(m.lesson)applyLesson(m.lesson)
+  if(live){
+    const listen=async()=>{
+      try{
+        if(follow&&!document.hidden&&!drag&&!frame){
+          const r=await fetch("focus",{cache:"no-store",redirect:"error",credentials:"omit"})
+          if(r.status===200){
+            const cue=await r.json()
+            if(follow&&cue.pin===m.pin&&cue.id!==lastCue){
+              lastCue=cue.id;returnQuestion=-1;feedback=null;applyLesson(cue)
+              root.scrollIntoView({block:"start"})
+            }
+          }
+        }
+      }catch{ /* Keep the offline guide operable when the workspace closes. */ }
+      setTimeout(listen,1800)
+    }
+    listen()
+  }
   root.hidden=false
   document.body.classList.add('interactive')
 }

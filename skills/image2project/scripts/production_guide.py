@@ -6,6 +6,9 @@ import hashlib
 import json
 from functools import lru_cache
 import os
+import re
+import time
+import secrets
 from html import escape
 from pathlib import Path
 
@@ -90,6 +93,28 @@ def review(doc):
                 machine_execution="DISABLED",manufacturing_status="HOLD")
 
 
+def dimension_chain(ir,sheet,cut):
+    """Return the nominal spans in the drawing frame. Never infer a fit tolerance."""
+    p = ir["parts"][sheet["part"]]
+    axis = "uvn".index(cut["face"][0])
+    chain = dict(thickness_mm=p["core_mm"][axis],depth_mm=cut["depth_mm"],
+                 wall_mm=p["core_mm"][axis]-cut["depth_mm"],through=cut["through"])
+    chain["axes"] = []
+    for i,a in enumerate(cut["plane"]):
+        j = "uvn".index(a)
+        offset = p["edges"].get(a+"Min",{}).get("band_mm",0)
+        far = p["edges"].get(a+"Max",{}).get("band_mm",0)
+        width = cut.get("size_mm",[0,0])[i]
+        start = cut["point_mm"][i]
+        end = p["core_mm"][j]-start-width
+        require(abs(p["finished_mm"][j]-offset-start-width-end-far)<1e-6)
+        chain["axes"].append(dict(axis=a,near_band_mm=offset,core_position_mm=start,
+            feature_span_mm=width,remainder_mm=end,far_band_mm=far,finished_mm=p["finished_mm"][j]))
+    if cut["kind"]=="COUNTERSINK":
+        chain["cone_mm"] = (cut["head_mm"]-cut["diameter_mm"])/2
+    return chain
+
+
 def handoff(ir,full):
     """The host may not be able to read local HTML. Supply the same actionable data in MCP."""
     order = {k:i for i,k in enumerate(ir["sequence"],1)}
@@ -115,7 +140,9 @@ def handoff(ir,full):
             features.append(dict(step=order[c["operation"]],sheet=sheet["id"],mark=c["mark"],part=sheet["part"],
                 face=c["face"],plane=c["plane"],direction=c["direction"],kind=c["kind"],
                 datum="FINISHED" if "finished_point_mm" in c else "SUBSTRATE",point_mm=point(c),
-                depth_mm=c["depth_mm"],diameter_mm=c.get("diameter_mm"),review_only=c["review_envelope"]))
+                depth_mm=c["depth_mm"],diameter_mm=c.get("diameter_mm"),review_only=c["review_envelope"],
+                size_mm=c.get("size_mm"),radius_mm=c.get("radius_mm"),head_mm=c.get("head_mm"),
+                connector=c["connector"],chain=dimension_chain(ir,sheet,c) if not c["review_envelope"] else None))
     assembly = [dict(step=s["number"],part=s["part"],entry=s["side"],requires=s["requires"],
                      fittings=s["fittings"],sheets=s["sheets"]) for s in ir["installation"]["steps"]]
     checks = ir["quality"]["characteristics"]
@@ -124,7 +151,11 @@ def handoff(ir,full):
                   truncated=not full and (len(steps)>64 or len(features)>24),trial_assembly=assembly,
                   hardware=ir["fabrication"]["bom"],setup=setup,inspection_items=len(checks),
                   required_evidence=ir.get("evidence_needed",[]),completion="UNVERIFIED")
+    install = ir["installation"]
+    result["access"] = dict(conflicts=conflicts(install),status=install["status"],pending=install["pending"],diagnostics=install["diagnostics"],
+                            motion=install["blocked_motion"],interfaces=install["open_interfaces"])
     if full:
+        result["connections"] = ir["fabrication"]["hardware"]
         result["inspection"] = [dict(id=key,step=order[c["operation"]],part=c["part"],metric=c["metric"],
                                    nominal=c["nominal"],limits=c["limits"],source=c["source"]) for key,c in checks.items()]
     return result
@@ -234,7 +265,8 @@ def viewer():
         base = here.parents[2]/"dist/image2project-plugin/skills/image2project/scripts/kernel"
     lock = json.loads(read(here/"desktop.lock.json"))
     assets = json.loads(read(base/"viewer.json",lock["files"]["viewer.json"]))["assets"]
-    source = read(here/"production-scene.js").decode().replace("\r\n","\n")
+    source = "\n".join(read(here/name).decode().replace("\r\n","\n")
+                       for name in ("production-detail.js","production-scene.js"))
     require("</script" not in source.lower())
     policy = base64.b64encode(hashlib.sha256(source.encode()).digest()).decode()
     # Compress the locked module once per process. Omit timestamps for repeatable guide hashes.
@@ -252,7 +284,8 @@ def scene_data(ir):
         row.update(origin=part["origin_mm"],size=part["size_mm"],
                    bands={k:v["band_mm"] for k,v in part["edges"].items()})
     for target,step in zip(frames["trial_assembly"],ir["installation"]["steps"]):
-        target.update(offset=step["offset_mm"],operations=step["operations"])
+        target.update(offset=step["offset_mm"],operations=step["operations"],
+                      paths=step["paths"],checks=step["checks"])
     ids = ir["sequence"]
     cuts = {c["operation"]:c for sheet in ir["drawings"]["sheets"] for c in sheet.get("cuts",[])}
     geometry = {f["hole_id"]:f for f in ir["fabrication"]["features"]}
@@ -261,11 +294,12 @@ def scene_data(ir):
         feature = geometry[cut["id"]]
         require(feature["part_id"]==row["part"])
         entry = feature["end_mm"] if cut["kind"]=="COUNTERSINK" else feature["entry_mm"]
-        row.update(entry=entry,sheet_point=cut["point_mm"],connector=cut["connector"],
-                   size=cut.get("size_mm"),head=cut.get("head_mm"),radius=cut.get("radius_mm"))
+        row.update(entry=entry,sheet_point=cut["point_mm"],
+                   size=row.pop("size_mm"),head=row.pop("head_mm"),radius=row.pop("radius_mm"))
     for op,key in zip(frames["sequence"],ids):
         op["id"] = key
     frames.update(route=ir["installation"]["status"],quality=ir["quality"]["status"],
+                  fixtures=ir["installation"]["policy"]["fixtures"],
                   supports=[{k:h[k] for k in ("id","parts","sku","start_mm","length_mm","diameter_mm","axis","sign")}
                             for h in ir["fabrication"]["hardware"] if h["method"]=="SUPPORT"])
     return frames
@@ -466,6 +500,13 @@ def render(doc,pin,summary):
     if assembly_plan["pending"] or assembly_plan["open_interfaces"]:
         body.append('<p class="warn">'+tr("Open parts or interfaces","待处理板件或接口")+'　'+
                     e(" · ".join(assembly_plan["pending"]+assembly_plan["open_interfaces"]))+'</p>')
+    if assembly_plan["status"]!="ROUTE_FOUND":
+        rejected = conflicts(assembly_plan)
+        body.append('<p class="warn">'+tr("Stop. No complete route. Check the rejected approaches before trial fit.",
+                                         "暂停。装配路线不完整，试装前复核受阻方向及工装。")+'</p>')
+        if rejected:
+            body.append(table([tr("Part","板件"),tr("Rejected approach","受阻方向"),tr("Blocker or restriction","阻挡物或限装规则")],
+                              [[e(r["part"]),e(r["side"]),e(" · ".join(r["blockers"]))] for r in rejected]))
     if setup.get("supports"):
         body.append(table([tr("Receiver","接收件"),tr("Supported part","承托件"),tr("Gap","间隙"),
                            tr("Pin axis Z","销轴 Z"),tr("Bearing Z","承托面 Z"),tr("Panel top Z","板顶 Z")],
@@ -522,7 +563,8 @@ def render(doc,pin,summary):
     try:
         module,script,policy = viewer()
         model = scene_data(ir)
-        model.update(revision=doc["revision"],failed=summary["failed_checks"],missing=missing,
+        model.update(revision=doc["revision"],pin=pin,lesson=summary.get("lesson"),
+                     failed=summary["failed_checks"],missing=missing,
                      brief=doc["brief"],modified=len(summary["changes"]))
         payload = json.dumps(model,separators=(",",":"),ensure_ascii=True,allow_nan=False).replace("<","\\u003c")
     except (ValueError,KeyError,TypeError,IndexError,OSError,AttributeError):
@@ -566,10 +608,81 @@ def changes(before,after):
             if old.get(k)!=new.get(k)]
 
 
-def snapshot(store,pin,doc,plugin,failures,host):
+TOPICS = {"face":"face","面别":"face","datum":"datum","基准":"datum","section":"section","剖视":"section",
+          "joint":"joint","连接":"joint","assembly":"assembly","装配":"assembly",
+          "interference":"interference","干涉":"interference","inspect":"inspect","检验":"inspect"}
+
+
+def lesson_request(text):
+    raw = text.lower().strip().rstrip("。.!！")
+    for key in QUERIES:
+        if raw==key:
+            return {}
+        if raw.startswith(key+" "):
+            args = raw[len(key):].split()
+            if len(args)!=2 or args[0] not in TOPICS or not re.fullmatch(r"[1-9][0-9]{0,3}",args[1]):
+                raise ValueError("Use production guide and a topic with the exact step number")
+            return dict(topic=TOPICS[args[0]],step=int(args[1]))
+    return None
+
+
+def lesson_for(ir,request):
+    topic,n = request["topic"],request["step"]
+    if topic=="assembly":
+        steps = ir["installation"]["steps"]
+        if n>len(steps):
+            raise ValueError("Unknown assembly step")
+        return dict(request,part=steps[n-1]["part"])
+    if topic=="interference":
+        issues = conflicts(ir["installation"])
+        if n>len(issues):
+            raise ValueError("Unknown access issue")
+        return dict(request,part=issues[n-1].get("part"))
+    if n>len(ir["sequence"]):
+        raise ValueError("Unknown operation")
+    key = ir["sequence"][n-1]
+    if topic=="inspect":
+        row = next((c for c in ir["quality"]["characteristics"].values() if c["operation"]==key),None)
+        if not row:
+            raise ValueError("No inspection item on this operation")
+        return dict(request,part=row["part"])
+    for sheet in ir["drawings"]["sheets"]:
+        for c in sheet.get("cuts",[]):
+            if c["operation"]!=key:
+                continue
+            if c["review_envelope"] or (topic=="joint" and not c["connector"]):
+                raise ValueError("This operation has no applicable cut or connection")
+            return dict(request,part=sheet["part"],sheet=sheet["id"],mark=c["mark"])
+    raise ValueError("Choose the feature operation number for this topic")
+
+
+def conflicts(install):
+    """Use original Core rejections, including failed alternatives on a partial route."""
+    rows = []
+    for step in install["diagnostics"]+install["steps"]:
+        for path in step.get("paths",[]):
+            if path["blockers"]:
+                rows.append(dict(part=step["part"],side=path["side"],blockers=path["blockers"],offset=path["offset_mm"]))
+        for check in step.get("access",[]):
+            if check.get("blockers"):
+                rows.append(dict(part=step.get("part"),side=check["kind"],blockers=check["blockers"],fitting=check["id"]))
+        if step.get("blockers"):
+            rows.append(dict(part=step.get("part"),side="ENDPOINT",blockers=step["blockers"]))
+    # Prefer occupied space to a directional policy in the first view.
+    return sorted(rows,key=lambda r:not any(b.startswith("fixture:") or b=="workspace" for b in r["blockers"]))
+
+
+def signal(workspace,pin,lesson):
+    notice = dict(pin=pin,topic=lesson["topic"],step=lesson["step"],id=secrets.token_hex(8),created=time.time())
+    atomic(workspace/".presentation-focus",json.dumps(notice).encode())
+
+
+def snapshot(store,pin,doc,plugin,failures,host,lesson=None):
     folder = store.folder
     require(doc["project_id"]==folder.name)
     summary = review(doc)
+    if lesson:
+        summary["lesson"] = lesson_for(doc["product_ir"],lesson)
     prior = store.fetch(doc["parent"]) if doc.get("parent") else None
     delta = changes(prior["product_ir"],doc["product_ir"]) if prior else []
     summary.update(open_findings=plugin["open_findings"],failed_checks=failures,process_review=host,

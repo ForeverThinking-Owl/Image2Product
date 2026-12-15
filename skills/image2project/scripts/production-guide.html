@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-<!--SCENE-CSP-->' blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'sha256-<!--SCENE-CSP-->' blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Production guide · 生产交底 | Image2Project</title>
 <style>
 *{box-sizing:border-box}html{scroll-padding-top:82px}
@@ -75,6 +75,10 @@ tr:has(:target),article:target{background:#fff1c7}summary{margin-top:16px}
 #scene-note{padding:12px;background:#fff0de}
 @media(max-width:890px){#station .zone{grid-template-columns:1fr}#station .detail{border:0;padding:15px}#station .view svg{max-height:390px}#station .tabs{padding:10px}#station .tabs strong{width:100%;font-size:16px}#station .tabs button{flex:1;padding:8px 5px}#station .view{padding:9px}#station .view .bar{gap:4px}}
 @media print{#station,#scene-note{display:none!important}}
+#station .hint{font-size:.94em;line-height:1.6}
+#station .sync{margin:.7rem 0}
+#station .alert button{margin-inline-start:.65rem}
+#station .detail{overflow-wrap:anywhere}
 </style></head>
 <body><input type="checkbox" id="zh"><label for="zh">中文 / English ⇄</label><main><!--CONTENT--></main>
 <script type="application/json" id="station-data"><!--SCENE-DATA--></script>

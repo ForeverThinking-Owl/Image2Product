@@ -263,7 +263,7 @@ class Session:
                 atomic(path,body)
             response["files"][key] = str(path)
 
-    def production(self, request):
+    def production(self, request,lesson):
         """Read a single verified revision without invoking export or refreshing the audit."""
         require(set(request)<={"project_id","selection","expected_revision","reply"},
                 "Request production guidance separately from changes or evidence")
@@ -278,6 +278,9 @@ class Session:
             if "selection" in request:
                 require(all(doc.get("selection",{}).get(k)==v for k,v in request["selection"].items()),
                         "Product binding mismatch")
+            if lesson:
+                require("expected_revision" in request and (not doc.get("selection") or request.get("selection")==doc["selection"]),
+                        "Use the exact current guide.resume for a presentation change")
             report_path,report = review_file(store.folder,doc)
             cases,damaged = app.project_audit.evidence(store,pin,app.encode)
             delivery = "MANIFEST_ONLY" if os.path.lexists(store.folder/("delivery-"+pin)) else "PENDING"
@@ -296,7 +299,9 @@ class Session:
             if not doc["product_ir"].get("quality"):
                 return dict(response,ok=False,error="Complete panel geometry first.")
             summary,path,digest = production_guide.snapshot(store,pin,doc,
-                review["plugin"],review["failed_checks"],review["host"]["outcome"])
+                review["plugin"],review["failed_checks"],review["host"]["outcome"],lesson)
+            if lesson and summary["interactive"]:
+                production_guide.signal(self.workspace,pin,summary["lesson"])
             response["files"]["production_guide"] = str(path)
             response["production_guide"] = dict(summary,sha256=digest,
                 stations=production_guide.handoff(doc["product_ir"],not self.guided))
@@ -304,12 +309,16 @@ class Session:
                 "Use production_guide.stations in order. If truncated or checking limits, repeat with view full. "
                 "Use the 3D views when available. Ask the operator to explain the face, datum, sequence and hold conditions "
                 "before revealing answers. Never claim comprehension without a response. Flag failures, missing limits "
-                "and unresolved findings. No production release.")
+                "and unresolved findings. No production release. For a specific misunderstanding use reply production guide "
+                "<face|datum|section|joint|inspect> <operation number>, assembly <assembly step> or interference "
+                "<one-based conflict index> with the same prefix. Reuse guide.resume. Explain the changed view and ask for a retry.")
             return response
 
     def dispatch(self,operation,request):
-        if operation=="project_continue" and str(request.get("reply","")).strip().lower().rstrip("。.!！") in production_guide.QUERIES:
-            return self.production(request)
+        if operation=="project_continue":
+            lesson = production_guide.lesson_request(str(request.get("reply","")))
+            if lesson is not None:
+                return self.production(request,lesson)
         concept_args = request.keys() & {"concepts","concept_draft"}
         search,selection = request.get("concepts"),request.get("concept_draft")
         exploration = None

@@ -405,6 +405,17 @@ class Handler(BaseHTTPRequestHandler):
             elif key=="connections":
                 body=json.dumps(connections()).encode()
                 mime="application/json"
+            elif key.endswith("/review/focus") and key[:-5]+"production.html" in s.assets:
+                # An open guide can only receive a short-lived same-revision presentation cue.
+                project,pin,_,_ = key.split("/")
+                try:
+                    cue = json.loads(read(ROOT/".presentation-focus",limit=512))
+                    if (cue.get("pin")!=pin or not 0<=time.time()-cue["created"]<90 or
+                            read(project_parent(RUNS)/project/"HEAD",limit=64).decode()!=pin):
+                        return self.respond(204)
+                except INVALID + (AttributeError,):
+                    return self.respond(204)
+                return self.respond(200,json.dumps(cue).encode(),"application/json")
             elif key in s.assets:
                 target,digest = s.assets[key]
                 body = read_asset(target,digest)

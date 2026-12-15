@@ -107,6 +107,7 @@
         },
         "reply": {
           "type": "string",
+          "description": "For a briefing use production guide alone. To focus the current revision, use production guide <face|datum|section|joint|inspect> <operation number>, production guide assembly <assembly step>, or production guide interference <conflict number starting at 1> with guide.resume.",
           "maxLength": 4000
         },
         "expected_revision": {
