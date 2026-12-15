@@ -298,8 +298,10 @@ class Session:
             summary,path,digest = production_guide.snapshot(store,pin,doc,
                 review["plugin"],review["failed_checks"],review["host"]["outcome"])
             response["files"]["production_guide"] = str(path)
-            response["production_guide"] = dict(summary,sha256=digest)
+            response["production_guide"] = dict(summary,sha256=digest,
+                stations=production_guide.handoff(doc["product_ir"],not self.guided))
             response["guide"]["instruction"] = ("Open the matching guide. Identify the part, datum and prerequisite. "
+                "Use production_guide.stations in order. If truncated or checking limits, repeat with view full. "
                 "Flag failures, missing limits and unresolved findings. No production release.")
             return response
 
@@ -465,6 +467,11 @@ class Session:
                 response["decision"] = decide(store,pin,doc,report,response,detail or not self.guided)
                 if "guide" in response:
                     response["guide"]["decision_step"] = response["decision"]["next_task"]["id"]
+                    if (response["ok"] and ir.get("quality") and response["guide"].get("resume")
+                            and response.get("collaborative_review",{}).get("stage")):
+                        response["guide"]["production_query"] = dict(
+                            tool="i2p_project_continue",arguments=dict(response["guide"]["resume"],reply="production guide"),
+                            instruction="For shop planning, read this version before explaining work. Report missing evidence and holds.")
                 if "concept_origin" in doc:
                     response["concept_origin"] = doc["concept_origin"]
                 if (response["ok"] and not concept_args and cmd and not cmd.start and cmd.action in app.RESUME

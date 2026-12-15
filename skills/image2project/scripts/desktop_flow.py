@@ -118,7 +118,7 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
     if plan:
         result["fittings"] = {r["sku"]:r["quantity"] for r in plan["bom"]}
         result["machining"] = dict(features=len(plan["features"]),placements=len(plan["hardware"]),
-            solids=sum(h["solid"] for h in plan["hardware"]),bands=len(plan["bands"]),
+            solids=sum(h["solid"] for h in plan["hardware"]),bands=sum(op["kind"]=="EDGE_BAND" for op in ir["operations"]),
             unresolved=[k for k,j in ir["connections"].items() if j["status"]=="UNRESOLVED"],
             motion=plan["motion_checks"],exportable=plan["exportable"])
         result["changes"]["fabrication"] = {k:{metric:len(ids) for metric,ids in v.items()}
