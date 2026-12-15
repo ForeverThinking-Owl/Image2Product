@@ -57,8 +57,7 @@ Image2Project/
   third_party/mcp/             optional local checkout, ignored
   dist/                        generated plugin packages, ignored
 Image2Project-Cloud/
-  engineering.mjs             required remote engineering service
-  core.lock.json              matching dependency pin
+  field/                      optional field note intake
 Image2Project-Core/
   src/service.js              shared registry runtime and project service
   scripts/                    standalone CLI and knowledge synchronization
@@ -158,7 +157,7 @@ Image2Project-Core/
 
 Build from a clean checkout or a clean exported source tree. Packaging checks manifest versions, generated DSH instructions and tool views before replacing outputs. Git checkouts restrict copied inputs to tracked resources. Exported trees lack a Git index, so keep unrelated files outside the source tree.
 
-Run `npm run build:packages` to assemble the portable plugin, standalone Skill, Doubao connector and self-contained `dist/dsh-image2project/` package. The DSH import map resolves the shared registry from Core in development and from the bundled runtime after packaging. Install DSH from its generated package. Runtime projects, temporary development fixtures, verification logs and generated artifacts are outside source control. The following is the runtime layout, not tracked project data. CLI/MCP defaults to ~/.image2project/runs; DSH retains its configured root. An existing run keeps its legacy paths.
+Run `npm run build:packages` to assemble the portable plugin, standalone Skill, Doubao connector and self-contained `dist/dsh-image2project/` package. The DSH import map resolves the shared registry from Core in development and from the bundled runtime after packaging. Install DSH from its generated package. Runtime projects, temporary development fixtures, verification logs and generated artifacts are outside source control. The following is the runtime layout, not tracked project data. The desktop uses Workspace/Projects or a dedicated I2P_RUNS_ROOT.
 
 ```text
 <runs>/<run_id>/

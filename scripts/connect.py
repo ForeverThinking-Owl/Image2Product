@@ -104,12 +104,12 @@ def probe(server, index):
             result["workspace"]["index"] == index and Path(index).is_file(), "MCP_WORKSPACE")
     status = probe_result.get("structuredContent", {})
     require(status.get("ok") and status.get("execution")=="local" and status.get("workspace_writable")
-            and status.get("engineering")=="local" and status.get("cloud")=="offline","LOCAL_CORE_FAILED")
+            and status.get("engineering")=="local" and status.get("storage")=="local","LOCAL_CORE_FAILED")
     return dict(protocol=init["protocolVersion"], tools=sorted(TOOLS), workspace=index,
                 local_core=status["core"]["commit"], cad=status["cad"]), Path(result["workspace"]["config"])
 
 
-def compatible(old, server, host):
+def update_binding(old, server):
     # Keep host-managed enablement, trust, restrictions and timeouts untouched.
     require(isinstance(old, dict) and old.get("type", "stdio") == "stdio" and
             not set(old).intersection(("url","httpUrl","serverUrl")))
@@ -121,20 +121,14 @@ def compatible(old, server, host):
     script = Path(args[0])
     require(script.parts[-3:] == ("image2project","scripts","image2project.mjs"))
     home = Path(server["env"]["I2P_HOME"])
-    temp = host=="workbuddy" and any(re.fullmatch(r"I2P-WorkBuddy-[a-zA-Z0-9_-]+", p, re.I)
-                                     for p in Path(env.get("I2P_HOME","")).parts)
-    if "cwd" in old:
-        require(temp and Path(old["cwd"]).is_relative_to(Path(env["I2P_HOME"])))
-        old = {k:v for k,v in old.items() if k!="cwd"}
-    if not temp:
-        require(script == Path(server["args"][0]) or
-                (script.is_relative_to(home) and "plugins" in script.parts and "image2project-plugin" in script.parts))
-        for key in ("I2P_HOME","I2P_WORKSPACE","I2P_RUNS_ROOT","I2P_ENGINEERING_ORIGIN"):
-            require(key not in env or env[key] == server["env"].get(key))
+    require("cwd" not in old and (script == Path(server["args"][0]) or
+            (script.is_relative_to(home/"Runtime"/"plugins") and "image2project-plugin" in script.parts)))
+    for key in ("I2P_HOME","I2P_WORKSPACE","I2P_RUNS_ROOT"):
+        require(key not in env or env[key] == server["env"].get(key))
     for key, restrictive in (("I2P_OFFLINE","1"),("I2P_LOCAL_WEB","0")):
         if env.get(key) == restrictive:
             server["env"][key] = restrictive
-    return {**old,**server}, temp
+    return {**old,**server}
 
 
 def patch(text, fields, value):
@@ -172,7 +166,6 @@ def json_config(raw, host, server, plugin):
     doc = parse(raw or b"{}")
     require(isinstance(doc, dict))
     before = json.dumps(doc, allow_nan=False)
-    temp = False
     if host == "pi":
         require(NAME not in doc.get("mcpServers", {}),"DUPLICATE_CONNECTOR")
         packages = doc.setdefault("packages", [])
@@ -195,11 +188,11 @@ def json_config(raw, host, server, plugin):
         require(not any(k!=NAME and (k.lower()==NAME or "image2project.mjs" in str(v.get("args","")))
                         for k,v in servers.items() if isinstance(v,dict)), "DUPLICATE_CONNECTOR")
         if NAME in servers:
-            merged,temp = compatible(servers[NAME],server,host)
+            merged = update_binding(servers[NAME],server)
             server.update(merged)
         servers[NAME] = server
     if before == json.dumps(doc,allow_nan=False):
-        return raw, temp
+        return raw
     if raw:
         fields = ["packages"] if host=="pi" else ["mcpServers",NAME]
         text = patch(raw.decode("utf-8-sig"),fields,packages if host=="pi" else server)
@@ -207,7 +200,7 @@ def json_config(raw, host, server, plugin):
     else:
         body = (json.dumps(doc, ensure_ascii=False, indent=2, allow_nan=False)+"\n").encode()
     require(parse(body)==doc,"MERGE_FAILED")
-    return body, temp
+    return body
 
 
 def codex_config(raw, server):
@@ -229,13 +222,13 @@ def codex_config(raw, server):
     if NAME in servers:
         old = servers[NAME]
         require(set(old)=={"command","args","env"} and original.count(start)==1 and block(old) in original)
-        compatible(old,server,"codex")
+        update_binding(old,server)
         text = original.replace(block(old),block(server))
     else:
         require(start not in original and end not in original)
         text = original+("\n" if original else "")+block(server)
     require(tomllib.loads(text)["mcp_servers"][NAME] == server)
-    return text.encode(), False
+    return text.encode()
 
 
 def deepseek(profile, package, check, launcher):
@@ -284,9 +277,7 @@ def run(spec, report):
         raw = read(file)
         if host == "workbuddy":
             server.update(type="stdio")
-        body, temp = codex_config(raw,server) if host=="codex" else json_config(raw,host,server,plugin)
-        if temp:
-            report["temporary_workspace"] = "preserved"
+        body = codex_config(raw,server) if host=="codex" else json_config(raw,host,server,plugin)
         if raw==body:
             status = "unchanged"
         elif check:

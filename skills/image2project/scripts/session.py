@@ -176,7 +176,7 @@ class Session:
         store = self.repository(self.root,key,bool(cmd and cmd.start))
         with store.locked():
             pin,doc = store.load()
-            if doc and "review_sha256" in doc:
+            if doc:
                 report = review_file(store.folder,doc)[1]
             else:
                 report = None
@@ -199,16 +199,13 @@ class Session:
             # Take all handoff fields from the same locked revision, including retries.
             if doc and result.get("revision")==doc["revision"]:
                 ir = doc["product_ir"]
-                result["_design_report"] = report or result.get("_design_report") or engineering_review.review(ir)
-                active_report = result["_design_report"]
+                result["_design_report"] = report
                 response = app.present(store,result,action,self.guided)
-                response["review_binding"] = dict(revision_sha256=pin,core=self.core["commit"] if not report
-                    else doc["desktop_core"]["commit"],origin="ARCHIVED" if report else "RECONSTRUCTED")
-                if report:
-                    response["files"]["engineering_review"] = str(store.folder/("review-"+doc["review_file_sha256"]+".json"))
+                response["review_binding"] = dict(revision_sha256=pin,core=doc["desktop_core"]["commit"],origin="ARCHIVED")
+                response["files"]["engineering_review"] = str(store.folder/("review-"+doc["review_file_sha256"]+".json"))
                 response["calculation"] = dict(engineering_review.load_summary(ir),revision_sha256=pin,
                                                core=doc["desktop_core"]["commit"])
-                reasoning = (report or {}).get("structural_reasoning")
+                reasoning = report["structural_reasoning"]
                 if reasoning:
                     response["calculation"]["strategy"] = reasoning["strategy"]
                 if "optimization" in doc:
@@ -228,7 +225,7 @@ class Session:
                       and reasoning and (ir.get("failed") or reasoning["strategy"]=="COMPLETE_SERVICE_INPUTS")):
                     response["guide"].update(actor="HOST",optimization_step="COMPARE",strategy=reasoning["strategy"],
                         instruction="Read engineering_review.structural_reasoning and use reply optimize for the active strategy before review.")
-                response["decision"] = decide(store,pin,doc,active_report,response,detail or not self.guided)
+                response["decision"] = decide(store,pin,doc,report,response,detail or not self.guided)
                 if "guide" in response:
                     response["guide"]["decision_step"] = response["decision"]["next_task"]["id"]
                 return response

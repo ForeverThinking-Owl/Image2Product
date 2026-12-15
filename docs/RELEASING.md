@@ -1,43 +1,29 @@
-# Release engineering
+# Desktop releases
 
-The desktop and Cloud ship as a coordinated product version. Core has a separate version, protocol, commit and runtime digest. The local runtime pin in desktop.lock.json can advance independently of the legacy service pin in core.lock.json. Keep both unchanged for a packaging-only change. See [Core upgrades](CORE-SERVICE.md) for engine changes.
+Build and verify the plugin from the desktop repository and its pinned Core dependency. No other source checkout or deployment credentials are needed. Keep generated packages outside source control.
 
-## Prepare a version
+## Prepare the build
 
-Use Node 20+, Python 3.10+ and Git. Start with matching versions in the desktop and Cloud checkouts. Install the exact private Core dependency in each with `npm install --ignore-scripts --no-audit --no-fund --no-package-lock` or use a verified offline copy. Never include credentials or state in a checkout.
+Use Node 20+, Python 3.10+ and Git. Check out the exact Core dependency as described in [Core boundaries](CORE-SERVICE.md). Update product versions together only when cutting a new release.
 
 ~~~sh
-npm run version:check -- --cloud ../Image2Project-Cloud
-npm run version:set -- "$NEXT_VERSION" --cloud ../Image2Project-Cloud
+npm run version:check
+npm run version:set -- "$NEXT_VERSION"
+npm run sync:dsh-skill
 npm run build
 npm run verify
+npm run build:installer
 ~~~
 
-Set NEXT_VERSION to an increasing X.Y.Z or X.Y.Z-alpha.N, beta.N or rc.N version. The tool checks every registered version before editing manifests, runtime, workspace, channel and guides. Review both diffs and commit them before assembling a release. Revert changes through source control. Never reuse a distributed version.
-
-All build aliases assemble the same four adapter folders, single desktop installer and BUILD.json in dist. The adapter file lists are closed. Review desktop.lock.json before each Core upgrade. The release must match every approved file hash, including the generated offline viewer. The installer contains readable Core modules. Treat the package as a private distribution. The client build stages under build/building, checks every output, then moves the prior dist to build/previous. These are reserved generated directories. After an interrupted build confirm that no builder is active before moving a stale build/building aside. Restore build/previous if dist is missing. The next build also handles a missing dist. Keep durable releases elsewhere.
+The build verifies the dependency and selected module hashes against desktop.lock.json, checks tool shapes and annotations, then constructs the four adapter packages and installer. Only the field note action declares external access. The desktop build manifest includes the Core identity and the exact file inventory. Compare digests from independent clean builds.
 
 ## Stage a private release
 
-Use two clean Git checkouts. For verified source exports without Git metadata only, supply the full independently checked I2P_CLIENT_REVISION and I2P_CLOUD_REVISION commits. These inputs are assertions and cannot prove the origin of an export. Use an unused output directory outside both trees.
+Use a clean checkout. For a verified export without Git metadata, supply I2P_CLIENT_REVISION with the full source commit. Choose a new absolute output directory outside the checkout.
 
 ~~~sh
-npm run release -- --cloud ../Image2Project-Cloud --out "$OUTPUT"
-npm run release:verify -- "$RECEIPT_SHA256" --out "$OUTPUT"
+npm run release -- --out "$OUTPUT"
+npm run release:verify -- --out "$OUTPUT" --verify "$RECEIPT_SHA256"
 ~~~
 
-Record the first command's sha256 separately and use it as RECEIPT_SHA256 when verifying a copy. It authenticates the release only when obtained through a trusted channel. The verifier hashes all three inventories without executing any transferred scripts. The release directory is exposed only after validation. Neither command publishes or deploys.
-
-| Output | Audience |
-| --- | --- |
-| client/Image2Project-G44.mjs | Desktop users. Supply the installer_sha256 separately. |
-| client/BUILD.json and four adapter folders | Host-specific installation and integrity checks |
-| engineering/ | Private Linux compute host only |
-| field/ | Independent website and intake host only |
-| RELEASE.json | Operator receipt with both revisions, Core lock and service manifests |
-
-## Acceptance and rollback
-
-Compare independent clean builds. Check installer digest, --verify, first start and repeated installation. Verify the local viewer, private workspace, host discovery, the offline arithmetic probe, local edits across restarts and honest missing-CAD diagnostics. Use isolated HTTPS to exercise create, revise, stale rejection, approval, export and byte parity. Test quotas, pause, restart, website intake and review separately. Check the [service activation procedure](https://github.com/ForeverThinking-Owl/Image2Project-Cloud/blob/main/PUBLISH.md) before authorizing a deployment.
-
-Retain the previous trusted release set. To revert a client, close the viewer, run its previous verified installer against the same workspace and select the original plugin in the host. Preserve all local files. Check journal compatibility first. Coordinate with service operators if the Core lock changed.
+The output contains client/ and RELEASE.json. Retain the printed receipt SHA-256 independently. Verification checks that digest, the manifest, the Core identity, the installer and every package file without running transferred code. Check first launch, host registration, offline calculations, project isolation, measurements, review, export and tamper rejection before distributing. Release staging never publishes or deploys.

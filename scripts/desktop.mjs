@@ -9,11 +9,10 @@ import {clientFiles} from './client-files.mjs'
 export const installerName='Image2Project-G44.mjs'
 export async function desktopSource(dist) {
   const version=(await fs.readFile(new URL('../VERSION',import.meta.url),'utf8')).trim()
-  const lock=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/core.lock.json',import.meta.url)))
   const files={},blobs={}
   for (const name of ['image2project-plugin','dsh-image2project']){
     const folder=path.join(dist,name)
-    const entries=await clientFiles(folder,lock)
+    const entries=await clientFiles(folder)
     if(JSON.parse(await fs.readFile(path.join(folder,'package.json'))).version!==version)throw Error('Rebuild the packages')
     for (const entry of entries) {
       const bytes=await fs.readFile(path.join(folder,entry))

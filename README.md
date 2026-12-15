@@ -18,9 +18,9 @@ Use the [desktop workflow](docs/WORKSPACE.md) for the desktop edition. Run the s
 
 The local project owner coordinates revisions and approval. Core returns a versioned, deterministic engineering report with eight review areas, per-check evidence and advisory rule matches. Use the existing continuation action with reply "engineering review". See [local rule format and revision behavior](docs/LOCAL-RUNTIME.md#review-and-workspace-advisories).
 
-## Shared engineering service
+## Local engineering
 
-[Image2Project-Core](https://github.com/ForeverThinking-Owl/Image2Project-Core) owns the engineering source. This repository owns host adapters, the shared Skill, CLI, MCP and packaging. [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) serves existing cloud projects and handles optional field submissions. The desktop owns new project journals. See [service boundaries and upgrades](docs/CORE-SERVICE.md).
+[Image2Project-Core](https://github.com/ForeverThinking-Owl/Image2Project-Core) owns the engineering source. This repository owns host adapters, the shared Skill, CLI, MCP and packaging. [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) handles optional field submissions. The desktop owns the project journals. See [engineering boundaries](docs/CORE-SERVICE.md).
 
 ## Agent plugin MVP
 

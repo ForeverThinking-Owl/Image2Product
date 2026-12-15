@@ -35,12 +35,6 @@ const installation=/*INSTALLATION*/null
 const target=await chooseHost()
 const checking=!!options.check
 const env={...process.env}
-if(target==='workbuddy'){
-  // An old smoke-test directory is not a permanent install target.
-  for(const key of ['I2P_HOME','I2P_RUNS_ROOT','I2P_WORKSPACE']){
-    if(env[key]?.split(path.sep).some(x=>/^I2P-WorkBuddy-[a-z0-9_-]+$/i.test(x)))delete env[key]
-  }
-}
 const python=interpreter()
 const {home,runtime}=installation(env,homedir(),path,disk,!checking)
 env.I2P_HOME=home

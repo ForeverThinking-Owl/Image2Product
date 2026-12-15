@@ -1,5 +1,4 @@
-"""Local project owner. Never import a workspace module or retry a failed write remotely."""
-import hashlib
+"""Local project owner. Never import a workspace module."""
 import json
 import os
 from pathlib import Path
@@ -11,7 +10,7 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from library import Projects as Mirror, read, project_parent, directory, atomic, is_local
+from library import Projects as Journal, read, project_parent, directory, atomic, is_local
 
 ROOT, WORKSPACE = (Path(s).resolve(strict=True) for s in sys.argv[1:3])
 SPEC = json.loads(read(HERE/"desktop.lock.json"))
@@ -53,12 +52,11 @@ def kernel():
     return base
 
 
-def summary(store, pin, doc):
+def summary(pin, doc):
     ir = doc["product_ir"]
     return dict(project_id=doc["project_id"],revision=doc["revision"],design_state=doc["state"],
                 created=doc["created"],selection=doc.get("selection",{}),parts=len(ir["parts"]),
-                envelope_mm=ir.get("envelope_mm"),revision_sha256=pin,
-                owner="local" if is_local(store.folder) else "remote")
+                envelope_mm=ir.get("envelope_mm"),revision_sha256=pin)
 
 
 def recent(args):
@@ -75,9 +73,9 @@ def recent(args):
         if not re.fullmatch("[a-f0-9]{32}",entry.name):
             continue
         try:
-            store = Mirror(ROOT,entry.name)
+            store = Journal(ROOT,entry.name)
             pin, doc = store.load()
-            row = summary(store,pin,doc)
+            row = summary(pin,doc)
             meta = labels.get(entry.name,{})
             label = row["selection"].get("label","")
             name = meta.get("name") or label or doc["brief"][:80]
@@ -89,73 +87,6 @@ def recent(args):
             skipped += 1
     return dict(ok=True,projects=[r for _,_,r in sorted(rows,reverse=True)[:50]],
                 total=len(rows),unavailable=skipped,next="SELECT_PROJECT")
-
-
-def snapshot(store, args):
-    pin, doc = store.load()
-    row = summary(store,pin,doc)
-    resume = dict(project_id=row["project_id"],expected_revision=row["revision"])
-    if row["selection"]:
-        resume["selection"] = row["selection"]
-    result = dict(row,ok=True,state=row["design_state"],read_only=True,
-                  notice="Verified local copy. The service may have newer revisions.",
-                  guide=dict(resume=resume),files=dict(review=str(store.folder/pin/"index.html")))
-    if args.get("reply","").strip().lower() in ("history","历史"):
-        history = []
-        while True:
-            require(doc["revision"]==row["revision"]-len(history) and doc["revision"]>=1,"INVALID_HISTORY")
-            history.append(dict(revision=doc["revision"],state=doc["state"],created=doc["created"]))
-            if not doc["parent"]:
-                require(doc["revision"]==1,"INVALID_HISTORY")
-                break
-            doc = store.fetch(doc["parent"])
-        result.update(history=history)
-    return result
-
-
-def target(args,start):
-    if not start:
-        return args["project_id"]
-    if "selection" in args:
-        selection = args["selection"]
-        pair = [selection[k] for k in ("source_id","target_id")]
-        text = "i2p-selection:"+json.dumps(pair,ensure_ascii=False,separators=(",",":"))
-    elif "request_id" in args:
-        text = "i2p-project:"+args["request_id"]
-    else:
-        return None
-    return hashlib.sha256(text.encode()).hexdigest()[:32]
-
-
-def route(args,start,remote,offline):
-    key = target(args,start)
-    if key is None:
-        return dict(route="v1") if remote else None
-    require(re.fullmatch("[a-f0-9]{32}",key),"INVALID_PROJECT_ID")
-    try:
-        folder = directory(project_parent(ROOT),key)
-    except FileNotFoundError:
-        if remote:
-            return dict(route="v1")
-        require(start,"PROJECT_NOT_FOUND")
-        return None
-    if is_local(folder):
-        return None
-    store = Mirror(ROOT,key)
-    _, doc = store.load()
-    require("desktop_core" not in doc,"MISSING_PROJECT_OWNER")
-    # An unidentified pre-service journal is never uploaded automatically.
-    service = (folder/"remote-expiry").is_file() or remote
-    action = args.get("reply","").strip().lower()
-    query = not start and not {"changes","observations","inspection"}.intersection(args)
-    if action in ("engineering review","工程审阅","审阅报告","refresh rules","刷新规则"):
-        return dict(ok=False,error="LOCAL_REVIEW_REQUIRES_LOCAL_PROJECT")
-    if query and (offline or not service or action in ("history","历史")):
-        if action in ("","status","resume","history","查看","恢复","历史","状态"):
-            return snapshot(store,args)
-    if offline or not service:
-        return dict(ok=False,error="LEGACY_REMOTE_REQUIRED" if service else "UNVERIFIED_OWNER",owner="remote")
-    return dict(route="v1")
 
 
 def candidate(store,task,configuration,runtime):
@@ -192,16 +123,10 @@ def candidate(store,task,configuration,runtime):
             shutil.rmtree(stage)
 
 
-def run(start,args,node,offline,remote):
+def run(start,args,node):
     if not start and args.get("project_id")=="recent":
         return recent(args)
     check = not start and args.get("project_id")=="environment"
-    if not check:
-        chosen = route(args,start,remote,offline)
-        if chosen is not None:
-            require("optimization" not in args and args.get("reply","").strip().lower().rstrip("。.!！")
-                    not in ("optimize","优化","design plan","设计决策","验证计划","失败追溯"),"OPTIMIZATION_REQUIRES_LOCAL_PROJECT")
-            return chosen
     base = kernel()
     from session import Session
     from i2p_storage.projects import Projects
@@ -219,12 +144,15 @@ def run(start,args,node,offline,remote):
                     pass
                 else:
                     atomic(dest/MARKER,b"Image2Project/local/1\n")
-            super().__init__(root,key)
-            require(is_local(self.folder),"LOCAL_OWNER_REQUIRED")
+            try:
+                super().__init__(root,key)
+            except FileNotFoundError:
+                raise ValueError("PROJECT_NOT_FOUND") from None
+            require(is_local(self.folder),"INVALID_LOCAL_PROJECT")
 
         def fetch(self,pin):
             doc = super().fetch(pin)
-            require("desktop_core" in doc,"LOCAL_OWNER_REQUIRED")
+            require(all(k in doc for k in ("desktop_core","review_sha256","review_file_sha256")),"INVALID_LOCAL_RECORD")
             return doc
 
     configuration = dict(pythonPath=sys.executable,cadPythonPath=os.environ.get("I2P_CAD_PYTHON",""))
@@ -237,8 +165,7 @@ def run(start,args,node,offline,remote):
         test = execute_standard("engineering.shelf_beam",dict(span_mm=500,depth_mm=300,thickness_mm=18,
                                 total_load_N=20,elastic_modulus_MPa=3000))["result"]
         require(test["max_deflection_mm"]>0,"COMPUTE_PROBE_FAILED")
-        env.update(ok=True,core=LOCK,workspace_writable=True,engineering="local",cad=component_cad.probe(configuration),
-                   cloud="offline" if offline else "not_checked",new_projects="remote" if remote else "local")
+        env.update(ok=True,core=LOCK,workspace_writable=True,engineering="local",cad=component_cad.probe(configuration))
         return env
     guided = args.pop("view","guided")
     require(guided in ("guided","full"),"INVALID_VIEW")
@@ -246,6 +173,9 @@ def run(start,args,node,offline,remote):
         args.pop("host",None)
     elif "inspection" in args:
         require("expected_revision" in args,"REVISION_REQUIRED")
+        if "csv" in args["inspection"].get("acquisition",{}):
+            from inspection import prepare_csv
+            args = prepare_csv(ROOT,args)
     runtime = json.loads(read(base/"viewer.json"))
     dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided").dispatch
     result = dispatch("project_start" if start else "project_continue",args)

@@ -2,10 +2,10 @@
   "schema_version": "i2p-release/1.0",
   "version": "0.64.0-alpha.3",
   "channel": "alpha",
-  "default_access": {"mode": "local_first", "workspace": "local", "engineering_parameters": "local_or_legacy_remote", "local_fallback": false, "project_upload": false, "paid_services": false},
+  "default_access": {"mode": "local", "workspace": "local", "engineering_parameters": "local", "project_upload": false, "paid_services": false},
   "core": {
     "protocol": "i2p-engineering/1.0",
-    "lock": "skills/image2project/scripts/core.lock.json"
+    "lock": "skills/image2project/scripts/desktop.lock.json"
   },
   "native_kernel": "0.5.0",
   "tools": 3,

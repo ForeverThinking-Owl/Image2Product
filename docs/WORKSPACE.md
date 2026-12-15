@@ -7,17 +7,15 @@ node Image2Project-G44.mjs --verify
 node Image2Project-G44.mjs --setup
 ~~~
 
-Compare the installer SHA-256 with the trusted receipt first. Use --version or --verify without writing files or opening the browser. The installer verifies the desktop files and opens the local workspace. Run it again to reopen it. Use --no-open to print local paths. Install Node 20+ and Python 3.10+. The host supplies its own model. Installation and browsing do not start a remote job.
+Compare the installer SHA-256 with the trusted receipt first. Use --version or --verify without writing files or opening the browser. The installer verifies the desktop files and opens the local workspace. Run it again to reopen it. Use --no-open to print local paths. Install Node 20+ and Python 3.10+. The host supplies its own model.
 
-New desktop projects run in the local workspace using the pinned Core subset. Local calculation, revision history and design review work offline. STEP and drawing export require a compatible local CAD environment. Never switch a failed local job to a remote service. Existing service-managed projects still use https://foreverthinking.cn or the configured HTTPS origin. Explain the transfer and obtain authorization before using that route. It sends a short brief, selected product IDs, design parameters, observations, actions and any supplied inspection facts. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
-
-For legacy cloud projects the client stores a random private workspace key for the service origin. Keep the folder private. The service keeps temporary state for 24 hours of inactivity by default. Older local projects and expired remote projects remain viewable locally. Use a new target and a new review for further engineering. Back up the original workspace before upgrading.
+The desktop creates, calculates, reviews and saves projects on this device with the pinned Core subset. STEP and drawing export require a local CAD environment. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
 
 Use --setup for a host selection menu, --detect for profile hints or --connect followed by one authorized application ID (workbuddy, pi, dsh, qwen, claude-desktop, codex). Run --check with the same ID to compare settings and repeat local self-tests. The installer saves backups next to edited settings. Keep them private. The desktop shows the most recent local registration or request, with a timestamp. A saved profile may still need trust or a host reload. The standalone local command does not edit agent profiles.
 
 ## First connection
 
-The installer and desktop agents create or reopen the same local workspace regardless of the launch directory. Pi, DeepSeek Harness and MCP prepare the index at startup. No project or service session is required. The Agent can retrieve the paths with `i2p_project_continue` and only `{"project_id":"workspace"}`, or run `image2project workspace`. The result includes `workspace.index`, `workspace.root`, `workspace.projects`, `workspace.knowledge`, `workspace.resources`, `workspace.config`, `workspace.home` and `workspace.runtime`. The online flag indicates a local loopback viewer only. Keep the viewer session URL private.
+The installer and desktop agents create or reopen the same local workspace regardless of the launch directory. Pi, DeepSeek Harness and MCP prepare the index at startup. No project is required. The Agent can retrieve the paths with `i2p_project_continue` and only `{"project_id":"workspace"}`, or run `image2project workspace`. The result includes `workspace.index`, `workspace.root`, `workspace.projects`, `workspace.knowledge`, `workspace.resources`, `workspace.config`, `workspace.home` and `workspace.runtime`. The online flag indicates a local loopback viewer only. Keep the viewer session URL private.
 
 New Windows installations prefer an empty, writable `D:\Image2Project` and otherwise use `%USERPROFILE%\Image2Project`. The automatic drive selection checks a profile marker to avoid opening another account's store. Use a private directory with appropriate OS permissions on shared computers. New macOS and Linux installations use `~/Image2Project`.
 
@@ -28,7 +26,7 @@ New Windows installations prefer an empty, writable `D:\Image2Project` and other
 | `Workspace/Projects` | Product revisions, deliveries and inspection evidence |
 | `Workspace/Knowledge` | Versioned catalog copies and the private field notebook |
 | `Workspace/Resources` | Local references |
-| `Config` | Installer-generated MCP settings and private service keys |
+| `Config` | Installer-generated MCP settings and connection receipts |
 
 Use absolute paths for I2P_HOME and I2P_RUNS_ROOT across hosts. Keep the same overrides after upgrading. Setup preserves customized MCP files. If the installer reports `mcp_preserved`, compare `image2project mcp-config --project` with your existing settings before updating the host.
 
@@ -41,7 +39,7 @@ node skills/image2project/scripts/image2project.mjs local --open
 node skills/image2project/scripts/image2project.mjs workspace
 ~~~
 
-Use I2P_OFFLINE=1 to block remote calls and field submissions. Local design, review and installed CAD tools remain available. The setting does not govern the host model or browser links.
+Use I2P_OFFLINE=1 to pause voluntary field submissions. Local design, review and installed CAD tools remain available. The setting does not govern the host model or browser links.
 
 ## One product per project
 
@@ -49,11 +47,11 @@ The host recognizes the selected objects. For each target call i2p_project_start
 
 ## Finding work
 
-- Existing workspaces keep their original index, Documents, preferences, settings and service keys. Legacy journals under ~/.image2project/runs stay in place. Use the returned paths for upgrades. Other I2P_RUNS_ROOT stores have separate indexes under Stores. Back up the workspace, journal and Config together. Old compressed snapshots are left untouched and cannot be imported. Each product has a stable directory. Use the workspace to browse its named revisions and deliveries.
+- Use a dedicated empty directory for a custom I2P_RUNS_ROOT. Keep Workspace, the project store and Config together when making backups. Each product has a stable directory. Use the workspace to browse its named revisions and deliveries.
 - The home gallery searches names, IDs, briefs, version messages and engineering filenames. Select a version to inspect its original design and checked files. New exports use files.folder. Use the live project audit before relying on deliverables. Preserve the exact directory and manifest. Never add reference material to a sealed folder.
 - In the live workspace, rename, star, archive or restore a project. These actions affect catalog.json only. They never authorize, delete or change a design. Archiving filters the gallery. It does not remove the journal from the agent's recent list.
 - Use Deliveries to find checked exports across projects and revisions. Copy the directory path to open the original in your file manager.
-- In the live References view choose files to copy into Resources (Documents on legacy installations). Existing files are never replaced. Alternatively, drop supporting PDF, TXT, Markdown, CSV, PNG, JPEG, WebP, GLB, DXF and STEP files in that directory, including subfolders. Refresh to see files up to 64 MiB each. Links and hidden files are excluded. The viewer never treats reference material as verified project evidence.
+- In the live References view choose files to copy into Resources. Existing files are never replaced. Alternatively, drop supporting PDF, TXT, Markdown, CSV, PNG, JPEG, WebP, GLB, DXF and STEP files in that directory, including subfolders. Refresh to see files up to 64 MiB each. Links and hidden files are excluded. The viewer never treats reference material as verified project evidence.
 - The interface uses system language preferences, with a browser fallback when unavailable. Chinese locales select Simplified Chinese. Other locales select English. Use the language button to switch views. Project evidence, standard identifiers and exported originals are preserved. Chinese knowledge summaries accompany the original engineering text.
 
 ## Engineering review
@@ -80,8 +78,8 @@ The notebook is a private SQLite file in the workspace with a 200-record limit. 
 
 ## Inspection history
 
-The desktop is a technical preview. Open the current exported revision in Overview. Fill only value and error_mm in its UTF-8 measurements.csv. Preserve the header, revision and reference columns. Provide non-personal operator and instrument codes. Use SIMULATED for practice and REPORTED only for actual measurements. Confirm the completed rows. They stay local for local projects. Service-managed projects require a transfer. This separate operation never submits inspection data to the field inbox.
+The desktop is a technical preview. Open the current exported revision in Overview. Fill only value and error_mm in its UTF-8 measurements.csv. Preserve the header, revision and reference columns. Provide non-personal operator and instrument codes. Use SIMULATED for practice and REPORTED only for actual measurements. Confirm the completed rows. The desktop verifies the current local template and records the readings locally. This separate operation never submits inspection data to the field inbox.
 
 Use event 0 for a new specimen case. Append with the previous event number, matching specimen, mode and stage, plus a fresh acquisition ID. Large workspace imports are split into bounded events with numbered acquisition IDs. After interruption check the case and its saved history before retrying with the identical original input. No event replaces a prior reading. The direct Agent transport caps each UTF-8 request at 1 MiB. Use the workspace for larger forms.
 
-Verified events include the report, results, findings, record, original event and manifest. Open saved events offline from the local index. Retrieve missing service cases before remote expiry. A local copy does not restore a remote session or authorize manufacture.
+Verified events include the report, results, findings, record, original event and manifest. Open saved events offline from the local index.Inspection records do not authorize manufacture.

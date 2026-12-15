@@ -4,7 +4,7 @@ Image2Project runs locally as a plugin of the user's agent. The host supplies th
 
 ## Start the plugin
 
-Use one [host entry point](PLATFORMS.md). On first connection the desktop Agent calls `i2p_project_continue` with only `{"project_id":"workspace"}` to locate or initialize the local workspace. Return `workspace.index`. This desktop-only request works offline and never enters the engineering queue. New desktop projects run in the local workspace using the pinned Core subset. Local calculation, revision history and design review work offline. STEP and drawing export require a compatible local CAD environment. Never switch a failed local job to a remote service. Existing service-managed projects still use https://foreverthinking.cn or the configured HTTPS origin. Explain the transfer and obtain authorization before using that route. It sends a short brief, selected product IDs, design parameters, observations, actions and any supplied inspection facts. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
+Use one [host entry point](PLATFORMS.md). On first connection the desktop Agent calls `i2p_project_continue` with only `{"project_id":"workspace"}` to locate or initialize the local workspace. Return `workspace.index`. This request works offline. The desktop creates, calculates, reviews and saves projects on this device with the pinned Core subset. STEP and drawing export require a local CAD environment. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
 
 From an extracted portable plugin use these commands. For the standalone Skill use scripts/image2project.mjs in its own directory.
 
@@ -20,7 +20,7 @@ The second command prints local configuration and leaves host settings untouched
 
 Run i2p_project_continue with only project_id set to environment for a setup check. CAD probing is separate from project creation. The CLI project-check also prints the tool names, version and runs root. These operations may create the local data directory and a temporary write test. No design or inspection event is created by the setup check.
 
-This runs a local arithmetic probe and checks the CAD interpreter. It does not probe the cloud.
+This runs a local arithmetic probe and checks the CAD interpreter.
 
 ## Session protocol
 
@@ -41,7 +41,7 @@ This runs a local arithmetic probe and checks the CAD interpreter. It does not p
 | reply set to audit | Live integrity and risk summary |
 | view set to full | Detailed compatible records for a focused investigation |
 
-Guided endpoints require revision checks for changes even when requesting full detail. A model switch does not change the revision. For a different harness on the same trusted computer, configure the same absolute I2P_RUNS_ROOT or I2P_HOME. A configured DSH runsRoot takes precedence. Keep different users in separate roots. Recent identifies the owner of each saved project. Cloud copies may be stale.
+Guided endpoints require revision checks for changes even when requesting full detail. A model switch does not change the revision. For a different harness on the same trusted computer, configure the same absolute I2P_RUNS_ROOT or I2P_HOME. A configured DSH runsRoot takes precedence. Keep different users in separate roots. Use recent to find local projects.
 
 ## Acceptance procedure
 

@@ -3,12 +3,11 @@ import csv
 import hashlib
 import io
 import json
-import os
 import re
 import subprocess
 from pathlib import Path
 
-from library import Projects, directory, read, require, is_local
+from library import Projects, directory, read, require
 
 FILES = ("inspection.html","inspection-results.csv","findings.csv","inspection-record.json","event.json")
 HEADER = "revision_sha256 id sheet mark face nominal unit value error_mm".split()
@@ -18,17 +17,11 @@ def evidence(store, versions, files):
     """Walk only committed event heads. A broken chain must not hide the design."""
     seen = set()
     heads = []
-    if is_local(store.folder):
-        path = store.folder/"quality-index"
-        if path.exists():
-            body = read(path,limit=4*1024*1024)
-            require(hashlib.sha256(body[64:]).hexdigest().encode()==body[:64])
-            heads = [value["digest"] for value in json.loads(body[64:]).values()]
-    else:
-        for marker in store.folder.glob("evidence-*"):
-            digest = marker.name[9:]
-            require(read(marker,limit=64).decode()==digest)
-            heads.append(digest)
+    path = store.folder/"quality-index"
+    if path.exists():
+        body = read(path,limit=4*1024*1024)
+        require(hashlib.sha256(body[64:]).hexdigest().encode()==body[:64])
+        heads = [value["digest"] for value in json.loads(body[64:]).values()]
     for digest in heads:
         pending = []
         prior = None
@@ -88,11 +81,25 @@ def filled_rows(template,content):
     return filled
 
 
+def prepare_csv(runs,args):
+    """Bind all rows, including blanks, to the current verified local delivery."""
+    store = Projects(runs,args["project_id"])
+    pin,doc = store.load()
+    record = args["inspection"]
+    acq = record["acquisition"]
+    require(doc["revision"]==args["expected_revision"] and "readings" not in acq)
+    template = read(store.delivery(pin)/"measurements.csv").decode("utf-8-sig")
+    rows = filled_rows(template,acq["csv"])
+    key = json.dumps([args["project_id"],record["case_id"],acq["id"]],ensure_ascii=False,separators=(",",":"))
+    args.setdefault("request_id",hashlib.sha256(key.encode()).hexdigest())
+    acq["csv"] = ",".join(HEADER)+"\n"+"".join(rows)
+    return args
+
+
 def submit(runs,root,node,item):
     require(set(item)=={"project","pin","csv","case","specimen","mode","stage","acquisition","expected","confirmed"}
             and item["confirmed"] is True)
     store = Projects(runs,item["project"])
-    require(is_local(store.folder) or os.environ.get("I2P_OFFLINE")!="1")
     pin,doc = store.load()
     require(pin==item["pin"] and doc["state"]=="REVIEWED")
     folder = store.delivery(pin)

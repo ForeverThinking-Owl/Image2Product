@@ -14,7 +14,6 @@ export async function buildPackages(dist) {
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
   const version = manifest.version
   const writeJSON = (file, value) => fs.writeFile(file, JSON.stringify(value, null, 2) + '\n')
-  const lock = JSON.parse(await fs.readFile(path.join(skill,'scripts','core.lock.json'),'utf8'))
   const local=desktop.core
   if (manifest.devDependencies['image2project-core'] !== 'git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+local.commit) {
     throw Error('Core dependency and lock disagree')
@@ -23,14 +22,14 @@ export async function buildPackages(dist) {
   const corePackage=JSON.parse(await fs.readFile(path.join(coreRoot,'package.json')))
   if(corePackage.version!==local.version)throw Error('Core package version mismatch')
   await verifyRelease(root, version)
-  // The client has distinct network disclosures but must match Core argument contracts.
+  // Project input shapes track the installed engineering kernel.
   const descriptor=(await createProjectService({runsRoot:root})).describe()
-  if(descriptor.version!==local.version || descriptor.protocol!==local.protocol || local.protocol!==lock.protocol)throw Error('Core protocol or version mismatch')
+  if(descriptor.version!==local.version || descriptor.protocol!==local.protocol)throw Error('Core protocol or version mismatch')
   const live=descriptor.tools
   const publicTools=JSON.parse(await fs.readFile(path.join(skill,'scripts/engineering.json'),'utf8'))
   const shape=tools=>JSON.parse(JSON.stringify(tools.map(({name,inputSchema})=>({name,inputSchema})),
     (key,value)=>key==='description'?undefined:value))
-  if(!isDeepStrictEqual(shape(live),shape(publicTools)))throw Error('Stale remote client schemas')
+  if(!isDeepStrictEqual(shape(live),shape(publicTools)))throw Error('Stale project schemas')
   const filter = await sourceFilter(root)
   async function copy(source, target) {
     await fs.cp(source, target, { recursive: true, filter })
@@ -73,8 +72,8 @@ export async function buildPackages(dist) {
   }
   // Ship the desktop contract, without the operator's native engine inventory.
   const release=JSON.parse(await fs.readFile(path.join(root,'RELEASE.json'),'utf8'))
-  if(release.core.protocol!==lock.protocol || release.default_access.mode!=='local_first' ||
-     release.default_access.local_fallback!==false || release.default_access.project_upload!==false)throw Error('Invalid desktop contract')
+  if(release.core.protocol!==local.protocol || release.default_access.mode!=='local' ||
+     release.default_access.engineering_parameters!=='local' || release.default_access.project_upload!==false)throw Error('Invalid desktop contract')
   const fields=['schema_version','version','channel','default_access','core','tools','software_tools','contribution_tool']
   await writeJSON(path.join(portable,'RELEASE.json'),{
     ...Object.fromEntries(fields.map(key=>[key,release[key]])),projects:{tools:release.projects.tools,schema_version:release.projects.schema_version}
@@ -128,6 +127,6 @@ export async function buildPackages(dist) {
       '- If the command is not on PATH, find this SKILL.md\'s directory and invoke its own scripts/image2project.mjs with Node 20+ using the absolute script path. The generated skill bundle includes its runtime. Do not guess file paths or execute commands in a different environment.',
       '- Use the installed Image2Project CLI connector on the desktop. If image2project is not available, stop and ask the user to install the CLI. This package does not support mobile/cloud execution.'))
   const outputs = [portable, standalone, doubao, dsh]
-  for (const folder of outputs) await clientFiles(folder, lock)
-  return {version,core:lock,local_core:local,cli}
+  for (const folder of outputs) await clientFiles(folder)
+  return {version,core:local,cli}
 }

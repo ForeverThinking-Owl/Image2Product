@@ -15,7 +15,7 @@ from urllib.parse import unquote
 
 ROOT, RUNS, CORE = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from library import Projects, project_parent, directory, read, atomic, is_local, review_file
+from library import Projects, project_parent, directory, read, atomic, review_file
 from contribute import Notebook
 from inspection import evidence, submit
 
@@ -173,7 +173,7 @@ def snapshot():
             pin, doc = store.load()
             if not doc:
                 continue
-            project = dict(id=entry.name,local=is_local(entry),folder=str(entry), brief=doc["brief"], versions=[],meta=catalog.get(entry.name,{}),
+            project = dict(id=entry.name,folder=str(entry), brief=doc["brief"], versions=[],meta=catalog.get(entry.name,{}),
                            selection=doc.get("selection",{}))
             files, seen = {}, set()
             while pin:
@@ -185,18 +185,17 @@ def snapshot():
                 version.update(key=prefix,files=[])
                 files[prefix+"review/project.json"] = (entry/pin/"project.json",pin)
                 files[prefix+"review/index.html"] = (entry/pin/"index.html",doc["page_sha256"])
-                if project["local"] and "review_sha256" in doc:
-                    try:
-                        path,report = review_file(entry,doc)
-                        loads = [dict(target=r["target"],value=r["value"],limit=r["limit"],
-                                      margin=r["margin"],status=r["status"]) for r in report["checks"]
-                                 if r["metric"]=="max_deflection"]
-                        version["decision"] = dict(status=report["status"],count=len(report["checks"]),
-                            areas={k:row["status"] for k,row in report["areas"].items()},
-                            loads=loads[:12],more=len(loads)>12,triggered=report["experience"]["triggered"])
-                        files[prefix+"review/engineering.json"] = (path,doc["review_file_sha256"])
-                    except INVALID + (AttributeError,):
-                        version["reviewWarning"] = True
+                try:
+                    path,report = review_file(entry,doc)
+                    loads = [dict(target=r["target"],value=r["value"],limit=r["limit"],
+                                  margin=r["margin"],status=r["status"]) for r in report["checks"]
+                             if r["metric"]=="max_deflection"]
+                    version["decision"] = dict(status=report["status"],count=len(report["checks"]),
+                        areas={k:row["status"] for k,row in report["areas"].items()},
+                        loads=loads[:12],more=len(loads)>12,triggered=report["experience"]["triggered"])
+                    files[prefix+"review/engineering.json"] = (path,doc["review_file_sha256"])
+                except INVALID + (AttributeError,):
+                    version["reviewWarning"] = True
                 if (entry/("delivery-"+pin)).exists():
                     try:
                         folder = store.delivery(pin)
@@ -217,22 +216,8 @@ def snapshot():
                     doc = store.fetch(pin)
             try:
                 evidence(store,{v["key"].split("/")[1]:v for v in project["versions"]},files)
-                for version in project["versions"]:
-                    pointer=entry/("cases-"+version["key"].split("/")[1])
-                    if pointer.exists():
-                        summary=json.loads(read(pointer,limit=4096))
-                        saved={(e["case"],e["event"]) for e in version.get("evidence",[])}
-                        version["missingCases"]=[c["case_id"] for c in summary["cases"]
-                            if (c["case_id"],c["event"]) not in saved]
-                        version["moreCases"]=summary["total"]>len(summary["cases"])
             except INVALID + (AttributeError,):
                 project["evidenceWarning"]=True
-            try:
-                project["expiry"]=int(read(entry/"remote-expiry",limit=18))
-            except FileNotFoundError:
-                pass
-            except INVALID:
-                project["expiry"]=0
             projects.append(project)
             allowed.update(files)
         except INVALID:
@@ -261,7 +246,7 @@ def connections():
 def render(url, offline=False):
     projects, files, skipped = snapshot()
     data = dict(language=LANGUAGE,projects=projects,knowledge=KNOWLEDGE,skipped=skipped,live=url,
-                root=str(ROOT),storage=str(RUNS),offline=offline,paused=os.environ.get("I2P_OFFLINE")=="1")
+                root=str(ROOT),storage=str(RUNS),offline=offline)
     data["connections"] = connections()
     data["documents"] = documents(files)
     data["references"] = str(DOCS)
@@ -331,7 +316,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0<length<=8*1024*1024:
                     return self.respond(413)
                 try:
-                    result=submit(RUNS,CONFIG,sys.argv[5],json.loads(self.rfile.read(length)))
+                    result=submit(RUNS,ROOT,sys.argv[5],json.loads(self.rfile.read(length)))
                 except INVALID + (csv.Error,AttributeError,subprocess.SubprocessError):
                     return self.respond(409)
                 s.last=time.monotonic()
@@ -403,8 +388,7 @@ class Local(HTTPServer):
 
 def background():
     # Reuse only a viewer with the same code and outbound policy.
-    policy=hashlib.sha256(json.dumps([str(CORE),os.environ.get("I2P_OFFLINE"),
-        os.environ.get("I2P_ENGINEERING_ORIGIN")]).encode()).hexdigest()
+    policy=hashlib.sha256(json.dumps([str(CORE),os.environ.get("I2P_OFFLINE")]).encode()).hexdigest()
     # An OS lock disappears automatically when a host kills the viewer.
     lock = (ROOT/".workspace.lock").open("a+b")
     try:
@@ -441,10 +425,6 @@ def background():
             while time.monotonic()-s.last < 1800:
                 s.handle_request()
                 if INDEX.stat().st_mtime_ns!=stamp:
-                    # An older viewer may write its last offline index during upgrade.
-                    with INDEX.open("rb") as current:
-                        if not current.read(128).startswith(b"<!doctype html><!-- workspace-v2 -->"):
-                            ready(s.url,announce=False)
                     stamp = INDEX.stat().st_mtime_ns
                     s.last = time.monotonic()
         finally:

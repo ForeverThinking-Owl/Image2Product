@@ -7,8 +7,8 @@ import {createHash} from 'node:crypto'
 
 export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
 const payload=Object.keys(desktop.files).map(name=>'kernel/'+name)
-const local = [...payload,'desktop.lock.json','project.mjs','project.py','session.py','design_memory.py','decision.py','client-digest.mjs','inspection.py','inspection.mjs','engineering.json','remote.mjs','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace.py']
-const programs = [...local,'core.lock.json','image2project.mjs','mcp.mjs','runtime.mjs','software-mcp.mjs']
+const local = [...payload,'desktop.lock.json','project.mjs','project.py','session.py','design_memory.py','decision.py','client-digest.mjs','inspection.py','inspection.mjs','engineering.json','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace.py']
+const programs = [...local,'image2project.mjs','mcp.mjs','runtime.mjs','software-mcp.mjs']
 const instructions = ['SKILL.md','references/workflow.md']
 const under = (prefix, names) => names.map(name => prefix + name)
 const skill = 'skills/image2project/'
@@ -26,7 +26,7 @@ const layouts = new Map([
   ['image2project-doubao',{files:['plugin.json','com.doubao/cli.json',...under(skill,instructions)]}]
 ])
 
-export async function clientFiles(folder, lock) {
+export async function clientFiles(folder) {
   const layout = layouts.get(path.basename(folder))
   if (!layout || !(await fs.lstat(folder)).isDirectory()) throw Error('Unknown client package')
   const expected = new Set(layout.files)
@@ -41,16 +41,12 @@ export async function clientFiles(folder, lock) {
       }
       const guide = path.basename(folder)==='image2project-plugin' && name==='docs/LOCAL-RUNTIME.md'
       if (!entry.isFile() || (!expected.delete(name) && !guide)) throw Error('Unexpected client file: '+name)
-      if (entry.name==='core.lock.json' &&
-          !isDeepStrictEqual(JSON.parse(await fs.readFile(path.join(folder,name),'utf8')),lock)) {
-        throw Error('Stale client lock: '+name)
-      }
       const member = name.split('scripts/kernel/')[1]
       if (member || entry.name==='desktop.lock.json') {
         const body=await fs.readFile(path.join(folder,name))
-        if (desktop.core.protocol!==lock.protocol || (member
+        if (member
           ? createHash('sha256').update(body).digest('hex')!==desktop.files[member]
-          : !isDeepStrictEqual(JSON.parse(body),desktop))) throw Error('Unverified desktop component: '+name)
+          : !isDeepStrictEqual(JSON.parse(body),desktop)) throw Error('Unverified desktop component: '+name)
       } else if (/\.(?:py|m?js)$/.test(name)) {
         const code = await fs.readFile(path.join(folder,name),'utf8')
         const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bzipfile\b/

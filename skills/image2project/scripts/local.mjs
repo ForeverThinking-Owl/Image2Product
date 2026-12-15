@@ -16,7 +16,7 @@ export function pythonCandidates(){
 
 export function configuration(runtime,script,project) {
   const env={I2P_HOME:runtime.home,I2P_RUNS_ROOT:runtime.runsRoot,I2P_WORKSPACE:runtime.workspaceRoot}
-  for (const key of ['I2P_PYTHON','I2P_CAD_PYTHON','I2P_ENGINEERING_ORIGIN','I2P_LOCAL_WEB','I2P_OFFLINE']) if(process.env[key]) env[key]=process.env[key]
+  for (const key of ['I2P_PYTHON','I2P_CAD_PYTHON','I2P_LOCAL_WEB','I2P_OFFLINE']) if(process.env[key]) env[key]=process.env[key]
   return {mcpServers:{image2project:{command:process.execPath,args:[script,...(project?['project-mcp']:['mcp','--full'])],env}}}
 }
 
@@ -65,12 +65,10 @@ export function installation(env,profile,paths,io,create){
   }
   const join=paths.join
   const visible=join(profile,'Image2Project')
-  const hidden=join(profile,'.image2project')
   const has=(dir,file)=>io.existsSync(join(dir,file))
-  const oldDefault=has(visible,'.image2project-workspace')||has(visible,'Projects')||has(hidden,'runs')
-  let home=env.I2P_HOME||(oldDefault?hidden:visible)
+  let home=env.I2P_HOME||visible
   // Reuse a profile installation even if a D: drive is added later.
-  if(windows&&!env.I2P_HOME&&!oldDefault&&!has(visible,'Workspace')&&!has(visible,'Runtime')){
+  if(windows&&!env.I2P_HOME&&!has(visible,'Workspace')&&!has(visible,'Runtime')){
     const drive='D:\\Image2Project'
     // Never adopt another account's shared drive workspace. The exclusive
     // marker also tests actual write access on Windows, where W_OK is insufficient.
@@ -94,24 +92,20 @@ export function installation(env,profile,paths,io,create){
     }
   }
   home=paths.resolve(home)
-  const base=paths.relative(home,hidden)?join(home,'Workspace'):visible
+  const base=join(home,'Workspace')
   return {home,base,runtime:join(home,'Runtime')}
 }
 
 export function localPaths(env=process.env,create=false){
   const {home,base,runtime}=installation(env,homedir(),path,disk,create)
-  const previous=path.join(home,'runs')
-  const projects=path.join(base,'Projects')
-  const standard=!disk.existsSync(projects)&&disk.existsSync(previous)?previous:projects
+  const standard=path.join(base,'Projects')
   const runs=path.resolve(env.I2P_RUNS_ROOT||standard)
   const store=path.relative(standard,runs)?path.join('Stores',hash(runs).slice(0,12)):''
   const dir=path.join(base,store)
-  const legacy=!disk.existsSync(path.join(dir,'.layout-v2'))&&
-    (disk.existsSync(path.join(dir,'Documents'))||disk.existsSync(path.join(dir,'.image2project-workspace')))
-  const config=legacy?dir:path.join(home,'Config',store)
-  const resources=path.join(dir,legacy?'Documents':'Resources')
+  const config=path.join(home,'Config',store)
+  const resources=path.join(dir,'Resources')
   const knowledge=path.join(dir,'Knowledge')
-  return {home,dir,runs,runtime,config,resources,knowledge,legacy}
+  return {home,dir,runs,runtime,config,resources,knowledge}
 }
 
 // Refresh only our unmodified installer output. Leave custom files out of the viewer.
@@ -125,17 +119,7 @@ async function installConfig(runtime,config){
     const old=await fs.readFile(file,'utf8')
     if(old!==body){
       const proof=await stat(receipt)
-      if(proof){
-        if(!proof.isFile()||proof.size!==64||await fs.readFile(receipt,'utf8')!==hash(old))return null
-      }else{
-        // Older installers had no receipt. Match their exact layout and settings.
-        let script
-        try{script=JSON.parse(old).mcpServers.image2project.args[0]}catch{return null}
-        if(typeof script!=='string'||!path.isAbsolute(script))return null
-        const rel=path.relative(path.join(runtime.home,'plugins'),script).split(path.sep).join('/')
-        if(!/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?-[a-f0-9]{12}\/image2project-plugin\/skills\/image2project\/scripts\/image2project\.mjs$/.test(rel)||
-          old!==JSON.stringify(configuration(runtime,script,true),null,2)+'\n')return null
-      }
+      if(!proof||!proof.isFile()||proof.size!==64||await fs.readFile(receipt,'utf8')!==hash(old))return null
       await save(file,body)
     }
   }else{
@@ -145,7 +129,7 @@ async function installConfig(runtime,config){
   return file
 }
 
-async function folder(dir,legacy){
+async function folder(dir){
   await fs.mkdir(dir,{recursive:true,mode:0o700})
   if(!(await fs.lstat(dir)).isDirectory())throw Error('Use a dedicated workspace directory')
   // Never replace an unrelated index in a pre-existing folder.
@@ -154,25 +138,22 @@ async function folder(dir,legacy){
     for(const file of ['index.html','.local-session','.viewer.lock','.workspace-session','.workspace.lock']){
       if(await stat(path.join(dir,file)))throw Error('Choose an empty workspace')
     }
-    if(!legacy)await fs.writeFile(path.join(dir,'.layout-v2'),'2\n',{flag:'wx',mode:0o600}).catch(e=>{if(e.code!=='EEXIST')throw e})
     await fs.writeFile(marker,'Image2Project/1\n',{flag:'wx',mode:0o600}).catch(e=>{if(e.code!=='EEXIST')throw e})
   }
   if(!(await fs.lstat(marker)).isFile()||await fs.readFile(marker,'utf8')!=='Image2Project/1\n')throw Error('Invalid workspace')
 }
 
-async function prepareWorkspace({home,dir,runs,runtime,config,resources,knowledge,legacy}){
+async function prepareWorkspace({home,dir,runs,runtime,config,resources,knowledge}){
   await fs.mkdir(home,{recursive:true,mode:0o700})
   if(!(await fs.lstat(home)).isDirectory())throw Error('Use a dedicated installation directory')
-  await folder(dir,legacy)
+  await folder(dir)
   for(const target of [runtime,config,resources,knowledge,runs]){
     await fs.mkdir(target,{recursive:true,mode:0o700})
     if(!(await fs.lstat(target)).isDirectory())throw Error('Use real directories for projects and documents')
   }
-  // Opt into visible product folders only for a fresh desktop store.
-  if(path.relative(runs,path.join(dir,'Projects')) || disk.existsSync(path.join(runs,'.projects-v2')))return
   const marker=path.join(runs,'.image2project-journal')
   const entries=await fs.readdir(runs)
-  if(entries.length && !entries.includes(path.basename(marker)))return
+  if(entries.length && !entries.includes(path.basename(marker)))throw Error('Choose an empty dedicated project store')
   if(!entries.length){
     await fs.writeFile(marker,'Image2Project/1\n',{flag:'wx',mode:0o600}).catch(e=>{if(e.code!=='EEXIST')throw e})
   }
@@ -180,14 +161,14 @@ async function prepareWorkspace({home,dir,runs,runtime,config,resources,knowledg
 }
 
 export async function refresh(paths,root,python,web){
-  const {home,dir,runs,runtime,config,resources,knowledge,legacy}=paths
+  const {home,dir,runs,runtime,config,resources,knowledge}=paths
   await prepareWorkspace(paths)
   const script=fileURLToPath(new URL('./workspace.py',import.meta.url))
-  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE','I2P_PYTHON','I2P_ENGINEERING_ORIGIN','NODE_EXTRA_CA_CERTS'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
+  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE','I2P_PYTHON','NODE_EXTRA_CA_CERTS'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
   for(const exe of python?[python]:pythonCandidates()){
     try{
       const view=await new Promise((resolve,reject)=>{
-        const child=spawn(exe,['-IB',script,dir,runs,root,web==='0'?'offline':'live',process.execPath,config,resources,legacy?dir:knowledge],
+        const child=spawn(exe,['-IB',script,dir,runs,root,web==='0'?'offline':'live',process.execPath,config,resources,knowledge],
           {env,detached:true,stdio:['ignore','pipe','ignore'],windowsHide:true})
         const timer=setTimeout(()=>{child.kill();reject(Error('Workspace timeout'))},20000)
         child.once('error',err=>{clearTimeout(timer);reject(err)})
@@ -207,7 +188,7 @@ export async function refresh(paths,root,python,web){
         const {buffer}=await file.read(Buffer.alloc(prefix.length),0,prefix.length,0)
         if(!buffer.equals(prefix))throw Error('Workspace index unavailable')
       }finally{await file.close()}
-      return {home,runtime,config,root:dir,index,projects:runs,knowledge,resources,documents:resources,online:view.online}
+      return {home,runtime,config,root:dir,index,projects:runs,knowledge,resources,online:view.online}
     }catch(err){if(err.code!=='ENOENT')throw err}
   }
   throw Error('Python 3.10+ is required. Set I2P_PYTHON to the interpreter path.')
@@ -229,7 +210,7 @@ export async function localHome(runtime,config,open){
     child.on('error',()=>process.stderr.write('Open the local index manually.\n'))
     child.unref()
   }
-  return {ok:true,version:runtime.version,mode:'workspace',engineering:'local_first',...view,mcp,mcp_preserved:mcp===null,storage:runtime.runsRoot}
+  return {ok:true,version:runtime.version,mode:'workspace',engineering:'local',...view,mcp,mcp_preserved:mcp===null,storage:runtime.runsRoot}
 }
 
 export const fieldTool={

@@ -139,7 +139,7 @@ def tasks(ir,response,report,study,failures,gaps,pending):
     if not response["ok"] or response.get("notice"):
         add("RECONCILE","READY","HOST","Read the current revision and reconcile the request before another edit.",
             reason=response.get("error") or response.get("notice"))
-    elif response.get("next") in ("RETRY","RESUME","CHECK_DELIVERY","LEGACY"):
+    elif response.get("next") in ("RETRY","RESUME","CHECK_DELIVERY"):
         add("CHECK_DELIVERY","READY","HOST",response.get("guide",{}).get("instruction","Inspect delivery status before continuing."))
     needed = ir["required"]
     add("DEFINE","NEEDS_INPUT" if needed else "DONE","HOST","Resolve the missing design inputs from sourced facts.",missing=needed)

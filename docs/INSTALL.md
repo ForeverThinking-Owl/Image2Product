@@ -2,7 +2,7 @@
 
 Extract the complete archive. Install Node.js 20+ and Python 3.10+ with SQLite first. Automated Codex configuration uses Python 3.11+ for TOML validation. Use a trusted build and compare its SHA-256 with the delivery receipt.
 
-New projects, calculations and reviews run locally. The installer checks the local computation and reports CAD separately. For STEP, PDF and DXF use an approved Python environment with CadQuery, ezdxf and ReportLab. If needed, configure I2P_CAD_PYTHON with its absolute interpreter path before setup. See LOCAL-RUNTIME.md for compatibility and privacy.
+Projects, calculations and reviews run locally. The installer checks the local computation and reports CAD separately. For STEP, PDF and DXF use an approved Python environment with CadQuery, ezdxf and ReportLab. If needed, configure I2P_CAD_PYTHON with its absolute interpreter path before setup. See LOCAL-RUNTIME.md for runtime requirements and privacy.
 
 ## One-click setup
 
@@ -36,4 +36,4 @@ Use --no-open with --connect when no browser is available. A normal install open
 
 Existing custom entries and invalid files require review. The installer saves a private .bak beside any JSON or TOML file it replaces. Keep backups private, as they can contain other connectors' settings. DSH manages its own profile through its bundled command. For a nonstandard DSH installation set I2P_DSH_CLI to the absolute path of the Desktop resources/runtime/cli/bin/dsh command (dsh.cmd on Windows). Avoid installing a native plugin and MCP connector together in the same host.
 
-Supported temporary WorkBuddy test bindings are repointed to the permanent workspace. Old files stay in place. Back up the previous location before removing anything. Setup does not copy old projects, start engineering jobs, submit notes or approve tools. New projects use this computer. Existing service projects still send selected inputs to their origin. New notebooks keep both sharing switches off. Set I2P_OFFLINE=1 before launching the host to block service calls and submissions. Native hosts inherit their own environment.
+Setup checks the selected host and preserves unrelated settings. It leaves unrecognized bindings untouched. Projects, reviews and measurements stay on this computer. Optional field sharing starts disabled. Set I2P_OFFLINE=1 to pause field submissions. Native hosts inherit their own environment.

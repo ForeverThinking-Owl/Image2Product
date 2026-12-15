@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url'
 import {parseArgs} from 'node:util'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
-const {values:{set,cloud}}=parseArgs({options:{set:{type:'string'},cloud:{type:'string'}}})
+const {values:{set}}=parseArgs({options:{set:{type:'string'}}})
 const read=file=>fs.readFile(file,'utf8')
 const version=(await read(path.join(root,'VERSION'))).trim()
 function parts(value) {
@@ -30,8 +30,7 @@ async function plan(name,pattern,old=version,next=set) {
 }
 await plan('VERSION',/^()(\S+)/)
 for(const file of ['package.json','RELEASE.json','plugin.json','qwen-extension.json','.codex-plugin/plugin.json',
-  '.claude-plugin/plugin.json','platforms/dsh/package.json','platforms/doubao/plugin.json',
-  ...(cloud?[path.resolve(cloud,'package.json')]:[])])await plan(file,/("version":\s*")([^"]+)/)
+  '.claude-plugin/plugin.json','platforms/dsh/package.json','platforms/doubao/plugin.json'])await plan(file,/("version":\s*")([^"]+)/)
 const channel=v=>v.split('-')[1]?.split('.')[0]??'stable'
 await plan('RELEASE.json',/("channel":\s*")([^"]+)/,channel(version),channel(set??version))
 await plan('skills/image2project/scripts/runtime.mjs',/(export const pluginVersion=')([^']+)/)

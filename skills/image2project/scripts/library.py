@@ -37,11 +37,8 @@ def atomic(path, data):
 
 
 def project_parent(root):
-    marker = root/".image2project-journal"
-    if root.name=="Projects" and not os.path.lexists(root/".projects-v2") and os.path.lexists(marker):
-        require(read(marker,limit=64)==b"Image2Project/1\n")
-        return root
-    return directory(root,".projects-v2")
+    require(read(root/".image2project-journal",limit=64)==b"Image2Project/1\n")
+    return root
 
 
 def is_local(folder):
@@ -56,6 +53,7 @@ class Projects:
     def __init__(self,root,key):
         require(re.fullmatch("[a-f0-9]{32}",key))
         self.folder=directory(project_parent(root),key)
+        require(is_local(self.folder))
 
     def load(self):
         pin=read(self.folder/"HEAD",limit=64).decode()
@@ -71,18 +69,18 @@ class Projects:
         folder=directory(self.folder,pin)
         doc=json.loads(read(folder/"project.json",pin))
         require(doc["project_id"]==self.folder.name and doc["schema_version"]=="i2p-project/1.0")
+        require(all(k in doc for k in ("desktop_core","review_sha256","review_file_sha256")))
         read(folder/"index.html",doc["page_sha256"])
         return doc
 
     def delivery(self,pin):
-        token=read(self.folder/("delivery-"+pin),limit=164).decode()
-        require(re.fullmatch("(?:job-[0-9a-f]{160}|dir-[0-9a-f]{96})",token))
+        token=read(self.folder/("delivery-"+pin),limit=100).decode()
+        require(re.fullmatch("dir-[0-9a-f]{96}",token))
         folder=directory(self.folder,token[:36])
         manifest=json.loads(read(folder/"manifest.json",token[36:100]))
         files=manifest["files"]
         require(manifest["revision_sha256"]==pin and files["project.json"]==pin)
-        if token.startswith("dir-"):
-            require({p.name for p in folder.iterdir()}==set(files)|{"manifest.json"})
+        require({p.name for p in folder.iterdir()}==set(files)|{"manifest.json"})
         for name,digest in files.items():
             require(re.fullmatch("[a-zA-Z0-9_][a-zA-Z0-9_.-]*",name) and re.fullmatch("[a-f0-9]{64}",digest))
             read(folder/name,digest)

@@ -16,11 +16,11 @@ const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
 const stat=file=>fs.lstat(file).catch(e=>{if(e.code!=='ENOENT')throw e})
 const read=file=>fs.readFile(file,'utf8')
 const schema='i2p-client-build/1'
-async function inventory(dir,core){
+async function inventory(dir){
   const files={}
   for(const name of folders){
     const folder=path.join(dir,name)
-    for(const file of await clientFiles(folder,core)){
+    for(const file of await clientFiles(folder)){
       files[name+'/'+file]=sha(await fs.readFile(path.join(folder,file)))
     }
   }
@@ -37,10 +37,9 @@ async function verify(dir){
   const content=await read(file)
   const meta=JSON.parse(content)
   const version=(await read(path.join(root,'VERSION'))).trim()
-  const lock=JSON.parse(await read(path.join(root,'skills/image2project/scripts/core.lock.json')))
   const installer=path.join(dir,installerName)
-  if(meta.schema!==schema||meta.version!==version||!isDeepStrictEqual(meta.core,lock)||!isDeepStrictEqual(meta.local_core,desktop.core)||
-     !isDeepStrictEqual(await inventory(dir,lock),meta.files)||
+  if(meta.schema!==schema||meta.version!==version||!isDeepStrictEqual(meta.core,desktop.core)||
+     !isDeepStrictEqual(await inventory(dir),meta.files)||
      await read(installer)!==await desktopSource(dir))throw Error('Build inventory mismatch')
   const result=JSON.parse(execFileSync(process.execPath,[installer,'--verify'],{encoding:'utf8'}))
   if(!result.verified||result.version!==version)throw Error('Installer verification failed')
@@ -57,7 +56,7 @@ async function build(){
     const stage=path.join(lock,'dist')
     const metadata=await buildPackages(stage)
     await fs.writeFile(path.join(stage,installerName),await desktopSource(stage))
-    const info={schema,...metadata,files:await inventory(stage,metadata.core)}
+    const info={schema,...metadata,files:await inventory(stage)}
     await fs.writeFile(path.join(stage,'BUILD.json'),JSON.stringify(info,null,2)+'\n')
     const receipt=await verify(stage)
     const old=await stat(dist)

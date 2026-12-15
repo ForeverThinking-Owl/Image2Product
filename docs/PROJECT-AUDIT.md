@@ -10,8 +10,8 @@ Ordinary project responses include a compact design summary with priority groups
 
 | Field | Meaning |
 | --- | --- |
-| `audit.consistency` | MATCH means that the current model can be reproduced from stored inputs and passes the cross-record checks. INCOMPLETE indicates missing geometry or older coverage. MISMATCH identifies changed or conflicting records. |
-| `audit.delivery` | PENDING until exported. SEALED describes a design snapshot inside the package. VERIFIED on a live audit requires the stored manifest, matching folder entries and supported engineering checks. INVALID or FAILED requires investigation. LEGACY indicates limited coverage. |
+| `audit.consistency` | MATCH means that the current model can be reproduced from stored inputs and passes the cross-record checks. INCOMPLETE indicates missing geometry. MISMATCH identifies changed or conflicting records. |
+| `audit.delivery` | PENDING until exported. SEALED describes a design snapshot inside the package. VERIFIED on a live audit requires the stored manifest, matching folder entries and supported engineering checks. INVALID or FAILED requires investigation. |
 | `audit.stages` | Separate decisions for design, CAD, cutting, cost, assembly, inspection and package delivery. A dimensionally rejected interface can still have a valid STEP file. |
 
 BLOCK identifies a failed screen or unavailable result for the named stage. REVIEW calls for an input, assumption or unresolved case. VERIFY identifies a remaining evidence obligation. CLEAR is limited to the implemented checks. Priorities use the most restrictive result per stage. The counts refer to groups. Each group retains its targets, responsible role and proposed action. Where available, failed criteria retain measured or computed values, units, intervals, limits and sources.
@@ -34,6 +34,6 @@ For example, if two pin joints violate the same clearance criterion, show the si
 | risks.csv | One row per issue group with stage, targets, owner and action |
 | traceability.csv | One row per part with material, dimensions, drawing and BOM references, stock placement, joints, fittings, operations, assembly steps and inspection IDs |
 
-The export snapshot excludes live specimen events. Its file count covers the checked engineering inputs before adding the four audit files. The live count includes those files when present and excludes the manifest. The latest query returns paths under `files.audit_report`, `files.audit_data`, `files.risks` and `files.traceability`. Older deliveries retain their original inventories. An inspection-plan-era project can be checked without retrofitting a snapshot into its folder.
+The export snapshot excludes live specimen events. Its file count covers the checked engineering inputs before adding the four audit files. The live count includes all four files and excludes the manifest. The latest query returns paths under `files.audit_report`, `files.audit_data`, `files.risks` and `files.traceability`. Older deliveries retain their original inventories. An inspection-plan-era project can be checked without retrofitting a snapshot into its folder.
 
 Digests detect drift against the local records. They do not establish external authorship or protect against replacement of the entire store. Local verification leaves production release at NONE and machine execution disabled. Review actual tooling, installation, materials, load conditions and physical evidence separately.
