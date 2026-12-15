@@ -231,6 +231,41 @@ def panels(row):
                  normal="z" if p["role"] == "deck" else row["spec"]["span_axis"]) for p in row["members"]]
 
 
+def pair_rows(study):
+    """Pick a consistent reference within one study. Never combine candidate IDs across studies."""
+    grid = study.get("grid")
+    originals = [r for r in study["candidates"] if not grid or r["id"] in grid["checked"]]
+    rows = originals+(grid["supplement"] if grid else [])
+    ready = [r for r in rows if r["metrics"].get("deflection_mm") is not None and r.get("beam_cases")]
+    if len(ready)<2:
+        return None,[]
+    references = [r for r in originals if r in ready and not set(r["failed_metrics"])-{"deflection_mm"}]
+    if not references:
+        return None,[]
+    base = min(references,key=lambda r:r["metrics"]["deflection_mm"])
+    choices = [r for r in ready if r!=base]
+    choices.sort(key=lambda r:(r["status"]!="WITHIN_ASSUMPTIONS",r["metrics"]["deflection_mm"],r["id"]))
+    return base,choices
+
+
+def tradeoff(base,other):
+    a,b = base["spec"],other["spec"]
+    changed = {k:[a.get(k),b.get(k)] for k in sorted(a.keys()|b.keys()) if a.get(k)!=b.get(k)}
+    keys = ("deck_deflection_mm","rail_deflection_mm","deflection_mm","clear_height_mm","opening_mm","volume_mm3")
+    am,bm = base["metrics"],other["metrics"]
+    delta = {k:bm[k]-am[k] for k in keys if am.get(k) is not None and bm.get(k) is not None}
+    ref = {x["target"]:x for x in base["beam_cases"]}
+    affected = []
+    for beam in other["beam_cases"]:
+        old = ref.get(beam["target"])
+        if old and old["inputs"]!=beam["inputs"]:
+            affected.append(dict(member=beam["target"],inputs={k:[old["inputs"].get(k),v]
+                            for k,v in beam["inputs"].items() if old["inputs"].get(k)!=v}))
+    return dict(reference=base["id"],candidate=other["id"],changed_sections=changed,delta=delta,
+                reports=[base["report_sha256"],other["report_sha256"]],beam_input_changes=affected,
+                scope="CONCEPT_ONLY",supplemental=other.get("method")=="GRID_ONLY")
+
+
 def handoff(response, study, guided):
     """Separate the project verdict from the conditional screen of alternative load paths."""
     eligible = [row["id"] for row in study["candidates"] if row["panel_draft"]]
@@ -265,6 +300,9 @@ def handoff(response, study, guided):
         if not lead:
             action = "REVIEW_CONCEPT"
     result = dict(study, next=action, panel_drafts=eligible, instruction=message)
+    reference,choices = pair_rows(study)
+    if choices:
+        result["tradeoff"] = dict(tradeoff(reference,choices[0]),study_sha256=study["study_sha256"])
     if lead in eligible:
         result["concept_draft"] = dict(study_sha256=study["study_sha256"], candidate_id=lead)
     if guided:

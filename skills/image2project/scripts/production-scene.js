@@ -67,6 +67,124 @@ function station(T,m,root){
   const value=x=>Array.isArray(x)?x.map(value).join(' / '):typeof x==='object'&&x!==null?JSON.stringify(x):num(x)
   const statusName=x=>({FAIL:t('Failed · hold','未通过 · 暂停'),INCOMPLETE:t('Evidence missing','缺少依据'),
     REVIEW:t('Review','待复核'),WITHIN_ASSUMPTIONS:t('Within assumptions','仅在假设内满足')})[x]||x
+  // Charts use archived results. A changed display scale never changes a check.
+  let reviewView='calculation',magnify=1,flowing=true
+  const reviewLabels=()=>({calculation:t('Model','受力模型'),curve:t('Deflection','挠度曲线'),
+    path:t('Load path','传力路径'),compare:t('Revisions','前后对比')})
+  function supported(c,k){
+    return k==='calculation'||k==='curve'&&!!c.load?.profile||k==='path'&&!!c.path?.branches?.length||
+      k==='compare'&&!!c.comparison
+  }
+  const reviewFlat=()=>mode===6&&(checks[index].floor||reviewView!=='calculation')
+  const fieldName=k=>({span_mm:t('Span','跨度 mm'),thickness_mm:t('Thickness','厚度 mm'),depth_mm:t('Depth','板深 mm'),
+    load_N:t('Load N','载荷 N'),load_basis:t('Load basis','载荷定义'),material:t('Material','材料'),supports:t('Supports','支承'),
+    modulus_MPa:t('Modulus MPa','弹性模量 MPa'),limit:t('Limit mm','限值 mm'),point_loads:t('Point loads','集中力'),
+    gravity_m_s2:t('Gravity','重力加速度'),mass_kg:t('Mass kg','质量 kg'),center_of_mass_mm:t('Center of mass','重心 mm'),
+    friction_coefficient:t('Friction coefficient','摩擦系数'),floor_contacts_mm:t('Contacts','支承点 mm'),
+    min_tipping_margin_mm:t('Min. edge distance','最小边距 mm')})[k]||k
+  function traceCard(c){
+    const a=c.trace
+    if(!a)return ''
+    let html='<details class="answer"'+(c.status==='FAIL'?' open':'')+'><summary>'+t('Check the cause','追溯输入与假设')+'</summary>'
+    const tip={
+      max_deflection:t('Verify total load and grain direction. Compare span and thickness first. Recheck access, weight and fittings.',
+        '先核总载与材料方向。对比缩短跨度或加厚的方案，同时复核净空、重量与五金。'),
+      tipping:t('Verify support polygon, mass center, force and application height.','先核实支承边界、重心、外力及施力高度。'),
+      sliding:t('Verify contact material, friction and lateral loads.','核对接触材料、摩擦系数及水平载荷。'),
+      distributed_joint_force:t('Match both boards to the rated fitting.','核对五金与两侧板材的额定承载依据。')
+    }
+    html+='<p>'+esc(tip[c.metric]||a.verify)+'</p><small>'+t('Model dependencies only. Verify physical causes separately.',
+      '这里列出计算依赖。实际失效原因须由试件验证。')+'</small>'
+    for(const [k,v] of Object.entries(a.inputs))html+=fact(fieldName(k),value(v))
+    if(a.material_trials.length){
+      html+='<p>'+t('Core material trials · same geometry and load','Core 材料试算 · 几何与载荷不变')+'</p>'
+      for(const x of a.material_trials)html+=fact(x.id,num(x.result_mm)+' mm · '+num(x.modulus_MPa)+' MPa · '+value(x.source))
+    }
+    return html+'</details>'
+  }
+  function revisionCard(c){
+    if(!c.comparison)return ''
+    const d=c.comparison
+    let html='<details class="answer"'+(reviewView==='compare'?' open':'')+'><summary>'+t('Changed inputs','输入差异')+'</summary>'
+    if(d.conditions_changed)html+='<p class="alert">'+t('Load case or criteria changed. Do not attribute the difference to geometry alone.',
+      '工况或限值有变化，不能把结果差异单独归因于结构。')+'</p>'
+    if(d.source_changed)html+='<small>'+t('Evidence sources changed.','取值依据有变化。')+'</small>'
+    for(const [k,x] of Object.entries(d.changed))html+=fact(fieldName(k),value(x.before)+' → '+value(x.after))
+    if(!Object.keys(d.changed).length)html+=t('No change in listed inputs.','所列输入一致。')
+    return html+'</details>'
+  }
+  function curveScene(c){
+    const b=c.load,L=b.span_mm,ratio=560/L
+    // Span is drawn to scale. Only vertical displacement is magnified.
+    const maxZoom=170/(ratio*Math.max(c.value,c.limit))
+    const z=1+(Math.max(1,maxZoom)-1)*magnify
+    const sy=ratio*Math.min(maxZoom,z),y=154,peak=y+c.value*sy,limit=y+c.limit*sy
+    const xy=b.profile.map((a,i)=>[80+560*i/(b.profile.length-1),y+a*c.value*sy])
+    const hue=c.status==='FAIL'?'#ac451b':'#09675f'
+    let svg=text([360,30],c.target+' · '+t('Uniform load','均布总载')+' '+num(b.load_N)+' N')+
+      text([360,65],t('Vertical scale ×','竖向位移 ×')+num(+(sy/ratio).toFixed(3))+'   /   '+t('Static estimate','静力试算'))
+    for(let i=0;i<9;i++){
+      const x=80+i*70
+      svg+=line([x,90],[x,137],'#668687',2)+'<path d="M'+(x-5)+' 128l5 10 5-10" fill="#668687"/>'
+    }
+    svg+='<polygon points="80,154 '+xy.join(' ')+' 640,154" fill="'+hue+'" opacity=".10"/>'+
+      line([60,y],[660,y],'#214e55',3)+line([55,limit],[665,limit],'#986b11',2,'8 5')+
+      '<path d="M'+xy.join(' L')+'" fill="none"'+style(hue,4)+'/>'+
+      line([360,y],[360,peak],hue,2,'3 3')+circle([360,peak],6,hue)
+    for(const x of [80,640])svg+='<path d="M'+x+' 155l-13 22h26z" fill="#174b51"/>'
+    svg+=line([80,364],[640,364],'#6b8988')+badge([360,364],'L = '+num(L)+' mm')+
+      text([360,411],t('Midspan peak ','跨中峰值 ')+num(c.value)+' mm   /   '+t('Dashed limit ','虚线限值 ')+num(c.limit)+' mm')+
+      text([360,456],t('Simple supports · uniform load · elastic bending','简支 · 均布载荷 · 弹性弯曲'))
+    return svg
+  }
+  function pathScene(c){
+    const p=c.path
+    const wire=(a,b)=>line(a,b,'#b2cfca',6)+'<g class="'+(flowing?'running':'')+'">'+line(a,b,'#006d61',3,'9 12')+'</g>'
+    let svg=text([360,28],t('Load distribution · schematic','节点分配 · 传力示意'))+
+      badge([360,75],p.target+'   '+num(p.load_N)+' N',true)
+    p.branches.forEach((b,j)=>{
+      const x=180+360*j
+      svg+=wire([360,96],[x,147])+badge([x,164],b.joint+'   '+num(b.reaction_N)+' N')
+      const rows=b.positions,n=rows.length
+      if(!n)svg+=text([x,265],t('Distribution unverified','受力分配待核实'))
+      const visible=n>4?[...rows].sort((a,b)=>b.vertical_N-a.vertical_N).slice(0,3):rows
+      if(n>4)svg+=text([x,211],t('Top 3 · all in panel','前三项 · 详见侧栏'))
+      for(let i=0;i<visible.length;i++){
+        const pt=visible[i],y=214+126*(i+.5)/visible.length
+        const f=Object.values(calc.features).find(v=>v.connector===pt.id&&v.part===b.route[2])
+        const label=f?f.part+' / '+f.mark:'Y '+num(pt.y_mm)
+        svg+=line([x-143,y],[x-119,y],'#0a6e63',2)+
+          '<g'+(f?' data-act="op'+f.step+'" style="cursor:pointer"':'')+'><title>'+esc(pt.id)+'</title>'+
+          '<rect x="'+(x-120)+'" y="'+(y-15)+'" width="256" height="30" rx="5" fill="#fff"/>'+
+          text([x-111,y],label,'dim','start')+text([x+125,y],num(+pt.vertical_N.toFixed(4))+' N','dim','end')+'</g>'
+      }
+      svg+=wire([x,180],[x-143,190])+wire([x-143,190],[x-143,374])+line([x-143,374],[x-108,374],'#0a6e63',2)+
+        text([x,374],b.route.slice(2).join(' → '))+
+        text([x,416],b.capacity_N==null?t('Rating missing','额定承载缺证'):t('Reserve ','余量 ')+num(b.reserve_N)+' N')
+    })
+    return svg+text([360,465],t('Lines show transfer order only.','虚线仅示传递顺序，速度无物理含义。'))
+  }
+  function comparisonScene(c){
+    const old=c.before,items=[old,c],unit=c.metric==='sliding'?'N':c.unit||''
+    const result=x=>c.metric==='sliding'?x.margin:x.value
+    const limit=x=>c.metric==='sliding'?0:x.limit
+    const values=items.flatMap(x=>[result(x),limit(x)]).filter(Number.isFinite)
+    const lo=Math.min(...values,0),hi=Math.max(...values,0),px=x=>80+560*(x-lo)/(hi-lo||1)
+    let svg=text([360,32],c.target+' · '+(c.metric==='sliding'?t('Sliding reserve','抗滑余量'):metric(c)))+
+      text([360,68],t('Revision history · common scale','版本追溯 · 统一标尺'))
+    items.forEach((x,i)=>{
+      const y=158+i*148,v=result(x),z=limit(x),rev=i?calc.revision:calc.previous.revision
+      svg+=text([80,y-36],'V'+rev+' · '+x.id+'   '+value(v)+' '+unit,'dim','start')+
+        text([640,y-36],statusName(x.status),'dim','end')+
+        line([80,y],[640,y],'#c9dcd9',15)+line([px(0),y-11],[px(0),y+11],'#628183',2)
+      if(Number.isFinite(v))svg+=line([px(0),y],[px(v),y],x.status==='FAIL'?'#af431b':'#006e60',15)
+      if(Number.isFinite(z))svg+=line([px(z),y-16],[px(z),y+16],'#153846',4)+
+        text([360,y+37],t('Limit ','限值 ')+value(z)+' '+unit)
+    })
+    return svg+text([360,407],c.comparison.conditions_changed?
+      t('Changed conditions · review inputs','工况或限值发生变化 · 请核对输入'):t('Check assumptions and scope.','请核对假设和适用范围。'))+
+      text([360,452],t('Both verdicts remain independent.','两个版本分别判定，历史意见不转入新版。'))
+  }
   function calcCard(c,choices,heading){
     const stage=calc.stages[c.stage],b=c.load,path=c.path
     const unit=c.unit?' '+c.unit:''
@@ -75,11 +193,12 @@ function station(T,m,root){
       '<div class="'+(c.status==='WITHIN_ASSUMPTIONS'?'lead':'alert')+'">'+esc(statusName(c.status))+'</div>'+
       '<div>'+fact(t('Core result','计算结果'),value(c.value)+unit)+fact(t('Limit','限值'),(c.operator||'')+' '+value(c.limit)+unit)+
       fact(t('Margin','余量'),value(c.margin)+unit)+'</div>'
+    html+=revisionCard(c)
     if(c.before&&calc.previous.facts_changed)html+='<small>'+t('Inputs changed. Recheck the load case.','输入已变，须重新核对工况。')+'</small>'
     if(c.before)html+=fact(t('Prior / limit','上版值 / 限值'),'V'+calc.previous.revision+' · '+value(c.before.value)+' / '+value(c.before.limit)+unit+' · '+statusName(c.before.status))
     if(b){
       html+='<div class="lead"><b>δ = 5WL³ / (384EI)</b><br>I = bh³ / 12</div>'+
-        '<div>'+fact(t('Uniform total W','均布总载 W'),num(b.load_N)+' N · '+b.load_basis)+fact('L × b × h',dims(b.dimensions_mm)+' mm')+
+        '<div>'+fact(b.load_basis==='PAYLOAD_ONLY'?t('Payload only','仅净载'):t('Uniform total W','均布总载 W'),num(b.load_N)+' N · '+b.load_basis)+fact('L × b × h',dims(b.dimensions_mm)+' mm')+
         fact('E',num(b.modulus_MPa)+' MPa · '+b.material)+fact(t('Peak stress','弯曲应力峰值'),num(b.stress_MPa)+' MPa')+'</div>'+
         '<small>'+t('Simply supported elastic span. No creep, shear or joint failure model.','简支、线弹性、均布总载。未计蠕变、剪切或节点破坏。')+'</small>'
     }
@@ -99,8 +218,9 @@ function station(T,m,root){
     }
     if(c.floor)html+=fact(t('Projected center','合力作用点投影'),dims(c.floor.center)+' mm')+
       fact(t('Sliding reserve','抗滑余量'),num(c.floor.case.sliding_reserve_N)+' N')
-    const missing=[...new Set([...(c.missing||[]),...(path?.missing||[])])]
+    const missing=[...new Set([...(c.missing||[]),...(path?.missing||[]),...(c.trace?.missing||[])])]
     if(missing.length)html+='<div class="alert">'+t('Missing · ','缺项 · ')+esc(missing.map(k=>k==='matched_joint_rating'?t('Matching fitting capacity and stock','缺少与板材及五金型号匹配的额定承载依据'):k).join(' / '))+'</div>'
+    html+=traceCard(c)
     html+=fact(t('Plugin action','插件建议'),stage.next_action)+fact(t('Agent · stage','Agent · 本阶段'),stage.host||t('No opinion','暂无意见'))
     if(stage.unresolved.length)html+=fact(t('Open at stage','本阶段未结事项'),stage.unresolved.join(' / '))
     if(calc.open_findings.some(x=>x.check_ids.includes(c.id)))
@@ -154,7 +274,7 @@ function station(T,m,root){
         const p=point(f,.5)
         svg+=arrow([p[0],p[1]-42],p,'#ae481c')
       }
-      svg+=text([top[0],top[1]-66],t('Total ','合计 ')+num(c.load.load_N)+' N')
+      svg+=text([top[0],top[1]-66],(c.load.load_basis==='PAYLOAD_ONLY'?t('Payload ','仅净载 '):t('Total ','合计 '))+num(c.load.load_N)+' N')
     }
     for(const branch of c.path?.branches||[]){
       const p=branch.route.map(name=>group.get(name)).find(mesh=>mesh&&mesh!==target)
@@ -175,12 +295,12 @@ function station(T,m,root){
   const detail=cuts.filter(c=>!c.review_only).sort((a,b)=>a.step-b.step)
   const issues=m.access.conflicts
   const assemblyTopics=['assembly','pick','anchor','prefit','align','insert','seating','driver','verify','hold']
-  const guideActions={calculation:'Review the calculation',face:'Identify the entry face',datum:'Trace the zero',section:'Check the section',joint:'Identify the fitting',assembly:'Check placement',interference:'Find the blocker',inspect:'Verify limits'}
+  const guideActions={curve:'Deflection',path:'Load transfer',compare:'Revision history',calculation:'Review the calculation',face:'Identify the entry face',datum:'Trace the zero',section:'Check the section',joint:'Identify the fitting',assembly:'Check placement',interference:'Find the blocker',inspect:'Verify limits'}
   let evidenceChanged=false,feedback=null,slice=0,showPin=true,lesson=null,follow=true,lastCue='',returnQuestion=-1
   function applyLesson(l){
     if(!l||(!Object.hasOwn(guideActions,l.topic)&&!assemblyTopics.includes(l.topic))||!Number.isInteger(l.step)||l.step<1)return
     const idx=detail.findIndex(c=>c.step===l.step)
-    const k=l.topic==='calculation'?6:l.topic==='interference'?5:assemblyTopics.includes(l.topic)?2:['joint','section'].includes(l.topic)?4:1
+    const k=Object.hasOwn(reviewLabels(),l.topic)?6:l.topic==='interference'?5:assemblyTopics.includes(l.topic)?2:['joint','section'].includes(l.topic)?4:1
     const target=k===4?idx:l.step-1
     if(target<0||target>=[data.length,ops.length,fit.length,qa.length,detail.length,issues.length,checks.length][k])return
     if(k===2&&l.topic!=='assembly'&&(l.topic==='seating'?!fit[target].seating_view:!fit[target].phases.includes(l.topic)))return
@@ -398,6 +518,11 @@ function station(T,m,root){
     }
     if(mode===4){
       get('drawing').innerHTML=cutSection(m,detail[index],slice,showPin,{num,t,text,line,badge,esc})
+      return
+    }
+    if(mode===6&&reviewView!=='calculation'){
+      const render={curve:curveScene,path:pathScene,compare:comparisonScene}[reviewView]
+      get('drawing').innerHTML=render(checks[index])
       return
     }
     if(mode===6&&checks[index].floor){
@@ -649,11 +774,15 @@ function station(T,m,root){
     qa=questions()
     const views=[t('Identify','识件'),t('Machine','加工'),t('Rehearse','装配演练'),t('Explain','复述'),t('Section','剖视'),t('Rejected paths','受阻方向')+' '+issues.length,t('Review','计算审阅')]
     const sectional=mode===2&&(trial.teaching()||trial.local>=0)
-    const tools=sectional||mode===6&&checks[index].floor?'':mode===4?btn('center',t('Center section','中心剖面')):mode===5?btn('mode0',t('Parts','返回识件')):btn('reset',t('Reset','复位'))+btn('minus','−')+btn('plus','＋')+(mode===0?btn('apart',t('Separate','分解'),apart):'')
+    const reviewBar=mode===6?'<div class="bar check-tabs">'+Object.entries(reviewLabels()).filter(([k])=>supported(checks[index],k))
+      .map(([k,name])=>btn('review-'+k,name,reviewView===k)).join('')+
+      (reviewView==='curve'?'<label>'+t('Scale','放大')+' <input id="amplify" type="range" min="0" max="100" value="'+Math.round(magnify*100)+'"></label>':'')+
+      (reviewView==='path'?btn('flow',flowing?t('Pause','暂停流动'):t('Play','播放传力')):'')+'</div>':''
+    const tools=sectional||reviewFlat()?'':mode===4?btn('center',t('Center section','中心剖面')):mode===5?btn('mode0',t('Parts','返回识件')):btn('reset',t('Reset','复位'))+btn('minus','−')+btn('plus','＋')+(mode===0?btn('apart',t('Separate','分解'),apart):'')
     root.innerHTML='<div class="identity">'+(m.modified?'<span>'+t('Recheck changes ','改版复核 ')+m.modified+'</span>':'')+
       esc(m.brief)+'</div><div class="bar tabs"><strong>'+t('Workshop 3D','三维工艺交底')+'　<small style="display:inline">V'+m.revision+' · mm</small></strong>'+
       [0,1,4,2,5,6,3].map(k=>btn('mode'+k,views[k],k===mode,(k===2&&!fit.length)||(k===4&&!detail.length)||(k===5&&!issues.length))).join('')+'</div>'+
-      '<div class="zone"><div class="view"><div class="bar"><div class="bar">'+tools+'</div><small>'+
+      '<div class="zone"><div class="view">'+reviewBar+'<div class="bar"><div class="bar">'+tools+'</div><small>'+
       (mode===6?t('Evidence only · force arrows are symbolic','审阅示意 · 箭头表示载荷方向，不按力值缩放'):sectional?t('Joint · local section','连接 · 局部剖视'):mode===4?t('Selected feature · nominal section','当前特征 · 名义截面'):mode===5?t('Blocked directions','受阻方向'):mode===0?t('Drag to orbit · tap to select','拖动旋转 · 点选零件或孔位'):t('Drag to orbit · reset to align','拖动旋转 · 复位对正'))+'</small></div>'+
       '<svg id="drawing" viewBox="0 0 720 494" role="img" tabindex="0" aria-label="'+esc(focus())+' · '+(mode===4||mode===5?views[mode]:t('3D model. Arrow keys rotate.','三维模型，方向键旋转。'))+'"></svg>'+
       '<small>'+t('Nominal geometry only · no threads, complete hinge shapes or toolpaths','仅供核对名义几何 · 不含螺纹牙型、完整铰链外形及机床刀路')+
@@ -674,10 +803,17 @@ function station(T,m,root){
     if((view===2&&!fit.length)||(view===4&&!detail.length)||(view===5&&!issues.length))return
     slice=0;showPin=keep?lesson?.topic!=='section':true
     mode=view;index=clamp(n,0,total()-1);apart=false
+    reviewView=mode===6&&supported(checks[index],topic)?topic:'calculation'
     if(mode===2)trial.reset(fit[index],topic)
     setCamera();redraw()
   }
   function action(cmd){
+    if(mode===6&&cmd.startsWith('review-')){
+      const k=cmd.slice(7)
+      if(supported(checks[index],k)){reviewView=k;redraw()}
+      return
+    }
+    if(mode===6&&cmd==='flow'){flowing=!flowing;return redraw()}
     if(mode===2&&trial.action(cmd))return
     if(mode===5&&cmd==='restore')return trial.restore()
     if(cmd==='pin'){showPin=!showPin;return redraw()}
@@ -730,9 +866,9 @@ function station(T,m,root){
     if(button)action(button.dataset.act)
   })
   root.addEventListener('change',ev=>{if(ev.target.id==='choices')go(mode,+ev.target.value)})
-  root.addEventListener('input',ev=>{if(ev.target.id==='slice'){slice=ev.target.value/100;draw()}else if(ev.target.id==='slide'&&mode===2)trial.seek(ev.target.value/100)})
+  root.addEventListener('input',ev=>{if(ev.target.id==='amplify'){magnify=clamp(+ev.target.value/100,0,1);draw()}else if(ev.target.id==='slice'){slice=ev.target.value/100;draw()}else if(ev.target.id==='slide'&&mode===2)trial.seek(ev.target.value/100)})
   const rotate=(x,y)=>{
-    if(mode===4||mode===5||mode===6&&checks[index].floor||mode===2&&(trial.teaching()||trial.local>=0))return
+    if(mode===4||mode===5||reviewFlat()||mode===2&&(trial.teaching()||trial.local>=0))return
     angle-=x;pitch=clamp(pitch+y,-1.57078,1.57078)
     draw()
   }

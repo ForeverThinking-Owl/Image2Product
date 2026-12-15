@@ -354,7 +354,15 @@ def agent_step(doc, report, view, stage, missing, detail):
     if failures:
         step.update(failures=failures[:4], failure_count=len(failures))
         if ir.get("quality"):
+            from calculation_view import trace
             step["locate"] = dict(resume,reply="production guide calculation "+failures[0]["id"])
+            step["traces"] = []
+            for failed in failures[:4]:
+                row = report["checks"][int(failed["id"][1:])-1]
+                basis = trace(ir,row,report["structural_reasoning"])
+                if basis:
+                    step["traces"].append(dict(id=failed["id"],target=row["target"],metric=row["metric"],
+                                               report_sha256=report["report_sha256"],**basis))
     if focus["next_action"] in ("CHECK_RECORDS","CHECK_HOST_HISTORY"):
         step.update(instruction="Inspect the reported records before relying on this revision.")
     elif failures:

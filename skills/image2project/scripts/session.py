@@ -309,7 +309,9 @@ class Session:
                 stations=production_guide.handoff(doc["product_ir"],not self.guided))
             response["guide"]["instruction"] = ("Open the matching guide. Identify the part, datum and prerequisite. "
                 "Inspect production_guide.calculation. To focus a check use production guide calculation Vnnn "
-                "with its exact ID and guide.resume. Read view full for prior results, cases and review receipts. "
+                "with its exact ID and guide.resume. For an available beam profile, support branches or input comparison, "
+                "use production guide curve Vnnn, production guide path Vnnn or production guide compare Vnnn. "
+                "Read view full for prior results, cases and review receipts. "
                 "Use production_guide.stations in order. If truncated or checking limits, repeat with view full. "
                 "Use the 3D views when available. Ask the operator to explain the face, datum, sequence and hold conditions "
                 "before revealing answers. Never claim comprehension without a response. Flag failures, missing limits "

@@ -31,6 +31,67 @@ def floor_view(floor,name):
                 center=point(case["center_of_pressure_mm"]),edge=[point(p) for p in case.get("critical_edge_mm") or []])
 
 
+def span_profile(load,check):
+    """Unitless drawing ordinates only. The archived Core peak remains the sole dimensional result."""
+    if (load.get("algorithm")!="engineering.shelf_beam" or load.get("missing") or
+            load.get("load_basis")!="TOTAL_WITH_SELF_WEIGHT" or check["status"] not in ("FAIL","WITHIN_ASSUMPTIONS")
+            or not load.get("span_mm") or not load.get("limit") or not load.get("result_mm")
+            or check["value"]!=load["result_mm"] or check["limit"]!=load["limit"]):
+        return None
+    # NCEES FE Reference Handbook, Simply Supported Beam Slopes and Deflections, full uniform load.
+    # Normalize x(L^3-2Lx^2+x^3) by its midspan value. Positive SVG y points down.
+    return [16*t*(1-2*t*t+t**3)/5 for t in (i/64 for i in range(65))]
+
+
+def trace(ir,check,study):
+    """Explain the model inputs. Do not turn a numerical failure into a diagnosed physical cause."""
+    target,metric = check["target"],check["metric"]
+    fields,inputs,gaps,options = [],{},[],[]
+    if metric=="max_deflection":
+        load = next((x for x in ir.get("loads",[]) if x["target"]==target),None)
+        if not load:
+            return None
+        fields = ["load_N","payload_N","deflection_limit_mm","material","thickness_mm","width_mm","depth_mm","members"]
+        inputs = {k:load[k] for k in ("load_N","load_basis","span_mm","modulus_MPa","material","supports","boundary","limit")}
+        inputs["depth_mm"],inputs["thickness_mm"] = ir["parts"][target]["finished_mm"][1:]
+        gaps = list(load["missing"])
+        path = next((p for p in study["paths"] if p["target"]==target),None)
+        if path:
+            gaps.extend(path["missing"])
+        options = load.get("alternatives",[])
+        action = "Verify total load, effective span and material direction. Compare allowed thickness, support spacing and modulus. Recheck openings, weight and connections."
+    elif metric in ("tipping","sliding"):
+        fields = ["stability","floor_contacts_mm"]
+        spec = ir["facts"].get("stability",{}).get("value",{})
+        inputs = {k:spec.get(k) for k in ("mass_kg","center_of_mass_mm","gravity_m_s2","friction_coefficient","min_tipping_margin_mm")}
+        inputs["point_loads"] = next((x["point_loads"] for x in spec.get("load_cases",[]) if x["id"]==target),[])
+        inputs["floor_contacts_mm"] = ir["facts"].get("floor_contacts_mm",{}).get("value")
+        gaps = study["stability"]["missing"]
+        action = ("Verify horizontal forces, contact surface and friction evidence. Recheck tipping separately." if metric=="sliding"
+                  else "Verify contact polygon, center of mass, applied force and its height. Recalculate sliding independently.")
+    elif metric=="distributed_joint_force":
+        fields = ["joint_service","joint_rules","load_N","material"]
+        inputs = dict(joint=target,parts=ir["connections"][target]["parts"],
+                      sku=ir["connections"][target].get("sku"),demand_N=check["value"],capacity_N=check["limit"])
+        action = "Match the hardware and both stock records. Check position reactions and rating source before changing a joint."
+    else:
+        return None
+    return dict(scope="MODEL_INPUTS_ONLY",inputs=inputs,source=check.get("source"),
+                origins={k:ir["facts"][k].get("basis") for k in fields if k in ir["facts"]},
+                missing=sorted(set(gaps)),verify=action,material_trials=options)
+
+
+def compare_inputs(current,prior):
+    if not current or not prior:
+        return None
+    a,b = prior["inputs"],current["inputs"]
+    changes = {k:dict(before=a.get(k),after=b.get(k)) for k in sorted(a.keys()|b.keys()) if a.get(k)!=b.get(k)}
+    conditions = {"load_N","load_basis","limit","boundary","mass_kg","center_of_mass_mm","gravity_m_s2",
+                  "friction_coefficient","min_tipping_margin_mm","point_loads"}
+    return dict(changed=changes,conditions_changed=bool(changes.keys()&conditions),
+                source_changed=prior["source"]!=current["source"],scope="HISTORICAL_ONLY")
+
+
 def packet(store,pin,doc,prior,delivery):
     ir = doc["product_ir"]
     report = verified(store.folder,doc)
@@ -49,8 +110,10 @@ def packet(store,pin,doc,prior,delivery):
                                 "PENDING")["plugin"]["open_findings"])
             for n,r in enumerate(parent["checks"],1):
                 prior_rows.setdefault((r["area"],r["target"],r["metric"]),[]).append(
-                    dict(id="V%03d"%n,**{k:r[k] for k in ("status","unit","value","limit","margin","operator")}))
+                    dict(id="V%03d"%n,trace=trace(prior["product_ir"],r,parent["structural_reasoning"]),
+                         **{k:r[k] for k in ("status","unit","value","limit","margin","operator")}))
         except (ValueError,KeyError,TypeError,OSError):
+            prior_rows.clear()
             previous = dict(pin=doc["parent"],unavailable=True)
     study = report["structural_reasoning"]
     paths = {r["target"]:r for r in study["paths"]}
@@ -87,8 +150,11 @@ def packet(store,pin,doc,prior,delivery):
         if load:
             load = {k:v for k,v in load.items() if k not in ("alternatives",)}
             load["dimensions_mm"] = ir["parts"][target]["finished_mm"]
+            load["profile"] = span_profile(load,r)
         floor = floor_view(study["stability"],target) if metric in ("tipping","sliding") else None
-        checks.append(dict(r,id=ref["id"],stage=ref["stage"],parts=focus,features=linked,load=load,
+        cause = trace(ir,r,study)
+        comparison = compare_inputs(cause,before.get("trace")) if before else None
+        checks.append(dict(r,trace=cause,comparison=comparison,id=ref["id"],stage=ref["stage"],parts=focus,features=linked,load=load,
             path=path,floor=floor,before=before,notes=[x["request_id"] for x in journal["entries"]
                 if ref["id"] in x["assessment"]["check_ids"]]))
     context = digest([pin,report["report_sha256"],journal.get("base_review_sha256"),journal["available"],
@@ -102,10 +168,13 @@ def packet(store,pin,doc,prior,delivery):
                 stability_missing=study["stability"]["missing"],release="NONE")
 
 
+REVIEW_TOPICS = {"calculation","curve","path","compare"}
+
+
 def handoff(data,full,lesson):
     if full:
         return data
-    focus = "V%03d"%lesson["step"] if lesson and lesson["topic"]=="calculation" else None
+    focus = "V%03d"%lesson["step"] if lesson and lesson["topic"] in REVIEW_TOPICS else None
     result = {k:v for k,v in data.items() if k not in ("checks","events","features","history","stages")}
     result["checks"] = [r if r["id"]==focus else {k:r[k] for k in
                         ("id","stage","target","metric","status","value","limit","margin","unit","missing","notes")}
@@ -145,6 +214,14 @@ def appendix(data,tr,e,jump,table):
         if before and (before["value"],before["limit"],before["status"])!=(c["value"],c["limit"],c["status"]):
             value+='<small>'+tr("Prior result / limit","上版结果 / 限值")+' · '+show(before["value"])+' / '+show(before["limit"])+' · '+e(before["status"])+'</small>'
         info = [e(c["algorithm"] or c["area"]),show(c["source"]),show(c["assumptions"]),show(c["missing"]),show(c["action"])]
+        if c["trace"]:
+            info += [tr("Model inputs · physical cause unconfirmed","计算输入 · 实物原因仍待验证"),
+                     show(c["trace"]["inputs"]),show(c["trace"]["origins"]),show(c["trace"]["verify"])]
+        if c["comparison"]:
+            info += [tr("Changes from prior inputs","与上一版的输入差异"),show(c["comparison"]["changed"])]
+            if c["comparison"]["conditions_changed"]:
+                info.append(tr("Conditions changed. Do not attribute the difference to geometry alone.",
+                               "工况或限值已变化，不能把差异单独归因于结构。"))
         if c["load"]:
             b = c["load"]
             info += ['δ = 5WL³ / (384EI)　I = bh³ / 12',

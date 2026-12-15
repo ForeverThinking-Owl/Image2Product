@@ -79,6 +79,22 @@ Review one open DISCUSS with the original stage, current revision and base diges
 
 For a bounded independent replay use concepts.verify_grid with up to 32 compatible single-bay combinations. Count excluded combinations and supplemental G rows separately. Bind each result to study_sha256, candidate ID, report_sha256 and member. Replaying the grid preserves the original ranking, convergence and draft eligibility. Candidate estimates combine component peaks only. Never infer stress fields, joint strength or permission to fabricate.
 
+## Interpreting a structural failure
+
+Agent step traces associate a failed check with the archived report, contributing inputs, sources and outstanding evidence. Material alternatives are conditional Core trials at fixed geometry and load. Resolve stock, compatibility, mass, stability and manufacturing constraints before treating an alternative as a design.
+
+Use the exact guide.resume with one read per topic. Replace V002 with the current ID.
+
+| Reply | Evidence required | Interpretation |
+| --- | --- | --- |
+| production guide curve V002 | load.profile | The displayed vertical scale affects the drawing only. |
+| production guide path V002 | path.branches | Direction, branch reactions and per-position forces are conditional. The moving lines have no time or velocity meaning. |
+| production guide compare V002 | comparison | One unique prior metric with matching target, unit and operator. Review changed conditions and input sources separately. |
+
+The drawing follows the full-span uniform-load elastic curve in the [FE Reference Handbook, Simply Supported Beam Slopes and Deflections](https://faculty.eng.fau.edu/suh/files/2015/08/FE_REFERENCE_9_3_WEB.pdf#page=90). For normalized span coordinate t, the ordinate relative to the center is 16t(1−2t²+t³)/5. The 65 drawing samples scale a verified positive Core peak only for a complete simple-support estimate. They supply no design result, local stress, physical deformation measurement or new acceptance criterion.
+
+The concept comparison uses the original candidate with the smallest available peak and no other failed check in the displayed set. Select a candidate to see changed sections, matching member inputs, component peaks, opening, height and volume. Each pair is scoped to a single study. Selection is read-only and does not alter convergence or the winner.
+
 ## Reading evidence
 
 The Web workspace checks the files named in the delivery manifest. Only the full application audit can report a verified delivery. Design requirements for a physical test remain in the archived report. The separate specimen summary counts the latest event for each case on this revision. Reported observations and simulations remain distinct. A failed record or broken history is surfaced independently of the host opinion. An unresolved support path or floor contact can require input before any numerical verdict exists. Such inputs appear in the grouped needs without adding check IDs or changing the recorded counts.

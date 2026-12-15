@@ -1,5 +1,6 @@
 """Read-only, offline comparison of the candidate geometry and checks returned by Core."""
 from html import escape
+from concepts import pair_rows, tradeoff
 from itertools import product
 from math import isfinite, sqrt
 from i2p_math.precision import format_number
@@ -29,6 +30,21 @@ footer{padding:20px 0}code{user-select:all}article{break-inside:avoid}
 .matrix{overflow:auto;margin-bottom:22px}table{width:100%;border-collapse:collapse;background:white}
 td,th{padding:7px;border-bottom:1px solid #dce7e4;white-space:nowrap;text-align:right}
 a,.calc summary{color:#00675d;font-weight:bold}article:target{outline:3px solid #d47637}
+.duo{padding:20px;border-radius:16px;background:white;margin-bottom:15px}
+.pairs{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:16px}
+.pairs input{position:absolute;opacity:0;width:1px;height:1px}
+.pairs label{border-radius:6px;border:1px solid #c6d8d6;padding:6px 12px;font-weight:650;cursor:pointer}
+.pairs input:focus-visible+label{outline:3px solid #d47637}
+.pairs input:checked+label{background:#10605b;color:white}
+.pair{order:2;flex:1 0 100%;min-width:0;display:none}
+.pairs input:checked+label+.pair{display:block}
+.models{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.models figure{margin-bottom:6px}.pair .matrix{margin:12px 0 0}
+.pair td:first-child,.pair th:first-child{text-align:left}
+.gauge{margin:10px;height:9px;background:#d1dedd;position:relative}
+.gauge span{display:block;background:#126b68;height:100%}
+.gauge i{position:absolute;top:-3px;width:3px;height:15px;background:#ad4519}
+@media(max-width:620px){.models{grid-template-columns:1fr}.duo{padding:12px}.models svg{max-height:150px}}
 @media print{body,header{background:white;color:#163a38}header dt,header small{color:#375c57}.board{grid-template-columns:1fr 1fr}}
 """
 
@@ -131,6 +147,59 @@ def calculation(row):
     return "".join(out)+'</details>'
 
 
+def paired(study):
+    base,choices = pair_rows(study)
+    if not choices:
+        return ""
+    names = {"post_mm":"Post / 立柱","web_mm":"Web / 竖板","deck_mm":"Deck / 面板",
+             "rail_height_mm":"Rail height / 横梁高度","span_mm":"Span / 跨度","depth_mm":"Width / 截面宽度",
+             "thickness_mm":"Thickness / 厚度","total_load_N":"Total load N / 总载","elastic_modulus_MPa":"E (MPa)"}
+    metrics = (("deflection_mm","Total peak / 总挠度"),("deck_deflection_mm","Deck / 面板分项"),
+               ("rail_deflection_mm","Rail / 横梁分项"),("clear_height_mm","Height / 净高"),
+               ("opening_mm","Opening / 入口"),("volume_mm3","Volume / 体积 mm³"))
+    def describe(values):
+        return " · ".join(names.get(k,text(k))+" "+number(a)+" → "+number(b) for k,(a,b) in values.items())
+    def tile(row,high,scale):
+        ident = text(row["id"])
+        v = row["metrics"]["deflection_mm"]
+        limit = study["requirements"].get("deflection_limit_mm")
+        tone = "bad" if row["status"]=="FAIL" else "good" if row["status"]=="WITHIN_ASSUMPTIONS" else ""
+        mark = '<i style="left:%.6f%%"></i>'%(100*limit/scale) if limit is not None else ""
+        return ('<figure><a href="#row-'+ident+'">'+ident+' ↘</a> <b class="'+tone+'">'+label(row["status"])+'</b>'+
+                projection(row["members"],ident,high)+'<figcaption>'+number(v,"mm")+' · '+text(high or "Assembly")+
+                '</figcaption><div class="gauge"><span style="width:%.6f%%"></span>'%(100*v/scale)+mark+'</div></figure>')
+    out = ['<section class="duo"><h2>Compare with '+text(base["id"])+' · 方案对比</h2>'+
+           '<p>Reference · lowest original peak without another failed check. Select a candidate to compare. '+
+           'G rows are supplemental only. 选择候选项，核对构件、限值与代价。G 行仅供补算。</p>'+
+           '<div class="pairs" role="radiogroup" aria-label="Compare concepts">']
+    limit = study["requirements"].get("deflection_limit_mm")
+    for i,other in enumerate(choices):
+        diff = tradeoff(base,other)
+        ident = text(other["id"])
+        changed = diff["beam_input_changes"]
+        high = changed[0]["member"] if changed else None
+        scale = max(limit or 0,base["metrics"]["deflection_mm"],other["metrics"]["deflection_mm"],1e-12)*1.08
+        out.append('<input type="radio" name="candidate" id="pair'+str(i)+'"'+(' checked' if i==0 else '')+
+                   '><label for="pair'+str(i)+'">'+ident+'</label><div class="pair"><p>'+
+                   describe(diff["changed_sections"])+'</p><div class="models">'+tile(base,high,scale)+
+                   tile(other,high,scale)+'</div><small>Peak · limit / 峰值条与限值标线 '+number(limit,"mm")+
+                   ' · Highlight / 橙色高亮 '+text(high or "—")+'</small>')
+        for item in changed:
+            out.append('<div>'+text(item["member"])+' · '+describe(item["inputs"])+'</div>')
+        out.append('<div class="matrix"><table><thead><tr><th>mm</th><th>'+text(base["id"])+'</th><th>'+ident+
+                   '</th><th>Δ</th><th>Limit / 限值</th><th>Margin / 余量</th></tr></thead><tbody>')
+        checks = {x["metric"]:x for x in other["checks"]}
+        for k,name in metrics:
+            chk = checks.get(k,{})
+            delta = diff["delta"].get(k)
+            out.append('<tr'+(' class="failure"' if chk.get("status")=="FAIL" else '')+'><td>'+name+
+                       '</td><td>'+number(base["metrics"].get(k))+'</td><td>'+number(other["metrics"].get(k))+
+                       '</td><td>'+("+" if delta and delta>0 else "")+number(delta)+'</td><td>'+
+                       text(chk.get("operator",""))+' '+number(chk.get("limit"))+'</td><td>'+number(chk.get("margin"))+'</td></tr>')
+        out.append('</tbody></table></div></div>')
+    return "".join(out)+'</div></section>'
+
+
 def comparison(study):
     grid = study.get("grid")
     if not grid:
@@ -142,10 +211,7 @@ def comparison(study):
            ' · covered by original search · '+str(len(rows)-len(grid["supplement"]))+
            '</p><p>G rows are supplemental checks only. Original ranking and stop reason are unchanged.</p></section>']
     if rows:
-        base = min((r for r in study["candidates"] if r["id"] in grid["checked"]
-                    and not set(r["failed_metrics"])-{"deflection_mm"}
-                    and r["metrics"].get("deflection_mm") is not None),
-                   key=lambda r:r["metrics"]["deflection_mm"],default=None)
+        base,_ = pair_rows(study)
         if base:
             out.append('<p>Changes in peak, height and opening are relative to the lowest original peak without another failed check · '+
                        text(base["id"])+'. Positive means larger. Verdict uses unrounded results.</p>')
@@ -248,5 +314,5 @@ def render(study):
     <section aria-label="Requirements"><dl>{"".join(inputs)}</dl>
     <p>Ranked under the stated assumptions. These diagrams show proposed members only.
     A missing result remains open. This study grants no design approval or production release.</p></section>
-    {comparison(study)}<div class="board">{cards or "<p>No candidates were returned.</p>"}</div>
+    {paired(study)}{comparison(study)}<div class="board">{cards or "<p>No candidates were returned.</p>"}</div>
     <footer>Study SHA-256 · <code>{text(study.get("study_sha256"))}</code></footer></main></body></html>'''

@@ -742,10 +742,11 @@ def lesson_request(text):
             return {}
         if raw.startswith(key+" "):
             args = raw[len(key):].split()
-            if len(args)==2 and args[0] in ("calculation","计算") and re.fullmatch(r"v[0-9]{3,6}",args[1]):
+            topic = {"计算":"calculation","挠度":"curve","传力":"path","对比":"compare"}.get(args[0],args[0])
+            if len(args)==2 and topic in calculation_view.REVIEW_TOPICS and re.fullmatch(r"v[0-9]{3,6}",args[1]):
                 n = int(args[1][1:])
                 if n>0 and args[1]=="v%03d"%n:
-                    return dict(topic="calculation",step=n)
+                    return dict(topic=topic,step=n)
             if len(args)!=2 or args[0] not in TOPICS or not re.fullmatch(r"[1-9][0-9]{0,3}",args[1]):
                 raise ValueError("Use production guide and a topic with the exact step number")
             return dict(topic=TOPICS[args[0]],step=int(args[1]))
@@ -814,9 +815,15 @@ def snapshot(store,pin,doc,plugin,failures,host,lesson=None):
     prior = store.fetch(doc["parent"]) if doc.get("parent") else None
     calc = calculation_view.packet(store,pin,doc,prior,plugin["delivery"])
     summary["calculation"] = calc
-    if lesson and lesson["topic"]=="calculation":
+    if lesson and lesson["topic"] in calculation_view.REVIEW_TOPICS:
         require(1<=lesson["step"]<=len(calc["checks"]))
         r = calc["checks"][lesson["step"]-1]
+        if lesson["topic"]=="curve":
+            require(r["load"] and r["load"]["profile"])
+        elif lesson["topic"]=="path":
+            require(r["path"] and r["path"]["branches"])
+        elif lesson["topic"]=="compare":
+            require(r["comparison"])
         summary["lesson"] = dict(lesson,check_id=r["id"],target=r["target"])
     elif lesson:
         summary["lesson"] = lesson_for(doc["product_ir"],lesson)

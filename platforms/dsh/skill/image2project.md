@@ -46,6 +46,8 @@ When a calculation fails, call i2p_project_continue with collaborative_review.ag
 
 Read plugin.open_findings even after a favorable opinion. To address one DISCUSS use an independent host_review with the same revision, stage and nonempty check_ids, current base digest and recheck containing finding_sha256, owner and basis. Cite actual evidence. Escalate with REVISE or record NO_CONCERN only within the supported scope. Explain remaining failures and missing evidence. If the revision changed, review it anew.
 
+For structural failures read agent_step.traces. Distinguish calculated shortfall, unverified hypotheses and direct specimen observations. In production_guide.calculation use reply "production guide curve V002" for load.profile, "production guide path V002" for path.branches, or "production guide compare V002" for comparison. Substitute the actual check ID from the current revision and reuse guide.resume. The normalized elastic line is a display aid. Read the exact Core peak and limit. Confirm the matching load case, boundary, source and limit before attributing a change. Review fitting capacity independently. Read concepts.tradeoff with the study and report digests. Identify which member input changed, the change in each component peak and the lost opening or volume penalty.
+
 When coverage matters, use concepts.verify_grid for up to 32 compatible single-bay combinations. Report original search coverage and supplemental G rows separately. Match study_sha256, candidate ID, report_sha256 and member. Never draft from a supplemental row.
 
 ## Local engineering

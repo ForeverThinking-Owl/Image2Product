@@ -76,6 +76,11 @@ tr:has(:target),article:target{background:#fff1c7}summary{margin-top:16px}
 @media(max-width:890px){#station .zone{grid-template-columns:1fr}#station .detail{border:0;padding:15px}#station .view svg{max-height:390px}#station .tabs{padding:10px}#station .tabs strong{width:100%;font-size:16px}#station .tabs button{flex:1;padding:8px 5px}#station .view{padding:9px}#station .view .bar{gap:4px}}
 @media print{#station,#scene-note{display:none!important}}
 #station .hint{font-size:.94em;line-height:1.6}
+#station .check-tabs{margin-bottom:8px}
+#station .check-tabs label{font-size:14px;display:flex;align-items:center;gap:6px}
+#station .check-tabs input{width:110px}
+@keyframes transfer{to{stroke-dashoffset:-42}}
+@media(prefers-reduced-motion:no-preference){#station g.running path{animation:transfer 1.4s linear infinite}}
 #station .sync{margin:.7rem 0}
 #station .alert button{margin-inline-start:.65rem}
 #station .detail{overflow-wrap:anywhere}
