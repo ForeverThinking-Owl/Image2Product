@@ -11,20 +11,39 @@ export function desktopTools(){
   resume.description=resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
   resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
   const axis=maximum=>({type:'array',minItems:1,maxItems:15,items:{type:'number',minimum:1,maximum}})
+  const scalar={type:['number','string']}
+  const coordinate={type:'array',items:scalar,minItems:2,maxItems:2}
+  const xyz={...coordinate,minItems:3,maxItems:3}
+  const load={type:'object',additionalProperties:false,required:['id','point_mm','force_N'],
+    properties:{id:{type:'string'},point_mm:xyz,force_N:xyz}}
+  const scenario={type:'object',additionalProperties:false,required:['id','point_loads'],
+    properties:{id:{type:'string'},point_loads:{type:'array',maxItems:32,items:load}}}
+  const contacts={type:'array',minItems:3,maxItems:32,items:coordinate,description:'Sourced floor contact XY pairs in millimetres on Z=0, relative to the envelope minimum.'}
+  for(const tool of list){
+    const changes=tool.inputSchema.properties.changes
+    if(!changes)continue
+    changes.properties={...changes.properties,floor_contacts_mm:contacts,stability:{type:'object',
+      additionalProperties:false,required:['source','mass_kg','center_of_mass_mm','gravity_m_s2','min_tipping_margin_mm','load_cases'],
+      properties:{source:{type:'string',minLength:1,maxLength:240},mass_kg:scalar,center_of_mass_mm:xyz,gravity_m_s2:scalar,
+        min_tipping_margin_mm:scalar,friction_coefficient:scalar,load_cases:{type:'array',minItems:1,maxItems:8,items:scenario},
+        contact_options_mm:{type:'array',maxItems:8,items:contacts}},
+      description:'Local whole-assembly case. Supply source, mass_kg, center_of_mass_mm [x,y,z], gravity_m_s2, min_tipping_margin_mm, load_cases [{id,point_loads:[{id,point_mm,force_N}]}], optional friction_coefficient and contact_options_mm. Applied loads are additional to the mass. Use sourced values only.'}}
+  }
   const metrics=['deflection','net_yield','cost','parts','hardware','features','reserve_N']
   resume.inputSchema.properties.optimization={
     type:'object',additionalProperties:false,
     description:'Local panel study only. Use separately. Compare automatically, then draft only inside user-authorized choices with guide.resume and a new request_id. Never approves or exports.',
     properties:{
       mode:{type:'string',enum:['compare','draft'],default:'compare'},
-      objective:{type:'string',enum:[...metrics,'balanced'],default:'deflection',
-        description:'Use balanced to score feasible alternatives across metrics. Maximize yield and minimum rated joint reserve, minimize other metrics.'},
+      reuse_experience:{type:'boolean',default:true,description:'Recheck compatible locally reviewed methods in automatic comparisons only.'},
+      objective:{type:'string',enum:[...metrics,'balanced','stability_margin_mm'],
+        description:'Omit to follow the engineering diagnosis. Use stability_margin_mm separately for floor patterns or balanced for tradeoffs. Maximize yield and minimum rated joint reserve, minimize other metrics.'},
       weights:{type:'object',additionalProperties:false,minProperties:2,
         description:'Only for balanced. Set 2 or more priorities. Cost requires complete prices and reserve_N requires declared ratings.',
         properties:Object.fromEntries(metrics.map(k=>[k,{type:'integer',minimum:1,maximum:100}]))},
       choices:{type:'object',additionalProperties:false,
-        description:'Alternatives, including keeping each current value. At most 16 combinations. Omit for read-only automatic deflection trials.',
-        properties:{width_mm:axis(10000),depth_mm:axis(10000),thickness_mm:axis(150),
+        description:'Alternatives, including keeping each current value. At most 16 combinations. Omit for read-only diagnosis and automatic comparisons.',
+        properties:{floor_contacts_mm:{type:'array',items:contacts,minItems:1,maxItems:15},width_mm:axis(10000),depth_mm:axis(10000),thickness_mm:axis(150),
           interior_supports:{type:'array',minItems:1,maxItems:3,items:{type:'integer',minimum:0,maximum:2},
             description:'Interior uprights dividing every shelf level into equal bays. Use full load per bay. Requires permission to change openings.'},
           divider_mount:{type:'array',minItems:1,maxItems:2,items:{type:'string',enum:['FIXED','REMOVABLE']}},

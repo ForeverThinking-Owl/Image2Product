@@ -56,3 +56,18 @@ For balanced ranking the default relative weights are deflection 4, net_yield 2,
 For a pre-authorized domain send mode "draft", choices, guide.resume including selection, and a fresh request_id. A separate compare is optional. To bind a previous explicit comparison pass its study_sha256 inside optimization with the same objective, weights and choices. Retry an interrupted write with identical arguments. On stale revision resume and check the new constraints. Stop on NEEDS_INPUT, NEEDS_CHOICES, UNSUPPORTED or NO_IMPROVEMENT until new evidence or options exist. Inspect candidate rejection reasons and never present a trial layout as purchased stock.
 
 Only applied=true means this call wrote the new draft. For a retry or later resume, match optimization_receipt.report_sha256 to the current engineering_review.report_sha256 and check the revision. Treat optimizer-selected values as proposals. A complete calculation still requires independent evidence and explicit review.
+
+## Structural diagnosis
+
+On a start or edit, read calculation.strategy. Use reply "optimize" for an automatic comparison on resume. Keep explicit project constraints fixed. Inspect the critical load path in engineering_review.structural_reasoning.paths, then the full review for every case. Each branch reports nominal reactions, fitting positions and a base-plane trace. Equal stiffness is a conditional assumption for redundant positions. Missing stiffness, geometry or ratings remains open.
+
+- REDUCE_DEFLECTION compares span, material and layout alternatives at the stated total load.
+- CHANGE_FITTINGS compares compatible rated SKUs. Check both stock IDs, the declared force and calculated peak. A combination may be required when several nodes fail.
+- REVIEW_CONTACTS and COMPARE_CONTACTS use stability_margin_mm and sourced floor patterns. REVIEW_SLIDING stops the search for revised evidence.
+- COMPLETE_GEOMETRY, COMPLETE_SERVICE_INPUTS and COMPLETE_STABILITY_INPUTS require the indicated inputs. Resolve other hard failures before ranking tradeoffs.
+
+Supply changes.floor_contacts_mm as 3 to 32 distinct XY pairs at Z zero. Supply changes.stability with source, mass_kg, center_of_mass_mm (XYZ), gravity_m_s2, min_tipping_margin_mm and load_cases. Each of 1 to 8 cases needs an id and point_loads. Each additional action needs an id, point_mm (XYZ) and force_N (XYZ). Positive Z is up. Use the envelope minimum as origin. Include friction_coefficient for translation and optional contact_options_mm for up to eight sourced alternative patterns. Do not add weight twice. Do not derive assembly mass from a photo or an independent shelf load. After a physical change recheck and resupply the case.
+
+To compare authorized placements send choices.floor_contacts_mm as a list of complete patterns with the stability_margin_mm objective. Keep it separate from geometry changes. Inspect the worst edge distance, required margin and each sliding reserve. A passing screen does not verify individual contact forces, yaw, dynamics, anchorage or physical safety.
+
+Automatic comparisons can re-evaluate methods from locally approved optimizations. Read experience_trials and candidate origin. To compare without local precedents send optimization with reuse_experience false. Explicit choices always take precedence. Never disclose another project's records.

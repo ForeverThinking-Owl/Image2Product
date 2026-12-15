@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto'
 
 export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
 const payload=Object.keys(desktop.files).map(name=>'kernel/'+name)
-const local = [...payload,'desktop.lock.json','project.mjs','project.py','session.py','client-digest.mjs','inspection.py','inspection.mjs','engineering.json','remote.mjs','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace.py']
+const local = [...payload,'desktop.lock.json','project.mjs','project.py','session.py','design_memory.py','client-digest.mjs','inspection.py','inspection.mjs','engineering.json','remote.mjs','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace.py']
 const programs = [...local,'core.lock.json','image2project.mjs','mcp.mjs','runtime.mjs','software-mcp.mjs']
 const instructions = ['SKILL.md','references/workflow.md']
 const under = (prefix, names) => names.map(name => prefix + name)

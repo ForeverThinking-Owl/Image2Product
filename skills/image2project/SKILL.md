@@ -17,9 +17,15 @@ After a panel start or edit, inspect calculation, engineering_review and optimiz
 
 Use i2p_project_continue with guide.resume, a fresh request_id and a separate optimization object. When allowed alternatives are already clear, run mode "draft" directly with only those choices. The tool searches, rechecks and saves one improved draft. Never treat generated options as permission. If the scope is unclear, compare first and ask once about the necessary tradeoff. Do not widen the domain, weaken a limit, invent evidence or repeat an unchanged search.
 
-When improving a layout, compare objective "balanced" and inspect the Pareto alternatives before asking the user. Choose priorities from the request. Prefer the documented default weights if priorities are unspecified and disclose them. Preserve required clear openings. Changing interior_supports or switching divider_mount needs permission for those changes. A service rating applies only to its declared fitting and stock pair. Never use a preference score as a safety threshold.
+For general tradeoffs without a governing structural failure, compare objective "balanced" and inspect the Pareto alternatives before asking the user. Choose priorities from the request. Prefer the documented default weights if priorities are unspecified and disclose them. Preserve required clear openings. Changing interior_supports or switching divider_mount needs permission for those changes. A service rating applies only to its declared fitting and stock pair. Never use a preference score as a safety threshold.
 
 Check applied, optimization_receipt and the returned review. Report the selected changes, before and after values, worst margin, yield and cost tradeoffs, remaining risks and assumptions. For divided spans report the largest clear span and the full separate load per bay. Check the upright load path, stability, new fit gaps and unpriced items. Reconfirm total load including self weight after a change. Ask for explicit design review before approval or export. See references/workflow.md for fields and stopping conditions.
+
+## Structural reasoning and reuse
+
+Start with engineering_review.structural_reasoning and guide.strategy. Omit the optimization objective to follow the diagnosis. Read the full engineering review for every span, fitting position and stability case. Explain the governing failure and its physical assumptions. Use the current evidence before asking for missing values. Keep the independent span envelope separate from the whole operating mass and additional forces.
+
+Only use sourced ratings, contact patterns and whole-body cases. A failed sliding check requires reassessment of the horizontal action and floor interface. A wider base alone cannot resolve it. After a physical edit require refreshed assembly evidence. Report unverified supports and missing ratings. Never treat a local precedent as evidence or permission. REVIEWED_METHOD identifies a proposed method recalculated on this project. See references/workflow.md for the input contract.
 
 ## Engineering review
 

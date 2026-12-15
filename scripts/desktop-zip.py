@@ -9,6 +9,9 @@ root = Path(__file__).resolve().parents[1]
 dist = root/"dist"
 installer = dist/"Image2Project-G44.mjs"
 receipt = json.loads(subprocess.check_output(["node", "scripts/build.mjs", "--verify"],cwd=root))
+# Integrity checks alone cannot detect a broken Python entry point.
+for module in (dist/"image2project-plugin"/"skills"/"image2project"/"scripts").rglob("*.py"):
+    compile(module.read_bytes(),str(module),"exec",dont_inherit=True)
 payload = installer.read_bytes()
 if hashlib.sha256(payload).hexdigest()!=receipt["installer_sha256"]:
     raise ValueError("Installer changed during packaging")

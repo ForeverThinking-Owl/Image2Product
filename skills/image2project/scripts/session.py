@@ -3,6 +3,7 @@ import os
 from dataclasses import replace
 from functools import partial
 
+from design_memory import recall
 from library import atomic, directory, read, review_file
 from i2p_application import projects as app
 from i2p_domain import design_optimization as optimization, engineering_review
@@ -21,7 +22,8 @@ def prepare(operation,request):
         return app.prepare(operation,request),None
     options = args.pop("optimization")
     require(set(args)<={"project_id","selection","expected_revision","request_id"} and isinstance(options,dict)
-            and set(options)<={"mode","objective","choices","weights","study_sha256"},"Use optimization separately")
+            and set(options)<={"mode","objective","choices","weights","study_sha256","reuse_experience"},"Use optimization separately")
+    require(isinstance(options.get("reuse_experience",True),bool),"Invalid experience preference")
     draft = options.get("mode","compare")=="draft"
     require(draft or options.get("mode","compare")=="compare","Invalid optimization mode")
     if "weights" in options:
@@ -36,18 +38,6 @@ def prepare(operation,request):
     # A replay must match the original search, even when different grids have the same winner.
     cmd = app.prepare(operation,args)
     return replace(cmd,digest=app.sha(app.encode([request,None]))),options
-
-
-def automatic(proposal):
-    ir = proposal.design["product_ir"]
-    if proposal.design["state"]=="REVIEWED":
-        return None
-    if optimization.missing(ir) or any(r["status"]=="FAIL" for r in ir.get("loads",[])):
-        return optimization.study(ir,proposal.report,proposal.rules,proposal.design["revision"]+1)
-    if ir["facts"].get("dividers",{}).get("value") and not ir["failed"]:
-        # Explore connection and bay tradeoffs in memory, without editing a valid draft.
-        return optimization.study(ir,proposal.report,proposal.rules,proposal.design["revision"]+1,"balanced")
-    return None
 
 
 def handoff(response,study,applied):
@@ -66,7 +56,14 @@ def handoff(response,study,applied):
         "REVIEW_MEMBERS": "Review explicit members individually. Keep the current revision.",
         "REVIEW_DRAFT": "Check the new report, per-bay loads including self weight, support load paths and fitting evidence. Show the draft for explicit review."
     }
-    response["guide"].update(actor="HOST",instruction=messages[step],optimization_step=step)
+    if study["strategy"]=="REVIEW_SLIDING":
+        messages[step] = "Sliding check failed. Review sourced floor friction and horizontal actions. A wider footprint alone cannot fix sliding."
+    elif study["strategy"]=="REVIEW_CONTACTS" and step=="DEFINE_CHOICES":
+        messages[step] = "Check sourced floor contact alternatives for this assembly. Never infer support geometry from its envelope."
+    elif study["strategy"]=="CHANGE_FITTINGS" and step in ("STOP","DEFINE_CHOICES"):
+        messages[step] = "Check the affected joint IDs, declared stock pairs and rated alternatives. Keep the higher calculated or declared demand."
+    response["guide"].update(actor="HOST",instruction=messages[step],optimization_step=step,
+                             strategy=study["strategy"])
 
 
 class Session:
@@ -111,6 +108,15 @@ class Session:
         return app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
                                self.guided,True,policy=self.rules,trial=trial)
 
+    def study(self,store,ir,report,rules,revision,options):
+        reason = report["structural_reasoning"]
+        inferred = "stability_margin_mm" if "floor_contacts_mm" in options.get("choices",{}) else reason["objective"]
+        objective = options.get("objective",inferred or "deflection")
+        hints = []
+        if not options.get("choices") and options.get("reuse_experience",True):
+            hints = recall(self.root,store.key,ir,reason["strategy"])
+        return optimization.study(ir,report,rules,revision,objective,options.get("choices"),options.get("weights"),hints)
+
     def optimize(self,store,pin,doc,cmd,options,current,report):
         # The ordinary read path has already checked identity, retries and stale revisions.
         if not current["ok"] or current.get("notice"):
@@ -122,8 +128,7 @@ class Session:
         ir = doc["product_ir"]
         if not report or engineering_review.calculate(ir["facts"],rules)[1]["report_sha256"]!=report["report_sha256"]:
             return dict(current,ok=False,next="REFRESH",error="Refresh rules and inspect the new review first."),None
-        study = optimization.study(ir,report,rules,doc["revision"]+1,
-                                   options.get("objective","deflection"),options.get("choices"),options.get("weights"))
+        study = self.study(store,ir,report,rules,doc["revision"]+1,options)
         if "study_sha256" in options:
             require(options["study_sha256"]==study["study_sha256"],"Study changed. Compare again.")
         winner = study["winner"]
@@ -162,8 +167,9 @@ class Session:
                 if options is not None:
                     result,study = self.optimize(store,pin,doc,cmd,options,result,report)
                 if isinstance(result,app.Proposal):
-                    if options is None:
-                        study = automatic(result)
+                    if options is None and result.design["state"]!="REVIEWED":
+                        study = self.study(store,result.design["product_ir"],result.report,
+                                           result.rules,result.design["revision"]+1,{})
                     report = result.report
                     result,pin,doc = self.commit(store,cmd,doc,result)
             if "export_task" in result:
@@ -180,6 +186,9 @@ class Session:
                     response["files"]["engineering_review"] = str(store.folder/("review-"+doc["review_file_sha256"]+".json"))
                 response["calculation"] = dict(engineering_review.load_summary(ir),revision_sha256=pin,
                                                core=doc["desktop_core"]["commit"])
+                reasoning = (report or {}).get("structural_reasoning")
+                if reasoning:
+                    response["calculation"]["strategy"] = reasoning["strategy"]
                 if "optimization" in doc:
                     response["optimization_receipt"] = doc["optimization"]
                 if study:
@@ -187,8 +196,8 @@ class Session:
                     handoff(response,study,applied)
                 elif ("guide" in response and response["ok"] and not options and cmd and not cmd.start
                       and cmd.action in app.RESUME and doc["state"]=="DRAFT"
-                      and any(r["status"]=="FAIL" for r in ir.get("loads",[]))):
-                    response["guide"].update(actor="HOST",optimization_step="COMPARE",
-                        instruction="A span exceeds its limit. Use reply optimize to compare supports, materials and connections before review.")
+                      and reasoning and (ir.get("failed") or reasoning["strategy"]=="COMPLETE_SERVICE_INPUTS")):
+                    response["guide"].update(actor="HOST",optimization_step="COMPARE",strategy=reasoning["strategy"],
+                        instruction="Read engineering_review.structural_reasoning and use reply optimize for the active strategy before review.")
                 return response
             return app.present(store,result,action,self.guided)

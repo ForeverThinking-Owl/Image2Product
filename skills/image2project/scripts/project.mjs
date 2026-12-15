@@ -47,6 +47,7 @@ export async function project(env,paths,name,args,signal){
     // Only the desktop router may select v1. A local exception never sends inputs.
     if(response.route==='v1'){
       if(localStudy)return failure('OPTIMIZATION_REQUIRES_LOCAL_PROJECT')
+      if(args.changes?.stability!==undefined||args.changes?.floor_contacts_mm!==undefined)return failure('STABILITY_REQUIRES_LOCAL_PROJECT')
       if(env.I2P_OFFLINE==='1')return failure('LEGACY_REMOTE_REQUIRED')
       return engineering(env,paths.config,paths.runs,name,args,signal)
     }
