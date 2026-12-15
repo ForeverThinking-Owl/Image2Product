@@ -54,7 +54,7 @@ async function chooseHost(){
     console.error('* Existing profile / 已发现配置目录')
     console.error('Authorize installation in the selected profile. Keep host approval prompts enabled.')
     console.error('仅更新所选客户端的配置，保留信任确认。选择 DeepSeek Harness 前请先完全退出桌面端。')
-    console.error('安装自检离线运行。工程计算需联网。新工作区默认允许提交符合条件的经验和需求摘要，可在首页关闭。')
+    console.error('插件自检和板式工程计算在本地运行。新工作区默认关闭经验和需求分享。请在宿主中选择模型。')
     const answer=(await ui.question('Authorize / 授权安装 [0-'+choices.length+'] > ')).trim()
     if(answer==='0')return null
     if(!/^[1-6]$/.test(answer))throw Error('Setup cancelled')

@@ -93,3 +93,9 @@ The desktop is a technical preview. Open the current exported revision in Overvi
 Use event 0 for a new specimen case. Append with the previous event number, matching specimen, mode and stage, plus a fresh acquisition ID. Large workspace imports are split into bounded events with numbered acquisition IDs. After interruption check the case and its saved history before retrying with the identical original input. No event replaces a prior reading. The direct Agent transport caps each UTF-8 request at 1 MiB. Use the workspace for larger forms.
 
 Verified events include the report, results, findings, record, original event and manifest. Open saved events offline from the local index. Inspection records do not authorize manufacture.
+
+## Production guide
+
+Open a panel revision and select Production guide. Use the sheet and operation links to check the entry face, datum, stock, prior operations, fitting order and inspection limits. The language switch and print stylesheet work without a server. The snapshot is stored outside the delivery folder. Confirm the current revision and the release of the actual drawings before relying on a copy. Check the original review and specimen records separately. Neither a manifest nor a proposed assembly path is a release.
+
+Agents use i2p_project_continue with the current guide.resume and reply "production guide" alone. Opening the guide does not advance the revision, refresh the audit, approve work, create measurements or export files.

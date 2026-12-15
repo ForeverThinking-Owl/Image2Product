@@ -18,6 +18,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from library import Projects, project_parent, directory, read, atomic, review_file
 import collaborative_review as joint
 import local_consent
+import production_guide
 from review_view import localized_view, I18N
 from contribute import Notebook
 from inspection import evidence, submit
@@ -232,6 +233,17 @@ def snapshot():
                             version["consent"] = local_consent.binding(doc,pin,report,journal)
                     except INVALID + (AttributeError,):
                         version["collaborationWarning"] = True
+                if ("collaboration" in version and not version.get("collaborationWarning")
+                        and not version.get("damaged") and doc["product_ir"].get("quality")):
+                    try:
+                        view = version["collaboration"]
+                        failed = [row["id"] for row in view["checks"] if row["status"]=="FAIL"]
+                        info,path,digest = production_guide.snapshot(store,pin,doc,
+                            view["plugin"],failed,view["stages"]["process"]["host"])
+                        version["shop"] = dict(quality=info["quality"],operations=info["operations"])
+                        files[prefix+"review/production.html"] = (path,digest)
+                    except INVALID + (AttributeError,IndexError):
+                        version["shopWarning"] = True
                 project["versions"].append(version)
                 pin = doc.get("parent")
                 if pin:

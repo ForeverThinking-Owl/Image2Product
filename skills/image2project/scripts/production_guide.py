@@ -1,0 +1,394 @@
+"""Revision-local production preview. Never infer completion, tolerance or release."""
+import hashlib
+import os
+from html import escape
+from pathlib import Path
+
+from library import atomic, read, require
+
+QUERIES = {"production guide", "生产交底"}
+TEMPLATE = Path(__file__).with_name("production-guide.html").read_text(encoding="utf-8")
+
+
+def e(value):
+    return escape(str(value if value is not None else "—"))
+
+
+def tr(en, zh):
+    return '<span lang="en">'+e(en)+'</span><span lang="zh-CN">'+e(zh)+'</span>'
+
+
+def dims(values):
+    return " × ".join(e(v) for v in values) if values else "—"
+
+
+def table(headers, rows):
+    return ('<div class="scroll"><table><thead><tr>'+''.join('<th>'+x+'</th>' for x in headers)+
+            '</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+x+'</td>' for x in row)+'</tr>'
+                                          for row in rows)+'</tbody></table></div>')
+
+
+def jump(key, text):
+    return '<a href="#'+e(key)+'">'+text+'</a>'
+
+
+def point(cut):
+    return cut.get("finished_point_mm",cut["point_mm"])
+
+
+def review(doc):
+    ir = doc["product_ir"]
+    ops = {x["id"]:x for x in ir["operations"]}
+    order = ir["sequence"]
+    require(len(set(order))==len(order)==len(ops)==len(ir["operations"]) and set(order)==set(ops))
+    seen = set()
+    for key in order:
+        op = ops[key]
+        require(set(op["predecessors"])<=seen and set(op["part_ids"])<=ir["parts"].keys())
+        seen.add(key)
+    cuts = {}
+    for sheet in ir["drawings"]["sheets"]:
+        if sheet.get("cuts"):
+            part = ir["parts"][sheet["part"]]
+            plane = "uvn".replace(sheet["face"][0],"")
+            require(plane==sheet["plane"] and sheet["axes"]=="".join(part["axes"]["uvn".index(a)] for a in plane))
+        for cut in sheet.get("cuts",[]):
+            key = cut["operation"]
+            require(key not in cuts and key in ops and order[cut["step"]-1]==key
+                    and ops[key]["part_ids"]==[sheet["part"]] and sheet["face"]==cut["face"])
+            require((ops[key].get("datum")=="FINISHED")==("finished_point_mm" in cut))
+            if cut["kind"]=="SUPPORT_BORE":
+                axis = part["axes"]["uvn".index(sheet["face"][0])]
+                require(cut["direction"]==("-" if sheet["face"].endswith("_max") else "+")+axis)
+                band = "band:"+sheet["part"]+":vMin"
+                require(ops[key]["entry_face"]==cut["face"] and ops[key]["feature"]==cut["id"])
+                if "finished_point_mm" in cut:
+                    u,v = cut["point_mm"]
+                    require(plane=="uv" and cut["finished_point_mm"]==[u,v+part["edges"]["vMin"]["band_mm"]]
+                            and band in order and order.index(band)<order.index(key))
+                elif band in order:
+                    require(order.index(key)<order.index(band))
+            cuts[key] = cut
+    quality = ir["quality"]
+    for check in quality["characteristics"].values():
+        require(check["part"] in ir["parts"] and check["operation"] in ops)
+        if check["feature"]:
+            cut = cuts[check["operation"]]
+            require(check["feature"]==cut["id"] and check["face"]==cut["face"])
+            if check["metric"].startswith("position_"):
+                index = cut["plane"].index(check["metric"][-1])
+                require(float(check["nominal"])==float(point(cut)[index]))
+    return dict(revision=doc["revision"],parts=len(ir["parts"]),operations=len(order),
+                drawing=ir["drawings"]["status"],installation=ir["installation"]["status"],
+                quality=quality["status"],missing_limits=quality["missing_limits"],
+                failures=ir["failed"],blockers=ir["blockers"],production_release="NONE",
+                machine_execution="DISABLED",manufacturing_status="HOLD")
+
+
+def face_view(p, sheet):
+    # Project local drawing coordinates. Keep the positive orthogonal axes explicit.
+    plane, axes = sheet["plane"],sheet["axes"]
+    swap = axes=="zy"
+    finished = any("finished_point_mm" in c for c in sheet["cuts"])
+    require(all(("finished_point_mm" in c)==finished for c in sheet["cuts"]))
+    spans = [p["finished_mm"]["uvn".index(k)] for k in plane] if finished else sheet["span_mm"]
+    w,h = spans[::-1] if swap else spans
+    flip = swap and sheet["face"]=="n_min"
+    scale = min(415/w,252/h)
+    width,height = scale*w,scale*h
+    x,y = 257-width/2,157-height/2
+    zero = x+width if flip else x
+    u,v = (plane[::-1] if swap else plane).upper()
+    svg = [f'<svg viewBox="0 0 520 328" role="img" aria-label="{e(sheet["id"])}">',
+           f'<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="#d1e9e3" stroke="#315860" stroke-width="2"/>',
+           f'<circle cx="{zero}" cy="{y+height}" r="4" fill="#ad530c"/>',
+           f'<text x="{zero}" y="{y+height+19}" text-anchor="middle">0</text>',
+           f'<text x="260" y="22" text-anchor="middle">{u}  {w} mm  {"←" if flip else "→"}</text>',
+           f'<text transform="translate(31 157) rotate(-90)" text-anchor="middle">{v}  {h} mm →</text>']
+    for c in sheet["cuts"]:
+        a,b = point(c)[::-1] if swap else point(c)
+        X,Y = zero+(-1 if flip else 1)*scale*a,y+height-scale*b
+        start = X<257
+        svg.append(f'<circle cx="{X}" cy="{Y}" r="5" stroke="white" stroke-width="2" fill="#9d4606"/>'
+                   f'<text x="{X+(8 if start else -8)}" y="{Y-6}" text-anchor="{"start" if start else "end"}">{e(c["mark"])}</text>')
+    return ''.join(svg)+'</svg>'
+
+
+def assembly(parts,active=None,placed=None):
+    boxes = []
+    for key,p in parts.items():
+        x,y,z = [p["origin_mm"][k] for k in "xyz"]
+        a,b,c = [p["size_mm"][k] for k in "xyz"]
+        pts = [(X+.52*Y,.27*X-.42*Y-Z) for Z in (z,z+c) for Y in (y,y+b) for X in (x,x+a)]
+        boxes.append((x-y+z+(a-b+c)/2,key,pts))
+    xx,yy = zip(*(pt for _,_,pts in boxes for pt in pts))
+    scale = min(438/(max(xx)-min(xx)),260/(max(yy)-min(yy)))
+    result = ['<svg viewBox="0 0 520 328" role="img" aria-label="ISO">']
+    labels = []
+    for _,key,pts in sorted(boxes):
+        if placed is not None and key not in placed:
+            continue
+        points = [(260+(x-(max(xx)+min(xx))/2)*scale,164+(y-(max(yy)+min(yy))/2)*scale) for x,y in pts]
+        colors = ("#ef973e","#fbd492","#ffe3ad") if active==key else ("#6faeab","#9bccc3","#cce7df")
+        for order,color in zip(((1,3,7,5),(0,1,5,4),(4,5,7,6)),colors):
+            coords = ' '.join('%.2f,%.2f'%points[i] for i in order)
+            result.append(f'<polygon points="{coords}" stroke="#315860" fill="{color}"/>')
+        if active in (None,key):
+            X,Y = [(a+b)/2 for a,b in zip(points[0],points[5])]
+            labels.append(f'<text x="{X}" y="{Y}" text-anchor="middle">{e(key)}</text>')
+    return ''.join(result+labels)+'</svg>'
+
+
+def machining(p,sheet,numbers,hardware,subset=False):
+    rows = []
+    for c in sheet["cuts"]:
+        feature = c["kind"]
+        if c["review_envelope"]:
+            feature = tr("Envelope only · no drilling instruction","轮廓示意 · 不可作底孔指令")
+        elif feature=="SLOT":
+            feature = tr("Slot · minimum coordinates","槽 · 坐标最小角")+" "+dims(c["size_mm"])+" R"+e(c["radius_mm"])
+        else:
+            name = {"SUPPORT_BORE":("Support pin","托销孔"),"DOWEL_BORE":("Dowel","圆榫孔"),
+                    "COUNTERSINK":("Countersink","沉头孔"),"BORE":("Bore","孔")}.get(feature,(feature,feature))
+            feature = tr(*name)+" Ø"+e(c["diameter_mm"])+(" / Ø"+e(c["head_mm"]) if c.get("head_mm") else "")
+        h = hardware.get(c["connector"],{})
+        n = numbers[c["operation"]]
+        rows.append([jump("op"+str(n),e(c["mark"])),feature+"<small>"+e(h.get("sku",""))+"</small>",
+                     " / ".join(map(e,point(c))),e(c["depth_mm"])+" "+e(c["direction"]),
+                     jump("q"+str(n),tr("Inspect","检验")) if not c["review_envelope"] else "—"])
+    finished = "finished_point_mm" in sheet["cuts"][0]
+    caption = tr("Finished datum · after banding","成品基准 · 封边后") if finished else tr("Substrate datum","净板基准")
+    if sheet["axes"]=="zy":
+        caption += " · "+tr("U from bottom / V from front","U 距底 / V 距前")
+        if sheet["face"] in ("n_min","n_max"):
+            caption += " · "+(tr("Front at right","前边在右") if sheet["face"]=="n_min"
+                              else tr("Front at left","前边在左"))
+    details = ""
+    if finished:
+        details = ('<details><summary>'+tr("Verify substrate coordinates","工艺复核 · 净板坐标")+'</summary>'+
+                   "　".join(e(c["mark"])+" "+' / '.join(map(e,c["point_mm"])) for c in sheet["cuts"])+'</details>')
+    suffix = "-pins" if subset else ""
+    if subset:
+        caption += ' · '+tr("Support bores only","仅显示托销孔")
+    return ('<article id="sheet-'+e(sheet["id"]+suffix)+'"><h3>'+e(sheet["part"])+"　"+e(sheet["id"])+" · "+
+            e(sheet["face"])+"　"+caption+'</h3><div class="split"><figure>'+face_view(p,sheet)+
+            '<figcaption>'+tr("Marker size illustrative. Verify side before work.","标记大小仅作定位，作业前核对面别。")+
+            '</figcaption></figure><div>'+table([tr("Mark","标记"),tr("Feature","特征"),
+            e(" / ".join(sheet["plane"].upper())),tr("Depth / inward","深度 / 进刀"),tr("Check","核查")],rows)+
+            details+'</div></div></article>')
+
+def render(doc,pin,summary):
+    ir = doc["product_ir"]
+    parts,quality,plan = ir["parts"],ir["quality"],ir["fabrication"]
+    setup = ir["facts"].get("workshop",{}).get("value",{})
+    ids = {key:i for i,key in enumerate(ir["sequence"],1)}
+    blanks = {r["id"]:r for r in ir["materials"]["blanks"]}
+    hardware = {r["id"]:r for r in plan["hardware"]}
+    checks = quality["characteristics"]
+    screens,marks,faces = [],{},[]
+    for sheet in ir["drawings"]["sheets"]:
+        if sheet.get("cuts"):
+            p = parts[sheet["part"]]
+            ref = "sheet-"+sheet["id"]
+            title = e(sheet["part"]+" · "+sheet["face"]+" · "+sheet["id"])
+            pins = [c for c in sheet["cuts"] if c["kind"]=="SUPPORT_BORE"]
+            if pins:
+                subset = len(pins)<len(sheet["cuts"])
+                if subset:
+                    screens.append(machining(p,dict(sheet,cuts=pins),ids,hardware,True))
+                faces.append(jump(ref+("-pins" if subset else ""),title+" · "+tr("Support bores","托销孔")+" × "+str(len(pins))))
+            screens.append(machining(p,sheet,ids,hardware))
+            for cut in sheet["cuts"]:
+                marks[cut["operation"]] = jump("sheet-"+sheet["id"],e(sheet["id"]+" / "+cut["mark"]))
+    rows = []
+    for key,p in parts.items():
+        b = blanks.get(key,{})
+        piece = [b[k] for k in ("u_mm","v_mm","thickness_mm")] if b else []
+        rows.append([e(key)+"<small>"+e(p["axes"].upper())+"</small>",e(p["material"]["id"])+
+                     "<small>"+e(b.get("grain_axis"))+"</small>",dims(piece),dims(p.get("core_mm")),
+                     e(p["edges"]["vMin"]["band_mm"]),dims(p["finished_mm"])])
+    stock = table([tr("Part · axes","件号 · 轴向"),tr("Stock · grain","材料 · 纹向"),tr("Rough","毛坯"),
+                   tr("Substrate","净板"),"V− "+tr("Band","封边"),tr("Finished","成品")],rows)
+    fittings = "　".join(e(x["sku"])+" × "+e(x["quantity"]) for x in plan["bom"])
+    stages = [tr("Identify","核图领料"),tr("Sequence","加工顺序"),tr("Setups","加工定位"),
+              tr("Trial fit","装配预演"),tr("Inspection","首检交接")]
+    nav = ''.join(jump("s"+str(i),str(i)+"　"+title) for i,title in enumerate(stages,1))
+    def heading(i,desc):
+        return '<h2 id="s'+str(i)+'">0'+str(i)+'　'+stages[i-1]+'</h2><p>'+tr(*desc)+'</p>'
+    missing = sum(1 for r in checks.values() if not r["source"])
+    status = tr("HOLD · verify limits with quality","暂停 · 请质检员补齐检验标准") if missing else tr(
+        "HOLD · check plans and actual specimens","暂停 · 核对计划与实际试件")
+    body = [f'<header>Image2Project　 /　 V{doc["revision"]}　 ·　 mm <b>{tr("Planning only · no release","仅供工艺预演 · 未放行")}</b></header>',
+            '<div class="hero"><div><small>'+e(doc["project_id"])+'</small><h1>'+tr("Production guide","生产交底")+
+            '</h1><p>'+e(doc["brief"])+'</p><p>'+tr("Revision created","版本创建于")+' '+e(doc["created"])+
+            '</p><small>SHA256　'+e(pin)+'</small><p class="warn">'+status+' · '+e(missing)+
+            tr(" without limits"," 项缺限值")+'<br>'+tr("Core checks failed","Core 未通过项")+' '+e(len(summary["failed_checks"]))+' · '+
+            e(summary["quality"])+'</p></div><figure>'+assembly(parts)+'</figure></div><nav>'+nav+'</nav>',
+            '<p>'+tr("Frozen plan. Confirm currency, released drawings and shop instructions. No work or inspection has been logged here.",
+                      "本页是版本快照。先核对现行版次、签发图纸和工艺规程。本页不记录完工、实测或签字。")+'</p>']
+    evidence = (tr("Manifest only, no audit here","仅核对交付清单及文件，未执行完整审计")
+                if summary["delivery"]=="MANIFEST_ONLY" else tr("Plan only, delivery unavailable","仅有计划，未见交付包"))
+    body.append('<p>'+evidence+' · '+tr("No signed work order here. Confirm with quality and process engineering.",
+                 "本页无签发工单。请质检和工艺人员核对放行依据。")+'</p>')
+    if summary["changes"]:
+        body.append('<section class="warn"><b>'+tr("Stop and isolate work in progress. Check against the prior revision.",
+                    "改版复核 · 暂停流转，隔离在制件，核对原版与现版。")+'</b>')
+        rows = []
+        for change in summary["changes"]:
+            key = change["id"]
+            if key.startswith("Part "):
+                name = tr("Recheck drawing","重核图纸")+' · '+e(key[5:])
+                old,new = tr("Previous sheet","旧图待隔离"),tr("Verify revision","核对新版")
+            elif key.endswith(" · Z"):
+                name = tr("Bearing height","承托面高度")+' · '+e(key)
+                old,new = e(change["before"]),e(change["after"])
+            elif "/" in key:
+                name = tr("Inspect","检验")+' · '+e(key)
+                def value(pair):
+                    if pair is None:
+                        return "—"
+                    limits = pair[1]
+                    return e(pair[0])+' · '+(" ～ ".join(map(e,limits)) if limits else tr("Check limits","核对限值"))
+                old,new = value(change["before"]),value(change["after"])
+            else:
+                name = tr("Feature","加工特征")+' · '+e(key)
+                old,new = e(change["before"]),e(change["after"])
+            rows.append([name,old,new])
+        body.append(table([tr("Affected item","受影响项目"),tr("Prior revision","上一版"),
+                           tr("This revision","本版")],rows)+'</section>')
+    if setup:
+        body.append('<p class="warn">'+tr("Workshop study. Automatic export disabled. Check the fixture and hardware.",
+                      "工艺试算，已禁用自动导出。请工艺人员核实工装及五金依据。")+'</p>')
+        body.append('<p class="warn">'+tr("Study source","试算来源")+" · "+e(setup["source"]))
+        if setup.get("fixture"):
+            body.append('<br>'+tr("Keep receivers secured in fixture","保持侧板固定在工装上")+' '+e(setup["fixture"])+
+                        ' · '+tr("Temporary support only. Fixture restraint is unverified.","仅临时支承，工装约束未验证，不得解除。"))
+        body.append('</p>')
+    if faces:
+        body.append('<p>'+'　'.join(faces)+'</p>')
+    body += [heading(1,("Check one of each part, grain and thickness. Stop on a revision or stock mismatch.",
+                         "每件各一块，先核件号、方向、厚度和批次。料签或版次不符时暂停领料。")),
+             '<article>'+stock+'<p>'+tr("Trial hardware","试选五金")+'　'+fittings+'</p><small>'+
+             tr("Sizes in local U × V × N. Verify allowances and actual inventory.","尺寸按局部 U × V × N 排列。复核毛坯余量及实际库存。")+
+             '　'+e(ir["materials"]["basis"])+'</small></article>',
+             heading(2,("Follow prerequisites by part. Check actual completion before proceeding.",
+                        "按件号逐步查看。核实前序实际完成情况，缺记录时暂停交接。点击图号查看对应孔位。"))]
+    rows = []
+    captions = {"prepare":("Size substrate","按净板定尺"),"band":("Band V−","封 V− 边"),
+                "place":("Trial fitting","试配五金"),"inspect":("Inspect panel","检验板件"),"assembly":("Assembly","预装"),
+                "final":("Final checks","总检"),"cut":("Machining","加工"),"feature":("Feature","加工特征")}
+    operations = {op["id"]:op for op in ir["operations"]}
+    for k in ir["sequence"]:
+        op = operations[k]
+        tag = k.split(":")[0]
+        title = tr(*captions.get(tag,(op["kind"],op["kind"])))
+        if tag=="place":
+            title += ' '+e(op.get("sku"))
+        role = ("Quality","质检") if tag in ("inspect","final") else (
+               ("Assembly","装配") if tag in ("place","assembly") else ("Fabrication","加工"))
+        rows.append([f'<b id="op{ids[k]}">{ids[k]:02}</b>',e(" · ".join(op["part_ids"])),title+'<small>'+tr(*role)+'</small>',
+                     " / ".join(jump("op"+str(ids[a]),str(ids[a])) for a in op["predecessors"]) or "—",
+                     marks.get(k,"—"),'<small>'+e(k)+'</small>'])
+    body += [table(["#",tr("Part","件号"),tr("Task","动作"),tr("After","前序"),tr("Sheet","图纸"),"ID"],rows),
+             heading(3,("Confirm the entry face and zero. Do not mirror or transfer this preview to a machine.",
+                        "先确认面别与零点。孔按中心定位，槽按正轴最小角定位。基准不清时停下核图，禁止将预览直接用作机床输入。")),
+             '<p>'+e(summary["drawing"])+' · '+tr('Planned sheets only','计划图纸，未签发')+'</p>',*screens,
+             heading(4,("Check prior parts, fixtures, approach and access. Stop on obstruction or rocking.",
+                        "核对前序、工装和操作空间。橙色为当前件就位示意。遇到受阻、翘动或支承不全时退回核查。")),
+             '<p>'+e(summary["installation"])+' · '+tr("Nominal motion screen only","仅名义路径筛查")+'</p>']
+    assembly_plan = ir["installation"]
+    placed = set()
+    for step in assembly_plan["steps"]:
+        current,side = step["part"],step["side"]
+        placed.add(current)
+        direction = tr("Secure at datum","固定基准件") if side=="BASE" else (
+            tr("Enter from","从这侧进入")+' '+e(side)+'　'+tr("move toward","移动方向")+' '+
+            e(("-" if side[0]=="+" else "+")+side[1:]))
+        if side=="+z":
+            direction += ' · '+tr("Lower from above","从上方往下放入")
+        if step["methods"].get("SUPPORT"):
+            direction = tr("Seat the pins on the receiving faces first. Check all bearing points after placement.",
+                           "先在接收板指定内面装好托销，再放入层板。就位后逐点检查贴合，翘动时暂停。")+'<br>'+direction
+        body.append('<article class="split"><figure>'+assembly(parts,current,placed)+'</figure><div><h3>'+
+                    str(step["number"])+" · "+e(current)+'</h3><p>'+direction+'</p><p>'+
+                    tr("Related fittings","关联五金")+'　'+e(", ".join(step["fittings"]) or "—")+'</p><small>'+
+                    e(", ".join(step["sheets"]))+'</small></div></article>')
+    if assembly_plan["pending"] or assembly_plan["open_interfaces"]:
+        body.append('<p class="warn">'+tr("Open parts or interfaces","待处理板件或接口")+'　'+
+                    e(" · ".join(assembly_plan["pending"]+assembly_plan["open_interfaces"]))+'</p>')
+    if setup.get("supports"):
+        body.append(table([tr("Receiver","接收件"),tr("Supported part","承托件"),tr("Gap","间隙"),
+                           tr("Pin axis Z","销轴 Z"),tr("Bearing Z","承托面 Z"),tr("Panel top Z","板顶 Z")],
+                          [[e(h["parts"][0]),e(h["parts"][1]),e(ir["connections"][h["joint"]]["gap_mm"]),
+                            e(h["center_mm"]["z"]),e(h["bearing_height_mm"]),e(parts[h["parts"][1]]["origin_mm"]["z"]+
+                            parts[h["parts"][1]]["size_mm"]["z"])] for h in hardware.values() if "bearing_height_mm" in h]))
+    body.append(heading(5,("Record specimen, gauge and error separately. Hold missing limits, remeasure uncertain readings and isolate failures.",
+                          "按件号记录试件、量具、读数和误差界。缺限值先补证，跨界待判先复测，超差件单独标识并交质检。")))
+    labels = dict(position_u="U 向位置",position_v="V 向位置",position_n="厚度方向位置",
+                  diameter="直径",depth="深度",core_u="净板 U",core_v="净板 V",core_n="净板厚度",
+                  band="封边厚度",finished_v="成品 V",finished_u="成品 U",through="贯通")
+    rows,done = [],set()
+    for check in checks.values():
+        op = ids[check["operation"]]
+        ref = '' if op in done else f'<i id="q{op}"></i>'
+        done.add(op)
+        bounds = check["limits"]
+        limit = (" ～ ".join(map(e,bounds)) if bounds else tr("Through","贯通") if check["unit"]=="flag"
+                 else '<b class="hold">'+tr("Limit missing","缺限值")+'</b>')
+        rows.append([ref+jump("op"+str(op),str(op)),e(check["part"]),tr(check["metric"],labels.get(check["metric"],check["metric"]))+'<small>'+
+                     e(check["id"])+'</small>',e(check["nominal"]),limit,e(check["source"])])
+    body += [table(["#",tr("Part","件号"),tr("Characteristic","检验项"),tr("Nominal","标称"),tr("Limits","允许范围"),
+                    tr("Basis","依据")],rows),'<p class="warn">'+status+'</p>',
+             '<h3>'+tr("Engineering review · open items","工程审阅 · 待处理")+'</h3><p>'+
+             e(" · ".join(summary["blockers"]))+'</p>']
+    body.append('<p>'+tr("Failed Core checks","Core 未通过项")+' · '+
+                e(", ".join(summary["failed_checks"]) or "—")+'　'+tr("Agent process review","Agent 工艺审阅")+
+                ' · '+e(summary["process_review"])+'</p>')
+    for item in summary["open_findings"]:
+        body.append('<p class="warn">'+tr("Unresolved finding","未解决意见")+' · '+
+                    e(item["stage"])+' · '+e(item["outcome"])+' · '+e(item["request_id"])+'</p>')
+    for item in ir.get("actions",[]):
+        body.append('<p>'+e(item["target"])+' · '+e(item["reason"])+'　'+e(item["recommendation"])+'</p>')
+    body.append('<small>'+tr("Review digest","审阅摘要")+'　'+e(doc["review_sha256"])+'</small>')
+    template = TEMPLATE
+    if any("\u4e00"<=ch<="\u9fff" for ch in doc["brief"]):
+        template = template.replace('id="zh"','id="zh" checked')
+    return template.replace("<!--CONTENT-->",''.join(body)).encode()
+
+
+def changes(before,after):
+    """Flag changed panel sheets, bore coordinates, bearing heights and inspection targets."""
+    def items(ir):
+        result = {}
+        for key,part in ir.get("drawings",{}).get("parts",{}).items():
+            result["Part "+key] = part["content_sha256"]
+        for sheet in ir.get("drawings",{}).get("sheets",[]):
+            for cut in sheet.get("cuts",[]):
+                datum = "FINISHED" if "finished_point_mm" in cut else "CORE"
+                result[cut["id"]] = " ".join([sheet["face"],datum,cut["plane"].upper(),str(point(cut))])
+        for h in ir.get("fabrication",{}).get("hardware",[]):
+            if "bearing_height_mm" in h:
+                result[h["id"]+" · Z"] = h["bearing_height_mm"]
+        for key,c in ir.get("quality",{}).get("characteristics",{}).items():
+            result[key] = [c["nominal"],c["limits"]]
+        return result
+    old,new = items(before),items(after)
+    return [dict(id=k,before=old.get(k),after=new.get(k)) for k in sorted(old.keys()|new.keys())
+            if old.get(k)!=new.get(k)]
+
+
+def snapshot(store,pin,doc,plugin,failures,host):
+    folder = store.folder
+    require(doc["project_id"]==folder.name)
+    summary = review(doc)
+    prior = store.fetch(doc["parent"]) if doc.get("parent") else None
+    delta = changes(prior["product_ir"],doc["product_ir"]) if prior else []
+    summary.update(open_findings=plugin["open_findings"],failed_checks=failures,process_review=host,
+                   delivery=plugin["delivery"],changes=delta,responsible=["QUALITY","PROCESS_ENGINEERING"])
+    data = render(doc,pin,summary)
+    digest = hashlib.sha256(data).hexdigest()
+    target = folder/("guide-"+digest+".html")
+    if not os.path.lexists(target):
+        atomic(target,data)
+    read(target,digest)
+    return summary,target,digest

@@ -10,12 +10,12 @@ Run Install.cmd on Windows or Install.command on macOS. On Linux run `sh Install
 
 | Application | Installer ID | First use |
 | --- | --- | --- |
+| Codex | codex | Start a fresh local session. |
 | WorkBuddy, including DeepSeek models | workbuddy | If prompted, trust the local connector in Custom Connectors. Refresh or open a new session. |
 | Pi | pi | Use /reload to load the native package and Skill. |
 | DeepSeek Harness Desktop | dsh | Launch Desktop once and fully exit before installing. Reopen it afterwards. |
 | Qwen Code | qwen | Restart the session and inspect the MCP tools. |
 | Claude Desktop | claude-desktop | Quit and reopen the desktop app. |
-| Codex | codex | Start a fresh local session. |
 
 The installer normally opens the [workspace](WORKSPACE.md). Follow the printed `access` instruction to reopen it or ask the agent for the workspace. The registered call is `i2p_project_continue` with only `{"project_id":"workspace"}`. The local viewer shows recent agent activity. A previous call or a successful installer self-test cannot establish that the current session has access.
 
@@ -31,6 +31,16 @@ node Image2Project-G44.mjs --check workbuddy
 ~~~
 
 Use --no-open with --connect when no browser is available. A normal install opens the workspace. --detect checks for profile directories. --check requires the same installed build, refreshes the local workspace and compares the host configuration without editing it. Both --connect and --check perform an isolated offline stdio handshake, tool discovery and workspace call. The Pi and DSH host integrations themselves use native tools. Leave trust, compatibility approvals and disabled connectors to the user.
+
+## Live session acceptance
+
+First run Codex + GPT 6.3 Astra as the reference. After it passes, repeat in WorkBuddy + DeepSeek 4.1 Flash as the cost comparison. These are requested targets. Confirm availability and the selected model label in the host. An unknown or different model leaves that target unverified. The installer configures the connector only.
+
+1. Use the same plugin build, Core pin, inputs and prompt in independent workspaces. Record host version, model label and build. Keep other hosts out of this comparison.
+2. In a fresh conversation, require the three registered Image2Project tools. Ask the agent to open the workspace and check the environment through i2p_project_continue. A missing tool stops the test. Never use a shell or another project as a substitute.
+3. Start each sample separately. Request the production guide with the same guide.resume and reply "production guide". Verify part IDs, machining faces, datum, actual operation order, prerequisite records, missing limits and failed checks. The guide must remain on hold.
+4. Revise only the intended part. Reopen after restart, confirm the current revision, isolate any old drawing and repeat the read without modifying project records. Check the printed view separately. Record the tool results and any human interventions. Installer and protocol diagnostics alone cannot pass this test.
+5. Compare task completion and errors first. Record elapsed time, extra turns and reported usage or cost when available. Mark missing data unknown. Never trade away a required check to improve cost.
 
 ## WorkBuddy version checks
 

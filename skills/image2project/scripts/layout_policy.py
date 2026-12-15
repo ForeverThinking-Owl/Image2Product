@@ -40,7 +40,7 @@ def protect_revision(old, report, proposal, scope):
     changed = {k for k in before.keys() | after.keys()
                if before.get(k,{}).get("value") != after.get(k,{}).get("value")}
     design = changed & (LAYOUT_FIELDS | {"material","width_mm","height_mm","depth_mm","thickness_mm",
-                        "band_mm","interior_supports","members","part_sizes","holes","slots","finishes",
+                        "workshop","band_mm","interior_supports","members","part_sizes","holes","slots","finishes",
                         "outside","inside","movements","joint_rules","pin_fit","floor_contacts_mm"})
     if scope:
         for key in sorted(changed):

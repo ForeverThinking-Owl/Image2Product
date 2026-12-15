@@ -16,7 +16,7 @@ AREA_STAGE = dict(geometry="concept", material="scheme", structure="detail", ass
                   manufacturing="process", cost="process", inspection="process")
 EVIDENCE_STAGE = dict(required_inputs="concept", material_confirmation="scheme",
                       stock_specification="scheme", process_capability="process",
-                      physical_inspection="inspection")
+                      workshop_validation="process",fixture_restraint="process",physical_inspection="inspection")
 MAX_REVIEWS = 64
 
 

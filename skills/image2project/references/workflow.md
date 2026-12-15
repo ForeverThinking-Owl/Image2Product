@@ -128,3 +128,11 @@ Use the same project selection and expected_revision throughout. For example, wh
 ```
 
 Read candidate id, parent, method, changes, failed_checks and rechecked. Compare each reported value against its bound and cite its target. A changed input is a lead, never proof of causality. The receipt retains the selected lineage. CONSTRAINTS_MET means the original failures were rechecked within assumptions on a better candidate. Confirm applied and inspect remaining before reporting a draft. NO_GAIN, BELOW_MIN_GAIN, NO_FURTHER_IMPROVEMENT, NO_FEASIBLE_CHANGE, REPEATED_DESIGN, EXHAUSTED and ROUND_LIMIT end the search. Only resume after a relevant change to the inputs or permitted alternatives. Distinguish a bounded stop from a global optimum. No search approves or exports a design.
+
+## Workshop setup
+
+Continue with the current `guide.resume` and reply "production guide" or "生产交底" alone. Open files.production_guide and verify the revision and digest. The workspace also links each available revision to its own guide. A copy is a static snapshot. Reopen after a change or review. Compare unresolved Agent findings and failed Core check IDs with collaborative_review. Use the separate inspection and delivery actions for live records. Never report a plan as completed work.
+
+For a panel setup study use changes.workshop with a documented source. Set front_bands_mm by part ID for local V minimum edges with V along Y. List parts in drill_after_banding only for supported broad-face bores. Follow finished_point_mm for those operations and their limits. The substrate point_mm is a cross-check. Never subtract the band twice.
+
+For a separated horizontal member provide a named temporary fixture and two opposing supports rows per shelf. Each row needs receiver, shelf, sku, gap_mm, ordered from_front_mm offsets from the finished front, pin_mm, bore_mm, depth_mm, embed_mm, reach_mm from the receiving face and rise_mm above the pin axis. Source the dimensions and specify actual solids and clearances. Keep occupied space in changes.installation. Check restraint, entry from above, retention, stability and removal separately. A fixture name provides no physical envelope. Keep the assembly restrained. Workshop studies block automatic export and all guides are planning aids only.

@@ -19,6 +19,10 @@ Continue on the same project without waiting for the user to name each stage. Re
 
 For a failed check, use compare_once at most once per revision unless new inputs arrive. Inspect actual values and limits, correction_scope and convergence. With explicit edit authority, pass draft_if_authorized as optimization with guide.resume and a fresh request_id, then reassess the recalculated draft. Stop at a failed bound, stale state, no improvement or missing authority. Report dimensions, provisional assumptions, the governing check and the one decision needed next. Never infer approval, export or production release.
 
+## Production handoff
+
+For shop-floor guidance, proactively continue with the current guide.resume and only reply "production guide". Open files.production_guide. Read the revision, actual operation order, face, datum and inspection requirements together with collaborative_review. Explain which part moves next and when to stop. Use the same revision's original drawings, audit and inspection actions separately. A candidate route, an unchecked tolerance or an unrecorded step never authorizes work. See the [setup contract](references/workflow.md#workshop-setup) for sourced trial setups.
+
 ## Reference inventory and draft authority
 
 When the desktop exposes design_target, inventory the visible subject before the first photo-based start. Recount features by region independently. Record stable IDs, criticality, visible counts and separate hypotheses for hidden mechanisms. Preserve unsupported geometry in the target. Set draft_only when requested. Use selection to distinguish subjects. A selection does not bind photo bytes.

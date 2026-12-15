@@ -4,11 +4,11 @@ Image2Project is a local industrial design plugin for a host agent. The desktop 
 
 ## Connect a desktop agent
 
-Use Node 20+ and Python 3.10+ with SQLite. For a supplied installer, verify its digest against the trusted receipt. After authorization, connect one host. This example selects WorkBuddy even when its model is DeepSeek.
+Use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). Verify the supplied installer against its trusted receipt. After authorization, connect one host. The first acceptance target is Codex. Select its model in the host.
 
 ~~~sh
 node Image2Project-G44.mjs --verify
-node Image2Project-G44.mjs --connect workbuddy
+node Image2Project-G44.mjs --connect codex
 ~~~
 
 Respond to any trust prompt in the host. Start a new session if needed. Ask the agent to open the workspace. Its first call is `i2p_project_continue` with only `{"project_id":"workspace"}`. Use `workspace.access` for the browser launcher and `workspace.index` for the offline index. Keep the session URL private. See [host adapters](docs/PLATFORMS.md) for native, MCP and CLI options.

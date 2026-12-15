@@ -132,6 +132,8 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
     if ir["required"]:
         result.update(next="COMPLETE_BRIEF",questions=[dict(fields=ir["required"],prompt=
                       "Provide the listed missing geometry and layout fields. Keep confirmed inputs unchanged.")])
+    elif plan and plan.get("workshop_preview"):
+        result.update(next="REVISE",notice="Workshop preview only. Review setup and fixture evidence. No export.")
     elif plan and not plan["exportable"]:
         result.update(next="CORRECT_FEATURES",notice="Resolve the feature conflicts before export.")
     elif not reviewed:

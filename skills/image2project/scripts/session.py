@@ -13,6 +13,7 @@ import design_loop
 import concepts
 import concept_view
 import local_consent
+import production_guide
 from layout_policy import correction_scope, protect_revision, comparison_choices
 from design_memory import recall
 from library import atomic, directory, read, review_file
@@ -262,7 +263,49 @@ class Session:
                 atomic(path,body)
             response["files"][key] = str(path)
 
+    def production(self, request):
+        """Read a single verified revision without invoking export or refreshing the audit."""
+        require(set(request)<={"project_id","selection","expected_revision","reply"},
+                "Request production guidance separately from changes or evidence")
+        cmd = app.prepare("project_continue",request)
+        store = self.repository(self.root,cmd.project_id,False)
+        with store.locked():
+            pin,doc = store.load()
+            require(doc and doc["project_id"]==cmd.project_id,"Project unavailable")
+            if "expected_revision" in request:
+                require(type(request["expected_revision"]) is int and request["expected_revision"]==doc["revision"],
+                        "Stale revision. Resume before reading the guide.")
+            if "selection" in request:
+                require(all(doc.get("selection",{}).get(k)==v for k,v in request["selection"].items()),
+                        "Product binding mismatch")
+            report_path,report = review_file(store.folder,doc)
+            cases,damaged = app.project_audit.evidence(store,pin,app.encode)
+            delivery = "MANIFEST_ONLY" if os.path.lexists(store.folder/("delivery-"+pin)) else "PENDING"
+            if delivery=="MANIFEST_ONLY":
+                store.delivery(pin,app.inventory(doc))
+            review = joint.assessment(store,pin,doc,report,dict(cases=cases,damaged_cases=damaged,
+                                      delivery=delivery),stage="process",detail=not self.guided)
+            resume = dict(project_id=cmd.project_id,expected_revision=doc["revision"])
+            if doc.get("selection"):
+                resume["selection"] = doc["selection"]
+            response = dict(ok=True,project_id=cmd.project_id,revision=doc["revision"],state=doc["state"],
+                revision_sha256=pin,collaborative_review=review,manufacturing_status="HOLD",
+                production_release="NONE",machine_execution="DISABLED",next="CHECK_RECORDS",
+                guide=dict(actor="HOST",resume=resume,instruction="Resolve missing geometry or evidence before planning."),
+                files=dict(engineering_review=str(report_path),review=str(store.folder/pin/"index.html")))
+            if not doc["product_ir"].get("quality"):
+                return dict(response,ok=False,error="Complete panel geometry first.")
+            summary,path,digest = production_guide.snapshot(store,pin,doc,
+                review["plugin"],review["failed_checks"],review["host"]["outcome"])
+            response["files"]["production_guide"] = str(path)
+            response["production_guide"] = dict(summary,sha256=digest)
+            response["guide"]["instruction"] = ("Open the matching guide. Identify the part, datum and prerequisite. "
+                "Flag failures, missing limits and unresolved findings. No production release.")
+            return response
+
     def dispatch(self,operation,request):
+        if operation=="project_continue" and str(request.get("reply","")).strip().lower().rstrip("。.!！") in production_guide.QUERIES:
+            return self.production(request)
         concept_args = request.keys() & {"concepts","concept_draft"}
         search,selection = request.get("concepts"),request.get("concept_draft")
         exploration = None

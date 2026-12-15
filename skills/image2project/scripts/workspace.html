@@ -662,6 +662,15 @@ function home(p,v){
  if(p.selection?.target_id)html+='<p class="sub">'+t('Source / product','来源 / 产品')+'　'+esc(p.selection.source_id)+' / '+esc(p.selection.target_id)+'</p>'
  if(v.damaged)html+='<p class="danger">'+t('Delivery integrity failed. Recheck in your agent.','交付文件完整性检查失败，请在 Agent 中复核。')+'</p>'
  html+='<div class="start" style="margin-top:14px">'+anchor(v,'','btn',t('Original review','原始方案'))+'<a class="btn" target="_blank" rel="noopener" href="'+esc(data.offline?data.local[v.key+'review/project.json']:v.key+'review/project.json')+'">'+t('Design record','设计记录')+'</a></div>'
+ if(v.shop){
+  const target=v.key+'review/production.html'
+  html+='<section><h3>'+t('Production guide','生产交底')+' · V'+v.number+'</h3><p>'+
+    t('Plan only. Check drawing release and actual prerequisites.','仅供预演。请核实签发图纸和实际前序。')+'　'+
+    (v.shop.quality==='LIMITS_MISSING'?t('Hold · missing inspection limits','暂停 · 缺少检验限值'):esc(v.shop.quality))+'</p>'+
+    '<a class="btn primary" target="_blank" rel="noopener noreferrer" href="'+esc(data.offline?data.local[target]:target)+'">'+
+    t('Open operations','查看工序')+' · '+v.shop.operations+' ↗</a></section>'
+ }
+ if(v.shopWarning)html+='<p class="danger">'+t('Cannot verify guide references.','工序引用核对失败，暂停交底。')+'</p>'
  html+=engineeringPanel(v)
  if(done)html+='<details><summary>'+t('Delivery folder','交付文件夹')+'</summary><pre>'+esc(v.folder)+'</pre></details><h2>'+t('Engineering documents','工程资料')+'</h2><div class="cards">'+cards.filter(([n])=>v.files.includes(n)).map(([n,label,i])=>anchor(v,n,'card','<div class="tile">'+icon(i)+'</div><span><b>'+label+'</b><small>'+n+'</small></span>')).join('')+'</div>'
  else html+='<section><h3>'+t('Review before export','复核后导出')+'</h3><p>'+t('Open the proposal and continue in your agent with the project ID.','请先查看方案，使用项目 ID 在 Agent 中继续修改、复核和导出。')+'</p></section>'
