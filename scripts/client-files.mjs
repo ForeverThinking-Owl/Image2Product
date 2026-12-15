@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
 
-const local = ['engineering.json','remote.mjs','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace.py']
+const local = ['client-digest.mjs','inspection.py','inspection.mjs','engineering.json','remote.mjs','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace.py']
 const programs = [...local,'core.lock.json','image2project.mjs','mcp.mjs','runtime.mjs','software-mcp.mjs']
 const instructions = ['SKILL.md','references/workflow.md']
 const under = (prefix, names) => names.map(name => prefix + name)

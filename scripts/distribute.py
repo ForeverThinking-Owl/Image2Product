@@ -87,14 +87,19 @@ def release(cloud, out):
     version = run(CLIENT, "node", "scripts/version.mjs", "--cloud", str(cloud))["version"]
     core = data(CLIENT/LOCK)
     require(core == data(cloud/"core.lock.json"), "Client and service Core locks differ")
-    spec = "git+https://github.com/ForeverThinking-Owl/Image2Project.git#"+app_sha
     with tempfile.TemporaryDirectory(dir=out.parent) as folder:
         stage = Path(folder)/"set"
         stage.mkdir()
-        client = run(CLIENT, "node", "scripts/build.mjs", I2P_CLI_INSTALL_SPEC=spec)
+        client = run(CLIENT, "node", "scripts/build.mjs")
         shutil.copytree(CLIENT/"dist", stage/"client", symlinks=True)
         verified = run(CLIENT, "node", "scripts/build.mjs", "--verify", I2P_VERIFY_DIR=str(stage/"client"))
-        require(client == verified and data(stage/"client/BUILD.json")["cli"] == spec, "Client changed during build")
+        require(client == verified, "Client changed during build")
+        cli = data(stage/"client/BUILD.json")["cli"]
+        connector = data(stage/"client/image2project-doubao/com.doubao/cli.json")["connectors"]["image2project"]
+        require(cli["version"] == version and set(connector) == {"versionCheck"} and
+                set(connector["versionCheck"]) == {"linux", "win32", "darwin", "default"} and
+                all(commands == ["image2project --verify-client "+version+" "+cli["sha256"]]
+                    for commands in connector["versionCheck"].values()), "Wrong desktop CLI reference")
         require(client["installer_sha256"] == digest(stage/"client"/INSTALLER), "Installer mismatch")
         records = {}
         for kind in ("engineering", "field"):

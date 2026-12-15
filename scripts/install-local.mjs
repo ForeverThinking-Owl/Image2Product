@@ -26,6 +26,10 @@ if(options.includes('--verify')||options.includes('--version')){
   console.log(options.includes('--version')?bundle.version:JSON.stringify({version:bundle.version,files:Object.keys(bundle.files).length,verified:true}))
   process.exit(0)
 }
+const dshPython=path.join(process.env.DSH_HOME||path.join(homedir(),'.dsh'),'dsh-runtimes','dsh-primary-runtime','dependencies','python',process.platform==='win32'?'python.exe':'bin/python3')
+const python=process.env.I2P_PYTHON||((await fs.stat(dshPython).catch(()=>null))?.isFile()?dshPython:process.platform==='win32'?'python':'python3')
+const probe=spawnSync(python,['-IB','-c','import csv, sqlite3, sys;sys.exit(sys.version_info<(3,10))'],{timeout:8000})
+if(probe.status!==0)throw Error('Use Python 3.10+ with SQLite or set I2P_PYTHON to its absolute path.')
 const root=path.join(parent,bundle.version+'-'+digest(JSON.stringify(bundle.files)).slice(0,12))
 await fs.mkdir(parent,{recursive:true,mode:0o700})
 const exists=await fs.lstat(root).catch(e=>{if(e.code!=='ENOENT')throw e})

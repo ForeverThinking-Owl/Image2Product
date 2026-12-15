@@ -1,4 +1,4 @@
-# Platform installation — 0.64.0-alpha.2
+# Platform installation — 0.64.0-alpha.3
 
 See the [agent plugin workflow](AGENT-PLUGIN.md). Choose one integration per host. Install the portable plugin to a stable local folder before registration. WorkBuddy with DeepSeek is the baseline for manual acceptance. The session model is selected by the agent host.
 
@@ -50,7 +50,7 @@ https://docs.qwenwork.cn/features/connectors
 
 ## Doubao
 
-For a complete offline CLI installation run `npm install --global --offline --ignore-scripts ./dist/image2project-plugin` on the desktop first. The source-only Git CLI lacks the two generated client resources. Desktop Skill + CLI connector package includes plugin.json, com.doubao/cli.json and shared skill. Mobile/web cannot run local Node/Blender paths. Private Git checkout installation needs user-owned credentials; never package them. Build pins the CLI install spec to a Git commit or explicit version. Actual client import and public store validation have not been performed.
+Desktop technical preview. Verify the coordinated receipt, then install the built CLI from the matching release with `npm install --global --offline --ignore-scripts ./client/image2project-plugin` from the release directory. Keep that folder in place. Run `image2project local` and check that the catalog and a private draft work. The connector checks the installed script tree against the exact build version and digest. It never installs Git source or retrieves credentials. Desktop host import and store validation remain separate acceptance steps.
 https://open.doubao.com/document/plugin-docs-center/getting-started/what-is-plugin
 
 ## DeepSeek Harness

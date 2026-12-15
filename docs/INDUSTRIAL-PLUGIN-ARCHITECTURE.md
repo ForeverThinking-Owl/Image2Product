@@ -1,6 +1,6 @@
 # Industrial plugin architecture
 
-Current version **0.64.0-alpha.2**. Image2Project gives general-purpose agents a common way to describe a product, apply engineering rules and verify deliverables. The host coordinates the task. The user decides the design intent, confirms the nominal design and authorizes external actions.
+Current version **0.64.0-alpha.3**. Image2Project gives general-purpose agents a common way to describe a product, apply engineering rules and verify deliverables. The host coordinates the task. The user decides the design intent, confirms the nominal design and authorizes external actions.
 
 ## Architecture
 

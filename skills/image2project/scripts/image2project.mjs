@@ -2,12 +2,18 @@
 import fs from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { createRuntime, pluginEnv } from './runtime.mjs'
+import {pluginVersion,createRuntime,pluginEnv} from './runtime.mjs'
 import { serve } from './mcp.mjs'
 
 const print = obj => process.stdout.write(JSON.stringify(obj, null, 2) + '\n')
 async function main() {
   const [command = '--help', ...rest] = process.argv.slice(2)
+  if(command==='--verify-client'){
+    const {clientDigest}=await import('./client-digest.mjs')
+    if(rest.length!==2||rest[0]!==pluginVersion||rest[1]!==await clientDigest())throw Error('Install the matching verified desktop CLI.')
+    process.stdout.write(pluginVersion+'\n')
+    return
+  }
   if (command === '--help' || command === 'help') {
     process.stdout.write('Image2Project\n  image2project --version\n  image2project doctor\n  image2project tools\n  image2project call <i2p_tool> [--input <json-file|-> | --json <object>]\n  image2project local [--open]\n  image2project project-check\n  image2project project --input <json-file|->\n  image2project project-mcp\n  image2project mcp-config [--project | --full]\n  image2project mcp [--full]\n')
     return

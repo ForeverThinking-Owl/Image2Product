@@ -1,4 +1,5 @@
 """Loopback-only workspace manager for a single local user's Core data."""
+import csv
 import json
 import hashlib
 import os
@@ -16,6 +17,7 @@ ROOT, RUNS, CORE = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from library import Projects, project_parent, directory, read, atomic
 from contribute import Notebook
+from inspection import evidence, submit
 
 os.umask(0o077)
 DOCS = directory(ROOT,"Documents",True)
@@ -193,6 +195,24 @@ def snapshot():
                 pin = doc.get("parent")
                 if pin:
                     doc = store.fetch(pin)
+            try:
+                evidence(store,{v["key"].split("/")[1]:v for v in project["versions"]},files)
+                for version in project["versions"]:
+                    pointer=entry/("cases-"+version["key"].split("/")[1])
+                    if pointer.exists():
+                        summary=json.loads(read(pointer,limit=4096))
+                        saved={(e["case"],e["event"]) for e in version.get("evidence",[])}
+                        version["missingCases"]=[c["case_id"] for c in summary["cases"]
+                            if (c["case_id"],c["event"]) not in saved]
+                        version["moreCases"]=summary["total"]>len(summary["cases"])
+            except INVALID + (AttributeError,):
+                project["evidenceWarning"]=True
+            try:
+                project["expiry"]=int(read(entry/"remote-expiry",limit=18))
+            except FileNotFoundError:
+                pass
+            except INVALID:
+                project["expiry"]=0
             projects.append(project)
             allowed.update(files)
         except INVALID:
@@ -204,7 +224,7 @@ def snapshot():
 def render(url, offline=False):
     projects, files, skipped = snapshot()
     data = dict(language=LANGUAGE,projects=projects,knowledge=KNOWLEDGE,skipped=skipped,live=url,
-                root=str(ROOT),storage=str(RUNS),offline=offline)
+                root=str(ROOT),storage=str(RUNS),offline=offline,paused=os.environ.get("I2P_OFFLINE")=="1")
     data["documents"] = documents(files)
     data["references"] = str(DOCS)
     if offline:
@@ -248,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
         s = self.server
         importing = self.path==s.prefix+"documents"
         mime = "application/octet-stream" if importing else "application/json"
-        if (self.path not in (s.prefix+"organize",s.prefix+"field",s.prefix+"documents") or self.headers.get_all("Host")!=[s.authority] or
+        if (self.path not in (s.prefix+"organize",s.prefix+"field",s.prefix+"documents",s.prefix+"inspection") or self.headers.get_all("Host")!=[s.authority] or
                 self.headers.get_all("Origin")!=["http://"+s.authority] or
                 self.headers.get_all("Content-Type")!=[mime] or
                 self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin" or
@@ -263,6 +283,18 @@ class Handler(BaseHTTPRequestHandler):
                 if len(names)!=1:
                     return self.respond(400)
                 import_reference(names[0],self.rfile,length)
+            elif self.path==s.prefix+"inspection":
+                if os.environ.get("I2P_OFFLINE")=="1" or len(sys.argv)<6:
+                    return self.respond(403)
+                if not 0<length<=8*1024*1024:
+                    return self.respond(413)
+                try:
+                    result=submit(RUNS,ROOT,sys.argv[5],json.loads(self.rfile.read(length)))
+                except INVALID + (csv.Error,AttributeError,subprocess.SubprocessError):
+                    return self.respond(409)
+                s.last=time.monotonic()
+                ready(s.url,announce=False)
+                return self.respond(200,json.dumps(result).encode(),"application/json")
             elif self.path==s.prefix+"field":
                 if not 0<length<=8192:
                     return self.respond(413)

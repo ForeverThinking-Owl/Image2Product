@@ -1,6 +1,6 @@
 {
   "name": "image2project",
-  "version": "0.64.0-alpha.2",
+  "version": "0.64.0-alpha.3",
   "mcpServers": {
     "image2project": {
       "command": "node",

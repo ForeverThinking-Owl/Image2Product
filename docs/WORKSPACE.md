@@ -52,3 +52,11 @@ Visit the official [ForeverThinking site](https://foreverthinking.cn/manufacturi
 Choose Request to describe a missing capability, usage scenario and desired outcome. A request cannot contain a formula. The request envelope uses foreverthinking.request/1 on the same intake. Existing observations and formulas retain foreverthinking.experience/1. An older intake may decline a request. Keep the local note until a receipt is confirmed.
 
 The notebook is a private SQLite file in the workspace with a 200-record limit. Never sync or share a whole workspace. A receipt means private intake, never public release or engineering validation. A lost response leaves an attempted note. Retry manually with its original ID. Do not create a duplicate. No automatic retry or redirection occurs. Do not submit proprietary material. Basic filtering cannot identify all private information.
+
+## Inspection history
+
+The desktop is a technical preview. Open the current exported revision in Overview. Fill only value and error_mm in its UTF-8 measurements.csv. Preserve the header, revision and reference columns. Provide non-personal operator and instrument codes. Use SIMULATED for practice and REPORTED only for actual measurements. Review the confirmation before sending the completed rows to engineering. This separate operation never submits inspection data to the field inbox.
+
+Use event 0 for a new specimen case. Append with the previous event number, matching specimen, mode and stage, plus a fresh acquisition ID. Large workspace imports are split into bounded events with numbered acquisition IDs. After interruption check the case and its saved history before retrying with the identical original input. No event replaces a prior reading. The direct Agent transport caps each UTF-8 request at 1 MiB. Use the workspace for larger forms.
+
+Verified events include the report, results, findings, record, original event and manifest. Open saved events offline from the local index. Retrieve a missing case through the agent before remote expiry. A local copy does not restore a remote session or authorize manufacture.

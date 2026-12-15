@@ -72,11 +72,11 @@ export async function prepareWorkspace(dir,runs){
 export async function refresh(dir,runs,root,python,web){
   await prepareWorkspace(dir,runs)
   const script=fileURLToPath(new URL('./workspace.py',import.meta.url))
-  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
+  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE','I2P_ENGINEERING_ORIGIN','NODE_EXTRA_CA_CERTS'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
   for(const exe of python?[python]:pythonCandidates()){
     try{
       return await new Promise((resolve,reject)=>{
-        const child=spawn(exe,['-IB',script,dir,runs,root,web==='0'?'offline':'live'],
+        const child=spawn(exe,['-IB',script,dir,runs,root,web==='0'?'offline':'live',process.execPath],
           {env,detached:true,stdio:['ignore','pipe','ignore'],windowsHide:true})
         const timer=setTimeout(()=>{child.kill();reject(Error('Workspace timeout'))},20000)
         child.once('error',err=>{clearTimeout(timer);reject(err)})
@@ -90,7 +90,7 @@ export async function refresh(dir,runs,root,python,web){
       })
     }catch(err){if(err.code!=='ENOENT')throw err}
   }
-  throw Error('Python 3 is required')
+  throw Error('Python 3.10+ is required. Set I2P_PYTHON to the interpreter path.')
 }
 
 export async function localHome(runtime,config,open){
@@ -145,5 +145,5 @@ export async function capture(dir,root,python,args,signal){
       })
     }catch(err){if(err.code!=='ENOENT')throw Error('Check the local field notebook before retrying')}
   }
-  throw Error('Python 3 is required')
+  throw Error('Python 3.10+ is required. Set I2P_PYTHON to the interpreter path.')
 }

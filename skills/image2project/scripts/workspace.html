@@ -80,8 +80,12 @@ header{min-height:68px}header>span{font-weight:550}.title{margin:25px 0 18px}.ti
 .guide span{font-size:13px;color:#5a746b}.guide button .icon{position:absolute;top:12px;right:14px;color:#648579;width:16px}
 @media(max-width:780px){.guide{grid-template-columns:1fr}.guide button{display:grid;grid-template-columns:auto 1fr;text-align:left;align-items:center;gap:2px 12px;padding:12px 36px 12px 14px}.guide em{grid-row:1/3}.guide b{font-size:14px}.guide span{grid-column:2}.release{padding:16px}.pathline{gap:7px}.pathline code{font-size:11px}}
 @media(min-width:781px) and (max-height:820px){aside{overflow-y:auto}aside>*{flex-shrink:0}aside #projects{max-height:190px}}
+.measureGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px;margin:18px 0}
+.measureGrid label{display:grid;gap:6px;font-size:13px}.measureGrid select,.measureGrid input{width:100%;min-width:0}
+.evidenceRow{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 0;border-top:1px solid #dee6df}
+.evidenceRow a{color:#16533f;font-size:13px;text-decoration:underline}
 </style></head><body>
-<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.64.0-alpha.2</small></div></aside>
+<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.64.0-alpha.3</small></div></aside>
 <main><header></header><div id="notice"></div><div id="view"></div></main>
 <dialog><div class="row"><h3 id="filename"></h3><button class="btn" id="close" aria-label="Close">×</button></div><div id="content" class="scroll"></div></dialog>
 <script>
@@ -426,6 +430,59 @@ function link(v,name){
 function anchor(v,name,cls,body){
  return '<a class="'+cls+'" href="'+esc(link(v,name))+'" target="_blank" rel="noopener noreferrer">'+body+'</a>'
 }
+function inspectionPanel(p,v){
+ const items=v.evidence||[]
+ const current=v===p.versions[0]
+ const live=current&&!data.offline&&!data.paused&&v.files.includes("measurements.csv")
+ let html=''
+ if(p.expiry)html+='<p class="sub">'+(Date.now()>=p.expiry?t('Remote retention window passed. Local copies remain readable.','远程保留期已过，已保存的本地文件仍可查看。'):t('Remote retention until approximately ','远程资料预计保留至 ')+esc(new Date(p.expiry).toLocaleString())+t(' without activity.','，以最后一次操作为准。'))+'</p>'
+ if(p.evidenceWarning)html+='<p class="danger">'+t('Some inspection records could not be verified. Reopen the case with your agent.','部分检验记录未通过校验，请通过 Agent 重新读取该检验。')+'</p>'
+ if(v.missingCases?.length||v.moreCases)html+='<p class="danger">'+t('Check remote records before expiry. Some events may only be on the service. Ask your agent to retrieve each case.','请在到期前核对检验记录。部分事件可能仅在云端，请让 Agent 按编号读取并保存。')+' '+esc(v.missingCases.join(', '))+'</p>'
+ if(!items.length&&!v.files.includes('measurements.csv'))return html
+ html+='<section><div class="row"><h2>'+t('Inspection records','检验记录')+'</h2><small>V'+v.number+' · '+t('No production release','未放行生产')+'</small></div>'
+ if(v.files.includes('measurements.csv'))html+=anchor(v,'measurements.csv','btn',t('Measurement template','测量表模板'))
+ for(const item of items){
+  html+='<div class="evidenceRow"><div><b>'+esc(item.case)+' · '+esc(item.specimen)+' · #'+item.event+'</b><br><small>'+esc(item.mode)+' · '+esc(item.status)+' · '+esc(item.acquisitions.join(', '))+'</small></div><div class="row">'
+  for(const [file,text] of [['inspection.html',t('Report','检验报告')],['inspection-results.csv',t('Readings','读数')],['findings.csv',t('Findings','问题')],['inspection-record.json',t('Record','记录')],['event.json',t('Event','事件')],['manifest.json',t('Hashes','校验清单')]]){
+   const key=item.prefix+file
+   html+='<a target="_blank" rel="noopener" href="'+esc(data.offline?data.local[key]:key)+'">'+text+'</a>'
+  }
+  html+='</div></div>'
+ }
+ if(live){
+  const fields=[['case',t('Case ID','检验编号')],['specimen',t('Specimen ID','样件编号')],['acq',t('Acquisition ID','本次采集编号')],['operator',t('Operator code','操作员代号')],['instrument',t('Instrument','量具')],['source',t('Evidence source','数据来源')],['error_mm',t('Error bound (mm)','误差界（毫米）')],['error_source',t('Error source','误差依据')]]
+  html+='<details><summary>'+t('Import measurement CSV','导入测量表 CSV')+'</summary><p class="sub">'+t('Use this revision’s template. Enter codes instead of names. Confirm to send only completed rows, acquisition details and project references for engineering inspection.','请使用本版测量表，使用代号代替姓名。确认后仅向工程服务发送已填行、采集信息和项目引用，供检验使用。')+'</p><form id="measure"><div class="measureGrid">'
+  html+='<label>'+t('Evidence','证据类别')+'<select name="mode"><option value="SIMULATED">'+t('Simulation','模拟')+'</option><option value="REPORTED">'+t('Reported','现场实测')+'</option></select></label>'
+  html+='<label>'+t('Stage','检验阶段')+'<select name="stage"><option value="FIRST_ARTICLE">'+t('First article','首件')+'</option><option value="IN_PROCESS">'+t('In process','过程')+'</option><option value="FINAL">'+t('Final','终检')+'</option></select></label>'
+  for(const [k,title] of fields)html+='<label>'+title+'<input name="'+k+'" required maxlength="240" autocomplete="off"></label>'
+  html+='<label>'+t('Previous event (0 for new case)','上次事件号（新检验填 0）')+'<input name="expected" type="number" value="0" min="0" max="23" required></label><label>CSV<input type="file" name="csv" required accept=".csv"></label></div><button class="btn primary" type="submit">'+t('Review submission','核对提交')+'</button> <span role="status"></span></form></details>'
+ }
+ return html+'</section>'
+}
+function bindMeasurements(p,v){
+ const form=$('#measure')
+ if(!form)return
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const values=new FormData(form), file=values.get('csv'), btn=form.querySelector('button'), status=form.querySelector('[role=status]')
+  if(file.size>6*1024*1024){status.textContent=t('Split the table into smaller files.','请将测量表拆成较小的文件。');return}
+  const acquisition={id:values.get('acq')}
+  for(const k of ['operator','instrument','source','error_mm','error_source'])acquisition[k]=values.get(k)
+  const item={project:p.id,pin:v.key.split('/')[1],case:values.get('case'),specimen:values.get('specimen'),mode:values.get('mode'),stage:values.get('stage'),expected:Number(values.get('expected')),acquisition,confirmed:true}
+  if(!confirm([t('Submit filled rows for inspection?','确认发送已填读数用于检验？'),'V'+v.number,item.case,item.specimen,item.mode,acquisition.id].join(' · ')))return
+  btn.disabled=true
+  status.textContent=t('Verifying and saving…','正在核验并保存…')
+  try{
+   item.csv=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+   const response=await fetch('inspection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(item)})
+   if(!response.ok)throw Error()
+   const answer=await response.json()
+   if(!answer.ok){status.textContent=String(answer.error)+' · '+t('Check saved events before retrying.','重试前请核对已保存的事件。');return}
+   location.reload()
+  }catch{status.textContent=t('Check revision, template, identifiers and prior events before retrying.','请核对图纸版本、模板、编号及已有事件后再重试。')}
+  finally{btn.disabled=false}
+ }
+}
 function home(p,v){
  const done=v.files.length>0
  const cards=[
@@ -438,6 +495,7 @@ function home(p,v){
  html+='<div class="start" style="margin-top:14px">'+anchor(v,'','btn',t('Original review','原始方案'))+'<a class="btn" target="_blank" rel="noopener" href="'+esc(data.offline?data.local[v.key+'review/project.json']:v.key+'review/project.json')+'">'+t('Design record','设计记录')+'</a></div>'
  if(done)html+='<details><summary>'+t('Delivery folder','交付文件夹')+'</summary><pre>'+esc(v.folder)+'</pre></details><h2>'+t('Engineering documents','工程资料')+'</h2><div class="cards">'+cards.filter(([n])=>v.files.includes(n)).map(([n,label,i])=>anchor(v,n,'card','<div class="tile">'+icon(i)+'</div><span><b>'+label+'</b><small>'+n+'</small></span>')).join('')+'</div>'
  else html+='<section><h3>'+t('Review before export','复核后导出')+'</h3><p>'+t('Open the proposal and continue in your agent with the project ID.','请先查看方案，使用项目 ID 在 Agent 中继续修改、复核和导出。')+'</p></section>'
+ html+=inspectionPanel(p,v)
  html+='<h2>'+t('Revision history','版本记录')+'</h2>'+p.versions.map((r,i)=>'<button class="item" data-rev="'+i+'"><small>V'+r.number+(i===rev?' ●':'')+'</small>'+esc(r.note|| (r.number===1?t('Initial design','初始设计'):t('Parameter update','参数调整')))+'<span>'+esc(r.created.slice(0,16).replace('T',' '))+'</span></button>').join('')
  return html
 }
@@ -620,6 +678,7 @@ async function sharing(){
   const active=scopesOf(settings).filter(x=>x[2])
   const label=settings.offline?t('Offline mode','离线模式'):active.length?active.map(x=>x[1]).join(' · '):t('Off','已关闭')
   panel.innerHTML='<div class="row"><strong>'+t('Automatic Agent submissions','Agent 自动提交')+'　'+label+'</strong><div class="row"><button class="btn" data-page="6">'+t('Manage','管理设置')+'</button>'+(active.length?'<button class="btn" id="stopAuto">'+t('Turn off all','全部关闭')+'</button>':'')+'</div></div><small>'+t('New eligible summaries go to ForeverThinking for internal review when enabled. No project attachments or chat history.','开启后，符合条件的新摘要将发送至 ForeverThinking 供内部审核，不附带项目文件或对话记录。')+'</small>'
+  if(active.length&&!settings.offline)panel.innerHTML+='<p class="sub">'+t('Eligible Agent summaries go to ForeverThinking for internal review. Exclude names, client details and original conversations.','符合条件的 Agent 摘要会自动提交给 ForeverThinking 内部审核。请勿填写姓名、客户资料或对话原文。')+'</p>'
   if($('#stopAuto'))$('#stopAuto').onclick=async e=>{
    e.target.disabled=true
    try{await fieldAction({op:'disableAll'});await sharing()}
@@ -748,6 +807,7 @@ function render(){
  else if(page===7){$('#findDelivery').oninput=listDeliveries;listDeliveries()}
  else if(page===6)fieldInit()
  else if(page===5){$('input').oninput=listDocs;listDocs();importer()}
+ else if(page===0&&p)bindMeasurements(p,v)
  else if($('input')){$('input').oninput=search;search()}
  if($('#choose'))$('#choose').onchange=e=>{pid=+e.target.value;rev=0;render()}
  if($('#versions'))$('#versions').onchange=e=>{rev=+e.target.value;render()}

@@ -7,20 +7,13 @@ import { verifyRelease, sourceFilter } from './release.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { spawnSync } from 'node:child_process'
+import {clientDigest} from '../skills/image2project/scripts/client-digest.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export async function buildPackages(dist) {
   const skill = path.join(root, 'skills', 'image2project')
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
   const version = manifest.version
   const writeJSON = (file, value) => fs.writeFile(file, JSON.stringify(value, null, 2) + '\n')
-  const git = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' })
-  const revision = git.status === 0 ? git.stdout.trim() : ''
-  const installSpec = process.env.I2P_CLI_INSTALL_SPEC ||
-    (/^[a-f0-9]{40}$/.test(revision) ? 'git+https://github.com/ForeverThinking-Owl/Image2Project.git#' + revision : '')
-  if (!installSpec || !/^(?:git\+https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\.git#[a-f0-9]{40}|(?:@[A-Za-z0-9_.-]+\/)?[A-Za-z0-9_.-]+@\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$/.test(installSpec)) {
-    throw new Error('Build from a Git checkout or set I2P_CLI_INSTALL_SPEC to a pinned npm package or Git commit. No credentials in the spec.')
-  }
   const lock = JSON.parse(await fs.readFile(path.join(skill,'scripts','core.lock.json'),'utf8'))
   if (manifest.devDependencies['image2project-core'] !== 'git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+lock.commit) {
     throw Error('Core dependency and lock disagree')
@@ -111,8 +104,9 @@ export async function buildPackages(dist) {
   const doubao = await fresh('image2project-doubao')
   await copy(path.join(root,'platforms','doubao','plugin.json'), path.join(doubao,'plugin.json'))
   await fs.mkdir(path.join(doubao,'com.doubao'))
+  const cli={version,sha256:await clientDigest(path.join(portable,'skills/image2project/scripts'))}
   const cliTemplate = await fs.readFile(path.join(root,'platforms','doubao','com.doubao','cli.json'),'utf8')
-  await writeJSON(path.join(doubao,'com.doubao','cli.json'), JSON.parse(cliTemplate.replaceAll('__I2P_INSTALL_SPEC__',installSpec)))
+  await writeJSON(path.join(doubao,'com.doubao','cli.json'), JSON.parse(cliTemplate.replaceAll('__VERSION__',version).replaceAll('__SHA256__',cli.sha256)))
   // Doubao's connector launches the installed CLI, so no stdio MCP config is
   // included and no private runtime source is uploaded in its plugin folder.
   await copySkill(path.join(doubao,'skills','image2project'), false)
@@ -123,5 +117,5 @@ export async function buildPackages(dist) {
       '- Use the installed Image2Project CLI connector on the desktop. If image2project is not available, stop and ask the user to install the CLI. This package does not support mobile/cloud execution.'))
   const outputs = [portable, standalone, doubao, dsh]
   for (const folder of outputs) await clientFiles(folder, lock)
-  return {version,core:lock,cli:installSpec}
+  return {version,core:lock,cli}
 }

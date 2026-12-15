@@ -18,6 +18,12 @@ Use kind request for explicit, shareable product or workflow feedback. Record th
 
 DRAFT stays on the device for review in Contribute. Two independent workspace settings allow automatic submission of future qualifying Agent notes, one for observations and formulas and one for requests. Both default on in new installations. Upgrades keep the prior knowledge choice and start requests off. Never set these preferences for the user. A manual submission always requires a separate confirmation. A receipt marks PENDING internal review only. If no receipt is confirmed, keep the local record and never retry automatically. Use the workspace for manual review and retry. Do not promote submissions into formulas or interrupt the project for missing contribution fields.
 
+## Revision and specimen safeguards
+
+Forward guide.resume unchanged on every project continuation. Preserve the original negations, relative quantities and units. When a shelf ordinal is ambiguous, ask for a part ID and a face for color changes. Never apportion a whole-unit load. Clarify payload versus per-shelf total including self weight. A rejected edit leaves the last design in place.
+
+Use the current exported measurements.csv in the local workspace to enter evidence. Confirm specimen, revision, mode and measurement source with the user. For direct calls place CSV only in inspection.acquisition.csv. Use one stable request_id for a retry and a distinct acquisition ID for new evidence. Read inspection with operation get and case_id if interrupted. Reconcile locally saved reports before expiry. Never treat review, simulated readings, missing limits or a retained field note as production authorization.
+
 ## Selected products
 
 For each distinct product the user chooses, call i2p_project_start separately with selection. Use one stable source_id for a scene or brief and a distinct target_id for each chosen physical object, including similar objects. Use existing discovery IDs or generate stable opaque IDs, never a product name or a path. Preserve the original label for display. Repeat that pair to resume. Do not apply a different product to a prior project as an edit. Keep separate guide.resume objects and pass the correct selection with every edit, inspection, approval and export. Never transfer approval between products. An adjustment to the same product is a revision. Ask for a target only if the selection is ambiguous. The host performs recognition. Unsupported designs must remain explicit.
