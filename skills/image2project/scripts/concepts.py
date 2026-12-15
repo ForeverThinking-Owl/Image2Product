@@ -1,0 +1,253 @@
+"""Functional brief -> support graphs -> revision-bound conditional concept study."""
+from itertools import product
+
+from i2p_math.contracts import finite, integer, require
+from i2p_domain import concept_review
+from i2p_domain.design import fingerprint
+
+import design_loop
+
+FACES = concept_review.ENDS
+SECTIONS = ("deck_mm", "web_mm", "post_mm", "rail_height_mm")
+SCORES = {"volume": "volume_mm3", "parts": "part_count", "deflection": "deflection_mm"}
+LIMITS = ("min_opening_mm", "min_clear_height_mm", "max_parts")
+REQUIRED = {"intent", "surface", "access", "sections"}
+OPTIONAL = {"service", "objective", "max_rounds", "screen", *LIMITS}
+# No part IDs, stock selections, hardware or service evidence are rebound by a topology change.
+ENVELOPE = {"width_mm", "height_mm", "depth_mm", "width_limit_mm", "height_limit_mm", "depth_limit_mm"}
+COMMON = ENVELOPE | {"purpose", "material", "band_mm", "load_N", "deflection_limit_mm", "design_constraints"}
+
+
+def validate(options):
+    require(isinstance(options, dict) and REQUIRED <= options.keys() <= REQUIRED | OPTIONAL,
+            "Supply a surface function, access faces, surface continuity and candidate sections")
+    intent = options["intent"]
+    require(isinstance(intent, str) and intent.strip() and intent.isprintable() and len(intent) <= 300,
+            "Describe how the surface is used")
+    require(options["surface"] in ("continuous", "seams_allowed"), "Specify whether deck seams are acceptable")
+    require(options.get("objective", "volume") in SCORES, "Unknown concept objective")
+    integer(options.get("max_rounds", design_loop.ROUNDS), "max_rounds", 1, 4)
+    sizes = options["sections"]
+    require(isinstance(sizes, dict) and set(sizes) <= set(SECTIONS) and "deck_mm" in sizes
+            and ("post_mm" in sizes) == ("rail_height_mm" in sizes)
+            and ("web_mm" in sizes or "post_mm" in sizes), "Provide web sections or both post and rail sections")
+    for key, values in sizes.items():
+        require(isinstance(values, list) and 1 <= len(values) <= 4, "Use one to four sizes per section")
+        for v in values:
+            finite(v, key, 1, 10000)
+        require(len(set(values)) == len(values), "Repeated section size")
+    if "service" in options:
+        data = options["service"]
+        require(isinstance(data, dict) and "source" in data and 2 <= len(data)
+                and set(data) <= {"source", *concept_review.BEAM_INPUTS}
+                and isinstance(data["source"], str) and data["source"].strip()
+                and data["source"].isprintable() and len(data["source"]) <= 240,
+                "Identify the source of the surface load, effective modulus or limit")
+    return {k: sorted(v) for k, v in sizes.items()}
+
+
+def requirements(options, facts):
+    req = {k: facts[k]["value"] for k in concept_review.DIMENSIONS if k in facts}
+    require(len(req) == 3, "Supply width_mm, depth_mm and height_mm as requirements or provisional observations")
+    req.update({k: options[k] for k in (*LIMITS, "screen", "access") if k in options})
+    for key in ("min_opening_mm", "min_clear_height_mm"):
+        if key in req:
+            finite(req[key], key, 1e-6, 100000)
+    for key in concept_review.BEAM_INPUTS:
+        if key in options.get("service", {}):
+            value = options["service"][key]
+            require(key not in facts or facts[key]["value"] == value, "Conflicting project " + key)
+            req[key] = value
+    if "deflection_limit_mm" in facts:
+        req["deflection_limit_mm"] = facts["deflection_limit_mm"]["value"]
+    constraints = facts.get("design_constraints", {}).get("value", {})
+    if "min_clear_width_mm" in constraints:
+        req["min_clear_width_mm"] = constraints["min_clear_width_mm"]
+    if "min_clear_height_mm" in constraints:
+        req["min_clear_height_mm"] = max(constraints["min_clear_height_mm"], req.get("min_clear_height_mm", 0))
+    return req
+
+
+def systems(sizes, req):
+    """Compose each pair of end bearing lines. Closed lines carry load and screen that face."""
+    line = (["web"] if "web_mm" in sizes else []) + (["trestle"] if "post_mm" in sizes else [])
+    first = {k: v[0] for k, v in sizes.items()}
+    for axis, faces in FACES.items():
+        for ends in product(line, repeat=2):
+            closed = [face for face, kind in zip(faces, ends) if kind == "web"]
+            spec = dict(span_axis=axis, bays=1, deck_mm=first["deck_mm"])
+            if closed:
+                spec["web_mm"] = first["web_mm"]
+            if "trestle" in ends:
+                spec.update(post_mm=first["post_mm"], rail_height_mm=first["rail_height_mm"])
+            if ends[0] == ends[1]:
+                spec["support"] = ends[0]
+            else:
+                spec.update(support="hybrid", closed_face=closed[0])
+            # Keep counterexamples for the host, but prioritize the functional matches.
+            conflicts = sum(face in req["access"] for face in closed)
+            conflicts += int("screen" in req and req["screen"] not in closed)
+            yield conflicts, spec
+
+
+def refinements(row, options, sizes):
+    """Do not spend more stock on a blocked opening or an already oversized member."""
+    failures = set(row["failed_metrics"])
+    if failures - {"deflection_mm"} or row["missing"]:
+        return
+    if not failures and options.get("objective") != "deflection":
+        return
+    spec = row["spec"]
+    metrics = row["metrics"]
+    adjust = ["deck_mm"]
+    if "rail_height_mm" in spec:
+        rail = ["rail_height_mm", "post_mm"]
+        adjust = (rail + adjust if metrics["rail_deflection_mm"] > metrics["deck_deflection_mm"]
+                  else adjust + rail)
+    split = options["surface"] == "seams_allowed" and spec["bays"] < 3
+    if split and options.get("objective") != "parts":
+        yield dict(spec, bays=spec["bays"] + 1), "ADD_BEARING_LINE"
+    for key in adjust:
+        index = sizes[key].index(spec[key])
+        if index + 1 < len(sizes[key]):
+            yield dict(spec, **{key: sizes[key][index + 1]}), "STIFFEN_" + key[:-3].upper()
+    if split and options.get("objective") == "parts":
+        yield dict(spec, bays=spec["bays"] + 1), "ADD_BEARING_LINE"
+
+
+def rank(row, objective):
+    metrics = row["metrics"]
+    def score(key):
+        value = metrics[SCORES[key]]
+        return float("inf") if value is None else value
+    return ({"WITHIN_ASSUMPTIONS": 0, "INCOMPLETE": 1, "FAIL": 2}[row["status"]],
+            len(row["failed_metrics"]), score(objective), score("volume"), score("parts"), row["id"])
+
+
+def compare(doc, options):
+    sizes = validate(options)
+    facts = doc["product_ir"]["facts"]
+    req = requirements(options, facts)
+    objective = options.get("objective", "volume")
+    rounds = int(options.get("max_rounds", design_loop.ROUNDS))
+    seeds = [spec for _, spec in sorted(systems(sizes, req), key=lambda pair: pair[0])]
+    batch = [(spec, None, "COMPOSE_ENDS") for spec in seeds]
+    rows, seen, history = [], set(), []
+    stop = "ROUND_LIMIT"
+    for turn in range(1, rounds + 1):
+        trials = []
+        for spec, parent, method in batch:
+            report = concept_review.evaluate(spec, req)
+            failed = [c for c in report["checks"] if c["status"] == "FAIL"]
+            row = dict(report, id="S%02d" % (len(rows) + 1), round=turn, parent=parent, method=method,
+                       spec=spec, report_sha256=fingerprint(report), failed_checks=failed,
+                       failed_metrics=sorted({c["metric"] for c in failed}))
+            trials.append(row)
+            rows.append(row)
+            seen.add(fingerprint(spec))
+        rows.sort(key=lambda r: rank(r, objective))
+        best = rows[0] if rows[0]["status"] == "WITHIN_ASSUMPTIONS" else None
+        history.append(design_loop.round_summary(turn, trials, best and best["id"]))
+        # Revisit untried moves from earlier rounds. A new bearing or a larger
+        # section cannot reduce part count or solid volume in these systems.
+        frontier = rows
+        if best and objective != "deflection":
+            frontier = [r for r in rows if r["status"] == "FAIL" and rank(r, objective)[2:5] < rank(best, objective)[2:5]]
+        if best and objective == "deflection" and best["round"] != turn:
+            stop = "NO_GAIN"
+            break
+        batch = design_loop.proposals(frontier, lambda r: refinements(r, options, sizes), seen, 8)
+        if not batch:
+            if best:
+                stop = "CONSTRAINTS_MET"
+            else:
+                stop = "NEEDS_INPUT" if any(r["status"] == "INCOMPLETE" for r in rows) else "EXHAUSTED"
+            break
+    excluded = sorted(set(facts) - COMMON)
+    constraints = facts.get("design_constraints", {}).get("value", {})
+    if "budget" in constraints:
+        excluded.append("budget")
+    if set(constraints.get("locked", ())) - ENVELOPE - {"material"}:
+        excluded.append("layout_locks")
+    if doc.get("desktop_correction_scope"):
+        excluded.append("correction_scope")
+    if "load_N" in facts and "load_N" not in req:
+        excluded.append("unassigned_project_load")
+    if doc.get("design_target"):
+        excluded.append("visual_target")
+    draft_inputs = sorted({"band_mm", "material"} - facts.keys())
+    can_draft = not excluded and doc["state"] == "NEEDS_INPUT" and not draft_inputs
+    for row in rows:
+        row["panel_draft"] = bool(can_draft and row["spec"]["support"] == "web"
+                                  and row["status"] == "WITHIN_ASSUMPTIONS")
+    return dict(schema_version="i2p-structure-concepts/1.0", authority="CONCEPT_ONLY", production_release="NONE",
+                project_id=doc["project_id"], revision=doc["revision"], brief=doc["brief"],
+                intent=options["intent"], options=options, objective=objective, requirements=req,
+                screen=req.get("screen"), outside_screen=excluded, draft_inputs=draft_inputs, candidates=rows,
+                envelope_basis={k: facts[k]["basis"] for k in concept_review.DIMENSIONS},
+                missing=rows[0]["missing"], winner=best and best["id"],
+                convergence=dict(method="FUNCTIONAL", history=history, rounds=len(history), max_rounds=rounds,
+                                 evaluations=len(rows), stop=stop))
+
+
+def bind(study, pin, core):
+    study.update(revision_sha256=pin, core=core)
+    study["study_sha256"] = fingerprint(study)
+    return study
+
+
+def panels(row):
+    require(row["panel_draft"], "Only a screened all-web proposal on an uncommitted layout can become a panel draft")
+    return [dict(id=p["id"], origin_mm=p["origin_mm"], size_mm=p["size_mm"],
+                 normal="z" if p["role"] == "deck" else row["spec"]["span_axis"]) for p in row["members"]]
+
+
+def handoff(response, study, guided):
+    """Separate the project verdict from the conditional screen of alternative load paths."""
+    eligible = [row["id"] for row in study["candidates"] if row["panel_draft"]]
+    lead = study["winner"]
+    missing = study["missing"]
+    if "concept_warning" in response:
+        action, message, eligible = "CHECK_RECORDS", response["concept_warning"], []
+    elif lead:
+        action = "REVIEW_CONCEPT"
+        message = "Check the proposed load paths, access and sections against the brief. Review unresolved strength, stability and joints separately."
+        if lead in eligible:
+            message += " With design edit authority, send concept_draft from this study with guide.resume and a new request_id."
+        elif study["candidates"][0]["spec"]["support"] != "web":
+            message += " Retain the concept model. Do not convert a post or rail to a panel."
+        elif study["outside_screen"]:
+            message += " Review outside_screen against this project. Keep the current design."
+        else:
+            action, missing = "SOURCE_DRAFT_INPUTS", study["draft_inputs"]
+            message += " Resolve material and band inputs, then compare on the updated revision."
+    elif any(c["status"] == "INCOMPLETE" for c in study["candidates"]):
+        action = "SOURCE_SERVICE"
+        message = "Show the geometric alternatives. Obtain only the missing service evidence before comparing again."
+    else:
+        action = "REVISE_CONCEPT"
+        message = "Explain the limiting checks. Change the permitted sections or functional assumptions only with new input."
+    result = dict(study, next=action, panel_drafts=eligible, instruction=message)
+    if lead in eligible:
+        result["concept_draft"] = dict(study_sha256=study["study_sha256"], candidate_id=lead)
+    if guided:
+        keys = ("id", "status", "round", "method", "parent", "spec", "metrics", "failed_metrics", "panel_draft")
+        result["candidates"] = [{k: row[k] for k in keys} for row in study["candidates"]]
+        focus = study["candidates"][0]
+        result["focus"] = {k: focus[k] for k in ("id", "members", "connections", "load_paths", "checks", "limitations")}
+    response["concepts"] = result
+    if response["state"] == "NEEDS_INPUT" and "guide" in response:
+        step = response.get("collaborative_review", {}).get("agent_step")
+        if not step or step.get("action") not in ("COMPLETE_BRIEF", "PROPOSE_LAYOUT"):
+            return
+        response["collaborative_review"]["next_action"] = action
+        response["next"] = action
+        response["guide"].pop("optimization_step", None)
+        response["guide"].pop("strategy", None)
+        response["guide"]["missing"] = missing
+        step.clear()
+        step.update(action=action, instruction=message, candidate=lead, missing=missing)
+        response["guide"].update(actor="HOST", instruction=message, decision_step=action)
+        response["decision"]["concept_convergence"] = study["convergence"]
+        response["decision"]["next_task"] = dict(id=action, actor="HOST", instruction=message, after=[],
+                                                  status="OPEN", missing=missing)

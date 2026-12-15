@@ -31,6 +31,35 @@ Resume first and retain the original instruction. A part patch is a separate act
 
 
 
+## Function-led structure search
+
+Use the desktop project tools when the product needs one horizontal load-bearing surface. The host interprets what must fit, enter, stay open or be screened. Keep the original language in `concepts.intent`. Translate functional needs into fields. Do not use a product name as a layout. An empty access list means that no opening is required. A continuous surface may not be split. Choose `seams_allowed` only when separate adjacent panels are acceptable.
+
+Here is a synthetic start for comparing a rear screen with open approaches. Its dimensions and service evidence are examples only.
+
+```json
+{
+  "brief": "Provide a horizontal surface with a closed back and access from the other three sides.",
+  "changes": {"width_mm": 1200, "depth_mm": 500, "height_mm": 760},
+  "concepts": {
+    "intent": "Keep the rear screened and allow front and side access below the work area.",
+    "access": ["front", "left", "right"], "screen": "back", "surface": "continuous",
+    "min_opening_mm": 380, "min_clear_height_mm": 660,
+    "sections": {"deck_mm": [15, 25], "web_mm": [18], "post_mm": [36, 50], "rail_height_mm": [40, 80]},
+    "service": {"source": "Synthetic comparison only", "load_N": 100, "elastic_modulus_MPa": 3000, "deflection_limit_mm": 3},
+    "objective": "volume", "max_rounds": 3
+  }
+}
+```
+
+Use observations for provisional envelope dimensions. Omit construction, thickness and layout when exploring an uncommitted design. Each section list holds up to four provisional sizes in mm. Supply deck and web gauges for web supports. Supply deck gauge, square post side and transverse rail height for trestles. The rail is as wide as its post. Offer both sets for mixed end conditions. A web spanning a complete end screens that face. Each access face needs at least one unobstructed opening large enough. A recorded project minimum clear width applies to every front bay.
+
+Use only a sourced total uniformly distributed over this deck including its own weight. Supply a common effective modulus for all spans only when applicable. Do not transfer a payload, whole-unit load, stability test or fitting evidence to a different structure. Missing inputs leave geometry available with no eligible winner. Explicit project limits remain in force. Check outside_screen for aspects requiring separate review, including earlier layouts, cost, scoped corrections, visual targets and part-specific evidence.
+
+For an existing revision, pass `concepts` alone alongside `guide.resume` to `i2p_project_continue`. Compare without changing the revision. Inspect the offline `files.concepts` board or use `view: "full"` to inspect each graph and calculation. `files.concept_model` preserves the parametric inputs, contact graph and beam cases. Explain the alternatives, rechecked failure and remaining uncertainty. Do not repeat a stopped search without changed evidence or assumptions.
+
+For an eligible web design on an empty layout, first confirm material and band inputs and authority to create a draft. Send `concept_draft` with the study digest and selected ID from `panel_drafts`, the current resume fields and a fresh request ID. A leading eligible design supplies this object directly in `concepts.concept_draft`. The plugin rebuilds the study and checks each realized member before committing one provisional revision. Review the fresh engineering report separately. Keep frames and hybrid systems in concept review. They have no panel export route.
+
 ## Bounded local optimization
 
 Send a standalone optimization object on i2p_project_continue. Never combine it with another edit, inspection, reply or approval. To compare a material change while holding geometry fixed, use the current guide.resume with this field.

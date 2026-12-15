@@ -24,6 +24,8 @@ Plugin code lives under `skills/image2project/scripts/`. The desktop transaction
 | `<revision_sha256>/index.html` | Review page bound to the design |
 | `review-<file_sha256>.json` | Private engineering report, with the internal report digest also recorded in the design |
 | `host-review-<revision_sha256>.json` | Optional local chain of stage assessments for one revision |
+| `concepts-<study_sha256>.json` | Candidate graphs, geometry definitions, beam cases and convergence bound to a revision and Core |
+| `concepts-<page_sha256>.html` | Offline comparison view generated from the concept study |
 | Delivery pointer and package manifest | Verified outputs for the reviewed design, including the project page and model view |
 
 An unavailable report is an evidence problem. Restore a coherent backup before relying on it. Avoid editing a pointer, inferring approval or regenerating a historical receipt. Read the [workspace guide](WORKSPACE.md) for the browser and file entry points.

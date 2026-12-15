@@ -16,7 +16,7 @@ const desktopAdapters = new Set([
 
 export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
 const payload=Object.keys(desktop.files).map(name=>'kernel/'+name)
-const local = [...payload,'desktop.lock.json','project.mjs','project.py','session.py','brief.py','brief_constraints.py','edit_scope.py','desktop_flow.py','desktop_delivery.py','desktop_guide.py','guide_page.py','collaborative_review.py','design_target.py','local_consent.py','review_view.py','layout_policy.py','design_memory.py','design_loop.py','decision.py','client-digest.mjs','inspection.py','inspection.mjs','engineering.json','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace-i18n.js','workspace.py']
+const local = [...payload,'desktop.lock.json','project.mjs','project.py','session.py','brief.py','brief_constraints.py','edit_scope.py','desktop_flow.py','desktop_delivery.py','desktop_guide.py','guide_page.py','collaborative_review.py','design_target.py','local_consent.py','review_view.py','layout_policy.py','design_memory.py','design_loop.py','concepts.py','concept_view.py','decision.py','client-digest.mjs','inspection.py','inspection.mjs','engineering.json','library.py','i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs','workspace.html','workspace-i18n.js','workspace.py']
 const programs = [...local,'image2project.mjs','mcp.mjs','runtime.mjs','software-mcp.mjs']
 const instructions = ['SKILL.md','references/workflow.md']
 const under = (prefix, names) => names.map(name => prefix + name)

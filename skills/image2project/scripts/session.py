@@ -1,5 +1,6 @@
 """Desktop transaction owner. Validate every staged change before advancing HEAD."""
 import os
+import re
 from dataclasses import replace
 from functools import partial
 
@@ -9,6 +10,8 @@ from decision import decide, remember
 import collaborative_review as joint
 import design_target
 import design_loop
+import concepts
+import concept_view
 import local_consent
 from layout_policy import correction_scope, protect_revision, comparison_choices
 from design_memory import recall
@@ -214,7 +217,67 @@ class Session:
             proposal.design["optimization"]["score"] = winner["metrics"]["score"]
         return proposal,study
 
+    def concept_draft(self,store,pin,doc,cmd,selection):
+        require(not doc.get("selection") or cmd.request.get("selection"),"Forward the current product selection")
+        require(isinstance(selection,dict) and set(selection)=={"candidate_id","study_sha256"}
+                and re.fullmatch("[a-f0-9]{64}",selection["study_sha256"])
+                and re.fullmatch("S[0-9]{2}",selection["candidate_id"]),"Invalid concept selection")
+        digest = selection["study_sha256"]
+        saved = app.decode(read(store.folder/("concepts-"+digest+".json"),limit=2*1024*1024))
+        require(saved["revision_sha256"]==pin and saved["core"]==self.core,"Compare this revision again")
+        study = concepts.bind(concepts.compare(doc,saved["options"]),pin,self.core)
+        require(study["study_sha256"]==digest and app.encode(study)==app.encode(saved),"Concept study changed. Compare again.")
+        row = next((r for r in study["candidates"] if r["id"]==selection["candidate_id"]),None)
+        require(row,"Unknown concept")
+        members = sorted(concepts.panels(row),key=lambda p:p["id"])
+        edit = app.prepare("project_continue",dict(cmd.request,observations=dict(members=members)))
+        proposal = self.plan(store,pin,doc,replace(edit,digest=cmd.digest))
+        require(isinstance(proposal,app.Proposal) and proposal.design["state"]=="DRAFT",
+                "Panel reconstruction failed. Keep the study as a concept only.")
+        ir = proposal.design["product_ir"]
+        before = doc["product_ir"]["facts"]
+        current = engineering_review.calculate(before,proposal.rules)[1]
+        require(current["report_sha256"]==doc["review_sha256"],"Refresh rules and compare again")
+        require(ir["facts"]["members"]["basis"]=="HOST_PROPOSAL" and ir["facts"]["members"]["value"]==members
+                and all(ir["facts"].get(k)==v for k,v in before.items()),"Concept changed recorded evidence")
+        parts = ir["parts"]
+        require(len(parts)==len(members) and all(
+            p["id"] in parts and parts[p["id"]]["normal"]==p["normal"]
+            and all([parts[p["id"]][key][a] for a in "xyz"]==p[key] for key in ("origin_mm","size_mm"))
+            for p in members),"Realized panels differ from concept")
+        proposal.design["turn"] = dict(cmd.request,concept_draft=selection)
+        proposal.design["concept_origin"] = dict(selection,baseline_revision_sha256=pin,
+            spec=row["spec"],inputs=study["options"],screen_sha256=row["report_sha256"],
+            convergence=study["convergence"],report_sha256=proposal.report["report_sha256"])
+        return proposal
+
+    def show_concepts(self,store,response,study):
+        for key,ext,body in (("concept_model",".json",app.encode(study)),
+                             ("concepts",".html",concept_view.render(study).encode())):
+            digest = study["study_sha256"] if ext==".json" else app.sha(body)
+            path = store.folder/("concepts-"+digest+ext)
+            if os.path.lexists(path):
+                read(path,app.sha(body))
+            else:
+                atomic(path,body)
+            response["files"][key] = str(path)
+
     def dispatch(self,operation,request):
+        concept_args = request.keys() & {"concepts","concept_draft"}
+        search,selection = request.get("concepts"),request.get("concept_draft")
+        exploration = None
+        if concept_args:
+            require(len(concept_args)==1 and isinstance(request[next(iter(concept_args))],dict),
+                    "Use one structure concept action")
+            if operation=="project_start":
+                require(selection is None,"Compare before choosing a concept")
+            else:
+                allowed = {"project_id","selection","expected_revision"}
+                if selection is not None:
+                    allowed.add("request_id")
+                    require("request_id" in request,"Use a fresh draft request ID")
+                require(operation=="project_continue" and "expected_revision" in request
+                        and request.keys() - concept_args <= allowed,"Compare or draft separately on the current revision")
         request,stage,submission = joint.request_args(operation,request)
         detail = operation=="project_continue" and request.get("reply","").strip().lower().rstrip("。.!！") in PLAN
         if detail:
@@ -224,7 +287,7 @@ class Session:
         starting = operation == "project_start"
         scoped = "correction_scope" in request
         target = None
-        if starting or scoped:
+        if starting or scoped or concept_args:
             if starting:
                 require(request.get("proposal_mode","host")=="host","Invalid proposal mode")
                 if "design_target" in request:
@@ -236,7 +299,7 @@ class Session:
                         and set(request) <= {"project_id","selection","request_id","expected_revision","changes","correction_scope"}),
                         "Bind correction scope to a host start or a separate versioned parameter update")
                 correction_scope(request["correction_scope"])
-            desktop_fields = {"correction_scope"}
+            desktop_fields = {"correction_scope",*concept_args}
             if starting:
                 desktop_fields.update(("source_type","proposal_mode","design_target"))
             cmd,options = prepare(operation,{k:v for k,v in request.items() if k not in desktop_fields})
@@ -280,6 +343,11 @@ class Session:
                 result = delivery.publish(store,pin,doc,request,self.viewer,self.configuration,self.show)
             else:
                 result = self.plan(store,pin,doc,cmd)
+                if concept_args and not isinstance(result,app.Proposal) and result["ok"] and not result.get("notice"):
+                    if selection is not None:
+                        result = self.concept_draft(store,pin,doc,cmd,selection)
+                    elif not starting:
+                        exploration = concepts.compare(doc,search)
                 if options is not None:
                     result,study = self.optimize(store,pin,doc,cmd,options,result,report)
                 if isinstance(result,app.Proposal):
@@ -293,6 +361,9 @@ class Session:
                         result.design["desktop_correction_scope"] = scope
                     if scoped:
                         result.design["turn"] = dict(result.design["turn"],correction_scope=scope)
+                    if starting and search is not None:
+                        result.design["turn"]["concepts"] = search
+                        exploration = concepts.compare(result.design,search)
                     if options is None and result.design["state"]!="REVIEWED":
                         study = self.study(store,result.design["product_ir"],result.report,
                                            result.rules,result.design["revision"]+1,{})
@@ -351,5 +422,19 @@ class Session:
                 response["decision"] = decide(store,pin,doc,report,response,detail or not self.guided)
                 if "guide" in response:
                     response["guide"]["decision_step"] = response["decision"]["next_task"]["id"]
+                if "concept_origin" in doc:
+                    response["concept_origin"] = doc["concept_origin"]
+                if (response["ok"] and not concept_args and cmd and not cmd.start and cmd.action in app.RESUME
+                        and not stage and not detail and options is None and "concepts" in doc["turn"]
+                        and doc["desktop_core"]==self.core and not response.get("notice")):
+                    exploration = concepts.compare(doc,doc["turn"]["concepts"])
+                if response["ok"] and exploration is not None:
+                    concepts.bind(exploration,pin,self.core)
+                    try:
+                        self.show_concepts(store,response,exploration)
+                    except (OSError,ValueError):
+                        # Failure to save a derived view must not imply that a committed start can be retried.
+                        response["concept_warning"] = "Check local study files. Recompare before drafting."
+                    concepts.handoff(response,exploration,self.guided)
                 return response
             return app.present(store,result,action,self.guided)

@@ -52,9 +52,36 @@ export function desktopTools(){
       min_clear_width_mm:{type:'number',minimum:0.001,maximum:10000},min_clear_height_mm:{type:'number',minimum:0.001,maximum:10000},
       budget:{type:'object',additionalProperties:false,required:['amount','currency'],properties:{amount:{type:'string'},currency:{type:'string',pattern:'^[A-Z]{3}$'}}},
       objective:{type:'string',enum:['deflection','cost','net_yield','features','hardware','balanced']}}}
+  const face={type:'string',enum:['front','back','left','right']}
+  const sizeList={type:'array',minItems:1,maxItems:4,uniqueItems:true,items:{type:'number',minimum:1,maximum:10000}}
+  const length={type:'number',minimum:0.000001,maximum:100000}
+  const concepts={
+    type:'object',additionalProperties:false,required:['intent','surface','access','sections'],
+    description:'Explore one horizontal service surface before choosing construction. Give the function, open faces below it, permitted seams and provisional sections. Use project width_mm, depth_mm, height_mm. Composes webs, beam/post lines and mixed systems, checks each in Core and iterates. Read only on continue with expected_revision. Never authorizes production.',
+    properties:{
+      intent:{type:'string',minLength:1,maxLength:300,description:'Functional job in the user’s language. Translate it into explicit functional fields.'},
+      surface:{type:'string',enum:['continuous','seams_allowed']},
+      access:{type:'array',items:face,maxItems:4,uniqueItems:true,description:'Required open sides below the deck. Use [] if unrestricted.'},
+      screen:{...face,description:'Required full-height web beneath the deck on this side.'},
+      min_clear_height_mm:length,min_opening_mm:length,max_parts:{type:'integer',minimum:1,maximum:100000},
+      sections:{type:'object',required:['deck_mm'],additionalProperties:false,
+        description:'Provisional section sizes. Include web_mm for solid bearings and both post_mm (square) and rail_height_mm for frames. Supply both families to explore mixed systems.',
+        properties:{deck_mm:sizeList,web_mm:sizeList,post_mm:sizeList,rail_height_mm:sizeList}},
+      service:{type:'object',required:['source'],additionalProperties:false,minProperties:2,
+        description:'Sourced values for this surface only. Uniform total deck load including deck self-weight. Use one effective modulus for all beams. Omit unknown values.',
+        properties:{source:{type:'string',minLength:1,maxLength:240},load_N:{type:'number',minimum:1e-9,maximum:1e9},
+          elastic_modulus_MPa:{type:'number',minimum:1e-9,maximum:1e9},deflection_limit_mm:length}},
+      objective:{type:'string',enum:['volume','parts','deflection'],default:'volume'},
+      max_rounds:{type:'integer',minimum:1,maximum:4,default:3}
+    }}
+  resume.inputSchema.properties.concept_draft={
+    type:'object',additionalProperties:false,required:['study_sha256','candidate_id'],
+    description:'Only with edit authority, current guide.resume and fresh request_id. Recompute and draft one eligible all-panel concept. No approval or export.',
+    properties:{study_sha256:digest,candidate_id:{type:'string',pattern:'^S[0-9]{2}$'}}}
   for(const tool of list){
     const observations=tool.inputSchema.properties.observations
     if(observations){
+      tool.inputSchema.properties.concepts=concepts
       tool.inputSchema.properties.correction_scope={type:'object',minProperties:1,additionalProperties:false,
         description:'Host layouts only. Record user-authorized dimensional corrections with a start or sourced parameter update. Example {"width_mm":[550,850]} keeps the other layout choices and material fixed. The original envelope can be outside the range. The host can narrow an existing range only. It cannot remove or widen it.',
         properties:Object.fromEntries(['width_mm','height_mm','depth_mm','thickness_mm'].map(k=>[k,

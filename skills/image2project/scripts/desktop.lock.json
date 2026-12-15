@@ -1,9 +1,9 @@
 {
   "core": {
-    "commit": "ff9e0a1444e822182b153eeec90d5134013d008f",
+    "commit": "252c6d75abf89bd98c804026dadab47f6150b4d7",
     "protocol": "i2p-engineering/1.0",
     "version": "0.64.0-alpha.3",
-    "runtime_sha256": "71fa04f6497597afa61712b81d1bb8b7d64458a7f698729e3ea87e75c5f6d1f6"
+    "runtime_sha256": "2ae9d2b592b1a49765963c90b7117088c02e8feb46a2a7cc571c5423f1688bc2"
   },
   "files": {
     "i2p_application/__init__.py": "cf63bc335155548b1b264a4e752f9b09177f865c5b28c45aede98a066f4e7527",
@@ -37,6 +37,7 @@
     "i2p_domain/assembly_guide.py": "d22b7ec2e55f680f37b548ec90889a13dc6f1710d357998da0636f1b46d777d3",
     "i2p_domain/assembly_model.py": "c2fd0dc26b5e4da0ff9ebdbdb0ee250a885cd483d15efb229b52a97b99056b64",
     "i2p_domain/components.py": "384dbb27a4f0224996fe8e817a08737b95f7f3d301d5c444e1b8671bb1715ad5",
+    "i2p_domain/concept_review.py": "13e95cf495da91987d78cb70866bd6b4a4075afba81577f2ae8c888d4436b327",
     "i2p_domain/contracts.json": "3fdb302f71df1833a70d2080bdf30dce6dcce21b8d8627243b30ad322f75a576",
     "i2p_domain/contracts.py": "8fab87099e30fa503e367721c8a4be89d275709b12602e0b7ac20f0f4989ce9c",
     "i2p_domain/design.py": "ec46f9509bdb1e37e706a7b03f44370918606cba2f20949343bb4a7acadd945e",

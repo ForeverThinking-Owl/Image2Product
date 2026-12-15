@@ -1,6 +1,7 @@
 """Bounded host design loop. Only Core may score or qualify a proposed patch."""
 from collections import Counter
 from decimal import Decimal
+from itertools import zip_longest
 
 from i2p_domain import design_optimization as core, design_scoring
 from i2p_domain.contracts import require
@@ -8,6 +9,34 @@ from i2p_domain.design import fingerprint
 from i2p_domain.engineering_review import CHECK_INPUTS
 
 ROUNDS = 3
+
+
+def proposals(trials, expand, seen, limit):
+    """Interleave distinct next moves so one structural family cannot consume a round."""
+    pending = {}
+    for group in zip_longest(*(expand(row) for row in trials)):
+        for row, item in zip(trials, group):
+            if item is None:
+                continue
+            changes, method = item
+            key = fingerprint(changes)
+            if key not in seen and key not in pending:
+                pending[key] = (changes, row["id"], method)
+            if len(pending) == limit:
+                return list(pending.values())
+    return list(pending.values())
+
+
+def round_summary(turn, candidates, best=None):
+    causes = Counter(c.get("reason", c["status"]) for c in candidates
+                     if c["status"] in ("FAIL","INCOMPLETE","REJECTED"))
+    log = dict(round=turn,evaluated=len(candidates),eligible=len(candidates)-sum(causes.values()),
+               rejected=dict(causes),trials=[c["id"] for c in candidates],
+               strategies=sorted({c["method"] for c in candidates}),
+               failed_metrics=sorted({k for c in candidates for k in c.get("failed_metrics",[])}))
+    if best:
+        log["candidate"] = best
+    return log
 
 
 def alternatives(axes,current):
@@ -117,11 +146,7 @@ def run(ir,report,rules,revision,objective,choices,weights,hints,rounds,min_gain
                           basis=ir["facts"].get(k,{}).get("basis"),options=[]))
                 if v not in var["options"]:
                     var["options"].append(v)
-        causes = Counter(c["reason"] for c in candidates if c["status"]=="REJECTED")
-        log = dict(round=turn,evaluated=len(candidates),eligible=len(candidates)-sum(causes.values()),
-                   rejected=dict(causes),trials=[c["id"] for c in candidates],
-                   strategies=sorted({c["method"] for c in candidates}),
-                   failed_metrics=sorted({k for c in candidates for k in c.get("failed_metrics",[])}))
+        log = round_summary(turn, candidates)
         history.append(log)
         best = trial["winner"]
         if best:

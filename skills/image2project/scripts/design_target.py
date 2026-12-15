@@ -82,6 +82,8 @@ def origins(doc, old=None):
             channels.append("observations")
         if name in (turn.get("changes") or {}):
             channels.append("I2P_EDIT" if turn.get("reply","").startswith("I2P_EDIT ") else "changes")
+        if name=="members" and "concept_origin" in doc:
+            channel = "concept_draft"
         if name in doc.get("optimization",{}).get("changes",{}):
             channel = "optimization"
         for path,value in leaves(fact["value"],"/"+name):

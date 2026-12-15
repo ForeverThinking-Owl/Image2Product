@@ -1,6 +1,6 @@
 # Image2Project
 
-Image2Project is a local industrial design plugin for a host agent. The current desktop path supports panel furniture. Version `0.64.0-alpha.3` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
+Image2Project is a local industrial design plugin for a host agent. The desktop compares panel, beam-and-post and mixed support concepts for horizontal surfaces. Detailed project delivery covers panel furniture. Version `0.64.0-alpha.3` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
 
 ## Connect a desktop agent
 
@@ -14,6 +14,8 @@ node Image2Project-G44.mjs --connect workbuddy
 Respond to any trust prompt in the host. Start a new session if needed. Ask the agent to open the workspace. Its first call is `i2p_project_continue` with only `{"project_id":"workspace"}`. Use `workspace.access` for the browser launcher and `workspace.index` for the offline index. Keep the session URL private. See [host adapters](docs/PLATFORMS.md) for native, MCP and CLI options.
 
 ## Start a design project
+
+When the brief calls for a horizontal service surface, first identify which sides need access, whether an end must be solid and whether seams are acceptable. With the envelope and candidate stock sizes, the host can [compare support systems](skills/image2project/references/workflow.md#function-led-structure-search) before committing to a panel layout. The local comparison includes isometric views, load paths, failed checks and the history of revisions to the candidates. A concept cannot authorize manufacture.
 
 1. The host interprets the brief or image, separates observations from proposals and asks for decisions that affect the design. Use `i2p_project_start` for each selected subject. Supply tentative layout choices in `observations`. Use `source_type` to identify text, image or mixed input. Image and mixed projects require a design target at creation. Images remain with the host on this path.
 2. Image2Project binds the request to a local project, gathers engineering checks from its pinned Core subset and saves a draft. Track input sources, assumptions and the revision. Inspect the [interactive view](docs/APPEARANCE.md) and [part details](docs/PROJECTS.md).
