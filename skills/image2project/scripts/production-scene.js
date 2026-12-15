@@ -52,7 +52,7 @@ function station(T,m,root){
   }
   const at=(id,pt)=>xyz(pt).add(group.get(id).userData.shift)
   const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
-  let mode=0,index=0,zoom=1,apart=false,angle=.56,pitch=.36,progress=1,frame=0,drag=null,qa=[]
+  let mode=0,index=0,zoom=1,apart=false,angle=.56,pitch=.36,drag=null,qa=[]
   const entry=()=>mode===3?qa[index]:null
   const current=()=>mode===1?ops[index]:mode===4?opFor(detail[index]):entry()?.op
   const assembly=()=>mode===2?fit[index]:entry()?.step
@@ -61,19 +61,22 @@ function station(T,m,root){
   const total=()=>[data.length,ops.length,fit.length,qa.length,detail.length,issues.length][mode]
   const detail=cuts.filter(c=>!c.review_only).sort((a,b)=>a.step-b.step)
   const issues=m.access.conflicts
+  const assemblyTopics=['assembly','pick','anchor','prefit','align','insert','seating','driver','verify','hold']
   const guideActions={face:'Identify the entry face',datum:'Trace the zero',section:'Check the section',joint:'Identify the fitting',assembly:'Check placement',interference:'Find the blocker',inspect:'Verify limits'}
   let feedback=null,slice=0,showPin=true,lesson=null,follow=true,lastCue='',returnQuestion=-1
   function applyLesson(l){
-    if(!l||!Object.hasOwn(guideActions,l.topic)||!Number.isInteger(l.step)||l.step<1)return
+    if(!l||(!Object.hasOwn(guideActions,l.topic)&&!assemblyTopics.includes(l.topic))||!Number.isInteger(l.step)||l.step<1)return
     const idx=detail.findIndex(c=>c.step===l.step)
-    const k=l.topic==='interference'?5:l.topic==='assembly'?2:['joint','section'].includes(l.topic)?4:1
+    const k=l.topic==='interference'?5:assemblyTopics.includes(l.topic)?2:['joint','section'].includes(l.topic)?4:1
     const target=k===4?idx:l.step-1
     if(target<0||target>=[data.length,ops.length,fit.length,qa.length,detail.length,issues.length][k])return
+    if(k===2&&l.topic!=='assembly'&&(l.topic==='seating'?!fit[target].seating_view:!fit[target].phases.includes(l.topic)))return
     lesson=l
-    go(k,target,true)
+    go(k,target,true,l.topic)
   }
   function why(l){
     const note=feedback===null?'':feedback?t('That choice matches. Now verify the rest. ','这一项选对了，还要核对其他条件。'):t('That choice conflicts with this revision. Stop and compare. ','所选做法与本版不符，先暂停对照。')
+    if(mode===2)return note+t('Explain the prerequisites and when to pause.','请复述前置条件和暂停条件。')
     const xy={face:'先认板件，再确认从哪一面进刀。用零点核对是否看反。',datum:'先找零点，再读有效坐标。封边后的数值不要重复扣边。',section:'沿加工面往里看。分清孔深、余壁和贯通。',joint:'把销身或五金与孔对齐，看埋入段和孔底余量。',assembly:'按前序件和允许方向复述，受阻时暂停。',interference:'先说出哪条路径被拒绝，再判断是碰撞、规则限制还是空间不足。',inspect:'先核对限值和来源。缺少标准不能判合格。'}
     const c=cut()
     let fact=''
@@ -83,7 +86,6 @@ function station(T,m,root){
         fact+=t('Before banding the same point reads ','同一点在封边前的净板坐标为 ')+c.sheet_point.map(num).join(' / ')+' mm. '
     }
     if(l.topic==='face'&&c)fact=c.part+' · '+faceLabel(c)+'. '
-    if(l.topic==='assembly'&&assembly())fact=assembly().part+' · '+sides()[assembly().entry]+'. '
     return note+fact+t(guideActions[l.topic]+'. Explain it again in your own words.',xy[l.topic])
   }
   function conflictLabel(b){
@@ -191,9 +193,16 @@ function station(T,m,root){
       '<p class="hint">'+t('Review the fixture, entry constraints and real access. A rejected alternative is not a failure of a different path.','复核工装、限定进入方向和实际空间。只拦截该方向，其他路线须按各自检查结果判断。')+'</p>'+
       '<div class="bar bottom">'+btn('prev',t('Previous','上一项'),false,!index)+btn('next',t('Next','下一项'),false,index+1===issues.length)+'</div>'
   }
-  function setCamera(){
+  function setCamera(reference=null){
     angle=.56;pitch=.36;zoom=1
-    const c=cut()
+    if(mode===2){
+      const side=assembly().entry
+      if(['align','insert','verify'].includes(trial.phase)){
+        angle=side[1]==='y'?1.18:.48
+        pitch=side[1]==='z' ? .28:.42
+      }
+    }
+    const c=reference||cut()
     if(c){
       const normal=outward(c)
       angle=Math.atan2(normal.x,-normal.y)
@@ -204,11 +213,13 @@ function station(T,m,root){
   function setup(){
     const job=current(),step=assembly(),id=focus(),selected=part(id)
     const isolated=job&&!['TRIAL_FITTING','ASSEMBLE'].includes(job.task)&&job.parts.length===1
-    const offset=step?v(step.offset):new V()
+    const picking=mode===2&&['pick','hold'].includes(trial.phase)
+    const moving=mode===2&&['align','insert'].includes(trial.phase)
+    const offset=moving?v(step.offset):new V()
     const bounds=new T.Box3()
     for(const p of data){
       const mesh=group.get(p.part),active=id===p.part
-      mesh.visible=isolated?active:step?fit.slice(0,fit.indexOf(step)+1).some(k=>k.part===p.part):true
+      mesh.visible=(isolated||picking)?active:step?fit.slice(0,fit.indexOf(step)+1).some(k=>k.part===p.part):true
       const shift=new V(),size=xyz(p.size),low=xyz(p.origin)
       if(job&&isolated&&p.core_mm){
         for(const k of Object.keys(p.bands)){
@@ -223,13 +234,13 @@ function station(T,m,root){
       if(apart&&mode===0){
         shift.copy(low).addScaledVector(size,.5).sub(home).multiplyScalar(.48)
       }
-      if(step&&active)shift.copy(offset).multiplyScalar(1-progress)
+      if(moving&&active)shift.copy(offset).multiplyScalar(1-trial.position())
       const center=low.addScaledVector(size,.5).add(shift)
       mesh.scale.copy(size);mesh.position.copy(center)
       mesh.userData={active,shift}
       if(mesh.visible){
         bounds.expandByObject(mesh)
-        if(step&&active){
+        if(moving&&active){
           const rest=center.clone().sub(shift)
           for(const end of [rest,rest.clone().add(offset)]){
             bounds.expandByPoint(end.clone().addScaledVector(size,.5))
@@ -261,6 +272,15 @@ function station(T,m,root){
     return result
   }
   function draw(){
+    if(mode===2&&trial.local>=0){
+      const s=assembly()
+      get('drawing').innerHTML=seatingSection(m,s,trial.local,s.travel_mm*(1-trial.position()),{num,t,text,line,badge})
+      return
+    }
+    if(mode===2&&trial.teaching()){
+      get('drawing').innerHTML=cutSection(m,trial.feature(),0,true,{num,t,text,line,badge,esc},trial.ratio)
+      return
+    }
     if(mode===4){
       get('drawing').innerHTML=cutSection(m,detail[index],slice,showPin,{num,t,text,line,badge,esc})
       return
@@ -306,7 +326,7 @@ function station(T,m,root){
         const xy=project(at(c.part,c.entry)),active=c===sel
         if(pending)svg+='<g data-bore="'+c.step+'">'+circle(xy,4,'#385f65')+circle(xy,2.5,'#fff')+'</g>'
         if(!pending&&!stock.cavities.some(k=>k.c===c))svg+=circle(xy,3,'#b54729')
-        if(active||isolated&&sel&&sel.sheet===c.sheet&&sel.kind===c.kind){
+        if(active||isolated&&sel&&sel.sheet===c.sheet&&sel.kind===c.kind||mode===2&&trial.orientation()===c){
           const dx=xy[0]>360?-42:42,dy=xy[1]>247?36:-36
           marks+='<g data-bore="'+c.step+'">'+line(xy,[xy[0]+dx,xy[1]+dy],'#833914')+badge([xy[0]+dx,xy[1]+dy],c.mark,active)+'</g>'
         }
@@ -344,13 +364,37 @@ function station(T,m,root){
         marks+=circle(b,5,'#006d64')+text([b[0],b[1]+19],t('Zero','零点'))+circle(project(pt),6,'#ba4413')
       }else marks+=text([360,31],t('Entry face hidden · reset view','已转到背面 · 请复位查看加工面'))
     }
-    if(step&&offset.length()&&progress<.99){
-      const end=group.get(id).position.clone().sub(group.get(id).userData.shift)
-      const a=project(group.get(id).position),b=project(end)
-      if(Math.hypot(a[0]-b[0],a[1]-b[1])>15)marks+=line(a,b,'#ad4417',3,'6 4')+circle(b,5,'#ad4417')
+    if(mode===2){
+      const mesh=group.get(id),end=mesh.position.clone().sub(mesh.userData.shift)
+      const remaining=offset.length()*(1-trial.position())
+      let caption=trial.title()
+      if(offset.length())caption+='   /   '+t('Remaining ','剩余 ')+num(+remaining.toFixed(2))+' mm'
+      if(remaining>.001){
+        const points=Array.from({length:8},(_,i)=>project(end.clone().add(new V(i&1 ? .5:-.5,i&2 ? .5:-.5,i&4 ? .5:-.5).multiply(mesh.scale))))
+        for(let i=0;i<8;i++)for(const bit of [1,2,4])if(!(i&bit))marks+=line(points[i],points[i|bit],'#126e69',1.5,'6 5')
+        const a=project(mesh.position),b=project(end)
+        const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)
+        if(len>18){
+          const x=dx/len,y=dy/len
+          marks+=line(a,b,'#b04114',4)
+          for(const side of [-7,7])marks+=line(b,[b[0]-14*x-side*y,b[1]-14*y+side*x],'#b04114',4)
+        }
+      }
+      marks+=text([360,25],caption)
+      if(trial.phase==='verify'&&step.prefit.length){
+        step.prefit.forEach((p,i)=>{
+          const h=m.connections.find(x=>x.id===p.id)
+          const pt=xyz(h.center_mm)
+          if(h.method==='SUPPORT')pt.z=h.bearing_height_mm
+          const xy=project(pt)
+          marks+='<g'+(p.local?' data-joint="'+i+'" style="cursor:pointer"':'')+'>'+circle(xy,10,'#08655d')+text(xy,String(i+1),'bubble')+'</g>'
+        })
+        marks+=text([360,468],t('Numbered checks · projected joint locations','编号为待查连接点投影 · 逐点核对实物'))
+      }
     }
-    if(!apart&&!isolated){
-      for(const h of m.supports){
+    if(!apart&&!isolated&&(!step||mode!==2||!['pick','hold','verify'].includes(trial.phase))){
+      for(const h of m.connections.filter(x=>x.method==='SUPPORT'||step&&x.method==='DOWEL')){
+        if(mode===2&&!step.fittings.includes(h.id))continue
         if(step&&!fit.slice(0,fitIndex+1).some(s=>s.fittings.includes(h.id)))continue
         if(job?.fitting&&job.fitting!==h.id)continue
         if(!step&&job?.task!=='TRIAL_FITTING')continue
@@ -396,7 +440,8 @@ function station(T,m,root){
         m.setup.supports.filter(a=>a.shelf===row.shelf).map(a=>a.receiver+' '+num(a.gap_mm)+' mm').join(' / ')+
         ' · '+m.setup.fixture+t(' must remain in place. Restraint is unverified.',' 仍须保持约束，工装未验证，不能自行撤除。'),{pid:row.shelf})
     }
-    const s=fit.find(k=>k.fittings.some(id=>m.supports.some(h=>h.id===id)))||fit.at(-1)
+    const usable=fit.filter(k=>!k.holds.length)
+    const s=usable.find(k=>k.prefit.length)||usable.at(-1)
     if(s)q(s.part+' · '+t('How does it enter? What must be checked first?','从哪里装入？先核对什么？'),
       sides()[s.entry]+' · '+t('Prior parts ','前序件 ')+list(s.requires)+' · '+t('Fittings ','五金 ')+list(s.fittings)+' · '+t('Stop on interference or rocking.','干涉、翘动时暂停。'),{step:s,check:s.entry==='BASE'?null:'assembly'})
     q(t('Can you release this work? Who must check it?','当前能否放行？缺什么、由谁核对？'),
@@ -418,7 +463,7 @@ function station(T,m,root){
     const parts='<div class="bar picks">'+data.map((r,k)=>btn('part'+k,r.part,r.part===p.part)).join('')+'</div>'
     const next=(ref='')=>'<div class="bar bottom">'+btn('prev',t('Back','上一步'),false,!index)+ref+btn('next',t('Next','下一步'),false,index+1>=total())+'</div>'
     if(mode===4)return detailCard(c)
-    if(mode===5)return issueCard(issues[index])
+    if(mode===5)return issueCard(issues[index])+trial.contrast(index)
     if(mode===0){
       const b=ops.filter(r=>r.edge&&r.parts[0]===p.part)
       const local=cuts.filter(x=>x.part===p.part)
@@ -465,22 +510,7 @@ function station(T,m,root){
       if(tests.length)content+=fact(t('Inspection','核查项'),tests.length+t(' items · missing limits ',' 项 · 缺限值 ')+missing.length)
       return content+next(link(tests.length?'q'+i:'op'+i,tests.length?t('Inspect','首检表'):t('Sequence','工序表')))
     }
-    if(mode===2&&s){
-      const blocked=issues.map((r,k)=>[r,k]).filter(([r])=>r.part===s.part)
-      const supporting=s.fittings.filter(key=>m.supports.some(h=>h.id===key))
-      return heading(t('03   /   TRIAL FIT ','03   /   试装 ')+i+' / '+fit.length,s.part+' · '+sides()[s.entry])+
-        choices(fit,r=>r.step+'  '+r.part+' · '+sides()[r.entry])+
-        tip((supporting.length?t('Seat support pins first. ','先核对指定内面的托销和承托点。'):'')+
-        (m.setup.fixture?t('Keep restraint in place. Fixture envelope unverified.','保持工装约束，未验证工装占位，不得撤除。'):t('Check access and temporary restraint. Stop on obstruction.','复查进入空间与临时固定，受阻时暂停。')))+
-        '<div>'+fact(t('Prior parts','先装件'),list(s.requires))+fact(t('Fittings','核对五金'),list(s.fittings))+
-        (m.setup.fixture?fact(t('Fixture','工装'),m.setup.fixture):'')+
-        (m.setup.supports?.some(a=>a.shelf===s.part)?fact(t('Clearance','安装间隙'),
-          list(m.setup.supports.filter(a=>a.shelf===s.part).map(a=>a.receiver+' '+num(a.gap_mm)+' mm'))):'')+
-        fact(t('Route','路线筛查'),m.route==='ROUTE_FOUND'?t('Nominal only','仅名义路径'):m.route)+'</div>'+
-        (s.offset.some(Boolean)?'<div class="bar">'+btn('play',t('Replay entry','演示装入'))+'<small>'+t('Drag to inspect travel','拖动查看位置')+'</small></div><input id="slide" aria-label="'+t('Travel','装入位置')+'" type="range" min="0" max="100" value="'+Math.round(progress*100)+'">':'')+
-        (blocked.length?'<small>'+t('Rejected alternatives','已拦截的其他方向')+'</small><div class="bar picks">'+blocked.map(([r,k])=>btn('issue'+k,r.side)).join('')+'</div>':'')+
-        next(link('fit'+s.step,t('Step card','装配卡')))
-    }
+    if(mode===2&&s)return trial.card({heading,choices})
     const q=entry()
     return heading(t('04   /   SAY IT BACK ','04   /   现场复述 ')+i+' / '+qa.length,q.question)+
       tip(t('Say the answer first. Then compare it with this revision.','请先口头说出做法和暂停条件，再对照本版依据。'))+
@@ -490,17 +520,20 @@ function station(T,m,root){
       '<small>'+t('Practice only. No score or sign-off is recorded.','仅供班组练习，不计分、不代签、不记录完工。')+'</small>'+
       next(link(q.op?'op'+q.op.step:q.step?'fit'+q.step.step:i===qa.length?'s5':'s1',t('Source','查看依据')))
   }
-  function stop(){cancelAnimationFrame(frame);frame=0}
+  const trial=workshopTrial({m,t,esc,num,dims,part,btn,link,list,fact,get,sides,detail,datum,pos,faceLabel,
+    redraw,draw,setCamera,go,issues,conflictLabel})
+  function stop(){trial.stop()}
   function redraw(){
     stop()
     qa=questions()
-    const views=[t('Identify','识件'),t('Machine','加工'),t('Trial fit','试装'),t('Explain','复述'),t('Section','剖视'),t('Rejected paths','受阻方向')+' '+issues.length]
-    const tools=mode===4?btn('center',t('Center section','中心剖面')):mode===5?btn('mode0',t('Parts','返回识件')):btn('reset',t('Reset','复位'))+btn('minus','−')+btn('plus','＋')+(mode===0?btn('apart',t('Separate','分解'),apart):'')
+    const views=[t('Identify','识件'),t('Machine','加工'),t('Rehearse','装配演练'),t('Explain','复述'),t('Section','剖视'),t('Rejected paths','受阻方向')+' '+issues.length]
+    const sectional=mode===2&&(trial.teaching()||trial.local>=0)
+    const tools=sectional?'':mode===4?btn('center',t('Center section','中心剖面')):mode===5?btn('mode0',t('Parts','返回识件')):btn('reset',t('Reset','复位'))+btn('minus','−')+btn('plus','＋')+(mode===0?btn('apart',t('Separate','分解'),apart):'')
     root.innerHTML='<div class="identity">'+(m.modified?'<span>'+t('Recheck changes ','改版复核 ')+m.modified+'</span>':'')+
       esc(m.brief)+'</div><div class="bar tabs"><strong>'+t('Workshop 3D','三维工艺交底')+'　<small style="display:inline">V'+m.revision+' · mm</small></strong>'+
       [0,1,4,2,5,3].map(k=>btn('mode'+k,views[k],k===mode,(k===2&&!fit.length)||(k===4&&!detail.length)||(k===5&&!issues.length))).join('')+'</div>'+
       '<div class="zone"><div class="view"><div class="bar"><div class="bar">'+tools+'</div><small>'+
-      (mode===4?t('Selected feature · nominal section','当前特征 · 名义截面'):mode===5?t('Blocked directions','受阻方向'):mode===0?t('Drag to orbit · tap to select','拖动旋转 · 点选零件或孔位'):t('Drag to orbit · reset to align','拖动旋转 · 复位对正'))+'</small></div>'+
+      (sectional?t('Joint · local section','连接 · 局部剖视'):mode===4?t('Selected feature · nominal section','当前特征 · 名义截面'):mode===5?t('Blocked directions','受阻方向'):mode===0?t('Drag to orbit · tap to select','拖动旋转 · 点选零件或孔位'):t('Drag to orbit · reset to align','拖动旋转 · 复位对正'))+'</small></div>'+
       '<svg id="drawing" viewBox="0 0 720 494" role="img" tabindex="0" aria-label="'+esc(focus())+' · '+(mode===4||mode===5?views[mode]:t('3D model. Arrow keys rotate.','三维模型，方向键旋转。'))+'"></svg>'+
       '<small>'+t('Nominal geometry only · no threads, complete hinge shapes or toolpaths','仅供核对名义几何 · 不含螺纹牙型、完整铰链外形及机床刀路')+
       (apart?t(' · separated for identification only',' · 分解仅供识件'):mode===2?t(' · stop on interference',' · 有干涉时暂停'):'')+'</small></div>'+
@@ -512,15 +545,19 @@ function station(T,m,root){
       t(' · failed checks ',' 项 · 未通过 ')+m.failed.length+
       (m.route!=='ROUTE_FOUND'?t(' · no complete assembly path',' · 装配路线不完整')+(issues.length?btn('issue0',t('Locate blocker','定位受阻处')):''):'')+'　'+link('s5',t('Review holds','查看暂停原因'))+'</div>'
     draw()
+    if(mode===2)trial.controls()
   }
-  function go(view,n,keep=false){
+  function go(view,n,keep=false,topic=''){
     if(!keep){lesson=null;returnQuestion=-1;feedback=null}
     if((view===2&&!fit.length)||(view===4&&!detail.length)||(view===5&&!issues.length))return
     slice=0;showPin=keep?lesson?.topic!=='section':true
-    mode=view;index=clamp(n,0,total()-1);progress=1;apart=false
+    mode=view;index=clamp(n,0,total()-1);apart=false
+    if(mode===2)trial.reset(fit[index],topic)
     setCamera();redraw()
   }
   function action(cmd){
+    if(mode===2&&trial.action(cmd))return
+    if(mode===5&&cmd==='restore')return trial.restore()
     if(cmd==='pin'){showPin=!showPin;return redraw()}
     if(cmd==='center'){slice=0;return redraw()}
     if(cmd==='follow'){follow=!follow;return redraw()}
@@ -530,14 +567,14 @@ function station(T,m,root){
       const correct=q.check==='datum'?q.feature.datum:q.check==='face'?q.feature.direction:q.step.entry
       feedback=key===correct
       returnQuestion=index
-      return applyLesson({topic:q.check,step:q.op?.step||q.step.step})
+      return applyLesson({topic:q.step&&q.step.phases.includes('align')?'align':q.check,step:q.op?.step||q.step.step})
     }
     if(cmd==='retry')return go(3,returnQuestion)
     if(cmd==='explain'){
       const q=entry()
       returnQuestion=index
       if(q.op)return applyLesson({topic:q.check||'datum',step:q.op.step})
-      if(q.step)return applyLesson({topic:'assembly',step:q.step.step})
+      if(q.step)return applyLesson({topic:q.step.phases.includes('align')?'align':'assembly',step:q.step.step})
       if(index===qa.length-1&&probes.length)return applyLesson({topic:'inspect',step:probes[0].step})
       if(index&&pins.length)return applyLesson({topic:'joint',step:pins[0].step})
       return go(0,0,true)
@@ -559,26 +596,15 @@ function station(T,m,root){
     if(cmd==='apart'){apart=!apart;return redraw()}
     if(cmd==='reset'){setCamera();apart=false;return redraw()}
     if(cmd==='plus'||cmd==='minus'){zoom=clamp(zoom*(cmd==='plus'?1.2:1/1.2),.5,4);return draw()}
-    if(cmd==='play'){
-      stop()
-      const start=performance.now(),slow=matchMedia('(prefers-reduced-motion: reduce)').matches
-      const tick=now=>{
-        const r=clamp((now-start)/1800,0,1)
-        progress=r*r*(3-2*r)
-        get('slide').value=Math.round(progress*100);draw()
-        if(r<1&&!slow)frame=requestAnimationFrame(tick)
-      }
-      tick(start)
-    }
   }
   root.addEventListener('click',ev=>{
     const button=ev.target.closest('[data-act]')
     if(button)action(button.dataset.act)
   })
   root.addEventListener('change',ev=>{if(ev.target.id==='choices')go(mode,+ev.target.value)})
-  root.addEventListener('input',ev=>{if(ev.target.id==='slice'){slice=ev.target.value/100;draw()}else if(ev.target.id==='slide'){stop();progress=ev.target.value/100;draw()}})
+  root.addEventListener('input',ev=>{if(ev.target.id==='slice'){slice=ev.target.value/100;draw()}else if(ev.target.id==='slide'&&mode===2)trial.seek(ev.target.value/100)})
   const rotate=(x,y)=>{
-    if(mode>=4)return
+    if(mode>=4||mode===2&&(trial.teaching()||trial.local>=0))return
     angle-=x;pitch=clamp(pitch+y,-1.57078,1.57078)
     draw()
   }
@@ -589,7 +615,7 @@ function station(T,m,root){
   })
   root.addEventListener('pointerdown',ev=>{
     if(!ev.target.closest('#drawing')||!ev.isPrimary||ev.button!==0)return
-    const hit=ev.target.closest('[data-part],[data-bore]')
+    const hit=ev.target.closest('[data-part],[data-bore],[data-joint]')
     drag={x:ev.clientX,y:ev.clientY,d:hit?.dataset,moved:false,id:ev.pointerId}
     get('drawing').setPointerCapture(ev.pointerId)
   })
@@ -604,6 +630,7 @@ function station(T,m,root){
     if(!drag||drag.id!==ev.pointerId)return
     const {d,moved}=drag;drag=null
     if(moved||!d)return
+    if(d.joint!=null&&mode===2)return trial.action('local'+d.joint)
     if(d.bore&&mode<2)return go(1,+d.bore-1)
     if(d.part&&mode===0)go(0,data.indexOf(part(d.part)))
   })
@@ -622,7 +649,7 @@ function station(T,m,root){
   if(live){
     const listen=async()=>{
       try{
-        if(follow&&!document.hidden&&!drag&&!frame){
+        if(follow&&!document.hidden&&!drag&&!trial.playing){
           const r=await fetch("focus",{cache:"no-store",redirect:"error",credentials:"omit"})
           if(r.status===200){
             const cue=await r.json()

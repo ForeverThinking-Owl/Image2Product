@@ -310,8 +310,11 @@ class Session:
                 "Use the 3D views when available. Ask the operator to explain the face, datum, sequence and hold conditions "
                 "before revealing answers. Never claim comprehension without a response. Flag failures, missing limits "
                 "and unresolved findings. No production release. For a specific misunderstanding use reply production guide "
-                "<face|datum|section|joint|inspect> <operation number>, assembly <assembly step> or interference "
-                "<one-based conflict index> with the same prefix. Reuse guide.resume. Explain the changed view and ask for a retry.")
+                "<face|datum|section|joint|inspect> <operation number>, or interference <one-based conflict index> "
+                "with the same prefix. For assembly, read trial_assembly in order. Use production guide <phase> <step> "
+                "from phases. Focus prefit for the receiving bore, align for entry direction, insert for travel, seating "
+                "only with seating_view for final engagement, verify for a retry. Never advance through holds or pending "
+                "parts. Reuse guide.resume. Explain the changed view and ask for a retry.")
             return response
 
     def dispatch(self,operation,request):

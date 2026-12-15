@@ -94,7 +94,7 @@ function solidFace(face,shift,project,color,stroke,sign){
 }
 
 // Orthographic section of the active machining feature, using the nominal plane through its center.
-function cutSection(m,c,ratio,showPin,{num,t,text,line,badge,esc}){
+function cutSection(m,c,ratio,showPin,{num,t,text,line,badge,esc},insertion=null){
   const h=m.connections.find(x=>x.id===c.connector)
   const d=c.depth_mm,thick=c.chain.thickness_mm,slot=c.kind==='SLOT'
   const width=slot?Math.min(...c.size):c.diameter_mm,span=slot?Math.max(...c.size):c.diameter_mm
@@ -106,11 +106,16 @@ function cutSection(m,c,ratio,showPin,{num,t,text,line,badge,esc}){
   const cone=c.chain.cone_mm||0
   const hasPin=!!(showPin&&h&&h.method!=='HINGE')
   const sign=c.direction[0]==='+'?1:-1
-  const begin=hasPin?(h.start_mm[h.axis]-c.entry[h.axis])*sign:0
-  const end=hasPin?begin+h.sign*sign*h.length_mm:0
+  let begin=hasPin?(h.start_mm[h.axis]-c.entry[h.axis])*sign:0
+  let end=hasPin?begin+h.sign*sign*h.length_mm:0
   const pinR=hasPin?Math.sqrt(Math.max(0,(h.diameter_mm/2)**2-lateral**2)):0
   const shank=hasPin&&pinR>1e-8
-  const near=Math.min(begin,end,0),far=Math.max(begin,end,thick)
+  const seated=Math.max(begin,end,0)
+  const near=insertion===null?Math.min(begin,end,0):-h.length_mm,far=Math.max(begin,end,thick)
+  if(insertion!==null){
+    const shift=seated*(1-insertion)
+    begin-=shift;end-=shift
+  }
   // Crop long edge panels explicitly. The section still reports the entire depth chain.
   const edge=Math.min(far,Math.max(d*1.65,d+12,end,begin))
   const scale=Math.min((slot?224:532)/(edge-near),150/Math.max(width,c.head||0))
@@ -124,7 +129,7 @@ function cutSection(m,c,ratio,showPin,{num,t,text,line,badge,esc}){
       text([(a+b)/2,y-16],caption)
   }
   let svg='<defs><pattern id="stockHatch" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#ffdfae"/><path d="M0 12L12 0" stroke="#cf9960" stroke-width="1.2"/></pattern></defs>'
-  svg+=badge([154,28],c.part+' · '+c.mark)+text([420,28],t('Section','剖面')+'  A–A   /   '+axis+t(' offset ',' 偏移 ')+num(lateral)+' mm')
+  svg+=badge([154,28],c.part+' · '+c.mark)+text([420,28],insertion!==null?t('Prefit · engaged ','预装 · 已埋入 ')+num(+(seated*insertion).toFixed(2))+' / '+num(seated)+' mm':t('Section','剖面')+'  A–A   /   '+axis+t(' offset ',' 偏移 ')+num(lateral)+' mm')
   if(slot){
     // A plan of the pocket shows exactly where the transverse slice falls.
     const k=Math.min(262/span,132/width),w=span*k,h=width*k,x=518+lateral*k
@@ -151,6 +156,7 @@ function cutSection(m,c,ratio,showPin,{num,t,text,line,badge,esc}){
   if(!shank&&!c.chain.through&&edge>=thick)svg+=ticks(d,thick,397,t('Wall ','余壁 ')+num(c.chain.wall_mm))
   if(edge<thick)svg+=text([wall,364],t('Cropped','局部截取'))
   svg+=text([360,443],t('Depth + remaining wall = substrate','深度 + 余壁 = 净板轴向尺寸')+'   '+num(d)+' + '+num(c.chain.wall_mm)+' = '+num(thick)+' mm')
+  if(insertion!==null)return svg+text([360,472],t('Remaining to target ','距目标 ')+num(+(seated*(1-insertion)).toFixed(2))+' mm   ·   '+t('Target bottom gap ','目标孔底余量 ')+num(d-seated)+' mm')
   svg+=text([360,472],t('Section width ','截面开口 ')+num(Number((half*2).toFixed(3)))+(hasPin?'  /  '+t('Shank ','销身截宽 ')+num(Number((pinR*2).toFixed(3))):'')+' mm')
   return svg
 }

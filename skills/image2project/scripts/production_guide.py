@@ -115,6 +115,92 @@ def dimension_chain(ir,sheet,cut):
     return chain
 
 
+def assembly_lessons(ir):
+    """Bind each rehearsal to one selected Core approach and its receiving features."""
+    plan = ir["installation"]
+    parts = ir["parts"]
+    hardware = {h["id"]:h for h in ir["fabrication"]["hardware"]}
+    order = {key:i for i,key in enumerate(ir["sequence"],1)}
+    cuts = {(c["connector"],sheet["part"]):(c,sheet) for sheet in ir["drawings"]["sheets"]
+            for c in sheet.get("cuts",[]) if c["connector"] and not c["review_envelope"]}
+    placed,rows = [],[]
+    for s in plan["steps"]:
+        part,side,delta = s["part"],s["side"],s["offset_mm"]
+        row = dict(step=s["number"],part=part,entry=side,requires=s["requires"],placed=placed.copy(),
+                   fittings=s["fittings"],sheets=s["sheets"],offset=delta,travel_mm=max(map(abs,delta)),
+                   operations=[order[key] for key in s["operations"] if key in order],
+                   prefit=[],after_seating=[],holds=[],phases=["pick"])
+        require(s["number"]==len(rows)+1 and part in parts and part not in placed)
+        base = side=="BASE"
+        path_ok = base and not placed and not any(delta)
+        if not base and placed and side in ("+x","-x","+y","-y","-z","+z"):
+            i = "xyz".index(side[1])
+            path_ok = (delta[i]*(1 if side[0]=="+" else -1)>0 and sum(bool(x) for x in delta)==1 and
+                       any(p["side"]==side and p["offset_mm"]==delta and not p["blockers"] for p in s["paths"]))
+        if not path_ok or not set(s["requires"])<=set(placed):
+            row["holds"].append("PATH_OR_PREDECESSOR")
+        if {c["id"] for c in s["checks"]}!=set(s["fittings"]):
+            row["holds"].append("MISSING_ACCESS_CHECK")
+        for check in s["checks"]:
+            ident = check["id"]
+            h = hardware.get(ident)
+            if not h or check["status"]!="CLEAR" or check.get("blockers"):
+                row["holds"].append(ident+" · "+check["status"])
+                continue
+            if h["method"]=="SCREW" and check["kind"]=="DRIVER":
+                row["after_seating"].append(dict(id=ident,sku=h["sku"],axis=h["axis"],
+                    diameter_mm=check["diameter_mm"],length_mm=check["length_mm"],approach_mm=check["approach_mm"]))
+                continue
+            receiver = next((p for p in h["parts"] if p in placed),None)
+            pair = cuts.get((ident,receiver))
+            if not pair or check["kind"]!="PREFIT" or h["method"] not in ("SUPPORT","DOWEL") or part not in h["parts"]:
+                row["holds"].append(ident+" · UNVERIFIED_RECEIVER")
+                continue
+            c,sheet = pair
+            axis,sign = check["axis"],-check["outward"]
+            ref = check["origin_mm"]["xyz".index(axis)]
+            begin = (h["start_mm"][axis]-ref)*sign
+            end = begin+h["sign"]*sign*h["length_mm"]
+            embed = max(begin,end)
+            if (h["axis"]!=axis or c["direction"]!=("+" if sign>0 else "-")+axis or
+                    min(begin,end)>=0 or not 0<embed<=c["depth_mm"]):
+                row["holds"].append(ident+" · CHECK_AXIS")
+                continue
+            # Only draw the mating section when both datums can be recovered.
+            local = None
+            if h["method"]=="DOWEL" and (ident,part) in cuts and side[1:]==axis:
+                mate = cuts[ident,part][0]
+                if mate["direction"]==side and c["direction"]!=side:
+                    local = dict(operation=order[mate["operation"]],face=mate["face"])
+            if h["method"]=="SUPPORT" and side=="+z" and axis=="x" and "bearing_height_mm" in h:
+                p = parts[part]
+                boundary = p["origin_mm"][axis]+(p["size_mm"][axis] if sign>0 else 0)
+                gap = (ref-boundary)*sign
+                rise = h["bearing_height_mm"]-h["center_mm"]["z"]
+                if gap>=0 and abs(p["origin_mm"]["z"]-h["bearing_height_mm"])<1e-6:
+                    local = dict(gap_mm=gap,rise_mm=rise,thickness_mm=p["size_mm"]["z"])
+            row["prefit"].append(dict(id=ident,receiver=receiver,sku=h["sku"],method=h["method"],local=local,
+                operation=order[c["operation"]],mark=c["mark"],sheet=sheet["id"],direction=c["direction"],
+                embed_mm=embed,remaining_mm=c["depth_mm"]-embed))
+        if rows and rows[-1]["holds"]:
+            row["holds"].append("EARLIER_HOLD")
+        if part in plan["blocked_motion"]:
+            row["holds"].append("BLOCKED_MOTION")
+        if row["holds"]:
+            row["phases"].append("hold")
+        else:
+            if row["prefit"]:
+                row["phases"].append("prefit")
+            row["phases"].extend(["anchor"] if base else ["align","insert"])
+            if row["after_seating"]:
+                row["phases"].append("driver")
+            row["phases"].append("verify")
+        row["seating_view"] = "insert" in row["phases"] and any(p["local"] for p in row["prefit"])
+        rows.append(row)
+        placed.append(part)
+    return rows
+
+
 def handoff(ir,full):
     """The host may not be able to read local HTML. Supply the same actionable data in MCP."""
     order = {k:i for i,k in enumerate(ir["sequence"],1)}
@@ -143,8 +229,7 @@ def handoff(ir,full):
                 depth_mm=c["depth_mm"],diameter_mm=c.get("diameter_mm"),review_only=c["review_envelope"],
                 size_mm=c.get("size_mm"),radius_mm=c.get("radius_mm"),head_mm=c.get("head_mm"),
                 connector=c["connector"],chain=dimension_chain(ir,sheet,c) if not c["review_envelope"] else None))
-    assembly = [dict(step=s["number"],part=s["part"],entry=s["side"],requires=s["requires"],
-                     fittings=s["fittings"],sheets=s["sheets"]) for s in ir["installation"]["steps"]]
+    assembly = assembly_lessons(ir)
     checks = ir["quality"]["characteristics"]
     setup = ir["facts"].get("workshop",{}).get("value",{})
     result = dict(materials=materials,sequence=steps if full else steps[:64],features=features if full else features[:24],
@@ -266,7 +351,7 @@ def viewer():
     lock = json.loads(read(here/"desktop.lock.json"))
     assets = json.loads(read(base/"viewer.json",lock["files"]["viewer.json"]))["assets"]
     source = "\n".join(read(here/name).decode().replace("\r\n","\n")
-                       for name in ("production-detail.js","production-scene.js"))
+                       for name in ("production-detail.js","production-assembly.js","production-scene.js"))
     require("</script" not in source.lower())
     policy = base64.b64encode(hashlib.sha256(source.encode()).digest()).decode()
     # Compress the locked module once per process. Omit timestamps for repeatable guide hashes.
@@ -283,9 +368,6 @@ def scene_data(ir):
         part = ir["parts"][row["part"]]
         row.update(origin=part["origin_mm"],size=part["size_mm"],
                    bands={k:v["band_mm"] for k,v in part["edges"].items()})
-    for target,step in zip(frames["trial_assembly"],ir["installation"]["steps"]):
-        target.update(offset=step["offset_mm"],operations=step["operations"],
-                      paths=step["paths"],checks=step["checks"])
     ids = ir["sequence"]
     cuts = {c["operation"]:c for sheet in ir["drawings"]["sheets"] for c in sheet.get("cuts",[])}
     geometry = {f["hole_id"]:f for f in ir["fabrication"]["features"]}
@@ -479,7 +561,7 @@ def render(doc,pin,summary):
              '<p>'+e(summary["installation"])+' · '+tr("Nominal motion screen only","仅名义路径筛查")+'</p>']
     assembly_plan = ir["installation"]
     placed = set()
-    for step in assembly_plan["steps"]:
+    for step,trial in zip(assembly_plan["steps"],assembly_lessons(ir)):
         current,side = step["part"],step["side"]
         placed.add(current)
         direction = tr("Secure at datum","固定基准件") if side=="BASE" else (
@@ -490,6 +572,20 @@ def render(doc,pin,summary):
         if step["methods"].get("SUPPORT"):
             direction = tr("Seat the pins on the receiving faces first. Check all bearing points after placement.",
                            "先在接收板指定内面装好托销，再放入层板。就位后逐点检查贴合，翘动时暂停。")+'<br>'+direction
+        instructions = []
+        for fitting in trial["prefit"]:
+            instructions.append(tr("Before entry, verify","装入前核对")+" "+e(fitting["receiver"])+" · "+
+                e(fitting["sheet"])+" / "+e(fitting["mark"])+" · "+e(fitting["sku"])+" · "+tr("Engagement","埋入")+
+                " "+e(fitting["embed_mm"])+" mm")
+        if side!="BASE":
+            instructions.append(tr("Nominal travel","名义行程")+" "+e(trial["travel_mm"])+" mm")
+        if trial["after_seating"]:
+            instructions.append(tr("After seating, check driver access and pilot details separately.",
+                                    "就位后再核对起子空间及导孔依据。"))
+        if trial["holds"]:
+            direction = tr("Hold and review","暂停并复核")+" · "+e(" / ".join(trial["holds"]))
+            instructions = []
+        direction += "".join("<br>"+r for r in instructions)
         step_refs = [jump("op"+str(ids[key]),str(ids[key])) for key in step["operations"] if key in ids]
         step_refs.append('<a class="scene-link" href="#station" data-fit="'+str(step["number"])+'">3D</a>')
         body.append('<article id="fit'+str(step["number"])+'" class="split"><figure>'+assembly(parts,current,placed)+'</figure><div><h3>'+
@@ -563,6 +659,7 @@ def render(doc,pin,summary):
     try:
         module,script,policy = viewer()
         model = scene_data(ir)
+        require(isinstance(pin,str) and re.fullmatch(r"[a-f0-9]{64}",pin))
         model.update(revision=doc["revision"],pin=pin,lesson=summary.get("lesson"),
                      failed=summary["failed_checks"],missing=missing,
                      brief=doc["brief"],modified=len(summary["changes"]))
@@ -608,8 +705,11 @@ def changes(before,after):
             if old.get(k)!=new.get(k)]
 
 
-TOPICS = {"face":"face","面别":"face","datum":"datum","基准":"datum","section":"section","剖视":"section",
-          "joint":"joint","连接":"joint","assembly":"assembly","装配":"assembly",
+ASSEMBLY_TOPICS = {"assembly","pick","prefit","align","insert","seating","verify","anchor","driver","hold"}
+TOPICS = {**{key:key for key in ASSEMBLY_TOPICS},
+          "就位放大":"seating","取件":"pick","预装":"prefit","对位":"align","装入":"insert","复核":"verify",
+          "固定":"anchor","工具空间":"driver","暂停":"hold","face":"face","面别":"face","datum":"datum","基准":"datum","section":"section","剖视":"section",
+          "joint":"joint","连接":"joint","装配":"assembly",
           "interference":"interference","干涉":"interference","inspect":"inspect","检验":"inspect"}
 
 
@@ -628,10 +728,14 @@ def lesson_request(text):
 
 def lesson_for(ir,request):
     topic,n = request["topic"],request["step"]
-    if topic=="assembly":
-        steps = ir["installation"]["steps"]
+    if topic in ASSEMBLY_TOPICS:
+        steps = assembly_lessons(ir)
         if n>len(steps):
             raise ValueError("Unknown assembly step")
+        if topic=="seating" and not steps[n-1]["seating_view"]:
+            raise ValueError("No local seating view for this step")
+        if topic not in ("assembly","seating") and topic not in steps[n-1]["phases"]:
+            raise ValueError("Choose an available phase from the current trial_assembly step")
         return dict(request,part=steps[n-1]["part"])
     if topic=="interference":
         issues = conflicts(ir["installation"])
