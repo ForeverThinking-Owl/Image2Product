@@ -200,7 +200,7 @@ def run(start,args,node,offline,remote):
         chosen = route(args,start,remote,offline)
         if chosen is not None:
             require("optimization" not in args and args.get("reply","").strip().lower().rstrip("。.!！")
-                    not in ("optimize","优化"),"OPTIMIZATION_REQUIRES_LOCAL_PROJECT")
+                    not in ("optimize","优化","design plan","设计决策","验证计划","失败追溯"),"OPTIMIZATION_REQUIRES_LOCAL_PROJECT")
             return chosen
     base = kernel()
     from session import Session

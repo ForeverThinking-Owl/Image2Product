@@ -19,10 +19,17 @@ export function desktopTools(){
   const scenario={type:'object',additionalProperties:false,required:['id','point_loads'],
     properties:{id:{type:'string'},point_loads:{type:'array',maxItems:32,items:load}}}
   const contacts={type:'array',minItems:3,maxItems:32,items:coordinate,description:'Sourced floor contact XY pairs in millimetres on Z=0, relative to the envelope minimum.'}
+  const constraints={type:['object','null'],additionalProperties:false,minProperties:1,
+    description:'Local requirements. Merge supplied fields. Use locked [] to release locks separately or null to clear. Priorities never authorize edits.',
+    properties:{
+      locked:{type:'array',uniqueItems:true,items:{type:'string',enum:['width_mm','height_mm','depth_mm','material','thickness_mm','dividers','interior_supports','divider_mount']}},
+      min_clear_width_mm:{type:'number',minimum:0.001,maximum:10000},min_clear_height_mm:{type:'number',minimum:0.001,maximum:10000},
+      budget:{type:'object',additionalProperties:false,required:['amount','currency'],properties:{amount:{type:'string'},currency:{type:'string',pattern:'^[A-Z]{3}$'}}},
+      objective:{type:'string',enum:['deflection','cost','net_yield','features','hardware','balanced']}}}
   for(const tool of list){
     const changes=tool.inputSchema.properties.changes
     if(!changes)continue
-    changes.properties={...changes.properties,floor_contacts_mm:contacts,stability:{type:'object',
+    changes.properties={...changes.properties,design_constraints:constraints,floor_contacts_mm:contacts,stability:{type:'object',
       additionalProperties:false,required:['source','mass_kg','center_of_mass_mm','gravity_m_s2','min_tipping_margin_mm','load_cases'],
       properties:{source:{type:'string',minLength:1,maxLength:240},mass_kg:scalar,center_of_mass_mm:xyz,gravity_m_s2:scalar,
         min_tipping_margin_mm:scalar,friction_coefficient:scalar,load_cases:{type:'array',minItems:1,maxItems:8,items:scenario},
@@ -35,15 +42,17 @@ export function desktopTools(){
     description:'Local panel study only. Use separately. Compare automatically, then draft only inside user-authorized choices with guide.resume and a new request_id. Never approves or exports.',
     properties:{
       mode:{type:'string',enum:['compare','draft'],default:'compare'},
+      max_rounds:{type:'integer',minimum:1,maximum:4,default:1,description:'One grid or 2 to 4 block search rounds with explicit choices and at most 15 neighbors per round.'},
+      min_gain:{type:'number',minimum:0,maximum:1000000000,default:0,description:'Minimum positive incremental gain in objective units or balanced points.'},
       reuse_experience:{type:'boolean',default:true,description:'Recheck compatible locally reviewed methods in automatic comparisons only.'},
-      objective:{type:'string',enum:[...metrics,'balanced','stability_margin_mm'],
-        description:'Omit to follow the engineering diagnosis. Use stability_margin_mm separately for floor patterns or balanced for tradeoffs. Maximize yield and minimum rated joint reserve, minimize other metrics.'},
+      objective:{type:'string',enum:[...metrics,'balanced','stability_margin_mm','clearance_mm'],
+        description:'Omit to follow the engineering diagnosis. Use stability_margin_mm separately for floor patterns or balanced for tradeoffs. Maximize yield, clearance, stability margin and minimum rated joint reserve, minimize other metrics.'},
       weights:{type:'object',additionalProperties:false,minProperties:2,
         description:'Only for balanced. Set 2 or more priorities. Cost requires complete prices and reserve_N requires declared ratings.',
         properties:Object.fromEntries(metrics.map(k=>[k,{type:'integer',minimum:1,maximum:100}]))},
       choices:{type:'object',additionalProperties:false,
-        description:'Alternatives, including keeping each current value. At most 16 combinations. Omit for read-only diagnosis and automatic comparisons.',
-        properties:{floor_contacts_mm:{type:'array',items:contacts,minItems:1,maxItems:15},width_mm:axis(10000),depth_mm:axis(10000),thickness_mm:axis(150),
+        description:'Alternatives, including keeping each current value. Default grid at most 16 combinations. Omit for read-only diagnosis and automatic comparisons.',
+        properties:{floor_contacts_mm:{type:'array',items:contacts,minItems:1,maxItems:15},width_mm:axis(10000),height_mm:axis(10000),depth_mm:axis(10000),thickness_mm:axis(150),
           interior_supports:{type:'array',minItems:1,maxItems:3,items:{type:'integer',minimum:0,maximum:2},
             description:'Interior uprights dividing every shelf level into equal bays. Use full load per bay. Requires permission to change openings.'},
           divider_mount:{type:'array',minItems:1,maxItems:2,items:{type:'string',enum:['FIXED','REMOVABLE']}},
@@ -54,7 +63,7 @@ export function desktopTools(){
     }}
   const id=resume.inputSchema.properties.project_id
   const local='Call with only project_id "workspace" on first connection to create or find the local workspace, even offline. Return workspace.index to the user.'
-  resume.description=local+' '+resume.description
+  resume.description=local+' Use reply "design plan" alone with a local project to see verification and failure history. '+resume.description
   id.description=local+' '+id.description
   id.pattern='^workspace$|'+id.pattern
   return list

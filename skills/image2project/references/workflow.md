@@ -39,7 +39,7 @@ Send a standalone optimization object on i2p_project_continue. Never combine it 
 {"optimization":{"mode":"compare","objective":"deflection","choices":{"material":["MDF","particleboard"]}}}
 ```
 
-Use deflection to minimize the largest calculated deflection in mm, net_yield to maximize net sheet utilization or cost to minimize fully priced direct cost in one currency. Offer only permitted alternatives in width_mm, depth_mm, thickness_mm, material (particleboard, MDF or plywood), interior_supports, divider_mount or joint_rules. Keeping each current value is always considered. The product of each list length plus one must fit within 16. Unlisted inputs remain fixed. A default deflection comparison without choices can suggest hypothetical changes to width and material.
+Use deflection to minimize the largest calculated deflection in mm, net_yield to maximize net sheet utilization or cost to minimize fully priced direct cost in one currency. Offer only permitted alternatives in width_mm, height_mm, depth_mm, thickness_mm, material (particleboard, MDF or plywood), interior_supports, divider_mount or joint_rules. Keeping each current value is always considered. For the default single grid the product of each list length plus one must fit within 16. Unlisted inputs remain fixed. A default deflection comparison without choices can suggest hypothetical changes to width and material.
 
 For an unchanged outer envelope, compare support and connection options with the following field alongside guide.resume.
 
@@ -51,9 +51,9 @@ Interior supports 0, 1 or 2 split each original shelf level into 1, 2 or 3 equal
 
 Use divider_mount FIXED or REMOVABLE. For a specific fitting use joint_rules as a list of maps from current joint IDs to catalog SKUs. Each map is one alternative. Preserve unrelated overrides. Use reserve_N only with declared forces, both stock identities and sourced capacities. Never fabricate a load rating from a SKU.
 
-For balanced ranking the default relative weights are deflection 4, net_yield 2, features 2, hardware 1 and parts 1. To override, set weights with at least two integers between 1 and 100. Include cost only with complete prices. Higher net_yield and reserve_N are preferred, lower values for other metrics. Each metric can also be a single objective. The baseline scores 50. Show score.components and actual quantities. A pareto flag identifies a feasible alternative with no other eligible option at least as good on every selected metric and better on one. Do not promote a REJECTED option. NO_GAIN preserves the baseline.
+For balanced ranking the default relative weights are deflection 4, net_yield 2, features 2, hardware 1 and parts 1. To override, set weights with at least two integers between 1 and 100. Include cost only with complete prices. Higher net_yield and reserve_N are preferred, lower values for other metrics. Each metric can also be a single objective. The baseline scores 50. Show score.components and actual quantities. A pareto flag identifies a feasible alternative with no other eligible option at least as good on every selected metric and better on one. Do not promote a REJECTED option. NO_GAIN keeps the last accepted result or the baseline.
 
-For a pre-authorized domain send mode "draft", choices, guide.resume including selection, and a fresh request_id. A separate compare is optional. To bind a previous explicit comparison pass its study_sha256 inside optimization with the same objective, weights and choices. Retry an interrupted write with identical arguments. On stale revision resume and check the new constraints. Stop on NEEDS_INPUT, NEEDS_CHOICES, UNSUPPORTED or NO_IMPROVEMENT until new evidence or options exist. Inspect candidate rejection reasons and never present a trial layout as purchased stock.
+For a pre-authorized domain send mode "draft", choices, guide.resume including selection, and a fresh request_id. A separate compare is optional. To bind a previous explicit comparison pass its study_sha256 inside optimization with the same objective, weights, choices, min_gain and max_rounds. Retry an interrupted write with identical arguments. On stale revision resume and check the new constraints. Stop on NEEDS_INPUT, NEEDS_CHOICES, UNSUPPORTED or NO_IMPROVEMENT until new evidence or options exist. Inspect candidate rejection reasons and never present a trial layout as purchased stock.
 
 Only applied=true means this call wrote the new draft. For a retry or later resume, match optimization_receipt.report_sha256 to the current engineering_review.report_sha256 and check the revision. Treat optimizer-selected values as proposals. A complete calculation still requires independent evidence and explicit review.
 
@@ -71,3 +71,23 @@ Supply changes.floor_contacts_mm as 3 to 32 distinct XY pairs at Z zero. Supply 
 To compare authorized placements send choices.floor_contacts_mm as a list of complete patterns with the stability_margin_mm objective. Keep it separate from geometry changes. Inspect the worst edge distance, required margin and each sliding reserve. A passing screen does not verify individual contact forces, yaw, dynamics, anchorage or physical safety.
 
 Automatic comparisons can re-evaluate methods from locally approved optimizations. Read experience_trials and candidate origin. To compare without local precedents send optimization with reuse_experience false. Explicit choices always take precedence. Never disclose another project's records.
+
+## Decisions and verification
+
+Use the returned decision.next_task and guide.resume for the current revision. Read reply "design plan" separately. Check requirements against the brief, including provisional facts, limit units and source turns. Read pending_evidence for the affected load paths, joints and whole-assembly inputs still needed. Verification rows include the target, method, acceptance test, missing evidence and action. Resolve failures before preference scoring. A trace links the current failure to the earliest observed revision of its current run, the preceding check and concurrent changes. Treat truncated or unavailable history as uncertain. Use rejections to identify locks and violated limits.
+
+Prefer standalone clauses such as "keep overall dimensions unchanged, minimum clear width 500 mm, budget at most 800 CNY, prioritize cost". For structured input the following fields accompany a normal start or edit.
+
+```json
+{"changes":{"design_constraints":{"locked":["width_mm","material"],"min_clear_width_mm":500,"min_clear_height_mm":300,"budget":{"amount":"800","currency":"CNY"},"objective":"cost"}}}
+```
+
+Merge only requested requirements. A supplied locked array replaces the set. Release with an empty array or clear the full object with null only on explicit direction, separately from changes to protected values. Confirm unresolved prices in the same currency. For RESTORE_CLEARANCE inspect the smallest opening margin in mm. For REDUCE_COST verify complete direct pricing.
+
+For a separate project with these permitted changes, a read-only multi-round comparison can use the following object.
+
+```json
+{"optimization":{"objective":"deflection","choices":{"width_mm":[1000,1100],"depth_mm":[380,410],"material":["MDF"]},"max_rounds":4,"min_gain":0.01}}
+```
+
+Use 2 to 4 rounds only with explicit choices. Each round explores up to 15 neighbors. Supports and mounting move together, other axes move individually. Keep the best feasible draft so far. NO_GAIN or BELOW_MIN_GAIN ends improvement. NO_FEASIBLE_CHANGE, REPEATED_DESIGN and EXHAUSTED identify rejected or exhausted options. ROUND_LIMIT is a search bound. Disclose remaining gaps and avoid claims of global optimality. No search approves or exports a draft.

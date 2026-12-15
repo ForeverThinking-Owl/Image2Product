@@ -34,7 +34,7 @@ export async function project(env,paths,name,args,signal){
     const start=name==='i2p_project_start'
     const {search,optimization,...wire}=args
     const localStudy=optimization!==undefined||(!start&&typeof args.reply==='string'&&
-      ['optimize','优化'].includes(args.reply.trim().toLowerCase().replace(/[。.!！]+$/u,'')))
+      ['optimize','优化','design plan','设计决策','验证计划','失败追溯'].includes(args.reply.trim().toLowerCase().replace(/[。.!！]+$/u,'')))
     if(localStudy&&(start||!(/^[a-f0-9]{32}$/).test(args.project_id)||args.inspection!==undefined))
       return failure('OPTIMIZATION_REQUIRES_LOCAL_PROJECT')
     if(search!==undefined&&(start||args.project_id!=='recent'||typeof search!=='string'||search.length>120))return failure('SEARCH_REQUIRES_RECENT')
@@ -47,6 +47,7 @@ export async function project(env,paths,name,args,signal){
     // Only the desktop router may select v1. A local exception never sends inputs.
     if(response.route==='v1'){
       if(localStudy)return failure('OPTIMIZATION_REQUIRES_LOCAL_PROJECT')
+      if(args.changes?.design_constraints!==undefined)return failure('CONSTRAINTS_REQUIRE_LOCAL_PROJECT')
       if(args.changes?.stability!==undefined||args.changes?.floor_contacts_mm!==undefined)return failure('STABILITY_REQUIRES_LOCAL_PROJECT')
       if(env.I2P_OFFLINE==='1')return failure('LEGACY_REMOTE_REQUIRED')
       return engineering(env,paths.config,paths.runs,name,args,signal)

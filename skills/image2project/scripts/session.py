@@ -3,11 +3,26 @@ import os
 from dataclasses import replace
 from functools import partial
 
+from itertools import islice
+
+from decision import decide, remember
 from design_memory import recall
 from library import atomic, directory, read, review_file
 from i2p_application import projects as app
 from i2p_domain import design_optimization as optimization, engineering_review
 from i2p_domain.contracts import require
+
+
+PLAN = ("design plan","设计决策","验证计划","失败追溯")
+
+
+def visited(store,pin,doc):
+    """Stop at a manual revision or review, even if its model matches a prior design."""
+    if "optimization" in doc:
+        for _,previous in islice(app.history(store,pin,doc),1,9):
+            yield optimization.state_key(previous["product_ir"])
+            if "optimization" not in previous:
+                break
 
 
 def prepare(operation,request):
@@ -22,14 +37,13 @@ def prepare(operation,request):
         return app.prepare(operation,request),None
     options = args.pop("optimization")
     require(set(args)<={"project_id","selection","expected_revision","request_id"} and isinstance(options,dict)
-            and set(options)<={"mode","objective","choices","weights","study_sha256","reuse_experience"},"Use optimization separately")
+            and set(options)<={"mode","objective","choices","weights","study_sha256","reuse_experience","max_rounds","min_gain"},"Use optimization separately")
     require(isinstance(options.get("reuse_experience",True),bool),"Invalid experience preference")
     draft = options.get("mode","compare")=="draft"
     require(draft or options.get("mode","compare")=="compare","Invalid optimization mode")
     if "weights" in options:
         require(isinstance(options["weights"],dict),"Invalid scoring weights")
-    if "choices" in options:
-        optimization.domain(options["choices"])
+    optimization.domain(options.get("choices",{}),options.get("max_rounds",1))
     if draft:
         require(options.get("choices") and "expected_revision" in args and "request_id" in args,
                 "Draft needs authorized choices, expected_revision and request_id")
@@ -108,14 +122,15 @@ class Session:
         return app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
                                self.guided,True,policy=self.rules,trial=trial)
 
-    def study(self,store,ir,report,rules,revision,options):
+    def study(self,store,ir,report,rules,revision,options,prior=()):
         reason = report["structural_reasoning"]
         inferred = "stability_margin_mm" if "floor_contacts_mm" in options.get("choices",{}) else reason["objective"]
         objective = options.get("objective",inferred or "deflection")
         hints = []
         if not options.get("choices") and options.get("reuse_experience",True):
             hints = recall(self.root,store.key,ir,reason["strategy"])
-        return optimization.study(ir,report,rules,revision,objective,options.get("choices"),options.get("weights"),hints)
+        return optimization.study(ir,report,rules,revision,objective,options.get("choices"),options.get("weights"),hints,
+                                  max_rounds=options.get("max_rounds",1),min_gain=options.get("min_gain",0),visited=prior)
 
     def optimize(self,store,pin,doc,cmd,options,current,report):
         # The ordinary read path has already checked identity, retries and stale revisions.
@@ -128,7 +143,7 @@ class Session:
         ir = doc["product_ir"]
         if not report or engineering_review.calculate(ir["facts"],rules)[1]["report_sha256"]!=report["report_sha256"]:
             return dict(current,ok=False,next="REFRESH",error="Refresh rules and inspect the new review first."),None
-        study = self.study(store,ir,report,rules,doc["revision"]+1,options)
+        study = self.study(store,ir,report,rules,doc["revision"]+1,options,list(visited(store,pin,doc)))
         if "study_sha256" in options:
             require(options["study_sha256"]==study["study_sha256"],"Study changed. Compare again.")
         winner = study["winner"]
@@ -142,6 +157,7 @@ class Session:
                 "Optimization recheck failed. Resume and compare again.")
         proposal.design["turn"] = dict(cmd.request,optimization=options)
         proposal.design["optimization"] = dict(study_sha256=study["study_sha256"],objective=study["objective"],
+                convergence=study["convergence"],baseline_revision_sha256=pin,
                 weights=study["weights"],choices=options["choices"],changes=winner["changes"],baseline_sha256=study["baseline_sha256"],
                 report_sha256=proposal.report["report_sha256"],improvement=winner["improvement"])
         if "score" in winner["metrics"]:
@@ -149,6 +165,10 @@ class Session:
         return proposal,study
 
     def dispatch(self,operation,request):
+        detail = operation=="project_continue" and request.get("reply","").strip().lower().rstrip("。.!！") in PLAN
+        if detail:
+            require(set(request)<={"project_id","selection","expected_revision","reply"},"Read the design plan separately")
+            request = {k:v for k,v in request.items() if k!="reply"}
         publish = operation=="project_publish"
         cmd,options = (None,None) if publish else prepare(operation,request)
         study = None
@@ -170,6 +190,7 @@ class Session:
                     if options is None and result.design["state"]!="REVIEWED":
                         study = self.study(store,result.design["product_ir"],result.report,
                                            result.rules,result.design["revision"]+1,{})
+                        result.design["automatic_study"] = remember(study)
                     report = result.report
                     result,pin,doc = self.commit(store,cmd,doc,result)
             if "export_task" in result:
@@ -179,6 +200,7 @@ class Session:
             if doc and result.get("revision")==doc["revision"]:
                 ir = doc["product_ir"]
                 result["_design_report"] = report or result.get("_design_report") or engineering_review.review(ir)
+                active_report = result["_design_report"]
                 response = app.present(store,result,action,self.guided)
                 response["review_binding"] = dict(revision_sha256=pin,core=self.core["commit"] if not report
                     else doc["desktop_core"]["commit"],origin="ARCHIVED" if report else "RECONSTRUCTED")
@@ -194,10 +216,20 @@ class Session:
                 if study:
                     applied = doc.get("optimization",{}).get("study_sha256")==study["study_sha256"]
                     handoff(response,study,applied)
+                elif ("automatic_study" in doc and cmd and cmd.action in app.RESUME
+                      and response["ok"] and not response.get("notice") and "guide" in response):
+                    saved = doc["automatic_study"]
+                    if saved["next"]!="STOP" or ir.get("failed"):
+                        step = "COMPARE" if saved.get("winner") else saved["next"]
+                        response["guide"].update(actor="HOST",optimization_step=step,strategy=saved["strategy"],
+                            instruction="Use decision.next_task from this revision. Recheck any archived suggestion against current rules.")
                 elif ("guide" in response and response["ok"] and not options and cmd and not cmd.start
                       and cmd.action in app.RESUME and doc["state"]=="DRAFT"
                       and reasoning and (ir.get("failed") or reasoning["strategy"]=="COMPLETE_SERVICE_INPUTS")):
                     response["guide"].update(actor="HOST",optimization_step="COMPARE",strategy=reasoning["strategy"],
                         instruction="Read engineering_review.structural_reasoning and use reply optimize for the active strategy before review.")
+                response["decision"] = decide(store,pin,doc,active_report,response,detail or not self.guided)
+                if "guide" in response:
+                    response["guide"]["decision_step"] = response["decision"]["next_task"]["id"]
                 return response
             return app.present(store,result,action,self.guided)
