@@ -1,6 +1,6 @@
 {
-  "commit": "ef2b26d98771bf99cb2fad2f4a6d5c49fda16102",
+  "commit": "ae6d88418ba59772656829dd8e926c7d34098dfc",
   "protocol": "i2p-engineering/1.0",
   "version": "0.64.0-alpha.1",
-  "runtime_sha256": "a11984099f53fe2105184a444afef08caf0cf74470be8c3f0654a3c7b695a1b2"
+  "runtime_sha256": "fb0a83cf509ec7c1370b9476ca01103ee4eae89da68c1f3762c2799db8ddd9c5"
 }

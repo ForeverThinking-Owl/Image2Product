@@ -1,5 +1,6 @@
 // Build local installable folders + ZIPs, never publish or upload them.
 import { root as coreRoot, verifyCore } from 'image2project-core/integrity'
+import { clientFiles } from './client-files.mjs'
 import { verifyRelease, sourceFilter } from './release.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -51,8 +52,18 @@ async function copySkill(target, standalone = true) {
   if (standalone) await copyRuntime(path.join(target, 'runtime'))
 }
 const portable = await fresh('image2project-plugin')
-for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','README.md','LICENSE','mcp','AGENTS.md','VERSION','RELEASE.json','docs']) {
+for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','LICENSE','mcp/software.json','VERSION','RELEASE.json']) {
   await copy(path.join(root, entry), path.join(portable, entry))
+}
+// Keep source maintenance instructions and service deployment guidance out of host prompts.
+await copy(path.join(root,'docs/WORKSPACE.md'),path.join(portable,'README.md'))
+await fs.mkdir(path.join(portable,'docs'),{recursive:true})
+for (const file of await fs.readdir(path.join(root,'docs'))) {
+  if (!/^[A-Z0-9-]+\.md$/.test(file) || file==='CORE-SERVICE.md') continue
+  const source=path.join(root,'docs',file)
+  if (!await filter(source)) continue
+  const guide=await fs.readFile(source,'utf8')
+  await fs.writeFile(path.join(portable,'docs',file),guide.replaceAll('](CORE-SERVICE.md)','](LOCAL-RUNTIME.md)'))
 }
 await copySkill(path.join(portable, 'skills', 'image2project'))
 await copy(path.join(root,'platforms','pi'),path.join(portable,'platforms','pi'))
@@ -102,22 +113,21 @@ await fs.writeFile(path.join(doubao,'skills','image2project','SKILL.md'),
     '- Use the installed Image2Project CLI connector on the desktop. If image2project is not available, stop and ask the user to install the CLI. This package does not support mobile/cloud execution.'))
 // Portable ZIP and QwenWork/WorkBuddy skill ZIP use root-level manifest/SKILL.md.
 const zipCode = [
-  'import os,sys,zipfile',
+  'import os,sys,zipfile,json',
   'root,out=sys.argv[1:]',
   'with zipfile.ZipFile(out,"w",compression=zipfile.ZIP_DEFLATED) as z:',
-  '    for dp,ds,fs in os.walk(root):',
-  '        ds.sort()',
-  '        for name in sorted(fs):',
-  '            p=os.path.join(dp,name)',
-  '            info=zipfile.ZipInfo.from_file(p,os.path.relpath(p,root).replace(os.sep,"/"))',
-  '            info.date_time=(2026,1,1,0,0,0)',
-  '            info.compress_type=zipfile.ZIP_DEFLATED',
-  '            with open(p,"rb") as f:z.writestr(info,f.read())',
+  '    for name in json.load(sys.stdin):',
+  '        p=os.path.join(root,name)',
+  '        info=zipfile.ZipInfo.from_file(p,name)',
+  '        info.date_time=(2026,1,1,0,0,0)',
+  '        info.compress_type=zipfile.ZIP_DEFLATED',
+  '        with open(p,"rb") as f:z.writestr(info,f.read())',
 ].join('\n')
 const outputs = []
 for (const [folder,name] of [[portable,'image2project-plugin'],[standalone,'image2project-skill'],[doubao,'image2project-doubao'],[dsh,'dsh-image2project']]) {
   const output = path.join(dist,name+'-'+version+'.zip')
-  const result = spawnSync(python, ['-c',zipCode,folder,output], { encoding:'utf8' })
+  const files = await clientFiles(folder,lock)
+  const result = spawnSync(python, ['-c',zipCode,folder,output], { encoding:'utf8',input:JSON.stringify(files) })
   if (result.status !== 0) throw new Error('ZIP build requires Python 3: ' + (result.stderr || result.error?.message || 'unknown error'))
   outputs.push(output)
 }

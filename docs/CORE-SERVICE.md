@@ -6,9 +6,13 @@
 | --- | --- | --- |
 | [Image2Project](https://github.com/ForeverThinking-Owl/Image2Project) | Host manifests, Skill, Pi and DSH adapters, local CLI, MCP framing, build tooling and integration docs | skills/image2project/scripts/image2project.mjs |
 | [Image2Project-Core](https://github.com/ForeverThinking-Owl/Image2Project-Core) | Python domain, application, storage, provider adapters, knowledge, native kernel, browser assets, tool registry and runtime | src/service.js and scripts/project.mjs |
-| [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) | Single-operator loopback HTTP transport, admission and concurrency | server.mjs |
+| [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) | HTTP and MCP transports, identity, queues, archive writer, website, intake and operator review | server.mjs, gateway.mjs, publish.py and field/ |
 
 Both consumers depend directly on Core. Core imports neither consumer. Project calls are local. The optional desktop contribution adapter contacts the separate ForeverThinking intake under the workspace sharing controls. All paths starting with engine/, native/, src/, assets/ and requirements/ in the engineering documentation refer to Core unless describing an installed bundle. No product templates, duplicate calculation engines, database migrations or server accounts are required.
+
+## Client distribution
+
+See [local operations and network use](LOCAL-RUNTIME.md). Only the Cloud embedding selects the transfer publisher. Core keeps folder publication and read-only verification of old archives. Build the ZIPs and desktop installer with scripts/client-files.mjs checking each finished tree against the pinned Core inventory and host entry points. Ship client documentation in place of repository maintenance and service setup instructions.
 
 ## Local source and packages
 
