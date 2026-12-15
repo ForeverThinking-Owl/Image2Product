@@ -2,6 +2,7 @@
 from collections import Counter
 from decimal import Decimal
 from itertools import zip_longest
+from math import prod
 
 from i2p_domain import design_optimization as core, design_scoring
 from i2p_domain.contracts import require
@@ -99,6 +100,9 @@ def run(ir,report,rules,revision,objective,choices,weights,hints,rounds,min_gain
     current = {**core.DEFAULTS,**{k:v["value"] for k,v in ir["facts"].items()}}
     axes = core.domain(choices,rounds) if choices else {}
     allowed = alternatives(axes,current)
+    # A complete explicit grid fits in the same first-round allowance as a neighborhood.
+    # Keep the baseline as one option on every axis. Core revalidates locks and joint maps.
+    exhaustive = bool(axes) and prod(len(v)+1 for v in axes.values()) <= core.LIMIT
     baseline_failures = core.findings(report,{})
     history,rows,seen = [],[],set()
     winner,score = None,Decimal(0)
@@ -118,7 +122,7 @@ def run(ir,report,rules,revision,objective,choices,weights,hints,rounds,min_gain
                 break
             proposals = [patch for patch,_,_ in batch]
             links = {fingerprint(patch):(parent,method) for patch,parent,method in batch}
-        elif axes and rounds>1:
+        elif axes and rounds>1 and not exhaustive:
             proposals = list(core.neighbors(axes,current,{}))
             if not proposals:
                 # All supplied choices equal the current values.
@@ -169,14 +173,15 @@ def run(ir,report,rules,revision,objective,choices,weights,hints,rounds,min_gain
         elif not any(c.get("failed_metrics") for c in candidates):
             stop = "NO_FEASIBLE_CHANGE"
             break
-        if rounds==1:
+        if exhaustive or rounds==1:
             stop = trial["convergence"]["stop"]
+            break
     if objective=="balanced":
         result["baseline_pareto"] = design_scoring.frontier(result["baseline"],rows,result["weights"])
     result.update(winner=winner,status="RECOMMENDED" if winner else "NO_IMPROVEMENT",
                   next="CHECK_AUTHORIZED_CHOICES" if winner else "STOP",
                   baseline_failures=baseline_failures[:12],
-                  convergence=dict(method="ADAPTIVE" if rounds>1 else trial["convergence"]["method"],
+                  convergence=dict(method="ADAPTIVE" if rounds>1 and not exhaustive else trial["convergence"]["method"],
                       max_rounds=rounds,min_gain=min_gain,history=history,evaluations=len(rows),stop=stop))
     if winner:
         result["remaining"] = dict(status=winner["metrics"]["status"],

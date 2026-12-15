@@ -78,6 +78,13 @@ def elevation(record,span,caption,t):
     return ''.join(out)+'</svg><figcaption>'+t('Front · envelope','正视 · 外形')+'　'+' × '.join(e(box[k]) for k in 'xyz')+' mm</figcaption></figure>'
 
 
+def difference(key, before, after):
+    if key == "cost":
+        from decimal import Decimal
+        return Decimal(str(after)) - Decimal(str(before))
+    return after - before
+
+
 def rationale(data):
     """Explain the existing Core decision without making a second selection."""
     from decimal import Decimal
@@ -103,6 +110,52 @@ def rationale(data):
         result["alternative"] = dict(id=other["id"],report_sha256=other["report_sha256"],
                                     gain=other["improvement"],gap=str(Decimal(winner["improvement"])-Decimal(other["improvement"])))
     return result
+
+
+def inverse_view(data,t,patch):
+    inv = data.get("inverse")
+    if not inv or not (inv["panels"] or inv["joints"] or inv["checked_options"]):
+        return ""
+    method = {"GRID":t("Full grid","离散穷举"),"ADAPTIVE":t("Adaptive rounds","分轮搜索"),
+              "AUTOMATIC":t("Automatic trials","自动试算")}.get(inv["method"],e(inv["method"]))
+    out = ['<section><h2>'+t("Sizing from constraints","由约束反推尺寸")+' · '+method+'</h2>']
+    if inv["panels"]:
+        out.append('<p>'+t("Change one variable at a time. Hold total load per span, modulus and the remaining dimensions fixed. "
+                          "Recheck stock, self-weight and all interfaces after sizing.",
+                          "每次只变一个参数，固定每跨总载荷、弹性模量及其余尺寸。选材或改尺后须重核自重、实际规格和全部接口。")+'</p>')
+        out.append(table([t("Part","板件"),t("Total N","总载荷 N"),t("E MPa","模量 MPa"),t("Limit mm","挠度限值 mm"),
+                          t("Min thickness mm","理论最小厚度 mm"),t("Max span mm","理论最大跨度 mm")],
+                         [[e(p[k]) for k in ("target","load_N","modulus_MPa","allowance_mm","min_thickness_mm","max_span_mm")]
+                          for p in inv["panels"]]))
+    layout = inv["layout"]
+    if layout:
+        out.append('<p>'+t("Equal bays · minimum interior supports for bending","等跨试算 · 仅按挠度所需中撑至少")+
+                   ' '+e(layout["min_interior_by_bending"])+t(" · trial span (mm) "," 道 · 试算净跨 (mm) ")+e(layout.get("bay_mm"))+
+                   t(" · upright start X (mm) "," · 中撑起始 X (mm) ")+e(layout.get("upright_start_x_mm"))+'</p>')
+        out.append('<small>'+t("Unverified layout. Confirm access, bearings and installation in the checked alternatives.",
+                               "布置为推算值。须对照下方实际验算组合，核对净空、支承及安装路径。")+'</small>')
+    if inv["joints"]:
+        out.append('<h3>'+t("Reaction bounds","连接反力下界")+'</h3>')
+        out.append(table([t("Joint","节点"),t("Reaction N","反力 N"),t("Rating N","单件额定 N"),
+                          t("Min count by force","仅按合力的数量下界"),t("Balanced pair Y (mm)","等反力点对 Y (mm)")],
+                         [[e(j["joint"]),e(j["reaction_N"]),e(j["capacity_N"]),e(j["min_count_by_force"]),
+                           e((j["reaction_only"] or {}).get("balanced_y_mm"))] for j in inv["joints"]]))
+        out.append('<small>'+t("Fixed pitch, vertical reactions only. Check external demands, edge distances and bore conflicts. "
+                               "These coordinates are not drilling instructions.",
+                               "仅按固定孔距分配竖向反力，另核外部需求、边距和孔位冲突。不得按此坐标制孔。")+'</small>')
+    if "matched_joint_rating" in inv["missing"]:
+        out.append('<p class="warn">'+t("Some joints lack a matching stock and fitting rating. No count bound for those joints.",
+                   "部分连接缺少与板材和五金匹配的额定承载依据，无法据此反推数量。")+'</p>')
+    if inv["checked_options"]:
+        rows = {r["id"]:r for r in data["candidates"]}
+        out.append('<h3>'+t("Rechecked combinations","已复算组合")+'</h3>')
+        out.append(table([t("Trial","方案"),t("Changes","联动参数"),t("Bays","跨数"),t("Span mm","最大净跨 mm"),t("Peak mm","挠度 mm"),
+                          t("Clearance margin mm","净空余量 mm"),t("Cost","成本")],
+                         [[e(r["id"]),patch(rows[r["id"]])]+[e(r[k]) for k in ("bays","max_span_mm","deflection","clearance_mm")]+
+                           [e(r["cost"])+' '+e(r.get("currency") or "")] for r in inv["checked_options"]]))
+        out.append('<small>'+t("Use each row as a set. A dash indicates missing or inapplicable data. Open checks still apply.",
+                               "每行是完整组合，不能跨行拼接。横线表示无数据或不适用，未决检查仍需处理。")+'</small>')
+    return ''.join(out)+'</section>'
 
 
 def render(doc,pin,report,data):
@@ -145,7 +198,7 @@ def render(doc,pin,report,data):
     def delta(k,a,b):
         if a is None or b is None:
             return '—'
-        d=b-a
+        d=difference(k,a,b)
         return ('+' if d>0 else '')+(e(100*d)+t(" pp"," 个百分点") if k=="net_yield" else e(d))
     def verdict(c):
         if c["id"]==selected:
@@ -240,7 +293,7 @@ def render(doc,pin,report,data):
                      "distributed_joint_force":"核对额定承载、两侧板材和各点反力。仅试算有匹配依据的五金。"}
             body.append('<p>'+e(t(cause["verify"],hints.get(r["metric"],cause["verify"])))+'</p>')
         body.append('<small>'+t("Source","依据")+'　'+e(r.get("source"))+'　'+e(r.get("action") or '')+'</small></article>')
-    body.append('</section><section id="options"><h2>'+t("Core replay","Core 独立复算")+'</h2>')
+    body.append('</section>'+inverse_view(data,t,patch)+'<section id="options"><h2>'+t("Core replay","Core 独立复算")+'</h2>')
     if weights:
         body.append('<p>'+t("Weights","权重")+'　'+'　'.join(name(k)+' × '+str(v) for k,v in sorted(weights.items()))+'</p>')
     if data["objective"]=="balanced" and rows:

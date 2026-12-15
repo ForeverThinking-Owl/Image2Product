@@ -123,10 +123,18 @@ def assess_trials(study,ir,report,rules,revision):
                 replay["experience"]["pack_sha256"]==report["experience"]["pack_sha256"] and
                 not any(x["status"]=="FAIL" for x in replay["checks"]),"Shortlist replay did not match the trial")
         evidence[row["id"]] = geometry(model,replay)
+    study.pop("study_sha256")
     if evidence:
-        study.pop("study_sha256")
         study["replay"] = evidence
-        study["study_sha256"] = fingerprint(study)
+    inverse = core.inverse_targets(ir,report)
+    # Preserve actual checked tuples. Independent min/max ranges can invent a feasible combination.
+    inverse["method"] = study["convergence"]["method"]
+    inverse["checked_options"] = [
+        dict(id=row["id"], changes=row["changes"], report_sha256=row["report_sha256"],
+             **pick(row["metrics"], "bays","max_span_mm","deflection","clearance_mm","cost","currency","reserve_N"))
+        for row in available]
+    study["inverse"] = inverse
+    study["study_sha256"] = fingerprint(study)
     return study
 
 
@@ -135,7 +143,7 @@ def comparison_record(study):
     from i2p_domain.design import fingerprint
     winner = study["winner"]
     data = pick(study,"baseline_sha256","study_sha256","baseline","weights","objective","strategy",
-                "status","next","missing","convergence","generated","replay","load_scope")
+                "status","next","missing","convergence","generated","replay","load_scope","inverse")
     data["selected"] = winner["id"] if winner else None
     data["candidates"] = []
     for row in study["candidates"]:
@@ -151,16 +159,20 @@ def explain(data):
     rows = data["candidates"]
     replay = data.get("replay",{})
     base = data.get("baseline",{})
-    from decision_view import rationale
+    from decision_view import difference, rationale
     selected = data["selected"]
     summary = dict(rationale=rationale(data),selected=selected,objective=data["objective"],weights=data.get("weights",{}),
                    study_sha256=data["study_sha256"],report_sha256=data["baseline_sha256"],
                    evaluated=len(rows),rejected=sum(r["status"]=="REJECTED" for r in rows),
                    stop=data["convergence"]["stop"],missing=data.get("missing",[]),
                    authority="COMPARISON_ONLY",production_release="NONE",shortlist=[])
+    if data.get("inverse"):
+        inverse = data["inverse"]
+        summary["inverse"] = dict(inverse, checked_options=[r for r in inverse["checked_options"] if r["id"] in replay])
     for row in sorted((x for x in rows if x["id"] in replay),key=lambda x:x["id"]!=selected):
         m = row["metrics"]
-        delta = {key:m[key]-base[key] for key in ("deflection","max_span_mm","net_yield","clearance_mm","reserve_N",
+        delta = {key:(str(difference(key,base[key],m[key])) if key=="cost" else m[key]-base[key])
+                 for key in ("deflection","max_span_mm","net_yield","clearance_mm","reserve_N",
                  "stability_margin_mm","features","parts","hardware","cost","open_fit_count")
                  if m.get(key) is not None and base.get(key) is not None}
         summary["shortlist"].append(dict(id=row["id"],changes=row["changes"],delta=delta,

@@ -279,6 +279,72 @@ def card(row, winner):
     return "".join(content)
 
 
+def sizing(study):
+    info = study.get("solver")
+    if not info:
+        return ""
+    rows = study["candidates"]
+    status = {
+        "NEEDS_INPUT":"Service evidence is incomplete. No bending verdict.",
+        "PARTIAL_MATCH":"A conditional match was found. Unchecked combinations could rank higher.",
+        "BUDGET_LIMIT":"No match yet. The remaining combinations have not been checked.",
+        "NO_MATCH_IN_DOMAIN":"No compatible match in the declared single-bay grid.",
+        "DOMAIN_CHECKED":"All compatible combinations were checked."
+    }
+    out = ['<section><h2>Inverse sizing / 参数反解 · '+label(info["method"])+'</h2>',
+           '<p>'+status[info["stop"]]+' Read-only. 仅作概念比较，以 Core 逐项验算为准。</p>',
+           '<p>Checked / 已验算 <strong>'+text(len(rows))+' / '+text(info["compatible"])+'</strong> compatible · budget '+
+           text(info["budget"])+' · first match / 首个符合项 '+text(info["first_pass"])+' · screened out '+text(info["eliminated"])+
+           ' · beam estimates '+text(info["beam_calls"])+' · reused '+text(info["beam_cache_hits"])+'</p>']
+    if info["missing"]:
+        out.append('<p>Missing · '+', '.join(map(label,info["missing"]))+'</p>')
+    if rows and not info["missing"]:
+        focus = rows[0]
+        spec, hint = focus["spec"], focus["estimate"]
+        out.append('<article><h2>'+text(focus["id"])+' · one change at a time / 单变量边界</h2>'
+                   '<p>At fixed total load and modulus, deflection scales with L³ / (b h³). '
+                   'Subtract the other member’s peak from the limit before sizing each section. '
+                   'Do not combine independent minima. 固定总载荷和模量，先扣除另一构件的挠度。'
+                   '每个极限值都假定其余尺寸不变，不能同时采用。</p>')
+        for member,title,field,width in (("deck","Deck / 面板","deck_mm",None),("bearing","Rail / 横梁","rail_height_mm","post_mm")):
+            if field not in spec:
+                continue
+            bound = hint[member]
+            if not bound:
+                out.append('<p>'+title+' · no positive allowance. Review the other member first.</p>')
+                continue
+            items = [("Remaining allowance / 剩余挠度",number(bound["allowance_mm"],"mm")),
+                     ("Minimum thickness or height / 厚度或高度下界",number(bound["min_thickness_mm"],"mm")),
+                     ("Trial section height / 试算截面高度",number(spec[field],"mm")),
+                     ("Maximum isolated span / 单件跨度上界",number(bound["max_span_mm"],"mm"))]
+            if width:
+                items.extend([("Minimum rail width / 横梁宽度下界",number(bound["min_depth_mm"],"mm")),
+                              ("Trial post and rail width / 立柱与横梁试算宽度",number(spec[width],"mm"))])
+            out.append('<h3>'+title+'</h3><dl>'+''.join(entry(k,v) for k,v in items)+'</dl>')
+        out.append('<p>Core peak / 复算峰值 · '+text(focus["metrics"]["deflection_mm"])+' mm · limit '+
+                   text(study["requirements"]["deflection_limit_mm"])+' mm</p></article>')
+    if rows:
+        out.append('<div class="matrix"><table><thead><tr><th>Check</th><th>Deck / web / post / rail (mm)<br>面板 / 侧板 / 立柱 / 横梁</th>'
+                   '<th>Peak 挠度 (mm)</th><th>Opening 净开口 (mm)</th><th>Clear height 净高 (mm)</th><th>Volume 体积 (mm³)</th>'
+                   '<th>Core</th></tr></thead><tbody>')
+        for row in sorted(rows,key=lambda r:r["id"]):
+            ident = text(row["id"])
+            sections = " / ".join(number(row["spec"].get(k)) for k in ("deck_mm","web_mm","post_mm","rail_height_mm"))
+            values = ''.join('<td>'+number(row["metrics"][k])+'</td>' for k in
+                             ("deflection_mm","opening_mm","clear_height_mm","volume_mm3"))
+            out.append('<tr><td><a href="#row-'+ident+'">'+ident+'</a></td><td>'+sections+'</td>'+values+
+                       '<td>'+label(row["status"])+'</td></tr>')
+        out.append('</tbody></table></div>')
+    if info["excluded"]:
+        out.append('<details><summary>Excluded end configurations</summary>')
+        for group in info["excluded"]:
+            reasons = ', '.join(text(r["requirement"])+' · '+text(r["face"])+' · '+label(r["reason"])
+                                for r in group["conflicts"])
+            out.append('<p>'+text(group["count"])+' × '+text(group["topology"])+' · '+reasons+'</p>')
+        out.append('</details>')
+    return ''.join(out)+'</section>'
+
+
 def render(study):
     """Return a standalone snapshot without changing the design or recalculating results."""
     rows = study.get("candidates") or []
@@ -314,5 +380,5 @@ def render(study):
     <section aria-label="Requirements"><dl>{"".join(inputs)}</dl>
     <p>Ranked under the stated assumptions. These diagrams show proposed members only.
     A missing result remains open. This study grants no design approval or production release.</p></section>
-    {paired(study)}{comparison(study)}<div class="board">{cards or "<p>No candidates were returned.</p>"}</div>
+    {sizing(study)}{paired(study)}{comparison(study)}<div class="board">{cards or "<p>No candidates were returned.</p>"}</div>
     <footer>Study SHA-256 · <code>{text(study.get("study_sha256"))}</code></footer></main></body></html>'''

@@ -49,6 +49,10 @@ Read plugin.open_findings even after a favorable opinion. To address one DISCUSS
 
 For structural failures read agent_step.traces. Distinguish calculated shortfall, unverified hypotheses and direct specimen observations. In production_guide.calculation use reply "production guide curve V002" for load.profile, "production guide path V002" for path.branches, or "production guide compare V002" for comparison. Substitute the actual check ID from the current revision and reuse guide.resume. The normalized elastic line is a display aid. Read the exact Core peak and limit. Confirm the matching load case, boundary, source and limit before attributing a change. Review fitting capacity independently. Read concepts.tradeoff with the study and report digests. Identify which member input changed, the change in each component peak and the lost opening or volume penalty.
 
+When sizing a continuous single-bay surface from a deflection target, use concepts.solve_budget (start with 8, use 19 or up to 32 for coverage) in a separate study without verify_grid. Use the declared sections, total service load including self-weight, modulus and limit. Review solver.missing and solver.stop. Explain the remaining allowance, the controlling member, the linked opening and height, and the first Core match. Partial coverage cannot prove optimality or infeasibility. D rows are read-only. Use the ordinary round search for seams or a potential authorized panel draft.
+
+For a panel comparison read inverse on the decision explanation or optimization study. Report single-variable bounds with fixed total load per bay. Compare only checked tuples. Do not mix independent limits, assume a missing price or treat estimated bearing and fitting positions as a fabrication drawing. Recheck the full report for the same revision before any authorized edit.
+
 When coverage matters, use concepts.verify_grid for up to 32 compatible single-bay combinations. Report original search coverage and supplemental G rows separately. Match study_sha256, candidate ID, report_sha256 and member. Never draft from a supplemental row.
 
 ## Local engineering

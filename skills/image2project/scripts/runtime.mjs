@@ -75,6 +75,7 @@ export function desktopTools(){
         properties:{source:{type:'string',minLength:1,maxLength:240},load_N:{type:'number',minimum:1e-9,maximum:1e9},
           elastic_modulus_MPa:{type:'number',minimum:1e-9,maximum:1e9},deflection_limit_mm:length}},
       objective:{type:'string',enum:['volume','parts','deflection'],default:'volume'},
+      solve_budget:{type:'integer',minimum:1,maximum:32,description:'Optional separate continuous single-bay study. Enumerate when possible, otherwise order coupled sections by inverse bending targets. Read-only D rows. Omit verify_grid. Replaces the round search for this call.'},
       verify_grid:{type:'boolean',description:'Separately replay up to 32 access-compatible single-bay combinations. Supplemental G IDs are read-only and never search winners.'},
       max_rounds:{type:'integer',minimum:1,maximum:4,default:3}
     }}
@@ -114,7 +115,7 @@ export function desktopTools(){
     description:'Local panel study only. Use separately. Compare automatically, then draft only inside user-authorized choices with guide.resume and a new request_id. Never approves or exports.',
     properties:{
       mode:{type:'string',enum:['compare','draft'],default:'compare'},
-      max_rounds:{type:'integer',minimum:1,maximum:4,default:3,description:'Adaptive search uses Core failures to generate or combine alternatives. Up to 15 per round. Use 1 for a single grid. Draft only within explicit authorized choices.'},
+      max_rounds:{type:'integer',minimum:1,maximum:4,default:3,description:'Small explicit grids up to 16 combinations including the baseline are enumerated. Larger grids use Core failures to combine alternatives. Up to 15 per round. Use 1 for a single grid. Draft only within explicit authorized choices.'},
       min_gain:{type:'number',minimum:0,maximum:1000000000,default:0,description:'Minimum positive incremental gain in objective units or balanced points.'},
       reuse_experience:{type:'boolean',default:true,description:'Recheck compatible locally reviewed methods in automatic comparisons only.'},
       objective:{type:'string',enum:[...metrics,'balanced','stability_margin_mm','clearance_mm'],

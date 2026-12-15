@@ -12,7 +12,7 @@ SECTIONS = ("deck_mm", "web_mm", "post_mm", "rail_height_mm")
 SCORES = {"volume": "volume_mm3", "parts": "part_count", "deflection": "deflection_mm"}
 LIMITS = ("min_opening_mm", "min_clear_height_mm", "max_parts")
 REQUIRED = {"intent", "surface", "access", "sections"}
-OPTIONAL = {"verify_grid","service", "objective", "max_rounds", "screen", *LIMITS}
+OPTIONAL = {"solve_budget", "verify_grid","service", "objective", "max_rounds", "screen", *LIMITS}
 # No part IDs, stock selections, hardware or service evidence are rebound by a topology change.
 ENVELOPE = {"width_mm", "height_mm", "depth_mm", "width_limit_mm", "height_limit_mm", "depth_limit_mm"}
 COMMON = ENVELOPE | {"purpose", "material", "band_mm", "load_N", "deflection_limit_mm", "design_constraints"}
@@ -28,6 +28,11 @@ def validate(options):
     require(options.get("objective", "volume") in SCORES, "Unknown concept objective")
     integer(options.get("max_rounds", design_loop.ROUNDS), "max_rounds", 1, 4)
     require(type(options.get("verify_grid",False)) is bool,"Use a boolean for verify_grid")
+    if "solve_budget" in options:
+        require(type(options["solve_budget"]) is int and 1 <= options["solve_budget"] <= 32,
+                "Use a solve_budget of 1 to 32 candidate checks")
+        require(not options.get("verify_grid") and options["surface"] == "continuous",
+                "Use the independent solver on continuous surfaces, separately from verify_grid")
     sizes = options["sections"]
     require(isinstance(sizes, dict) and set(sizes) <= set(SECTIONS) and "deck_mm" in sizes
             and ("post_mm" in sizes) == ("rail_height_mm" in sizes)
@@ -69,6 +74,16 @@ def requirements(options, facts):
     return req
 
 
+def face_conflicts(spec, req):
+    ends = FACES[spec["span_axis"]]
+    closed = ends if spec["support"] == "web" else [spec.get("closed_face")]
+    reasons = [dict(requirement="access." + face, face=face, reason="END_WEB_BLOCKS_ACCESS")
+               for face in req["access"] if face in closed]
+    if "screen" in req and req["screen"] not in closed:
+        reasons.append(dict(requirement="screen", face=req["screen"], reason="NO_END_WEB"))
+    return reasons
+
+
 def systems(sizes, req):
     """Compose each pair of end bearing lines. Closed lines carry load and screen that face."""
     line = (["web"] if "web_mm" in sizes else []) + (["trestle"] if "post_mm" in sizes else [])
@@ -86,9 +101,8 @@ def systems(sizes, req):
             else:
                 spec.update(support="hybrid", closed_face=closed[0])
             # Keep counterexamples for the host, but prioritize the functional matches.
-            conflicts = sum(face in req["access"] for face in closed)
-            conflicts += int("screen" in req and req["screen"] not in closed)
-            yield conflicts, spec
+            concept_review.validate_surface(spec, req)
+            yield len(face_conflicts(spec, req)), spec
 
 
 def refinements(row, options, sizes):
@@ -152,12 +166,100 @@ def verify_grid(req,sizes,search):
                 passed=[r["id"] for r in [*search,*extra] if r["id"] in visited and r["status"]=="WITHIN_ASSUMPTIONS"])
 
 
+def solve_sections(req, sizes, objective, budget):
+    """Order a finite domain without consulting the baseline, replay grid or previous projects."""
+    estimate, cache_info = concept_review.section_estimator(req)
+    pending, exclusions = [], []
+    for conflicts, seed in systems(sizes, req):
+        keys = [k for k in SECTIONS if k in seed]
+        grid = [dict(seed, **dict(zip(keys, values))) for values in product(*(sizes[k] for k in keys))]
+        if conflicts:
+            exclusions.append(dict(topology={k:v for k,v in seed.items() if k not in keys},
+                                   axes=keys, count=len(grid), specs_sha256=fingerprint(grid), conflicts=face_conflicts(seed,req)))
+            continue
+        for spec in grid:
+            hint = estimate(spec)
+            # Invert the remaining allowance after the other member bends. The same post
+            # section controls rail width, end setback and transverse access.
+            deck, rail = hint["deck"], hint["bearing"]
+            fits = hint["clear_height_mm"] >= req.get("min_clear_height_mm", 0)
+            fits &= hint["part_count"] <= req.get("max_parts", 100000)
+            fits &= hint["front_mm"] >= req.get("min_clear_width_mm", 0)
+            if hint["opening_mm"] is not None:
+                fits &= hint["opening_mm"] >= req.get("min_opening_mm", 0)
+            if hint["deflection_mm"] is not None:
+                fits &= bool(deck and spec["deck_mm"] >= deck["min_thickness_mm"])
+                if "post_mm" in spec:
+                    fits &= bool(rail and spec["post_mm"] >= rail["min_depth_mm"])
+            score = hint[SCORES[objective]]
+            pending.append(((not fits, score if score is not None else 0, hint["volume_mm3"],
+                             hint["part_count"], fingerprint(spec)), spec, hint))
+    complete = len(pending) <= budget
+    missing = [k for k in concept_review.BEAM_INPUTS if k not in req]
+    method = "ENUMERATE" if complete else "GEOMETRY_ORDERED" if missing else "INVERSE_ORDERED"
+    rows = []
+    for _, spec, hint in sorted(pending, key=lambda item:item[0])[:budget]:
+        report = concept_review.evaluate(spec, req)
+        failed = [c for c in report["checks"] if c["status"] == "FAIL"]
+        rows.append(dict(report, id="D%02d" % (len(rows)+1), round=1, parent=None, method=method,
+                         spec=spec, report_sha256=fingerprint(report), failed_checks=failed,
+                         failed_metrics=sorted({c["metric"] for c in failed}), panel_draft=False, estimate=hint))
+    passed = [r["id"] for r in rows if r["status"] == "WITHIN_ASSUMPTIONS"]
+    stop = ("NEEDS_INPUT" if missing else "DOMAIN_CHECKED" if passed and complete else
+            "NO_MATCH_IN_DOMAIN" if complete else "PARTIAL_MATCH" if passed else "BUDGET_LIMIT")
+    stats = cache_info()
+    info = dict(scope="Continuous single bay, declared sections only", method=method, budget=budget,
+                authority="CONCEPT_ONLY", production_release="NONE",
+                excluded=exclusions, eliminated=sum(x["count"] for x in exclusions), compatible=len(pending),
+                checked=[r["id"] for r in rows], complete=complete, passed=passed, first_pass=next(iter(passed),None),
+                beam_calls=stats.misses, beam_cache_hits=stats.hits, missing=missing, stop=stop)
+    rows.sort(key=lambda r:rank(r,objective))
+    best = rows[0] if passed else None
+    history = [design_loop.round_summary(1,rows,best and best["id"])]
+    history[0]["trials"] = info["checked"]
+    return rows, best, info, dict(method=method, history=history, rounds=1, max_rounds=1,
+                                  evaluations=len(rows), stop=stop)
+
+
 def compare(doc, options):
     sizes = validate(options)
     facts = doc["product_ir"]["facts"]
     req = requirements(options, facts)
     objective = options.get("objective", "volume")
     rounds = int(options.get("max_rounds", design_loop.ROUNDS))
+    if "solve_budget" in options:
+        rows, best, solver, convergence = solve_sections(req,sizes,objective,options["solve_budget"])
+    else:
+        solver = None
+        rows, best, convergence = functional(req,sizes,objective,options,rounds)
+    excluded = sorted(set(facts) - COMMON)
+    constraints = facts.get("design_constraints", {}).get("value", {})
+    if "budget" in constraints:
+        excluded.append("budget")
+    if set(constraints.get("locked", ())) - ENVELOPE - {"material"}:
+        excluded.append("layout_locks")
+    if doc.get("desktop_correction_scope"):
+        excluded.append("correction_scope")
+    if "load_N" in facts and "load_N" not in req:
+        excluded.append("unassigned_project_load")
+    if doc.get("design_target"):
+        excluded.append("visual_target")
+    draft_inputs = sorted({"band_mm", "material"} - facts.keys())
+    can_draft = solver is None and not excluded and doc["state"] == "NEEDS_INPUT" and not draft_inputs
+    for row in rows:
+        row["panel_draft"] = bool(can_draft and row["spec"]["support"] == "web"
+                                  and row["status"] == "WITHIN_ASSUMPTIONS")
+    return dict(schema_version="i2p-structure-concepts/1.0", authority="CONCEPT_ONLY", production_release="NONE",
+                project_id=doc["project_id"], revision=doc["revision"], brief=doc["brief"],
+                intent=options["intent"], options=options, objective=objective, requirements=req,
+                screen=req.get("screen"), outside_screen=excluded, draft_inputs=draft_inputs, candidates=rows,
+                envelope_basis={k: facts[k]["basis"] for k in concept_review.DIMENSIONS},
+                missing=solver["missing"] if solver else rows[0]["missing"], winner=best and best["id"],
+                grid=verify_grid(req,sizes,rows) if options.get("verify_grid") else None,
+                convergence=convergence, **({"solver":solver} if solver else {}))
+
+
+def functional(req,sizes,objective,options,rounds):
     seeds = [spec for _, spec in sorted(systems(sizes, req), key=lambda pair: pair[0])]
     batch = [(spec, None, "COMPOSE_ENDS") for spec in seeds]
     rows, seen, history = [], set(), []
@@ -191,32 +293,8 @@ def compare(doc, options):
             else:
                 stop = "NEEDS_INPUT" if any(r["status"] == "INCOMPLETE" for r in rows) else "EXHAUSTED"
             break
-    excluded = sorted(set(facts) - COMMON)
-    constraints = facts.get("design_constraints", {}).get("value", {})
-    if "budget" in constraints:
-        excluded.append("budget")
-    if set(constraints.get("locked", ())) - ENVELOPE - {"material"}:
-        excluded.append("layout_locks")
-    if doc.get("desktop_correction_scope"):
-        excluded.append("correction_scope")
-    if "load_N" in facts and "load_N" not in req:
-        excluded.append("unassigned_project_load")
-    if doc.get("design_target"):
-        excluded.append("visual_target")
-    draft_inputs = sorted({"band_mm", "material"} - facts.keys())
-    can_draft = not excluded and doc["state"] == "NEEDS_INPUT" and not draft_inputs
-    for row in rows:
-        row["panel_draft"] = bool(can_draft and row["spec"]["support"] == "web"
-                                  and row["status"] == "WITHIN_ASSUMPTIONS")
-    return dict(schema_version="i2p-structure-concepts/1.0", authority="CONCEPT_ONLY", production_release="NONE",
-                project_id=doc["project_id"], revision=doc["revision"], brief=doc["brief"],
-                intent=options["intent"], options=options, objective=objective, requirements=req,
-                screen=req.get("screen"), outside_screen=excluded, draft_inputs=draft_inputs, candidates=rows,
-                envelope_basis={k: facts[k]["basis"] for k in concept_review.DIMENSIONS},
-                missing=rows[0]["missing"], winner=best and best["id"],
-                grid=verify_grid(req,sizes,rows) if options.get("verify_grid") else None,
-                convergence=dict(method="FUNCTIONAL", history=history, rounds=len(history), max_rounds=rounds,
-                                 evaluations=len(rows), stop=stop))
+    return rows, best, dict(method="FUNCTIONAL", history=history, rounds=len(history), max_rounds=rounds,
+                            evaluations=len(rows), stop=stop)
 
 
 def bind(study, pin, core):
@@ -273,6 +351,20 @@ def handoff(response, study, guided):
     missing = study["missing"]
     if "concept_warning" in response:
         action, message, eligible = "CHECK_RECORDS", response["concept_warning"], []
+    elif study.get("solver"):
+        stop = study["solver"]["stop"]
+        if missing:
+            action, message = "SOURCE_SERVICE", "Supply the missing service inputs before interpreting deflection."
+        elif lead:
+            action = "REVIEW_CONCEPT"
+            message = "Explain the conditional lead and coupled dimensions. Check joints, stability and strength separately."
+            if stop == "PARTIAL_MATCH":
+                message += " Other combinations remain unchecked. Do not claim optimality."
+        elif stop == "BUDGET_LIMIT":
+            action, message = "REVISE_CONCEPT", "No match yet. Increase solve_budget up to 32 or narrow the declared grid."
+        else:
+            action, message = "REVISE_CONCEPT", "No match within this finite grid. Explain conflicts before changing inputs."
+        message += " Read-only study. Never draft from D rows."
     elif lead:
         action = "REVIEW_CONCEPT"
         message = "Check the proposed load paths, access and sections against the brief. Review unresolved strength, stability and joints separately."
@@ -314,8 +406,11 @@ def handoff(response, study, guided):
                                   supplement=[{k:x[k] for k in ("id","report_sha256","status","metrics","spec")}
                                               for x in grid["supplement"]])
         result["candidates"] = [{k: row[k] for k in keys} for row in study["candidates"]]
-        focus = study["candidates"][0]
-        result["focus"] = {k: focus[k] for k in ("id", "members", "connections", "load_paths", "checks", "limitations")}
+        if study["candidates"]:
+            focus = study["candidates"][0]
+            result["focus"] = {k:focus[k] for k in ("id","members","connections","load_paths","checks","limitations")}
+            if "estimate" in focus:
+                result["focus"]["estimate"] = focus["estimate"]
     response["concepts"] = result
     if response["state"] == "NEEDS_INPUT" and "guide" in response:
         step = response.get("collaborative_review", {}).get("agent_step")

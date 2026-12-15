@@ -138,3 +138,28 @@ Use the design plan read to inspect plugin.field_origins. JSON pointers identify
 For eligible drafts the online local workspace offers a confirmation for one operation on the current revision and assessment chain. It expires after 15 minutes. Approve and export in separate turns. Export consumes a confirmation when scheduling its job. Publication checks the current revision, confirmation and job again. Reconfirm a retry. This local workflow separates MCP arguments from a workspace action within one operating-system account. It does not provide identity attestation against other processes with local file access.
 
 New desktop review pages carry their own language switch and a static SVG from the same panel record. The static view carries the revision number and does not establish visual acceptance.
+
+## Sizing under a finite budget
+
+For a continuous single-bay surface set `concepts.solve_budget` to a candidate budget of 1–32.
+This is a separate read-only run. It replaces the round loop for this call and cannot be combined with
+`verify_grid`. Omit it to run the original search. D identifiers cannot be drafted.
+The same section axes and an end configuration reconstruct every exclusion group. A required
+opening blocked by a web or a missing screen are the only exclusion rules. Geometry and inverse
+estimates only order trials. Complete coverage applies to the declared grid and this conditional
+model. BUDGET_LIMIT means unknown, PARTIAL_MATCH means a match without a proof of optimality.
+Missing service evidence remains open. The estimate cache is local to one requirements set.
+Candidate counts exclude the separately reported beam estimates. Timings remain outside hashes.
+
+Core uses the existing uniform total load beam result. For ratio r = peak / remaining allowance,
+minimum height is h × r^(1/3), maximum span is L / r^(1/3), and minimum breadth is b × r.
+For a deck and rail, subtract the other peak first. Hold all other inputs fixed in each calculation.
+A nonpositive allowance requires another change. Only complete unrounded forward checks can qualify a row.
+
+For explicit panel choices a grid of at most 16 combinations including unchanged values fits in a
+single round. Larger grids use the adaptive loop under existing input limits. The inverse record
+retains checked tuples, never an interpolated continuum. Each bay carries the full declared load
+in the panel model. Equal-bay coordinates use the outer left datum. Rated joint counts are lower
+bounds on vertical force alone. Two-point estimates hold pitch fixed and bound eccentricity by
+both uplift and reaction capacity. They cannot replace catalog matching, separate declared forces,
+bore clearance checks, assembly review or approval.
