@@ -1,4 +1,6 @@
 // Build local installable folders, never publish or upload them.
+import {createProjectService} from 'image2project-core'
+import {isDeepStrictEqual} from 'node:util'
 import { root as coreRoot, verifyCore } from 'image2project-core/integrity'
 import { clientFiles } from './client-files.mjs'
 import { verifyRelease, sourceFilter } from './release.mjs'
@@ -20,11 +22,17 @@ if (!installSpec || !/^(?:git\+https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-
   throw new Error('Build from a Git checkout or set I2P_CLI_INSTALL_SPEC to a pinned npm package or Git commit. No credentials in the spec.')
 }
 const lock = JSON.parse(await fs.readFile(path.join(skill,'scripts','core.lock.json'),'utf8'))
-if (manifest.dependencies['image2project-core'] !== 'git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+lock.commit) {
+if (manifest.devDependencies['image2project-core'] !== 'git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+lock.commit) {
   throw Error('Core dependency and lock disagree')
 }
-const runtimeFiles = await verifyCore(lock)
+await verifyCore(lock)
 await verifyRelease(root, version)
+// The client has distinct network disclosures but must match Core argument contracts.
+const live=(await createProjectService({runsRoot:root})).describe().tools
+const publicTools=JSON.parse(await fs.readFile(path.join(skill,'scripts/engineering.json'),'utf8'))
+const shape=tools=>JSON.parse(JSON.stringify(tools.map(({name,inputSchema})=>({name,inputSchema})),
+  (key,value)=>key==='description'?undefined:value))
+if(!isDeepStrictEqual(shape(live),shape(publicTools)))throw Error('Stale remote client schemas')
 const filter = await sourceFilter(root)
 async function copy(source, target) {
   await fs.cp(source, target, { recursive: true, filter })
@@ -36,34 +44,28 @@ async function fresh(name) {
   await fs.mkdir(folder, { recursive: true })
   return folder
 }
-async function copyRuntime(target) {
-  await fs.mkdir(target, { recursive: true })
-  for (const entry of runtimeFiles) {
-    const dest = path.join(target,entry)
-    await fs.mkdir(path.dirname(dest),{ recursive:true })
-    await fs.copyFile(path.join(coreRoot,entry),dest)
-  }
-  await verifyCore(lock,target)
-  await writeJSON(path.join(target, 'package.json'), {name:manifest.name,version,type:'module',private:true,license:manifest.license,engines:manifest.engines})
+async function clientResources(target){
+  const src=path.join(coreRoot,'engine/domain/src')
+  await copy(path.join(src,'i2p_domain/contribution.py'),path.join(target,'i2p_domain/contribution.py'))
+  await copy(path.join(src,'i2p_math/knowledge/catalog.json'),path.join(target,'catalog.json'))
 }
 async function copySkill(target, standalone = true) {
   await copy(skill, target)
-  if (standalone) await copyRuntime(path.join(target, 'runtime'))
+  if (standalone) await clientResources(path.join(target,'scripts'))
 }
 const portable = await fresh('image2project-plugin')
-for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','LICENSE','mcp/software.json','VERSION','RELEASE.json']) {
+for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','LICENSE','mcp/software.json','VERSION']) {
   await copy(path.join(root, entry), path.join(portable, entry))
 }
+// Ship the desktop contract, without the operator's native engine inventory.
+const release=JSON.parse(await fs.readFile(path.join(root,'RELEASE.json'),'utf8'))
+const fields=['schema_version','version','channel','default_access','core','tools','software_tools','contribution_tool']
+await writeJSON(path.join(portable,'RELEASE.json'),{
+  ...Object.fromEntries(fields.map(key=>[key,release[key]])),projects:{tools:release.projects.tools,schema_version:release.projects.schema_version}
+})
 // Keep source maintenance instructions and service deployment guidance out of host prompts.
 await copy(path.join(root,'docs/WORKSPACE.md'),path.join(portable,'README.md'))
-await fs.mkdir(path.join(portable,'docs'),{recursive:true})
-for (const file of await fs.readdir(path.join(root,'docs'))) {
-  if (!/^[A-Z0-9-]+\.md$/.test(file) || file==='CORE-SERVICE.md') continue
-  const source=path.join(root,'docs',file)
-  if (!await filter(source)) continue
-  const guide=await fs.readFile(source,'utf8')
-  await fs.writeFile(path.join(portable,'docs',file),guide.replaceAll('](CORE-SERVICE.md)','](LOCAL-RUNTIME.md)'))
-}
+await copy(path.join(root,'docs/LOCAL-RUNTIME.md'),path.join(portable,'docs/LOCAL-RUNTIME.md'))
 await copySkill(path.join(portable, 'skills', 'image2project'))
 await copy(path.join(root,'platforms','pi'),path.join(portable,'platforms','pi'))
 await writeJSON(path.join(portable,'package.json'),{name:manifest.name,version,type:'module',private:true,
@@ -79,21 +81,19 @@ await fs.writeFile(path.join(portable,'Start.cmd'),
   '@echo off\r\nnode "%~dp0skills\\image2project\\scripts\\image2project.mjs" local --open\r\nif errorlevel 1 pause\r\n')
 const standalone = await fresh('image2project-skill')
 await copySkill(standalone)
-// DSH is a self-contained npm package assembled from the same root runtime.
+// DSH is a self-contained npm package using the same desktop transport.
 const dsh = await fresh('dsh-image2project')
-await copyRuntime(dsh)
+
 const dshSource = path.join(root,'platforms','dsh')
 const dshAdapter = path.join(dsh,'platforms','dsh')
 await fs.mkdir(dshAdapter,{recursive:true})
 for (const entry of ['index.js','skill']) {
   await copy(path.join(dshSource,entry),path.join(dshAdapter,entry))
 }
-for(const file of ['local.mjs','contribute.py','workspace.py','workspace.html']){
-  await copy(path.join(skill,'scripts',file),path.join(dsh,'skills/image2project/scripts',file))
-}
+const scripts=path.join(dsh,'skills/image2project/scripts')
+await copy(path.join(skill,'scripts'),scripts)
+await clientResources(scripts)
 const dshManifest = JSON.parse(await fs.readFile(path.join(dshSource,'package.json'),'utf8'))
-dshManifest.imports['#i2p-tools']='./src/tools.js'
-await writeJSON(path.join(dsh,'core.lock.json'),lock)
 await writeJSON(path.join(dsh,'package.json'),dshManifest)
 for (const entry of ['README.md','cordis.patch.yml']) await copy(path.join(dshSource,entry),path.join(dsh,entry))
 await fs.writeFile(path.join(dsh,'index.js'),"export * from './platforms/dsh/index.js'\n")

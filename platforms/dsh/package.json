@@ -29,18 +29,12 @@
   },
   "files": [
     "index.js",
-    "src/",
     "skills/image2project/scripts/",
     "platforms/dsh/index.js",
     "platforms/dsh/skill/",
-    "engine/",
     "cordis.patch.yml",
     "LICENSE",
-    "README.md",
-    "assets/",
-    "native/",
-    "requirements/",
-    "core.lock.json"
+    "README.md"
   ],
   "engines": {
     "dsh": ">=0.2.0 <0.4.0",
@@ -50,8 +44,5 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
-  },
-  "imports": {
-    "#i2p-tools": "image2project-core/tools"
   }
 }

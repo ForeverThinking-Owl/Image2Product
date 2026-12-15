@@ -1,0 +1,214 @@
+[
+  {
+    "name": "i2p_project_start",
+    "description": "Create a project using remote engineering. Send a minimal brief and structured design inputs only. Never send photos, local paths, secrets or transcripts. Save verified results locally.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "brief"
+      ],
+      "properties": {
+        "brief": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "reuse_project_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source_id",
+            "target_id"
+          ],
+          "description": "One selected physical product per start. Keep the same source_id for a scene or brief and a distinct target_id per object. Repeating a pair resumes that design. Forward guide.resume on edits. Labels are for display only.",
+          "properties": {
+            "source_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,96}$"
+            },
+            "target_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,96}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          }
+        },
+        "host": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Optional actual session capabilities at start or environment check. Omit unknown values. Grants no permission.",
+          "properties": {
+            "inspect_image": {
+              "type": "boolean"
+            },
+            "decompose_structure": {
+              "type": "boolean"
+            },
+            "ask_user": {
+              "type": "boolean"
+            },
+            "exchange_files": {
+              "type": "boolean"
+            }
+          }
+        },
+        "view": {
+          "type": "string",
+          "enum": [
+            "guided",
+            "full"
+          ],
+          "description": "Guided returns a short handoff, live audit and local overview. Full returns detailed records."
+        },
+        "request_id": {
+          "type": "string",
+          "maxLength": 96,
+          "description": "Optional unique id for a retried edit or start."
+        },
+        "observations": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Optional tentative host observations, in project units. Never infer a measured size from pixels."
+        },
+        "changes": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Optional explicit user values from the project vocabulary. Use null to remove a value. Supply sourced drawing_tolerances for dimensional callouts. Use sourced inspection_limits for band, finished edge, slot, radius and countersink opening. Use installation for sourced precedence, entry sides, workspace, fixtures and driver envelopes. Use stock, cutting, rates and inspected remnants for sheet planning and direct costs."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "i2p_project_continue",
+    "description": "Remote engineering required. Use concise design actions only. Use project_id environment to check the engineering service without starting a design. Resume by project id. Send expected_revision for edits, approval and export. For discovery use recent as project_id alone. Use delivery for files or audit for grouped engineering risks, revision impact, live inspection evidence and delivery integrity. Forward the design edit including negations and the part ID. For a local size edit supply expected_revision and use e.g. H03 depth 330 mm or changes.part_sizes keyed by ID with depth_mm or thickness_mm. Never substitute whole-project dimensions. Inspect intent and coverage. Other requests include a part id, finish request, copied I2P_EDIT, history, approve, approve and export, export or retry. Only send approvals explicitly given for the current design. An edit requires fresh review. Reviewed CAD packages include PDF, per-face DXF, SVG and BOM. Use a part ID to locate drawings and blanks, or assembly to inspect installation steps and obstacles, materials for stock and costs, or quality for inspection requirements. Keep specimen evidence separate from design edits.",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project_id"
+      ],
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{32}|recent|environment)$",
+          "description": "Use environment for remote readiness, recent for active remote projects or an exact project ID."
+        },
+        "reply": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "expected_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "inspection": {
+          "type": "object",
+          "required": [
+            "operation",
+            "case_id"
+          ],
+          "additionalProperties": true,
+          "properties": {
+            "operation": {
+              "type": "string",
+              "enum": [
+                "measure",
+                "append",
+                "review",
+                "execute",
+                "reinspect",
+                "get"
+              ]
+            },
+            "case_id": {
+              "type": "string"
+            }
+          },
+          "description": "Separate specimen record. Use expected_revision on writes and inspection.expected_event after measure. Never infer evidence or approval."
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source_id",
+            "target_id"
+          ],
+          "description": "One selected physical product per start. Keep the same source_id for a scene or brief and a distinct target_id per object. Repeating a pair resumes that design. Forward guide.resume on edits. Labels are for display only.",
+          "properties": {
+            "source_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,96}$"
+            },
+            "target_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,96}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          }
+        },
+        "host": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Optional actual session capabilities at start or environment check. Omit unknown values. Grants no permission.",
+          "properties": {
+            "inspect_image": {
+              "type": "boolean"
+            },
+            "decompose_structure": {
+              "type": "boolean"
+            },
+            "ask_user": {
+              "type": "boolean"
+            },
+            "exchange_files": {
+              "type": "boolean"
+            }
+          }
+        },
+        "view": {
+          "type": "string",
+          "enum": [
+            "guided",
+            "full"
+          ],
+          "description": "Guided returns a short handoff, live audit and local overview. Full returns detailed records."
+        },
+        "request_id": {
+          "type": "string",
+          "maxLength": 96,
+          "description": "Optional unique id for a retried edit or start."
+        },
+        "observations": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Optional tentative host observations, in project units. Never infer a measured size from pixels."
+        },
+        "changes": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Optional explicit user values from the project vocabulary. Use null to remove a value. Supply sourced drawing_tolerances for dimensional callouts. Use sourced inspection_limits for band, finished edge, slot, radius and countersink opening. Use installation for sourced precedence, entry sides, workspace, fixtures and driver envelopes. Use stock, cutting, rates and inspected remnants for sheet planning and direct costs."
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "openWorldHint": true
+    }
+  }
+]

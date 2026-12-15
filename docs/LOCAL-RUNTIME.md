@@ -1,16 +1,9 @@
-# What runs on this computer
+# Desktop execution
 
-The desktop installer contains the portable agent plugin and native DSH adapter. Both use the same pinned Core. The engineering routines, local CAD adapters, viewer assets and reference catalog remain available on this computer. Full CAD requires local dependencies. See [Workspace](WORKSPACE.md) and [Privacy](PRIVACY.md).
+Engineering requires the remote service at https://foreverthinking.cn. The two project tools send a concise brief, design parameters, selected product IDs, relevant observations, review actions and any supplied inspection facts over HTTPS. Keep source images, conversations, secrets, identifying information and unrelated files out of tool arguments. Use the host to interpret images. Never send paths or entire workspaces. If transmission is declined or the service is unavailable, stop engineering. You can still browse existing work. No local CAD fallback or implicit upload of an old project.
 
-| Operation | Execution and data |
-| --- | --- |
-| Create, change, review, export and recover | Local files. The plugin never sends these actions to a remote engineering queue. Host-provided vision and chat follow the host's own policies. |
-| Browse projects | The viewer serves the local workspace on loopback. Its private URL is not a public website. |
-| Export a design | New deliveries use folders and a checked manifest. For earlier jobs, the reader checks the original loose files against their manifest. There is no automatic conversion. |
-| Send a note | A short, structured observation, formula or request may go to the ForeverThinking intake. Automatic submission defaults on in new workspaces. Use Home to disable both categories, or manage them separately. Manual submissions require confirmation. |
-| Check connectivity | A user-initiated check contacts the intake. Clicking a website link opens an external page in the browser. |
-| Optional extended tools | The full tool registry includes client adapters for approved external models and public provider metadata. The guided project workflow does not invoke them. |
+The installer contains the host adapters, schemas, field notebook, viewer, local file checks and a static knowledge catalog. Core runs on the service host. Each product's revision chain and individual results are saved under Projects. The client verifies SHA-256 identities and manifest entries before updating the revision pointer. Preserve the directory as delivered. A local integrity check does not grant manufacturing approval.
 
-Set I2P_OFFLINE=1 before starting the host and viewer to suppress intake, Tripo and online capability refresh requests. This does not change the host agent's own network behavior or prevent the browser from following external links.
+The desktop uses the same endpoint in CLI, native and stdio modes. The former full option cannot enable local execution. I2P_OFFLINE=1 prevents engineering requests and notebook submissions. The viewer uses a private loopback URL. External website links and host models follow their own network policies. See the workspace guide for separate field note controls.
 
-The service gateway, queue, authentication, website, intake server, review console and deployment configuration are distributed separately. No service credential or public listener is required for local design.
+The default service address is a target configuration and requires a compatible deployment. An operator can set I2P_ENGINEERING_ORIGIN to a trusted HTTPS origin before setup. Requests never follow redirects. Use project-check to check service readiness. A working local viewer alone does not demonstrate service availability.

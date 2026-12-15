@@ -57,7 +57,7 @@ Image2Project/
   third_party/mcp/             optional local checkout, ignored
   dist/                        generated plugin packages, ignored
 Image2Project-Cloud/
-  server.mjs                  single-operator loopback HTTP transport
+  engineering.mjs             required remote engineering service
   core.lock.json              matching dependency pin
 Image2Project-Core/
   src/service.js              shared registry runtime and project service

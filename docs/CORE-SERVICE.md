@@ -6,17 +6,17 @@
 | --- | --- | --- |
 | [Image2Project](https://github.com/ForeverThinking-Owl/Image2Project) | Host manifests, Skill, Pi and DSH adapters, local CLI, MCP framing, build tooling and integration docs | skills/image2project/scripts/image2project.mjs |
 | [Image2Project-Core](https://github.com/ForeverThinking-Owl/Image2Project-Core) | Python domain, application, storage, provider adapters, knowledge, native kernel, browser assets, tool registry and runtime | src/service.js and scripts/project.mjs |
-| [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) | HTTP and MCP transports, identity, queues, website, intake and operator review | server.mjs, gateway.mjs and field/ |
+| [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) | Engineering HTTPS transport, workspace isolation, queues, website, intake and operator review | engineering.mjs, desktop.mjs and field/ |
 
-Both consumers depend directly on Core. Core imports neither consumer. Project calls are local. The optional desktop contribution adapter contacts the separate ForeverThinking intake under the workspace sharing controls. All paths starting with engine/, native/, src/, assets/ and requirements/ in the engineering documentation refer to Core unless describing an installed bundle. No product templates, duplicate calculation engines, database migrations or server accounts are required.
+Both consumers depend directly on Core. Core imports neither consumer. Project calls require Cloud. The optional desktop contribution adapter contacts the separate ForeverThinking intake under the workspace sharing controls. All paths starting with engine/, native/, src/, assets/ and requirements/ in the engineering documentation refer to Core unless describing an installed bundle. No product templates, duplicate calculation engines, database migrations or server accounts are required.
 
 ## Client distribution
 
-See [local operations and network use](LOCAL-RUNTIME.md). Core verifies local folders. The optional engineering gateway can serve individual verified files. Build the platform folders and desktop installer with scripts/client-files.mjs checking each finished tree against the pinned Core inventory and host entry points. Ship client documentation in place of repository maintenance and service setup instructions.
+See [execution boundaries](LOCAL-RUNTIME.md). The desktop consumes the pinned remote protocol. Only the static catalog and field contract come from Core during packaging.
 
 ## Local source and packages
 
-Use Node 20+, Python 3.8+ and a Git credential helper authorized for the private Core repository. Select the dedicated CAD environment as documented in [the agent workflow](AGENT-PLUGIN.md).
+Use Node 20+, Python 3.8+ and a Git credential helper authorized for the private Core repository. CAD dependencies belong on the compute host.
 
 ~~~sh
 npm install --ignore-scripts --no-audit --no-fund
@@ -28,7 +28,7 @@ In a disconnected build environment, create a tarball with npm pack from the mat
 
 ## Contract and recovery
 
-Native adapters and createRuntime use the shared registry. Core also exposes a restricted envelope for standalone clients and Cloud. The two project actions use the same schema definitions and the same project application as the plugin. Use the live tool list from GET /api/v1/tools or node scripts/project.mjs --describe in Core. Send one envelope to Core stdin or POST /api/v1/call.
+Desktop adapters share one HTTPS client. Core also exposes a restricted envelope for standalone clients and Cloud. The two project actions use the same schema definitions and the same project application as the plugin. Use the live tool list from GET /api/v1/tools or node scripts/project.mjs --describe in Core. Send one envelope to Core stdin or POST /api/v1/call.
 
 ~~~json
 {
@@ -38,13 +38,13 @@ Native adapters and createRuntime use the shared registry. Core also exposes a r
 }
 ~~~
 
-An envelope contains protocol, version, ok and either result or error.code. Read the actual result for next steps. Local plugin tools keep their existing unwrapped return values. Only trusted local plugin calls can attach a local photo path by default. HTTP is a development surface for one operator on loopback. See the [Cloud operator guide](https://github.com/ForeverThinking-Owl/Image2Project-Cloud#readme) for the required token and limitations. No browser UI, public gateway, remote MCP or automatic upload is included.
+Desktop adapters submit an engineering envelope over HTTPS. On completion they verify result bytes and return paths within their own local workspace. See the [Cloud transport](https://github.com/ForeverThinking-Owl/Image2Project-Cloud#readme).
 
-For a trusted same-machine handoff set the plugin and Core I2P_RUNS_ROOT and Cloud I2P_CLOUD_RUNS_ROOT to one absolute directory outside all three repositories. Preserve project_id, request_id for an exact retry where supported, and the displayed expected_revision. A stale update requires a refresh. Inspect history, current revision and audit after an interrupted operation. Only a user can approve the current design. The engineering decision, file verification and physical inspection remain distinct. Delivery never authorizes production. Use separate roots for separate operators. The protocol does not synchronize data across machines.
+Desktop and service storage are independent. Only the service owns live engineering decisions. Previously mirrored files remain readable after expiry.
 
 ## Upgrade and rollback
 
 1. Verify changes in Core independently. Run node scripts/integrity.mjs in both a clean checkout and the extracted npm package. Check protocol, version and runtime digest. Inspect dependency changes and journal compatibility.
-2. Commit Core first. Set the exact 40-character Core commit in both package.json dependencies and in both lock files. Copy the reviewed protocol, version and runtime_sha256 into skills/image2project/scripts/core.lock.json here and core.lock.json in Cloud. Keep the files identical. Never follow a floating branch.
-3. Reinstall the pinned dependency, run project-check, rebuild packages and exercise the two local service transports. Confirm stale edits, explicit export, audit parity, host discovery and historical readback with disposable storage. For packaged native use an external I2P_NATIVE_KERNEL path. Never modify hashed runtime files.
+2. Commit Core first. Set the exact 40-character Core commit in the desktop devDependency and Cloud dependency and in both lock files. Copy the reviewed protocol, version and runtime_sha256 into skills/image2project/scripts/core.lock.json here and core.lock.json in Cloud. Keep the files identical. Never follow a floating branch.
+3. Verify both runtime pins. Test discovery, remote execution, stale edits, export, storage boundaries and failure behavior using an isolated HTTPS service.
 4. To roll back, restore the earlier compatible plugin package and Cloud pin. Retain the project store and receipts. Reopen the applicable revision read-only first. No downgrade or fabrication of evidence is automated.

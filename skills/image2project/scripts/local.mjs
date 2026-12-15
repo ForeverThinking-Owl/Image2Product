@@ -1,15 +1,21 @@
 // Stdio bootstrap and local-only navigation. Core owns project and delivery checks.
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import {fileURLToPath,pathToFileURL} from 'node:url'
+import {fileURLToPath} from 'node:url'
 import {homedir} from 'node:os'
 import {existsSync} from 'node:fs'
 import {spawn,execFile} from 'node:child_process'
 import {randomUUID,createHash} from 'node:crypto'
 
+function pythonCandidates(){
+  const base=process.env.DSH_HOME||path.join(homedir(),'.dsh')
+  const platform=process.platform==='win32'?'python.exe':'bin/python3'
+  return [path.join(base,'dsh-runtimes','dsh-primary-runtime','dependencies','python',platform),process.platform==='win32'?'python':'python3']
+}
+
 export function configuration(runtime,script,project) {
   const env={I2P_HOME:runtime.home,I2P_RUNS_ROOT:runtime.runsRoot,I2P_WORKSPACE:runtime.workspaceRoot}
-  for (const key of ['I2P_PYTHON','I2P_CAD_PYTHON','I2P_LOCAL_WEB','I2P_OFFLINE']) if(process.env[key]) env[key]=process.env[key]
+  for (const key of ['I2P_PYTHON','I2P_ENGINEERING_ORIGIN','I2P_LOCAL_WEB','I2P_OFFLINE']) if(process.env[key]) env[key]=process.env[key]
   return {mcpServers:{image2project:{command:process.execPath,args:[script,...(project?['project-mcp']:['mcp','--full'])],env}}}
 }
 
@@ -29,7 +35,7 @@ export function localPaths(env=process.env){
   const runs=path.resolve(env.I2P_RUNS_ROOT||standard)
   const suffix=createHash('sha256').update(runs).digest('hex').slice(0,12)
   const dir=runs===standard?base:path.join(base,'Stores',suffix)
-  return {dir,runs}
+  return {dir,runs,home}
 }
 
 async function folder(dir){
@@ -66,7 +72,6 @@ export async function prepareWorkspace(dir,runs){
 export async function refresh(dir,runs,root,python,web){
   await prepareWorkspace(dir,runs)
   const script=fileURLToPath(new URL('./workspace.py',import.meta.url))
-  const {pythonCandidates}=await import(pathToFileURL(path.join(root,'src/engine.js')))
   const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
   for(const exe of python?[python]:pythonCandidates()){
     try{
@@ -105,7 +110,7 @@ export async function localHome(runtime,config,open){
     child.on('error',()=>process.stderr.write('Open the local index manually.\n'))
     child.unref()
   }
-  return {ok:true,version:runtime.version,mode:'local',...view,mcp,storage:runtime.runsRoot}
+  return {ok:true,version:runtime.version,mode:'workspace',engineering:'remote_required',...view,mcp,storage:runtime.runsRoot}
 }
 
 export const fieldTool={
@@ -127,7 +132,6 @@ export async function capture(dir,root,python,args,signal){
   if(!body||Buffer.byteLength(body)>8192)throw Error('Invalid field note')
   await folder(dir)
   const script=fileURLToPath(new URL('./contribute.py',import.meta.url))
-  const {pythonCandidates}=await import(pathToFileURL(path.join(root,'src/engine.js')))
   const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','I2P_OFFLINE'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
   for(const exe of python?[python]:pythonCandidates()){
     try{

@@ -13,11 +13,8 @@ from pathlib import Path
 from urllib.parse import unquote
 
 ROOT, RUNS, CORE = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
-sys.path.insert(0, str(CORE/"engine/domain/src"))
-from i2p_storage.projects import Projects, project_parent, directory, read, atomic
-from i2p_application.projects import inventory
-from i2p_math.knowledge import describe
 sys.path.insert(0,str(Path(__file__).resolve().parent))
+from library import Projects, project_parent, directory, read, atomic
 from contribute import Notebook
 
 os.umask(0o077)
@@ -26,7 +23,10 @@ LABELS = ROOT/"catalog.json"
 INDEX = ROOT/"index.html"
 SESSION = ROOT/".workspace-session"
 TEMPLATE = Path(__file__).with_name("workspace.html").read_text(encoding="utf-8")
-KNOWLEDGE = describe()["knowledge"]["entries"]
+CATALOG = CORE/"catalog.json"
+if not CATALOG.exists():
+    CATALOG = CORE.parents[2]/"node_modules/image2project-core/engine/domain/src/i2p_math/knowledge/catalog.json"
+KNOWLEDGE = json.loads(CATALOG.read_text(encoding="utf-8"))["entries"]
 TYPES = {"html":"text/html", "csv":"text/plain", "json":"application/json", "pdf":"application/pdf",
          "svg":"image/svg+xml", "glb":"model/gltf-binary", "step":"application/step", "dxf":"application/dxf",
          "png":"image/png", "jpg":"image/jpeg", "webp":"image/webp","jpeg":"image/jpeg","txt":"text/plain","md":"text/plain","stp":"application/step"}
@@ -177,7 +177,7 @@ def snapshot():
                 files[prefix+"review/index.html"] = (entry/pin/"index.html",doc["page_sha256"])
                 if (entry/("delivery-"+pin)).exists():
                     try:
-                        folder = store.delivery(pin,inventory(doc))
+                        folder = store.delivery(pin)
                         manifest = json.loads(read(folder/"manifest.json"))
                         assets = manifest["files"]
                         if any(not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*",name) or

@@ -1,6 +1,6 @@
 # Persistent panel projects
 
-The project workflow provides a two-action path from an ordinary brief to a reviewed local CAD package. The initial application is panel furniture. The host interprets the conversation and images. Deterministic rules compose supports, horizontal spans, equal divisions, an optional rear overlay or an explicit connected set of rectangular panels. Product names never select a layout. The existing industry path remains available for plush and for detailed force paths.
+The project workflow provides a two-action path from an ordinary brief to a reviewed CAD folder from the remote service. The initial application is panel furniture. The host interprets the conversation and images. Deterministic rules compose supports, horizontal spans, equal divisions, an optional rear overlay or an explicit connected set of rectangular panels. Product names never select a layout. The existing industry path remains available for plush and for detailed force paths.
 
 [Material planning and costs](PROJECT-MATERIALS.md) run on each complete draft. Query `materials` without creating a revision. A stock or rate change follows the normal edit and review path.
 
@@ -14,7 +14,7 @@ The project workflow provides a two-action path from an ordinary brief to a revi
 
 ## A short session
 
-Start a portable server with Node 20+, Python and a writable runs root. Set I2P_PROJECT_ONLY=1 in its environment to expose only the two actions. Native DSH and the default portable registry keep the full tool set. For local CAD use a configured CadQuery interpreter, optionally through I2P_CAD_PYTHON. Use a recent Python for CAD, including Python 3.10+ for the schedule writer. Starting runs a separate isolated test solid using the same interpreter selection as the component worker. A successful probe establishes availability only. Editing works without CadQuery.
+Use the [desktop setup](WORKSPACE.md) for native, CLI and MCP sessions. The two project actions always require remote execution. The field note tool is independent.
 
 ```sh
 I2P_PROJECT_ONLY=1 node skills/image2project/scripts/image2project.mjs mcp
@@ -33,7 +33,7 @@ Keep project_id across sessions. Call i2p_project_continue with that ID and the 
 | width 1160, height 1760, 3 shelves, thickness 18 mm, back panel 5 mm, edge band 1 mm, particleboard | Rebuild the graph and open a review |
 | outside matte graphite, inside walnut | Preview the exterior and interior finish proposal |
 | H03 | Inspect a part and its contact records |
-| approve and export | Record explicit approval and verify a local CAD package |
+| approve and export | Record explicit approval and verify a CAD folder from the remote service |
 | edge band 2 mm | Recompute net sizes, feature checks and operations. Retire the previous approval for new work |
 | history | List revisions, changed fields and saved review pages |
 | Omit reply | Restore the current state and verify available files |
@@ -44,13 +44,13 @@ Only relay approval actually given for the displayed design. The tool accepts a 
 
 ## Evidence and decisions
 
-- Start accepts brief and optional image_path, observations, changes, reuse_project_id and request_id. For image-only input use an empty brief. A regular local PNG, JPEG or WebP with readable dimensions up to 20 MiB is copied and hash checked. The plugin reads the header only. An image supplies no physical scale. The host must actually inspect it before proposing observations.
+- Start accepts a brief and optional observations, changes, selection, reuse_project_id and request_id. The host interprets images without passing them into the engineering service.
 - Continue accepts project_id and optional reply, observations, changes, expected_revision and request_id. Send the displayed revision number when clients can race. A request ID uniquely identifies a recorded change within a project. A start ID selects a stable local project. A repeated operation returns current state without applying the old edit to a newer version. Use a distinct ID to deliberately repeat a relative edit.
 - Explicit entries take priority over host proposals. A reviewed source project may contribute provisional material, finish, thickness and band preferences with a pinned origin. Approval, geometry, external consent, service loads, fit limits and physical evidence never transfer. An explicit null in changes clears a value. Proposals are regenerated where applicable.
 - Separate available limits from finished dimensions. Trial stock, depth and subdivision pitch are editable heuristics. The full space limit is a provisional envelope with no installation allowance. Inspect the assumptions and actual dimensions together. A missing geometric prerequisite triggers a single combined request. Engineering evidence is assigned to the relevant specialist in the report. It does not block a geometry study.
 - G17 matches local catalog records by stock and thickness, preferring the highest documented modulus for the trial. The source includes its applicability. A mean property cannot establish allowable stress. Missing density suppresses the mass total. The current project action does no live purchasing, web lookup or standards certification.
 - The [drawing register](PROJECT-DRAWINGS.md) links panel dimensions, positive-axis setups and process steps. Check environment.cad.drawings for the ezdxf and ReportLab imports required by new project exports.
-- See [fitting selection and feature coverage](FITTINGS.md) for the current automatic path, motion limits and downloadable schedules.
+- See [fitting selection and feature coverage](FITTINGS.md) for the current automatic path, motion limits and local schedules.
 - G18 derives net substrate size after edge build, screens holes on that substrate and orders operations. G19 identifies nominal face contacts. Contact IDs use the sorted part pair and normal axis. The fitting planner tests eligible joint rows against common substrate bounds and occupied space. A supplied dowel study runs the registered interface interval calculation on eligible lateral contacts. Other interfaces keep their individual evidence gaps.
 - The beam screen assumes uniform loading and two lateral supports. A specified total includes self weight. Payload alone can expose a violation but cannot give a positive conclusion for total load. A result within assumptions remains conditional. The engine keeps detected failures visible alongside missing evidence. Counts include pending items. The evaluated field separately counts resolved screens.
 - Changes are checked by rebuilding the model and comparing the results. The delta lists affected parts, old and new sizes, contacts and downstream work. Nesting, datum and cost review flags identify work to revisit. They are not new toolpaths or prices.

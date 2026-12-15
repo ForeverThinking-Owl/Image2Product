@@ -4,9 +4,7 @@ Image2Project runs locally as a plugin of the user's agent. The host supplies th
 
 ## Start the plugin
 
-Use [the host entry point](PLATFORMS.md) for the installed runtime. Use one registration per session. Start with a local Node 20+ and Python 3.8+ runtime. For a dedicated Python installation set I2P_PYTHON. Set I2P_CAD_PYTHON separately for CadQuery, OCP, ezdxf and ReportLab. Review the [platform-specific dependency information](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/requirements/README.md). No automatic installation or external model dispatch occurs on this path.
-
-The guided manifests, default stdio MCP, Pi and DSH expose two project tools plus i2p_experience_capture. See [local access](WORKSPACE.md). Use mcp --full or mcp-config --full for the full MCP registry. Pi accepts I2P_PROJECT_ONLY=0. CLI tools and call retain the full registry. DSH accepts projectOnly and projectGuided settings. The same engineering core handles both views. The project workflow currently covers panel constructions. Other industries require their supported tools from the full registry.
+Use one [host entry point](PLATFORMS.md). Engineering requires the remote service at https://foreverthinking.cn. The two project tools send a concise brief, design parameters, selected product IDs, relevant observations, review actions and any supplied inspection facts over HTTPS. Keep source images, conversations, secrets, identifying information and unrelated files out of tool arguments. Use the host to interpret images. Never send paths or entire workspaces. If transmission is declined or the service is unavailable, stop engineering. You can still browse existing work. No local CAD fallback or implicit upload of an old project.
 
 From an extracted portable plugin use these commands. For the standalone Skill use scripts/image2project.mjs in its own directory.
 
@@ -22,15 +20,11 @@ The second command prints local configuration and leaves host settings untouched
 
 Run i2p_project_continue with only project_id set to environment for a setup check. Starting a project performs this check automatically. The CLI project-check also prints the tool names, version and runs root. These operations may create the local data directory and a temporary write test. No design or inspection event is created by the setup check.
 
-- The environment describes the executing machine or sandbox. Record CPU count and available parallelism, system RAM, free memory, free space on the runs volume, platform, architecture and runtime versions. Reported resources can differ from process quotas.
-- Verify viewer assets and a storage round trip. The CAD adapter builds a test solid. Drawing software is checked by import. Blender uses its bounded version probe. PATH hints use a fixed executable list without launching additional applications. Missing hints do not prove software is absent.
-- The optional host object on start or environment accepts actual session booleans for inspect_image, decompose_structure, ask_user and exchange_files. Omit unknowns. Assess host tool schemas and permissions separately. Availability and version probes grant no execution, upload or purchasing consent.
-- Use DESIGN_AND_WEB when CAD or plotting is unavailable. Keep the design ID, correct the environment outside the job, check again and resume before retrying. LOCAL_CAD_AFTER_REVIEW is a capability indication. Each requested export still requires review and verification.
-- Resource readings, PATH hints and session declarations stay outside the distributed project JSON. The project retains its original Node, storage and CAD summary. Do not share local environment reports without checking their contents.
+The environment check describes remote readiness. A failure cannot trigger local computation.
 
 ## Session protocol
 
-1. For panel work call i2p_project_start with the original brief. Use observations for provisional structure and changes only for actual requirements. A supplied image is archived locally. There is no automatic vision or data transfer.
+1. For panel work call i2p_project_start with a minimal brief. Use observations for provisional structure and changes only for actual requirements. A supplied image is archived locally. There is no automatic vision or data transfer.
 2. Use view guided where it is not the host default. Read guide.actor, guide.instruction, next, known, assumptions and audit.priority. For COMPLETE_BRIEF use available evidence before asking one combined question for material geometric choices. Keep optional service, rate and inspection unknowns visible. Never substitute trial values for verified evidence.
 3. Present files.overview for decisions and files.review for interactive edits. The overview is a local snapshot beside the project journal. Its relative links depend on that journal. Send the portable package for independent use after export.
 4. Copy guide.resume into the next i2p_project_continue request. Include the displayed expected_revision with edits, approval and export. Send explicit approval only for that exact revision. A rejected edit keeps the old design. A stale response requires fresh review. Use a distinct request_id per intended change and reuse it on a transport retry.
@@ -40,14 +34,14 @@ Run i2p_project_continue with only project_id set to environment for a setup che
 | Request to continue | Result |
 | --- | --- |
 | project_id only | Current snapshot with the latest revision |
-| project_id set to recent, alone | Up to ten local design heads by last revision write. No automatic selection, briefs or specimen data |
+| project_id set to recent, alone | Up to ten active service design heads by last revision write. No automatic selection, briefs or specimen data |
 | reply set to history | Recent design changes |
 | reply set to a part ID | Dimensions and available drawing, stock and inspection references |
 | reply set to drawings, materials, assembly, quality or delivery | Relevant files and selected records |
 | reply set to audit | Live integrity and risk summary |
 | view set to full | Detailed compatible records for a focused investigation |
 
-Guided endpoints require revision checks for changes even when requesting full detail. A model switch does not change the revision. For a different harness on the same trusted computer, configure the same absolute I2P_RUNS_ROOT or I2P_HOME. A configured DSH runsRoot takes precedence. Keep different users in separate roots. Recent listing is local and intended for single-user recovery. There is no cloud synchronization or cross-device project import.
+Guided endpoints require revision checks for changes even when requesting full detail. A model switch does not change the revision. For a different harness on the same trusted computer, configure the same absolute I2P_RUNS_ROOT or I2P_HOME. A configured DSH runsRoot takes precedence. Keep different users in separate roots. Recent lists only active projects for the current remote workspace. The local gallery retains saved copies.
 
 ## Acceptance procedure
 

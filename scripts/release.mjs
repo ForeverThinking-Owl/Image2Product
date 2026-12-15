@@ -27,8 +27,8 @@ export async function verifyRelease(root, version) {
     if (view === 'project' && tools.some(t => ![...release.projects.tools,release.contribution_tool].includes(t.name))) {
       throw Error('Unexpected project entry point')
     }
-    if (view !== 'full' && tools.some(t => t.annotations.openWorldHint && t.name!==release.contribution_tool)) {
-      throw Error('External service exposed in ' + view)
+    if (tools.some(t => !t.annotations.openWorldHint)) {
+      throw Error('Missing remote disclosure in ' + view)
     }
   }
 }

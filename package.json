@@ -29,7 +29,6 @@
     "build:packages": "node scripts/package.mjs",
     "build:desktop": "node scripts/package.mjs && node scripts/desktop.mjs",
     "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
-    "build:native": "npm --prefix node_modules/image2project-core run build:native",
     "vendor:mcp": "node scripts/vendor-mcp.mjs",
     "mcp:software": "node skills/image2project/scripts/software-mcp.mjs"
   },
@@ -52,7 +51,7 @@
     "VERSION",
     "RELEASE.json"
   ],
-  "dependencies": {
-    "image2project-core": "git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#914bce45124a887e08a841ea1988fb03f979fd9e"
+  "devDependencies": {
+    "image2project-core": "git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#d0e0c641db6c3a21ae2411648b79b872478ec05e"
   }
 }

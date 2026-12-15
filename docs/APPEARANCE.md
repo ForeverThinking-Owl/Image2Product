@@ -14,7 +14,7 @@ Open files.review during design. The initial view shows finished volumes split i
 
 ## Send a revision request
 
-Copy edit produces a reply beginning with `I2P_EDIT `. Pass it unchanged to i2p_project_continue with the same project_id. Save edit file downloads the equivalent JSON object for use as the tool arguments. Inspect the file and match its project_id to the active project before forwarding. Preserve expected_revision. The page never connects to a server, approves a revision or overwrites the source file. If stale, resume the current project and reconcile the intended changes. Never silently change the revision number.
+Copy edit produces a reply beginning with `I2P_EDIT `. Pass it unchanged to i2p_project_continue with the same project_id. Match the copied project_id to the active project before forwarding. Split oversized edits across separately reviewed revisions. Preserve expected_revision. The page never connects to a server, approves a revision or overwrites the source file. If stale, resume the current project and reconcile the intended changes. Never silently change the revision number.
 
 For direct requests, continue with a short phrase such as `outside matte graphite, inside walnut, H03.z_max oak, grain along short, hardware brass` or supply changes. Exact scope and part IDs work without interpreting a color name.
 

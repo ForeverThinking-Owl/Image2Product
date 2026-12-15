@@ -6,7 +6,11 @@ Use the installed desktop plugin or run the distributed installer with Node 20 o
 node Image2Project-G44.mjs
 ~~~
 
-The installer checks every packaged file, installs the portable plugin and the native DSH adapter under the user's Image2Project configuration directory and opens the workspace. Run it again to reopen the same installation. Use --no-open to print the local paths instead. No account, public port, model API key, cloud upload, telemetry, automatic dependency installation or host configuration edit is required. The host model has its own data handling and pricing. For strictly local work choose a local host model, set I2P_OFFLINE=1 before launch and turn off Agent submissions on Home. The installer contains the pinned private runtime. Distribute it only where authorized. Maintainers with access to Core can build it using npm run build:desktop.
+The installer verifies the desktop files and opens the local workspace. Run it again to reopen it. Use --no-open to print local paths. Install Node 20+ and Python 3.10+. The host supplies its own model. Installation and browsing do not start a remote job.
+
+Engineering requires the remote service at https://foreverthinking.cn. The two project tools send a concise brief, design parameters, selected product IDs, relevant observations, review actions and any supplied inspection facts over HTTPS. Keep source images, conversations, secrets, identifying information and unrelated files out of tool arguments. Use the host to interpret images. Never send paths or entire workspaces. If transmission is declined or the service is unavailable, stop engineering. You can still browse existing work. No local CAD fallback or implicit upload of an old project.
+
+The client stores a random private workspace key for the service origin. Keep the folder private. The service keeps temporary state for 24 hours of inactivity by default. Older local projects and expired remote projects remain viewable locally. Use a new target and a new review for further engineering. Back up the original workspace before upgrading.
 
 ## Connect once
 
@@ -17,7 +21,7 @@ node skills/image2project/scripts/image2project.mjs local --open
 node skills/image2project/scripts/image2project.mjs project-check
 ~~~
 
-Python 3 is required. Use Python 3.10+ for full workflows. Local CAD and drawings require the reviewed CadQuery/OCP, ezdxf and ReportLab installation. A missing dependency must leave the affected operation unavailable. No cloud fallback. WorkBuddy and other hosts need a local runtime and permission for stdio or CLI. An isolated remote shell will create files on the remote host.
+Use I2P_OFFLINE=1 to block remote calls and field submissions. This leaves local viewing available. The setting does not govern the host model or browser links.
 
 ## One product per project
 
