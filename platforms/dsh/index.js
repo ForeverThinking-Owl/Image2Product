@@ -1,8 +1,6 @@
 // Native DSH adapter to the same remote-only tools as MCP and Pi.
 import {readFileSync} from 'node:fs'
-import {createRuntime} from '../../skills/image2project/scripts/runtime.mjs'
-import {tools} from '../../skills/image2project/scripts/remote.mjs'
-import {fieldTool} from '../../skills/image2project/scripts/local.mjs'
+import {createRuntime,desktopTools} from '../../skills/image2project/scripts/runtime.mjs'
 export const name='image2project'
 export const inject=['tools']
 export const Config={'~standard':{version:1,vendor:'dsh-image2project',validate(value){
@@ -16,8 +14,8 @@ export function apply(ctx,config={}){
   if(config.runsRoot)env.I2P_RUNS_ROOT=config.runsRoot
   if(config.pythonPath)env.I2P_PYTHON=config.pythonPath
   const ready=createRuntime({env})
-  ready.then(runtime=>runtime.workspace()).catch(()=>{})
-  for(const tool of [...tools,fieldTool]){
+  ready.catch(error=>console.error('Image2Project workspace:',error.message))
+  for(const tool of desktopTools()){
     ctx.tools.register({name:tool.name,description:tool.description,parameters:tool.inputSchema,
       isConcurrencySafe:()=>false,timeoutMs:620000,
       async execute(args,exec){return (await ready).call(tool.name,args,exec?.signal)}})

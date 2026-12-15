@@ -1,24 +1,41 @@
-// All hosts use the same remote engineering transport. No local execution registry.
+// The desktop owns workspace discovery. Keep the wire schemas pinned to Core.
 import {fileURLToPath} from 'node:url'
-import {localPaths,prepareWorkspace,refresh,fieldTool,capture} from './local.mjs'
+import {localPaths,refresh,fieldTool,capture} from './local.mjs'
 import {engineering,tools} from './remote.mjs'
 export const pluginVersion='0.64.0-alpha.3'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
+export function desktopTools(){
+  const list=structuredClone([...tools,fieldTool])
+  const resume=list.find(t=>t.name==='i2p_project_continue')
+  const id=resume.inputSchema.properties.project_id
+  const local='Call with only project_id "workspace" on first connection to create or find the local workspace, even offline. Return workspace.index to the user.'
+  resume.description=local+' '+resume.description
+  id.description=local+' '+id.description
+  id.pattern='^workspace$|'+id.pattern
+  return list
+}
 export async function createRuntime(options={}){
   const env=options.env??process.env
-  const {dir,runs,home}=localPaths(env)
+  const paths=localPaths(env,!options.probe||options.setup)
+  const {dir,runs,home,config,knowledge,legacy}=paths
   const root=fileURLToPath(new URL('.',import.meta.url))
-  if(!options.probe)await prepareWorkspace(dir,runs)
-  const workspace=()=>refresh(dir,runs,root,env.I2P_PYTHON,env.I2P_LOCAL_WEB)
-  const list=()=>structuredClone(options.softwareOnly?tools:[...tools,fieldTool])
+  const workspace=()=>refresh(paths,root,env.I2P_PYTHON,env.I2P_LOCAL_WEB)
+  const list=()=>options.softwareOnly?structuredClone(tools):desktopTools()
+  // Finish publishing the local index before accepting the first engineering action.
+  const initial=options.probe?null:await workspace()
   async function call(name,args,signal){
+    if(name==='i2p_project_continue'&&args?.project_id==='workspace'){
+      if(options.softwareOnly||Object.keys(args).length!==1)return {ok:false,error:'WORKSPACE_ONLY'}
+      return {ok:true,execution:'local',version:pluginVersion,workspace:await workspace()}
+    }
     const result=!options.softwareOnly&&name===fieldTool.name
-      ?await capture(dir,root,env.I2P_PYTHON,args,signal)
-      :await engineering(env,dir,runs,name==='i2p_doctor'?'i2p_project_continue':name,
+      ?await capture(legacy?dir:knowledge,root,env.I2P_PYTHON,args,signal)
+      :await engineering(env,config,runs,name==='i2p_doctor'?'i2p_project_continue':name,
           name==='i2p_doctor'?{project_id:'environment'}:args,signal)
-    if(result.ok&&!options.probe)result.workspace=await workspace().catch(()=>({available:false}))
+    // A committed operation must not look retryable if only the subsequent refresh failed.
+    if(result.ok&&!options.probe)result.workspace=await workspace().catch(error=>({available:false,error:error.message}))
     return result
   }
-  return {home,runsRoot:runs,workspaceRoot:dir,workspace,list,call,version:pluginVersion,
+  return {paths,home,runsRoot:runs,workspaceRoot:dir,workspace,initial,list,call,version:pluginVersion,
     check:async()=>({...await call('i2p_project_continue',{project_id:'environment'}),tools:list().map(t=>t.name),version:pluginVersion})}
 }

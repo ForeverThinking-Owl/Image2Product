@@ -15,16 +15,18 @@ async function main() {
     return
   }
   if (command === '--help' || command === 'help') {
-    process.stdout.write('Image2Project\n  image2project --version\n  image2project doctor\n  image2project tools\n  image2project call <i2p_tool> [--input <json-file|-> | --json <object>]\n  image2project local [--open]\n  image2project project-check\n  image2project project --input <json-file|->\n  image2project project-mcp\n  image2project mcp-config [--project | --full]\n  image2project mcp [--full]\n')
+    process.stdout.write('Image2Project\n  image2project --version\n  image2project doctor\n  image2project tools\n  image2project call <i2p_tool> [--input <json-file|-> | --json <object>]\n  image2project workspace\n  image2project local [--open]\n  image2project project-check\n  image2project project --input <json-file|->\n  image2project project-mcp\n  image2project mcp-config [--project | --full]\n  image2project mcp [--full]\n')
     return
   }
+  if (command === '--version') { process.stdout.write(pluginVersion + '\n'); return }
   const mcp=['mcp','mcp-config'].includes(command)
   if(mcp && (rest.length>1 || (rest.length && !['--project','--full'].includes(rest[0])))) throw Error('Invalid MCP option')
   const projectMode=['local','project','project-mcp','project-check'].includes(command) ||
     (mcp && rest[0]!=='--full' && (rest[0]==='--project' || process.env.I2P_PROJECT_ONLY!=='0'))
-  const runtime=await createRuntime(projectMode ? {
-    env:{...pluginEnv(),I2P_PROJECT_ONLY:'1'},probe:command==='project-check'||command==='local'
-  } : mcp ? {env:{...process.env,I2P_PROJECT_ONLY:'0'}} : {})
+  if(command==='workspace'&&rest.length)throw Error('Use workspace without arguments')
+  const probe=['project-check','local','mcp-config','workspace'].includes(command)
+  const env=projectMode?pluginEnv():process.env
+  const runtime=await createRuntime({env,probe,setup:command!=='mcp-config'})
   if(command==='local'||command==='mcp-config'){
     const {configuration,localHome}=await import('./local.mjs')
     const config=configuration(runtime,fileURLToPath(import.meta.url),projectMode)
@@ -39,13 +41,12 @@ async function main() {
     if(!result.ok)process.exitCode=1
     return
   }
-  if (command === '--version') { process.stdout.write(runtime.version + '\n'); return }
+  if (command === 'workspace') return print(await runtime.call('i2p_project_continue',{project_id:'workspace'}))
   if (command === 'mcp'||command==='project-mcp') {
-    if(projectMode)runtime.workspace().catch(()=>{})
     await serve(runtime)
     return
   }
-  if (command === 'tools') { print({ version: runtime.version, runs_root: runtime.runsRoot, workspace: runtime.workspaceRoot, tools: runtime.list() }); return }
+  if (command === 'tools') { print({ version: runtime.version, runs_root: runtime.runsRoot, workspace: runtime.workspaceRoot, index: runtime.initial.index, tools: runtime.list() }); return }
   let name, args = {}
   if (command === 'doctor' && rest.length === 0) name = 'i2p_doctor'
   else if ((command === 'call'||command==='project') && rest.length) {

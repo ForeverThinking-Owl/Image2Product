@@ -20,7 +20,10 @@ from contribute import Notebook
 from inspection import evidence, submit
 
 os.umask(0o077)
-DOCS = directory(ROOT,"Documents",True)
+CONFIG, DOCS, NOTEBOOK = (Path(x).resolve(strict=True) for x in sys.argv[6:9])
+if DOCS.name not in ("Resources","Documents") or directory(ROOT,DOCS.name)!=DOCS:
+    raise ValueError("Invalid reference directory")
+KNOWLEDGE_DIR = directory(ROOT,"Knowledge")
 LABELS = ROOT/"catalog.json"
 INDEX = ROOT/"index.html"
 SESSION = ROOT/".workspace-session"
@@ -28,7 +31,12 @@ TEMPLATE = Path(__file__).with_name("workspace.html").read_text(encoding="utf-8"
 CATALOG = CORE/"catalog.json"
 if not CATALOG.exists():
     CATALOG = CORE.parents[2]/"node_modules/image2project-core/engine/domain/src/i2p_math/knowledge/catalog.json"
-KNOWLEDGE = json.loads(CATALOG.read_text(encoding="utf-8"))["entries"]
+# Publish a versioned reference copy without replacing user notes or trusting edits.
+catalog_bytes = CATALOG.read_bytes()
+KNOWLEDGE = json.loads(catalog_bytes)["entries"]
+reference = KNOWLEDGE_DIR/("catalog-"+hashlib.sha256(catalog_bytes).hexdigest()[:16]+".json")
+if not os.path.lexists(reference):
+    atomic(reference,catalog_bytes)
 TYPES = {"html":"text/html", "csv":"text/plain", "json":"application/json", "pdf":"application/pdf",
          "svg":"image/svg+xml", "glb":"model/gltf-binary", "step":"application/step", "dxf":"application/dxf",
          "png":"image/png", "jpg":"image/jpeg", "webp":"image/webp","jpeg":"image/jpeg","txt":"text/plain","md":"text/plain","stp":"application/step"}
@@ -121,14 +129,14 @@ def import_reference(name, source, size):
     content = source.read(size)
     if len(content)!=size:
         raise ValueError("Incomplete reference")
-    target = directory(ROOT,"Documents")/name
+    target = directory(ROOT,DOCS.name)/name
     with target.open("xb") as f:
         f.write(content)
 
 
 def documents(files):
     # Only opt-in reference files. Never open links, scripts, settings or journals.
-    directory(ROOT,"Documents")
+    directory(ROOT,DOCS.name)
     rows = []
     for folder,children,names in os.walk(DOCS,followlinks=False):
         base = Path(folder)
@@ -229,9 +237,13 @@ def render(url, offline=False):
     data["references"] = str(DOCS)
     if offline:
         data["local"] = {k:v[0].as_uri() for k,v in files.items()}
-    config = ROOT/"image2project.mcp.json"
-    if config.exists() and offline:
-        data["config"] = json.loads(read(config,limit=32768))
+    config = CONFIG/"image2project.mcp.json"
+    receipt = CONFIG/"image2project.mcp.json.sha256"
+    if offline and receipt.exists():
+        try:
+            data["config"] = json.loads(read(config,read(receipt,limit=64).decode(),limit=32768))
+        except INVALID:
+            pass  # A customized or missing config belongs to the user.
     payload = json.dumps(data,ensure_ascii=False,allow_nan=False,separators=(",",":")).replace("<","\\u003c")
     return TEMPLATE.replace("/*WORKSPACE*/null",payload).encode(), files
 
@@ -289,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0<length<=8*1024*1024:
                     return self.respond(413)
                 try:
-                    result=submit(RUNS,ROOT,sys.argv[5],json.loads(self.rfile.read(length)))
+                    result=submit(RUNS,CONFIG,sys.argv[5],json.loads(self.rfile.read(length)))
                 except INVALID + (csv.Error,AttributeError,subprocess.SubprocessError):
                     return self.respond(409)
                 s.last=time.monotonic()
@@ -301,7 +313,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     from i2p_domain.contribution import decode, encode
                     data=decode(self.rfile.read(length))
-                    book=Notebook(ROOT)
+                    book=Notebook(NOTEBOOK)
                     try:
                         result=book.action(data)
                     finally:

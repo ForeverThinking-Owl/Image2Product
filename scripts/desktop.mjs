@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {createHash} from 'node:crypto'
+import {installation} from '../skills/image2project/scripts/local.mjs'
 import {clientFiles} from './client-files.mjs'
 
 export const installerName='Image2Project-G44.mjs'
@@ -22,5 +23,5 @@ export async function desktopSource(dist) {
   }
   const payload=JSON.stringify({version,files,blobs})
   const installer=await fs.readFile(new URL('./install-local.mjs',import.meta.url),'utf8')
-  return installer.replace('/*BUNDLE*/null',()=>payload)
+  return installer.replace('/*INSTALLATION*/null',()=>installation.toString()).replace('/*BUNDLE*/null',()=>payload)
 }

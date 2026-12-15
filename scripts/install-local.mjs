@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Local installer. The build supplies a file table with independent SHA-256 identities.
 import fs from 'node:fs/promises'
+import disk from 'node:fs'
 import {createHash} from 'node:crypto'
 import {homedir} from 'node:os'
 import path from 'node:path'
@@ -9,8 +10,6 @@ const bundle=/*BUNDLE*/null
 if (!bundle || Number(process.versions.node.split('.')[0])<20) throw Error('Use the complete installer with Node 20+')
 const options=process.argv.slice(2)
 if(options.length>1||options.some(s=>!['--no-open','--version','--verify'].includes(s)))throw Error('Unknown option')
-const home=path.resolve(process.env.I2P_HOME||path.join(homedir(),'.image2project'))
-const parent=path.join(home,'plugins')
 const digest=data=>createHash('sha256').update(data).digest('hex')
 if(!/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(bundle.version))throw Error('Invalid version')
 for(const [rel,id] of Object.entries(bundle.files)){
@@ -26,12 +25,20 @@ if(options.includes('--verify')||options.includes('--version')){
   console.log(options.includes('--version')?bundle.version:JSON.stringify({version:bundle.version,files:Object.keys(bundle.files).length,verified:true}))
   process.exit(0)
 }
+const installation=/*INSTALLATION*/null
 const dshPython=path.join(process.env.DSH_HOME||path.join(homedir(),'.dsh'),'dsh-runtimes','dsh-primary-runtime','dependencies','python',process.platform==='win32'?'python.exe':'bin/python3')
 const python=process.env.I2P_PYTHON||((await fs.stat(dshPython).catch(()=>null))?.isFile()?dshPython:process.platform==='win32'?'python':'python3')
 const probe=spawnSync(python,['-IB','-c','import csv, sqlite3, sys;sys.exit(sys.version_info<(3,10))'],{timeout:8000})
 if(probe.status!==0)throw Error('Use Python 3.10+ with SQLite or set I2P_PYTHON to its absolute path.')
+const {home,runtime}=installation(process.env,homedir(),path,disk,true)
+for(const folder of [home,runtime]){
+  await fs.mkdir(folder,{recursive:true,mode:0o700})
+  if(!(await fs.lstat(folder)).isDirectory())throw Error('Invalid installation directory')
+}
+const parent=path.join(runtime,'plugins')
 const root=path.join(parent,bundle.version+'-'+digest(JSON.stringify(bundle.files)).slice(0,12))
 await fs.mkdir(parent,{recursive:true,mode:0o700})
+if(!(await fs.lstat(parent)).isDirectory())throw Error('Invalid plugin parent')
 const exists=await fs.lstat(root).catch(e=>{if(e.code!=='ENOENT')throw e})
 if (exists && !exists.isDirectory())throw Error('Invalid plugin folder')
 const tmp=exists?null:await fs.mkdtemp(path.join(parent,'install-'))
@@ -51,5 +58,5 @@ try{
 const plugin=path.join(root,'image2project-plugin')
 const entry=path.join(plugin,'skills/image2project/scripts/image2project.mjs')
 console.log(JSON.stringify({plugin,dsh:path.join(root,'dsh-image2project')},null,2))
-const result=spawnSync(process.execPath,[entry,'local',...(process.argv.includes('--no-open')?[]:['--open'])],{stdio:'inherit'})
+const result=spawnSync(process.execPath,[entry,'local',...(process.argv.includes('--no-open')?[]:['--open'])],{stdio:'inherit',env:{...process.env,I2P_HOME:home}})
 process.exitCode=result.status??1

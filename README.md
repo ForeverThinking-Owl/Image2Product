@@ -8,7 +8,7 @@ Use [Contribute](docs/WORKSPACE.md#field-experience) to share a measurement, emp
 
 ## Local workspace and required remote engineering
 
-Use the [desktop workflow](docs/WORKSPACE.md) for the desktop edition. Run the supplied local installer with Node 20+ on the computer that should own the files. The plugin opens a bilingual workspace with project selection, revision history, drawings, BOM, inspection records, reference files and searchable engineering knowledge. The engineering service is required for every design action and export. Read the [data boundary](docs/LOCAL-RUNTIME.md) before use. The host supplies its own model.
+Use the [desktop workflow](docs/WORKSPACE.md) for the desktop edition. Run the supplied local installer with Node 20+ on the computer that should own the files. The Agent prepares the local workspace on first connection. Use `i2p_project_continue` with only `{"project_id":"workspace"}` or `image2project workspace` to retrieve the paths offline. The plugin opens a bilingual workspace with project selection, revision history, drawings, BOM, inspection records, reference files and searchable engineering knowledge. The engineering service is required for every design action and export. Read the [data boundary](docs/LOCAL-RUNTIME.md) before use. The host supplies its own model.
 
 ## Shared engineering service
 
@@ -209,6 +209,6 @@ npm run verify
 
 Install the pinned private Core dependency first. Core is a build-time dependency. Only the static knowledge catalog and the field note contract are included from that dependency. Host-specific adapters live in `platforms/`; discovery manifests required at the root by their hosts remain there. `npm run build:packages` produces four local directories including a self-contained DSH installation at `dist/dsh-image2project/`. Install DSH from that folder, not the adapter source directory. The repository contains implementation, required resources, current documentation and build tools. Local builds are not published. Generated projects, temporary development fixtures and verification artifacts stay outside source control.
 
-Fresh installations use ~/Image2Project/Projects. Existing project journals remain available for browsing. See [installation and retention](docs/WORKSPACE.md).
+Fresh installations separate Runtime, Workspace and Config under Image2Project. The workspace contains index.html, Projects, Knowledge and Resources. Existing project journals remain available for browsing. See [installation and retention](docs/WORKSPACE.md).
 
 MIT License.

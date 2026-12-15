@@ -4,12 +4,12 @@ Image2Project runs locally as a plugin of the user's agent. The host supplies th
 
 ## Start the plugin
 
-Use one [host entry point](PLATFORMS.md). Engineering requires the remote service at https://foreverthinking.cn. The two project tools send a concise brief, design parameters, selected product IDs, relevant observations, review actions and any supplied inspection facts over HTTPS. Keep source images, conversations, secrets, identifying information and unrelated files out of tool arguments. Use the host to interpret images. Never send paths or entire workspaces. If transmission is declined or the service is unavailable, stop engineering. You can still browse existing work. No local CAD fallback or implicit upload of an old project.
+Use one [host entry point](PLATFORMS.md). On first connection the desktop Agent calls `i2p_project_continue` with only `{"project_id":"workspace"}` to locate or initialize the local workspace. Return `workspace.index`. This desktop-only request works offline and never enters the engineering queue. Engineering requires the remote service at https://foreverthinking.cn. The two project tools send a concise brief, design parameters, selected product IDs, relevant observations, review actions and any supplied inspection facts over HTTPS. Keep source images, conversations, secrets, identifying information and unrelated files out of tool arguments. Use the host to interpret images. Never send paths or entire workspaces. If transmission is declined or the service is unavailable, stop engineering. You can still browse existing work. No local CAD fallback or implicit upload of an old project.
 
 From an extracted portable plugin use these commands. For the standalone Skill use scripts/image2project.mjs in its own directory.
 
 ~~~sh
-node skills/image2project/scripts/image2project.mjs project-check
+node skills/image2project/scripts/image2project.mjs workspace
 node skills/image2project/scripts/image2project.mjs mcp-config --project
 node skills/image2project/scripts/image2project.mjs project --input request.json
 ~~~
