@@ -87,3 +87,16 @@ class Projects:
             require(re.fullmatch("[a-zA-Z0-9_][a-zA-Z0-9_.-]*",name) and re.fullmatch("[a-f0-9]{64}",digest))
             read(folder/name,digest)
         return folder
+
+
+def review_file(folder,doc):
+    """Open only the private decision file bound to this immutable revision."""
+    digest = doc["review_file_sha256"]
+    require(re.fullmatch("[0-9a-f]{64}",digest))
+    path = folder/("review-"+digest+".json")
+    try:
+        report = json.loads(read(path,digest))
+        require(report["report_sha256"]==doc["review_sha256"])
+        return path,report
+    except (KeyError,ValueError,OSError,TypeError) as exc:
+        raise ValueError("REVIEW_INTEGRITY_FAILED") from exc

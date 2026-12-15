@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process'
 import {isDeepStrictEqual} from 'node:util'
 import {buildPackages} from './package.mjs'
 import {desktopSource,installerName} from './desktop.mjs'
-import {clientFiles} from './client-files.mjs'
+import {clientFiles,desktop} from './client-files.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const dist=path.join(root,'dist'),work=path.join(root,'build')
@@ -39,7 +39,7 @@ async function verify(dir){
   const version=(await read(path.join(root,'VERSION'))).trim()
   const lock=JSON.parse(await read(path.join(root,'skills/image2project/scripts/core.lock.json')))
   const installer=path.join(dir,installerName)
-  if(meta.schema!==schema||meta.version!==version||!isDeepStrictEqual(meta.core,lock)||
+  if(meta.schema!==schema||meta.version!==version||!isDeepStrictEqual(meta.core,lock)||!isDeepStrictEqual(meta.local_core,desktop.core)||
      !isDeepStrictEqual(await inventory(dir,lock),meta.files)||
      await read(installer)!==await desktopSource(dir))throw Error('Build inventory mismatch')
   const result=JSON.parse(execFileSync(process.execPath,[installer,'--verify'],{encoding:'utf8'}))

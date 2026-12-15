@@ -15,16 +15,17 @@ export async function buildPackages(dist) {
   const version = manifest.version
   const writeJSON = (file, value) => fs.writeFile(file, JSON.stringify(value, null, 2) + '\n')
   const lock = JSON.parse(await fs.readFile(path.join(skill,'scripts','core.lock.json'),'utf8'))
-  if (manifest.devDependencies['image2project-core'] !== 'git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+lock.commit) {
+  const local=desktop.core
+  if (manifest.devDependencies['image2project-core'] !== 'git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+local.commit) {
     throw Error('Core dependency and lock disagree')
   }
-  const verifiedCore=new Set(await verifyCore(lock))
+  const verifiedCore=new Set(await verifyCore(local))
   const corePackage=JSON.parse(await fs.readFile(path.join(coreRoot,'package.json')))
-  if(corePackage.version!==lock.version)throw Error('Core package version mismatch')
+  if(corePackage.version!==local.version)throw Error('Core package version mismatch')
   await verifyRelease(root, version)
   // The client has distinct network disclosures but must match Core argument contracts.
   const descriptor=(await createProjectService({runsRoot:root})).describe()
-  if(descriptor.version!==lock.version || descriptor.protocol!==lock.protocol)throw Error('Core protocol or version mismatch')
+  if(descriptor.version!==local.version || descriptor.protocol!==local.protocol || local.protocol!==lock.protocol)throw Error('Core protocol or version mismatch')
   const live=descriptor.tools
   const publicTools=JSON.parse(await fs.readFile(path.join(skill,'scripts/engineering.json'),'utf8'))
   const shape=tools=>JSON.parse(JSON.stringify(tools.map(({name,inputSchema})=>({name,inputSchema})),
@@ -128,5 +129,5 @@ export async function buildPackages(dist) {
       '- Use the installed Image2Project CLI connector on the desktop. If image2project is not available, stop and ask the user to install the CLI. This package does not support mobile/cloud execution.'))
   const outputs = [portable, standalone, doubao, dsh]
   for (const folder of outputs) await clientFiles(folder, lock)
-  return {version,core:lock,cli}
+  return {version,core:lock,local_core:local,cli}
 }

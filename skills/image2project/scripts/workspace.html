@@ -84,6 +84,7 @@ header{min-height:68px}header>span{font-weight:550}.title{margin:25px 0 18px}.ti
 .measureGrid label{display:grid;gap:6px;font-size:13px}.measureGrid select,.measureGrid input{width:100%;min-width:0}
 .evidenceRow{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 0;border-top:1px solid #dee6df}
 .evidenceRow a{color:#16533f;font-size:13px;text-decoration:underline}
+.reviewGrid{display:grid;gap:8px 24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));margin:16px 0}.reviewGrid .row{gap:8px;flex-wrap:wrap;border-bottom:1px solid #dde5dd;padding:8px 0}
 </style></head><body>
 <aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.64.0-alpha.3</small></div></aside>
 <main><header></header><div id="notice"></div><div id="view"></div></main>
@@ -484,6 +485,26 @@ function bindMeasurements(p,v){
   finally{btn.disabled=false}
  }
 }
+function engineeringPanel(v){
+ if(v.reviewWarning)return '<p class="danger">'+t('Review integrity check failed. Restore the original report.','审阅报告校验失败，请恢复原始报告。')+'</p>'
+ const r=v.decision
+ if(!r)return ''
+ const area={geometry:t('Geometry','几何'),structure:t('Structure','结构'),material:t('Material','材料'),manufacturing:t('Process','工艺'),assembly:t('Assembly','装配'),cost:t('Cost','成本'),inspection:t('Inspection plan','检验计划'),evidence:t('Evidence','证据')}
+ const labels={FAIL:t('Failed','不满足'),INCOMPLETE:t('Incomplete','缺少依据'),WITHIN_ASSUMPTIONS:t('Conditional','条件内满足'),REVIEW:t('Review','需复核'),NOT_APPLICABLE:t('N/A','不适用')}
+ const state=k=>'<span class="badge '+(k==='WITHIN_ASSUMPTIONS'?'':'warm')+'">'+esc(labels[k]||k)+'</span>'
+ const key=v.key+'review/engineering.json'
+ const mm=x=>Number.isFinite(x)?esc(Number(x.toPrecision(6)))+' mm':'—'
+ let html='<section><div class="row"><h2>'+t('Engineering review','工程审阅')+' · V'+esc(v.number)+'</h2>'+state(r.status)+'</div>'
+ html+='<p class="sub">'+esc(r.count)+t(' checks · ',' 项检查 · ')+esc(r.triggered)+t(' workspace rules triggered. Design only.',' 条工作区规则触发。仅用于设计复核。')+'</p>'
+ html+='<div class="reviewGrid">'+Object.entries(r.areas).map(([k,value])=>'<div class="row"><b>'+esc(area[k]||k)+'</b>'+state(value)+'</div>').join('')+'</div>'
+ if(r.loads.length){
+  html+='<details><summary>'+t('Deflection and margin','挠度与裕量')+'</summary>'
+  for(const load of r.loads)html+='<p><b>'+esc(load.target)+'</b> '+state(load.status)+'<br>'+t('Deflection ','挠度 ')+mm(load.value)+t(' · Limit ',' · 限值 ')+mm(load.limit)+t(' · Margin ',' · 裕量 ')+mm(load.margin)+'</p>'
+  if(r.more)html+='<p>'+t('See all spans in the report.','其余构件见完整报告。')+'</p>'
+  html+='</details>'
+ }
+ return html+'<a class="btn" target="_blank" rel="noopener" href="'+esc(data.offline?data.local[key]:key)+'">'+t('Full report · JSON','完整报告 · JSON')+'</a></section>'
+}
 function home(p,v){
  const done=v.files.length>0
  const cards=[
@@ -494,6 +515,7 @@ function home(p,v){
  if(p.selection?.target_id)html+='<p class="sub">'+t('Source / product','来源 / 产品')+'　'+esc(p.selection.source_id)+' / '+esc(p.selection.target_id)+'</p>'
  if(v.damaged)html+='<p class="danger">'+t('Delivery integrity failed. Recheck in your agent.','交付文件完整性检查失败，请在 Agent 中复核。')+'</p>'
  html+='<div class="start" style="margin-top:14px">'+anchor(v,'','btn',t('Original review','原始方案'))+'<a class="btn" target="_blank" rel="noopener" href="'+esc(data.offline?data.local[v.key+'review/project.json']:v.key+'review/project.json')+'">'+t('Design record','设计记录')+'</a></div>'
+ html+=engineeringPanel(v)
  if(done)html+='<details><summary>'+t('Delivery folder','交付文件夹')+'</summary><pre>'+esc(v.folder)+'</pre></details><h2>'+t('Engineering documents','工程资料')+'</h2><div class="cards">'+cards.filter(([n])=>v.files.includes(n)).map(([n,label,i])=>anchor(v,n,'card','<div class="tile">'+icon(i)+'</div><span><b>'+label+'</b><small>'+n+'</small></span>')).join('')+'</div>'
  else html+='<section><h3>'+t('Review before export','复核后导出')+'</h3><p>'+t('Open the proposal and continue in your agent with the project ID.','请先查看方案，使用项目 ID 在 Agent 中继续修改、复核和导出。')+'</p></section>'
  html+=inspectionPanel(p,v)

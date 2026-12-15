@@ -14,7 +14,8 @@ sys.path.insert(0, str(HERE))
 from library import Projects as Mirror, read, project_parent, directory, atomic, is_local
 
 ROOT, WORKSPACE = (Path(s).resolve(strict=True) for s in sys.argv[1:3])
-LOCK = json.loads(read(HERE/"core.lock.json"))
+SPEC = json.loads(read(HERE/"desktop.lock.json"))
+LOCK = SPEC["core"]
 MARKER = ".local-core"
 
 
@@ -24,8 +25,7 @@ def require(condition, reason):
 
 
 def kernel():
-    spec = json.loads(read(HERE/"desktop.lock.json"))
-    require(spec["commit"]==LOCK["commit"],"KERNEL_VERSION_MISMATCH")
+    spec = SPEC
     try:
         base = directory(HERE,"kernel")
     except FileNotFoundError:
@@ -148,6 +148,8 @@ def route(args,start,remote,offline):
     service = (folder/"remote-expiry").is_file() or remote
     action = args.get("reply","").strip().lower()
     query = not start and not {"changes","observations","inspection"}.intersection(args)
+    if action in ("engineering review","工程审阅","审阅报告","refresh rules","刷新规则"):
+        return dict(ok=False,error="LOCAL_REVIEW_REQUIRES_LOCAL_PROJECT")
     if query and (offline or not service or action in ("history","历史")):
         if action in ("","status","resume","history","查看","恢复","历史","状态"):
             return snapshot(store,args)
@@ -199,7 +201,7 @@ def run(start,args,node,offline,remote):
         if chosen is not None:
             return chosen
     base = kernel()
-    from i2p_application import projects as app
+    from session import Session
     from i2p_storage.projects import Projects
     from i2p_connectors.adapters import component_cad
     from i2p_math.execution import execute_standard
@@ -223,11 +225,6 @@ def run(start,args,node,offline,remote):
             require("desktop_core" in doc,"LOCAL_OWNER_REQUIRED")
             return doc
 
-        def commit(self,data,page,claims=()):
-            doc = json.loads(data)
-            doc["desktop_core"] = LOCK
-            return super().commit(app.encode(doc),page,claims)
-
     configuration = dict(pythonPath=sys.executable,cadPythonPath=os.environ.get("I2P_CAD_PYTHON",""))
     env = dict(schema_version="i2p-project-environment/1.0",node=node,storage="local",cad="unchecked")
     if check:
@@ -248,9 +245,7 @@ def run(start,args,node,offline,remote):
     elif "inspection" in args:
         require("expected_revision" in args,"REVISION_REQUIRED")
     runtime = json.loads(read(base/"viewer.json"))
-    def dispatch(operation,request):
-        return app.dispatch(Desktop,operation,ROOT,request,runtime=runtime,configuration=configuration,
-                            environment=env,guarded=True,guided=guided=="guided")
+    dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided").dispatch
     result = dispatch("project_start" if start else "project_continue",args)
     task = result.pop("export_task",None)
     if task:
@@ -263,20 +258,6 @@ def run(start,args,node,offline,remote):
             reason = str(exc)[:400] if isinstance(exc,ValueError) else "Check the local CAD and drawing dependencies."
             result = dispatch("project_publish",dict(publish,error=reason))
             result.update(ok=False,error=reason,exported=False)
-    # Read only the revision that produced this handoff, even under concurrent hosts.
-    if result.get("ok") and "project_id" in result:
-        try:
-            pin, doc = Desktop(ROOT,result["project_id"]).load()
-            if doc["revision"]==result.get("revision"):
-                ir = doc["product_ir"]
-                loads = ir.get("loads",[])
-                keys = ("target","metric","algorithm","unit","basis","boundary","load_basis",
-                        "load_N","span_mm","result_mm","limit","margin_mm","status","missing")
-                result["calculation"] = dict(revision_sha256=pin,core=doc["desktop_core"]["commit"],
-                    status=ir["engineering_status"],blockers=ir.get("blockers",[]),
-                    load_count=len(loads),loads=[{k:r[k] for k in keys if k in r} for r in loads[:12]])
-        except (ValueError,OSError,KeyError):
-            result["calculation_unavailable"] = True
     return result
 
 

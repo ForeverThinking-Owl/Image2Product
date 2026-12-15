@@ -19,3 +19,35 @@ New projects have a .local-core owner record and immutable revision files in the
 I2P_PROJECT_BACKEND=remote is an operator compatibility setting for deliberately creating or restoring v1 projects. It never moves a local project. An unrecognized project ID fails closed in normal mode. Legacy requests may send the brief, parameters, selections, observations, actions and supplied measurements. Do not include images, local paths, credentials or conversations. Keep separate authorized origins and credentials. A replacement service cannot restore an old session.
 
 New notebooks default to local storage. Existing automatic sharing choices are preserved separately for knowledge and requests. Review the switches on Home. Enable I2P_OFFLINE=1 before launch to block plugin service traffic and submissions. Restart the host and viewer when changing these settings. Model calls, browser links and host network policies are separate.
+
+## Review and workspace advisories
+
+Use i2p_project_continue with the project ID and reply "engineering review" or "工程审阅". A normal guided handoff includes a summary under engineering_review. A review query or full view includes all checks, citations, missing evidence and scoped matches. The report is design-only. The audit command checks deliveries and specimen history separately. No decision authorizes production.
+
+The desktop records a verified report next to the journal and keeps its digest in the revision. The report contains private rule text and must stay out of shared folders. Back up the entire project store. An older revision without a report is labeled RECONSTRUCTED and uses only built-in guidance. Inspect review_binding for the revision and evaluating Core commit. A read never attaches current private rules retroactively.
+
+An optional UTF-8 Knowledge/engineering-rules.json under the returned workspace root supplies local rules. It is read on design changes, explicit refresh and approval. Private notes and submissions are never imported automatically. Use at most 128 KiB and 32 rules. The following example demonstrates syntax with a synthetic test value. Replace it with your own scoped evidence before use.
+
+~~~json
+{
+  "schema_version": "i2p-experience-rules/1.0",
+  "rules": [
+    {
+      "id": "shop.span.review",
+      "version": "1",
+      "source": "Demonstration only",
+      "evidence": "Synthetic comparison for a test workspace",
+      "scope": {"material_id": "EGGER_P2_18", "role": "divider"},
+      "metric": "span_mm",
+      "operator": ">",
+      "threshold": 1000,
+      "unit": "mm",
+      "action": "Compare a supported alternative using the same design load."
+    }
+  ]
+}
+~~~
+
+Use unique IDs and change the version when revising a rule. The scope requires one or more exact matches on material_id, role or target (the part ID). Conditions combine with AND. Use span_mm, thickness_mm, deflection_mm or margin_mm and one of <, <=, >, >=. Missing inputs remain visible even when another part triggers the rule. A catalog material match is tentative. No expressions, scripts or arbitrary fields are evaluated. Local advice cannot make a failed check pass.
+
+After changing the file, request "refresh rules" or "刷新规则" with the displayed guide.resume and a fresh request_id. Changed results create a new draft even for a previously reviewed design. Review that draft before explicit approval. Repeating an unchanged refresh creates no revision. If the file is malformed, correct it before editing. Removing the file and refreshing removes its rules from the new draft only. A damaged archived report requires restoring its original bytes from backup.

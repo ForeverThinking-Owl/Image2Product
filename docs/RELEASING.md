@@ -1,6 +1,6 @@
 # Release engineering
 
-The desktop and Cloud ship as a coordinated product version. Core has a separate version, protocol, commit and runtime digest. A packaging change must leave the Core pin intact. See [Core upgrades](CORE-SERVICE.md) for engine changes.
+The desktop and Cloud ship as a coordinated product version. Core has a separate version, protocol, commit and runtime digest. The local runtime pin in desktop.lock.json can advance independently of the legacy service pin in core.lock.json. Keep both unchanged for a packaging-only change. See [Core upgrades](CORE-SERVICE.md) for engine changes.
 
 ## Prepare a version
 

@@ -15,7 +15,7 @@ from urllib.parse import unquote
 
 ROOT, RUNS, CORE = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from library import Projects, project_parent, directory, read, atomic, is_local
+from library import Projects, project_parent, directory, read, atomic, is_local, review_file
 from contribute import Notebook
 from inspection import evidence, submit
 
@@ -185,6 +185,18 @@ def snapshot():
                 version.update(key=prefix,files=[])
                 files[prefix+"review/project.json"] = (entry/pin/"project.json",pin)
                 files[prefix+"review/index.html"] = (entry/pin/"index.html",doc["page_sha256"])
+                if project["local"] and "review_sha256" in doc:
+                    try:
+                        path,report = review_file(entry,doc)
+                        loads = [dict(target=r["target"],value=r["value"],limit=r["limit"],
+                                      margin=r["margin"],status=r["status"]) for r in report["checks"]
+                                 if r["metric"]=="max_deflection"]
+                        version["decision"] = dict(status=report["status"],count=len(report["checks"]),
+                            areas={k:row["status"] for k,row in report["areas"].items()},
+                            loads=loads[:12],more=len(loads)>12,triggered=report["experience"]["triggered"])
+                        files[prefix+"review/engineering.json"] = (path,doc["review_file_sha256"])
+                    except INVALID + (AttributeError,):
+                        version["reviewWarning"] = True
                 if (entry/("delivery-"+pin)).exists():
                     try:
                         folder = store.delivery(pin)

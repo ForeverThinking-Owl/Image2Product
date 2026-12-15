@@ -45,6 +45,6 @@ Desktop and service storage are independent. Only the recorded owner may advance
 ## Upgrade and rollback
 
 1. Verify changes in Core independently. Run node scripts/integrity.mjs in both a clean checkout and the extracted npm package. Check protocol, version and runtime digest. Inspect dependency changes and journal compatibility.
-2. Commit Core first. Set the exact 40-character Core commit in the desktop devDependency and Cloud dependency and in both lock files. Copy the reviewed protocol, version and runtime_sha256 into skills/image2project/scripts/core.lock.json here and core.lock.json in Cloud. Keep the files identical. Never follow a floating branch.
+2. Commit Core first. The desktop devDependency and desktop.lock.json core entry identify the local engine. Verify every packaged path and digest. The separate core.lock.json is the legacy wire pin and must still match the service. Never advance it as a side effect of a desktop upgrade. The two implementations must support the same wire protocol. BUILD.json records both core (wire) and local_core (execution).
 3. Verify both runtime pins. Test discovery, remote execution, stale edits, export, storage boundaries and failure behavior using an isolated HTTPS service.
-4. To roll back, restore the earlier compatible plugin package and Cloud pin. Retain the project store and receipts. Reopen the applicable revision read-only first. No downgrade or fabrication of evidence is automated.
+4. To roll back, restore the earlier compatible plugin package. Keep the wire pin matched to the actual service. Retain the project store and receipts. Reopen the applicable revision read-only first. No downgrade or fabrication of evidence is automated.

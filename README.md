@@ -14,6 +14,10 @@ Use [one-click setup](docs/INSTALL.md) or ask the local agent to run the verifie
 
 Use the [desktop workflow](docs/WORKSPACE.md) for the desktop edition. Run the supplied local installer with Node 20+ on the computer that should own the files. The Agent prepares the local workspace on first connection. Use `i2p_project_continue` with only `{"project_id":"workspace"}` or `image2project workspace` to retrieve the paths offline. The plugin opens a bilingual workspace with project selection, revision history, drawings, BOM, inspection records, reference files and searchable engineering knowledge. New projects run locally, including calculation and review. CAD export requires local dependencies. Read the [data boundary](docs/LOCAL-RUNTIME.md) before use. The host supplies its own model.
 
+## Engineering review
+
+The local project owner coordinates revisions and approval. Core returns a versioned, deterministic engineering report with eight review areas, per-check evidence and advisory rule matches. Use the existing continuation action with reply "engineering review". See [local rule format and revision behavior](docs/LOCAL-RUNTIME.md#review-and-workspace-advisories).
+
 ## Shared engineering service
 
 [Image2Project-Core](https://github.com/ForeverThinking-Owl/Image2Project-Core) owns the engineering source. This repository owns host adapters, the shared Skill, CLI, MCP and packaging. [Image2Project-Cloud](https://github.com/ForeverThinking-Owl/Image2Project-Cloud) serves existing cloud projects and handles optional field submissions. The desktop owns new project journals. See [service boundaries and upgrades](docs/CORE-SERVICE.md).

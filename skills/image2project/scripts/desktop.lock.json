@@ -1,5 +1,10 @@
 {
-  "commit": "6f0d590a1d5aaf13c8c9abdba6820172e2e967f2",
+  "core": {
+    "commit": "6cfc400416562b91c9b5da2df39ffc6093673a33",
+    "protocol": "i2p-engineering/1.0",
+    "version": "0.64.0-alpha.3",
+    "runtime_sha256": "e8cdb41105d26856d98cfc4fbdb1e0e8daa38eb83f8f505668683bf3e83ead4c"
+  },
   "files": {
     "i2p_application/__init__.py": "cf63bc335155548b1b264a4e752f9b09177f865c5b28c45aede98a066f4e7527",
     "i2p_application/appearance_glb.py": "63f8688e555c1336c1e510331868caa1a3e911a66d207e2cdad7292ce510e4b1",
@@ -14,7 +19,7 @@
     "i2p_application/project_quality.py": "bdf7625094841716d2d86ad0e20ae58b1396209aaf6124eb8a3bd0753e7601e4",
     "i2p_application/project_remnants.py": "a52762a918de00614b14a6b6d7bd814be348cfc98c75229dcd108a23dfbd8a9d",
     "i2p_application/project_visual.py": "0b3a0d79f8468dbee5cae8fe442732b7e6649d889b9d59ca207385b005d21e7f",
-    "i2p_application/projects.py": "d7d25cf6f92e26739a248b135814bf28bedf5688b0fdc9ed35452945e5f4e2cb",
+    "i2p_application/projects.py": "9ddc06f327ad083c8edaece7362fbe453b5b258c0bfb30bce373660a0f9eba93",
     "i2p_application/revisions.py": "41927e442e5d428a9752f03572e8957744fd47ff5d6ff6e611ace21dfa2ba1ca",
     "i2p_connectors/__init__.py": "a13af69881e5a542ea8e656c4012805605e571aa08fc2c28b241281549a71f7f",
     "i2p_connectors/adapters/__init__.py": "ea3710a15a6d4e390169fbd73cb9ac36d66ac91a5de1a3da48ec2cc4bde842b1",
@@ -42,6 +47,8 @@
     "i2p_domain/design_search.py": "a04998a0ed95d584484ef6849fae3cd3155a7152585a144ee61bae3300968af9",
     "i2p_domain/discovery.json": "659388eca7703e332dce2b46eceb0d49919ebe174499d8e8f4287e59b25baa64",
     "i2p_domain/discovery.py": "ffd4b574a392bf66bbaebbc1aa968fc2d55cfc05ce0d271ee5a3775471fd5dff",
+    "i2p_domain/engineering_review.py": "0d379b0af58dfe65a83d3b5e9347de69f4d3fe5809230ecdb2aae8eeeb83c96c",
+    "i2p_domain/experience_rules.py": "bee5ee7ccd81683c0a620041ac0537d1f996d1b623a94147572b2327ec4879c0",
     "i2p_domain/joinery.py": "24c2a55c8c7c824cd7b7edb6b572f105d585045bbe47f6e3d67e63ef4943f6f9",
     "i2p_domain/material_plan.py": "712e9a9689a9ed5689bac5191a0513dda6c44981ad5154c64a37e2b5ad472baa",
     "i2p_domain/mesh_formats.py": "21ed61f686b73ae7c15c16d12c1261a930788860ececbebd8cda6654531e3375",

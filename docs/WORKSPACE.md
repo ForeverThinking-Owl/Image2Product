@@ -56,6 +56,12 @@ The host recognizes the selected objects. For each target call i2p_project_start
 - In the live References view choose files to copy into Resources (Documents on legacy installations). Existing files are never replaced. Alternatively, drop supporting PDF, TXT, Markdown, CSV, PNG, JPEG, WebP, GLB, DXF and STEP files in that directory, including subfolders. Refresh to see files up to 64 MiB each. Links and hidden files are excluded. The viewer never treats reference material as verified project evidence.
 - The interface uses system language preferences, with a browser fallback when unavailable. Chinese locales select Simplified Chinese. Other locales select English. Use the language button to switch views. Project evidence, standard identifiers and exported originals are preserved. Chinese knowledge summaries accompany the original engineering text.
 
+## Engineering review
+
+Open a saved design to inspect all eight review areas and the deflection table. The complete JSON report includes conditions, missing evidence and scoped advisories. Older snapshots are left intact. Ask the agent for an engineering review to reconstruct a design-only view. Use the separate audit action for delivery and inspection evidence.
+
+Optional workspace policies are defined in Knowledge/engineering-rules.json. Review the example in LOCAL-RUNTIME.md before creating rules. The local file and reports are private. They stay outside CAD delivery packages.
+
 ## Privacy and recovery
 
 The viewer uses a random loopback port and a private session address. It stops after 30 idle minutes. Open index.html for the offline snapshot or run the plugin again. Set I2P_LOCAL_WEB=0 before launch for offline indexing only. Do not share the index, local URL or settings. All workspace users and host tools must be trusted. The server accepts reference imports, catalog and contribution actions from the same origin and serves listed assets after hash checks. It has no general filesystem, deletion, machine or execution endpoint. A blocked local network can leave the offline page available. Corrupt projects can be skipped. Review reported gaps in the agent, preserve a backup and never fix a hash by hand.
