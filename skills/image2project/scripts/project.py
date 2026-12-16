@@ -207,7 +207,8 @@ def run(start,args,node):
                 result["geometry_warning"] = "Review snapshot failed verification. Rebuild geometry review."
         if current:
             result["geometry_review"] = current
-            result["files"]["geometry_review"] = current["files"]["index.html"]
+            result["files"].update(review=current["files"]["index.html"],
+                                   geometry_review=current["files"]["index.html"])
             result["envelope_mm"] = dict(zip("xyz",current["envelope_mm"]))
             result["engineering_status"] = current["status"]
             joint = result.get("collaborative_review",{})
@@ -222,6 +223,8 @@ def run(start,args,node):
                 result["repair"]["instruction"] if result.get("repair") else
                 "Compare the actual silhouette, seam slopes and count against the original. Inspect openings, fit and pending evidence. Report mismatches. A review copy requires workspace consent."
                 if current else "Use guide.resume with reply geometry review to build CAD, views, BOM and checks."))
+            from desktop_guide import solid_overview
+            solid_overview(store,result,doc)
     elif action and result.get("ok"):
         raise ValueError("Promote the selected construction first")
     task = result.pop("export_task",None)

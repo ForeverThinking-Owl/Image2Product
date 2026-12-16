@@ -42,7 +42,10 @@ def page(r,links,arrangement,target=None,construction=None):
            ' connections · '+text(counts["operations"])+' operations</p></div>'+arrangement+'</header>',
            '<section><h2>'+text(r["next"].replace("_"," ").title())+'</h2><p>'+text(g["instruction"])+'</p>']
     if target and "GEOMETRY_REVIEW_ONLY" in target["blockers"]:
-        out.append('<p>工程草案，实体审核请打开本版三维评议 · Engineering draft. See this revision’s 3D review for measured results.</p>')
+        if links:
+            out.append('<p>工程草案，实体审核请打开本版三维评议 · Engineering draft. See this revision’s 3D review for measured results.</p>')
+        else:
+            out.append('<p>本版尚无可核验的三维实体，请执行几何审核。 · Run geometry review for this revision.</p>')
     elif target and (target["draft_only"] or target["blockers"]):
         out.append('<h2>仅限草案 · Draft only</h2><p>不可批准或导出 · Approval and export blocked</p>')
     if target and target.get("acceptance"):

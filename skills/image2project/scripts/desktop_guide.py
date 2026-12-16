@@ -126,5 +126,22 @@ def present(store,result,action):
         r["guide"].update(actor="HOST",instruction="Keep draft only. Check new design goals, required feature links and unresolved inputs. Approval and export are unavailable.")
     if result.get("construction") and r["ok"] and not r.get("notice"):
         r["guide"].update(actor="HOST",instruction=GUIDANCE)
-    r["files"]["overview"] = str(store.save_overview(page(r,links,result["arrangement"],target,result.get("construction"))))
+    if "panel_review" in files:
+        # Build the solid overview only after the exact revision's CAD has been verified.
+        r["files"]["panel_review"] = files["panel_review"]
+    else:
+        r["files"]["overview"] = str(store.save_overview(page(r,links,result["arrangement"],target,result.get("construction"))))
     return r
+
+
+def solid_overview(store,response,doc):
+    from construction import expand
+    links = {}
+    files = response["files"]
+    if files.get("geometry_review"):
+        relative = Path(files["geometry_review"]).relative_to(store.folder)
+        links["打开三维实体 · Open 3D solids"] = quote(relative.as_posix())
+    summary = pick(response,"guide revision state next counts envelope_mm project_id engineering_status")
+    summary.update(known={},assumptions={})
+    target = response.get("collaborative_review",{}).get("plugin",{}).get("target")
+    files["overview"] = str(store.save_overview(page(summary,links,"",target,expand(doc))))

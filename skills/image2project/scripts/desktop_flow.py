@@ -22,6 +22,22 @@ QUERIES = (REPORT | RESUME | project_guide.LINKS | set(audit.QUERIES) | set(QUAL
            | set(project_installation.QUERIES) | project_stock.QUERIES)
 
 
+def history_entry(folder,pin,doc):
+    row = dict(revision=doc["revision"],state=doc["state"],created=doc["created"],
+               changed=doc["delta"]["parameters"])
+    panel = str(folder/pin/"index.html")
+    if not doc["product_ir"].get("geometry"):
+        return dict(row,review=panel)
+    from local_consent import geometry_report
+    row["panel_review"] = panel
+    try:
+        _,assets = geometry_report(folder,pin,doc)
+        row["review"] = str(assets["index.html"][0])
+    except (ValueError,KeyError,TypeError,OSError):
+        row["review"] = None
+    return row
+
+
 def output(store, pin, doc, action="", notice=None, execute=False, guided=False):
     ir = doc["product_ir"]
     reviewed = doc["state"]=="REVIEWED"
@@ -128,9 +144,7 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
     if notice:
         result["notice"] = notice
     if action in ("history","历史"):
-        result["history"] = [dict(revision=d["revision"],state=d["state"],created=d["created"],
-                                  changed=d["delta"]["parameters"],review=str(store.folder/p/"index.html"))
-                             for p,d in history(store,pin,doc)]
+        result["history"] = [history_entry(store.folder,p,d) for p,d in history(store,pin,doc)]
     selected = next((k for k in parts if action==k.lower() or action=="查看"+k.lower()),None)
     coverage = project_coverage.coverage(ir)
     if coverage:
@@ -170,6 +184,7 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
             result.update(next="REVISE",questions=[])
     if ir.get("geometry"):
         g = ir["geometry"]
+        files["panel_review"] = files.pop("review")
         result["counts"].update(parts=len(g["parts"]),connections=len(g["connections"]),operations=len(g["operations"]))
         result["engineering_status"] = "GEOMETRY_REVIEW"
         result["envelope_mm"] = None

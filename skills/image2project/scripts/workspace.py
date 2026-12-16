@@ -214,6 +214,7 @@ def snapshot():
                 files[prefix+"review/project.json"] = (entry/pin/"project.json",pin)
                 files[prefix+"review/index.html"] = (entry/pin/"index.html",doc["page_sha256"])
                 if "geometry" in doc["product_ir"]:
+                    files[prefix+"panel/index.html"] = files.pop(prefix+"review/index.html")
                     g = doc["product_ir"]["geometry"]
                     version["counts"].update(parts=len(g["parts"]),connections=len(g["connections"]),operations=len(g["operations"]))
                     version.update(size={},panels=[],geometryRoute=g["route"])
@@ -225,6 +226,7 @@ def snapshot():
                             version["geometry_"+mode] = sorted(assets)
                             version["solidStatus"] = solid["status"]
                             if mode=="review":
+                                files[prefix+"review/index.html"] = assets["index.html"]
                                 version["solidGoals"] = solid["goals"]
                                 version["solidFindings"] = solid.get("findings",[])
                             version["size"] = dict(zip("xyz",solid["envelope_mm"]))
