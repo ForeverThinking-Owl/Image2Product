@@ -62,6 +62,14 @@ Only the host Agent interprets reference images. The desktop records its observa
 
 Separate visible regions, requested functions and modeled parts. Five visible zones alone establish neither the opening method nor the number of working doors. Use the two [panel actions](PROJECT-STRUCTURE.md#entry-points-and-recovery) for supported assemblies. For other work inspect the active session first. The standalone operator routes for [discovery](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/PRODUCT-DISCOVERY.md), [industry review](INDUSTRIES.md) and [concept CAD](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/STRUCTURE-CAD.md) have their own input and evidence contracts.
 
+### Design records and revision rules
+
+1. **Intent.** Preserve source and subject identities, visible features and their relationships, requested functions and protected properties. Correct selection scope by revision. A visible region can span several parts and one part may serve several features.
+2. **Construction proposals.** The host compares genuinely different ways to realize that intent, recommends one and explains trade-offs. Each route links features to proposed parts, local geometry, materials, interfaces, processes and assembly order. Preserve evidence gaps for the proposed product. A concept can be compared while strength or shop capability remains open.
+3. **Engineering model.** Bind the chosen design to actual Product IR parts, interfaces and operations. Use Core for supported geometry and calculations. Explicitly flag unsupported profiles and connections. Never substitute an enclosing box as evidence of shape or treat a proposal link as a verified engineering link.
+
+For each revision, check protected properties before committing. Follow changed parts through their connections, process steps and affected engineering claims. Recheck or invalidate dependent results, including views and delivery files. Reject conflicts without changing the accepted revision. Restoring a previous design creates a fresh revision requiring review. Use the same revision for the preview, drawings, bill of materials and checks. Keep concept discussion, maker assessment and production authority separate.
+
 ## Capability contracts
 
 1. Inspect the actual tool list, schemas, file access, permissions and software availability. Use the desktop environment query before offering CAD. Only an operator session that exposes `i2p_capabilities` can query that wider registry.

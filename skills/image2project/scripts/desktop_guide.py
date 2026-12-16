@@ -2,6 +2,7 @@
 from pathlib import Path
 from urllib.parse import quote
 from guide_page import page
+from construction import GUIDANCE
 
 DRAWINGS = {"drawings","图纸","工程图","加工图","图纸和物料清单","bom"}
 DELIVERY = {"交付","交付包","delivery"}
@@ -123,5 +124,7 @@ def present(store,result,action):
     target = result.get("target_review",{})
     if target.get("draft_only") or target.get("blockers"):
         r["guide"].update(actor="HOST",instruction="Keep draft only. Check new design goals, required feature links and unresolved inputs. Approval and export are unavailable.")
-    r["files"]["overview"] = str(store.save_overview(page(r,links,result["arrangement"],target)))
+    if result.get("construction") and r["ok"] and not r.get("notice"):
+        r["guide"].update(actor="HOST",instruction=GUIDANCE)
+    r["files"]["overview"] = str(store.save_overview(page(r,links,result["arrangement"],target,result.get("construction"))))
     return r

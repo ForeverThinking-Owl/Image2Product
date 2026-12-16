@@ -10,13 +10,19 @@ from i2p_application.fitting_schedules import schedules
 from i2p_application.project_delivery import CAD, DELIVERY, verified_report
 from i2p_application.project_visual import ARTIFACTS, presentation, studio_page
 from review_view import build_view
+import construction_view
+import construction
 from i2p_domain.project_page import page
 
 SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
 
 
 def desktop_review(*args):
-    return build_view(studio_page(*args))
+    body = studio_page(*args)
+    if "construction" in args[0]:
+        section = construction_view.section(construction.expand(args[0])).encode()
+        body = body.replace(b"</body>",section+b"</body>",1) if b"</body>" in body else body+section
+    return build_view(body)
 
 
 def now():

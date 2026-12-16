@@ -2,7 +2,8 @@
 from html import escape
 from concepts import pair_rows, tradeoff
 from itertools import product
-from math import isfinite, sqrt
+from math import sqrt
+from candidate_geometry import bounds
 from i2p_math.precision import format_number
 
 STYLE = """
@@ -84,16 +85,12 @@ def projection(members, identity, highlight=None):
 
     boxes = []
     for member in members:
-        origin, size = member.get("origin_mm"), member.get("size_mm")
-        if not all(isinstance(v, (tuple, list)) and len(v) == 3 and
-                   all(type(n) in (float, int) and isfinite(n) for n in v) for v in (origin, size)):
+        try:
+            (x,y,z),(x1,y1,z1) = bounds(member)
+        except (KeyError,TypeError,ValueError):
             return "Geometry unavailable"
-        if min(size) <= 0:
-            return "Geometry unavailable"
-        x, y, z = origin
-        a, b, c = size
-        corners = [project(*p) for p in product((x,x+a), (y,y+b), (z,z+c))]
-        boxes.append(((z, x+a/2-y-b/2), member, corners))
+        corners = [project(*p) for p in product((x,x1),(y,y1),(z,z1))]
+        boxes.append(((z,(x+x1-y-y1)/2), member, corners))
     if not boxes:
         return "Geometry unavailable"
     xs, ys = zip(*(point for _, _, corners in boxes for point in corners))

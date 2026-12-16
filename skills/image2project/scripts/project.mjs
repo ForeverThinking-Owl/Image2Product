@@ -58,7 +58,7 @@ export async function project(env,paths,name,args,signal){
     if(optimization!==undefined&&(start||args.inspection!==undefined))return failure('INVALID_STUDY_REQUEST')
     if(search!==undefined&&(start||args.project_id!=='recent'||typeof search!=='string'||search.length>120))return failure('SEARCH_REQUIRES_RECENT')
     if(Buffer.byteLength(JSON.stringify(args))>MiB)return failure('INPUT_LIMIT')
-    if(!validInput(tool,wire,start?["source_type","proposal_mode","correction_scope","design_target","concepts"]:["review_stage","host_review","correction_scope","concepts","concept_draft"]))return failure('ENGINEERING_ARGUMENTS_REQUIRED')
+    if(!validInput(tool,wire,start?["source_type","proposal_mode","correction_scope","design_target","concepts","construction"]:["review_stage","host_review","correction_scope","concepts","concept_draft","construction","construction_edit"]))return failure('ENGINEERING_ARGUMENTS_REQUIRED')
     const response=await desktop(env,paths,JSON.stringify({start,args,node:process.version}),signal)
     return {execution:'local',...response}
   }catch(error){

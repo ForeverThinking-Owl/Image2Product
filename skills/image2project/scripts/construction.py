@@ -1,0 +1,210 @@
+"""Host construction studies bound to an immutable desktop design revision."""
+from copy import deepcopy
+import re
+
+from i2p_math.contracts import exact, require
+from design_target import digest, label, part_links
+from candidate_geometry import point, resolve
+from desktop_command import select_candidate
+from library import history, encode
+
+
+def rows(items, fields, minimum, maximum):
+    require(type(items) is list and minimum <= len(items) <= maximum, "Invalid construction list length")
+    result = {}
+    for item in items:
+        exact(item, fields, "construction row")
+        key = item["id"]
+        require(type(key) is str and re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,31}", key)
+                and key not in result, "Invalid or duplicate construction ID")
+        result[key] = item
+    return result
+
+
+def route_model(route, features, ir):
+    require(label(route["strategy"]) and label(route["tradeoff"]), "Explain the route and trade-off")
+    parts = rows(route["parts"], ("id","features","function","material","process","fixed","geometry"), 1, 64)
+    joints = rows(route["joints"], ("id","parts","method"), 0, 128)
+    links = part_links(features.values(),parts,proposed=True)
+    for part in parts.values():
+        require(all(label(part[k]) for k in ("function","material","process"))
+                and type(part["fixed"]) is bool, "Describe function, candidate material, process and locks")
+    require(all(links[k] or not f["critical"] for k,f in features.items()),
+            "Preserve all mandatory features in each candidate")
+    require(all(label(j["method"]) for j in joints.values()), "Explain the proposed joint")
+    order = list(parts)
+    assembly = [dict(part=k, process=parts[k]["process"],
+                     joints=[j for j,p in joints.items() if k in p["parts"]
+                             and set(p["parts"]) <= set(order[:i+1])]) for i,k in enumerate(order)]
+    counts = {k:dict(observed=f["count"], proposed_parts=len(links[k]))
+              for k,f in features.items() if "count" in f and f["count"]!=len(links[k])}
+    return dict(resolve(parts,joints,ir), feature_parts=links, review_counts=counts, assembly=assembly)
+
+
+def apply_edit(spec, edit, store, pin, old):
+    require(type(edit) is dict, "Use one construction edit")
+    if "restore_revision" in edit:
+        exact(edit, ["restore_revision"])
+        revision = edit["restore_revision"]
+        require(type(revision) is int and 1 <= revision < old["revision"], "Choose a previous revision")
+        prior = next((d for _,d in history(store,pin,old) if d["revision"]==revision), None)
+        require(prior and prior["product_ir"]==old["product_ir"]
+                and prior["design_target"]==old["design_target"], "Restore only within the same target and panel model")
+        # A study added to an existing panel design can be withdrawn. The new
+        # revision inherits neither the approval nor the old delivery artifacts.
+        return prior.get("construction",{}).get("spec")
+    if "select" in edit:
+        exact(edit, ["select","reason"])
+        select_candidate(spec["routes"],edit["select"])
+        spec.update(selected=edit["select"], reason=edit["reason"])
+        return spec
+    recipe = "material" in edit or "process" in edit
+    exact(edit, ["route","part","material","process"] if recipe else ["route","part","delta_mm"])
+    route = select_candidate(spec["routes"],edit["route"])
+    require(route["id"]==spec["selected"], "Edit the selected route")
+    part = select_candidate(route["parts"],edit["part"])
+    if recipe:
+        require(not part["fixed"] and label(edit["material"]) and label(edit["process"]),
+                "Supply a free part with candidate material and process")
+        part.update(material=edit["material"],process=edit["process"])
+        return spec
+    require(not part["fixed"] and "origin_mm" in part["geometry"],
+            "Move a free profile. Edit bound panels and anchors at their source")
+    delta = point(edit["delta_mm"])
+    shape = part["geometry"]
+    shape["origin_mm"] = [a+b for a,b in zip(shape["origin_mm"],delta)]
+    return spec
+
+
+def affected_chain(changed, joints):
+    """Undirected interfaces bound the conservative review scope, not the actual edits."""
+    adjacency = {}
+    for joint in joints:
+        a,b = joint["parts"]
+        adjacency.setdefault(a,set()).add(b)
+        adjacency.setdefault(b,set()).add(a)
+    seen,frontier,layers = set(changed),set(changed),[]
+    while frontier:
+        frontier = {b for a in frontier for b in adjacency.get(a,())} - seen
+        if frontier:
+            layers.append(sorted(frontier))
+            seen.update(frontier)
+    return layers
+
+
+def impact(route, model, previous):
+    key = route["id"]
+    before = previous.get("models",{}).get(key,{})
+    switched = previous.get("spec",{}).get("selected") != key
+    prior_shapes = before.get("shapes",{})
+    changed = {k for k,v in model["shapes"].items() if switched or prior_shapes.get(k)!=v}
+    if not switched:
+        prior = select_candidate(previous["spec"]["routes"],key)
+        by_id = {p["id"]:p for p in prior["parts"]}
+        changed.update(p["id"] for p in route["parts"] if p!=by_id.get(p["id"]))
+    joints = [j for j in route["joints"] if changed.intersection(j["parts"])]
+    layers = affected_chain(changed,route["joints"])
+    related = changed.union(*layers)
+    spans = {k:dict(before_mm=prior_shapes.get(k,{}).get("axis_length_mm"),
+                    after_mm=model["shapes"][k]["axis_length_mm"])
+             for k in sorted(changed) if "axis_length_mm" in model["shapes"][k]}
+    panels = {k:model["shapes"][k] for k in sorted(changed) if "panel_id" in model["shapes"][k]}
+    return dict(changed_parts=sorted(changed), span_changes=spans, joints=[j["id"] for j in joints],
+                panel_dependencies={k:{name:v[name] for name in ("panel_id","connections","operations","stock_id")}
+                                    for k,v in panels.items()},
+                review_layers=layers, review_parts=sorted(related), processes=[s for s in model["assembly"] if s["part"] in related],
+                features=[k for k,ids in model["feature_parts"].items() if changed.intersection(ids)])
+
+
+def project(spec, doc):
+    features = {r["id"]:r for r in doc["design_target"]["features"]}
+    return {r["id"]:route_model(r,features,doc["product_ir"]) for r in spec["routes"]}
+
+
+def expand(doc):
+    """Rebuild derived views only from the immutable input and its own Product IR."""
+    study = doc["construction"]
+    if "models" in study:
+        return study
+    require(study["panel_model_sha256"]==digest(doc["product_ir"]), "Construction model changed")
+    models = project(study["spec"],doc)
+    require(digest(models)==study["projection_sha256"], "Construction projection changed. Check the pinned runtime")
+    return dict(study,models=models)
+
+
+def record(doc, old, request, store, pin):
+    previous = expand(old) if old and "construction" in old else {}
+    if "construction" in request:
+        require(not previous, "Edit the existing construction separately")
+        spec = request["construction"]
+    elif "construction_edit" in request:
+        require(previous, "Propose construction before editing it")
+        spec = apply_edit(deepcopy(previous["spec"]), request["construction_edit"], store, pin, old)
+        if spec is None:
+            return
+        require(spec != previous["spec"], "No construction change")
+    elif previous:
+        spec = previous["spec"]
+    else:
+        return
+    require("design_target" in doc, "Bind construction to the reference design")
+    exact(spec, ("scale_basis","selected","reason","routes"), "construction")
+    routes = rows(spec["routes"], ("id","strategy","tradeoff","parts","joints"), 1, 3)
+    selected = spec["selected"]
+    require(label(spec["scale_basis"]) and label(spec["reason"]) and type(selected) is str and selected in routes,
+            "Explain scale, selected route and recommendation")
+    features = doc["design_target"]["features"]
+    models = project(spec,doc)
+    for k,route in routes.items():
+        prior = previous.get("models",{}).get(k)
+        if prior:
+            old_pairs = {tuple(pair) for pair in prior["screen"]["potential_overlaps"]}
+            for pair in models[k]["screen"]["potential_overlaps"]:
+                require(tuple(pair) in old_pairs,
+                        "Possible new envelope overlap. Review clearance before moving: "+" / ".join(pair))
+            for p in route["parts"]:
+                if p["fixed"]:
+                    pid = p["id"]
+                    require(prior["shapes"][pid]==models[k]["shapes"][pid],
+                            "Edit conflicts with fixed geometry: "+pid)
+    model = models[selected]
+    pending = ["ENGINEERING_BINDING","MATERIAL_PROPERTIES","PROCESS_FEASIBILITY"]
+    if model["review_counts"]:
+        pending.append("FEATURE_QUANTITIES")
+    if routes[selected]["joints"]:
+        pending.extend(["JOINT_FIT","ASSEMBLY_CLEARANCE"])
+    if any("outline_mm" in v for v in model["shapes"].values()):
+        pending.append("PROFILE_VALIDITY")
+    if any(f["kind"] in ("tray","arm","foot","support") and model["feature_parts"][f["id"]] for f in features):
+        pending.extend(["LOAD_PATH","ECCENTRIC_LOAD","STABILITY"])
+    if any(f["kind"] in ("front","drawer","front_zone") and model["feature_parts"][f["id"]] for f in features):
+        pending.append("OPENING_REQUIREMENTS")
+    # A full start request was already bound by command digest. Keep the spec once.
+    if "construction" in doc["turn"]:
+        doc["turn"] = dict(doc["turn"])
+        doc["turn"].pop("construction")
+        doc["turn"]["construction_sha256"] = digest(spec)
+    doc["construction"] = dict(spec=spec, projection_sha256=digest(models), status="PROPOSAL_ONLY",
+        revision=doc["revision"], panel_model_sha256=digest(doc["product_ir"]),
+        impact=impact(routes[selected],models[selected],previous),
+        pending=pending)
+
+
+GUIDANCE = ("Review the proposed routes and affected interfaces. Check pending claims separately. "
+            "Panel calculations cannot verify this proposal. Use construction_edit to revise a route.")
+
+
+def handoff(response, study, *, guide):
+    if not response.get("guide"):
+        return
+    if guide and response["ok"] and not response.get("notice"):
+        response["guide"].update(actor="HOST", instruction=GUIDANCE)
+    if len(encode(study)) <= 24000:
+        response["construction"] = study
+        return
+    spec = study["spec"]
+    response["construction"] = dict(status=study["status"],revision=study["revision"],
+        selected=spec["selected"], reason=spec["reason"], pending=study["pending"],
+        routes=[dict(id=r["id"],strategy=r["strategy"],tradeoff=r["tradeoff"]) for r in spec["routes"]],
+        changed_parts=study["impact"]["changed_parts"], review_parts=study["impact"]["review_parts"],
+        detail="Read view full on this revision for geometry, interfaces, stock and process details.")

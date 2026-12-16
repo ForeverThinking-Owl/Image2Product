@@ -15,6 +15,7 @@ import desktop_guide as project_guide
 from desktop_delivery import now, inventory, schedule, SCHEDULES
 from brief import merge
 from design_target import comparison
+import construction
 
 QUERIES = (REPORT | RESUME | project_guide.LINKS | set(audit.QUERIES) | set(QUALITY)
            | set(project_installation.QUERIES) | project_stock.QUERIES)
@@ -162,6 +163,10 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
         result["authorization"] = "DRAFT_ONLY"
         if result.get("next") in ("REVIEW","EXPORT_OR_EDIT"):
             result["next"] = "REVISE"
+    if "construction" in doc:
+        result["construction"] = construction.expand(doc)
+        if result["next"]=="COMPLETE_BRIEF":
+            result.update(next="REVISE",questions=[])
     result["audit"] = dict(doc["audit"],scope="DESIGN_ONLY")
     if delivery:
         files.update({k:str(delivery/v) for k,v in project_quality.PATHS.items()})
@@ -210,11 +215,6 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
         if selection:
             require(bound and all(bound[k]==selection[k] for k in ("source_id","target_id")),
                     "Product binding mismatch")
-        if start:
-            require(not old.get("image"),
-                    "Source changed. Use a new source identifier.")
-            # Repeat selection is read-only, even if the agent rephrased the brief.
-            return show(store,pin,old,notice="Existing product. Review before editing.")
         if not selection:
             require(not edits and not observations and "inspection" not in request and
                     (action in QUERIES or
@@ -237,6 +237,9 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
                 require(command==d["command"],"Request id already used with different inputs")
                 return show(store,pin,old,notice="Already recorded at revision "+str(d["revision"]),
                               execute=prev==pin and action in EXPORT)
+    if start and old and selection:
+        require(not old.get("image"),"Source changed. Use a new source identifier.")
+        return show(store,pin,old,notice="Existing product. Review before editing.")
     require(start==(old is None),"Project already exists or unavailable")
     if "expected_revision" in request:
         if integer(request["expected_revision"],"revision",1,10**9)!=old["revision"]:
@@ -256,7 +259,8 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
         if old["state"]=="REVIEWED" or not review or previous["required"]:
             notice = None if old["state"]=="REVIEWED" else "Complete and review this design before exporting."
             return show(store,pin,old,notice=notice,execute=action in EXPORT)
-    if not start and not edits and not observations and (action in QUERIES or
+    construction_change = not start and bool({"construction","construction_edit"} & request.keys())
+    if not start and not construction_change and not edits and not observations and (action in QUERIES or
             any(action in (k.lower(),"查看"+k.lower()) for k in previous["parts"])):
         return show(store,pin,old,action)
     if not start and "expected_revision" not in request:
@@ -273,7 +277,13 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
         require(prior and prior["state"]=="REVIEWED", "Reuse needs a reviewed project")
         experience = dict(facts=prior["product_ir"]["facts"],identity=other.key+"/"+ref)
     intent = {}
-    if review or refresh:
+    if construction_change:
+        require(not old.get("desktop_correction_scope"),"Construction changes exceed the recorded parameter scope")
+        ir,report = engineering_review.calculate(previous["facts"],rules,previous.get("appearance"))
+        require(ir==previous and report["report_sha256"]==old["review_sha256"],
+                "Refresh engineering inputs before editing construction")
+        checked = dict(status="PROPOSAL_ONLY")
+    elif review or refresh:
         checked = old["intent"]
         ir,report = engineering_review.calculate(previous["facts"],rules)
         saved = old["review_sha256"]

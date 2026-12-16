@@ -23,6 +23,17 @@ The optional field note action has no project authority. See [runtime dispatch](
 5. `desktop_guide.py` and `guide_page.py` prepare the agent handoff and local overview. `workspace.py` inlines the stylesheet, labels, review controls and contribution code into `workspace.html`. The language switch uses `workspace-i18n.js`. The resulting index needs no external assets for those controls. Offline files retain their original bytes.
 6. On explicit export, `desktop_delivery.py` acquires the job for the reviewed revision. `project.py` prepares a CAD candidate outside the lock. Publication rechecks the job and revision, validates the receipt, composes documents and schedules, and verifies inventory before publishing a manifest. Specimen records keep a separate history.
 
+### Candidate studies
+
+Use the existing project actions and [host instructions](../skills/image2project/SKILL.md#reference-inventory-and-draft-authority). `desktop_command.py` validates one action at a time. `candidates.py` binds each candidate to its generator and revision. A search winner is a recommendation. Only an eligible, replayed panel study can supply `concept_draft`. With a host construction active, horizontal support searches are comparative only.
+
+- `concepts.py` searches and ranks support alternatives. `construction.py` stores the host's route choices, proposed stock, interfaces and process sequence. The journal stores each construction specification once. Rebuild projections from that revision's specification and Product IR and check the digest before use.
+- `design_target.py` resolves features, parts, connections and operations. `proposal.part_ids` identifies declared design intent. Only actual engineering links can support review. A study stays draft-only while engineering binding is pending.
+- `candidate_geometry.py` resolves positioned profiles, panel references and anchored axes. The same module validates realized panel drafts and supplies bounds for both views. Fixed dependencies and new envelope overlaps block edits. An overlap is a conservative warning. An axis has no solid collision test. Review layers follow undirected interfaces and can include unchanged parts.
+- Restoring a study requires the same target and panel model. Restoring a pre-study revision withdraws it. Both create a new revision without prior approval.
+
+The pinned Core already provides `geometry.topology.graph` and `geometry.assembly_motion.swept_overlap`. Its `components.validate_profile` and `structure_engine.build` support cylinders and closed XY Bézier extrusions. Polygon extrusion exists in the CAD worker but is absent from the component schema. Desktop `project_structure.layout` still emits boxes. Verify shape, placement and contacts before promoting any proposed geometry to Product IR.
+
 ## Shared boundaries
 
 Plugin code lives under `skills/image2project/scripts/`. The desktop transaction owner in `session.py` coordinates the project lock and publication. The local store keeps the following files under `Workspace/Projects/<project_id>/` or the configured project root.

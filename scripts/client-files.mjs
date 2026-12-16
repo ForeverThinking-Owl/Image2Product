@@ -33,7 +33,7 @@ const local = [
   'brief.py','brief_constraints.py','edit_scope.py','desktop_command.py','desktop_flow.py','desktop_delivery.py',
   'desktop_guide.py','production_guide.py','calculation_view.py','production-guide.html',
   'production-scene.js','production-detail.js','production-assembly.js','guide_page.py',
-  'collaborative_review.py','design_target.py','local_consent.py','review_view.py','layout_policy.py',
+  'collaborative_review.py','design_target.py','construction.py','candidate_geometry.py','candidates.py','construction_view.py','local_consent.py','review_view.py','layout_policy.py',
   'design_memory.py','design_loop.py','concepts.py','concept_view.py','decision.py','decision_view.py',
   'client-digest.mjs','inspection.py','inspection.mjs','engineering.json','library.py',
   'i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs',

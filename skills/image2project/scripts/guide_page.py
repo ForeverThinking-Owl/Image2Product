@@ -1,5 +1,6 @@
 """A portable, script-free project overview. Links stay inside the local project."""
 from html import escape
+import construction_view
 from i2p_math.precision import format_number
 
 STYLE = """
@@ -28,7 +29,7 @@ def text(v):
     return escape(str(v)) if v is not None else "Pending"
 
 
-def page(r,links,arrangement,target=None):
+def page(r,links,arrangement,target=None,construction=None):
     g = r["guide"]
     audit = r.get("audit",{})
     counts = r["counts"]
@@ -62,6 +63,7 @@ def page(r,links,arrangement,target=None):
         if msg:
             out.append('<p class="BLOCK">'+text(msg)+'</p>')
     out.append('<nav>'+''.join('<a href="'+escape(url)+'">'+text(label)+'</a>' for label,url in links.items())+'</nav></section>')
+    out.append(construction_view.section(construction))
     intent = r.get("intent",{})
     if intent:
         out.append('<section><h2>Requested changes · '+text(intent.get("status"))+'</h2>')

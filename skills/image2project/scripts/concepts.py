@@ -238,6 +238,8 @@ def compare(doc, options):
         excluded.append("budget")
     if set(constraints.get("locked", ())) - ENVELOPE - {"material"}:
         excluded.append("layout_locks")
+    if "construction" in doc:
+        excluded.append("active_construction")
     if doc.get("desktop_correction_scope"):
         excluded.append("correction_scope")
     if "load_N" in facts and "load_N" not in req:
@@ -295,18 +297,6 @@ def functional(req,sizes,objective,options,rounds):
             break
     return rows, best, dict(method="FUNCTIONAL", history=history, rounds=len(history), max_rounds=rounds,
                             evaluations=len(rows), stop=stop)
-
-
-def bind(study, pin, core):
-    study.update(revision_sha256=pin, core=core)
-    study["study_sha256"] = fingerprint(study)
-    return study
-
-
-def panels(row):
-    require(row["panel_draft"], "Only a screened all-web proposal on an uncommitted layout can become a panel draft")
-    return [dict(id=p["id"], origin_mm=p["origin_mm"], size_mm=p["size_mm"],
-                 normal="z" if p["role"] == "deck" else row["spec"]["span_axis"]) for p in row["members"]]
 
 
 def pair_rows(study):

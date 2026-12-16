@@ -4,6 +4,32 @@ import {localPaths,refresh,workspaceAccess,fieldTool,capture,observer} from './l
 import {tools,project} from './project.mjs'
 export const pluginVersion='0.64.0-alpha.3'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
+function constructionInputs(list,resume,label){
+  const id={type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'}
+  const number={type:'number',minimum:-100000,maximum:100000}
+  const mm={type:'number',minimum:0.1,maximum:10000}
+  const arrayOf=(items,minItems,maxItems=minItems)=>({type:'array',items,minItems,maxItems})
+  const record=properties=>({type:'object',additionalProperties:false,properties,required:Object.keys(properties)})
+  const xyz=arrayOf(number,3)
+  const plane={origin_mm:xyz,plane:{type:'string',enum:['xy','xz','yz']},thickness_mm:mm}
+  const geometry={type:'object',oneOf:[
+    record({panel_id:label}),
+    record({...plane,diameter_mm:{...mm,maximum:100000}}),
+    record({...plane,outline_mm:arrayOf(arrayOf(number,2),3,128)}),
+    record({ends:arrayOf(record({part:id,offset_mm:xyz}),2),section_mm:arrayOf(mm,2)})]}
+  const part=record({id,features:arrayOf(id,0,32),function:label,material:label,process:label,fixed:{type:'boolean'},geometry})
+  const joint=record({id,parts:arrayOf(id,2),method:label})
+  const route=record({id,strategy:label,tradeoff:label,parts:arrayOf(part,1,64),joints:arrayOf(joint,0,128)})
+  const construction={...record({scale_basis:label,selected:id,reason:label,routes:arrayOf(route,1,3)}),
+    description:'Optional draft study for a reference design. Use a request ID. Give ordered parts, connected joints and local mm coordinates. Compare distinct routes. Study geometry cannot authorize engineering delivery.'}
+  list.find(t=>t.name==='i2p_project_start').inputSchema.properties.construction=construction
+  resume.inputSchema.properties.construction=construction
+  resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
+    record({route:id,part:id,delta_mm:xyz}),record({route:id,part:id,material:label,process:label}),
+    record({select:id,reason:label}),
+    record({restore_revision:{type:'integer',minimum:1}})],
+    description:'One separate revision with selection and request ID. Translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}
+}
 export function desktopTools(){
   const list=structuredClone([...tools,fieldTool])
   const resume=list.find(t=>t.name==='i2p_project_continue')
@@ -33,7 +59,8 @@ export function desktopTools(){
       type:'object',additionalProperties:false,required:['id','kind','label','critical','basis'],
       properties:{id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,critical:{type:'boolean',description:'True for a required group in the new product. Require distinctive or requested features. Use false for inspiration only. Group identical roles together.'},
         basis:{type:'string',enum:['HOST_OBSERVATION']},count:{type:'integer',minimum:1,maximum:1000},
-        kind:{enum:['body','curved_profile','front','drawer','handle','tray','arm','foot','decoration','finish','support','divider','other']}}}}}}
+        kind:{enum:['body','curved_profile','front_zone','front','drawer','handle','tray','arm','foot','decoration','finish','support','divider','other']}}}}}}
+  constructionInputs(list,resume,label)
   const digest={type:'string',pattern:'^[a-f0-9]{64}$'}
   const note={type:'string',minLength:1,maxLength:480}
   resume.inputSchema.properties.review_stage={

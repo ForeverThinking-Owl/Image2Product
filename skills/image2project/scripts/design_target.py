@@ -3,7 +3,7 @@ import hashlib
 from library import encode
 import re
 
-KINDS = ("body","curved_profile","front","drawer","handle","tray","arm","foot",
+KINDS = ("body","curved_profile","front_zone","front","drawer","handle","tray","arm","foot",
          "decoration","finish","support","divider","other")
 DRAFT = re.compile(r"不批准|不导出|仅(?:做)?草案|只做草案|draft.only|do not (?:approve|export)|no (?:approval|export)",re.I)
 IMAGE = re.compile(r"图中|按图|图片|照片|参考图|如图|看图|原图|\b(?:photos?|images?|pictured)\b",re.I)
@@ -91,17 +91,46 @@ def evaluate_goal(goal, values):
     return dict(goal,actual=actual,status=status)
 
 
-def feature_links(features, ir):
-    """Map required groups only to roles actually emitted by the panel model."""
+def dependencies(ir, ids):
+    """Resolve engineering dependencies by actual Product IR identity in either direction."""
+    keys = set(ids)
+    require(keys <= ir["parts"].keys(), "Missing Product IR panel")
+    attached = {op for key in keys for op in ir["parts"][key].get("operations", [])}
+    joints = {k:v for k,v in ir.get("connections",{}).items() if keys.intersection(v["parts"])}
+    operations = {op["id"]:op for op in ir.get("operations",[])
+                  if op["id"] in attached or keys.intersection(op.get("part_ids",[]))}
+    return joints,operations
+
+
+def part_links(features, parts, *, proposed=False):
+    """Index a feature once per part. A proposed reference never proves engineering coverage."""
+    links = {f["id"]:[] for f in features}
+    for key,part in parts.items():
+        if proposed:
+            refs = part["features"]
+            require(type(refs) is list and all(type(f) is str and f in links for f in refs)
+                    and len(set(refs)) == len(refs), "Invalid feature references")
+        else:
+            refs = [f["id"] for f in features if PANEL_ROLES.get(f["kind"])==part["role"]]
+        for ref in refs:
+            links[ref].append(key)
+    return links
+
+
+def feature_links(features, ir, route=None):
+    """Map engineering roles and declared proposal links without mixing their evidence."""
     parts = ir["parts"]
-    operations = {op["id"] for op in ir.get("operations", [])}
+    realized = part_links(features,parts)
+    if route:
+        candidates = {part["id"]:part for part in route["parts"]}
+        proposed = part_links(features,candidates,proposed=True)
     links = []
     for feature in features:
         if not feature["critical"]:
             continue
         kind = feature["kind"]
         role = PANEL_ROLES.get(kind)
-        ids = sorted(k for k,p in parts.items() if role and p["role"]==role)
+        ids = sorted(realized[feature["id"]])
         expected = feature.get("count")
         if ir["required"]:
             status = "MODEL_PENDING"
@@ -113,12 +142,14 @@ def feature_links(features, ir):
             status = "COUNT_MISMATCH"
         else:
             status = "LINKED"
-        links.append(dict(feature_id=feature["id"],kind=kind,status=status,expected=expected,
-                          part_ids=ids,
-                          connection_ids=sorted(k for k,c in ir.get("connections",{}).items()
-                                                if set(ids).intersection(c["parts"])),
-                          operation_ids=sorted({op for pid in ids for op in parts[pid].get("operations",[])
-                                                if op in operations})))
+        joints,operations = dependencies(ir,ids)
+        link = dict(feature_id=feature["id"],kind=kind,status=status,expected=expected,
+                    part_ids=ids,connection_ids=sorted(joints),operation_ids=sorted(operations))
+        if route:
+            refs = proposed[feature["id"]]
+            bound = [candidates[k]["geometry"]["panel_id"] for k in refs if "panel_id" in candidates[k]["geometry"]]
+            link["proposal"] = dict(route=route["id"],part_ids=refs,panel_ids=bound)
+        links.append(link)
     return links
 
 
@@ -227,7 +258,7 @@ def record(doc,old,target,request):
         doc["turn"] = dict(doc["turn"], source_type=doc["source_type"])
     if target:
         doc["design_target"] = target
-        doc["turn"] = dict(doc["turn"],design_target=target)
+        doc["turn"] = dict(doc["turn"],design_target_sha256=digest(target))
     elif "design_target" in previous:
         doc["design_target"] = previous["design_target"]
     doc["draft_only"] = bool(previous.get("draft_only") or (target and target["draft_only"])
@@ -263,7 +294,11 @@ def comparison(doc):
     result.update(mode="REFERENCE_DESIGN",reference=source,
                   acceptance=dict(acceptance,goals=goals),
                   scope="NEW_PRODUCT_ONLY")
-    result["feature_links"] = feature_links(target["features"],doc["product_ir"])
+    spec = doc.get("construction",{}).get("spec")
+    route = next(r for r in spec["routes"] if r["id"]==spec["selected"]) if spec else None
+    result["feature_links"] = feature_links(target["features"],doc["product_ir"],route)
     result["blockers"] = [g["id"] for g in goals if g["status"]!="MET"]
+    if "construction" in doc:
+        result["blockers"].append("CONSTRUCTION_PENDING_ENGINEERING_BINDING")
     result["blockers"].extend(r["feature_id"] for r in result["feature_links"] if r["status"]!="LINKED")
     return result

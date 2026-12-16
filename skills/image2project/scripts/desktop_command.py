@@ -70,11 +70,46 @@ class Command:
     digest: str
 
 
+CANDIDATE_ACTIONS = {"concepts","concept_draft","construction","construction_edit"}
+
+
+def select_candidate(rows, key):
+    row = next((r for r in rows if r["id"]==key),None)
+    require(row,"Unknown candidate on this revision")
+    return row
+
+
+def candidate_action(operation, request):
+    """Keep study reads separate from revision writes on both candidate paths."""
+    keys = request.keys() & CANDIDATE_ACTIONS
+    if not keys:
+        return None
+    key = next(iter(keys))
+    require(len(keys)==1 and type(request[key]) is dict, "Supply one candidate action")
+    if key in ("construction","construction_edit"):
+        require(request.get("selection"), "Bind construction to the selected product")
+    if operation=="project_start":
+        require(key in ("concepts","construction"), "Start the project before choosing or editing")
+        require(not request.keys() & {"review_stage","host_review","optimization"},
+                "Use a separate candidate action")
+        if key=="construction":
+            require(request.get("request_id") and "correction_scope" not in request,
+                    "Start construction with a request ID outside automatic correction")
+    else:
+        allowed = {"project_id","selection","expected_revision",key}
+        if key!="concepts":
+            allowed.add("request_id")
+            require(request.get("request_id"), "Supply a new request ID for a candidate change")
+        require(operation=="project_continue" and type(request.get("expected_revision")) is int
+                and request.keys() <= allowed, "Use a separate candidate action on the current revision")
+    return key
+
+
 def prepare(operation,request):
     require(operation in ("project_start","project_continue"),"Invalid project operation")
     start = operation=="project_start"
     _fields(request, ("brief",) if start else ("project_id",),
-            ("request_id","changes","observations","selection")+(("reuse_project_id",) if start else ("reply","expected_revision","inspection")),
+            ("request_id","changes","observations","selection","construction")+(("reuse_project_id",) if start else ("reply","expected_revision","inspection","construction_edit")),
             "project request")
     text = request["brief"] if start else request.get("reply","")
     require(isinstance(text,str) and len(text)<=4000 and (not start or text.strip()), "Enter a short design brief")
