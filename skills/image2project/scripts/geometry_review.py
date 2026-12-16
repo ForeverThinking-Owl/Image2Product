@@ -16,7 +16,7 @@ from i2p_domain.mesh_formats import glb_panels
 from i2p_math.geometry.assembly_pose import sub, cross
 from i2p_math.contracts import require
 from i2p_math.precision import format_number
-from design_target import digest, evaluate_goal
+from design_target import digest, evaluate_goal, solid_counts
 from library import encode, read, atomic, review_file
 from review_view import I18N
 import local_consent
@@ -27,6 +27,107 @@ ACTIONS = {"geometry review":"review","几何审核":"review","geometry files":"
 
 def dimensions(size):
     return " × ".join(map(format_number,size))
+
+
+def assess_design(geometry,features,report,goals):
+    """Compare the same solid inventory with traced features and functional requirements."""
+    parts = geometry["parts"]
+    values = solid_counts(geometry,features)
+    findings = []
+    def issue(code,ids,**details):
+        findings.append(dict(code=code,parts=sorted(ids),**details))
+    def linked(*kinds):
+        refs = {f["id"] for f in features if f["kind"] in kinds}
+        return {k for k,p in parts.items() if refs.intersection(p["features"])}
+    fronts = linked("front","front_zone")
+    handles = linked("handle")
+    attached = {k:set() for k in fronts}
+    for joint in report["interfaces"]:
+        a,b = joint["parts"]
+        for face,knob in ((a,b),(b,a)):
+            if face in fronts and knob in handles and joint["status"] in ("CHECK_FIT","DATUM_MET"):
+                attached[face].add(knob)
+    drawers = linked("drawer")
+    trays = linked("tray")
+    required = {f["kind"] for f in features if f["critical"]}
+    curved = "curved_profile" in required
+    traces = []
+    for feature in features:
+        ref,kind = feature["id"],feature["kind"]
+        ids = sorted(k for k,p in parts.items() if ref in p["features"])
+        expected = feature.get("count")
+        if feature["critical"] and kind in ("front","front_zone","handle","foot","tray","arm") and expected and len(ids)!=expected:
+            issue("FEATURE_COUNT",ids,feature=ref,expected=expected,actual=len(ids))
+        if "seams_mm" in feature:
+            indices,origins = [],set()
+            by_band = {}
+            for k in ids:
+                band = parts[k].get("band",{})
+                if band.get("feature")==ref:
+                    indices.append(band["index"])
+                    by_band[band["index"]] = k
+                    seam = feature["seams_mm"][band["index"]-1]
+                    # Recover the common datum from the normalized stock corner.
+                    x,z,u,v = seam
+                    a,_,c,_ = feature["seams_mm"][band["index"]]
+                    ox,oy,oz = parts[k]["origin_mm"]
+                    origins.add((round(ox-min(x,u,a,c),6),round(oy-parts[k]["size_mm"][2],6),
+                                 round(oz-min(z,v)-band["gap_mm"]/2,6)))
+            aligned = len(ids)==expected and sorted(indices)==list(range(1,expected+1)) and len(origins)==1
+            if aligned and "handle_counts" in feature:
+                for i,n in enumerate(feature["handle_counts"],1):
+                    face = by_band[i]
+                    if len(attached[face])!=n:
+                        issue("HANDLE_LAYOUT",[face],feature=ref,expected=n,actual=len(attached[face]))
+            traces.append(dict(feature=ref,seams_mm=feature["seams_mm"],parts=ids,aligned=aligned))
+            if not aligned:
+                issue("SEAM_ALIGNMENT",ids,feature=ref)
+    if curved and fronts and not traces:
+        issue("TRACE_REQUIRED",fronts)
+    if curved and traces and all(len({tuple(s[i] for i in (0,2)) for s in t["seams_mm"]})==1
+                                 and all(s[1]==s[3] for s in t["seams_mm"]) for t in traces):
+        issue("FLAT_FRONT_REVIEW",fronts)
+    openings = {o["part"]:o for o in report.get("openings",[])}
+    usable = {k for k,o in openings.items() if o["status"]=="OPEN"}
+    for k,o in openings.items():
+        if k not in usable:
+            issue("CHECK_OPENING",[k],status=o["status"],obstructions=o.get("obstructions",[]))
+    metrics = {g["metric"] for g in goals}
+    storage = "drawer" in required or "storage_count" in metrics
+    groups = set()
+    for motion in report.get("motions",[]):
+        ids = set(motion["parts"])
+        if not (ids & (fronts|drawers)):
+            continue
+        for face in ids & fronts:
+            missing = attached[face]-ids
+            if missing:
+                issue("DETACHED_MOTION",missing|{face},motion=motion["id"])
+        bins = (ids & usable)-trays
+        if fronts and bins:
+            # A shared motion alone cannot connect an unrelated container to the front.
+            joined = set(ids & fronts)
+            while True:
+                adjacent = {k for j in report["interfaces"] if set(j["parts"])<=ids and
+                            joined.intersection(j["parts"]) for k in j["parts"]}
+                if adjacent<=joined:
+                    break
+                joined.update(adjacent)
+            bins.intersection_update(joined)
+        if storage and (ids & drawers or (not drawers and ids & fronts)) and (not bins or (fronts and not ids & fronts)):
+            issue("MISSING_USABLE_STORAGE",ids,motion=motion["id"])
+        if bins and (not fronts or ids & fronts):
+            groups.update(bins)
+    values["storage_count"] = len(groups)
+    values["rimmed_tray_count"] = len(usable & trays)
+    if storage:
+        expected = sum(f.get("count",1) for f in features if f["kind"]=="drawer" and f["critical"])
+        if values["storage_count"]<max(1,expected):
+            issue("STORAGE_COUNT",drawers,expected=max(1,expected),actual=values["storage_count"])
+    if "rimmed_tray_count" in metrics and trays-usable:
+        issue("TRAY_RIM",trays-usable)
+    report.update(traces=traces,findings=findings,function_counts=values)
+    return values
 
 
 def review_data(doc,pin,geometry,report):
@@ -53,11 +154,18 @@ def review_data(doc,pin,geometry,report):
     if any("panel" in p for p in geometry["parts"].values()):
         report["pending"].append("PANEL_MACHINING")
     values = dict(zip(("width_mm","depth_mm","height_mm"),report["envelope_mm"]))
-    values["part_count"] = len(bounds)
+    target = doc["design_target"]
+    values.update(assess_design(geometry,target["features"],report,target["acceptance"]["goals"]))
     # Match Core's STEP bounding-box comparison for numerical noise only.
     report["geometry_epsilon_mm"] = 1e-5
     report["goals"] = [evaluate_goal(g,values,epsilon_mm=report["geometry_epsilon_mm"])
                        for g in doc["design_target"]["acceptance"]["goals"]]
+    for goal in report["goals"]:
+        if goal["status"]!="MET":
+            report["findings"].append(dict(code="GOAL_"+goal["status"],goal=goal["id"],parts=[]))
+    if report["findings"] and report["status"]=="REVIEW_REQUIRED":
+        report["status"] = "DESIGN_REVISION_REQUIRED"
+    report["pending"].append("HOST_VISUAL_COMPARISON")
 
 
 def drawing(report, views):
@@ -181,6 +289,8 @@ def summary(report,files):
     return dict(geometry_sha256=report["geometry_sha256"],revision_sha256=report["revision_sha256"],
                 authority=report["authority"],status=report["status"],step_solids=report["step_solids"],
                 interference=report["interference"],motions=report.get("motions",[]),interfaces=report["interfaces"],goals=report["goals"],
+                findings=report.get("findings",[]),openings=report.get("openings",[]),
+                traces=report.get("traces",[]),function_counts=report.get("function_counts",{}),
                 envelope_mm=report["envelope_mm"],pending=report["pending"],files=files)
 
 

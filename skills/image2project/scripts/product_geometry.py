@@ -1,7 +1,7 @@
 """One local solid and right-handed placement per engineering part, in millimetres."""
 from itertools import product
 from math import hypot, sin, cos, radians
-from i2p_math.contracts import require, vector
+from i2p_math.contracts import exact, finite, require, vector
 from i2p_math.geometry.assembly_pose import add, cross, dot, mul, sub
 from i2p_domain.components import validate_profile
 from design_target import digest
@@ -106,6 +106,25 @@ def envelope(item):
     return [[fn(seq) for seq in zip(*world)] for fn in (min,max)]
 
 
+def recess_cut(item, recess):
+    """Derive one blind top pocket in local stock. Recompute after every resize."""
+    require(type(recess) is dict,"Specify a recess wall and base")
+    exact(recess,["wall_mm","base_mm"])
+    wall = finite(recess["wall_mm"],"recess wall",0.1,10000)
+    base = finite(recess["base_mm"],"recess base",0.1,10000)
+    w,d,h = item["size_mm"]
+    require(min(w,d)-2*wall>=0.1 and h-base>=0.1 and max(w,d)<=10000,
+            "Leave a positive wall, floor and open cavity")
+    op = dict(center_mm=[w/2,d/2],face="z_max",depth_mm=h-base)
+    profile = item["profile"]
+    if profile["type"]=="cylinder":
+        return dict(op,kind="hole",diameter_mm=w-2*wall)
+    points = profile.get("points_mm",[])
+    require(len(points)==4 and set(map(tuple,points))=={(0,0),(0,d),(w,d),(w,0)},
+            "Use a rectangular outline or diameter for a recess")
+    return dict(op,kind="mortise",size_mm=[w-2*wall,d-2*wall])
+
+
 def compile_geometry(route, model, target, selection, spec):
     parts = {}
     for entry in route["parts"]:
@@ -121,6 +140,12 @@ def compile_geometry(route, model, target, selection, spec):
             item["color"] = entry["color"]
         if entry.get("machining"):
             item["machining"] = entry["machining"]
+        raw = entry["geometry"]
+        if "recess" in raw:
+            item["machining"] = [recess_cut(item,raw["recess"])]
+            item["recess"] = raw["recess"]
+        if "band" in raw:
+            item["band"] = raw["band"]
         parts[key] = item
     data = dict(schema_version="i2p-geometry/1", route=route["id"],unit="mm",
                 source=selection,target_sha256=digest(target),parts=parts,
@@ -130,7 +155,7 @@ def compile_geometry(route, model, target, selection, spec):
                 operations=[dict(id="process:"+step["part"],part_ids=[step["part"]],
                                  process=step["process"],joints=step["joints"]) for step in model["assembly"]],
                 authority="DESIGN_REVIEW_ONLY")
-    if (route.get("motions") or any("fit" in j for j in route["joints"])
+    if (any("band" in p for p in parts.values()) or route.get("motions") or any("fit" in j for j in route["joints"])
             or any("machining" in p or "color" in p or p["profile"]["type"]=="shell" for p in parts.values())):
         data.update(schema_version="i2p-geometry/2",motions=route.get("motions",[]),
                     feature_inventory=target["features"],source_sha256=target.get("source_sha256"))

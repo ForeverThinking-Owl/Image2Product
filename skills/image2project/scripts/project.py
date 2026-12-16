@@ -191,6 +191,9 @@ def run(start,args,node):
         pin,doc = store.load()
         require(pin==result["review_binding"]["revision_sha256"],"Resume the current geometry revision")
         current = None
+        result["review_scope"] = dict(primary="PRODUCT_IR_GEOMETRY",geometry_sha256=doc["product_ir"]["geometry"]["sha256"],
+                                      engineering_review="PANEL_SUBMODEL_ONLY",audit="PANEL_SUBMODEL_ONLY")
+        result["engineering_status"] = "SOLID_REVIEW_PENDING"
         if action:
             require(doc["desktop_core"]==LOCK,"Review with the pinned Core runtime")
             current = geometry.generate(store,doc,pin,base,configuration,action)
@@ -210,10 +213,14 @@ def run(start,args,node):
             joint = result.get("collaborative_review",{})
             joint["geometry"] = {k:v for k,v in current.items() if k!="files"}
             from design_target import apply_solid_goals
-            apply_solid_goals(joint,current["goals"])
+            apply_solid_goals(joint,current["goals"],current["findings"])
+            if current["findings"] or current["status"]!="REVIEW_REQUIRED":
+                result["repair"] = dict(action="REVISE",issues=current["findings"],revision=doc["revision"],
+                    instruction="Repair the affected parts using construction_edit.replacements and update motions separately. Retain the original target and the seam datum. Rebuild geometry review. If the trace itself is wrong, report it and correct the reference in a fresh draft.")
         if result.get("guide"):
             result["guide"].update(actor="HOST",instruction=(
-                "Inspect the solid review, gaps and unresolved conditions. A review copy requires workspace consent."
+                result["repair"]["instruction"] if result.get("repair") else
+                "Compare the actual silhouette, seam slopes and count against the original. Inspect openings, fit and pending evidence. Report mismatches. A review copy requires workspace consent."
                 if current else "Use guide.resume with reply geometry review to build CAD, views, BOM and checks."))
     elif action and result.get("ok"):
         raise ValueError("Promote the selected construction first")

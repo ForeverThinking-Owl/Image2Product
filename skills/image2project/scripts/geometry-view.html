@@ -17,7 +17,7 @@ h2{font-size:17px;margin:0 0 10px}small,code{color:#536d65;overflow-wrap:anywher
 <div id="compare"><img id="reference" hidden alt="Reference"><canvas id="scene"></canvas></div>
 <div id="referenceTools" hidden><label id="compareLabel" for="attachment"></label>
 <input id="attachment" type="file" accept="image/jpeg,image/png,image/webp"><span id="compareStatus"></span></div><small id="hint"></small></section>
-<section><h2 id="review"></h2><div id="status"></div><div id="goals"></div><div id="risks"></div><div id="motions"></div><p id="caution"></p><code id="pin"></code></section>
+<section><h2 id="review"></h2><div id="status"></div><div id="goals"></div><div id="functions"></div><div id="risks"></div><div id="motions"></div><p id="caution"></p><code id="pin"></code></section>
 <section><h2 id="parts"></h2><table><thead id="head"></thead><tbody id="bom"></tbody></table></section>
 <section><h2 id="interfaces"></h2><table><thead id="jointHead"></thead><tbody id="joints"></tbody></table></section>
 <section>__DRAWING__</section>
@@ -65,6 +65,26 @@ function labels(){
   const state=zh?{MET:'已满足',NOT_MET:'未满足',UNKNOWN:'待核验'}[g.status]:g.status
   line.textContent=g.label+' '+{eq:'=',max:'≤',min:'≥'}[g.operator]+' '+g.value+unit+' · '+text('Actual ','实测 ')+(g.actual==null?'—':Number(g.actual.toFixed(6))+unit)+' · '+state
   $('goals').appendChild(line)
+ }
+ const list=$('functions')
+ list.replaceChildren()
+ function note(value,warning=false){
+  const line=document.createElement('div')
+  line.textContent=value
+  if(warning)line.style.color='#9d421a'
+  list.appendChild(line)
+ }
+ for(const trace of data.traces||[]){
+  note(trace.feature+' · '+(trace.aligned?text('Seam layout follows host trace','分缝与宿主标注对应'):text('Recheck seam alignment','分缝未对齐'))+' · '+text('Compare silhouette with the photo','请对照原图复核整体轮廓'),!trace.aligned)
+ }
+ const states={OPEN:'顶部无遮挡',OBSTRUCTED:'顶部受阻',COLLISION:'运动碰撞',UNSUPPORTED_PATH:'该运动路径尚不能核验'}
+ for(const op of data.openings||[]){
+  const capacity=op.nominal_litres==null?'':' · '+text('Nominal cavity ','名义容积 ')+Number(op.nominal_litres.toFixed(5))+' L'
+  note(op.part+capacity+' · '+(zh?states[op.status]:op.status)+' '+(op.obstructions||[]).join(', '),op.status!=='OPEN')
+ }
+ const issues={HANDLE_LAYOUT:'把手分布与分区不符',DETACHED_MOTION:'把手未随前板一起移动',SEAM_ALIGNMENT:'分缝与标注不一致',FEATURE_COUNT:'特征数量不符',TRACE_REQUIRED:'缺少前部分缝标注',FLAT_FRONT_REVIEW:'复核曲面与水平分缝是否相符',CHECK_OPENING:'核对开口与运动',MISSING_USABLE_STORAGE:'未验证可用收纳空间',STORAGE_COUNT:'可用收纳数量不足',TRAY_RIM:'托盘缺少可核验的边沿',GOAL_NOT_MET:'目标未满足',GOAL_UNKNOWN:'目标待核验'}
+ for(const issue of data.findings||[]){
+  note((zh?issues[issue.code]||issue.code:issue.code.replaceAll('_',' '))+' · '+[issue.goal,issue.feature,issue.motion,...issue.parts].filter(Boolean).join(' / '),true)
  }
  put('interfaces','Proposed connections and measured gaps','候选连接与实测间隙')
  $('jointHead').replaceChildren();$('joints').replaceChildren()

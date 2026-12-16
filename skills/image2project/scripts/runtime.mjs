@@ -15,11 +15,15 @@ function constructionInputs(list,resume,label){
   const quaternion=arrayOf({type:'number',minimum:-1000000,maximum:1000000},4)
   const extrusion=fields=>{const spec=record({...plane,...fields})
     spec.properties.quaternion_wxyz={...quaternion,description:'Optional right-handed rotation around origin, W X Y Z.'}
+    if(fields.diameter_mm||fields.outline_mm)spec.properties.recess={...record({wall_mm:mm,base_mm:mm}),
+      description:'Cut a usable top cavity. Use on unrotated XY rectangles or circles. thickness_mm is total height. Do not supply machining too.'}
     return spec}
   const span=record({ends:arrayOf(record({part:id,offset_mm:xyz}),2),section_mm:arrayOf(mm,2)})
   span.properties.up=xyz
   const geometry={type:'object',oneOf:[
     record({panel_id:label}),
+    record({origin_mm:xyz,plane:{const:'xz'},thickness_mm:mm,band:{...record({feature:id,index:{type:'integer',minimum:1,maximum:64},gap_mm:{type:'number',minimum:0,maximum:10000}}),
+      description:'Front cut from adjacent seams_mm. Use one common XYZ origin, same feature in part.features and 1-based index from bottom. No outline needed.'}}),
     extrusion({shell:record({outer_radius_mm:mm,wall_mm:mm,sweep_deg:{type:'number',minimum:5,maximum:180}})}),
     extrusion({diameter_mm:{...mm,maximum:100000}}),
     extrusion({outline_mm:arrayOf(arrayOf(number,2),3,128)}),
@@ -39,7 +43,7 @@ function constructionInputs(list,resume,label){
     record({...move,pivot_mm:xyz,axis:xyz,angle_deg:{type:'number',minimum:-180,maximum:180}})]},0,16)
   route.properties.motions=motions
   const construction={...record({scale_basis:label,selected:id,reason:label,routes:arrayOf(route,1,3)}),
-    description:'Optional draft study for a reference design. Use a request ID. Give ordered parts, connected joints and local mm coordinates. Compare distinct routes. Study geometry cannot authorize engineering delivery.'}
+    description:'Use band for each traced front and XY recess for each real drawer or raised tray. Move a drawer, its front and handles together far enough to expose the opening. Use a request ID. Give ordered parts, connected joints and local mm coordinates. Compare distinct routes. Study geometry cannot authorize engineering delivery.'}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.construction=construction
   resume.inputSchema.properties.construction=construction
   resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
@@ -53,7 +57,9 @@ function constructionInputs(list,resume,label){
 export function desktopTools(){
   const list=structuredClone([...tools,fieldTool])
   const resume=list.find(t=>t.name==='i2p_project_continue')
-  resume.description=resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
+  const start=list.find(t=>t.name==='i2p_project_start')
+  start.description='Image2Project: design from a reference image with host vision. Recount the visible zones and handles independently. Use front_zone with seams_mm for shaped fronts, then construction, promote and geometry review. '+start.description
+  resume.description='Image2Project: continue or review an editable design. Repair geometry findings and rerun geometry review after edits. '+resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
   resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.proposal_mode={
     type:'string',enum:['host'],
@@ -64,7 +70,7 @@ export function desktopTools(){
   const label={type:'string',minLength:1,maxLength:120}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.design_target={
     type:'object',additionalProperties:false,required:['subject','draft_only','features','acceptance'],
-    description:'Use host vision only. Keep the visible reference separate from the useful NEW product. Supply selection.source_id and target_id. No files, paths or external recognizers.',
+    description:'Use host vision only. Group visible fronts as front_zone, trace seams_mm before design. Use smooth_edges for curved sides and handle_counts to cross-check knobs per row. Put proposed drawers in adaptation and set storage_count for usable sliding bins, rimmed_tray_count for raised rims. Never count a hidden drawer as observed. Supply selection.source_id and target_id. No files, paths or external recognizers.',
     properties:{subject:label,draft_only:{type:'boolean'},
       source_sha256:{type:'string',pattern:'^[a-f0-9]{64}$',description:'Optional actual attachment digest reported by the host. Never guess.'},
       acceptance:{type:'object',additionalProperties:false,required:['use','adaptation','goals'],
@@ -73,11 +79,15 @@ export function desktopTools(){
           goals:{type:'array',minItems:1,maxItems:16,items:{type:'object',additionalProperties:false,
             required:['id','label','metric','operator','value'],properties:{
               id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,
-              metric:{type:'string',enum:['width_mm','depth_mm','height_mm','clear_height_mm','divider_count','front_count','support_count','part_count']},
+              metric:{type:'string',enum:['width_mm','depth_mm','height_mm','clear_height_mm','divider_count','front_count','support_count','part_count','storage_count','rimmed_tray_count']},
               operator:{type:'string',enum:['eq','min','max']},value:{type:'number',exclusiveMinimum:0,maximum:100000}}}}}},
       features:{type:'array',minItems:1,maxItems:32,items:{
       type:'object',additionalProperties:false,required:['id','kind','label','critical','basis'],
       properties:{id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,critical:{type:'boolean',description:'True for a required group in the new product. Require distinctive or requested features. Use false for inspiration only. Group identical roles together.'},
+        handle_counts:{type:'array',minItems:1,maxItems:64,items:{type:'integer',minimum:0,maximum:64},description:'Visible handles per traced band from bottom to top. Must sum to the handle feature count. Attach each with a joint to its front.'},
+        smooth_edges:{type:'boolean',description:'Use true on curved fronts to interpolate side edges between traced seam endpoints with cubic Beziers.'},
+        seams_mm:{type:'array',minItems:2,maxItems:65,items:{type:'array',minItems:4,maxItems:4,items:{type:'number',minimum:-100000,maximum:100000}},
+          description:'For front_zone use count+1 lines traced from the image at proposed scale, bottom to top [left X,left Z,right X,right Z] in mm. Preserve changing offsets, slopes and silhouette. Each side rises strictly.'},
         basis:{type:'string',enum:['HOST_OBSERVATION']},count:{type:'integer',minimum:1,maximum:1000},
         kind:{enum:['body','curved_profile','front_zone','front','drawer','handle','tray','arm','foot','decoration','finish','support','divider','other']}}}}}}
   constructionInputs(list,resume,label)

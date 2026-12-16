@@ -123,6 +123,47 @@ def motion_check(move,solids,extents):
     return dict(move,status="SAMPLED_CLEAR" if pairs else "SWEPT_BOX_CLEAR")
 
 
+def opening_check(key,part,solids,extents,motions):
+    """Test the entire pocket mouth vertically at rest or at full linear extension."""
+    op = part["machining"][0]
+    moves = [m for m in motions if key in m["parts"]]
+    result = dict(part=key,depth_mm=op["depth_mm"],motions=[m["id"] for m in moves])
+    if len(moves)>1 or any("delta_mm" not in m for m in moves):
+        return dict(result,status="UNSUPPORTED_PATH")
+    move = moves[0] if moves else {}
+    delta = tuple(move.get("delta_mm",(0,0,0)))
+    group = set(move.get("parts",[]))
+    x,y,z = (a+b for a,b in zip(part["origin_mm"],delta))
+    z += part["recess"]["base_mm"]
+    top = max(extents[k][5]+(delta[2] if k in group else 0) for k in solids)
+    h = top-z+1
+    if op["kind"]=="hole":
+        r = op["diameter_mm"]/2
+        u,v = op["center_mm"]
+        probe = cq.Solid.makeCylinder(r,h,(x+u,y+v,z))
+        area = math.pi*r*r
+        result["diameter_mm"] = 2*r
+    else:
+        w,d = op["size_mm"]
+        wall = part["recess"]["wall_mm"]
+        probe = cq.Solid.makeBox(w,d,h,(x+wall,y+wall,z))
+        area = w*d
+        result["opening_mm"] = [w,d]
+    limits = bounds(probe)
+    blocked = []
+    for other,solid in solids.items():
+        if other==key:
+            continue
+        offset = delta if other in group else (0,0,0)
+        b = extents[other]
+        if all(min(limits[i+3],b[i+3]+offset[i])>max(limits[i],b[i]+offset[i]) for i in range(3)):
+            if probe.intersect(solid.translate(offset)).Volume()>1e-6:
+                blocked.append(other)
+    return dict(result,nominal_litres=area*op["depth_mm"]/1e6,obstructions=blocked,
+                status="COLLISION" if move.get("status")=="COLLISION" else
+                "OBSTRUCTED" if blocked else "OPEN")
+
+
 def check_assembly(solids, extents, data):
     overlaps = []
     joints = []
@@ -187,6 +228,8 @@ def run():
     checks = check_assembly(solids,extents,data)
     if data["schema_version"]=="i2p-geometry/2":
         checks["motions"] = [motion_check(m,solids,extents) for m in data["motions"]]
+        checks["openings"] = [opening_check(k,p,solids,extents,checks["motions"])
+                              for k,p in data["parts"].items() if "recess" in p]
         details = {k:detail(data["parts"][k],part) for k,part in blanks.items()}
         Path("details.json").write_text(json.dumps(details),encoding="utf-8")
     scene = dict(members=members,contacts=[])

@@ -119,8 +119,58 @@ def screen(shapes):
                 centerlines_only=sorted(shapes.keys()-boxes.keys()))
 
 
-def resolve(parts, joints, ir):
-    shapes = {key:geometry(part["geometry"],ir) for key,part in parts.items()}
+def smooth_band(vertices,seams,i):
+    """Interpolate host landmarks with monotone cubic side edges and straight seams."""
+    def slope(j,offset):
+        def secant(k):
+            a,b = seams[k:k+2]
+            return (b[offset]-a[offset])/(b[offset+1]-a[offset+1])
+        if j in (0,len(seams)-1):
+            return secant(0 if not j else j-1)
+        a,b = secant(j-1),secant(j)
+        # Limit the tangent to both neighbouring slopes so extrema stay on the trace.
+        return 0 if a*b<=0 else min((a,b),key=abs)
+    def segment(p,q,m=None,n=None):
+        x,y = p
+        u,v = q
+        dz = (v-y)/3
+        return [[x+((u-x)/3 if m is None else m*dz),y+dz],
+                [u-((u-x)/3 if n is None else n*dz),v-dz],q]
+    a,b,c,d = vertices
+    return ([a]+segment(a,b)+segment(b,c,slope(i-1,2),slope(i,2))
+            +segment(c,d)+segment(d,a,slope(i,0),slope(i-1,0)))
+
+
+def resolve(parts, joints, ir, features):
+    shapes = {}
+    for key,part in parts.items():
+        raw = part["geometry"]
+        require(type(raw) is dict,"Supply a part geometry")
+        shape = dict(raw)
+        if "band" in shape:
+            exact(shape,["origin_mm","plane","thickness_mm","band"])
+            band = exact(shape.pop("band"),["feature","index","gap_mm"])
+            ref,i = band["feature"],band["index"]
+            require(shape["plane"]=="xz" and type(ref) is str and ref in part["features"],
+                    "Link this XZ front to its traced feature")
+            seams = features[ref].get("seams_mm",[])
+            require(type(i) is int and 1<=i<len(seams),"Use a 1-based band index from seams_mm")
+            half = finite(band["gap_mm"],"vertical seam gap",0,10000)/2
+            x,z,u,v = seams[i-1]
+            a,b,c,d = seams[i]
+            require(min(b-z,d-v)>2*half,"Front seam gap exceeds band height")
+            vertices = [[x,z+half],[u,v+half],[c,d-half],[a,b-half]]
+            simple_outline([tuple(v) for v in vertices])
+            if features[ref].get("smooth_edges"):
+                shape["bezier_mm"] = smooth_band(vertices,seams,i)
+            else:
+                shape["outline_mm"] = vertices
+        recess = shape.pop("recess",None)
+        shapes[key] = geometry(shape,ir)
+        if "recess" in raw:
+            require(shape.get("plane")=="xy" and "quaternion_wxyz" not in shape
+                    and not part.get("machining"),"Use recess alone on an upright XY blank")
+            solids.recess_cut(solids.solid(shape),recess)
     bound = [v["panel_id"] for v in shapes.values() if v and "panel_id" in v]
     require(len(set(bound))==len(bound), "Assign each panel once and list all its features")
     pairs = [j["parts"] for j in joints.values()]

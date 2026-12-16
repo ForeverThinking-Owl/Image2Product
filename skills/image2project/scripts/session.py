@@ -519,6 +519,11 @@ class Session:
                         and doc["desktop_core"]==self.core and not response.get("notice")):
                     exploration = concepts.compare(doc,doc["turn"]["concepts"])
                 candidates.present(store,pin,self.core,response,exploration,result.get("construction"),self.guided)
+                if doc.get("design_target") and not doc.get("construction") and response.get("ok") and not response.get("notice"):
+                    target = doc["design_target"]
+                    response["reference_design"] = dict(
+                        features=[dict(id=r["id"],kind=r["kind"],count=r.get("count")) for r in target["features"]],
+                        next_step="Recheck visible zones and handle distribution on the original. Use guide.resume with a fresh request_id and construction. Keep one XZ band per traced zone on a common origin. Use upright XY recess {wall_mm,base_mm} for actual storage and tray rims. Include front, handles and bin in one slide. Compare the shape before promotion. A panel layout is not the reference model.")
                 if ir.get("geometry"):
                     g = ir["geometry"]
                     response["geometry_model"] = dict(route=g["route"],sha256=g["sha256"],parts=len(g["parts"]),

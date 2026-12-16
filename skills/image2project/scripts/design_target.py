@@ -29,6 +29,7 @@ def label(value):
 
 
 def validate(target):
+    from i2p_math.contracts import vector
     keys = {"subject","features","draft_only","acceptance"}
     require(type(target) is dict and keys<=set(target)<=keys|{"source_sha256"}
             and type(target["draft_only"]) is bool,
@@ -46,11 +47,34 @@ def validate(target):
         used.add(row["id"])
     for row in rows:
         identify(row)
-        require(set(row)<= {"id","kind","label","count","critical","basis"}
+        require(set(row)<= {"id","kind","label","count","critical","basis","seams_mm","handle_counts","smooth_edges"}
                 and row.get("kind") in KINDS and type(row.get("critical")) is bool
                 and row.get("basis")=="HOST_OBSERVATION"
                 and type(row.get("count",1)) is int and 1<=row.get("count",1)<=1000,
                 "Reference features are host observations only. Put proposed construction in acceptance.adaptation.")
+        if "smooth_edges" in row or "handle_counts" in row:
+            require("seams_mm" in row and type(row.get("smooth_edges",False)) is bool,
+                    "Specify the front seams before edge style or handle distribution")
+        if "handle_counts" in row:
+            counts = row["handle_counts"]
+            require(type(counts) is list and len(counts)==row.get("count")
+                    and all(type(n) is int and 0<=n<=64 for n in counts),
+                    "Give a visible handle count per band from bottom to top")
+        if "seams_mm" in row:
+            seams = row["seams_mm"]
+            require(row["kind"]=="front_zone" and type(seams) is list and
+                    2<=len(seams)<=65 and len(seams)==row.get("count",0)+1,
+                    "Trace one more seam than visible zones, bottom to top")
+            previous = None
+            for seam in seams:
+                x,z,u,v = vector(seam,4,"host front landmarks",-100000,100000)
+                require(x<u and (previous is None or (z>previous[1] and v>previous[3])),
+                        "Use [left X,left Z,right X,right Z] with increasing heights on both sides")
+                previous = seam
+    distributions = [r["handle_counts"] for r in rows if "handle_counts" in r]
+    if distributions:
+        require(sum(map(sum,distributions))==sum(r.get("count",1) for r in rows if r["kind"]=="handle"),
+                "Recount the handles per front against the total visible handle inventory")
     groups = [r["kind"] for r in rows if r["critical"] and r["kind"] in PANEL_ROLES]
     require(len(groups)==len(set(groups)), "Use one required group per panel role with its total count")
     acceptance = target["acceptance"]
@@ -62,7 +86,7 @@ def validate(target):
         identify(goal)
         metric, value = goal.get("metric"),goal.get("value")
         require(set(goal)=={"id","label","metric","operator","value"}
-                and type(metric) is str and metric in (*AXES,*COUNTS,"part_count","clear_height_mm")
+                and type(metric) is str and metric in (*AXES,*COUNTS,"part_count","clear_height_mm","storage_count","rimmed_tray_count")
                 and goal["operator"] in ("eq","min","max") and type(value) in (float,int)
                 and 0<value<=100000 and (metric.endswith("_mm") or type(value) is int),
                 "Invalid acceptance metric, operator or value")
@@ -79,6 +103,16 @@ def measures(ir):
         for key,role in COUNTS.items():
             values[key] = sum(p["role"]==role for p in parts)
         values["clear_height_mm"] = min(ir["openings_mm"]) if ir.get("openings_mm") else ir.get("clear_height_mm")
+    return values
+
+
+def solid_counts(geometry,features):
+    """Count distinct linked solids, never inferred bays or the requested inventory."""
+    mapping = {"front_count":{"front","front_zone"},"support_count":{"support"},"divider_count":{"divider"}}
+    values = {"part_count":len(geometry["parts"])}
+    for metric,kinds in mapping.items():
+        refs = {f["id"] for f in features if f["kind"] in kinds}
+        values[metric] = sum(bool(refs.intersection(p["features"])) for p in geometry["parts"].values())
     return values
 
 
@@ -309,7 +343,7 @@ def comparison(doc):
     if target.get("source_sha256"):
         source["reported_sha256"] = target["source_sha256"]
     geom = doc["product_ir"].get("geometry")
-    values = {"part_count":len(geom["parts"])} if geom else measures(doc["product_ir"])
+    values = solid_counts(geom,target["features"]) if geom else measures(doc["product_ir"])
     goals = [evaluate_goal(g,values) for g in acceptance["goals"]]
     result.update(mode="REFERENCE_DESIGN",reference=source,
                   acceptance=dict(acceptance,goals=goals),
@@ -325,10 +359,13 @@ def comparison(doc):
     return result
 
 
-def apply_solid_goals(collaboration, goals):
+def apply_solid_goals(collaboration, goals, findings=()):
     """Use the same measured goals in the host and the local workspace."""
     target = collaboration.get("plugin",{}).get("target",{})
     if target.get("acceptance"):
         target["acceptance"]["goals"] = goals
         passed = {g["id"] for g in goals if g["status"]=="MET"}
         target["blockers"] = [k for k in target["blockers"] if k not in passed]
+        if findings:
+            target["solid_findings"] = findings
+            target["blockers"].extend(sorted({r["code"] for r in findings}))

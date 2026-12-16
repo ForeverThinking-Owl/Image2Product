@@ -89,7 +89,7 @@ def route_model(route, features, ir):
                              and set(p["parts"]) <= set(order[:i+1])]) for i,k in enumerate(order)]
     counts = {k:dict(observed=f["count"], proposed_parts=len(links[k]))
               for k,f in features.items() if "count" in f and f["count"]!=len(links[k])}
-    model = resolve(parts,joints,ir)
+    model = resolve(parts,joints,ir,features)
     validate_detail(route,parts,model)
     return dict(model, feature_parts=links, review_counts=counts, assembly=assembly)
 

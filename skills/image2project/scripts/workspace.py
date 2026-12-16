@@ -226,6 +226,7 @@ def snapshot():
                             version["solidStatus"] = solid["status"]
                             if mode=="review":
                                 version["solidGoals"] = solid["goals"]
+                                version["solidFindings"] = solid.get("findings",[])
                             version["size"] = dict(zip("xyz",solid["envelope_mm"]))
                         except FileNotFoundError:
                             pass
@@ -262,7 +263,7 @@ def snapshot():
                         journal = joint.history(entry,pin,report)
                         version["collaboration"] = joint.summary(doc,pin,report,journal,status)
                         if "solidGoals" in version:
-                            apply_solid_goals(version["collaboration"],version["solidGoals"])
+                            apply_solid_goals(version["collaboration"],version["solidGoals"],version["solidFindings"])
                         if not project["versions"] and status=="PENDING":
                             version["consent"] = local_consent.binding(doc,pin,report,journal)
                             if version.get("geometry_review") and not version.get("geometryWarning"):

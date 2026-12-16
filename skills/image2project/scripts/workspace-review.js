@@ -159,11 +159,11 @@ function targetPanel(v){
   const a=target.acceptance,r=target.reference
   if(a){
    const test={eq:'=',min:'≥',max:'≤'},state={MET:t('Met','已满足'),NOT_MET:t('Not met','未满足'),UNKNOWN:t('Unknown','待核验')}
-   const metrics={width_mm:t('Width','宽度'),height_mm:t('Height','高度'),depth_mm:t('Depth','深度'),clear_height_mm:t('Clear height','净高'),divider_count:t('Divider panels','隔板数'),support_count:t('Side supports','侧支撑数'),front_count:t('Moving fronts','活动正面数'),part_count:t('Parts','部件数')}
+   const metrics={width_mm:t('Width','宽度'),height_mm:t('Height','高度'),depth_mm:t('Depth','深度'),clear_height_mm:t('Clear height','净高'),divider_count:t('Divider panels','隔板数'),support_count:t('Side supports','侧支撑数'),front_count:t('Fronts','前板数'),storage_count:t('Accessible sliding bins','可用滑动收纳数'),rimmed_tray_count:t('Trays with rims','带沿托盘数'),part_count:t('Parts','部件数')}
    html+='<h3>'+t('New product acceptance','新产品验收')+'</h3><p>'+t('Use','用途')+' · '+esc(a.use)+'</p><p>'+t('Design changes','设计取舍')+' · '+esc(a.adaptation)+'</p>'
    for(const g of a.goals){
     const unit=g.metric.endsWith('_mm')?' mm':''
-    html+='<div class="row"><span>'+esc(g.id)+' · '+esc(g.label)+' · '+metrics[g.metric]+' '+test[g.operator]+' '+esc(g.value)+unit+'</span><b>'+esc(g.actual??'—')+unit+' · '+state[g.status]+'</b></div>'
+    html+='<div class="row"><span>'+esc(g.id)+' · '+esc(g.label)+' · '+esc(metrics[g.metric]??g.metric)+' '+test[g.operator]+' '+esc(g.value)+unit+'</span><b>'+esc(g.actual??'—')+unit+' · '+state[g.status]+'</b></div>'
    }
    html+='<p>'+t('Host scheme review','宿主方案审阅')+' · '+({PENDING:t('Pending','待提交'),RECORDED:t('Recorded','已记录'),ARCHIVED:t('Archived with approval','已随批准归档')})[target.scheme_review]+'</p>'
    html+='<h3>'+t('Reference only','图片参考')+' · '+esc(target.subject)+'</h3><p>'+t('Host source','宿主来源')+' · '+esc(r.source_id)+' / '+esc(r.target_id)+'</p>'
