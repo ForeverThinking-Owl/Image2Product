@@ -23,6 +23,8 @@ Start in Overview and select the revision. Use the stage view to inspect the hos
 
 A design review, package verification and physical inspection each have a different scope. Keep unverified evidence visible when showing an early design. Ask the agent to reopen the current revision before applying an edit from an older page.
 
+For an image construction, ask the host to promote its selected route and run `geometry review`. Refresh Overview and open the 3D review. Check individual parts, the three projected views, candidate stock, interfaces and overall dimensions. After any edit, rerun the review on the new revision. To share a design review copy, authorize that revision once in Overview and ask the host for `geometry files`. These engineering documents are for evaluation. Machining, opening paths, fits and loads require additional checks.
+
 Open `files.review` and select a part in Inspect. Compare its finished size, core, edge band, face assignments, planned cuts and fittings. A draft shows volumes. Use the verified CAD output to assess machining. Check contact rows against the available substrate and inspect the motion of moving parts. A listed fitting still needs a suitable specification.
 
 For a Web change, copy the complete `I2P_EDIT ` reply. Verify its project ID and forward it unchanged to `i2p_project_continue` on the current revision. Recheck affected parts and connections. A design edit requires fresh approval.

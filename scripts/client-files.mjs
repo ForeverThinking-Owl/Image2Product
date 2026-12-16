@@ -8,6 +8,12 @@ import {createHash} from 'node:crypto'
 // Each desktop adapter can reach only the Core interfaces it actually uses.
 const revisions = 'from i2p_application.revisions import decode, sha'
 const desktopAdapters = new Map([
+  ['geometry_worker.py',new Set([
+    'import cadquery as cq',
+    'from i2p_connectors.adapters.structure_engine import build, export, bounds',
+    'from i2p_connectors.adapters.structure_cad import check_glb'
+  ])],
+  ['geometry_review.py',new Set(['from i2p_connectors.adapters.cadquery_adapter import candidates, run_process'])],
   ['desktop_command.py',new Set([revisions])],
   ['desktop_flow.py',new Set([
     'from i2p_application import project_remnants, project_materials, project_instructions, project_quality, project_audit'
@@ -33,7 +39,7 @@ const local = [
   'brief.py','brief_constraints.py','edit_scope.py','desktop_command.py','desktop_flow.py','desktop_delivery.py',
   'desktop_guide.py','production_guide.py','calculation_view.py','production-guide.html',
   'production-scene.js','production-detail.js','production-assembly.js','guide_page.py',
-  'collaborative_review.py','design_target.py','construction.py','candidate_geometry.py','candidates.py','construction_view.py','local_consent.py','review_view.py','layout_policy.py',
+  'collaborative_review.py','design_target.py','construction.py','candidate_geometry.py','product_geometry.py','geometry_worker.py','geometry_review.py','geometry-view.html','candidates.py','construction_view.py','local_consent.py','review_view.py','layout_policy.py',
   'design_memory.py','design_loop.py','concepts.py','concept_view.py','decision.py','decision_view.py',
   'client-digest.mjs','inspection.py','inspection.mjs','engineering.json','library.py',
   'i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs',

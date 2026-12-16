@@ -178,7 +178,45 @@ def run(start,args,node):
             args = prepare_csv(ROOT,args)
     runtime = json.loads(read(base/"viewer.json"))
     dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided").dispatch
+    import geometry_review as geometry
+    action = geometry.ACTIONS.get(str(args.get("reply","")).strip().lower())
+    if action:
+        require(not start and set(args)=={"project_id","selection","expected_revision","reply"}
+                and type(args["expected_revision"]) is int and args["selection"],
+                "Use the current guide.resume and a separate geometry action")
+        args = {k:v for k,v in args.items() if k!="reply"}
     result = dispatch("project_start" if start else "project_continue",args)
+    if result.get("ok") and "geometry_model" in result:
+        store = Desktop(ROOT,result["project_id"])
+        pin,doc = store.load()
+        require(pin==result["review_binding"]["revision_sha256"],"Resume the current geometry revision")
+        current = None
+        if action:
+            require(doc["desktop_core"]==LOCK,"Review with the pinned Core runtime")
+            current = geometry.generate(store,doc,pin,base,configuration,action)
+        else:
+            try:
+                report,assets = geometry.local_consent.geometry_report(store.folder,pin,doc)
+                current = geometry.summary(report,{k:str(path) for k,(path,_) in assets.items()})
+            except FileNotFoundError:
+                pass
+            except (ValueError,KeyError,TypeError,OSError):
+                result["geometry_warning"] = "Review snapshot failed verification. Rebuild geometry review."
+        if current:
+            result["geometry_review"] = current
+            result["files"]["geometry_review"] = current["files"]["index.html"]
+            result["envelope_mm"] = dict(zip("xyz",current["envelope_mm"]))
+            result["engineering_status"] = current["status"]
+            joint = result.get("collaborative_review",{})
+            joint["geometry"] = {k:v for k,v in current.items() if k!="files"}
+            from design_target import apply_solid_goals
+            apply_solid_goals(joint,current["goals"])
+        if result.get("guide"):
+            result["guide"].update(actor="HOST",instruction=(
+                "Inspect the solid review, gaps and unresolved conditions. A review copy requires workspace consent."
+                if current else "Use guide.resume with reply geometry review to build CAD, views, BOM and checks."))
+    elif action and result.get("ok"):
+        raise ValueError("Promote the selected construction first")
     task = result.pop("export_task",None)
     if task:
         store = Desktop(ROOT,result["project_id"])

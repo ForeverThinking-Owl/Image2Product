@@ -6,6 +6,7 @@ from i2p_math.contracts import exact, finite, require, vector
 from i2p_math.geometry.assembly_motion import swept_overlap
 from i2p_math.geometry.topology import graph
 from design_target import dependencies, digest
+import product_geometry as solids
 
 
 def simple_outline(vertices):
@@ -55,16 +56,25 @@ def geometry(shape, ir):
                     connections=sorted(connections), operations=sorted(operations),
                     panel_sha256=digest([panel,connections,operations]))
     if "ends" in shape:
-        exact(shape, ["ends", "section_mm"])
+        exact(shape, ["ends", "section_mm"]+(["up"] if "up" in shape else []))
+        if "up" in shape:
+            solids.unit(point(shape["up"]))
         vector(shape["section_mm"], 2, "section", 0.1, 10000)
         return None
-    disk = "diameter_mm" in shape
-    exact(shape, ["origin_mm", "plane", "thickness_mm", "diameter_mm" if disk else "outline_mm"])
+    profile = "diameter_mm" if "diameter_mm" in shape else "bezier_mm" if "bezier_mm" in shape else "outline_mm"
+    exact(shape, ["origin_mm","plane","thickness_mm",profile]+(["quaternion_wxyz"] if "quaternion_wxyz" in shape else []))
+    solids.rotation(shape)
     point(shape["origin_mm"])
     require(shape["plane"] in ("xy", "xz", "yz"), "Specify the local profile plane")
     finite(shape["thickness_mm"], "thickness", 0.1, 10000)
-    if disk:
+    if profile=="diameter_mm":
         finite(shape["diameter_mm"], "diameter", 0.1, 100000)
+    elif profile=="bezier_mm":
+        path = shape["bezier_mm"]
+        require(type(path) is list and 7<=len(path)<=49 and len(path)%3==1, "Supply 2 to 16 cubic segments")
+        for v in path:
+            vector(v,2,"Bezier control point",-100000,100000)
+        solids.profile(shape)
     else:
         outline = shape["outline_mm"]
         require(type(outline) is list and 3 <= len(outline) <= 128, "Supply 3 to 128 local vertices")
@@ -82,6 +92,9 @@ def bounds(shape):
         size = vector(shape["size_mm"],3,"size")
         require(min(size)>0,"Invalid member size")
         return [origin, [a+b for a,b in zip(origin,size)]]
+    if "quaternion_wxyz" in shape or "bezier_mm" in shape:
+        return solids.envelope(solids.solid(shape))
+    # Preserve the numeric representation in pre-geometry projection digests.
     if "diameter_mm" in shape:
         radius = shape["diameter_mm"]/2
         limits = [(-radius,radius)]*2
@@ -119,10 +132,13 @@ def resolve(parts, joints, ir):
             require(type(ref) is str and ref in parts and "ends" not in parts[ref]["geometry"]
                     and any(key in pair and ref in pair for pair in pairs),
                     "Anchor each end to a positioned part with a declared joint")
-            anchors.append([a+b for a,b in zip(shapes[ref]["origin_mm"],point(end["offset_mm"]))])
+            anchors.append(solids.anchor(shapes[ref],point(end["offset_mm"])))
         length = dist(*anchors)
         require(length > 0 and ends[0]["part"] != ends[1]["part"], "Collapsed or repeated anchors")
         shapes[key] = dict(anchors_mm=anchors, axis_length_mm=length, section_mm=spec["section_mm"])
+        if "up" in spec:
+            shapes[key]["up"] = spec["up"]
+            solids.solid(shapes[key])
     return dict(shapes=shapes, topology=network, screen=screen(shapes))
 
 

@@ -41,7 +41,9 @@ def page(r,links,arrangement,target=None,construction=None):
            '<h1>'+dims+'</h1><p>宽 × 深 × 高 · Width × depth × height</p><p>'+text(counts["parts"])+' parts · '+text(counts["connections"])+
            ' connections · '+text(counts["operations"])+' operations</p></div>'+arrangement+'</header>',
            '<section><h2>'+text(r["next"].replace("_"," ").title())+'</h2><p>'+text(g["instruction"])+'</p>']
-    if target and (target["draft_only"] or target["blockers"]):
+    if target and "GEOMETRY_REVIEW_ONLY" in target["blockers"]:
+        out.append('<p>工程草案，实体审核请打开本版三维评议 · Engineering draft. See this revision’s 3D review for measured results.</p>')
+    elif target and (target["draft_only"] or target["blockers"]):
         out.append('<h2>仅限草案 · Draft only</h2><p>不可批准或导出 · Approval and export blocked</p>')
     if target and target.get("acceptance"):
         ref,design = target["reference"],target["acceptance"]
@@ -53,7 +55,7 @@ def page(r,links,arrangement,target=None,construction=None):
     if target and target["features"]:
         for row in target["features"]:
             out.append('<p>'+text(row["id"])+' · '+text(row["label"])+(' × '+text(row["count"]) if "count" in row else '')+'</p>')
-        states = {"LINKED":"已关联零件 · Parts linked", "UNSUPPORTED":"当前模型无法表达 · Unsupported geometry or role",
+        states = {"GEOMETRY_BOUND":"已绑定工程几何 · Geometry bound","LINKED":"已关联零件 · Parts linked", "UNSUPPORTED":"当前模型无法表达 · Unsupported geometry or role",
                   "MISSING":"缺少对应零件 · Parts missing", "COUNT_MISMATCH":"零件数量不符 · Part count differs",
                   "MODEL_PENDING":"待完成建模 · Awaiting model"}
         for link in target.get("feature_links",[]):

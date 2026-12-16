@@ -18,6 +18,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from library import Projects, project_parent, directory, read, atomic, review_file
 import collaborative_review as joint
 import local_consent
+from design_target import apply_solid_goals
 import production_guide
 import decision_view
 from review_view import localized_view, I18N
@@ -212,6 +213,24 @@ def snapshot():
                 version.update(key=prefix,files=[])
                 files[prefix+"review/project.json"] = (entry/pin/"project.json",pin)
                 files[prefix+"review/index.html"] = (entry/pin/"index.html",doc["page_sha256"])
+                if "geometry" in doc["product_ir"]:
+                    g = doc["product_ir"]["geometry"]
+                    version["counts"].update(parts=len(g["parts"]),connections=len(g["connections"]),operations=len(g["operations"]))
+                    version.update(size={},panels=[],geometryRoute=g["route"])
+                    for mode in ("review","files"):
+                        try:
+                            solid,assets = local_consent.geometry_report(entry,pin,doc,mode)
+                            for name,value in assets.items():
+                                files[prefix+"geometry/"+mode+"/"+name] = value
+                            version["geometry_"+mode] = sorted(assets)
+                            version["solidStatus"] = solid["status"]
+                            if mode=="review":
+                                version["solidGoals"] = solid["goals"]
+                            version["size"] = dict(zip("xyz",solid["envelope_mm"]))
+                        except FileNotFoundError:
+                            pass
+                        except INVALID:
+                            version["geometryWarning"] = True
                 try:
                     path,report = review_file(entry,doc)
                     loads = [dict(target=r["target"],value=r["value"],limit=r["limit"],
@@ -242,8 +261,12 @@ def snapshot():
                         status = "DAMAGED" if version.get("damaged") else "MANIFEST_ONLY" if version["files"] else "PENDING"
                         journal = joint.history(entry,pin,report)
                         version["collaboration"] = joint.summary(doc,pin,report,journal,status)
+                        if "solidGoals" in version:
+                            apply_solid_goals(version["collaboration"],version["solidGoals"])
                         if not project["versions"] and status=="PENDING":
                             version["consent"] = local_consent.binding(doc,pin,report,journal)
+                            if version.get("geometry_review") and not version.get("geometryWarning"):
+                                version["consent"] = local_consent.geometry_binding(entry,doc,pin,journal)
                     except INVALID + (AttributeError,):
                         version["collaborationWarning"] = True
                 if ("collaboration" in version and not version.get("collaborationWarning")

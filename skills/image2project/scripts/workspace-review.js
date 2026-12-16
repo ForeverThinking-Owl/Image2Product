@@ -170,12 +170,12 @@ function targetPanel(v){
    if(r.reported_sha256)html+='<p>'+t('Host-reported digest','宿主提供的摘要')+' · '+esc(r.reported_sha256)+'</p>'
   }else html+='<h3>'+t('Reference inventory','原图清单')+' · '+esc(target.subject)+'</h3>'
   html+='<p>'+t('Only the host agent reads the image. The features below are design references.','图片仅由宿主 Agent 解读。以下可见特征供新设计参考。')+'</p>'
-  const linkState={LINKED:t('Parts linked','已关联零件'),UNSUPPORTED:t('No matching model representation','当前模型无法表达'),MISSING:t('Parts missing','缺少对应零件'),COUNT_MISMATCH:t('Part count differs','零件数量不符'),MODEL_PENDING:t('Awaiting model','待完成建模')}
+  const linkState={GEOMETRY_BOUND:t('Geometry bound','已绑定工程几何'),LINKED:t('Parts linked','已关联零件'),UNSUPPORTED:t('No matching model representation','当前模型无法表达'),MISSING:t('Parts missing','缺少对应零件'),COUNT_MISMATCH:t('Part count differs','零件数量不符'),MODEL_PENDING:t('Awaiting model','待完成建模')}
   for(const f of target.features){
    const link=target.feature_links?.find(row=>row.feature_id===f.id)
    html+='<p>'+esc(f.id)+' · '+esc(f.label)+(f.count?' × '+esc(f.count):'')+(link?' · '+t('Required','必须保留'):'')+'</p>'
    if(!link)continue
-   html+='<p'+(link.status==='LINKED'?'':' class="danger"')+'>'+linkState[link.status]+(link.part_ids.length?' · '+esc(link.part_ids.join(', ')):'')+'</p>'
+   html+='<p'+(['LINKED','GEOMETRY_BOUND'].includes(link.status)?'':' class="danger"')+'>'+linkState[link.status]+(link.part_ids.length?' · '+esc(link.part_ids.join(', ')):'')+'</p>'
    const delta=link.changes
    if(delta){
     const changes=[['added',t('Added','新增')],['removed',t('Removed','移除')],['modified',t('Modified','变更')]].filter(([key])=>delta[key].length).map(([key,label])=>label+' '+esc(delta[key].join(', ')))
@@ -186,9 +186,10 @@ function targetPanel(v){
    if(link.part_ids.length)html+='<details><summary>'+t('Connections','连接')+' × '+link.connection_ids.length+' · '+t('Operations','工序')+' × '+link.operation_ids.length+'</summary><p>'+t('Connections','连接')+' · '+esc(link.connection_ids.join(', ')||'—')+'</p><p>'+t('Operations','工序')+' · '+esc(link.operation_ids.join(', ')||'—')+'</p></details>'
   }
  }else if(target.blockers.length)html+='<p>'+t('Missing reference inventory','缺少原图特征清单')+'</p>'
- if(target.draft_only||target.blockers.length)html+='<p class="danger">'+t('Draft only. Approval and export blocked.','仅限草案，不能批准或导出。')+'</p>'
+ if(v.geometryRoute)html+='<p>'+t('Design review only. No production approval.','仅供方案评议，未放行生产。')+'</p>'
+ else if(target.draft_only||target.blockers.length)html+='<p class="danger">'+t('Draft only. Approval and export blocked.','仅限草案，不能批准或导出。')+'</p>'
  if(!data.offline&&v.consent){
-  const label=v.consent.operation==='approve'?t('Authorize design approval','授权确认设计'):t('Authorize one export','授权一次导出')
+  const label=v.consent.operation==='geometry_files'?t('Authorize one geometry review copy · no production release','授权一次几何评议包 · 不可直接投产'):v.consent.operation==='approve'?t('Authorize design approval','授权确认设计'):t('Authorize one export','授权一次导出')
   html+='<button class="btn" data-consent="true">'+label+' · V'+esc(v.number)+'</button>'
  }
  return html
@@ -203,6 +204,10 @@ function engineeringPanel(v){
  const key=v.key+'review/engineering.json'
  const mm=x=>Number.isFinite(x)?esc(Number(x.toPrecision(6)))+' mm':'—'
  let html='<section class="engineeringPanel"><div class="row"><h2>'+t('Engineering review','工程审阅')+' · V'+esc(v.number)+'</h2><small>'+t('Design only · No production release','仅限设计审核 · 未放行生产')+'</small></div>'
+ if(v.geometryRoute){
+  const note=!v.geometry_review?t('Ask the host to run geometry review.','请让宿主执行几何审核。'):v.solidStatus==='INTERFERENCE'?t('Interference detected','存在实体干涉'):t('Solid checks ready. Review joint fit and loads.','实体检查已完成，连接配合与受力仍需复核。')
+  return html+'<p>'+note+'</p>'+targetPanel(v)+'</section>'
+ }
  html+=targetPanel(v)+jointPanel(v,area,state)
  html+='<details class="rawChecks"><summary>'+t('All archived checks','全部归档检查')+' · '+esc(r.count)+' '+state(r.status)+'</summary>'
  html+='<p class="sub">'+esc(r.count)+t(' checks · ',' 项检查 · ')+esc(r.triggered)+t(' workspace rules triggered. Design only.',' 条工作区规则触发。仅用于设计复核。')+'</p>'

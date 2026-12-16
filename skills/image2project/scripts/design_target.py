@@ -82,13 +82,19 @@ def measures(ir):
     return values
 
 
-def evaluate_goal(goal, values):
+def evaluate_goal(goal, values, *, epsilon_mm=0):
     actual, expected = values.get(goal["metric"]),goal["value"]
     status = "UNKNOWN"
     if actual is not None:
-        passed = {"eq":actual==expected,"min":actual>=expected,"max":actual<=expected}
+        epsilon = epsilon_mm if goal["metric"].endswith("_mm") else 0
+        passed = {"eq":abs(actual-expected)<=epsilon,"min":actual>=expected-epsilon,"max":actual<=expected+epsilon}
         status = "MET" if passed[goal["operator"]] else "NOT_MET"
     return dict(goal,actual=actual,status=status)
+
+
+def panel_inputs(ir):
+    """Core's panel solver consumes only the panel portion of a desktop revision."""
+    return {k:v for k,v in ir.items() if k!="geometry"} if "geometry" in ir else ir
 
 
 def dependencies(ir, ids):
@@ -117,8 +123,22 @@ def part_links(features, parts, *, proposed=False):
     return links
 
 
+def geometry_links(features, geometry):
+    resolved = part_links(features,geometry["parts"],proposed=True)
+    for feature in features:
+        if not feature["critical"]:
+            continue
+        ids = sorted(resolved[feature["id"]])
+        joints,operations = dependencies(geometry,ids)
+        yield dict(feature_id=feature["id"],kind=feature["kind"],expected=feature.get("count"),
+                   status="GEOMETRY_BOUND" if ids else "MISSING",part_ids=ids,
+                   connection_ids=sorted(joints),operation_ids=sorted(operations))
+
+
 def feature_links(features, ir, route=None):
     """Map engineering roles and declared proposal links without mixing their evidence."""
+    if ir.get("geometry"):
+        return list(geometry_links(features,ir["geometry"]))
     parts = ir["parts"]
     realized = part_links(features,parts)
     if route:
@@ -156,7 +176,9 @@ def feature_links(features, ir, route=None):
 def feature_changes(features, old, current):
     """Compare the actual linked records, including deleted parts and routes."""
     before = {r["feature_id"]:r for r in feature_links(features,old)}
-    ops = [{op["id"]:op for op in ir.get("operations",[])} for ir in (old,current)]
+    old_parts = old.get("geometry",old)
+    new_parts = current.get("geometry",current)
+    ops = [{op["id"]:op for op in ir.get("operations",[])} for ir in (old_parts,new_parts)]
     changes = {}
     for link in feature_links(features,current):
         key = link["feature_id"]
@@ -165,8 +187,8 @@ def feature_changes(features, old, current):
             continue
         a,b = set(prior["part_ids"]),set(link["part_ids"])
         delta = dict(added=sorted(b-a), removed=sorted(a-b),
-                     modified=sorted(pid for pid in a&b if old["parts"][pid]!=current["parts"][pid]))
-        for field,left,right in (("connection_ids",old.get("connections",{}),current.get("connections",{})),
+                     modified=sorted(pid for pid in a&b if old_parts["parts"][pid]!=new_parts["parts"][pid]))
+        for field,left,right in (("connection_ids",old_parts.get("connections",{}),new_parts.get("connections",{})),
                                  ("operation_ids",*ops)):
             x,y = set(prior[field]),set(link[field])
             delta[field] = sorted((x^y) | {k for k in x&y if left[k]!=right[k]})
@@ -264,9 +286,6 @@ def record(doc,old,target,request):
     doc["draft_only"] = bool(previous.get("draft_only") or (target and target["draft_only"])
                              or DRAFT.search(doc["brief"]) or DRAFT.search(request.get("reply","")))
     doc["field_origins"] = origins(doc,old)
-    if previous.get("design_target") and doc["state"]!="REVIEWED":
-        doc["feature_changes"] = feature_changes(previous["design_target"]["features"],
-                                                 previous["product_ir"],doc["product_ir"])
 
 
 def comparison(doc):
@@ -289,7 +308,8 @@ def comparison(doc):
     source = dict(source_id=selection["source_id"],target_id=selection["target_id"],authority="HOST_AGENT")
     if target.get("source_sha256"):
         source["reported_sha256"] = target["source_sha256"]
-    values = measures(doc["product_ir"])
+    geom = doc["product_ir"].get("geometry")
+    values = {"part_count":len(geom["parts"])} if geom else measures(doc["product_ir"])
     goals = [evaluate_goal(g,values) for g in acceptance["goals"]]
     result.update(mode="REFERENCE_DESIGN",reference=source,
                   acceptance=dict(acceptance,goals=goals),
@@ -299,6 +319,16 @@ def comparison(doc):
     result["feature_links"] = feature_links(target["features"],doc["product_ir"],route)
     result["blockers"] = [g["id"] for g in goals if g["status"]!="MET"]
     if "construction" in doc:
-        result["blockers"].append("CONSTRUCTION_PENDING_ENGINEERING_BINDING")
-    result["blockers"].extend(r["feature_id"] for r in result["feature_links"] if r["status"]!="LINKED")
+        result["blockers"].append("GEOMETRY_REVIEW_ONLY" if doc["product_ir"].get("geometry")
+                                  else "CONSTRUCTION_PENDING_ENGINEERING_BINDING")
+    result["blockers"].extend(r["feature_id"] for r in result["feature_links"] if r["status"] not in ("LINKED","GEOMETRY_BOUND"))
     return result
+
+
+def apply_solid_goals(collaboration, goals):
+    """Use the same measured goals in the host and the local workspace."""
+    target = collaboration.get("plugin",{}).get("target",{})
+    if target.get("acceptance"):
+        target["acceptance"]["goals"] = goals
+        passed = {g["id"] for g in goals if g["status"]=="MET"}
+        target["blockers"] = [k for k in target["blockers"] if k not in passed]

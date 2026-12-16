@@ -16,6 +16,7 @@ from desktop_delivery import now, inventory, schedule, SCHEDULES
 from brief import merge
 from design_target import comparison
 import construction
+from design_target import panel_inputs
 
 QUERIES = (REPORT | RESUME | project_guide.LINKS | set(audit.QUERIES) | set(QUALITY)
            | set(project_installation.QUERIES) | project_stock.QUERIES)
@@ -167,7 +168,12 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
         result["construction"] = construction.expand(doc)
         if result["next"]=="COMPLETE_BRIEF":
             result.update(next="REVISE",questions=[])
-    result["audit"] = dict(doc["audit"],scope="DESIGN_ONLY")
+    if ir.get("geometry"):
+        g = ir["geometry"]
+        result["counts"].update(parts=len(g["parts"]),connections=len(g["connections"]),operations=len(g["operations"]))
+        result["engineering_status"] = "GEOMETRY_REVIEW"
+        result["envelope_mm"] = None
+    result["audit"] = dict(doc["audit"],scope="PANEL_ONLY" if ir.get("geometry") else "DESIGN_ONLY")
     if delivery:
         files.update({k:str(delivery/v) for k,v in project_quality.PATHS.items()})
         files.update({k:str(delivery/v) for k,v in project_audit.PATHS.items()})
@@ -248,7 +254,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
             raise ValueError("Stale revision. Resume first.")
     if old and not key and action not in EXPORT and old["command"]==command:
         return show(store,pin,old,notice="This change is already recorded. Use a new request id to repeat it.")
-    previous = old["product_ir"] if old else {}
+    previous = panel_inputs(old["product_ir"]) if old else {}
     review = not start and action in APPROVE
     if not start and (review or action in EXPORT or edits or observations) and "expected_revision" not in request:
         return dict(show(store,pin,old),ok=False,error="Use the displayed expected_revision for changes or approval.",next="REFRESH")

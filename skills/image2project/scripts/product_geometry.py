@@ -1,0 +1,121 @@
+"""One local solid and right-handed placement per engineering part, in millimetres."""
+from itertools import product
+from math import hypot
+from i2p_math.contracts import require, vector
+from i2p_math.geometry.assembly_pose import add, cross, dot, mul, sub
+from i2p_domain.components import validate_profile
+from design_target import digest
+
+X,Y,Z = (1,0,0),(0,1,0),(0,0,1)
+PLANES = {"xy":(X,Y,Z), "xz":(X,Z,(0,-1,0)), "yz":(Y,Z,X)}
+
+
+def unit(v):
+    length = hypot(*v)
+    require(length>1e-12,"Zero direction or parallel orientation reference")
+    return tuple(x/length for x in v)
+
+
+def rotation(shape):
+    if "quaternion_wxyz" not in shape:
+        return X,Y,Z
+    w,x,y,z = unit(vector(shape["quaternion_wxyz"],4,"quaternion WXYZ",-1e6,1e6))
+    return ((1-2*(y*y+z*z),2*(x*y+w*z),2*(x*z-w*y)),
+            (2*(x*y-w*z),1-2*(x*x+z*z),2*(y*z+w*x)),
+            (2*(x*z+w*y),2*(y*z-w*x),1-2*(x*x+y*y)))
+
+
+def transform(axes, v):
+    return tuple(dot(row,v) for row in zip(*axes))
+
+
+def anchor(shape, offset):
+    return list(add(shape["origin_mm"],transform(rotation(shape),offset)))
+
+
+def frame(shape):
+    """Return profile base, axes and thickness. XZ profiles grow towards positive Y."""
+    basis = rotation(shape)
+    axes = [transform(basis,a) for a in PLANES[shape["plane"]]]
+    origin = shape["origin_mm"]
+    if shape["plane"]=="xz":
+        origin = sub(origin,mul(axes[2],shape["thickness_mm"]))
+    return origin,axes,shape["thickness_mm"]
+
+
+def profile(shape):
+    origin,axes,h = frame(shape)
+    if "diameter_mm" in shape:
+        d = shape["diameter_mm"]
+        offset = (-d/2,-d/2,0)
+        size = [d,d,h]
+        spec = dict(type="cylinder")
+    else:
+        points = shape.get("bezier_mm") or shape["outline_mm"]
+        lower = [min(row) for row in zip(*points)]
+        spans = [max(row)-v for row,v in zip(zip(*points),lower)]
+        require(min(spans)>0,"Degenerate profile")
+        offset = (*lower,0)
+        size = [*spans,h]
+        local = [list(sub(p,lower)) for p in points]
+        if "bezier_mm" in shape:
+            spec = dict(type="bezier",path=[[u/spans[0],v/spans[1]] for u,v in local])
+        else:
+            spec = dict(type="polygon",points_mm=local)
+    if spec["type"]!="polygon":
+        validate_profile(spec,size,"z_max",False)
+    return add(origin,transform(axes,offset)),axes,size,spec
+
+
+def solid(shape):
+    if "anchors_mm" in shape:
+        a,b = shape["anchors_mm"]
+        z = unit(sub(b,a))
+        ref = shape.get("up") or (Z if abs(dot(z,Z))<0.99 else Y)
+        x = unit(cross(unit(ref),z))
+        axes = (x,cross(z,x),z)
+        w,d = shape["section_mm"]
+        origin = sub(a,transform(axes,(w/2,d/2,0)))
+        size,spec = [w,d,shape["axis_length_mm"]],dict(type="box")
+    elif "panel_id" in shape:
+        origin,axes,size,spec = shape["origin_mm"],(X,Y,Z),shape["size_mm"],dict(type="box")
+    else:
+        origin,axes,size,spec = profile(shape)
+    require(min(size)>0 and max(size)<=500000,"Unsupported solid extent")
+    return dict(profile=spec, size_mm=list(size), origin_mm=list(origin), axes=[list(v) for v in axes])
+
+
+def envelope(item):
+    origin,axes = item["origin_mm"],item["axes"]
+    w,d,h = item["size_mm"]
+    spec = item["profile"]
+    if spec["type"]=="cylinder":
+        centre = add(origin,transform(axes,(w/2,d/2,h/2)))
+        radius = [w/2*hypot(x,y)+h/2*abs(z) for x,y,z in zip(*axes)]
+        return [list(sub(centre,radius)),list(add(centre,radius))]
+    points = spec.get("points_mm") or list(product((0,w),(0,d)))
+    world = [add(origin,transform(axes,(*p,t))) for p in points for t in (0,h)]
+    return [[fn(seq) for seq in zip(*world)] for fn in (min,max)]
+
+
+def compile_geometry(route, model, target, selection, spec):
+    parts = {}
+    for entry in route["parts"]:
+        key = entry["id"]
+        shape = model["shapes"][key]
+        item = solid(shape)
+        item.update(id=key, features=entry["features"], function=entry["function"],
+                    material=entry["material"],process=entry["process"],fixed=entry["fixed"])
+        if "panel_id" in shape:
+            item["scope"] = "PANEL_BLANK_ONLY"
+            item["panel"] = {k:shape[k] for k in ("panel_id","panel_sha256","stock_id","operations")}
+        parts[key] = item
+    data = dict(schema_version="i2p-geometry/1", route=route["id"],unit="mm",
+                source=selection,target_sha256=digest(target),parts=parts,
+                basis=dict(scale=spec["scale_basis"],reason=spec["reason"],strategy=route["strategy"],
+                           tradeoff=route["tradeoff"],acceptance=target["acceptance"]),
+                connections={j["id"]:j for j in route["joints"]},
+                operations=[dict(id="process:"+step["part"],part_ids=[step["part"]],
+                                 process=step["process"],joints=step["joints"]) for step in model["assembly"]],
+                authority="DESIGN_REVIEW_ONLY")
+    return dict(data,sha256=digest(data))

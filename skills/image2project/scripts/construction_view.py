@@ -1,6 +1,30 @@
 """Orthographic proposal sketches. Only the declared geometry is drawn."""
 from html import escape
+from math import cos, sin, tau
+from product_geometry import frame, transform
 from i2p_math.precision import format_number as fmt
+
+
+def projected_profile(shape, u, v):
+    origin,axes,h = frame(shape)
+    if "bezier_mm" in shape:
+        path = shape["bezier_mm"]
+        points = [path[0]]
+        for i in range(0,len(path)-1,3):
+            for step in range(1,17):
+                t = step/16
+                weights = ((1-t)**3,3*(1-t)**2*t,3*(1-t)*t*t,t**3)
+                points.append([sum(a*b for a,b in zip(seq,weights)) for seq in zip(*path[i:i+4])])
+    elif "diameter_mm" in shape:
+        r = shape["diameter_mm"]/2
+        points = [(r*cos(i*tau/64),r*sin(i*tau/64)) for i in range(64)]
+    else:
+        points = shape["outline_mm"]
+    def point(p,z):
+        d = transform(axes,(*p,z))
+        return f"{origin[u]+d[u]},{-origin[v]-d[v]}"
+    ends = ["M"+" L".join(point(p,z) for p in points)+" Z" for z in (0,h)]
+    return 'path d="'+" ".join(ends+[f"M{point(p,0)} L{point(p,h)}" for p in points[::max(1,len(points)//8)]])+'"'
 
 
 def projection(model, axes, changed):
@@ -19,6 +43,8 @@ def projection(model, axes, changed):
         if "anchors_mm" in shape:
             a,b = shape["anchors_mm"]
             tag = f'line x1="{a[u]}" y1="{-a[v]}" x2="{b[u]}" y2="{-b[v]}"'
+        elif "bezier_mm" in shape or "quaternion_wxyz" in shape:
+            tag = projected_profile(shape,u,v)
         elif shape.get("plane")==axes and "outline_mm" in shape:
             origin = shape["origin_mm"]
             path = " ".join(f"{origin[u]+x},{-origin[v]-y}" for x,y in shape["outline_mm"])
@@ -46,8 +72,12 @@ def section(study):
         return f'<span class="cn">{cn}</span><span class="en">{en}</span>'
 
     out.append('<h2>'+title("制造方案草案","Construction study")+f' · R{study["revision"]}</h2>')
-    out.append('<p>'+title("仅用于方案比较。下方板件计算不能验证这些造型和连接。",
-                           "Proposal only. Panel calculations do not verify these shapes or joints.")+'</p>')
+    if study["status"]=="ENGINEERING_DRAFT":
+        out.append('<p>'+title("已生成工程草案。请在三维评议中核对实体。",
+                               "Engineering draft created. Inspect the solids in the 3D review.")+'</p>')
+    else:
+        out.append('<p>'+title("仅用于方案比较。下方板件计算不能验证这些造型和连接。",
+                               "Proposal only. Panel calculations do not verify these shapes or joints.")+'</p>')
     out.append('<p>'+escape(spec["scale_basis"])+' · '+escape(spec["selected"])+' · '+escape(spec["reason"])+'</p>')
     out.append('<p>'+title("待工程验证","Pending engineering checks")+' · '+escape(", ".join(study["pending"]))+'</p>')
     for route in spec["routes"]:

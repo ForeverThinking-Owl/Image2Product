@@ -15,7 +15,8 @@ def digest(value):
 
 def verified(folder,doc):
     _,report = review_file(folder,doc)
-    ir = doc["product_ir"]
+    from design_target import panel_inputs
+    ir = panel_inputs(doc["product_ir"])
     require(report["model_sha256"]==digest(ir) and report["facts_sha256"]==digest(ir["facts"]) and
             report["report_sha256"]==digest({k:v for k,v in report.items() if k!="report_sha256"}))
     return report

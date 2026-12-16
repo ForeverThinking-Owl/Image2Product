@@ -180,6 +180,7 @@ class Session:
                                self.guided,policy=self.rules,trial=trial)
 
     def study(self,store,ir,report,rules,revision,options,prior=()):
+        ir = design_target.panel_inputs(ir)
         reason = report["structural_reasoning"]
         inferred = "stability_margin_mm" if "floor_contacts_mm" in options.get("choices",{}) else reason["objective"]
         # For a failed span prefer Core's multi-objective screen when the yield input is available.
@@ -418,6 +419,9 @@ class Session:
                     result.design["source_type"] = source if starting else doc["source_type"]
                     design_target.record(result.design,doc,target,request)
                     construction.record(result.design,doc,request,store,pin)
+                    if doc and doc.get("design_target") and result.design["state"]!="REVIEWED":
+                        result.design["feature_changes"] = design_target.feature_changes(
+                            doc["design_target"]["features"],doc["product_ir"],result.design["product_ir"])
                     if result.design["state"]=="REVIEWED" and result.design.get("design_target"):
                         prior = design_target.comparison(doc)
                         current = design_target.comparison(result.design)
@@ -515,5 +519,9 @@ class Session:
                         and doc["desktop_core"]==self.core and not response.get("notice")):
                     exploration = concepts.compare(doc,doc["turn"]["concepts"])
                 candidates.present(store,pin,self.core,response,exploration,result.get("construction"),self.guided)
+                if ir.get("geometry"):
+                    g = ir["geometry"]
+                    response["geometry_model"] = dict(route=g["route"],sha256=g["sha256"],parts=len(g["parts"]),
+                                                       authority=g["authority"],review="geometry review")
                 return response
             return app.present(store,result,action,self.guided)

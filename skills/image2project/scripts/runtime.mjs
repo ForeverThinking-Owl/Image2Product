@@ -12,11 +12,17 @@ function constructionInputs(list,resume,label){
   const record=properties=>({type:'object',additionalProperties:false,properties,required:Object.keys(properties)})
   const xyz=arrayOf(number,3)
   const plane={origin_mm:xyz,plane:{type:'string',enum:['xy','xz','yz']},thickness_mm:mm}
+  const quaternion=arrayOf({type:'number',minimum:-1000000,maximum:1000000},4)
+  const extrusion=fields=>{const spec=record({...plane,...fields})
+    spec.properties.quaternion_wxyz={...quaternion,description:'Optional right-handed rotation around origin, W X Y Z.'}
+    return spec}
+  const span=record({ends:arrayOf(record({part:id,offset_mm:xyz}),2),section_mm:arrayOf(mm,2)})
+  span.properties.up=xyz
   const geometry={type:'object',oneOf:[
     record({panel_id:label}),
-    record({...plane,diameter_mm:{...mm,maximum:100000}}),
-    record({...plane,outline_mm:arrayOf(arrayOf(number,2),3,128)}),
-    record({ends:arrayOf(record({part:id,offset_mm:xyz}),2),section_mm:arrayOf(mm,2)})]}
+    extrusion({diameter_mm:{...mm,maximum:100000}}),
+    extrusion({outline_mm:arrayOf(arrayOf(number,2),3,128)}),
+    extrusion({bezier_mm:arrayOf(arrayOf(number,2),7,49)}),span]}
   const part=record({id,features:arrayOf(id,0,32),function:label,material:label,process:label,fixed:{type:'boolean'},geometry})
   const joint=record({id,parts:arrayOf(id,2),method:label})
   const route=record({id,strategy:label,tradeoff:label,parts:arrayOf(part,1,64),joints:arrayOf(joint,0,128)})
@@ -26,9 +32,9 @@ function constructionInputs(list,resume,label){
   resume.inputSchema.properties.construction=construction
   resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
     record({route:id,part:id,delta_mm:xyz}),record({route:id,part:id,material:label,process:label}),
-    record({select:id,reason:label}),
+    record({select:id,reason:label}),record({promote:id}),record({route:id,part:id,quaternion_wxyz:quaternion}),
     record({restore_revision:{type:'integer',minimum:1}})],
-    description:'One separate revision with selection and request ID. Translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}
+    description:'One separate revision with selection and request ID. Promote the selected route to Product IR with promote, or rotate or translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}
 }
 export function desktopTools(){
   const list=structuredClone([...tools,fieldTool])

@@ -1,0 +1,105 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Image2Project · Geometry review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f0;color:#153631;font:15px/1.55 system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:18px}header,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:12px 0 18px}header strong{font-size:20px}header button{margin-left:auto}
+section{background:white;margin-bottom:15px;padding:18px;border:1px solid #d7e1d9;border-radius:12px;overflow:auto}
+button,select{padding:8px 13px;border-radius:7px;border:1px solid #bacdc4;background:#fff;color:inherit;cursor:pointer}
+button:hover,button.active{background:#126652;color:white}canvas{display:block;width:100%;height:clamp(350px,56vh,720px);touch-action:none;background:radial-gradient(#fcfcf6,#e9ebe3);border-radius:8px;margin:14px 0;cursor:grab}
+h2{font-size:17px;margin:0 0 10px}small,code{color:#536d65;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #d8e0da;text-align:left;padding:9px}th{white-space:nowrap}#risks{color:#9d421a}
+</style>
+<main><header><strong>Image2Project</strong><span id="name"></span><button id="lang"></button></header>
+<section><nav><select id="focus"></select><button id="iso">3D</button><button id="front"></button><button id="side"></button><button id="top"></button><button id="reset"></button></nav>
+<canvas id="scene"></canvas><small id="hint"></small></section>
+<section><h2 id="review"></h2><div id="status"></div><div id="goals"></div><div id="risks"></div><p id="caution"></p><code id="pin"></code></section>
+<section><h2 id="parts"></h2><table><thead id="head"></thead><tbody id="bom"></tbody></table></section>
+<section><h2 id="interfaces"></h2><table><thead id="jointHead"></thead><tbody id="joints"></tbody></table></section>
+<section>__DRAWING__</section></main>
+<script data-i2p-display data-locale="" data-home>__LANGUAGE__</script>
+<script>
+const data=__DATA__, $=id=>document.getElementById(id), canvas=$('scene')
+let zh=window.i2pLanguage.chinese
+const text=(en,cn)=>zh?cn:en, rows=data.members
+const put=(id,en,cn)=>$(id).textContent=text(en,cn)
+$('focus').add(new Option('All',''))
+for(const row of rows)$('focus').add(new Option(row.id,row.id))
+function labels(){
+ document.documentElement.lang=zh?'zh-CN':'en'
+ document.title='Image2Project · '+text('Geometry review','几何评审')
+ put('lang','中文','English');put('name','Geometry study','几何设计评议')
+ $('name').textContent+=' · R'+data.revision+' / '+data.route
+ put('front','Front','正视');put('side','Right','右视');put('top','Top','俯视');put('reset','Reset','复位')
+ $('focus').options[0].text=text('All parts','全部零件')
+ put('hint','Drag to orbit · Shift + drag to pan · Scroll to zoom · Select to isolate','拖动旋转 · Shift 拖动平移 · 滚轮缩放 · 选择零件单独查看')
+ put('review','Geometry checks','几何检查');put('parts','Parts and proposed stock','零件与候选用料')
+ $('status').textContent=rows.length+text(' solids · STEP read-back and GLB checked · ',' 个实体 · 已核验 STEP 回读和 GLB · ')+data.dimensions+' mm'
+ $('goals').replaceChildren()
+ for(const g of data.goals){
+  const line=document.createElement('div'),unit=g.metric.endsWith('_mm')?' mm':''
+  const state=zh?{MET:'已满足',NOT_MET:'未满足',UNKNOWN:'待核验'}[g.status]:g.status
+  line.textContent=g.label+' '+{eq:'=',max:'≤',min:'≥'}[g.operator]+' '+g.value+unit+' · '+text('Actual ','实测 ')+(g.actual==null?'—':Number(g.actual.toFixed(6))+unit)+' · '+state
+  $('goals').appendChild(line)
+ }
+ put('interfaces','Proposed connections and measured gaps','候选连接与实测间隙')
+ $('jointHead').replaceChildren();$('joints').replaceChildren()
+ const head=$('jointHead').insertRow()
+ for(const v of text(['ID','Parts','Proposed method','Gap · mm','Review'],['编号','零件','候选方式','间隙 · mm','审核']))head.appendChild(document.createElement('th')).textContent=v
+ for(const j of data.interfaces){
+  const line=$('joints').insertRow()
+  const overlap=data.interference.some(pair=>pair.parts.every(id=>j.parts.includes(id)))
+  const state=overlap?text('Interference','干涉'):j.status==='GAP'?text('Gap','存在间隙'):text('Check fit','配合待核')
+  for(const v of [j.id,j.parts.join(' / '),j.method,Number(j.gap_mm.toFixed(6)),state])line.insertCell().textContent=v
+ }
+ $('risks').textContent=[...data.interference.map(i=>text('Interference ','干涉 ')+i.parts.join(' / ')),
+ ...data.interfaces.filter(i=>i.status==='GAP').map(i=>text('Gap ','间隙 ')+i.id+' '+i.gap_mm.toFixed(3)+' mm')].join(' · ')
+ put('caution','For design review only. Joint fit, machining, motion, loads and stability require separate verification.','仅供设计评议。连接配合、加工、开合、承载及稳定性仍需单独验证。')
+ $('pin').textContent='IR · '+data.geometry_sha256+' / R · '+data.revision_sha256
+ $('head').replaceChildren();const tr=$('head').insertRow()
+ for(const s of text(['Part','Profile','Local size · mm','Proposed material','Process','Volume · mm³'],['零件','轮廓','局部尺寸 · mm','候选材料','工艺','体积 · mm³']))tr.appendChild(document.createElement('th')).textContent=s
+ $('bom').replaceChildren()
+ for(const r of rows){
+  const line=$('bom').insertRow()
+  for(const v of [r.id,zh?({box:'矩形',polygon:'多边形',bezier:'贝塞尔',cylinder:'圆柱'})[r.profile]:r.profile,r.dimensions,r.material,r.process,r.volume_mm3.toFixed(2)])line.insertCell().textContent=v
+ }
+}
+$('lang').onclick=()=>{zh=!zh;window.i2pLanguage.saveLanguage(zh?'zh':'en');labels()}
+window.i2pLanguage.onChange(value=>{zh=value;labels()})
+labels()
+const gl=canvas.getContext('webgl',{antialias:true})
+if(!gl){canvas.hidden=true;put('hint','WebGL unavailable. See the drawings below.','无法启用 WebGL，请查看下方图纸。')}
+else{
+ const program=gl.createProgram()
+ for(const [type,source] of [[gl.VERTEX_SHADER,`attribute vec3 p,n; uniform mat3 basis; uniform vec3 center,scale; uniform vec2 pan; varying float light;
+ void main(){vec3 q=basis*(p-center); gl_Position=vec4(q.xy*scale.xy+pan,-q.z*scale.z,1.);light=.48+.52*max(0.,dot(basis*n,normalize(vec3(-.4,.7,.6))));}`],
+ [gl.FRAGMENT_SHADER,`precision mediump float; uniform vec3 tint; varying float light; void main(){gl_FragColor=vec4(tint*light,1.);}`]]){
+  const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);gl.attachShader(program,shader)
+ }
+ gl.linkProgram(program);gl.useProgram(program);gl.enable(gl.DEPTH_TEST)
+ const loc=k=>gl.getUniformLocation(program,k)
+ const bytes=Uint8Array.from(atob(data.mesh),c=>c.charCodeAt(0))
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,bytes,gl.STATIC_DRAW)
+ for(const [name,offset] of [['p',0],['n',12]]){const i=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,offset)}
+ let yaw,pitch,zoom,pan,drag
+ function draw(){
+  const w=canvas.width,h=canvas.height, list=rows.filter(r=>!$('focus').value||r.id===$('focus').value)
+  const min=[0,1,2].map(i=>Math.min(...list.map(r=>r.bounds[i]))), max=[0,1,2].map(i=>Math.max(...list.map(r=>r.bounds[i+3])))
+  const radius=Math.hypot(...max.map((x,i)=>x-min[i]))/2, s=.94*zoom*Math.min(w,h)/radius
+  const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.cos(pitch),d=Math.sin(pitch)
+  gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+  gl.uniformMatrix3fv(loc('basis'),false,[a,-b*d,b*c,b,a*d,-a*c,0,c,d])
+  gl.uniform3fv(loc('center'),max.map((x,i)=>(x+min[i])/2));gl.uniform3f(loc('scale'),s/w,s/h,.95/radius);gl.uniform2fv(loc('pan'),pan)
+  for(const row of list){gl.uniform3fv(loc('tint'),row.tint);gl.drawArrays(gl.TRIANGLES,row.start,row.triangles*3)}
+ }
+ function view(y=.53,p=.34){yaw=y;pitch=p;zoom=1;pan=[0,0];draw()}
+ $('front').onclick=()=>view(0,0);$('side').onclick=()=>view(Math.PI/2,0);$('top').onclick=()=>view(0,Math.PI/2)
+ $('iso').onclick=$('reset').onclick=()=>view();$('focus').onchange=()=>view(yaw,pitch)
+ canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)}
+ canvas.onlostpointercapture=()=>drag=null
+ canvas.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY]
+  if(e.shiftKey){pan[0]+=dx*2/canvas.clientWidth;pan[1]-=dy*2/canvas.clientHeight}else{yaw-=dx*.01;pitch+=dy*.01}draw()}
+ canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.1,Math.min(15,zoom*Math.exp(-e.deltaY*.001)));draw()}
+ new ResizeObserver(()=>{canvas.width=canvas.clientWidth*devicePixelRatio;canvas.height=canvas.clientHeight*devicePixelRatio;draw()}).observe(canvas)
+ view()
+}
+</script></html>

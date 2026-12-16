@@ -5,6 +5,8 @@ import re
 from i2p_math.contracts import exact, require
 from design_target import digest, label, part_links
 from candidate_geometry import point, resolve
+from design_target import panel_inputs
+from product_geometry import compile_geometry
 from desktop_command import select_candidate
 from library import history, encode
 
@@ -48,7 +50,7 @@ def apply_edit(spec, edit, store, pin, old):
         revision = edit["restore_revision"]
         require(type(revision) is int and 1 <= revision < old["revision"], "Choose a previous revision")
         prior = next((d for _,d in history(store,pin,old) if d["revision"]==revision), None)
-        require(prior and prior["product_ir"]==old["product_ir"]
+        require(prior and panel_inputs(prior["product_ir"])==panel_inputs(old["product_ir"])
                 and prior["design_target"]==old["design_target"], "Restore only within the same target and panel model")
         # A study added to an existing panel design can be withdrawn. The new
         # revision inherits neither the approval nor the old delivery artifacts.
@@ -58,8 +60,14 @@ def apply_edit(spec, edit, store, pin, old):
         select_candidate(spec["routes"],edit["select"])
         spec.update(selected=edit["select"], reason=edit["reason"])
         return spec
+    if "promote" in edit:
+        exact(edit, ["promote"])
+        require(edit["promote"]==spec["selected"] and "geometry" not in old["product_ir"],
+                "Promote the selected route once on this revision")
+        return spec
     recipe = "material" in edit or "process" in edit
-    exact(edit, ["route","part","material","process"] if recipe else ["route","part","delta_mm"])
+    pose = "quaternion_wxyz" in edit
+    exact(edit, ["route","part"]+(["material","process"] if recipe else ["quaternion_wxyz"] if pose else ["delta_mm"]))
     route = select_candidate(spec["routes"],edit["route"])
     require(route["id"]==spec["selected"], "Edit the selected route")
     part = select_candidate(route["parts"],edit["part"])
@@ -70,6 +78,9 @@ def apply_edit(spec, edit, store, pin, old):
         return spec
     require(not part["fixed"] and "origin_mm" in part["geometry"],
             "Move a free profile. Edit bound panels and anchors at their source")
+    if pose:
+        part["geometry"]["quaternion_wxyz"] = edit["quaternion_wxyz"]
+        return spec
     delta = point(edit["delta_mm"])
     shape = part["geometry"]
     shape["origin_mm"] = [a+b for a,b in zip(shape["origin_mm"],delta)]
@@ -126,7 +137,7 @@ def expand(doc):
     study = doc["construction"]
     if "models" in study:
         return study
-    require(study["panel_model_sha256"]==digest(doc["product_ir"]), "Construction model changed")
+    require(study["panel_model_sha256"]==digest(panel_inputs(doc["product_ir"])), "Construction model changed")
     models = project(study["spec"],doc)
     require(digest(models)==study["projection_sha256"], "Construction projection changed. Check the pinned runtime")
     return dict(study,models=models)
@@ -134,6 +145,8 @@ def expand(doc):
 
 def record(doc, old, request, store, pin):
     previous = expand(old) if old and "construction" in old else {}
+    edit = request.get("construction_edit",{})
+    promoted = bool(old and old["product_ir"].get("geometry"))
     if "construction" in request:
         require(not previous, "Edit the existing construction separately")
         spec = request["construction"]
@@ -142,7 +155,12 @@ def record(doc, old, request, store, pin):
         spec = apply_edit(deepcopy(previous["spec"]), request["construction_edit"], store, pin, old)
         if spec is None:
             return
-        require(spec != previous["spec"], "No construction change")
+        if "restore_revision" in edit:
+            restored = next(d for _,d in history(store,pin,old) if d["revision"]==edit["restore_revision"])
+            promoted = bool(restored["product_ir"].get("geometry"))
+        else:
+            promoted = "promote" in edit or (promoted and "select" not in edit)
+        require(spec!=previous["spec"] or promoted!=bool(old["product_ir"].get("geometry")), "No construction change")
     elif previous:
         spec = previous["spec"]
     else:
@@ -184,14 +202,21 @@ def record(doc, old, request, store, pin):
         doc["turn"] = dict(doc["turn"])
         doc["turn"].pop("construction")
         doc["turn"]["construction_sha256"] = digest(spec)
-    doc["construction"] = dict(spec=spec, projection_sha256=digest(models), status="PROPOSAL_ONLY",
+    doc["construction"] = dict(spec=spec, projection_sha256=digest(models), status="ENGINEERING_DRAFT" if promoted else "PROPOSAL_ONLY",
         revision=doc["revision"], panel_model_sha256=digest(doc["product_ir"]),
         impact=impact(routes[selected],models[selected],previous),
         pending=pending)
+    if promoted:
+        geometry = compile_geometry(routes[selected],model,doc["design_target"],doc["selection"],spec)
+        doc["product_ir"]["geometry"] = geometry
+        doc["state"] = "DRAFT"
+        doc["intent"] = dict(status="ENGINEERING_DRAFT",route=selected)
+        pending[0] = "SOLID_REVIEW"
+        doc["delta"]["geometry"] = dict(sha256=geometry["sha256"],parts=doc["construction"]["impact"]["changed_parts"])
 
 
 GUIDANCE = ("Review the proposed routes and affected interfaces. Check pending claims separately. "
-            "Panel calculations cannot verify this proposal. Use construction_edit to revise a route.")
+            "Use construction_edit to revise or promote the selected route before geometry review.")
 
 
 def handoff(response, study, *, guide):

@@ -32,7 +32,12 @@ Use the existing project actions and [host instructions](../skills/image2project
 - `candidate_geometry.py` resolves positioned profiles, panel references and anchored axes. The same module validates realized panel drafts and supplies bounds for both views. Fixed dependencies and new envelope overlaps block edits. An overlap is a conservative warning. An axis has no solid collision test. Review layers follow undirected interfaces and can include unchanged parts.
 - Restoring a study requires the same target and panel model. Restoring a pre-study revision withdraws it. Both create a new revision without prior approval.
 
-The pinned Core already provides `geometry.topology.graph` and `geometry.assembly_motion.swept_overlap`. Its `components.validate_profile` and `structure_engine.build` support cylinders and closed XY Bézier extrusions. Polygon extrusion exists in the CAD worker but is absent from the component schema. Desktop `project_structure.layout` still emits boxes. Verify shape, placement and contacts before promoting any proposed geometry to Product IR.
+### Solid review of a selected construction
+
+1. `construction_edit.promote` names the selected route. `product_geometry.py` converts it into `product_ir.geometry` (`i2p-geometry/1`). Each part has a local profile, size, world origin and right-handed axes. The record binds source IDs, design goals, route rationale, parts, ordered operations and connections. Edits rebuild this record. Switching routes returns to the proposal stage. The panel solver only reads the panel portion of Product IR.
+2. `candidate_geometry.py` uses Core topology and envelope tests for early screening. `geometry_worker.py` builds each solid once with the pinned Core `structure_engine.build` and places it in its local frame. The plugin validates simple polygons before invoking the CAD builder. Core also checks normalized Bézier paths and cylinders. Panel references contribute blank envelopes only. No machining is inferred.
+3. `geometry_review.py` uses that assembly for STEP read-back, checked GLB triangles, projected views, part volumes, interference, joint distances and overall dimensions. The workspace and host read the same measured goals. A nonzero gap needs review. Touching does not demonstrate joint strength. Keep the separate panel report out of solid acceptance.
+4. A review snapshot is private to the project. A distinct one-use workspace decision permits a design review copy under engineering documents. Verify the revision, review, history and individual file hashes. A new revision needs a fresh review and authorization. Normal approval and production release remain unavailable for this model.
 
 ## Shared boundaries
 

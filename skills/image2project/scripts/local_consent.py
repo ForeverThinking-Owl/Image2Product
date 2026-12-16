@@ -4,7 +4,39 @@ import re
 import time
 
 from design_target import comparison, require, digest, scheme_review, covers_features
-from library import Projects, atomic, read, review_file
+from library import Projects, atomic, directory, read, review_file
+
+
+def geometry_report(folder,pin,doc,mode="review"):
+    pointer = json.loads(read(folder/(mode+"-geometry-"+pin),limit=512))
+    require(re.fullmatch("geometry-[0-9a-f]{32}",pointer["folder"]),"Invalid geometry snapshot")
+    parent = directory(folder,pointer["folder"])
+    manifest = json.loads(read(parent/"manifest.json",pointer["sha256"]))
+    expected = {"index.html","checks.json"}
+    if mode=="files":
+        expected.update(("geometry.json","assembly.step","model.glb","views.svg","bom.csv"))
+    geom = doc["product_ir"]["geometry"]["sha256"]
+    require(manifest["revision_sha256"]==pin and manifest["geometry_sha256"]==geom
+            and set(manifest["files"])==expected,"Geometry snapshot mismatch")
+    files = {k:(parent/k,v) for k,v in manifest["files"].items()}
+    for path,checksum in files.values():
+        read(path,checksum)
+    report = json.loads(read(*files["checks.json"]))
+    require(report["geometry_sha256"]==geom and report["revision_sha256"]==pin,"Stale geometry review")
+    return report,files
+
+
+def geometry_binding(folder,doc,pin,journal):
+    """A review copy has no authority to approve or publish an engineering delivery."""
+    from collaborative_review import open_entries
+    if (comparison(doc)["draft_only"] or not journal["available"] or open_entries(journal["entries"])
+            or not doc["product_ir"].get("geometry")):
+        return None
+    report,_ = geometry_report(folder,pin,doc)
+    if report["interference"] or any(g["status"]=="NOT_MET" for g in report["goals"]):
+        return None
+    return dict(project_id=doc["project_id"],pin=pin,operation="geometry_files",
+                review=digest(report),journal=digest(journal["entries"]))
 
 
 def binding(doc, pin, report, journal):
@@ -43,7 +75,9 @@ def issue(root, request):
     store = Projects(root,request["project_id"])
     pin,doc = store.load()
     report = review_file(store.folder,doc)[1]
-    bound = binding(doc,pin,report,history(store.folder,pin,report))
+    journal = history(store.folder,pin,report)
+    bound = (geometry_binding(store.folder,doc,pin,journal) if request.get("operation")=="geometry_files"
+             else binding(doc,pin,report,journal))
     require(bound and request==bound, "Refresh the current revision and assessment")
     record = dict(bound,issued=time.time(),channel="LOCAL_WORKSPACE")
     atomic(path(store.folder,pin,bound["operation"]),json.dumps(record).encode())
@@ -51,7 +85,9 @@ def issue(root, request):
 
 def verify(store, pin, doc, report, operation, job=None):
     from collaborative_review import history
-    bound = binding(doc,pin,report,history(store.folder,pin,report))
+    journal = history(store.folder,pin,report)
+    bound = (geometry_binding(store.folder,doc,pin,journal) if operation=="geometry_files"
+             else binding(doc,pin,report,journal))
     require(bound and bound["operation"]==operation, "Draft restriction, unresolved review or target mismatch")
     try:
         record = json.loads(read(path(store.folder,pin,operation),limit=2048))
@@ -60,7 +96,7 @@ def verify(store, pin, doc, report, operation, job=None):
     require(type(record) is dict and type(record.get("issued")) in (float,int)
             and record==dict(bound,issued=record["issued"],channel="LOCAL_WORKSPACE")
             and 0<=time.time()-record["issued"]<900, "Expired or stale local confirmation")
-    if operation=="export":
+    if operation in ("export","geometry_files"):
         receipt = store.folder/("job-"+digest(record)+".json")
         if job is None:
             require(not receipt.exists(),"Confirm the export retry in the workspace")
