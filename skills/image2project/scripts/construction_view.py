@@ -1,6 +1,6 @@
 """Orthographic proposal sketches. Only the declared geometry is drawn."""
 from html import escape
-from math import cos, sin, tau
+from math import cos, sin, tau, radians
 from product_geometry import frame, transform
 from i2p_math.precision import format_number as fmt
 
@@ -15,6 +15,11 @@ def projected_profile(shape, u, v):
                 t = step/16
                 weights = ((1-t)**3,3*(1-t)**2*t,3*(1-t)*t*t,t**3)
                 points.append([sum(a*b for a,b in zip(seq,weights)) for seq in zip(*path[i:i+4])])
+    elif "shell" in shape:
+        arc = shape["shell"]
+        outer = arc["outer_radius_mm"]
+        angles = [i*radians(arc["sweep_deg"])/64 for i in range(65)]
+        points = [(r*cos(a),r*sin(a)) for r,path in ((outer,angles),(outer-arc["wall_mm"],reversed(angles))) for a in path]
     elif "diameter_mm" in shape:
         r = shape["diameter_mm"]/2
         points = [(r*cos(i*tau/64),r*sin(i*tau/64)) for i in range(64)]
@@ -43,7 +48,7 @@ def projection(model, axes, changed):
         if "anchors_mm" in shape:
             a,b = shape["anchors_mm"]
             tag = f'line x1="{a[u]}" y1="{-a[v]}" x2="{b[u]}" y2="{-b[v]}"'
-        elif "bezier_mm" in shape or "quaternion_wxyz" in shape:
+        elif "bezier_mm" in shape or "quaternion_wxyz" in shape or "shell" in shape:
             tag = projected_profile(shape,u,v)
         elif shape.get("plane")==axes and "outline_mm" in shape:
             origin = shape["origin_mm"]

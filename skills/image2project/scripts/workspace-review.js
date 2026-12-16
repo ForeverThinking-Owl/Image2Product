@@ -205,7 +205,7 @@ function engineeringPanel(v){
  const mm=x=>Number.isFinite(x)?esc(Number(x.toPrecision(6)))+' mm':'—'
  let html='<section class="engineeringPanel"><div class="row"><h2>'+t('Engineering review','工程审阅')+' · V'+esc(v.number)+'</h2><small>'+t('Design only · No production release','仅限设计审核 · 未放行生产')+'</small></div>'
  if(v.geometryRoute){
-  const note=!v.geometry_review?t('Ask the host to run geometry review.','请让宿主执行几何审核。'):v.solidStatus==='INTERFERENCE'?t('Interference detected','存在实体干涉'):t('Solid checks ready. Review joint fit and loads.','实体检查已完成，连接配合与受力仍需复核。')
+  const note=!v.geometry_review?t('Ask the host to run geometry review.','请让宿主执行几何审核。'):v.solidStatus!=='REVIEW_REQUIRED'?t('Geometry check failed','几何检查未通过')+' · '+esc(v.solidStatus):t('Solid checks ready. Review joint fit and loads.','实体检查已完成，连接配合与受力仍需复核。')
   return html+'<p>'+note+'</p>'+targetPanel(v)+'</section>'
  }
  html+=targetPanel(v)+jointPanel(v,area,state)

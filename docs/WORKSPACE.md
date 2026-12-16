@@ -25,6 +25,8 @@ A design review, package verification and physical inspection each have a differ
 
 For an image construction, ask the host to promote its selected route and run `geometry review`. Refresh Overview and open the 3D review. Check individual parts, the three projected views, candidate stock, interfaces and overall dimensions. After any edit, rerun the review on the new revision. To share a design review copy, authorize that revision once in Overview and ask the host for `geometry files`. These engineering documents are for evaluation. Machining, opening paths, fits and loads require additional checks.
 
+On a detailed solid review, select a motion and drag the travel slider. Read the checked intervals and detected collisions below the preview. The slider illustrates a pose. Only the recorded checks count as evidence. Expand the part sheets to see local plan views, sections and machining coordinates. If the host recorded the original image digest, choose the matching local image for comparison. The browser checks its SHA-256 without uploading it.
+
 Open `files.review` and select a part in Inspect. Compare its finished size, core, edge band, face assignments, planned cuts and fittings. A draft shows volumes. Use the verified CAD output to assess machining. Check contact rows against the available substrate and inspect the motion of moving parts. A listed fitting still needs a suitable specification.
 
 For a Web change, copy the complete `I2P_EDIT ` reply. Verify its project ID and forward it unchanged to `i2p_project_continue` on the current revision. Recheck affected parts and connections. A design edit requires fresh approval.

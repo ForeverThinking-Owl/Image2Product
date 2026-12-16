@@ -20,18 +20,32 @@ function constructionInputs(list,resume,label){
   span.properties.up=xyz
   const geometry={type:'object',oneOf:[
     record({panel_id:label}),
+    extrusion({shell:record({outer_radius_mm:mm,wall_mm:mm,sweep_deg:{type:'number',minimum:5,maximum:180}})}),
     extrusion({diameter_mm:{...mm,maximum:100000}}),
     extrusion({outline_mm:arrayOf(arrayOf(number,2),3,128)}),
     extrusion({bezier_mm:arrayOf(arrayOf(number,2),7,49)}),span]}
   const part=record({id,features:arrayOf(id,0,32),function:label,material:label,process:label,fixed:{type:'boolean'},geometry})
+  part.properties.color={type:'string',pattern:'^#[0-9a-fA-F]{6}$',description:'Proposed display colour in sRGB.'}
   const joint=record({id,parts:arrayOf(id,2),method:label})
   const route=record({id,strategy:label,tradeoff:label,parts:arrayOf(part,1,64),joints:arrayOf(joint,0,128)})
+  const cut={face:{enum:['z_min','z_max']},center_mm:arrayOf(number,2),depth_mm:mm}
+  const machining=arrayOf({oneOf:[
+    record({...cut,kind:{const:'hole'},diameter_mm:mm}),
+    record({...cut,kind:{enum:['slot','mortise','tenon']},size_mm:arrayOf(mm,2)})]},0,16)
+  part.properties.machining=machining
+  joint.properties.fit=record({points_mm:arrayOf(xyz,2),tolerance_mm:{type:'number',minimum:0,maximum:100}})
+  const move={id,parts:arrayOf(id,1,32),steps:{type:'integer',minimum:2,maximum:36}}
+  const motions=arrayOf({oneOf:[record({...move,delta_mm:xyz}),
+    record({...move,pivot_mm:xyz,axis:xyz,angle_deg:{type:'number',minimum:-180,maximum:180}})]},0,16)
+  route.properties.motions=motions
   const construction={...record({scale_basis:label,selected:id,reason:label,routes:arrayOf(route,1,3)}),
     description:'Optional draft study for a reference design. Use a request ID. Give ordered parts, connected joints and local mm coordinates. Compare distinct routes. Study geometry cannot authorize engineering delivery.'}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.construction=construction
   resume.inputSchema.properties.construction=construction
   resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
     record({route:id,part:id,delta_mm:xyz}),record({route:id,part:id,material:label,process:label}),
+    record({route:id,replacements:arrayOf(record({id,geometry}),1,64)}),
+    record({route:id,part:id,machining}),record({route:id,motions}),
     record({select:id,reason:label}),record({promote:id}),record({route:id,part:id,quaternion_wxyz:quaternion}),
     record({restore_revision:{type:'integer',minimum:1}})],
     description:'One separate revision with selection and request ID. Promote the selected route to Product IR with promote, or rotate or translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}

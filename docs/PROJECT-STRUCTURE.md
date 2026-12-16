@@ -39,6 +39,10 @@ Use the existing project actions and [host instructions](../skills/image2project
 3. `geometry_review.py` uses that assembly for STEP read-back, checked GLB triangles, projected views, part volumes, interference, joint distances and overall dimensions. The workspace and host read the same measured goals. A nonzero gap needs review. Touching does not demonstrate joint strength. Keep the separate panel report out of solid acceptance.
 4. A review snapshot is private to the project. A distinct one-use workspace decision permits a design review copy under engineering documents. Verify the revision, review, history and individual file hashes. A new revision needs a fresh review and authorization. Normal approval and production release remain unavailable for this model.
 
+Detailed routes use `i2p-geometry/2`. The record includes feature inventory, source digest when available, ordered machining, optional display colours, mating constraints and independent motions. The CAD worker builds circular shell sectors and applies local cuts or tenons before placement. It checks volume change, solid count and the supporting base of a tenon. The local plan and XZ section use that same machined body. `details.svg` is bound to the same manifest as the assembly. Stock extents and finished local sizes are distinct.
+
+A mating check compares two transformed datums and their distances from actual surfaces. Motion uses groups of solids against stationary parts. Core swept boxes eliminate disjoint linear paths. Other pairs receive discrete solid intersections, with an extra midpoint in each overlapping translation interval. A failed constraint or collision blocks the review copy. Unchecked intervals, simultaneous motions, tolerances and physical performance require additional evidence.
+
 ## Shared boundaries
 
 Plugin code lives under `skills/image2project/scripts/`. The desktop transaction owner in `session.py` coordinates the project lock and publication. The local store keeps the following files under `Workspace/Projects/<project_id>/` or the configured project root.

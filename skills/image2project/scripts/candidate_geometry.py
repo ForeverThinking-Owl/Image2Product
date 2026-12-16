@@ -61,13 +61,20 @@ def geometry(shape, ir):
             solids.unit(point(shape["up"]))
         vector(shape["section_mm"], 2, "section", 0.1, 10000)
         return None
-    profile = "diameter_mm" if "diameter_mm" in shape else "bezier_mm" if "bezier_mm" in shape else "outline_mm"
+    profile = "shell" if "shell" in shape else "diameter_mm" if "diameter_mm" in shape else "bezier_mm" if "bezier_mm" in shape else "outline_mm"
     exact(shape, ["origin_mm","plane","thickness_mm",profile]+(["quaternion_wxyz"] if "quaternion_wxyz" in shape else []))
     solids.rotation(shape)
     point(shape["origin_mm"])
     require(shape["plane"] in ("xy", "xz", "yz"), "Specify the local profile plane")
     finite(shape["thickness_mm"], "thickness", 0.1, 10000)
-    if profile=="diameter_mm":
+    if profile=="shell":
+        arc = shape["shell"]
+        exact(arc,["outer_radius_mm","wall_mm","sweep_deg"])
+        radius = finite(arc["outer_radius_mm"],"outer radius",0.1,10000)
+        finite(arc["wall_mm"],"radial thickness",0.1,10000)
+        require(arc["wall_mm"]<radius,"A shell needs a positive inner radius")
+        finite(arc["sweep_deg"],"arc sweep",5,180)
+    elif profile=="diameter_mm":
         finite(shape["diameter_mm"], "diameter", 0.1, 100000)
     elif profile=="bezier_mm":
         path = shape["bezier_mm"]
@@ -92,7 +99,7 @@ def bounds(shape):
         size = vector(shape["size_mm"],3,"size")
         require(min(size)>0,"Invalid member size")
         return [origin, [a+b for a,b in zip(origin,size)]]
-    if "quaternion_wxyz" in shape or "bezier_mm" in shape:
+    if "quaternion_wxyz" in shape or "bezier_mm" in shape or "shell" in shape:
         return solids.envelope(solids.solid(shape))
     # Preserve the numeric representation in pre-geometry projection digests.
     if "diameter_mm" in shape:

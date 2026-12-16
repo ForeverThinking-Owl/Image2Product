@@ -2,20 +2,21 @@
 from copy import deepcopy
 import re
 
-from i2p_math.contracts import exact, require
+from i2p_math.contracts import exact, require, finite, vector
 from design_target import digest, label, part_links
 from candidate_geometry import point, resolve
 from design_target import panel_inputs
-from product_geometry import compile_geometry
+from product_geometry import compile_geometry, solid, unit
 from desktop_command import select_candidate
 from library import history, encode
 
 
-def rows(items, fields, minimum, maximum):
+def rows(items, fields, minimum, maximum, optional=()):
     require(type(items) is list and minimum <= len(items) <= maximum, "Invalid construction list length")
     result = {}
     for item in items:
-        exact(item, fields, "construction row")
+        require(type(item) is dict,"Expected a construction record")
+        exact(item, set(fields)|set(optional).intersection(item), "construction row")
         key = item["id"]
         require(type(key) is str and re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,31}", key)
                 and key not in result, "Invalid or duplicate construction ID")
@@ -23,10 +24,58 @@ def rows(items, fields, minimum, maximum):
     return result
 
 
+def validate_detail(route, parts, model):
+    for key,part in parts.items():
+        if "color" in part:
+            require(type(part["color"]) is str and re.fullmatch("#[0-9a-fA-F]{6}",part["color"]),"Invalid display colour")
+        cuts = part.get("machining",[])
+        require(type(cuts) is list and len(cuts)<=16,"Limit machining to 16 features per part")
+        if not cuts:
+            continue
+        shape = model["shapes"][key]
+        require("panel_id" not in shape,"Edit panel machining at its source")
+        w,d,h = solid(shape)["size_mm"]
+        for op in cuts:
+            require(type(op) is dict and op.get("kind") in ("hole","slot","mortise","tenon"),"Invalid machining feature")
+            hole = op["kind"]=="hole"
+            exact(op,("kind","face","center_mm","depth_mm","diameter_mm" if hole else "size_mm"))
+            require(op["face"] in ("z_min","z_max"),"Machine from a local Z face")
+            finite(op["depth_mm"],"machining depth",0.1,10000 if op["kind"]=="tenon" else min(h,10000))
+            x,y = vector(op["center_mm"],2,"local feature center",0,100000)
+            a,b = ([finite(op["diameter_mm"],"bore diameter",0.1,10000)]*2 if hole else
+                   vector(op["size_mm"],2,"feature size",0.1,10000))
+            require(a/2<=x<=w-a/2 and b/2<=y<=d-b/2,"Machining exceeds local stock bounds")
+    for joint in route["joints"]:
+        if "fit" in joint:
+            fit = exact(joint["fit"],("points_mm","tolerance_mm"))
+            finite(fit["tolerance_mm"],"joint tolerance",0,100)
+            points = fit["points_mm"]
+            require(type(points) is list and len(points)==2,"Provide two local mating points")
+            for v in points:
+                point(v)
+    moves = rows(route.get("motions",[]),("id","parts","steps"),0,16,("delta_mm","axis","pivot_mm","angle_deg"))
+    cost = 0
+    for move in moves.values():
+        group,n = move["parts"],move["steps"]
+        require(type(group) is list and 1<=len(group)<=32 and all(type(k) is str and k in parts for k in group)
+                and len(set(group))==len(group)<len(parts),"Use a unique moving group and a stationary reference")
+        require(type(n) is int and 2<=n<=36,"Use 2 to 36 motion intervals")
+        cost += n*len(group)*(len(parts)-len(group))
+        if "delta_mm" in move:
+            exact(move,("id","parts","steps","delta_mm"))
+            unit(point(move["delta_mm"]))
+        else:
+            exact(move,("id","parts","steps","axis","pivot_mm","angle_deg"))
+            unit(point(move["axis"]))
+            point(move["pivot_mm"])
+            require(finite(move["angle_deg"],"hinge angle",-180,180)!=0,"Specify a nonzero angle")
+    require(cost<=100000,"Reduce the number of motion samples or moving parts")
+
+
 def route_model(route, features, ir):
     require(label(route["strategy"]) and label(route["tradeoff"]), "Explain the route and trade-off")
-    parts = rows(route["parts"], ("id","features","function","material","process","fixed","geometry"), 1, 64)
-    joints = rows(route["joints"], ("id","parts","method"), 0, 128)
+    parts = rows(route["parts"], ("id","features","function","material","process","fixed","geometry"), 1, 64, ("machining","color"))
+    joints = rows(route["joints"], ("id","parts","method"), 0, 128, ("fit",))
     links = part_links(features.values(),parts,proposed=True)
     for part in parts.values():
         require(all(label(part[k]) for k in ("function","material","process"))
@@ -40,7 +89,9 @@ def route_model(route, features, ir):
                              and set(p["parts"]) <= set(order[:i+1])]) for i,k in enumerate(order)]
     counts = {k:dict(observed=f["count"], proposed_parts=len(links[k]))
               for k,f in features.items() if "count" in f and f["count"]!=len(links[k])}
-    return dict(resolve(parts,joints,ir), feature_parts=links, review_counts=counts, assembly=assembly)
+    model = resolve(parts,joints,ir)
+    validate_detail(route,parts,model)
+    return dict(model, feature_parts=links, review_counts=counts, assembly=assembly)
 
 
 def apply_edit(spec, edit, store, pin, old):
@@ -64,6 +115,30 @@ def apply_edit(spec, edit, store, pin, old):
         exact(edit, ["promote"])
         require(edit["promote"]==spec["selected"] and "geometry" not in old["product_ir"],
                 "Promote the selected route once on this revision")
+        return spec
+    if "replacements" in edit:
+        exact(edit,("route","replacements"))
+        route = select_candidate(spec["routes"],edit["route"])
+        require(route["id"]==spec["selected"], "Edit the selected route")
+        updates = rows(edit["replacements"],("id","geometry"),1,64)
+        for key,change in updates.items():
+            part = select_candidate(route["parts"],key)
+            shape = change["geometry"]
+            require(type(shape) is dict and not part["fixed"] and "panel_id" not in part["geometry"]
+                    and "panel_id" not in shape, "Preserve fixed parts and bound panels")
+            part["geometry"] = shape
+        return spec
+    if "motions" in edit or "machining" in edit:
+        route = select_candidate(spec["routes"],edit.get("route"))
+        require(route["id"]==spec["selected"], "Edit the selected route")
+        if "motions" in edit:
+            exact(edit,("route","motions"))
+            route["motions"] = edit["motions"]
+        else:
+            exact(edit,("route","part","machining"))
+            part = select_candidate(route["parts"],edit["part"])
+            require(not part["fixed"],"Preserve fixed machining")
+            part["machining"] = edit["machining"]
         return spec
     recipe = "material" in edit or "process" in edit
     pose = "quaternion_wxyz" in edit
@@ -111,6 +186,8 @@ def impact(route, model, previous):
     changed = {k for k,v in model["shapes"].items() if switched or prior_shapes.get(k)!=v}
     if not switched:
         prior = select_candidate(previous["spec"]["routes"],key)
+        if prior.get("motions")!=route.get("motions"):
+            changed.update(k for r in (prior,route) for m in r.get("motions",[]) for k in m["parts"])
         by_id = {p["id"]:p for p in prior["parts"]}
         changed.update(p["id"] for p in route["parts"] if p!=by_id.get(p["id"]))
     joints = [j for j in route["joints"] if changed.intersection(j["parts"])]
@@ -167,7 +244,7 @@ def record(doc, old, request, store, pin):
         return
     require("design_target" in doc, "Bind construction to the reference design")
     exact(spec, ("scale_basis","selected","reason","routes"), "construction")
-    routes = rows(spec["routes"], ("id","strategy","tradeoff","parts","joints"), 1, 3)
+    routes = rows(spec["routes"], ("id","strategy","tradeoff","parts","joints"), 1, 3, ("motions",))
     selected = spec["selected"]
     require(label(spec["scale_basis"]) and label(spec["reason"]) and type(selected) is str and selected in routes,
             "Explain scale, selected route and recommendation")

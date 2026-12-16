@@ -37,8 +37,16 @@ def review_data(doc,pin,geometry,report):
                   pending=[k for k in doc["construction"]["pending"] if k not in ("SOLID_REVIEW","PROFILE_VALIDITY")])
     for row in report["members"]:
         p = geometry["parts"][row["id"]]
+        if "motions" in report:
+            row["machining"] = p.get("machining",[])
+            row["color"] = p.get("color")
         row.update(profile=p["profile"]["type"],dimensions=dimensions(p["size_mm"]),
                    bounds=report["bounds_mm"][row["id"]],material=p["material"],process=p["process"])
+    if "motions" in report:
+        report["source_sha256"] = geometry.get("source_sha256")
+        report["pending"].append("TOOL_ACCESS_AND_TOLERANCES")
+        if any(m["status"]=="SAMPLED_CLEAR" for m in report["motions"]):
+            report["pending"].append("CONTINUOUS_MOTION")
     bounds = list(report["bounds_mm"].values())
     report["envelope_mm"] = [max(b[i+3] for b in bounds)-min(b[i] for b in bounds) for i in range(3)]
     report["dimensions"] = dimensions(report["envelope_mm"])
@@ -65,27 +73,72 @@ def drawing(report, views):
     return "".join(out).encode()
 
 
+def detail_sheets(geometry,details,report):
+    """Dimensioned local coordinates, in the exact frame used by the CAD worker."""
+    sheets = []
+    total = 0
+    for row in report["members"]:
+        key = row["id"]
+        part,view = geometry["parts"][key],details[key]
+        profile = part["profile"]
+        model = profile["type"]
+        w,d,h = part["size_mm"]
+        notes = []
+        if model=="shell":
+            notes.append("Arc centre "+dimensions(profile["center_mm"])+" / outer R "+
+                         format_number(profile["outer_radius_mm"])+" / wall "+format_number(profile["wall_mm"])+
+                         " / sweep "+format_number(profile["sweep_deg"])+"°")
+        if model=="cylinder":
+            notes.append("Diameter "+format_number(w))
+        points = profile.get("points_mm",[])
+        if model=="bezier":
+            points = [(x*w,y*d) for x,y in profile["path"]]
+        for i in range(0,len(points),4):
+            notes.append(("Cubic XY" if model=="bezier" else "Vertex XY")+"   "+
+                         "    ".join(str(n+1)+" ("+", ".join(map(format_number,p))+")" for n,p in enumerate(points[i:i+4],i)))
+        for i,op in enumerate(row["machining"],1):
+            size = "Ø"+format_number(op["diameter_mm"]) if op["kind"]=="hole" else dimensions(op["size_mm"])
+            notes.append(f'{i}. {op["kind"]} / {op["face"]} / XY '+dimensions(op["center_mm"])+
+                         " / "+size+" / Z "+format_number(op["depth_mm"]))
+        section = view["section"] or '<text x="34" y="130">Section unavailable</text>'
+        sheet = [f'<g transform="translate(0 {total})"><path stroke="#9caeaa" d="M0 0 H1000"/>',
+                 f'<text x="20" y="34" font-size="19">R{report["revision"]} · {key} · {model} · {row["dimensions"]} mm · DESIGN REVIEW ONLY</text>',
+                 '<g transform="translate(15 48)">'+view["plan"]+'</g>',
+                 '<g transform="translate(513 48)">'+section+'</g>',
+                 '<text x="27" y="322">Local XY · '+dimensions([w,d])+' mm</text>',
+                 '<text x="524" y="322">Section XZ · Y = '+format_number(view["y_mm"])+' mm · base Z = '+format_number(h)+' mm</text>']
+        sheet.extend(f'<text x="27" y="{356+23*i}">{escape(text)}</text>' for i,text in enumerate(notes))
+        sheets.append("".join(sheet)+"</g>")
+        total += 385+23*len(notes)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 {total}" style="width:100%;height:auto">'
+            '<rect width="100%" height="100%" fill="#fff"/><g font-family="sans-serif" fill="#153631" font-size="15">'
+            +"".join(sheets)+f'<text x="18" y="{total-8}" font-size="10">{geometry["sha256"]}</text></g></svg>').encode()
+
+
 def bom(report):
     buf = io.StringIO()
     writer = csv.writer(buf)
+    extra = ["machining_json","finished_local_mm"] if "motions" in report else []
     writer.writerow(["revision","geometry_sha256","part_id","quantity","profile","local_size_mm",
-                     "proposed_material","proposed_process","volume_mm3","authority"])
+                     "proposed_material","proposed_process","volume_mm3","authority",*extra])
     def cell(text):
         return "'"+text if text.lstrip().startswith(("=","+","-","@")) else text
     for row in report["members"]:
         writer.writerow([report["revision"],report["geometry_sha256"],row["id"],1,row["profile"],
                          row["dimensions"],cell(row["material"]),cell(row["process"]),
-                         format_number(row["volume_mm3"]),report["authority"]])
+                         format_number(row["volume_mm3"]),report["authority"]]+
+                        ([json.dumps(row["machining"],sort_keys=True),row["finished_local_mm"]] if extra else []))
     return buf.getvalue().encode("utf-8-sig")
 
 
-def viewer(report,glb,svg):
+def viewer(report,glb,svg,details):
     groups = glb_panels(glb,max_meshes=64,max_triangles=250000)
     raw = bytearray()
     palette = [[.79,.53,.32],[.68,.39,.21],[.85,.66,.45],[.48,.32,.22]]
     members = []
     for i,(row,triangles) in enumerate(zip(report["members"],reversed(groups),strict=True)):
-        members.append(dict(row,start=len(raw)//24,tint=palette[i%len(palette)]))
+        tint = [c/255 for c in bytes.fromhex(row["color"][1:])] if row.get("color") else palette[i%len(palette)]
+        members.append(dict(row,start=len(raw)//24,tint=tint))
         for a,b,c in triangles:
             normal = cross(sub(b,a),sub(c,a))
             length = hypot(*normal) or 1
@@ -94,6 +147,7 @@ def viewer(report,glb,svg):
                 raw.extend(pack("<6f",*p,*n))
     data = dict(report,members=members,mesh=b64encode(raw).decode())
     template = read(HERE/"geometry-view.html").replace(b"__LANGUAGE__",I18N)
+    template = template.replace(b"__DETAILS__",details)
     return template.replace(b"__DRAWING__",svg).replace(b"__DATA__",encode(data).replace(b"<",b"\\u003c"))
 
 
@@ -107,17 +161,26 @@ def build(doc,pin,kernel,configuration,folder):
     report = json.loads(read(folder/"checks.json"))
     review_data(doc,pin,geometry,report)
     svg = drawing(report,json.loads(read(folder/"views.json")))
+    details = b""
+    if "motions" in report:
+        pages = json.loads(read(folder/"details.json"))
+        for row in report["members"]:
+            box = pages[row["id"]]["local_bounds_mm"]
+            row["finished_local_mm"] = dimensions([box[i+3]-box[i] for i in range(3)])
+        details = detail_sheets(geometry,pages,report)
     glb = read(folder/"model.glb")
     assets = {"geometry.json":encode(geometry),"assembly.step":read(folder/"assembly.step"),
               "model.glb":glb,"views.svg":svg,"bom.csv":bom(report),"checks.json":encode(report),
-              "index.html":viewer(report,glb,svg)}
+              "index.html":viewer(report,glb,svg,details)}
+    if details:
+        assets["details.svg"] = details
     return report,assets
 
 
 def summary(report,files):
     return dict(geometry_sha256=report["geometry_sha256"],revision_sha256=report["revision_sha256"],
                 authority=report["authority"],status=report["status"],step_solids=report["step_solids"],
-                interference=report["interference"],interfaces=report["interfaces"],goals=report["goals"],
+                interference=report["interference"],motions=report.get("motions",[]),interfaces=report["interfaces"],goals=report["goals"],
                 envelope_mm=report["envelope_mm"],pending=report["pending"],files=files)
 
 

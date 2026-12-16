@@ -15,6 +15,8 @@ def geometry_report(folder,pin,doc,mode="review"):
     expected = {"index.html","checks.json"}
     if mode=="files":
         expected.update(("geometry.json","assembly.step","model.glb","views.svg","bom.csv"))
+        if doc["product_ir"]["geometry"]["schema_version"]=="i2p-geometry/2":
+            expected.add("details.svg")
     geom = doc["product_ir"]["geometry"]["sha256"]
     require(manifest["revision_sha256"]==pin and manifest["geometry_sha256"]==geom
             and set(manifest["files"])==expected,"Geometry snapshot mismatch")
@@ -33,7 +35,8 @@ def geometry_binding(folder,doc,pin,journal):
             or not doc["product_ir"].get("geometry")):
         return None
     report,_ = geometry_report(folder,pin,doc)
-    if report["interference"] or any(g["status"]=="NOT_MET" for g in report["goals"]):
+    if (report["status"]!="REVIEW_REQUIRED" or report["interference"]
+            or any(g["status"]=="NOT_MET" for g in report["goals"])):
         return None
     return dict(project_id=doc["project_id"],pin=pin,operation="geometry_files",
                 review=digest(report),journal=digest(journal["entries"]))

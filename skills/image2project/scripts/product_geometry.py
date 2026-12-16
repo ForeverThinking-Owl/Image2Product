@@ -1,6 +1,6 @@
 """One local solid and right-handed placement per engineering part, in millimetres."""
 from itertools import product
-from math import hypot
+from math import hypot, sin, cos, radians
 from i2p_math.contracts import require, vector
 from i2p_math.geometry.assembly_pose import add, cross, dot, mul, sub
 from i2p_domain.components import validate_profile
@@ -45,7 +45,15 @@ def frame(shape):
 
 def profile(shape):
     origin,axes,h = frame(shape)
-    if "diameter_mm" in shape:
+    if "shell" in shape:
+        arc = shape["shell"]
+        r = arc["outer_radius_mm"]
+        a = radians(arc["sweep_deg"])
+        left = min(r*cos(a),(r-arc["wall_mm"])*cos(a))
+        offset = (left,0,0)
+        size = [r-left, r if arc["sweep_deg"]>=90 else r*sin(a), h]
+        spec = dict(type="shell",center_mm=[-left,0],**arc)
+    elif "diameter_mm" in shape:
         d = shape["diameter_mm"]
         offset = (-d/2,-d/2,0)
         size = [d,d,h]
@@ -62,7 +70,7 @@ def profile(shape):
             spec = dict(type="bezier",path=[[u/spans[0],v/spans[1]] for u,v in local])
         else:
             spec = dict(type="polygon",points_mm=local)
-    if spec["type"]!="polygon":
+    if spec["type"] in ("cylinder","bezier"):
         validate_profile(spec,size,"z_max",False)
     return add(origin,transform(axes,offset)),axes,size,spec
 
@@ -109,6 +117,10 @@ def compile_geometry(route, model, target, selection, spec):
         if "panel_id" in shape:
             item["scope"] = "PANEL_BLANK_ONLY"
             item["panel"] = {k:shape[k] for k in ("panel_id","panel_sha256","stock_id","operations")}
+        if "color" in entry:
+            item["color"] = entry["color"]
+        if entry.get("machining"):
+            item["machining"] = entry["machining"]
         parts[key] = item
     data = dict(schema_version="i2p-geometry/1", route=route["id"],unit="mm",
                 source=selection,target_sha256=digest(target),parts=parts,
@@ -118,4 +130,10 @@ def compile_geometry(route, model, target, selection, spec):
                 operations=[dict(id="process:"+step["part"],part_ids=[step["part"]],
                                  process=step["process"],joints=step["joints"]) for step in model["assembly"]],
                 authority="DESIGN_REVIEW_ONLY")
+    if (route.get("motions") or any("fit" in j for j in route["joints"])
+            or any("machining" in p or "color" in p or p["profile"]["type"]=="shell" for p in parts.values())):
+        data.update(schema_version="i2p-geometry/2",motions=route.get("motions",[]),
+                    feature_inventory=target["features"],source_sha256=target.get("source_sha256"))
+        for step in data["operations"]:
+            step["machining"] = parts[step["part_ids"][0]].get("machining",[])
     return dict(data,sha256=digest(data))
