@@ -3,7 +3,7 @@ import json
 import re
 import time
 
-from design_target import comparison, require, digest
+from design_target import comparison, require, digest, scheme_review
 from library import Projects, atomic, read, review_file
 
 
@@ -12,6 +12,15 @@ def binding(doc, pin, report, journal):
     # An additional opinion cannot silently resolve a concern on the same model.
     from collaborative_review import open_entries
     unresolved = open_entries(journal["entries"])
+    if target.get("acceptance"):
+        if doc["state"]=="REVIEWED":
+            review = doc.get("reference_review",{})
+            if (review.get("revision_sha256")!=doc["reviewed_revision"] or
+                    review.get("target_sha256")!=target["target_sha256"] or
+                    review.get("model_sha256")!=digest(doc["product_ir"])):
+                return None
+        elif not scheme_review(journal["entries"]):
+            return None
     if (target["draft_only"] or target["blockers"] or not journal["available"]
             or unresolved
             or any(c["status"]=="FAIL" for c in report["checks"])

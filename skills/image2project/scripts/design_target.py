@@ -1,12 +1,10 @@
 """Separate host targets, model inventory and evidence of user intent."""
-from collections import Counter
 import hashlib
 import json
 import re
 
 KINDS = ("body","curved_profile","front","drawer","handle","tray","arm","foot",
          "decoration","finish","support","divider","other")
-ROLES = {"front":"moving_overlay","support":"support","divider":"divider"}
 DRAFT = re.compile(r"不批准|不导出|仅(?:做)?草案|只做草案|draft.only|do not (?:approve|export)|no (?:approval|export)",re.I)
 IMAGE = re.compile(r"图中|按图|图片|照片|参考图|如图|看图|原图|\b(?:photos?|images?|pictured)\b",re.I)
 
@@ -21,24 +19,79 @@ def digest(value):
                                      allow_nan=False,separators=(",",":")).encode()).hexdigest()
 
 
+AXES = {"width_mm":"x","depth_mm":"y","height_mm":"z"}
+COUNTS = {"divider_count":"divider","support_count":"support","front_count":"moving_overlay"}
+
+
+def label(value):
+    return (type(value) is str and value.strip() and len(value)<=120 and value.isprintable()
+            and not re.search(r"(?:[a-z]+://|data:image/|[a-z]:[\\/]|^[/\\])",value,re.I))
+
+
 def validate(target):
-    require(type(target) is dict and set(target)=={"subject","features","draft_only"}
-            and type(target["draft_only"]) is bool, "Declare a subject, features and draft_only")
-    def label(value):
-        return type(value) is str and value.strip() and len(value)<=120 and value.isprintable()
+    keys = {"subject","features","draft_only","acceptance"}
+    require(type(target) is dict and keys<=set(target)<=keys|{"source_sha256"}
+            and type(target["draft_only"]) is bool,
+            "For a new design supply the observed features, acceptance and draft_only")
+    if "source_sha256" in target:
+        require(type(target["source_sha256"]) is str and re.fullmatch("[0-9a-f]{64}",target["source_sha256"]),
+                "Only include a real SHA-256 supplied by the host")
     rows = target["features"]
     require(label(target["subject"]) and type(rows) is list and 1<=len(rows)<=32, "Invalid target inventory")
     used = set()
-    for row in rows:
-        require(type(row) is dict and set(row)<= {"id","kind","label","count","critical","basis"}
-                and re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,31}",str(row.get("id","")))
-                and type(row["id"]) is str and row["id"] not in used and label(row.get("label"))
-                and row.get("kind") in KINDS and type(row.get("critical")) is bool
-                and row.get("basis") in ("HOST_OBSERVATION","HYPOTHESIS")
-                and type(row.get("count",1)) is int and 1<=row.get("count",1)<=1000,
-                "Invalid or duplicate design feature. Keep observations separate from hypotheses.")
+    def identify(row):
+        require(type(row) is dict and type(row.get("id")) is str
+                and re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,31}",row["id"])
+                and row["id"] not in used and label(row.get("label")), "Supply unique feature and goal IDs and labels")
         used.add(row["id"])
+    for row in rows:
+        identify(row)
+        require(set(row)<= {"id","kind","label","count","critical","basis"}
+                and row.get("kind") in KINDS and type(row.get("critical")) is bool
+                and row.get("basis")=="HOST_OBSERVATION"
+                and type(row.get("count",1)) is int and 1<=row.get("count",1)<=1000,
+                "Reference features are host observations only. Put proposed construction in acceptance.adaptation.")
+    acceptance = target["acceptance"]
+    require(type(acceptance) is dict and set(acceptance)=={"use","adaptation","goals"}
+            and label(acceptance["use"]) and label(acceptance["adaptation"])
+            and type(acceptance["goals"]) is list and 1<=len(acceptance["goals"])<=16,
+            "Specify the new use, intended adaptations and measurable design goals")
+    for goal in acceptance["goals"]:
+        identify(goal)
+        metric, value = goal.get("metric"),goal.get("value")
+        require(set(goal)=={"id","label","metric","operator","value"}
+                and type(metric) is str and metric in (*AXES,*COUNTS,"part_count","clear_height_mm")
+                and goal["operator"] in ("eq","min","max") and type(value) in (float,int)
+                and 0<value<=100000 and (metric.endswith("_mm") or type(value) is int),
+                "Invalid acceptance metric, operator or value")
     return target
+
+
+def measures(ir):
+    if ir["required"] or not ir["parts"]:
+        return {}
+    parts = ir["parts"].values()
+    values = {key:ir["envelope_mm"][axis] for key,axis in AXES.items()}
+    values["part_count"] = len(parts)
+    if not any(p["role"]=="explicit" for p in parts):
+        for key,role in COUNTS.items():
+            values[key] = sum(p["role"]==role for p in parts)
+        values["clear_height_mm"] = min(ir["openings_mm"]) if ir.get("openings_mm") else ir.get("clear_height_mm")
+    return values
+
+
+def evaluate_goal(goal, values):
+    actual, expected = values.get(goal["metric"]),goal["value"]
+    status = "UNKNOWN"
+    if actual is not None:
+        passed = {"eq":actual==expected,"min":actual>=expected,"max":actual<=expected}
+        status = "MET" if passed[goal["operator"]] else "NOT_MET"
+    return dict(goal,actual=actual,status=status)
+
+
+def scheme_review(entries):
+    return next((r for r in reversed(entries) if r["stage"]=="scheme"
+                 and r["assessment"]["outcome"]=="NO_CONCERN"),None)
 
 
 def leaves(value, prefix=""):
@@ -57,6 +110,8 @@ def source_type(request, target):
     source = request.get("source_type", "image" if visual else "text")
     require(source in ("text","image","mixed"), "Invalid source type")
     require(source != "text" or not visual, "A visual reference requires an image or mixed source")
+    require(source == "text" or request.get("selection"),
+            "Preserve selection.source_id and target_id for the host attachment and subject")
     require(source == "text" or target, "Supply design_target before starting an image or mixed project")
     return source
 
@@ -112,8 +167,7 @@ def record(doc,old,target,request):
 
 def comparison(doc):
     target = doc.get("design_target")
-    parts = doc["product_ir"]["parts"]
-    result = dict(source_type=doc["source_type"],source="HOST_ONLY" if target else "NO_TARGET",visual="NOT_VERIFIED",
+    result = dict(source_type=doc["source_type"],source="HOST_ONLY" if target else "NO_TARGET",visual="REFERENCE_ONLY" if target else "NOT_APPLICABLE",
                   draft_only=bool(doc.get("draft_only") or DRAFT.search(doc["brief"])),
                   features=[],blockers=[])
     if not target:
@@ -121,33 +175,20 @@ def comparison(doc):
             result["blockers"].append("MISSING_TARGET")
         return result
     result.update(subject=target["subject"],target_sha256=digest([doc["project_id"],doc.get("selection"),target]))
-    # Count only named model roles. A back, a shelf or a finish is never a drawer front.
-    for feature in target["features"]:
-        kind = feature["kind"]
-        ids = sorted(k for k,p in parts.items() if kind in ROLES and p["role"]==ROLES[kind])
-        if kind=="body":
-            ids = sorted(k for k,p in parts.items() if p["role"] in ("support","upper_span","lower_span"))
-        if kind in ("finish","other") or (not ids and any(p["role"]=="explicit" for p in parts.values())):
-            status = "UNKNOWN"
-        elif not ids:
-            status = "MISSING"
-        elif kind=="body":
-            status = "PARTIAL"
-        elif "count" in feature and len(ids)!=feature["count"]:
-            status = "COUNT_CONFLICT"
-        elif sum(f["kind"]==kind for f in target["features"])>1:
-            status = "UNKNOWN"
-        else:
-            status = "COUNT_ONLY"
-        result["features"].append(dict(feature,parts=ids,status=status))
-        if feature["critical"] and status!="COUNT_ONLY":
-            result["blockers"].append(feature["id"])
-    # No pixel correspondence or independent sign-off in the host-only path.
-    requirements = {
-        "drawer":["BOX","GUIDES","STROKE_CLEARANCE"],"tray":["ATTACHMENT","OFFSET_LOAD","STABILITY"],
-        "arm":["CONNECTION","CLEARANCE"],"foot":["GROUND_CONTACT","STABILITY"],
-        "handle":["FRONT_ATTACHMENT","POSITION"],"curved_profile":["PROFILE_GEOMETRY","MANUFACTURABILITY"]}
-    result["pending_checks"] = {row["id"]:requirements[row["kind"]] for row in result["features"]
-                                if row["kind"] in requirements}
-    result["blockers"].append("VISUAL_UNVERIFIED")
+    # Source features describe inspiration, never additional requirements on the product.
+    result["features"] = target["features"]
+    acceptance = target.get("acceptance")
+    selection = doc.get("selection") or {}
+    if not acceptance or not selection.get("source_id") or not selection.get("target_id"):
+        result["blockers"].append("MISSING_REFERENCE_BRIEF")
+        return result
+    source = dict(source_id=selection["source_id"],target_id=selection["target_id"],authority="HOST_AGENT")
+    if target.get("source_sha256"):
+        source["reported_sha256"] = target["source_sha256"]
+    values = measures(doc["product_ir"])
+    goals = [evaluate_goal(g,values) for g in acceptance["goals"]]
+    result.update(mode="REFERENCE_DESIGN",reference=source,
+                  acceptance=dict(acceptance,goals=goals),
+                  scope="NEW_PRODUCT_ONLY")
+    result["blockers"] = [g["id"] for g in goals if g["status"]!="MET"]
     return result

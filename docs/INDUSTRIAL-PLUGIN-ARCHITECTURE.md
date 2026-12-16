@@ -58,7 +58,7 @@ The review stage sets the question being asked. It does not change the stored de
 
 ## From an image to a proposed structure
 
-The desktop relies on actual host vision or user observations. In a scene with more than one object, use stable source and target identities. Mark occluded parts as proposed. Keep dimensions without reliable units unresolved. An independent measurement or desired dimension can anchor the design. A generated mesh alone cannot establish hidden construction, materials or actual scale.
+Only the host Agent interprets reference images. The desktop records its observations and checks the new product goals. In a scene with more than one object, use stable source and target identities. Mark occluded parts as proposed. Keep dimensions without reliable units unresolved. An independent measurement or desired dimension can anchor the design. A generated mesh alone cannot establish hidden construction, materials or actual scale.
 
 Use the two [panel actions](PROJECTS.md) for supported assemblies. For other work inspect the active session first. The standalone operator routes for [discovery](PRODUCT-DISCOVERY.md), [industry review](INDUSTRIES.md) and [concept CAD](STRUCTURE-CAD.md) have their own input and evidence contracts.
 

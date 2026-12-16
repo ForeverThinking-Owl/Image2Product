@@ -456,6 +456,16 @@ class Session:
                 if isinstance(result,app.Proposal):
                     result.design["source_type"] = source if starting else doc["source_type"]
                     design_target.record(result.design,doc,target,request)
+                    if result.design["state"]=="REVIEWED" and result.design.get("design_target"):
+                        prior = design_target.comparison(doc)
+                        current = design_target.comparison(result.design)
+                        scheme = design_target.scheme_review(joint.history(store.folder,pin,report)["entries"])
+                        require(scheme and prior==current and doc["product_ir"]==result.design["product_ir"],
+                                "Review this exact new design before approval")
+                        result.design["reference_review"] = dict(
+                            revision_sha256=pin,target_sha256=current["target_sha256"],
+                            model_sha256=design_target.digest(result.design["product_ir"]),
+                            assessment_sha256=scheme["sha256"],assessment=scheme["assessment"])
                     if doc and result.design["state"] != "REVIEWED":
                         protect_revision(doc,report,result,prior_scope)
                         if scoped and scope != prior_scope:

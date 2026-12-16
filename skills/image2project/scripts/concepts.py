@@ -242,8 +242,8 @@ def compare(doc, options):
         excluded.append("correction_scope")
     if "load_N" in facts and "load_N" not in req:
         excluded.append("unassigned_project_load")
-    if doc.get("design_target"):
-        excluded.append("visual_target")
+    if "design_target" in doc and "acceptance" not in doc["design_target"]:
+        excluded.append("missing_reference_brief")
     draft_inputs = sorted({"band_mm", "material"} - facts.keys())
     can_draft = solver is None and not excluded and doc["state"] == "NEEDS_INPUT" and not draft_inputs
     for row in rows:

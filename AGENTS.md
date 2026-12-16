@@ -14,7 +14,7 @@ Follow the [industrial plugin architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.
 
 ## Product boundaries
 
-- For image-led work, identify the subject and intent first. Prefer a registered specialist shape candidate and early unapproved Web preview after any required external-transfer and payment authorization. Allow direct CAD for specified parametric designs, unavailable model access or declined generation. Require a reviewed Product IR before final engineering execution. Early candidates remain separate.
+- For image-led desktop work only the host agent interprets the attachment. Preserve source and subject IDs and the new product acceptance brief. The host designs the hidden construction. Do not invoke another recognition route. Assess new function and engineering evidence separately from visual resemblance.
 - Exactly three delivery channels: Web appearance, 3D-print prototype and engineering documents. Digital checks do not constitute production release.
 ## Industry engineering review
 

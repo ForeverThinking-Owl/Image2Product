@@ -122,6 +122,6 @@ def present(store,result,action):
         r["files"].update(pick(files,"pdf bom step materials assembly quality"))
     target = result.get("target_review",{})
     if target.get("draft_only") or target.get("blockers"):
-        r["guide"].update(actor="HOST",instruction="Draft only. Disclose differences and unresolved checks. Approval and export are unavailable.")
+        r["guide"].update(actor="HOST",instruction="Keep draft only. Check the new design goals and unresolved inputs. Approval and export are unavailable.")
     r["files"]["overview"] = str(store.save_overview(page(r,links,result["arrangement"],target)))
     return r

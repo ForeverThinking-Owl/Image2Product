@@ -222,6 +222,9 @@ def summary(doc, pin, report, journal, delivery):
     rows = report["checks"]
     facts = coverage(doc["product_ir"], delivery)
     facts["target"] = design_target.comparison(doc)
+    if facts["target"].get("acceptance"):
+        facts["target"]["scheme_review"] = ("ARCHIVED" if doc.get("reference_review") else
+            "RECORDED" if design_target.scheme_review(journal["entries"]) else "PENDING")
     facts["origins"] = dict(Counter(r["basis"] for r in
                                     (doc["field_origins"]).values()))
     facts["overridden_suggestions"] = overridden_suggestions(doc)
@@ -270,10 +273,10 @@ def stage_summary(stage, checks, plugin, latest, available, gaps):
         action = "CORRECT_AND_RETEST"
     elif issues and issues != ["DELIVERY_PENDING"]:
         action = "CHECK_RECORDS"
-    elif plugin["target"]["blockers"]:
-        action = "RECONCILE_TARGET"
     elif plugin["required"]:
         action = "COMPLETE_BRIEF"
+    elif plugin["target"]["blockers"]:
+        action = "RECONCILE_TARGET"
     elif not available:
         action = "CHECK_HOST_HISTORY"
     elif plugin["open_findings"]:
@@ -372,7 +375,7 @@ def agent_step(doc, report, view, stage, missing, detail):
             step["compare_once"] = dict(resume, optimization={"mode":"compare"})
     elif focus["next_action"]=="RECONCILE_TARGET":
         step.update(blockers=view["plugin"]["target"]["blockers"],
-                    instruction="Recount the reference independently. Compare with actual modeled parts. Report omissions, conflicts and unsupported geometry. Keep a partial study as a draft. Do not claim visual acceptance.")
+                    instruction="Check unmet new-product goals against the current model. Correct the design or report unsupported goals. A missing reference brief needs a new target.")
     elif ir["required"]:
         step.update(fields=ir["required"], instruction="Propose reversible layout choices in observations. Ask only for unresolved constraints.")
     elif focus["next_action"] in ("REVISE_DESIGN","DISCUSS_FINDINGS"):
@@ -402,6 +405,13 @@ def agent_step(doc, report, view, stage, missing, detail):
                                 targets=list(dict.fromkeys(k for item in chosen for k in item["targets"]))[:8])
         if service:
             step["evidence"]["basis"] = "Distinguish per-shelf payload from total load including self-weight. Use a sourced deflection limit."
+    reference = view["plugin"]["target"]
+    if reference.get("acceptance"):
+        step["goal_checks"] = reference["acceptance"]["goals"]
+        if focus["next_action"]=="HOST_REVIEW" and stage=="scheme":
+            step["instruction"] = ("Review the new product against its intended use and the original requirements. "
+                                   "Explain changes from the reference, usability, assumptions and risks. "
+                                   "Record a scheme host_review on this revision. Do not require hidden source details.")
     if view["plugin"]["target"]["draft_only"]:
         step["instruction"] += " Keep this draft unapproved and unexported."
     return step

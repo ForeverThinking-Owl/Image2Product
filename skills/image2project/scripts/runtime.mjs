@@ -17,12 +17,22 @@ export function desktopTools(){
     description:'Source of the design. Selection identifies the product for any source. Image and mixed inputs require design_target at start.'}
   const label={type:'string',minLength:1,maxLength:120}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.design_target={
-    type:'object',additionalProperties:false,required:['subject','draft_only','features'],
-    description:'For a photo, inventory the subject before modeling. Count visible groups twice. Record each important shape, front, fitting and accessory even if unsupported. Keep hidden mechanisms hypothetical. Host observation only. No file paths.',
-    properties:{subject:label,draft_only:{type:'boolean'},features:{type:'array',minItems:1,maxItems:32,items:{
+    type:'object',additionalProperties:false,required:['subject','draft_only','features','acceptance'],
+    description:'Use host vision only. Keep the visible reference separate from the useful NEW product. Supply selection.source_id and target_id. No files, paths or external recognizers.',
+    properties:{subject:label,draft_only:{type:'boolean'},
+      source_sha256:{type:'string',pattern:'^[a-f0-9]{64}$',description:'Optional actual attachment digest reported by the host. Never guess.'},
+      acceptance:{type:'object',additionalProperties:false,required:['use','adaptation','goals'],
+        properties:{use:{...label,description:'Intended use of the new product.'},
+          adaptation:{...label,description:'Describe the new construction, including hidden parts designed by the host. Preserve required functions.'},
+          goals:{type:'array',minItems:1,maxItems:16,items:{type:'object',additionalProperties:false,
+            required:['id','label','metric','operator','value'],properties:{
+              id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,
+              metric:{type:'string',enum:['width_mm','depth_mm','height_mm','clear_height_mm','divider_count','front_count','support_count','part_count']},
+              operator:{type:'string',enum:['eq','min','max']},value:{type:'number',exclusiveMinimum:0,maximum:100000}}}}}},
+      features:{type:'array',minItems:1,maxItems:32,items:{
       type:'object',additionalProperties:false,required:['id','kind','label','critical','basis'],
       properties:{id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,critical:{type:'boolean'},
-        basis:{enum:['HOST_OBSERVATION','HYPOTHESIS']},count:{type:'integer',minimum:1,maximum:1000},
+        basis:{type:'string',enum:['HOST_OBSERVATION']},count:{type:'integer',minimum:1,maximum:1000},
         kind:{enum:['body','curved_profile','front','drawer','handle','tray','arm','foot','decoration','finish','support','divider','other']}}}}}}
   const digest={type:'string',pattern:'^[a-f0-9]{64}$'}
   const note={type:'string',minLength:1,maxLength:480}

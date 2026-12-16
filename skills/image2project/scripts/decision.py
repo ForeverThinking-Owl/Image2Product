@@ -295,10 +295,10 @@ def decide(store,pin,doc,report,response,detail):
     steps = tasks(ir,response,report,active,failed,gaps,pending)
     from design_target import comparison
     target = comparison(doc)
-    if target["blockers"] and not failed and response["ok"] and not response.get("notice"):
+    if target["blockers"] and not ir["required"] and not failed and response["ok"] and not response.get("notice"):
         steps.insert(0,dict(id="RECONCILE_TARGET",status="READY",actor="HOST",after=[],
                             blockers=target["blockers"],
-                            instruction="Compare the actual parts against the reference. Report omissions and unsupported features. Keep the study unapproved."))
+                            instruction="Resolve unmet new-product goals using the actual model. Report missing acceptance data separately from unknown reference details."))
     review = response.get("collaborative_review",{})
     findings = review.get("plugin",{}).get("open_findings",[])
     blocked = review.get("next_action") in ("CHECK_HOST_HISTORY","CHECK_RECORDS")
@@ -306,10 +306,15 @@ def decide(store,pin,doc,report,response,detail):
         steps.insert(0,dict(id=review["next_action"],status="READY",actor="HOST",after=[],
                             findings=findings, instruction=review.get("agent_step",{}).get(
                                 "instruction","Verify the bound records before continuing.")))
-    if target["blockers"] or target["draft_only"] or findings or blocked:
+    needs_scheme = (target.get("acceptance") and doc["state"]=="DRAFT"
+                    and review.get("plugin",{}).get("target",{}).get("scheme_review")!="RECORDED")
+    if needs_scheme and not (failed or findings or blocked or target["blockers"]) and response["ok"]:
+        steps.insert(0,dict(id="REVIEW_NEW_DESIGN",status="READY",actor="HOST",after=[],
+                            instruction="Record a scheme review of the new use, adaptations, functionality and risks."))
+    if target["blockers"] or target["draft_only"] or findings or blocked or needs_scheme:
         for step in steps:
             if step["id"] in ("DESIGN_REVIEW","DELIVERY"):
-                step.update(status="BLOCKED",reason=target["blockers"] or findings or ([review["next_action"]] if blocked else ["DRAFT_ONLY"]))
+                step.update(status="BLOCKED",reason=target["blockers"] or findings or ([review["next_action"]] if blocked else ["REVIEW_NEW_DESIGN"] if needs_scheme else ["DRAFT_ONLY"]))
     focus = next((s for s in steps if s["status"] in ("READY","NEEDS_INPUT","REVIEW")),steps[-1])
     causes = trace(store,doc,failed)
     discarded = study.get("rejections") or rejected(study)

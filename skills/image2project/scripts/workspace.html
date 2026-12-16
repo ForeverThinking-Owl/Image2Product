@@ -516,7 +516,7 @@ function jointPanel(v,area,state){
  const order=Object.keys(stages),selected=reviewLenses.get(v.key)||model.default_stage
  const focus=model.stages[selected],host=model.assessments[selected],plugin=model.plugin
  const names={
-  RECONCILE_TARGET:t('Compare the reference with actual parts and disclose missing features.','逐项核对原图与实际部件，说明缺失特征。'),
+  RECONCILE_TARGET:t('Review the new product goals and missing inputs.','检查新产品的验收目标和缺失输入。'),
   HOST_REVIEW:t('Ask the host agent to review the requirements, usability and risks.','请宿主智能体复核需求、使用场景和潜在风险。'),
   REVISE_DESIGN:t('Review the proposed revisions with the host agent.','与宿主智能体确认需要修改的方案。'),
   CHECK_HOST_HISTORY:t('Restore the assessment history before adding a new review.','请先恢复已损坏的宿主审核记录。'),
@@ -611,18 +611,25 @@ function jointPanel(v,area,state){
 function targetPanel(v){
  const p=v.collaboration?.plugin, target=p?.target
  if(!target)return ''
- const status={UNKNOWN:t('Unknown','无法判断'),PARTIAL:t('Partial','部分建模'),MISSING:t('Missing','缺失'),COUNT_ONLY:t('Inventory only','仅核对部件'),COUNT_CONFLICT:t('Count conflict','数量冲突')}
  const origin={HOST_REPORTED:t('Host reported','宿主转述'),HOST_PROPOSAL:t('Host proposal','宿主提案'),LEGACY_UNVERIFIED:t('Legacy, unverified','历史来源待核'),PROPOSAL:t('Provisional','暂定值'),EXPERIENCE:t('Reuse','历史经验')}
  let html='<h3>'+t('Parameter sources','参数来源')+'</h3><p>'+Object.entries(p.origins).map(([k,n])=>esc(origin[k]||k)+' × '+esc(n)).join(' · ')+'</p>'
  if(target.source==='HOST_ONLY'){
-  html+='<h3>'+t('Reference vs model','原图目标与实际模型')+' · '+esc(target.subject)+'</h3><p>'+t('Host observations only. The original image is unbound. Visual match unverified.','仅有宿主记录，未绑定原图，未验证外观一致性。')+'</p>'
-  for(const f of target.features){
-   const label=f.basis==='HYPOTHESIS'?t('Hypothesis','假设'):t('Observed','观察')
-   html+='<div class="row"><span>'+esc(f.id)+' · '+label+' · '+esc(f.label)+(f.count?' × '+esc(f.count):'')+'</span><b>'+esc(status[f.status])+' '+esc(f.parts.join(', '))+'</b></div>'
-  }
+  const a=target.acceptance,r=target.reference
+  if(a){
+   const test={eq:'=',min:'≥',max:'≤'},state={MET:t('Met','已满足'),NOT_MET:t('Not met','未满足'),UNKNOWN:t('Unknown','待核验')}
+   const metrics={width_mm:t('Width','宽度'),height_mm:t('Height','高度'),depth_mm:t('Depth','深度'),clear_height_mm:t('Clear height','净高'),divider_count:t('Divider panels','隔板数'),support_count:t('Side supports','侧支撑数'),front_count:t('Moving fronts','活动正面数'),part_count:t('Parts','部件数')}
+   html+='<h3>'+t('New product acceptance','新产品验收')+'</h3><p>'+t('Use','用途')+' · '+esc(a.use)+'</p><p>'+t('Design changes','设计取舍')+' · '+esc(a.adaptation)+'</p>'
+   for(const g of a.goals){
+    const unit=g.metric.endsWith('_mm')?' mm':''
+    html+='<div class="row"><span>'+esc(g.id)+' · '+esc(g.label)+' · '+metrics[g.metric]+' '+test[g.operator]+' '+esc(g.value)+unit+'</span><b>'+esc(g.actual??'—')+unit+' · '+state[g.status]+'</b></div>'
+   }
+   html+='<p>'+t('Host scheme review','宿主方案审阅')+' · '+({PENDING:t('Pending','待提交'),RECORDED:t('Recorded','已记录'),ARCHIVED:t('Archived with approval','已随批准归档')})[target.scheme_review]+'</p>'
+   html+='<h3>'+t('Reference only','图片参考')+' · '+esc(target.subject)+'</h3><p>'+t('Host source','宿主来源')+' · '+esc(r.source_id)+' / '+esc(r.target_id)+'</p>'
+   if(r.reported_sha256)html+='<p>'+t('Host-reported digest','宿主提供的摘要')+' · '+esc(r.reported_sha256)+'</p>'
+  }else html+='<h3>'+t('Reference inventory','原图清单')+' · '+esc(target.subject)+'</h3>'
+  html+='<p>'+t('Only the host agent reads the image. The features below are design references.','图片仅由宿主 Agent 解读。以下可见特征供新设计参考。')+'</p>'
+  for(const f of target.features)html+='<p>'+esc(f.id)+' · '+esc(f.label)+(f.count?' × '+esc(f.count):'')+'</p>'
  }else if(target.blockers.length)html+='<p>'+t('Missing reference inventory','缺少原图特征清单')+'</p>'
- const checkLabels={BOX:t('Drawer box','抽屉盒体'),GUIDES:t('Guides','导向机构'),STROKE_CLEARANCE:t('Travel clearance','行程间隙'),ATTACHMENT:t('Attachment','固定方式'),OFFSET_LOAD:t('Eccentric load','偏载'),STABILITY:t('Stability','稳定性'),CONNECTION:t('Connection','连接'),CLEARANCE:t('Clearance','间隙'),GROUND_CONTACT:t('Floor contact','落地点'),FRONT_ATTACHMENT:t('Front attachment','正面连接'),POSITION:t('Position','安装位置'),PROFILE_GEOMETRY:t('Profile','轮廓'),MANUFACTURABILITY:t('Manufacturability','可制造性')}
- if(target.pending_checks&&Object.keys(target.pending_checks).length)html+='<details><summary>'+t('Checks missing from this model','当前模型尚未覆盖的核验')+'</summary>'+Object.entries(target.pending_checks).map(([id,keys])=>'<p>'+esc(id)+' · '+keys.map(k=>esc(checkLabels[k]||k)).join(' · ')+'</p>').join('')+'</details>'
  if(target.draft_only||target.blockers.length)html+='<p class="danger">'+t('Draft only. Approval and export blocked.','仅限草案，不能批准或导出。')+'</p>'
  if(!data.offline&&v.consent){
   const label=v.consent.operation==='approve'?t('Authorize design approval','授权确认设计'):t('Authorize one export','授权一次导出')

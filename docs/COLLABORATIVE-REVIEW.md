@@ -116,22 +116,35 @@ The Web workspace checks the files named in the delivery manifest. Only the full
 
 ## Reference inventory and consent
 
-Before a photo-based start, identify the subject with selection and attach a design_target. The immutable project snapshot retains the feature records independently of the generated panel layout. Repeated starts on a selected product return the current project. A replacement target requires a new product identity.
+Treat the photo as a source for a new product. Only the host Agent interprets it. If it cannot see the subject, ask for an accessible attachment. Do not send pixels or paths to project tools, call a recognition service or run image analysis scripts. Use a stable opaque attachment ID and subject ID. An optional source_sha256 is a host-reported digest, not plugin verification of the original bytes. Use a new identity for a different source or design brief.
+
+The host chooses the internal structure and connections based on use and visible cues. Record design choices in acceptance.adaptation and represent them in the new model. There is no original hidden-parts checklist. Feature criticality indicates visual emphasis. Required functions must remain in the acceptance brief and be checked against the design.
 
 ```json
 {
+  "brief": "New open bookcase with five levels",
+  "source_type": "image",
+  "selection": {"source_id":"attachment-01","target_id":"shelf-01"},
   "design_target": {
-    "subject": "Curved chest",
-    "draft_only": true,
+    "subject": "Tall storage furniture",
+    "draft_only": false,
     "features": [
-      {"id":"F1","kind":"front","label":"Visible front groups","basis":"HOST_OBSERVATION","count":5,"critical":true},
-      {"id":"F2","kind":"drawer","label":"Pull-out storage","basis":"HYPOTHESIS","critical":true}
-    ]
-  }
+      {"id":"F1","kind":"front","label":"Five visible groups","basis":"HOST_OBSERVATION","count":5,"critical":true}
+    ],
+    "acceptance": {
+      "use":"Five open levels for books",
+      "adaptation":"Keep the vertical rhythm. Use side panels and four internal shelves with a new fixed back.",
+      "goals":[
+        {"id":"G1","label":"Shelf panels","metric":"divider_count","operator":"eq","value":4},
+        {"id":"G2","label":"Book clearance","metric":"clear_height_mm","operator":"min","value":270}
+      ]
+    }
+  },
+  "observations":{"construction":"spans","width_mm":780,"depth_mm":350,"height_mm":1650,"top":true,"bottom":true,"sides":2,"dividers":4,"thickness_mm":18,"back_mm":5,"band_mm":1}
 }
 ```
 
-Compare the model with collaborative_review.plugin.target on each revision. A named role can establish an inventory count only. Unsupported items and missing links stay visible in pending_checks. The current host-only path cannot bind image bytes or establish a visual match. Photo targets stay in draft. Selection binds product identity only. Set source_type to text, image or mixed. An image or mixed source requires design_target before any revision is created. New assessment notes cannot erase a concern on the same revision.
+On each revision check collaborative_review.plugin.target.acceptance. Compare actual model dimensions, minimum clear height or part counts using eq, min or max. Divider count means individual divider panels. A count cannot prove motion, strength, access or usability. Unmet and unsupported goals block approval. Complete a scheme host_review of this revision, including required functions, design decisions and risks. Host review is advisory. A favorable review is required for the new design before the separate local confirmation. The approved revision retains the assessment and its model binding. Edits require a fresh review.
 
 Use the design plan read to inspect plugin.field_origins. JSON pointers identify leaves in the fact values. Repeated values retain their source. Input from text, pasted edits and changes is reported. Estimates remain proposals. No field confirmation is inferred from a host opinion or design approval.
 

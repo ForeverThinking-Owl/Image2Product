@@ -42,10 +42,16 @@ def page(r,links,arrangement,target=None):
            '<section><h2>'+text(r["next"].replace("_"," ").title())+'</h2><p>'+text(g["instruction"])+'</p>']
     if target and (target["draft_only"] or target["blockers"]):
         out.append('<h2>仅限草案 · Draft only</h2><p>不可批准或导出 · Approval and export blocked</p>')
-        if target["blockers"]:
-            out.append('<p>未验证原图一致性 · Visual match unverified</p>')
+    if target and target.get("acceptance"):
+        ref,design = target["reference"],target["acceptance"]
+        out.append('<h2>新产品验收 · New product acceptance</h2><p>'+text(design["use"])+'</p><p>'+text(design["adaptation"])+'</p>')
+        for goal in design["goals"]:
+            out.append('<p>'+text(goal["id"])+' · '+text(goal["label"])+' · '+text(goal["metric"])+' '+
+                       text(goal["operator"])+' '+text(goal["value"])+' → '+text(goal["actual"])+' · '+text(goal["status"])+'</p>')
+        out.append('<h2>宿主图片参考 · Host reference</h2><p>'+text(ref["source_id"])+' / '+text(ref["target_id"])+' · '+text(target["subject"])+'</p>')
+    if target and target["features"]:
         for row in target["features"]:
-            out.append('<p>'+text(row["id"])+' · '+text(row["label"])+' · '+text(row["status"])+'</p>')
+            out.append('<p>'+text(row["id"])+' · '+text(row["label"])+(' × '+text(row["count"]) if "count" in row else '')+'</p>')
     for msg in (g.get("missing"),r.get("notice"),r.get("last_error"),audit.get("detail")):
         if msg:
             out.append('<p class="BLOCK">'+text(msg)+'</p>')
