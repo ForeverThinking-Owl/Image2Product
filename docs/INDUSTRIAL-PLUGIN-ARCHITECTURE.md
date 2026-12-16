@@ -54,13 +54,13 @@ The review stage sets the question being asked. It does not change the stored de
 - Keep an observed failure visible even when another check lacks evidence. The host may challenge the assumptions and request a recalculation. Its assessment cannot override an existing numerical result.
 - Bind every finding to its source and revision. Record a missing host assessment as missing. Never infer approval from an advisory note, user silence, a previous revision or an existing delivery.
 - A design change needs its own request. A new review of archived numbers leaves the underlying engineering report intact. A different evidence source or calculation basis requires a fresh calculation before claiming a changed result.
-- Keep material properties, test results, limits and permissions in their original scope. The [project audit](PROJECT-AUDIT.md) independently reports consistency, package integrity and inspection evidence.
+- Keep material properties, test results, limits and permissions in their original scope. The [project audit](WORKSPACE.md#delivery-audit) independently reports consistency, package integrity and inspection evidence.
 
 ## From an image to a proposed structure
 
 Only the host Agent interprets reference images. The desktop records its observations and checks the new product goals. In a scene with more than one object, use stable source and target identities. Propose internal construction for the new product. Record proposed dimensions separately from measurements. An independent measurement or desired dimension can anchor the design. A generated mesh alone cannot establish hidden construction, materials or actual scale.
 
-Separate visible regions, requested functions and modeled parts. Five visible zones alone establish neither the opening method nor the number of working doors. Use the two [panel actions](PROJECTS.md) for supported assemblies. For other work inspect the active session first. The standalone operator routes for [discovery](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/PRODUCT-DISCOVERY.md), [industry review](INDUSTRIES.md) and [concept CAD](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/STRUCTURE-CAD.md) have their own input and evidence contracts.
+Separate visible regions, requested functions and modeled parts. Five visible zones alone establish neither the opening method nor the number of working doors. Use the two [panel actions](PROJECT-STRUCTURE.md#entry-points-and-recovery) for supported assemblies. For other work inspect the active session first. The standalone operator routes for [discovery](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/PRODUCT-DISCOVERY.md), [industry review](INDUSTRIES.md) and [concept CAD](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/STRUCTURE-CAD.md) have their own input and evidence contracts.
 
 ## Capability contracts
 
@@ -71,20 +71,32 @@ Separate visible regions, requested functions and modeled parts. Five visible zo
 
 ## Source and trust boundaries
 
-Build against the exact [Core dependency](CORE-SERVICE.md). The builder verifies selected files listed in `desktop.lock.json` and generates the bundled viewer. The portable plugin, standalone Skill and native DSH package each use the shared desktop implementation. Doubao uses a connector with a separately installed, matching CLI. No installed host needs an entire Core checkout.
+Build against the exact [Core dependency](PROJECT-STRUCTURE.md#desktop-build). The builder verifies selected files listed in `desktop.lock.json` and generates the bundled viewer. The portable plugin, standalone Skill and native DSH package each use the shared desktop implementation. Doubao uses a connector with a separately installed, matching CLI. No installed host needs an entire Core checkout.
 
 Keep host-specific differences at the adapter boundary. Use Python for business orchestration, evidence validation and computation, Node for existing host and CLI/MCP contracts, and browser JavaScript for the local interface. Preserve deterministic math and reviewed native kernels where required. Never execute code supplied as a field note, engineering rule or provider result.
 
-The host is responsible for visual claims, user decisions and its own network policy. A successful local probe cannot establish that the current agent has permission or access. Keep stdio local and workspace session URLs private. Project operations never require the Cloud operator service. Optional field sharing has [separate controls](PRIVACY.md).
+The host is responsible for visual claims, user decisions and its own network policy. A successful local probe cannot establish that the current agent has permission or access. Keep stdio local and workspace session URLs private. Project operations never require the Cloud operator service. Optional field sharing has [separate controls](WORKSPACE.md#privacy-and-recovery).
 
-A shape proposal belongs to concept review only. Keep previews apart from approved geometry and delivery records. The [specialist index](README.md#specialist-and-historical-references) covers separately registered tools and earlier contracts. Preserve explicit authorization for external transfers, paid operations and engineering software. Never retry a paid call with an unknown outcome. Hardware declarations and digital checks cannot authorize machine operation.
+A shape proposal belongs to concept review only. Keep previews apart from approved geometry and delivery records. The [specialist index](../README.md#specialist-and-historical-references) covers separately registered tools and earlier contracts. Preserve explicit authorization for external transfers, paid operations and engineering software. Never retry a paid call with an unknown outcome. Hardware declarations and digital checks cannot authorize machine operation.
 
 ## Extending the plugin
 
 Keep design orchestration and product decisions in the plugin and host. Keep the reusable mathematical operations, formula applicability checks and deterministic validation in Core. Before adding a product or adapter, identify the missing engineering capability and check whether existing components and contracts can express it. A new provider entry or standalone formula alone cannot enable a new product workflow.
 
-Document setup, units, permitted inputs, artifacts, failure behavior and acceptance checks. Use the [local MCP](../mcp/README.md) and [project layout](PROJECT-STRUCTURE.md) for existing interfaces. Keep operations bounded and exclude arbitrary scripts, shell commands and URL forwarding. Keep vendor source checkout pinned and disabled until reviewed. Do not automatically install or upgrade providers. Provider discovery, estimation, execution, polling, cancellation and validation remain distinct capabilities. Advertise only the implemented subset.
+Document setup, units, permitted inputs, artifacts, failure behavior and acceptance checks. Use the [local MCP](PLATFORMS.md#software-mcp) and [project layout](PROJECT-STRUCTURE.md) for existing interfaces. Keep operations bounded and exclude arbitrary scripts, shell commands and URL forwarding. Keep vendor source checkout pinned and disabled until reviewed. Do not automatically install or upgrade providers. Provider discovery, estimation, execution, polling, cancellation and validation remain distinct capabilities. Advertise only the implemented subset.
 
 ## Evidence across revisions
 
-Review the host's conclusions separately from the plugin's record checks and the calculations supplied by Core. Recompute after a design edit. When evidence conflicts, retain the failed result and resolve the source, units, boundary conditions and scope. A favorable opinion cannot clear a failed calculation. Keep [delivery verification](PROJECT-AUDIT.md) distinct from [specimen inspection](PROJECT-QUALITY.md).
+Review the host's conclusions separately from the plugin's record checks and the calculations supplied by Core. Recompute after a design edit. When evidence conflicts, retain the failed result and resolve the source, units, boundary conditions and scope. A favorable opinion cannot clear a failed calculation. Keep [delivery verification](WORKSPACE.md#delivery-audit) distinct from [specimen inspection](WORKSPACE.md#inspection-history).
+
+## Numerical policy
+
+Use Core's registered methods. Check units, source, assumptions, range, accuracy and method version before selecting a calculation. Keep empirical calibration and uncertainty separate from mathematical identities, numerical tolerances and heuristics. When the requested method or evidence is missing, report the limit and preserve any existing failure.
+
+Use full precision for computation and machine exchange. Preserve exact definitions and unit conversions. Display up to eight fractional digits, trim trailing zeros and use scientific notation for tiny nonzero values. Never round an intermediate result to satisfy a display rule. Report numerical bounds, measurement uncertainty and manufacturing tolerances separately.
+
+For new entries follow the [Core registry procedure](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/engine/domain/QUANTITATIVE-REVIEW.md). For specialized calculations consult the [earlier method notes](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/MATH-KNOWLEDGE-AND-PRECISION.md).
+
+### Optional operator transfers
+
+Only separately authorized standalone tools may use Tripo. Confirm the exact crop or whole image and payment separately. A crop can include background. Provider terms apply to the transfer, settings, balance queries, polling and download. Use private subprocess input for credentials and authenticated HTTPS without redirects. Download from the recorded task only, without API credentials or caller URLs. Keep signed URLs private and out of stored records. Reject private, loopback and reserved destinations. `I2P_OFFLINE=1` blocks these requests. Public metadata refresh excludes customer images, projects and credentials. Review platform privacy disclosures before distribution.

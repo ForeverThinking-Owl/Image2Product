@@ -1,6 +1,6 @@
 # Engineering by industry
 
-This is a standalone Core operator contract and a source for registered engineering models. The [desktop workflow](AGENT-PLUGIN.md) exposes a smaller tool set. Confirm the active registry before using the operations below.
+This is a standalone Core operator contract and a source for registered engineering models. The [desktop workflow](../README.md#start-a-design-project) exposes a smaller tool set. Confirm the active registry before using the operations below.
 
 A new design consists of explicit parts and interfaces. The name of the object has no effect on geometry, solver selection or acceptance. Use the host to translate intent into parts, propose their arrangement and identify gaps. Preserve actual observations and the source of any proposed dimensions. A new product using existing operations needs no code change.
 

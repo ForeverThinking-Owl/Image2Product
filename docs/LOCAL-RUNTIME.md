@@ -124,7 +124,7 @@ A study stops when an improved candidate resolves the original failures under th
 
 ## Functional structure concepts
 
-The [host workflow](../skills/image2project/references/workflow.md#function-led-structure-search) turns a service function into access, screen, clearance and continuity constraints. The desktop composes both end bearing lines along each horizontal axis. Core materializes each candidate through its parametric structure solver and checks contact, support paths, openings and conditional simple-beam deflection. All trials share the envelope, service case and constraints.
+The host workflow for structure search turns a service function into access, screen, clearance and continuity constraints. The desktop composes both end bearing lines along each horizontal axis. Core materializes each candidate through its parametric structure solver and checks contact, support paths, openings and conditional simple-beam deflection. All trials share the envelope, service case and constraints.
 
 Search starts at the smallest supplied sections. A deflection failure can trigger a new bearing line, a thicker deck or a deeper or wider transverse rail according to the controlling contribution. The maximum is three equal spans, eight different trials per round and four rounds. The plugin retains rejected cases and traces each child to its parent. It ranks feasible trials by minimum solid volume, part count or conditional deflection. Ties use volume, count and trial ID. A bounded study does not establish a global optimum. Missing load, modulus or deflection limit prevents a recommendation. Numerical acceptance covers only the stated model.
 

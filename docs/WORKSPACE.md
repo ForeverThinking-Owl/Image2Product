@@ -23,6 +23,32 @@ Start in Overview and select the revision. Use the stage view to inspect the hos
 
 A design review, package verification and physical inspection each have a different scope. Keep unverified evidence visible when showing an early design. Ask the agent to reopen the current revision before applying an edit from an older page.
 
+Open `files.review` and select a part in Inspect. Compare its finished size, core, edge band, face assignments, planned cuts and fittings. A draft shows volumes. Use the verified CAD output to assess machining. Check contact rows against the available substrate and inspect the motion of moving parts. A listed fitting still needs a suitable specification.
+
+For a Web change, copy the complete `I2P_EDIT ` reply. Verify its project ID and forward it unchanged to `i2p_project_continue` on the current revision. Recheck affected parts and connections. A design edit requires fresh approval.
+
+## Delivery audit
+
+Use the current project ID and revision for each query. Send one reply at a time. Request approval and export separately. A new export rebuilds the set for that revision.
+
+| Question | What to inspect |
+| --- | --- |
+| Do the parts match? | Compare the part ID in the 3D report, BOM, feature list and placement schedule. Use `model.html` for the component viewer. |
+| Are the drawings usable? | Check `environment.cad.drawings` and resolve feature conflicts before exporting. Open `files.drawings` or `files.pdf`. A01 shows elevations, plan and section. A02 shows exploded parts. Match each P sheet by part ID and read all setup pages. Check DXF geometry in millimetres. |
+| What stock and work are needed? | Query `materials`. Compare net cores, edge deductions, blank allowances, cuts and measured offcuts in `files.materials`. Inspect `materials.json` and `cost.csv`. Missing rates stay open. Direct cost excludes overhead, freight, taxes and profit. |
+| Can the parts be assembled? | Query `assembly`. Compare `assembly.html` and `assembly-order.svg` with contacts, fitting positions, clearances and pending parts. A bounded search can stop without finding a feasible sequence. |
+| What needs measurement? | Query `quality`. Match characteristic IDs in `quality-plan.json` and the revision's `measurements.csv`. Record each specimen separately in [Inspection history](#inspection-history). |
+
+Send `audit` for a live check. Compare `audit.html`, `audit.json`, `risks.csv` and `traceability.csv`. Report the three results separately.
+
+| Field | Meaning |
+| --- | --- |
+| `audit.consistency` | MATCH means that the current model can be reproduced from stored inputs and passes the cross-record checks. INCOMPLETE indicates missing geometry. MISMATCH identifies changed or conflicting records. |
+| `audit.delivery` | PENDING until exported. SEALED describes a design snapshot inside the package. VERIFIED on a live audit requires the stored manifest, matching folder entries and supported engineering checks. INVALID or FAILED requires investigation. |
+| `audit.stages` | Separate decisions for design, CAD, cutting, cost, assembly, inspection and package delivery. A dimensionally rejected interface can still have a valid STEP file. |
+
+Report BLOCK items first, then REVIEW decisions and VERIFY evidence requests. CLEAR applies only to the implemented checks. A verified package may still contain a failed calculation. Never use a drawing or audit as production authorization.
+
 ## First connection
 
 The installer and desktop agents create or reopen the same local workspace regardless of the launch directory. Pi, DeepSeek Harness and MCP prepare the index at startup. No project is required. The Agent can retrieve the paths with `i2p_project_continue` and only `{"project_id":"workspace"}`, or run `image2project workspace`. The result includes `workspace.index`, `workspace.root`, `workspace.projects`, `workspace.knowledge`, `workspace.resources`, `workspace.config`, `workspace.home` and `workspace.runtime`. The installer opens the default browser unless you pass `--no-open`. To reopen the workspace, follow `workspace.access` (or `access` in the installer report). For a standard desktop installation, double-click `Start.cmd` on Windows or `Start.command` on macOS in the indicated plugin folder. With `I2P_OFFLINE=1`, use the indicated `Start-Offline` launcher to keep external connections disabled while using the local viewer. Open `workspace.index` directly for offline browsing. The online flag indicates a local loopback viewer only. Keep the viewer session URL private.
@@ -73,6 +99,8 @@ Optional workspace policies are defined in Knowledge/engineering-rules.json. Rev
 ## Privacy and recovery
 
 The viewer uses a random loopback port and a private session address. It stops after 30 idle minutes. Open index.html for the offline snapshot or run the plugin again. Set I2P_LOCAL_WEB=0 before launch for offline indexing only. Do not share the index, local URL or settings. All workspace users and host tools must be trusted. The server accepts reference imports, catalog and contribution actions from the same origin and serves listed assets after hash checks. It has no general filesystem, deletion, machine or execution endpoint. A blocked local network can leave the offline page available. Corrupt projects can be skipped. Review reported gaps in the agent, preserve a backup and never fix a hash by hand.
+
+For voluntary field submissions the plugin sends only selected fields, a random note ID, channel, consent and format version with ForeverThinking for private review. It excludes projects, conversations and account information. Check your text for personal and proprietary details. The service sees network metadata and uses client addresses for short-lived rate limits. Infrastructure may keep separate logs. External links open separate sites. Keep credentials private and out of packages and logs.
 
 ## Field experience
 

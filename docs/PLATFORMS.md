@@ -1,6 +1,6 @@
 # Platform installation — 0.64.0-alpha.3
 
-See the [agent plugin workflow](AGENT-PLUGIN.md). Choose one integration per host. Install the portable plugin to a stable local folder before registration. For [live acceptance](INSTALL.md#live-session-acceptance), start with WorkBuddy and DeepSeek. Verify other integrations separately. The session model is selected by the agent host.
+See the [agent plugin workflow](../README.md#start-a-design-project). Choose one integration per host. Install the portable plugin to a stable local folder before registration. For [live acceptance](INSTALL.md#live-session-acceptance), start with WorkBuddy and DeepSeek. Verify other integrations separately. The session model is selected by the agent host.
 
 Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. Desktop entry points share the same local project journal. The desktop runs the project session, pinned calculations, engineering review, viewer, local storage, note handling and optional CAD export. Source builds require the pinned Core development dependency.
 
@@ -79,3 +79,11 @@ DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registr
 ## Build outputs
 
 Run npm run build:packages. Output directories include image2project-plugin, image2project-skill, dsh-image2project and image2project-doubao. Install DSH from dist/dsh-image2project/. The Doubao package uses its desktop CLI connector. Keep credentials and run data out of the packages. These builds are for local testing.
+
+## Software MCP
+
+For the separate software server, replace `REPOSITORY_ROOT` in [software.json](../mcp/software.json) with the absolute checkout path or run `node skills/image2project/scripts/software-mcp.mjs`. Avoid duplicate registration. Confirm tool availability before use.
+
+Use `i2p_connections_refresh` to inspect upstream metadata and local dependencies. Review license, permissions, schemas and real outputs before enabling third-party connections. The `npm run vendor:mcp -- freecad-mcp` and `blender-mcp` options check out reviewed commits without installation or activation. Keep them outside distributions.
+
+The guarded [external intake](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/EXTERNAL-ARTIFACT-INTAKE.md) accepts local file exchange through `i2p_external_artifact_import` and `i2p_provider_result`. No remote URL or MCP forwarding is supported.

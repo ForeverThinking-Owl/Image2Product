@@ -17,7 +17,7 @@ Run Install.cmd on Windows or Install.command on macOS. On Linux run `sh Install
 | Qwen Code | qwen | Restart the session and inspect the MCP tools. |
 | Claude Desktop | claude-desktop | Quit and reopen the desktop app. |
 
-The installer normally opens the [workspace](WORKSPACE.md). Follow the printed `access` instruction to reopen it or ask the agent for the workspace. The registered call is `i2p_project_continue` with only `{"project_id":"workspace"}`. The local viewer shows recent agent activity. A previous call or a successful installer self-test cannot establish that the current session has access.
+The installer normally opens the local workspace in the default browser. Follow the printed `access` instruction to reopen it or ask the agent for the workspace. The registered call is `i2p_project_continue` with only `{"project_id":"workspace"}`. The local viewer shows recent agent activity. A previous call or a successful installer self-test cannot establish that the current session has access.
 
 ## Agent-assisted installation
 
