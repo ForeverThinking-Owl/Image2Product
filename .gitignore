@@ -19,3 +19,9 @@ __pycache__/
 **/native/build/
 *.tgz
 /third_party/mcp/
+
+# Local IDE state
+/.idea/
+
+# Development-only offline harness used by sibling test scripts
+/scripts/verify-collaborative.py

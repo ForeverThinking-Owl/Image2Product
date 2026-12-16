@@ -8,6 +8,18 @@ const root=fileURLToPath(new URL('../',import.meta.url))
 const {values:{set}}=parseArgs({options:{set:{type:'string'}}})
 const read=file=>fs.readFile(file,'utf8')
 const version=(await read(path.join(root,'VERSION'))).trim()
+// Check consumer identity without installing Core or changing its independent version.
+const metadata=async name=>JSON.parse(await read(path.join(root,name)))
+const release=await metadata('RELEASE.json')
+const manifest=await metadata('package.json')
+const lockFile='skills/image2project/scripts/desktop.lock.json'
+if(release.core.lock!==lockFile)throw Error('Unexpected desktop lock path')
+const {core}=await metadata(lockFile)
+if(core.protocol!==release.core.protocol || !/^[a-f0-9]{40}$/.test(core.commit) ||
+   !/^[a-f0-9]{64}$/.test(core.runtime_sha256) ||
+   manifest.devDependencies['image2project-core']!=='git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+core.commit) {
+  throw Error('Check the Core pin in package.json, RELEASE.json and '+lockFile)
+}
 function parts(value) {
   if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?$/.test(value))throw Error('Invalid release version')
   const [base,tag]=value.split('-')
@@ -50,4 +62,4 @@ if(set){
     throw error
   }
 }
-console.log(JSON.stringify({version:set??version,checked:changes.size}))
+console.log(JSON.stringify({version:set??version,checked:changes.size,core}))

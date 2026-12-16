@@ -4,7 +4,7 @@ Image2Project is a local industrial design plugin for a host agent. The desktop 
 
 ## Connect a desktop agent
 
-Use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). Verify the supplied installer against its trusted receipt. After authorization, connect one host. The first acceptance target is Codex. Select its model in the host.
+Use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). Verify the supplied installer against its trusted receipt. After authorization, connect one host. Use the host’s own model selection. The first image-to-design acceptance run targets WorkBuddy with DeepSeek. The example below shows the Codex connector.
 
 ~~~sh
 node Image2Project-G44.mjs --verify
