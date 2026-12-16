@@ -3,7 +3,7 @@ import json
 import re
 import time
 
-from design_target import comparison, require, digest, scheme_review
+from design_target import comparison, require, digest, scheme_review, covers_features
 from library import Projects, atomic, read, review_file
 
 
@@ -17,9 +17,10 @@ def binding(doc, pin, report, journal):
             review = doc.get("reference_review",{})
             if (review.get("revision_sha256")!=doc["reviewed_revision"] or
                     review.get("target_sha256")!=target["target_sha256"] or
-                    review.get("model_sha256")!=digest(doc["product_ir"])):
+                    review.get("model_sha256")!=digest(doc["product_ir"]) or
+                    not covers_features(target,review.get("assessment",{}))):
                 return None
-        elif not scheme_review(journal["entries"]):
+        elif not scheme_review(journal["entries"],target):
             return None
     if (target["draft_only"] or target["blockers"] or not journal["available"]
             or unresolved

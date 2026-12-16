@@ -298,7 +298,7 @@ def decide(store,pin,doc,report,response,detail):
     if target["blockers"] and not ir["required"] and not failed and response["ok"] and not response.get("notice"):
         steps.insert(0,dict(id="RECONCILE_TARGET",status="READY",actor="HOST",after=[],
                             blockers=target["blockers"],
-                            instruction="Resolve unmet new-product goals using the actual model. Report missing acceptance data separately from unknown reference details."))
+                            instruction="Resolve blocked goals and required feature IDs in plugin.target. Keep unsupported designs in draft and explain the modeling limit."))
     review = response.get("collaborative_review",{})
     findings = review.get("plugin",{}).get("open_findings",[])
     blocked = review.get("next_action") in ("CHECK_HOST_HISTORY","CHECK_RECORDS")
@@ -310,7 +310,7 @@ def decide(store,pin,doc,report,response,detail):
                     and review.get("plugin",{}).get("target",{}).get("scheme_review")!="RECORDED")
     if needs_scheme and not (failed or findings or blocked or target["blockers"]) and response["ok"]:
         steps.insert(0,dict(id="REVIEW_NEW_DESIGN",status="READY",actor="HOST",after=[],
-                            instruction="Record a scheme review of the new use, adaptations, functionality and risks."))
+                            instruction="Review actual use, adaptations and risks. Check plugin.target.feature_links and supply feature_notes for each required feature in the scheme review."))
     if target["blockers"] or target["draft_only"] or findings or blocked or needs_scheme:
         for step in steps:
             if step["id"] in ("DESIGN_REVIEW","DELIVERY"):

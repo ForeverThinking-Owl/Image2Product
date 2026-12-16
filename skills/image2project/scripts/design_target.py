@@ -20,7 +20,8 @@ def digest(value):
 
 
 AXES = {"width_mm":"x","depth_mm":"y","height_mm":"z"}
-COUNTS = {"divider_count":"divider","support_count":"support","front_count":"moving_overlay"}
+PANEL_ROLES = {"front":"moving_overlay", "support":"support", "divider":"divider"}
+COUNTS = {kind+"_count":role for kind,role in PANEL_ROLES.items()}
 
 
 def label(value):
@@ -51,6 +52,8 @@ def validate(target):
                 and row.get("basis")=="HOST_OBSERVATION"
                 and type(row.get("count",1)) is int and 1<=row.get("count",1)<=1000,
                 "Reference features are host observations only. Put proposed construction in acceptance.adaptation.")
+    groups = [r["kind"] for r in rows if r["critical"] and r["kind"] in PANEL_ROLES]
+    require(len(groups)==len(set(groups)), "Use one required group per panel role with its total count")
     acceptance = target["acceptance"]
     require(type(acceptance) is dict and set(acceptance)=={"use","adaptation","goals"}
             and label(acceptance["use"]) and label(acceptance["adaptation"])
@@ -89,9 +92,77 @@ def evaluate_goal(goal, values):
     return dict(goal,actual=actual,status=status)
 
 
-def scheme_review(entries):
+def feature_links(features, ir):
+    """Map required groups only to roles actually emitted by the panel model."""
+    parts = ir["parts"]
+    operations = {op["id"] for op in ir.get("operations", [])}
+    links = []
+    for feature in features:
+        if not feature["critical"]:
+            continue
+        kind = feature["kind"]
+        role = PANEL_ROLES.get(kind)
+        ids = sorted(k for k,p in parts.items() if role and p["role"]==role)
+        expected = feature.get("count")
+        if ir["required"]:
+            status = "MODEL_PENDING"
+        elif not role or any(p["role"]=="explicit" for p in parts.values()):
+            status = "UNSUPPORTED"
+        elif not ids:
+            status = "MISSING"
+        elif expected is not None and len(ids)!=expected:
+            status = "COUNT_MISMATCH"
+        else:
+            status = "LINKED"
+        links.append(dict(feature_id=feature["id"],kind=kind,status=status,expected=expected,
+                          part_ids=ids,
+                          connection_ids=sorted(k for k,c in ir.get("connections",{}).items()
+                                                if set(ids).intersection(c["parts"])),
+                          operation_ids=sorted({op for pid in ids for op in parts[pid].get("operations",[])
+                                                if op in operations})))
+    return links
+
+
+def feature_changes(features, old, current):
+    """Compare the actual linked records, including deleted parts and routes."""
+    before = {r["feature_id"]:r for r in feature_links(features,old)}
+    ops = [{op["id"]:op for op in ir.get("operations",[])} for ir in (old,current)]
+    changes = {}
+    for link in feature_links(features,current):
+        key = link["feature_id"]
+        prior = before[key]
+        if not (link["part_ids"] or prior["part_ids"]):
+            continue
+        a,b = set(prior["part_ids"]),set(link["part_ids"])
+        delta = dict(added=sorted(b-a), removed=sorted(a-b),
+                     modified=sorted(pid for pid in a&b if old["parts"][pid]!=current["parts"][pid]))
+        for field,left,right in (("connection_ids",old.get("connections",{}),current.get("connections",{})),
+                                 ("operation_ids",*ops)):
+            x,y = set(prior[field]),set(link[field])
+            delta[field] = sorted((x^y) | {k for k in x&y if left[k]!=right[k]})
+        changes[key] = delta
+    return changes
+
+
+def valid_notes(notes):
+    return (type(notes) is dict and 1<=len(notes)<=32 and
+            all(type(key) is str and re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,31}",key)
+                and label(value) for key,value in notes.items()))
+
+
+def covers_features(target, assessment):
+    links = target.get("feature_links",[])
+    if not links:
+        return "feature_notes" not in assessment
+    notes = assessment.get("feature_notes")
+    return (valid_notes(notes) and set(notes)=={r["feature_id"] for r in links}
+            and all(r["status"]=="LINKED" for r in links))
+
+
+def scheme_review(entries, target):
     return next((r for r in reversed(entries) if r["stage"]=="scheme"
-                 and r["assessment"]["outcome"]=="NO_CONCERN"),None)
+                 and r["assessment"]["outcome"]=="NO_CONCERN"
+                 and covers_features(target,r["assessment"])),None)
 
 
 def leaves(value, prefix=""):
@@ -163,6 +234,9 @@ def record(doc,old,target,request):
     doc["draft_only"] = bool(previous.get("draft_only") or (target and target["draft_only"])
                              or DRAFT.search(doc["brief"]) or DRAFT.search(request.get("reply","")))
     doc["field_origins"] = origins(doc,old)
+    if previous.get("design_target") and doc["state"]!="REVIEWED":
+        doc["feature_changes"] = feature_changes(previous["design_target"]["features"],
+                                                 previous["product_ir"],doc["product_ir"])
 
 
 def comparison(doc):
@@ -175,7 +249,7 @@ def comparison(doc):
             result["blockers"].append("MISSING_TARGET")
         return result
     result.update(subject=target["subject"],target_sha256=digest([doc["project_id"],doc.get("selection"),target]))
-    # Source features describe inspiration, never additional requirements on the product.
+    # Only designated requirements constrain the new product. Keep the observations intact.
     result["features"] = target["features"]
     acceptance = target.get("acceptance")
     selection = doc.get("selection") or {}
@@ -190,5 +264,7 @@ def comparison(doc):
     result.update(mode="REFERENCE_DESIGN",reference=source,
                   acceptance=dict(acceptance,goals=goals),
                   scope="NEW_PRODUCT_ONLY")
+    result["feature_links"] = feature_links(target["features"],doc["product_ir"])
     result["blockers"] = [g["id"] for g in goals if g["status"]!="MET"]
+    result["blockers"].extend(r["feature_id"] for r in result["feature_links"] if r["status"]!="LINKED")
     return result

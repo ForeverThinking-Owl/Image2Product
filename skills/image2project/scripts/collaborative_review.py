@@ -31,7 +31,9 @@ def encode(value):
 
 def validate_assessment(item, pin, checks):
     fields = {"revision_sha256", "base_review_sha256", "outcome", "requirements", "usability", "risks", "check_ids"}
-    require(type(item) is dict and set(item)-{"recheck"} == fields, "Invalid host assessment fields")
+    require(type(item) is dict and set(item)-{"recheck","feature_notes"} == fields, "Invalid host assessment fields")
+    if "feature_notes" in item:
+        require(design_target.valid_notes(item["feature_notes"]), "Supply one short note per required feature ID")
     if "recheck" in item:
         record = item["recheck"]
         require(type(record) is dict and set(record)=={"finding_sha256","owner","basis"} and
@@ -121,7 +123,9 @@ def history(folder, pin, report, stage=None, submission=None):
                        created=datetime.now(timezone.utc).isoformat(timespec="seconds"))
             base = row["sha256"] = hashlib.sha256(encode(row)).hexdigest()
             items.append(row)
-            atomic(path, encode(items))
+            data = encode(items)
+            require(len(data)<=1024*1024, "Host review journal exceeds the read limit")
+            atomic(path, data)
             receipt = dict(sha256=base, replayed=False)
     result = dict(available=True, entries=items, base_review_sha256=base)
     if receipt:
@@ -223,8 +227,19 @@ def summary(doc, pin, report, journal, delivery):
     facts = coverage(doc["product_ir"], delivery)
     facts["target"] = design_target.comparison(doc)
     if facts["target"].get("acceptance"):
-        facts["target"]["scheme_review"] = ("ARCHIVED" if doc.get("reference_review") else
-            "RECORDED" if design_target.scheme_review(journal["entries"]) else "PENDING")
+        target = facts["target"]
+        for link in target["feature_links"]:
+            change = doc.get("feature_changes",{}).get(link["feature_id"])
+            if change:
+                link["changes"] = dict(change)
+        archived = doc.get("reference_review")
+        review = archived or design_target.scheme_review(journal["entries"],target)
+        if review and design_target.covers_features(target,review["assessment"]):
+            target["scheme_review"] = "ARCHIVED" if archived else "RECORDED"
+            for link in target["feature_links"]:
+                link["host_note"] = review["assessment"]["feature_notes"][link["feature_id"]]
+        else:
+            target["scheme_review"] = "PENDING"
     facts["origins"] = dict(Counter(r["basis"] for r in
                                     (doc["field_origins"]).values()))
     facts["overridden_suggestions"] = overridden_suggestions(doc)
@@ -259,6 +274,8 @@ def stage_summary(stage, checks, plugin, latest, available, gaps):
     pending = ("INCOMPLETE", "REVIEW")
     later = sum(c["status"] in pending for c in checks) - sum(c["status"] in pending for c in active)
     outcome = latest[stage]["assessment"]["outcome"] if stage in latest else None
+    if stage=="scheme" and outcome=="NO_CONCERN" and plugin["target"].get("scheme_review")=="PENDING":
+        outcome = None
     issues = []
     if plugin["dangling_connections"] or plugin["dangling_operations"]:
         issues.append("BROKEN_REFERENCES")
@@ -375,7 +392,7 @@ def agent_step(doc, report, view, stage, missing, detail):
             step["compare_once"] = dict(resume, optimization={"mode":"compare"})
     elif focus["next_action"]=="RECONCILE_TARGET":
         step.update(blockers=view["plugin"]["target"]["blockers"],
-                    instruction="Check unmet new-product goals against the current model. Correct the design or report unsupported goals. A missing reference brief needs a new target.")
+                    instruction="Check failed goal and feature IDs in plugin.target. Correct missing parts or counts. Report unsupported shapes and retain the draft. Never silently relax requirements.")
     elif ir["required"]:
         step.update(fields=ir["required"], instruction="Propose reversible layout choices in observations. Ask only for unresolved constraints.")
     elif focus["next_action"] in ("REVISE_DESIGN","DISCUSS_FINDINGS"):
@@ -408,10 +425,12 @@ def agent_step(doc, report, view, stage, missing, detail):
     reference = view["plugin"]["target"]
     if reference.get("acceptance"):
         step["goal_checks"] = reference["acceptance"]["goals"]
+        if reference["feature_links"]:
+            step["required_features"] = {r["feature_id"]:r["status"] for r in reference["feature_links"]}
         if focus["next_action"]=="HOST_REVIEW" and stage=="scheme":
             step["instruction"] = ("Review the new product against its intended use and the original requirements. "
                                    "Explain changes from the reference, usability, assumptions and risks. "
-                                   "Record a scheme host_review on this revision. Do not require hidden source details.")
+                                   "Inspect the actual result. For NO_CONCERN supply host_review.feature_notes keyed by each required feature ID, citing its modeled parts. Omit when none are required.")
     if view["plugin"]["target"]["draft_only"]:
         step["instruction"] += " Keep this draft unapproved and unexported."
     return step
@@ -425,10 +444,19 @@ def assessment(store, pin, doc, report, audit, stage=None, submission=None, deta
     if delivery in ("INVALID","FAILED"):
         delivery = "DAMAGED"
     cases, damaged = audit["cases"], audit.get("damaged_cases")
-    if submission and "recheck" in submission[1] and submission[1]["outcome"]=="NO_CONCERN":
+    if submission and isinstance(submission[1],dict) and "recheck" in submission[1] and submission[1]["outcome"]=="NO_CONCERN":
         require(not damaged and audit.get("consistency")!="MISMATCH" and delivery!="DAMAGED" and
                 not any(r.get("current",True) and r["status"]=="FAIL" for r in cases),
                 "Review conflicting specimen or audit evidence before reconsidering a discussion")
+    if submission:
+        item = submission[1]
+        require(type(item) is dict, "Invalid host assessment")
+        if stage=="scheme" and item.get("outcome")=="NO_CONCERN":
+            target = design_target.comparison(doc)
+            require(design_target.covers_features(target,item),
+                    "Check feature_links. Resolve missing roles and counts, then supply feature_notes for every required ID.")
+        else:
+            require("feature_notes" not in item, "Feature notes belong to a favorable scheme assessment only")
     journal = history(store.folder, pin, report, stage, submission)
     view = summary(doc, pin, report, journal, delivery)
     attach_records(view, cases, damaged, audit.get("consistency") == "MISMATCH")
@@ -446,6 +474,13 @@ def assessment(store, pin, doc, report, audit, stage=None, submission=None, deta
                   missing_inputs=[item["input"] for item in missing],
                   production_release="NONE", machine_execution="DISABLED")
     result["agent_step"] = agent_step(doc, report, view, stage, missing, detail)
+    if not detail:
+        # Keep large route lists in the explicit stage read and local workspace.
+        for link in result["plugin"]["target"].get("feature_links",[]):
+            for row in (link,link.get("changes")):
+                if row:
+                    row["connection_count"] = len(row.pop("connection_ids"))
+                    row["operation_count"] = len(row.pop("operation_ids"))
     if "receipt" in journal:
         result["host"]["receipt"] = journal["receipt"]
     if detail:

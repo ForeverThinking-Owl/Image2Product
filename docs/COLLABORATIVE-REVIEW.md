@@ -118,7 +118,7 @@ The Web workspace checks the files named in the delivery manifest. Only the full
 
 Treat the photo as a source for a new product. Only the host Agent interprets it. If it cannot see the subject, ask for an accessible attachment. Do not send pixels or paths to project tools, call a recognition service or run image analysis scripts. Use a stable opaque attachment ID and subject ID. An optional source_sha256 is a host-reported digest, not plugin verification of the original bytes. Use a new identity for a different source or design brief.
 
-The host chooses the internal structure and connections based on use and visible cues. Record design choices in acceptance.adaptation and represent them in the new model. There is no original hidden-parts checklist. Feature criticality indicates visual emphasis. Required functions must remain in the acceptance brief and be checked against the design.
+The host chooses the internal structure and connections based on use and visible cues. Record design choices in acceptance.adaptation and represent them in the new model. There is no original hidden-parts checklist. Mark each feature the new design must retain with critical=true. Use false for optional inspiration. Record an agreed change of intent in a separate brief. Never silently demote a required feature.
 
 ```json
 {
@@ -129,7 +129,8 @@ The host chooses the internal structure and connections based on use and visible
     "subject": "Tall storage furniture",
     "draft_only": false,
     "features": [
-      {"id":"F1","kind":"front","label":"Five visible groups","basis":"HOST_OBSERVATION","count":5,"critical":true}
+      {"id":"F1","kind":"front","label":"Five visible groups","basis":"HOST_OBSERVATION","count":5,"critical":false},
+      {"id":"F2","kind":"support","label":"Paired side supports","basis":"HOST_OBSERVATION","count":2,"critical":true}
     ],
     "acceptance": {
       "use":"Five open levels for books",

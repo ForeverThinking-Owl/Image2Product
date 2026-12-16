@@ -628,7 +628,21 @@ function targetPanel(v){
    if(r.reported_sha256)html+='<p>'+t('Host-reported digest','宿主提供的摘要')+' · '+esc(r.reported_sha256)+'</p>'
   }else html+='<h3>'+t('Reference inventory','原图清单')+' · '+esc(target.subject)+'</h3>'
   html+='<p>'+t('Only the host agent reads the image. The features below are design references.','图片仅由宿主 Agent 解读。以下可见特征供新设计参考。')+'</p>'
-  for(const f of target.features)html+='<p>'+esc(f.id)+' · '+esc(f.label)+(f.count?' × '+esc(f.count):'')+'</p>'
+  const linkState={LINKED:t('Parts linked','已关联零件'),UNSUPPORTED:t('No matching model representation','当前模型无法表达'),MISSING:t('Parts missing','缺少对应零件'),COUNT_MISMATCH:t('Part count differs','零件数量不符'),MODEL_PENDING:t('Awaiting model','待完成建模')}
+  for(const f of target.features){
+   const link=target.feature_links?.find(row=>row.feature_id===f.id)
+   html+='<p>'+esc(f.id)+' · '+esc(f.label)+(f.count?' × '+esc(f.count):'')+(link?' · '+t('Required','必须保留'):'')+'</p>'
+   if(!link)continue
+   html+='<p'+(link.status==='LINKED'?'':' class="danger"')+'>'+linkState[link.status]+(link.part_ids.length?' · '+esc(link.part_ids.join(', ')):'')+'</p>'
+   const delta=link.changes
+   if(delta){
+    const changes=[['added',t('Added','新增')],['removed',t('Removed','移除')],['modified',t('Modified','变更')]].filter(([key])=>delta[key].length).map(([key,label])=>label+' '+esc(delta[key].join(', ')))
+    html+='<p>'+t('Since previous revision','与上一版相比')+' · '+(changes.join(' · ')||t('No part changes','零件无变化'))+'</p>'
+    if(delta.connection_ids.length||delta.operation_ids.length)html+='<details><summary>'+t('Changed connections','变更连接')+' × '+delta.connection_ids.length+' · '+t('Changed operations','变更工序')+' × '+delta.operation_ids.length+'</summary><p>'+esc(delta.connection_ids.join(', ')||'—')+'</p><p>'+esc(delta.operation_ids.join(', ')||'—')+'</p></details>'
+   }
+   if(link.host_note)html+='<p>'+t('Host assessment','宿主评议')+' · '+esc(link.host_note)+'</p>'
+   if(link.part_ids.length)html+='<details><summary>'+t('Connections','连接')+' × '+link.connection_ids.length+' · '+t('Operations','工序')+' × '+link.operation_ids.length+'</summary><p>'+t('Connections','连接')+' · '+esc(link.connection_ids.join(', ')||'—')+'</p><p>'+t('Operations','工序')+' · '+esc(link.operation_ids.join(', ')||'—')+'</p></details>'
+  }
  }else if(target.blockers.length)html+='<p>'+t('Missing reference inventory','缺少原图特征清单')+'</p>'
  if(target.draft_only||target.blockers.length)html+='<p class="danger">'+t('Draft only. Approval and export blocked.','仅限草案，不能批准或导出。')+'</p>'
  if(!data.offline&&v.consent){

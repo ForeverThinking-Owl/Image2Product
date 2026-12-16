@@ -459,7 +459,7 @@ class Session:
                     if result.design["state"]=="REVIEWED" and result.design.get("design_target"):
                         prior = design_target.comparison(doc)
                         current = design_target.comparison(result.design)
-                        scheme = design_target.scheme_review(joint.history(store.folder,pin,report)["entries"])
+                        scheme = design_target.scheme_review(joint.history(store.folder,pin,report)["entries"],prior)
                         require(scheme and prior==current and doc["product_ir"]==result.design["product_ir"],
                                 "Review this exact new design before approval")
                         result.design["reference_review"] = dict(

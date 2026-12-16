@@ -31,7 +31,7 @@ export function desktopTools(){
               operator:{type:'string',enum:['eq','min','max']},value:{type:'number',exclusiveMinimum:0,maximum:100000}}}}}},
       features:{type:'array',minItems:1,maxItems:32,items:{
       type:'object',additionalProperties:false,required:['id','kind','label','critical','basis'],
-      properties:{id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,critical:{type:'boolean'},
+      properties:{id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,critical:{type:'boolean',description:'True for a required group in the new product. Require distinctive or requested features. Use false for inspiration only. Group identical roles together.'},
         basis:{type:'string',enum:['HOST_OBSERVATION']},count:{type:'integer',minimum:1,maximum:1000},
         kind:{enum:['body','curved_profile','front','drawer','handle','tray','arm','foot','decoration','finish','support','divider','other']}}}}}}
   const digest={type:'string',pattern:'^[a-f0-9]{64}$'}
@@ -45,6 +45,8 @@ export function desktopTools(){
     required:['revision_sha256','base_review_sha256','outcome','requirements','usability','risks','check_ids'],
     properties:{revision_sha256:digest,base_review_sha256:{anyOf:[digest,{type:'null'}]},
       outcome:{type:'string',enum:['NO_CONCERN','DISCUSS','REVISE']},requirements:note,usability:note,risks:note,
+      feature_notes:{type:'object',minProperties:1,maxProperties:32,propertyNames:{pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},additionalProperties:label,
+        description:'For scheme NO_CONCERN only. Map every required feature ID in plugin.target.feature_links to a short observation about the linked parts and actual result. Omit for no required features.'},
       recheck:{type:'object',additionalProperties:false,required:['finding_sha256','owner','basis'],
         description:'Explicit same-stage follow-up on one open DISCUSS finding. Use identical check_ids. Only a verified in-scope check permits NO_CONCERN. Never closes REVISE or grants release.',
         properties:{finding_sha256:digest,owner:note,basis:note}},

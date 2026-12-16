@@ -52,6 +52,12 @@ def page(r,links,arrangement,target=None):
     if target and target["features"]:
         for row in target["features"]:
             out.append('<p>'+text(row["id"])+' · '+text(row["label"])+(' × '+text(row["count"]) if "count" in row else '')+'</p>')
+        states = {"LINKED":"已关联零件 · Parts linked", "UNSUPPORTED":"当前模型无法表达 · Unsupported geometry or role",
+                  "MISSING":"缺少对应零件 · Parts missing", "COUNT_MISMATCH":"零件数量不符 · Part count differs",
+                  "MODEL_PENDING":"待完成建模 · Awaiting model"}
+        for link in target.get("feature_links",[]):
+            out.append('<p>必须保留 · Required · '+text(link["feature_id"])+' · '+states[link["status"]]+' · '+
+                       text(", ".join(link["part_ids"]))+'</p>')
     for msg in (g.get("missing"),r.get("notice"),r.get("last_error"),audit.get("detail")):
         if msg:
             out.append('<p class="BLOCK">'+text(msg)+'</p>')
