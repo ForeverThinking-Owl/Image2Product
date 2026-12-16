@@ -2,6 +2,10 @@
 
 Image2Project is a local industrial design plugin for a host agent. The desktop compares panel, beam-and-post and mixed support concepts for horizontal surfaces. Detailed project delivery covers panel furniture. Version `0.64.0-alpha.3` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
 
+## What to commit
+
+Keep only files needed to build, run, maintain or explain the product. Keep personal settings, original user inputs, private data, credentials, ad hoc investigations, generated project outputs, logs, backups and installers local. For a required product asset, review ownership and distribution rights and add a narrow exception to [.gitignore](.gitignore). Never force-add private material.
+
 ## Connect a desktop agent
 
 Use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). Verify the supplied installer against its trusted receipt. After authorization, connect one host. Use the host’s own model selection. The first image-to-design acceptance run targets WorkBuddy with DeepSeek. The example below shows the Codex connector.

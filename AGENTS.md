@@ -1,5 +1,9 @@
 # Image2Project — repository instructions
 
+## Commit review
+
+Follow [What to commit](README.md#what-to-commit). Stage explicit paths for one change. Review the entire staged diff and file list, including new files, for private data and unrelated work. Run `git diff --cached --check` and `git ls-files --cached --ignored --exclude-per-directory=.gitignore`. Investigate every path reported by the second command, including files already tracked. Do not use blanket staging or bypass ignore rules. Keep logs, drafts and one-off evidence outside Git.
+
 ## Engineering rules
 
 Read the execution checklist in README.md, VERSION, RELEASE.json, docs/PROJECT-STRUCTURE.md and the shared skills/image2project/SKILL.md before modifying the project. Prioritize industry-level engineering workflows before full project integration and public release, as defined in the README; continue focused module verification and resolve blocking integration defects as they arise. Use English for all authored documentation, code comments, interfaces and generated default labels. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.

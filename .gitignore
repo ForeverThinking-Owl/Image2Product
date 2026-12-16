@@ -1,27 +1,120 @@
-# Runtime projects, local evidence, generated outputs and credentials
-runs/
-i2p-runs/
-*.tmp
-*.part
-secrets/
+# Credentials, local configuration and private keys
 .env
+.env.*
+*.env
+!.env.example
+!.env.sample
+secrets/
 tripo_api_key.txt
 .mcp.local.json
+*.local.json
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+*.jks
+*.kdbx
+credentials.json
+auth.json
 
-# Dependencies and generated packages
+# Runtime state, local inputs and project evidence
+runs/
+i2p-runs/
+.projects-v2/
+/Workspace/
+/Projects/
+/Runtime/
+/Config/
+/uploads/
+/screenshots/
+/exports/
+/outputs/
+/backups/
+/logs/
+/tmp/
+/scratch/
+/local-only/
+/experiments/
+/test-results/
+*.local.md
+/I2P-Dev/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.db-wal
+*.db-shm
+*.sqlite-journal
+*.sqlite3-journal
+*.log
+*.tmp
+*.part
+*.bak
+*.dump
+*.har
+
+# Reference media, CAD deliveries, documents and archives.
+# Add narrow exceptions only for reviewed product resources.
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.heic
+*.mp4
+*.mov
+*.pdf
+*.docx
+*.xlsx
+*.pptx
+*.step
+*.stp
+*.dxf
+*.dwg
+*.stl
+*.glb
+*.gltf
+*.blend
+*.zip
+*.tar
+*.tar.gz
+*.tar.xz
+*.tgz
+*.7z
+*.rar
+*.bundle
+*.patch
+
+# Local dependencies, tool output and editor state
 node_modules/
 .venv/
 __pycache__/
 *.pyc
 *.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
 /build/
 /dist/
 **/native/build/
-*.tgz
 /third_party/mcp/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
 
-# Local IDE state
-/.idea/
-
-# Development-only offline harness used by sibling test scripts
+# Local harnesses and host profiles
 /scripts/verify-collaborative.py
+/docs/drafts/
+/docs/notes/
+/docs/reports/
+/.workbuddy/
+/.codex/
+/.claude/
+# The three approved reference documents are explicit exceptions.
