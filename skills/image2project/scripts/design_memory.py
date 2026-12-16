@@ -1,8 +1,9 @@
 """Local design memory derived from verified review chains. No separate customer database."""
 from collections import Counter
+from itertools import islice
 import re
 
-from library import Projects, directory, is_local, project_parent, review_file
+from library import Projects, directory, is_local, project_parent, review_file, history
 
 METHODS = {"material","thickness_mm","divider_mount","interior_supports"}
 
@@ -15,13 +16,9 @@ def comparable(ir):
 
 def method(store,ir,reason):
     # Use only the latest approval, with a bounded walk across more recent drafts.
-    pin,approved = store.load()
-    for _ in range(8):
+    for _,approved in islice(history(store,*store.load()),8):
         if approved["state"]=="REVIEWED":
             break
-        if not approved["parent"]:
-            return
-        approved = store.fetch(approved["parent"])
     else:
         return
     ref = approved["reviewed_revision"]

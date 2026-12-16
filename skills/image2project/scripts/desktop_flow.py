@@ -1,10 +1,7 @@
 """Desktop request lifecycle, review and project read models. Session owns the write lock."""
-import re
-import uuid
 from dataclasses import dataclass
 
 from i2p_math.contracts import require, integer
-from i2p_domain.discovery import _fields
 from i2p_domain.project_engineering import differences
 from i2p_domain import engineering_review, experience_rules, panel_axes, project_coverage
 from i2p_domain.project_page import drawing
@@ -12,31 +9,15 @@ from i2p_domain import project_stock, project_installation
 from i2p_domain import project_audit as audit
 from i2p_domain.project_quality import QUERIES as QUALITY
 from i2p_application import project_remnants, project_materials, project_instructions, project_quality, project_audit
-from i2p_application.revisions import decode, sha
+from library import encode, history
+from desktop_command import APPROVE, EXPORT, REPORT, REFRESH_RULES, RESUME
 import desktop_guide as project_guide
-from desktop_delivery import encode, now, inventory, schedule, SCHEDULES
+from desktop_delivery import now, inventory, schedule, SCHEDULES
 from brief import merge
 from design_target import comparison
 
-APPROVE = {"确认","确认方案","确认设计","approve","confirm","确认并导出","approve and export"}
-EXPORT = {"导出","export","重试","retry","确认并导出","approve and export"}
-RESUME = {"","恢复","继续","查看","状态","resume","status","history","历史","按你的建议继续"}
-REPORT = {"engineering review","工程审阅","审阅报告"}
-REFRESH_RULES = {"refresh rules","刷新规则"}
 QUERIES = (REPORT | RESUME | project_guide.LINKS | set(audit.QUERIES) | set(QUALITY)
            | set(project_installation.QUERIES) | project_stock.QUERIES)
-
-
-def history(store, pin, doc):
-    while doc:
-        yield pin,doc
-        if not doc["parent"]:
-            require(doc["revision"]==1,"Missing project parent")
-            break
-        pin = doc["parent"]
-        parent = store.fetch(pin)
-        require(parent["revision"]+1==doc["revision"], "Broken revision chain")
-        doc = parent
 
 
 def output(store, pin, doc, action="", notice=None, execute=False, guided=False):
@@ -204,17 +185,6 @@ def present(store,result,action,guided):
 
 
 @dataclass(frozen=True)
-class Command:
-    project_id: str
-    start: bool
-    request: dict
-    text: str
-    action: str
-    image: object
-    digest: str
-
-
-@dataclass(frozen=True)
 class Proposal:
     """No timestamp, pointer, page or side effects. The owner commits or rejects it."""
     design: dict
@@ -226,62 +196,14 @@ class Proposal:
         return dict(self.design,created=created,image=image,initial_environment=environment)
 
 
-def prepare(operation,request,image=None):
-    require(operation in ("project_start","project_continue"),"Invalid project operation")
-    start = operation=="project_start"
-    _fields(request, ("brief",) if start else ("project_id",),
-            ("request_id","changes","observations","selection")+(("reuse_project_id",) if start else ("reply","expected_revision","inspection")),
-            "project request")
-    text = request["brief"] if start else request.get("reply","")
-    require(isinstance(text,str) and len(text)<=4000 and (not start or text.strip() or image), "Enter a short brief or image")
-    if not start and text.startswith("I2P_EDIT "):
-        patch = decode(text[9:].encode())
-        _fields(patch,("project_id","expected_revision","changes"),(),"review edit")
-        changes = patch["changes"]
-        _fields(changes,(),("finishes","width_mm","height_mm","depth_mm"),"review values")
-        require(patch["project_id"]==request["project_id"] and changes and
-                "changes" not in request and "observations" not in request and
-                request.get("expected_revision",patch["expected_revision"])==patch["expected_revision"],
-                "Conflicting project or review edit")
-        request = dict(request,**patch)
-        text = ""
-    selection = request.get("selection")
-    identity = None
-    if "selection" in request:
-        require(isinstance(selection,dict),"Invalid product selection")
-        _fields(selection,("source_id","target_id"),("label",),"selection")
-        pair = [selection[k] for k in ("source_id","target_id")]
-        require(all(isinstance(v,str) and re.fullmatch("[A-Za-z0-9_.-]{1,96}",v) for v in pair),
-                "Invalid product identifier")
-        if "label" in selection:
-            label = selection["label"]
-            require(isinstance(label,str) and label.strip() and len(label)<=80 and label.isprintable(),
-                    "Invalid product label")
-        identity = sha(b"i2p-selection:"+encode(pair))[:32]
-    key = request.get("request_id")
-    if "request_id" in request:
-        require(isinstance(key,str) and re.fullmatch("[A-Za-z0-9_.-]{1,96}",key),"Invalid request id")
-    project_id = (sha(("i2p-project:"+key).encode())[:32] if key else uuid.uuid4().hex) if start else request["project_id"]
-    if identity:
-        if start:
-            project_id = identity
-        else:
-            require(identity==project_id,"Different product selected. Start or resume that product separately.")
-    command = sha(encode([request,image and image["sha256"]]))
-    action = "" if start else text.strip().lower().rstrip("。.!！")
-    edits = request.get("changes",{})
-    observations = request.get("observations",{})
-    if action in audit.QUERIES or action in project_guide.LINKS or action in REPORT | REFRESH_RULES:
-        require(not edits and not observations,"Request the project audit separately from changes")
-    return Command(project_id,start,request,text,action,image,command)
-
-
-def plan_locked(repository,root,store,pin,old,cmd,show,guided,guarded,policy=None,*,trial=False):
+def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=False):
     """Validate a command against one locked desktop revision and stage its effects."""
     request,project_id,start = cmd.request,cmd.project_id,cmd.start
-    action,text,image,command = cmd.action,cmd.text,cmd.image,cmd.digest
+    action,text,command = cmd.action,cmd.text,cmd.digest
     selection,key = request.get("selection"),request.get("request_id")
     edits,observations = request.get("changes",{}),request.get("observations",{})
+    if action in audit.QUERIES or action in project_guide.LINKS or action in REPORT | REFRESH_RULES:
+        require(not edits and not observations,"Request the project audit separately from changes")
     require(store.key==project_id,"Wrong project transaction")
     if old and (selection or old.get("selection")):
         bound = old.get("selection")
@@ -289,18 +211,17 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,guarded,policy=Non
             require(bound and all(bound[k]==selection[k] for k in ("source_id","target_id")),
                     "Product binding mismatch")
         if start:
-            require((old.get("image") or {}).get("sha256")== (image or {}).get("sha256"),
+            require(not old.get("image"),
                     "Source changed. Use a new source identifier.")
             # Repeat selection is read-only, even if the agent rephrased the brief.
             return show(store,pin,old,notice="Existing product. Review before editing.")
         if not selection:
             require(not edits and not observations and "inspection" not in request and
-                    (action in QUERIES or action in audit.QUERIES or action in project_guide.LINKS or
+                    (action in QUERIES or
                      any(action in (k.lower(),"查看"+k.lower()) for k in old["product_ir"]["parts"])),
                     "Resume this product and forward its selection before changing it.")
     if "inspection" in request:
-        require(old and not {"reply","changes","observations"}.intersection(request),
-                "Submit inspection evidence separately from edits or approval")
+        require(old,"Inspection requires an existing project")
         if "expected_revision" in request and integer(request["expected_revision"],"revision",1,10**9)!=old["revision"]:
             if guided:
                 return dict(show(store,pin,old),ok=False,error="Stale inspection revision. Resume first.",next="REFRESH")
@@ -326,7 +247,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,guarded,policy=Non
         return show(store,pin,old,notice="This change is already recorded. Use a new request id to repeat it.")
     previous = old["product_ir"] if old else {}
     review = not start and action in APPROVE
-    if guarded and not start and (review or action in EXPORT or edits or observations) and "expected_revision" not in request:
+    if not start and (review or action in EXPORT or edits or observations) and "expected_revision" not in request:
         return dict(show(store,pin,old),ok=False,error="Use the displayed expected_revision for changes or approval.",next="REFRESH")
     if not start and (review or action in EXPORT):
         require(not edits and not observations,"Apply edits before approving or exporting")
@@ -338,12 +259,12 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,guarded,policy=Non
     if not start and not edits and not observations and (action in QUERIES or
             any(action in (k.lower(),"查看"+k.lower()) for k in previous["parts"])):
         return show(store,pin,old,action)
-    if guarded and not start and "expected_revision" not in request:
+    if not start and "expected_revision" not in request:
         return dict(show(store,pin,old),ok=False,error="Resume before editing and send expected_revision.",next="REFRESH")
     refresh = not start and action in REFRESH_RULES
     if refresh:
-        require(policy is not None and "expected_revision" in request,"Rule refresh needs a desktop revision")
-    rules = experience_rules.validate(policy() if policy else None)
+        require("expected_revision" in request,"Rule refresh needs a desktop revision")
+    rules = experience_rules.validate(policy())
     revision = old["revision"]+1 if old else 1
     experience = None
     if "reuse_project_id" in request:
@@ -356,7 +277,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,guarded,policy=Non
         checked = old["intent"]
         ir,report = engineering_review.calculate(previous["facts"],rules)
         saved = old["review_sha256"]
-        if policy and review and saved!=report["report_sha256"]:
+        if review and saved!=report["report_sha256"]:
             return dict(show(store,pin,old),ok=False,next="REFRESH",
                         error="Review inputs changed. Use refresh rules and review the new draft before approval.")
         if refresh and saved==report["report_sha256"]:
@@ -404,14 +325,3 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,guarded,policy=Non
     if claims:
         project_remnants.check_sources(repository,root,ir)
     return Proposal(doc,claims,report,rules)
-
-
-def committed(show,store,pin,doc,cmd,environment,report):
-    result = show(store,pin,doc,execute=cmd.action in EXPORT)
-    if doc["state"]!="REVIEWED" and cmd.action in APPROVE:
-        result["notice"] = "Engineering inputs changed. Review the refreshed design."
-    if cmd.start:
-        result["environment"] = environment
-    if "export_task" not in result:
-        result["_design_report"] = report
-    return result

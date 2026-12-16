@@ -32,7 +32,19 @@ KNOWLEDGE_DIR = directory(ROOT,"Knowledge")
 LABELS = ROOT/"catalog.json"
 INDEX = ROOT/"index.html"
 SESSION = ROOT/".workspace-session"
-TEMPLATE = Path(__file__).with_name("workspace.html").read_text(encoding="utf-8")
+
+def workspace_template():
+    """Inline trusted package assets so saved indexes also work without the server."""
+    base = Path(__file__).parent
+    template = (base/"workspace.html").read_text(encoding="utf-8")
+    for name in ("workspace.css","workspace-labels.js","workspace-review.js","workspace-field.js"):
+        slot = "/*"+name+"*/\n"
+        if template.count(slot)!=1:
+            raise ValueError("Invalid workspace template slot: "+name)
+        template = template.replace(slot,(base/name).read_text(encoding="utf-8"))
+    return template
+
+
 CATALOG = CORE/"catalog.json"
 if not CATALOG.exists():
     CATALOG = CORE.parents[2]/"node_modules/image2project-core/engine/domain/src/i2p_math/knowledge/catalog.json"
@@ -80,7 +92,7 @@ def language_script(home=False):
     return f'<script data-locale="{LANGUAGE}"{marker}>{I18N.decode()}</script>'
 
 
-TEMPLATE = TEMPLATE.replace("<!--LANGUAGE-->", language_script(home=True))
+TEMPLATE = workspace_template().replace("<!--LANGUAGE-->", language_script(home=True))
 
 
 def compact(doc):

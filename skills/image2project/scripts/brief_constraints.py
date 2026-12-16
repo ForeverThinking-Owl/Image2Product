@@ -1,10 +1,9 @@
 """Explicit, persistent requirements for a panel study. No permissions inferred from text."""
 import re
 from i2p_math.contracts import require
-import edit_scope as project_request
-from i2p_domain.project_constraints import validate
+import edit_scope
+from i2p_domain.project_constraints import KEY, validate
 
-KEY = "design_constraints"
 LOCKS = {
     "width_mm":r"宽度?|width", "height_mm":r"高度?|height","depth_mm":r"深度?|depth",
     "material":r"材料|材质|板材|material","thickness_mm":r"板厚|thickness",
@@ -21,21 +20,48 @@ BUDGET = re.compile(r"(?:直接成本|成本预算|预算|direct cost|budget)\s*
                     r"\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(元|人民币|[A-Z]{3})",re.I)
 
 
-def lock_clause(clause):
-    m = re.fullmatch(r"(?:(?:请)?(?:保持|维持|锁定|不改变|不要改变|keep |preserve |lock )(.+?)"
-                     r"(?:不变|不动| unchanged)?|(.+?)(?:保持不变|不变|不动| unchanged))",clause,re.I)
-    if not m:
-        return []
-    keys = []
-    for token in re.split(r"\s*(?:和|及|与|、| and )\s*",m[1] or m[2],flags=re.I):
-        if re.fullmatch(r"外形尺寸|外部尺寸|整体尺寸|尺寸|外形|envelope|(?:overall )?dimensions",token,re.I):
-            keys.extend(project_request.AXES)
-        else:
-            key = next((k for k,pattern in LOCKS.items() if re.fullmatch(pattern,token,re.I)),None)
-            if not key:
-                return []
-            keys.append(key)
+LOCK_DIRECTIVE = re.compile(
+    r"(?:(?:请)?(?:保持|维持|锁定|不改变|不要改变|keep |preserve |lock )(.+?)"
+    r"(?:不变|不动| unchanged)?|(.+?)(?:保持不变|不变|不动| unchanged))",re.I)
+ENVELOPE = re.compile(r"外形尺寸|外部尺寸|整体尺寸|尺寸|外形|envelope|(?:overall )?dimensions",re.I)
+PRIORITY = re.compile(r"(?:优先|prioritize )(.+)|(.+?)(?:优先| first)",re.I)
+STOCK_PRIORITIES = {
+    "YIELD": re.compile(r"利用率优先|优先利用率|yield first",re.I),
+    "COST": re.compile(r"成本优先|优先成本|cost first",re.I),
+}
+
+
+def lock_fields(clause):
+    """Resolve the entire list or leave it for turn-scoped protection."""
+    match = LOCK_DIRECTIVE.fullmatch(clause)
+    if not match:
+        return set()
+    keys = set()
+    for token in re.split(r"\s*(?:和|及|与|、| and )\s*",match[1] or match[2],flags=re.I):
+        if ENVELOPE.fullmatch(token):
+            keys.update(edit_scope.AXES)
+            continue
+        field = next((k for k,word in LOCKS.items() if re.fullmatch(word,token,re.I)),None)
+        if field is None:
+            return set()
+        keys.add(field)
     return keys
+
+
+def cutting_policy(line):
+    """Recognize stock settings independently of the general design objective."""
+    changes = {}
+    for key,word in (("kerf_mm","锯缝|kerf"),("trim_mm","修边|trim"),("allowance_mm","单边加工余量|allowance per side")):
+        pattern = r"(?:"+word+r")\s*(?:改为|改成|为|=|to)?\s*(\d+(?:\.\d+)?)\s*(?:毫米|mm)"
+        values = {float(m[1]) for m in re.finditer(pattern,line)}
+        require(len(values)<=1,"Conflicting cutting inputs")
+        if values:
+            changes[key] = values.pop()
+    for objective,pattern in STOCK_PRIORITIES.items():
+        if pattern.search(line):
+            require("objective" not in changes,"Conflicting stock objectives")
+            changes["objective"] = objective
+    return changes
 
 
 def extract(text,changes,previous,parts):
@@ -45,26 +71,27 @@ def extract(text,changes,previous,parts):
     def put(key,value):
         require(key not in found or found[key]==value,"Conflicting requirement "+key)
         found[key] = value
-    local = "part_sizes" in changes or any(k.upper() in parts for k in project_request.PART_CODE.findall(text))
+    local = "part_sizes" in changes or any(k.upper() in parts for k in edit_scope.PART_CODE.findall(text))
     for raw in re.split(r"[，,。;；\n!！]+",text):
         clause = raw.strip().rstrip(".")
         if not clause:
             continue
         size = MINIMUM.fullmatch(clause)
         cost = BUDGET.fullmatch(clause)
-        priority = re.fullmatch(r"(?:优先|prioritize )(.+)|(.+?)(?:优先| first)",clause,re.I)
-        fields = lock_clause(clause)
+        priority = PRIORITY.fullmatch(clause)
+        objective = PRIORITIES.get((priority[1] or priority[2]).strip().lower()) if priority else None
+        fields = lock_fields(clause) if not local else set()
         if size:
             width = any(v and v.lower() in ("宽","width") for v in size.groups()[:4])
             put("min_clear_width_mm" if width else "min_clear_height_mm",
-                project_request.millimetres(size[5],size[6].lower()))
+                edit_scope.millimetres(size[5],size[6].lower()))
         elif cost:
             put("budget",dict(amount=cost[1],currency="CNY" if cost[2] in ("元","人民币") else cost[2].upper()))
-        elif fields and not local:
+        elif fields:
             locks.update(fields)
-        elif priority and (priority[1] or priority[2]).strip().lower() in PRIORITIES:
-            put("objective",PRIORITIES[(priority[1] or priority[2]).strip().lower()])
-            if re.fullmatch(r"成本优先|优先成本|利用率优先|cost first|yield first",clause,re.I):
+        elif objective:
+            put("objective",objective)
+            if any(pattern.fullmatch(clause) for pattern in STOCK_PRIORITIES.values()):
                 active.append(clause)
         else:
             require(not re.search(r"净[宽高]|clear (?:width|height)|预算|budget",clause,re.I),

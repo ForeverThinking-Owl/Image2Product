@@ -2,8 +2,8 @@
 import re
 from decimal import Decimal
 from i2p_math.contracts import require
-import edit_scope as project_request
-import brief_constraints as project_constraints
+import edit_scope
+import brief_constraints
 from edit_scope import LINK, NUMBER, UNIT, millimetres
 from i2p_domain import project_appearance as appearance
 from i2p_domain.design_facts import apply_facts
@@ -48,12 +48,6 @@ def count(v):
     return int(v) if v.isdigit() else "零一二三四五六七八九十".index(v.replace("两", "二"))
 
 
-def extract(text):
-    """Standalone extraction cannot resolve named parts without a project."""
-    active,_,_ = project_request.prepare(expand_size(text),{}, {}, {})
-    return global_values(active)
-
-
 # A load is accepted only when the entire quantity has an explicit per-shelf basis.
 WEIGHT = r"(?:kg|公斤|千克|牛顿|n(?![a-z])|磅|斤|克|吨|lbs?\b|g\b|kn\b)"
 PER_SHELF = re.compile(
@@ -63,33 +57,38 @@ PER_SHELF = re.compile(
     +LINK+NUMBER+r"\s*(kg\b|kg(?=[\u4e00-\u9fff])|公斤|千克|牛顿|n(?![a-z]))",re.I)
 
 
-def loads(line,put):
-    uncovered = PER_SHELF.sub(" ",line)
-    for clause in re.split(r"[，,。;；\n]",uncovered):
-        if re.search(r"(?:[\d零一二两三四五六七八九十百半]+)\s*"+WEIGHT,clause,re.I) or re.search(
-                r"自重|总载荷|总荷载|整柜(?:承重|负载)|total load",clause,re.I):
-            raise ValueError("Unresolved load: "+clause.strip()[:120]+
-                             ". Specify each shelf's payload or total load including self weight. No automatic allocation.")
-    for m in PER_SHELF.finditer(line):
-        field = "load_N" if re.search(r"总|含自重|包括自重|total",m[0],re.I) else "payload_N"
-        put(field,float(Decimal(m[1])*(Decimal("9.80665") if m[2].lower() in ("kg","公斤","千克") else 1)))
+UNASSIGNED_LOAD = re.compile(
+    r"(?:[\d零一二两三四五六七八九十百半]+)\s*"+WEIGHT+r"|自重|总载荷|总荷载|整柜(?:承重|负载)|total load",re.I)
 
 
-def extract_finishes(line, colors, original=""):
-    """Scope an explicit finish to its named face or surface group."""
+def shelf_loads(line):
+    """Report a payload or a total. Never distribute an unassigned cabinet load."""
+    for clause in re.split(r"[，,。;；\n]",line):
+        remainder = PER_SHELF.sub(" ",clause)
+        require(not UNASSIGNED_LOAD.search(remainder),
+                "Unresolved load: "+remainder.strip()[:120]+
+                ". Specify each shelf's payload or total load including self weight. No automatic allocation.")
+        for match in PER_SHELF.finditer(clause):
+            field = "load_N" if re.search(r"总|含自重|包括自重|total",match[0],re.I) else "payload_N"
+            scale = Decimal("9.80665") if match[2].lower() in ("kg","公斤","千克") else 1
+            yield field,float(Decimal(match[1])*scale)
+
+
+def extract_finishes(line, parts):
+    """Use actual part IDs, preserving case even when the user types a lowercase name."""
     records,labels = {},{}
     last = None
     for section in re.split(r"[，,。;；\n]|(?=里面|内部|内侧|外面|外部|外侧|inside|outside)",line):
         section = section.strip()
-        if not section:
-            continue
         patch = appearance.describe(section)
-        match = re.search(r"([a-z][a-z0-9_]*)\s*(?:[.]([xyz]_(?:min|max)|band)|(上表面|下表面|正面|背面|封边))",section)
+        if not patch:
+            continue
+        match = edit_scope.FACE.search(section)
         if match:
-            suffix = match[2] or {"上表面":"z_max","下表面":"z_min","正面":"y_min","背面":"y_max","封边":"band"}[match[3]]
-            ident = re.search(r"(?<![a-z0-9_])"+match[1]+r"(?=\s*(?:[.]|上表面|下表面|正面|背面|封边))",original,re.I)
-            name = ident[0] if ident else match[1]
-            target = (name.upper() if re.fullmatch("[ahbs][0-9]{2}",match[1]) else name)+"."+suffix
+            suffix = match[2] or edit_scope.FACE_NAMES[match[3]]
+            ids = [key for key in parts if key.lower()==match[1]]
+            require(len(ids)==1,"Specify one existing part ID for the finish")
+            target = ids[0]+"."+suffix
         elif re.search("封边|edge band",section):
             target = "edge"
         elif re.search("五金|hardware",section):
@@ -100,40 +99,27 @@ def extract_finishes(line, colors, original=""):
             target = "outside"
         else:
             target = last if last and "preset" not in patch and "color" not in patch else "outside"
+        last = target
+        if target in ("inside","outside") and "preset" in patch:
+            label = next((v for k,v in COLORS.items() if k in section and appearance.describe(v).get("preset")==patch["preset"]),
+                         appearance.PALETTE[patch["preset"]]["name"])
+            if patch.get("roughness")==.8 and "matte" not in label.lower():
+                label += " matte"
+            require(target not in labels or labels[target]==label,"Conflicting finish scope")
+            labels[target] = label
+            patch.pop("preset")
+            if patch.get("roughness")==.8:
+                patch.pop("roughness")
         if patch:
-            last = target
-            if target in ("inside","outside") and "preset" in patch:
-                label = next((v for k,v in colors.items() if k in section and appearance.describe(v).get("preset")==patch["preset"]),
-                             appearance.PALETTE[patch["preset"]]["name"])
-                if patch.get("roughness")==.8 and "matte" not in label.lower():
-                    label += " matte"
-                require(target not in labels or labels[target]==label,"Conflicting finish scope")
-                labels[target] = label
-                patch.pop("preset")
-                if patch.get("roughness")==.8:
-                    patch.pop("roughness")
-            if patch:
-                records.setdefault(target,{}).update(patch)
+            prior = records.setdefault(target,{})
+            require(all(k not in prior or prior[k]==v for k,v in patch.items()), "Conflicting finish scope")
+            prior.update(patch)
     if records:
         labels["finishes"] = records
     return labels
 
 
-def policy_text(line):
-    changes = {}
-    for key,pattern in (("kerf_mm","锯缝|kerf"),("trim_mm","修边|trim"),("allowance_mm","单边加工余量|allowance per side")):
-        for m in re.finditer(r"(?:"+pattern+r")\s*(?:改为|改成|为|=|to)?\s*(\d+(?:\.\d+)?)\s*(?:毫米|mm)",line):
-            require(key not in changes or changes[key]==float(m[1]),"Conflicting cutting inputs")
-            changes[key] = float(m[1])
-    if re.search("利用率优先|优先利用率|yield first",line):
-        changes["objective"]="YIELD"
-    if re.search("成本优先|优先成本|cost first",line):
-        require("objective" not in changes,"Conflicting stock objectives")
-        changes["objective"]="COST"
-    return changes
-
-
-def global_values(text):
+def global_values(text, parts):
     data = {}
 
     def put(key, value):
@@ -163,7 +149,8 @@ def global_values(text):
         put("dividers", count(m[1])-(m[2] in ("格", "openings")))
     for m in re.finditer(r"(?:层板|隔板|shelves)"+LINK+COUNT+r"\s*块", line):
         put("dividers", count(m[1]))
-    loads(line,put)
+    for field,value in shelf_loads(line):
+        put(field,value)
     for word, value in ((r"活动层板|可调层板|可拆层板|层板托|removable shelves|adjustable shelves","REMOVABLE"),
                         (r"固定层板|fixed shelves","FIXED")):
         if re.search(word,line):
@@ -206,17 +193,18 @@ def global_values(text):
     for token, kind in (("刨花板|particleboard","particleboard"), ("密度板|mdf","MDF"), ("胶合板|plywood","plywood")):
         if re.search(token, line):
             put("material", kind)
-    data.update(extract_finishes(line,COLORS,text))
-    cutting = policy_text(line)
+    data.update(extract_finishes(line,parts))
+    cutting = brief_constraints.cutting_policy(line)
     if cutting:
         data["cutting"] = cutting
     return data
 
 
-def merge(previous, text, changes, observations, revision, experience=None, *, parts=None, intent=None):
+def interpret(previous, text, changes, observations, parts):
+    """Resolve language and edit permissions before handing structured inputs to Core."""
     supplied = set(changes) if isinstance(changes,dict) else set()
-    text,changes = project_constraints.extract(expand_size(text),changes,previous,parts or {})
-    text,changes,protected = project_request.prepare(text,changes,observations,parts or {},previous)
+    text,changes = brief_constraints.extract(expand_size(text),changes,previous,parts)
+    text,changes,protected = edit_scope.prepare(text,changes,observations,parts,previous)
     facts = previous
     pattern = r"(增加|新增|添加|加上|多加|加|减少|减去|去掉|移除|删掉|删除|拿掉|减)\s*"+COUNT+r"\s*(?:块|个|片)?\s*(?:固定|活动|可调)?(?:层板|隔板|搁板)"
     matches = list(re.finditer(pattern,text))
@@ -229,7 +217,7 @@ def merge(previous, text, changes, observations, revision, experience=None, *, p
         text = text[:relative.start()]+" "+text[relative.end():]
     require(not re.search(r"[一二两三四五六七八九十百]{2,}\s*(?:块|个|片)?(?:固定|活动|可调)?(?:层板|隔板|搁板)",text),
             "Use digits for multi-character shelf counts.")
-    parsed = global_values(text)
+    parsed = global_values(text,parts)
     if not previous and "purpose" not in changes and "purpose" not in observations and "members" not in changes:
         product = STORAGE.search(text)
         if product and parsed.get("construction") != "sheet":
@@ -238,7 +226,7 @@ def merge(previous, text, changes, observations, revision, experience=None, *, p
     if "finishes" in parsed and parts and any("." in k for k in parsed["finishes"]):
         require(set(parsed)=={"finishes"} and not changes and not observations,
                 "Keep face edits separate from other edits.")
-        protected.update(("dividers","outside","inside",*project_request.AXES))
+        protected.update(("dividers","outside","inside",*edit_scope.AXES))
     if ("payload_N" in parsed or "load_N" in parsed) and "dividers" in facts:
         require(parsed.get("dividers",changes.get("dividers",facts["dividers"]["value"])) and
                 not (relative and facts["dividers"]["value"]+step<=0), "Specify the shelf receiving the load.")
@@ -248,14 +236,20 @@ def merge(previous, text, changes, observations, revision, experience=None, *, p
     if "other_values" in protected and "part_sizes" not in changes:
         # Only explicitly requested dimensions may change. Do not let a host
         # patch or an observation extend "keep everything else unchanged".
-        require(not observations and supplied<=parsed.keys() and parsed.keys()<=project_request.AXES.keys(),
+        require(not observations and supplied<=parsed.keys() and parsed.keys()<=edit_scope.AXES.keys(),
                 "Specify the dimensions to change separately from other edits.")
-        protected.update(project_request.AXES.keys()-parsed.keys())
+        protected.update(edit_scope.AXES.keys()-parsed.keys())
     require(not protected.intersection(parsed),"Conflicting change and preservation request")
     if "unchanged" in protected and parsed:
         raise ValueError("Separate the requested change from the values to preserve.")
+    scope = dict(requested={**parsed,**changes},protected=sorted(protected),
+                 text_fields=sorted(parsed.keys() | (changes.keys()-supplied)))
+    return parsed,changes,scope
+
+
+def merge(previous, text, changes, observations, revision, experience=None, *, parts=None, intent=None):
+    parsed,changes,scope = interpret(previous,text,changes,observations,parts or {})
+    facts = apply_facts(previous,parsed,changes,observations,revision,experience,parts=parts)
     if intent is not None:
-        intent.update(requested={**parsed,**changes},protected=sorted(protected))
-        intent["text_fields"] = sorted(parsed.keys() | (changes.keys()-supplied))
-    return apply_facts(previous,parsed,changes,observations,revision,experience,
-                       parts=parts)
+        intent.update(scope)
+    return facts

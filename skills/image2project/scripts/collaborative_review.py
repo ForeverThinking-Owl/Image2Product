@@ -6,7 +6,7 @@ import json
 import os
 import re
 
-from library import atomic, read
+from library import atomic, read, encode
 import design_target
 
 STAGES = ("concept", "scheme", "detail", "process", "delivery", "inspection")
@@ -23,10 +23,6 @@ MAX_REVIEWS = 64
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
-
-
-def encode(value):
-    return json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
 
 
 def validate_assessment(item, pin, checks):

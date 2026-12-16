@@ -1,4 +1,4 @@
-"""Read-only access to local exports. No project decisions or engineering runtime."""
+"""Local record encoding, checked history and file access. No engineering runtime."""
 import os
 import json
 import stat
@@ -10,6 +10,28 @@ import re
 def require(value):
     if not value:
         raise ValueError("Invalid local asset")
+
+
+def encode(value):
+    """Canonical UTF-8 bytes for desktop records and request identities."""
+    return json.dumps(value,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()
+
+
+def history(store, pin, doc):
+    """Walk a single project backwards from a verified head, without loading extra revisions."""
+    while doc:
+        revision = doc["revision"]
+        if type(revision) is not int or revision < 1 or doc["project_id"] != store.key:
+            raise ValueError("Invalid project revision")
+        parent = doc["parent"]
+        if (parent is None) != (revision == 1):
+            raise ValueError("Broken revision chain")
+        yield pin,doc
+        if parent is None:
+            return
+        pin,doc = parent,store.fetch(parent)
+        if doc["revision"] != revision-1:
+            raise ValueError("Broken revision chain")
 
 
 def directory(parent, name, create=False):
@@ -58,6 +80,7 @@ def validate_record(doc):
 class Projects:
     def __init__(self,root,key):
         require(re.fullmatch("[a-f0-9]{32}",key))
+        self.key = key
         self.folder=directory(project_parent(root),key)
         require(is_local(self.folder))
 

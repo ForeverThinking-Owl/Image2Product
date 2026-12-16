@@ -18,7 +18,9 @@ import production_guide
 import calculation_view
 from layout_policy import correction_scope, protect_revision, comparison_choices
 from design_memory import recall
-from library import atomic, directory, read, review_file
+from library import atomic, directory, read, review_file, history, encode
+import desktop_command as command
+from desktop_command import decode, sha
 import desktop_flow as app
 import desktop_delivery as delivery
 from i2p_domain import design_optimization as optimization, engineering_review
@@ -31,7 +33,7 @@ PLAN = ("design plan","设计决策","验证计划","失败追溯")
 def visited(store,pin,doc):
     """Stop at a manual revision or review, even if its model matches a prior design."""
     if "optimization" in doc:
-        for _,previous in islice(app.history(store,pin,doc),1,9):
+        for _,previous in islice(history(store,pin,doc),1,9):
             yield optimization.state_key(previous["product_ir"])
             if "optimization" not in previous:
                 break
@@ -39,14 +41,14 @@ def visited(store,pin,doc):
 
 def prepare(operation,request):
     if operation!="project_continue":
-        return app.prepare(operation,request),None
+        return command.prepare(operation,request),None
     args = dict(request)
     if args.get("reply","").strip().lower().rstrip("。.!！") in ("optimize","优化"):
         args.pop("reply")
         require("optimization" not in args,"Use a single optimization request")
         args["optimization"] = {}
     if "optimization" not in args:
-        return app.prepare(operation,request),None
+        return command.prepare(operation,request),None
     options = args.pop("optimization")
     require(set(args)<={"project_id","selection","expected_revision","request_id"} and isinstance(options,dict)
             and set(options)<={"mode","objective","choices","weights","study_sha256","reuse_experience","max_rounds","min_gain"},"Use optimization separately")
@@ -64,8 +66,8 @@ def prepare(operation,request):
     else:
         require("study_sha256" not in options,"Use study_sha256 only for a draft")
     # A replay must match the original search, even when different grids have the same winner.
-    cmd = app.prepare(operation,args)
-    return replace(cmd,digest=app.sha(app.encode([request,None]))),options
+    cmd = command.prepare(operation,args)
+    return replace(cmd,digest=command.request_digest(request)),options
 
 
 def handoff(response,study,applied):
@@ -144,19 +146,19 @@ class Session:
         if not os.path.lexists(path):
             return None
         try:
-            return app.decode(read(path,limit=128*1024))
+            return decode(read(path,limit=128*1024))
         except (ValueError,OSError,RecursionError) as exc:
             raise ValueError("Invalid Knowledge/engineering-rules.json") from exc
 
     def commit(self,store,cmd,old,proposal):
         env = app.project_guide.public_environment(self.env) if cmd.start else old["initial_environment"]
-        doc = proposal.record(app.now(),None if cmd.start else old["image"],env)
+        doc = proposal.record(delivery.now(),None if cmd.start else old["image"],env)
         report = proposal.report
         # Keep private rule details out of exported project.json. Write the immutable
         # evidence first. An interruption can leave an unreferenced report, never a
         # published revision pointing to a partial report.
-        body = app.encode(report)
-        digest = app.sha(body)
+        body = encode(report)
+        digest = sha(body)
         path = store.folder/("review-"+digest+".json")
         if os.path.lexists(path):
             read(path,digest)
@@ -164,14 +166,18 @@ class Session:
             atomic(path,body)
         doc.update(desktop_core=self.core,review_sha256=report["report_sha256"],review_file_sha256=digest)
         page = delivery.desktop_review(doc,self.viewer,delivery.page)
-        doc["page_sha256"] = app.sha(page)
-        pin = store.commit(app.encode(doc),page,proposal.claims)
-        result = app.committed(self.show,store,pin,doc,cmd,self.env,report)
+        doc["page_sha256"] = sha(page)
+        pin = store.commit(encode(doc),page,proposal.claims)
+        result = self.show(store,pin,doc)
+        if cmd.action in command.APPROVE and doc["state"]!="REVIEWED":
+            result["notice"] = "Engineering inputs changed. Review the refreshed design."
+        if cmd.start:
+            result["environment"] = self.env
         return result,pin,doc
 
     def plan(self,store,pin,doc,cmd,*,trial=False):
         return app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
-                               self.guided,True,policy=self.rules,trial=trial)
+                               self.guided,policy=self.rules,trial=trial)
 
     def study(self,store,ir,report,rules,revision,options,prior=()):
         reason = report["structural_reasoning"]
@@ -214,7 +220,7 @@ class Session:
         if not draft or not winner:
             return current,study
         # Rebuild through the real transaction including all project and remnant guards.
-        edit = app.prepare("project_continue",dict(cmd.request,changes=winner["changes"]))
+        edit = command.prepare("project_continue",dict(cmd.request,changes=winner["changes"]))
         proposal = self.plan(store,pin,doc,replace(edit,digest=cmd.digest),trial=True)
         require(isinstance(proposal,app.Proposal) and proposal.design["state"]=="DRAFT"
                 and proposal.report["report_sha256"]==winner["metrics"]["report_sha256"],
@@ -235,14 +241,14 @@ class Session:
                 and re.fullmatch("[a-f0-9]{64}",selection["study_sha256"])
                 and re.fullmatch("S[0-9]{2}",selection["candidate_id"]),"Invalid concept selection")
         digest = selection["study_sha256"]
-        saved = app.decode(read(store.folder/("concepts-"+digest+".json"),limit=2*1024*1024))
+        saved = decode(read(store.folder/("concepts-"+digest+".json"),limit=2*1024*1024))
         require(saved["revision_sha256"]==pin and saved["core"]==self.core,"Compare this revision again")
         study = concepts.bind(concepts.compare(doc,saved["options"]),pin,self.core)
-        require(study["study_sha256"]==digest and app.encode(study)==app.encode(saved),"Concept study changed. Compare again.")
+        require(study["study_sha256"]==digest and encode(study)==encode(saved),"Concept study changed. Compare again.")
         row = next((r for r in study["candidates"] if r["id"]==selection["candidate_id"]),None)
         require(row,"Unknown concept")
         members = sorted(concepts.panels(row),key=lambda p:p["id"])
-        edit = app.prepare("project_continue",dict(cmd.request,observations=dict(members=members)))
+        edit = command.prepare("project_continue",dict(cmd.request,observations=dict(members=members)))
         proposal = self.plan(store,pin,doc,replace(edit,digest=cmd.digest))
         require(isinstance(proposal,app.Proposal) and proposal.design["state"]=="DRAFT",
                 "Panel reconstruction failed. Keep the study as a concept only.")
@@ -267,10 +273,10 @@ class Session:
         decision = response["decision"]
         review = response.get("collaborative_review",{})
         try:
-            path,sha = decision_view.snapshot(store,pin,doc,record)
+            path,page_hash = decision_view.snapshot(store,pin,doc,record)
             response["files"]["decision"] = str(path)
             summary = explain(record)
-            summary.update(page_sha256=sha,revision_sha256=pin,origin="CURRENT_SEARCH" if fresh else "ARCHIVED")
+            summary.update(page_sha256=page_hash,revision_sha256=pin,origin="CURRENT_SEARCH" if fresh else "ARCHIVED")
             decision["comparison"] = summary
             step = review.get("agent_step",{})
             step["comparison_page"] = "files.decision"
@@ -292,12 +298,12 @@ class Session:
             review.get("agent_step",{}).pop("draft_if_authorized",None)
 
     def show_concepts(self,store,response,study):
-        for key,ext,body in (("concept_model",".json",app.encode(study)),
+        for key,ext,body in (("concept_model",".json",encode(study)),
                              ("concepts",".html",concept_view.render(study).encode())):
-            digest = study["study_sha256"] if ext==".json" else app.sha(body)
+            digest = study["study_sha256"] if ext==".json" else sha(body)
             path = store.folder/("concepts-"+digest+ext)
             if os.path.lexists(path):
-                read(path,app.sha(body))
+                read(path,sha(body))
             else:
                 atomic(path,body)
             response["files"][key] = str(path)
@@ -306,7 +312,7 @@ class Session:
         """Read a single verified revision without invoking export or refreshing the audit."""
         require(set(request)<={"project_id","selection","expected_revision","reply"},
                 "Request production guidance separately from changes or evidence")
-        cmd = app.prepare("project_continue",request)
+        cmd = command.prepare("project_continue",request)
         store = self.repository(self.root,cmd.project_id,False)
         with store.locked():
             pin,doc = store.load()
@@ -321,7 +327,7 @@ class Session:
                 require("expected_revision" in request and (not doc.get("selection") or request.get("selection")==doc["selection"]),
                         "Use the exact current guide.resume for a presentation change")
             report_path,report = review_file(store.folder,doc)
-            cases,damaged = app.project_audit.evidence(store,pin,app.encode)
+            cases,damaged = app.project_audit.evidence(store,pin,encode)
             delivery = "MANIFEST_ONLY" if os.path.lexists(store.folder/("delivery-"+pin)) else "PENDING"
             if delivery=="MANIFEST_ONLY":
                 store.delivery(pin,app.inventory(doc))
@@ -406,7 +412,7 @@ class Session:
             if starting:
                 desktop_fields.update(("source_type","proposal_mode","design_target"))
             cmd,options = prepare(operation,{k:v for k,v in request.items() if k not in desktop_fields})
-            cmd = replace(cmd,digest=app.sha(app.encode([request,None])))
+            cmd = replace(cmd,digest=command.request_digest(request))
         else:
             cmd,options = (None,None) if publish else prepare(operation,request)
         study = None
@@ -433,12 +439,11 @@ class Session:
             receipt = None
             if publish:
                 local_consent.verify(store,pin,doc,report,"export",request.get("job"))
-            elif doc and cmd.action in app.APPROVE | app.EXPORT:
-                require(cmd.action not in app.APPROVE & app.EXPORT,"Confirm approval and export separately")
-                replay = (cmd.action in app.APPROVE and request.get("request_id")
+            elif doc and cmd.action in command.APPROVE | command.EXPORT:
+                replay = (cmd.action in command.APPROVE and request.get("request_id")
                           and doc["request_id"] == request["request_id"] and doc["command"] == cmd.digest)
                 require(replay or request.get("expected_revision")==doc["revision"],"Resume and check the current revision")
-                if cmd.action in app.EXPORT:
+                if cmd.action in command.EXPORT:
                     receipt = local_consent.verify(store,pin,doc,report,"export")
                 elif doc["state"]!="REVIEWED":
                     local_consent.verify(store,pin,doc,report,"approve")
@@ -501,7 +506,7 @@ class Session:
                 if study:
                     applied = doc.get("optimization",{}).get("study_sha256")==study["study_sha256"]
                     handoff(response,study,applied)
-                elif ("automatic_study" in doc and cmd and cmd.action in app.RESUME
+                elif ("automatic_study" in doc and cmd and cmd.action in command.RESUME
                       and response["ok"] and not response.get("notice") and "guide" in response):
                     saved = doc["automatic_study"]
                     if saved["next"]!="STOP" or ir.get("failed"):
@@ -509,7 +514,7 @@ class Session:
                         response["guide"].update(actor="HOST",optimization_step=step,strategy=saved["strategy"],
                             instruction="Use decision.next_task from this revision. Recheck any archived suggestion against current rules.")
                 elif ("guide" in response and response["ok"] and not options and cmd and not cmd.start
-                      and cmd.action in app.RESUME and doc["state"]=="DRAFT"
+                      and cmd.action in command.RESUME and doc["state"]=="DRAFT"
                       and reasoning and (ir.get("failed") or reasoning["strategy"]=="COMPLETE_SERVICE_INPUTS")):
                     response["guide"].update(actor="HOST",optimization_step="COMPARE",strategy=reasoning["strategy"],
                         instruction="Read engineering_review.structural_reasoning and use reply optimize for the active strategy before review.")
@@ -517,7 +522,7 @@ class Session:
                     try:
                         audit = result.get("audit",{})
                         if "cases" not in audit:
-                            cases,damaged = app.project_audit.evidence(store,pin,app.encode)
+                            cases,damaged = app.project_audit.evidence(store,pin,encode)
                             status = "MANIFEST_ONLY" if os.path.lexists(store.folder/("delivery-"+pin)) else "PENDING"
                             audit = dict(audit,cases=cases,damaged_cases=damaged,delivery=status)
                         response["collaborative_review"] = joint.assessment(
@@ -548,7 +553,7 @@ class Session:
                         self.present_decision(store,pin,doc,response,record,study is not None)
                 if "concept_origin" in doc:
                     response["concept_origin"] = doc["concept_origin"]
-                if (response["ok"] and not concept_args and cmd and not cmd.start and cmd.action in app.RESUME
+                if (response["ok"] and not concept_args and cmd and not cmd.start and cmd.action in command.RESUME
                         and not stage and not detail and options is None and "concepts" in doc["turn"]
                         and doc["desktop_core"]==self.core and not response.get("notice")):
                     exploration = concepts.compare(doc,doc["turn"]["concepts"])

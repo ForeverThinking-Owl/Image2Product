@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from i2p_math.contracts import require
 from i2p_domain.panel_axes import AXES
+from i2p_domain.project_appearance import describe
 
 NUMBER = r"(-?\d+(?:\.\d+)?)"
 UNIT = r"\s*(mm|cm|毫米|厘米|公分|米|m(?![a-z]))?"
@@ -38,36 +39,41 @@ def millimetres(n, unit):
     return float(Decimal(n)*scale)
 
 
+# Both the scope guard and the finish parser must resolve the same face.
+FACE_NAMES = {"上表面":"z_max","下表面":"z_min","正面":"y_min","背面":"y_max","封边":"band"}
+FACE = re.compile(r"(?<![a-z0-9_])([a-z][a-z0-9_]*)\s*(?:[.]([xyz]_(?:min|max)|band)|("
+                  +"|".join(FACE_NAMES)+r"))(?![a-z0-9_]|\s*\d)",re.I)
+LOCAL_PREFIX = (r"(?:(?:请|只|仅|单独|把|将|修改|改|调整|设置|板件|部件|"
+                r"please\b|only\b|change\b|set\b|part\b|panel\b)\s*)*")
+LOCAL_SIZE = r"\s*(?:的|'s)?\s*("+"|".join(FIELDS.values())+")"+LINK+NUMBER+UNIT
+METRIC = {"mm","cm","m"}
+NEXT_WORD = {"height","depth","width","thickness","back","edge","with","and","by","x",
+             "max","maximum","shelves","panel","fixed","outside","inside"}
+
+
 def check_units(text):
     require(not re.search(r"\d\s*(?:英寸|英尺|寸|尺|公厘|分米|微米|公里|公尺|厘米米|公分米|inches|inch|in\b|ft\b|feet|dm\b|km\b|[″\"])",
                           text,re.I), "Use mm, cm or m for dimensions")
-    # Do not let a partial decimal or a unit typo turn into an implicit mm value.
-    for word in DIMENSIONS.values():
-        for m in re.finditer("(?:"+word+")"+LINK+NUMBER,text,re.I):
-            suffix = text[m.end():].lstrip()
-            unit = re.match(r"[a-z]+",suffix,re.I)
-            if unit:
-                token = unit[0].lower()
-                next_label = (text[m.end():].startswith(" ") and token in
-                              {"height","depth","width","thickness","back","edge","with","and","by","x",
-                               "max","maximum","shelves","mm","cm","m","panel","fixed","outside","inside"})
-                require(next_label or token in ("mm","cm","m"),"Unsupported dimension unit. Use mm, cm or m.")
-            require(not re.match(r"[./,]\d|[eE][+-]?\d|[%′']",suffix),"Ambiguous dimension. Use one decimal value.")
+    for match in MEASURE.finditer(text):
+        tail = text[match.end():]
+        suffix = tail.lstrip()
+        unit = re.match(r"[a-z]+",suffix,re.I)
+        if unit:
+            token = unit[0].lower()
+            require(token in METRIC or (tail!=suffix and token in NEXT_WORD),
+                    "Unsupported dimension unit. Use mm, cm or m.")
+        require(not re.match(r"[./,]\d|[eE][+-]?\d|[%′']",suffix),"Ambiguous dimension. Use one decimal value.")
 
 
 def local_size(clause, pid):
-    """Accept a complete single-part dimension clause or reject the whole turn."""
-    prefix = (r"(?:(?:请|只|仅|单独|把|将|修改|改|调整|设置|板件|部件|"
-              r"please\b|only\b|change\b|set\b|part\b|panel\b)\s*)*")
-    for field,word in FIELDS.items():
-        pattern = prefix+re.escape(pid)+r"\s*(?:的|'s)?\s*(?:"+word+")"+LINK+NUMBER+UNIT
-        match = re.fullmatch(pattern,clause,re.I)
-        if match:
-            return {pid:{field:millimetres(*match.groups())}}
-    raise ValueError("Use one explicit part ID and a supported dimension, e.g. H03 depth 330 mm.")
+    match = re.fullmatch(LOCAL_PREFIX+re.escape(pid)+LOCAL_SIZE,clause,re.I)
+    require(match,"Use one explicit part ID and a supported dimension, e.g. H03 depth 330 mm.")
+    label,number,unit = match.groups()
+    return {pid:{field_name(label):millimetres(number,unit)}}
 
 
 LABEL = "(?:"+"|".join(DIMENSIONS.values())+")"
+MEASURE = re.compile(LABEL+LINK+NUMBER,re.I)
 TRANSITION = re.compile("("+LABEL+r")\s*(?:由|从|from\b)\s*"+NUMBER+UNIT+
                         r"\s*(?:改为|改成|改到|调整为|调整到|调到|调为|变为|变成|到|至|to\b)\s*"+
                         NUMBER+UNIT+r"(?![\d.a-z])",re.I)
@@ -158,13 +164,13 @@ def prepare(text, changes, observations, parts, previous=None):
                 r"层板|隔板|搁板|shelf|divider",clause,re.I) else sorted(parts)
             raise ValueError("Which part ID and, for a finish, which face? Candidates: "+", ".join(choices[:24]))
         codes = [k for k in PART_CODE.findall(clause) if not re.fullmatch(r"(?:width|height|depth|thickness)\d+",k,re.I)]
-        face = re.search(r"(?:[.](?:[xyz]_(?:min|max)|band)|上表面|下表面|正面|背面|封边)(?!\s*\d)",clause,re.I)
+        face = FACE.search(clause)
         known = [k for k in parts if re.search(r"(?<![a-z0-9_])"+re.escape(k)+r"(?![a-z0-9_])",clause,re.I)]
         dimension = re.search(r"厚|宽|高(?:度|\s*\d)|深(?:度|\s*\d)|封边.+\d|thick|depth|width|height",clause,re.I)
-        from i2p_domain.project_appearance import describe
         finish = describe(clause)
         if parts and finish and (panel or known or codes):
-            require(len(known)==1 and face and len(codes)<=1 and not changes and not observations,
+            require(len(known)==1 and face and face[1].lower()==known[0].lower() and len(codes)<=1
+                    and not changes and not observations,
                     "Specify one part ID and face for the finish, e.g. H03.z_max black. Candidates: "+
                     ", ".join(sorted(parts)[:24]))
         if (codes or known) and (dimension or not face and (changes or observations or

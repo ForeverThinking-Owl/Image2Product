@@ -1,6 +1,6 @@
 """Separate host targets, model inventory and evidence of user intent."""
 import hashlib
-import json
+from library import encode
 import re
 
 KINDS = ("body","curved_profile","front","drawer","handle","tray","arm","foot",
@@ -15,8 +15,7 @@ def require(ok, reason):
 
 
 def digest(value):
-    return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,
-                                     allow_nan=False,separators=(",",":")).encode()).hexdigest()
+    return hashlib.sha256(encode(value)).hexdigest()
 
 
 AXES = {"width_mm":"x","depth_mm":"y","height_mm":"z"}

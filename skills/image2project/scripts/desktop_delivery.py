@@ -1,5 +1,5 @@
 """Desktop digital delivery. Verify the current revision, lease and complete inventory."""
-import json
+from library import encode
 import time
 import uuid
 from datetime import datetime, timezone
@@ -17,10 +17,6 @@ SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
 
 def desktop_review(*args):
     return build_view(studio_page(*args))
-
-
-def encode(value):
-    return json.dumps(value,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()
 
 
 def now():
