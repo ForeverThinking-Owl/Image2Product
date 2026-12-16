@@ -6,4 +6,4 @@ Models prefer official APIs; engineering software prefers trusted MCP, then API/
 
 npm run vendor:mcp -- freecad-mcp or blender-mcp checks out the reviewed commit locally, without installing or enabling it. Source remains outside distribution. No automatic update or execution of downloaded code.
 
-The guarded software MCP subset includes i2p_external_artifact_import and i2p_provider_result. It accepts only the registered local file-exchange contract; it neither calls another MCP server nor reads remote URLs. See [external intake](../docs/EXTERNAL-ARTIFACT-INTAKE.md).
+The guarded software MCP subset includes i2p_external_artifact_import and i2p_provider_result. It accepts only the registered local file-exchange contract; it neither calls another MCP server nor reads remote URLs. See [external intake](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/EXTERNAL-ARTIFACT-INTAKE.md).

@@ -36,7 +36,7 @@ Cloud is optional. A local project requires no project upload, remote review, mo
 
 ### Stage and state
 
-The review stage sets the question being asked. It does not change the stored design state, approve the project or mark deferred work complete. The [five-stage operator workflow](FIVE-STAGE-WORKFLOW.md) describes a different lifecycle for specialist routes.
+The review stage sets the question being asked. It does not change the stored design state, approve the project or mark deferred work complete. See the [project records](PROJECT-STRUCTURE.md#shared-boundaries) for the stored state and evidence.
 
 | Review stage | What to discuss |
 | --- | --- |
@@ -58,9 +58,9 @@ The review stage sets the question being asked. It does not change the stored de
 
 ## From an image to a proposed structure
 
-Only the host Agent interprets reference images. The desktop records its observations and checks the new product goals. In a scene with more than one object, use stable source and target identities. Mark occluded parts as proposed. Keep dimensions without reliable units unresolved. An independent measurement or desired dimension can anchor the design. A generated mesh alone cannot establish hidden construction, materials or actual scale.
+Only the host Agent interprets reference images. The desktop records its observations and checks the new product goals. In a scene with more than one object, use stable source and target identities. Propose internal construction for the new product. Record proposed dimensions separately from measurements. An independent measurement or desired dimension can anchor the design. A generated mesh alone cannot establish hidden construction, materials or actual scale.
 
-Use the two [panel actions](PROJECTS.md) for supported assemblies. For other work inspect the active session first. The standalone operator routes for [discovery](PRODUCT-DISCOVERY.md), [industry review](INDUSTRIES.md) and [concept CAD](STRUCTURE-CAD.md) have their own input and evidence contracts.
+Separate visible regions, requested functions and modeled parts. Five visible zones alone establish neither the opening method nor the number of working doors. Use the two [panel actions](PROJECTS.md) for supported assemblies. For other work inspect the active session first. The standalone operator routes for [discovery](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/PRODUCT-DISCOVERY.md), [industry review](INDUSTRIES.md) and [concept CAD](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/STRUCTURE-CAD.md) have their own input and evidence contracts.
 
 ## Capability contracts
 
@@ -69,43 +69,22 @@ Use the two [panel actions](PROJECTS.md) for supported assemblies. For other wor
 3. **Check readiness and consent.** Read `binding`, `execution_route`, `tool_names` and prerequisites together. An `existing_adapter` covers only its declared operations. A `host_managed` entry needs an actual host tool. A `planned` entry has no plugin execution route. Treat `not_probed` as unknown. In a matching standalone operator session use `i2p_connections_refresh` for supported connections and `i2p_provider_probe` for the selected software and profile. Verify scope, data transfer and cost permissions before sending data or incurring charges.
 4. **Check what came back.** Inspect actual artifacts and preserve their provenance, input revision, hashes, warnings and check results where applicable. A provider's success flag cannot establish geometric agreement. Keep missing or failed checks visible even when file generation succeeds.
 
-### Execution and evidence for specialist routes
+## Source and trust boundaries
 
-The following references describe separate operators and extensions. They require their own registered actions and permissions. The desktop project package covers the [documented panel outputs](PROJECTS.md).
+Build against the exact [Core dependency](CORE-SERVICE.md). The builder verifies selected files listed in `desktop.lock.json` and generates the bundled viewer. The portable plugin, standalone Skill and native DSH package each use the shared desktop implementation. Doubao uses a connector with a separately installed, matching CLI. No installed host needs an entire Core checkout.
 
-- **Host tools.** For a host-produced engineering file, inspect `i2p_capabilities.external_artifact_intakes`. Only a matching [external artifact intake](EXTERNAL-ARTIFACT-INTAKE.md) can bind it to a reviewed cabinet revision through `i2p_external_artifact_import` and a fresh `i2p_provider_result` check. The receipt covers the file and its validation. It cannot attest to independent provider identity or prove how the file was produced. Without an applicable intake, keep the file as an external draft.
-- **Specialist models.** Tripo's single-image REST adapter uses `connector_tools`. Preserve approved input identity, submission locks, exclusive paid attempts and durable task IDs. Reconcile an ambiguous submission before any new paid action. Meshy is listed as `planned` and `not_connected`.
-- **Engineering software.** Use component CAD and the named industry review tools with preserved inputs and receipts.
-- **Hardware.** `i2p_hardware_catalog` lists profiles. `i2p_hardware_check` checks supplied profiles and optional job fit against declared limits. Use these constraints during planning. Feed independently acquired measurements back through supported inspection contracts. There is no live machine control, automatic ordering or production release.
+Keep host-specific differences at the adapter boundary. Use Python for business orchestration, evidence validation and computation, Node for existing host and CLI/MCP contracts, and browser JavaScript for the local interface. Preserve deterministic math and reviewed native kernels where required. Never execute code supplied as a field note, engineering rule or provider result.
 
-For example, the cabinet STEP intake checks closed rectangular solids in the reviewed axes. A shelf STEP with curved panels cannot use that contract. A GLB appearance check, an STL shape check and a [BOM/DXF](BOM-DXF.md) declaration each answer a different question. Report only what the applicable validator established.
+The host is responsible for visual claims, user decisions and its own network policy. A successful local probe cannot establish that the current agent has permission or access. Keep stdio local and workspace session URLs private. Project operations never require the Cloud operator service. Optional field sharing has [separate controls](PRIVACY.md).
 
-### Extending the plugin
+A shape proposal belongs to concept review only. Keep previews apart from approved geometry and delivery records. The [specialist index](README.md#specialist-and-historical-references) covers separately registered tools and earlier contracts. Preserve explicit authorization for external transfers, paid operations and engineering software. Never retry a paid call with an unknown outcome. Hardware declarations and digital checks cannot authorize machine operation.
+
+## Extending the plugin
 
 Keep design orchestration and product decisions in the plugin and host. Keep the reusable mathematical operations, formula applicability checks and deterministic validation in Core. Before adding a product or adapter, identify the missing engineering capability and check whether existing components and contracts can express it. A new provider entry or standalone formula alone cannot enable a new product workflow.
 
 Document setup, units, permitted inputs, artifacts, failure behavior and acceptance checks. Use the [local MCP](../mcp/README.md) and [project layout](PROJECT-STRUCTURE.md) for existing interfaces. Keep operations bounded and exclude arbitrary scripts, shell commands and URL forwarding. Keep vendor source checkout pinned and disabled until reviewed. Do not automatically install or upgrade providers. Provider discovery, estimation, execution, polling, cancellation and validation remain distinct capabilities. Advertise only the implemented subset.
 
-## Product IR and engineering tasks
+## Evidence across revisions
 
-Current industry studies use source-bound project data and content-addressed review records. Older product-specific revision contracts are historical.
-
-Each part should eventually select its process based on material, quantity, tolerances, function and equipment. Purchased parts use sourced specifications rather than guessed geometry. A dependency DAG for selective regeneration and formal release remains planned; current jobs bind the entire product revision.
-
-## Delivery
-
-For the desktop use [project delivery and audit](PROJECT-AUDIT.md). The broader [delivery contract](DELIVERY-CONTRACT.md) describes potential formats for specialist routes. Check actual support for each requested format.
-- Requirements, calculations, material/part specifications, assumptions and risk.
-- Native CAD, STEP (verify AP242/PMI support when needed), dimensioned PDF/DXF, assembly and BOM.
-- Process-specific STL/3MF/slicer files, CNC tooling/workholding and checked postprocessor output, sheet-metal patterns and bend tables, cutting layouts, mold/forming files, sewing patterns/dies, EDA source and verified manufacturing files.
-- Assembly and quality/inspection plans, CTQ, DFM and simulation evidence, material and process standards, revision and release manifest.
-
-Only output supported and relevant formats. Preview/print are distinct from actual production documents. No automated ordering, machine operation or PLM/ERP/MES release.
-
-## Shape-first exploration
-
-For image-led designs, prefer an unapproved early Web review when an authorized specialist model is useful and available. Check account access before submission. After the actual download, call `i2p_web_deliverable` with `purpose=candidate`. The separate receipt and optional ratio report preserve the generated evidence. Review the semantic axes and an independent measured or desired scale anchor. A generated proportion remains a suggestion until reviewed. Use direct CAD for specified parametric designs or when generation is declined or unavailable.
-
-## Engineering verification and feedback
-
-Use the [operator reference index](README.md#specialist-and-historical-references) for the independent quality, motion, structural and manufacturing scenarios. Their inputs and limits stay attached to the original evidence. The active desktop [inspection flow](PROJECT-QUALITY.md) keeps specimen histories separate from the design journal. A corrective proposal needs its own review and any applicable reinspection before claiming improvement.
+Review the host's conclusions separately from the plugin's record checks and the calculations supplied by Core. Recompute after a design edit. When evidence conflicts, retain the failed result and resolve the source, units, boundary conditions and scope. A favorable opinion cannot clear a failed calculation. Keep [delivery verification](PROJECT-AUDIT.md) distinct from [specimen inspection](PROJECT-QUALITY.md).

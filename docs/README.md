@@ -1,44 +1,30 @@
 # Documentation guide
 
-[中文 · 三方工程审核与升级路线](COLLABORATIVE-REVIEW.zh-CN.md)
-
-Start with the workflow available in your session. The desktop bundles a selected, pinned subset of Core for panel projects. Most specialist documents describe a different entry point or a historical record. Inspect the live tool list before requesting an operation.
-
 ## Desktop guide
 
-| Task | Read |
-| --- | --- |
-| Install a host connector | [Installer](INSTALL.md) · [Host-specific alternatives](PLATFORMS.md) |
-| Reopen the local viewer, change language or submit a note | [Workspace](WORKSPACE.md) · [Privacy](PRIVACY.md) |
-| Check prerequisites, permissions and offline behavior | [Desktop execution](LOCAL-RUNTIME.md) |
-| Use the two project actions | [Agent workflow](AGENT-PLUGIN.md) · [Projects and scoped edits](PROJECTS.md) |
-| Interpret an engineering decision or supply a host assessment | [Collaborative review](COLLABORATIVE-REVIEW.md) · [Audit and traceability](PROJECT-AUDIT.md) |
-| Inspect parts, motion and finishes | [Fittings](FITTINGS.md) · [Appearance](APPEARANCE.md) |
-| Check drawings and estimates | [Drawings](PROJECT-DRAWINGS.md) · [Materials](PROJECT-MATERIALS.md) |
-| Review a sequence or record specimen evidence | [Assembly guidance](PROJECT-INSTALLATION.md) · [Dimensional inspection](PROJECT-QUALITY.md) |
+| Task | Start here | Details |
+| --- | --- | --- |
+| Connect the host and reopen a project | [Install](INSTALL.md) | [Host adapters](PLATFORMS.md) · [Local runtime and CAD](LOCAL-RUNTIME.md) |
+| Review the design in the browser | [Workspace](WORKSPACE.md) | [Privacy and sharing](PRIVACY.md) |
+| Start, resume or edit a design | [Agent workflow](AGENT-PLUGIN.md) | [Projects and scoped edits](PROJECTS.md) |
+| Review a revision | [中文 · 三方工程审核](COLLABORATIVE-REVIEW.zh-CN.md) | [Review protocol and evidence](COLLABORATIVE-REVIEW.md) |
+| Inspect the model | [Surface and motion](APPEARANCE.md) | [Fittings](FITTINGS.md) |
+| Prepare drawings and procurement | [Drawings](PROJECT-DRAWINGS.md) | [Materials and cost](PROJECT-MATERIALS.md) |
+| Check delivery and inspection | [Audit](PROJECT-AUDIT.md) | [Assembly](PROJECT-INSTALLATION.md) · [Inspection](PROJECT-QUALITY.md) |
 
 ## Development guide
 
-| Question | Read |
+| Question | Authoritative reference |
 | --- | --- |
-| Who makes each decision? | [Industrial architecture](INDUSTRIAL-PLUGIN-ARCHITECTURE.md) |
-| Which code executes a local request? | [Runtime](ARCHITECTURE.md) · [Source and record layouts](PROJECT-STRUCTURE.md) |
-| How is the calculation dependency verified? | [Core pin and build](CORE-SERVICE.md) · [Release procedure](RELEASING.md) |
-| Where are precision, units and formula requirements defined? | [Mathematical knowledge](MATH-KNOWLEDGE-AND-PRECISION.md) · [Algorithm governance](LAYERS-AND-ALGORITHMS.md) |
+| Who designs, calculates and reviews? | [Architecture and decision boundaries](INDUSTRIAL-PLUGIN-ARCHITECTURE.md) |
+| Where does a request run and what is stored? | [Request path, revision records and modules](PROJECT-STRUCTURE.md) |
+| How do I verify dependencies, package and recover? | [Core pin and release procedure](CORE-SERVICE.md) |
+| What governs numerical methods and accuracy? | [Math and precision](MATH-KNOWLEDGE-AND-PRECISION.md) |
+
+Keep one owner for each topic. Update the relevant guide when behavior changes. Put one-off investigations, test transcripts and local deployment notes outside the source tree.
 
 ## Specialist and historical references
 
-Use these contracts only when the corresponding operator environment actually exposes them. The desktop project tools do not register the full Core catalog. Preserve the original run, source hashes, historical profile and review identity when investigating an older record. Never infer that a capability listed here is configured, authorized or qualified for the current project.
+The [industry contract](INDUSTRIES.md) remains the named source for Core's industry models. It describes separate operator tools. Check the current host's registered actions before using a procedure.
 
-| Topic | Reference contracts |
-| --- | --- |
-| Operator workflows | [Five-stage iterative workflow](FIVE-STAGE-WORKFLOW.md) · [G26 · Engineering by industry](INDUSTRIES.md) · [Product discovery](PRODUCT-DISCOVERY.md) · [Archived panel geometry and evidence](FURNITURE-FIRST.md) · [Design decisions](DESIGN.md) |
-| Concept studies | [Structure inference and local design orchestration](DESIGN-ORCHESTRATION.md) · [Structure generation and search](DESIGN-STRUCTURES.md) · [Design requirements and multi-objective decisions](DESIGN-REQUIREMENTS.md) · [Constrained design search](DESIGN-OPTIMIZATION.md) · [Design diagnosis and correction](DESIGN-FEEDBACK.md) · [Engineering knowledge and reusable design cases](DESIGN-EXPERIENCE.md) |
-| Components and shapes | [Component assemblies](COMPONENT-ASSEMBLY.md) · [Product topology and adaptive surface zones](TOPOLOGY.md) · [Soft surfaces and top covers](SOFT-SURFACE.md) · [Parametric structure drafts](PARAMETRIC-STRUCTURE.md) · [Rotating corner shelf calculations](ROTATING-CORNER-SHELF.md) |
-| Independent structure studies | [Structure workflow and agent handoff](STRUCTURE-WORKFLOW.md) · [Local structure CAD](STRUCTURE-CAD.md) · [Materials, hardware and connections](STRUCTURE-PROCESS.md) · [Engineering checks for a structure study](STRUCTURE-VERIFICATION.md) · [Manufacturing review packages](STRUCTURE-PACKAGE.md) · [Manufacturing preflight](STRUCTURE-PREFLIGHT.md) |
-| Engineering scenarios | [G17 engineering references and supplier quotes](SUPPLY.md) · [G18 process planning and manufacturability](PROCESS-ROUTING.md) · [G19 component connections and assembly](ASSEMBLY-DESIGN.md) · [G20 component mechanics](MECHANICS.md) · [G21 member simulation](SIMULATION.md) · [G22 STEP assembly contact](ASSEMBLY-CONTACT.md) · [G23 dynamics of restrained solids](DYNAMICS.md) · [G24 numerical verification and sensitivity review](VERIFICATION.md) · [G25 engineering optimization](ENGINEERING-OPTIMIZATION.md) |
-| Historical deliveries and intake | [Three delivery channels and minimal-parameter design](DELIVERY-CONTRACT.md) · [External engineering artifact intake](EXTERNAL-ARTIFACT-INTAKE.md) · [Reviewed material inventory and paired nominal drawing](BOM-DXF.md) · [Nominal cabinet connectors, drilling coordinates and assembly constraints](JOINERY.md) · [Machined nominal STEP: drilled panels and cylindrical dowels](MACHINED-STEP.md) · [Declared worst-case dimensional chains and dowel fit](TOLERANCE-FIT.md) |
-| Measured evidence | [Fixed-datum hole-group requirements and inspection](GDT-INSPECTION.md) · [Sampled surface inspection and ordered fitted datum](SURFACE-INSPECTION.md) · [Sampled bore fitting, form and axis inspection](BORE-INSPECTION.md) · [Certified bounded sampled radial zone optimization](RADIAL-ZONE-OPTIMIZATION.md) · [Declared actual cylindrical size, material condition and paired radial inspection](FUNCTIONAL-SIZE-INSPECTION.md) · [Unified measurement datum and integrated quality inspection](QUALITY-INSPECTION.md) · [Manufacturing feedback and quality control](MANUFACTURING-QUALITY-CONTROL.md) |
-| Placement and paths | [Static assembly feasibility and spatial constraints](ASSEMBLY-FEASIBILITY.md) · [Bounded coaxial translation synthesis](COAXIAL-TRANSLATION-SEARCH.md) · [Assembly motion, collision detection and tool accessibility](ASSEMBLY-MOTION.md) · [Bounded assembly sequence and workspace search](ASSEMBLY-SEQUENCE-SEARCH.md) |
-| Structural analysis | [Material mechanics and structural load screening](STRUCTURAL-LOAD.md) · [Vertical panel strength and ideal buckling references](VERTICAL-PANEL-STRENGTH.md) · [Structural stiffness, load redistribution and racking screening](STRUCTURAL-STIFFNESS.md) |
-| Process and nesting | [Manufacturing process planning and machine constraints](MANUFACTURING-PROCESS-PLANNING.md) · [Panel nesting, cutting optimization and material utilization](CUTTING-OPTIMIZATION.md) · [Integrated multi-stock nesting and fixture constraints](INTEGRATED-NESTING-AND-FIXTURES.md) |
+The [versioned specialist index](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/README.md#specialist-and-historical-references) preserves the full specifications for older or separate workflows. For design work, start with [component geometry](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/COMPONENT-ASSEMBLY.md), [interfaces and processes](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/STRUCTURE-PROCESS.md) or [structural checks](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/STRUCTURAL-LOAD.md). Use the revision that produced an archived record to interpret its results.

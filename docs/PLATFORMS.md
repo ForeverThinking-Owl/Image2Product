@@ -1,6 +1,6 @@
 # Platform installation — 0.64.0-alpha.3
 
-See the [agent plugin workflow](AGENT-PLUGIN.md). Choose one integration per host. Install the portable plugin to a stable local folder before registration. For [live acceptance](INSTALL.md#live-session-acceptance), establish the Codex reference before evaluating WorkBuddy. Other integrations are outside this round. The session model is selected by the agent host.
+See the [agent plugin workflow](AGENT-PLUGIN.md). Choose one integration per host. Install the portable plugin to a stable local folder before registration. For [live acceptance](INSTALL.md#live-session-acceptance), start with WorkBuddy and DeepSeek. Verify other integrations separately. The session model is selected by the agent host.
 
 Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. Desktop entry points share the same local project journal. The desktop runs the project session, pinned calculations, engineering review, viewer, local storage, note handling and optional CAD export. Source builds require the pinned Core development dependency.
 

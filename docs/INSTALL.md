@@ -34,7 +34,7 @@ Use --no-open with --connect when no browser is available. A normal install open
 
 ## Live session acceptance
 
-First run Codex + GPT 6.3 Astra as the reference. After it passes, repeat in WorkBuddy + DeepSeek 4.1 Flash as the cost comparison. These are requested targets. Confirm availability and the selected model label in the host. An unknown or different model leaves that target unverified. The installer configures the connector only.
+Use WorkBuddy with DeepSeek for the first image-to-design acceptance run. Confirm that the host can see the attachment and record the actual model label. Test additional hosts separately with the same inputs. The installer configures the connector only.
 
 1. Use the same plugin build, Core pin, inputs and prompt in independent workspaces. Record host version, model label and build. Keep other hosts out of this comparison.
 2. In a fresh conversation, require the three registered Image2Project tools. Ask the agent to open the workspace and check the environment through i2p_project_continue. A missing tool stops the test. Never use a shell or another project as a substitute.

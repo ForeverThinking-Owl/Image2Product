@@ -30,6 +30,8 @@ Use Node 20+, Python 3.10+ and access to the pinned Core checkout. Install local
 
 ~~~sh
 npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+npm run version:check
+npm run sync:dsh-skill
 npm run build
 npm run verify
 node skills/image2project/scripts/image2project.mjs project-check
@@ -39,4 +41,27 @@ When using a local-only Core commit, the remote Git dependency may be unavailabl
 
 ## Engineering ownership
 
-The standalone Core service is a separate interface for operators. Its protocol and commands are documented in [Core](https://github.com/ForeverThinking-Owl/Image2Project-Core). See [execution boundaries](LOCAL-RUNTIME.md) for desktop behavior and [release verification](RELEASING.md) for packaging.
+Host adapters share one local project entry point. The Python session checks project identity, revision and request IDs under the journal lock. The plugin resolves project commands and proposed layouts. Core validates structured parameters and computes the bound engineering report. The desktop stores the verified report before publishing the revision. The [three-party review](COLLABORATIVE-REVIEW.md) combines a host assessment, plugin consistency checks and Core findings without rewriting the original design. A delivery must pass the complete inventory, quality and audit checks. A failed operation stays on this device.
+
+The standalone Core service is a separate interface for operators. Its protocol and commands are documented in [Core](https://github.com/ForeverThinking-Owl/Image2Project-Core). See [execution boundaries](LOCAL-RUNTIME.md) for desktop behavior and [release verification](#release-verification) for packaging.
+
+## Release verification
+
+Run the desktop build above from a clean checkout. Use Git, Node 20+ and Python 3.10+. Change the product version only for a release using `npm run version:set -- "$NEXT_VERSION"` before building. Run `npm run build:installer` for the installer ZIP. The build verifies the dependency, tool schemas and module hashes. Compare the manifest and installer digests across clean builds.
+
+### Stage a private release
+
+Use a clean checkout. For a verified export without Git metadata, supply I2P_CLIENT_REVISION with the full source commit. Choose a new absolute output directory outside the checkout.
+
+~~~sh
+npm run release -- --out "$OUTPUT"
+npm run release:verify -- --out "$OUTPUT" --verify "$RECEIPT_SHA256"
+~~~
+
+The output contains client/ and RELEASE.json. Retain the printed receipt SHA-256 independently. Verification checks that digest, the manifest, the Core identity, the installer and every package file without running transferred code. Check first launch, host registration, offline calculations, project isolation, measurements, review, export and tamper rejection before distributing. Release staging never publishes or deploys.
+
+### Rollout and recovery
+
+Run isolated protocol checks in a temporary workspace. Exercise the [installed host](INSTALL.md#live-session-acceptance) separately. Confirm project isolation, stale revision rejection, unchanged evidence after read-only reviews and local operation with sharing disabled.
+
+Before switching an installed host, retain its previous package, connector settings, complete Workspace and Config together. Verify a copy outside the live project store. Stop rollout on hash mismatch, changed historical checks, missing failure evidence, unrequested writes or unauthorized external traffic. Keep the failed copy for diagnosis. Reconnect the last verified compatible package using the host's normal approval process. Test older readers on a copy first. Preserve new advisory records even when an older viewer cannot display them. Never rewind a live project by rewriting its HEAD or re-signing historical artifacts.

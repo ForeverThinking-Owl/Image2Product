@@ -1,6 +1,6 @@
 # Image2Project
 
-Image2Project is a local industrial design plugin for a host agent. The desktop compares panel, beam-and-post and mixed support concepts for horizontal surfaces. Detailed project delivery covers panel furniture. Version `0.64.0-alpha.3` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
+Image2Project is a local industrial design plugin for a host agent. The host interprets a reference image, proposes a new design and reviews the result. The desktop supports panel furniture delivery and compares support structures for horizontal surfaces. Freeform furniture is still an MVP target. Version `0.64.0-alpha.3` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
 
 ## What to commit
 
@@ -8,11 +8,11 @@ Keep only files needed to build, run, maintain or explain the product. Keep pers
 
 ## Connect a desktop agent
 
-Use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). Verify the supplied installer against its trusted receipt. After authorization, connect one host. Use the host’s own model selection. The first image-to-design acceptance run targets WorkBuddy with DeepSeek. The example below shows the Codex connector.
+Use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). Verify the supplied installer against its trusted receipt. After authorization, connect one host. Use the host’s own model selection. The first image-to-design acceptance run targets WorkBuddy with DeepSeek. The example below connects WorkBuddy.
 
 ~~~sh
 node Image2Project-G44.mjs --verify
-node Image2Project-G44.mjs --connect codex
+node Image2Project-G44.mjs --connect workbuddy
 ~~~
 
 Respond to any trust prompt in the host. Start a new session if needed. Ask the agent to open the workspace. Its first call is `i2p_project_continue` with only `{"project_id":"workspace"}`. Use `workspace.access` for the browser launcher and `workspace.index` for the offline index. Keep the session URL private. See [host adapters](docs/PLATFORMS.md) for native, MCP and CLI options.
@@ -46,4 +46,4 @@ npm run verify
 npm run build:installer
 ~~~
 
-The build ships a verified subset of Core including Python modules, the catalog and the viewer. It produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/RELEASING.md) for version changes and artifact verification.
+The build ships a verified subset of Core including Python modules, the catalog and the viewer. It produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/CORE-SERVICE.md#release-verification) for version changes and artifact verification.

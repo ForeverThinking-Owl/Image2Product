@@ -1,6 +1,6 @@
 # Project installation and assembly review
 
-A complete [panel project](PROJECTS.md) includes an `i2p-installation/1.0` plan. It uses the placed rectangular parts, the actual contact graph, [fitting positions](FITTINGS.md), movement anchors and [drawing references](PROJECT-DRAWINGS.md). Part names never choose a procedure. The same planner accepts explicit connected panels. The separate reviewed [assembly scenario](ASSEMBLY-SEQUENCE-SEARCH.md) workflow remains available for staged routes with detailed receiving geometry.
+A complete [panel project](PROJECTS.md) includes an `i2p-installation/1.0` plan. It uses the placed rectangular parts, the actual contact graph, [fitting positions](FITTINGS.md), movement anchors and [drawing references](PROJECT-DRAWINGS.md). Part names never choose a procedure. The same planner accepts explicit connected panels. The separate reviewed [assembly scenario](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/ASSEMBLY-SEQUENCE-SEARCH.md) workflow remains available for staged routes with detailed receiving geometry.
 
 ## Open the guide
 
