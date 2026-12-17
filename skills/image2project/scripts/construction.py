@@ -2,7 +2,7 @@
 from copy import deepcopy
 import re
 
-from i2p_math.contracts import exact, require, finite, vector
+from panel_contract import exact, require, finite, vector
 from design_target import digest, label, part_links
 from candidate_geometry import point, resolve
 from design_target import panel_inputs

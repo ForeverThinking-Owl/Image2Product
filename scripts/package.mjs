@@ -1,7 +1,5 @@
 // Build local installable folders, never publish or upload them.
-import {createProjectService} from 'image2project-core'
-import {isDeepStrictEqual} from 'node:util'
-import { root as coreRoot, verifyCore } from 'image2project-core/integrity'
+import {compatibilityResources} from './compatibility.mjs'
 import { clientFiles, desktop } from './client-files.mjs'
 import { verifyRelease, sourceFilter } from './release.mjs'
 import fs from 'node:fs/promises'
@@ -18,18 +16,8 @@ export async function buildPackages(dist) {
   if (manifest.devDependencies['image2project-core'] !== 'git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+local.commit) {
     throw Error('Core dependency and lock disagree')
   }
-  const verifiedCore=new Set(await verifyCore(local))
-  const corePackage=JSON.parse(await fs.readFile(path.join(coreRoot,'package.json')))
-  if(corePackage.version!==local.version)throw Error('Core package version mismatch')
   await verifyRelease(root, version)
-  // Project input shapes track the installed engineering kernel.
-  const descriptor=(await createProjectService({runsRoot:root})).describe()
-  if(descriptor.version!==local.version || descriptor.protocol!==local.protocol)throw Error('Core protocol or version mismatch')
-  const live=descriptor.tools
-  const publicTools=JSON.parse(await fs.readFile(path.join(skill,'scripts/engineering.json'),'utf8'))
-  const shape=tools=>JSON.parse(JSON.stringify(tools.map(({name,inputSchema})=>({name,inputSchema})),
-    (key,value)=>key==='description'?undefined:value))
-  if(!isDeepStrictEqual(shape(live),shape(publicTools)))throw Error('Stale project schemas')
+  const clientResources=await compatibilityResources()
   const filter = await sourceFilter(root)
   async function copy(source, target) {
     await fs.cp(source, target, { recursive: true, filter })
@@ -39,28 +27,6 @@ export async function buildPackages(dist) {
     const folder = path.join(dist, name)
     await fs.mkdir(folder)
     return folder
-  }
-  // The exact dependency closure is reviewed separately from the full Core pin.
-  const {reviewRuntime}=await import(pathToFileURL(path.join(coreRoot,'src/industrial/product/studio.js')))
-  const viewer=JSON.stringify(await reviewRuntime())
-  async function clientResources(target){
-    for(const name of Object.keys(desktop.files)){
-      const relative='engine/domain/src/'+name
-      const dest=path.join(target,'kernel',name)
-      if(name!=='viewer.json'&&!verifiedCore.has(relative))throw Error('Unknown kernel member '+name)
-      await fs.mkdir(path.dirname(dest),{recursive:true})
-      if(name==='viewer.json')await fs.writeFile(dest,viewer)
-      else await fs.copyFile(path.join(coreRoot,relative),dest)
-    }
-    // Dependency files are outside the client's Git index. Only admit verified resources.
-    for(const [source,destination] of [['i2p_domain/contribution.py','i2p_domain/contribution.py'],
-                                        ['i2p_math/knowledge/catalog.json','catalog.json']]){
-      const relative='engine/domain/src/'+source
-      if(!verifiedCore.has(relative))throw Error('Unverified client resource '+source)
-      const file=path.join(target,destination)
-      await fs.mkdir(path.dirname(file),{recursive:true})
-      await fs.copyFile(path.join(coreRoot,relative),file)
-    }
   }
   async function copySkill(target, standalone = true) {
     await copy(skill, target)

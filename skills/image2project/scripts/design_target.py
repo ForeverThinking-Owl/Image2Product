@@ -29,7 +29,7 @@ def label(value):
 
 
 def validate(target):
-    from i2p_math.contracts import vector
+    from panel_contract import vector
     keys = {"subject","features","draft_only","acceptance"}
     require(type(target) is dict and keys<=set(target)<=keys|{"source_sha256"}
             and type(target["draft_only"]) is bool,

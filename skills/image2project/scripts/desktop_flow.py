@@ -1,8 +1,9 @@
 """Desktop request lifecycle, review and project read models. Session owns the write lock."""
 from dataclasses import dataclass
 
-from i2p_math.contracts import require, integer
-from i2p_domain.project_engineering import differences
+from panel_contract import require, integer
+from core_checks import PanelCalculations, configured
+from i2p_domain.project_engineering import differences, build
 from i2p_domain import engineering_review, experience_rules, panel_axes, project_coverage
 from i2p_domain.project_page import drawing
 from i2p_domain import project_stock, project_installation
@@ -222,7 +223,7 @@ class Proposal:
         return dict(self.design,created=created,image=image,initial_environment=environment)
 
 
-def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=False):
+def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=False,reference=None):
     """Validate a command against one locked desktop revision and stage its effects."""
     request,project_id,start = cmd.request,cmd.project_id,cmd.start
     action,text,command = cmd.action,cmd.text,cmd.digest
@@ -297,16 +298,23 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
         ref,prior = other.load()
         require(prior and prior["state"]=="REVIEWED", "Reuse needs a reviewed project")
         experience = dict(facts=prior["product_ir"]["facts"],identity=other.key+"/"+ref)
+    # Reads, retries and stale requests have already returned.
+    calculations = PanelCalculations(configured(), reference)
+
+    def evaluate(facts, look=None):
+        model = build(facts, look, calculations=calculations)
+        return model, engineering_review.review(model, rules)
+
     intent = {}
     if construction_change:
         require(not old.get("desktop_correction_scope"),"Construction changes exceed the recorded parameter scope")
-        ir,report = engineering_review.calculate(previous["facts"],rules,previous.get("appearance"))
+        ir,report = evaluate(previous["facts"],previous.get("appearance"))
         require(ir==previous and report["report_sha256"]==old["review_sha256"],
                 "Refresh engineering inputs before editing construction")
         checked = dict(status="PROPOSAL_ONLY")
     elif review or refresh:
         checked = old["intent"]
-        ir,report = engineering_review.calculate(previous["facts"],rules)
+        ir,report = evaluate(previous["facts"])
         saved = old["review_sha256"]
         if review and saved!=report["report_sha256"]:
             return dict(show(store,pin,old),ok=False,next="REFRESH",
@@ -328,7 +336,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
                 require(old and not text and not observations,"Use a separate trial edit")
                 mark_trial(facts,edits)
             project_remnants.resolve(repository,root,project_id,facts)
-            ir,report = engineering_review.calculate(facts,rules,previous.get("appearance"))
+            ir,report = evaluate(facts,previous.get("appearance"))
             checked = panel_axes.verify(previous,ir,intent)
         except ValueError as error:
             if not old:
@@ -355,4 +363,5 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
     claims = [r["claim"] for r in ir.get("materials",{}).get("stock",[]) if review and r["used"] and "claim" in r]
     if claims:
         project_remnants.check_sources(repository,root,ir)
+    calculations.bind(doc, report)
     return Proposal(doc,claims,report,rules)

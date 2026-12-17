@@ -11,7 +11,7 @@ import uuid
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from core_client import CalculationError
-from library import require, Projects as Journal, read, project_parent, directory, atomic, is_local, validate_record
+from library import packaged_scripts, require, Projects as Journal, read, project_parent, directory, atomic, is_local, validate_record
 
 ROOT, WORKSPACE = (Path(s).resolve(strict=True) for s in sys.argv[1:3])
 SPEC = json.loads(read(HERE/"desktop.lock.json"))
@@ -21,14 +21,7 @@ MARKER = ".local-core"
 
 def kernel():
     spec = SPEC
-    try:
-        base = directory(HERE,"kernel")
-    except FileNotFoundError:
-        root = HERE.parents[2]
-        require((root/"scripts/package.mjs").is_file(),"REINSTALL_DESKTOP_PACKAGE")
-        built = root/"dist/image2project-plugin/skills/image2project/scripts"
-        require((built/"kernel").is_dir(),"BUILD_DESKTOP_PACKAGE_FIRST")
-        base = directory(built,"kernel")
+    base = directory(packaged_scripts(), "kernel")
     files = spec["files"]
     # Reject extra modules, stale bytecode and links as well as modified dependencies.
     found = set()

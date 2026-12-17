@@ -13,7 +13,9 @@ import time
 if __name__=="__main__":
     os.umask(0o077)
 here = Path(__file__).resolve().parent
-sys.path.insert(0,str(here if (here/"i2p_domain").is_dir() else here.parents[2]/"node_modules/image2project-core/engine/domain/src"))
+sys.path.insert(0, str(here))
+from library import packaged_scripts
+sys.path.insert(0, str(packaged_scripts()))
 
 from i2p_domain.contribution import (VERSION, ROUTE, ORIGIN, LIMIT, decode, encode,
                                      fingerprint, record, require, submission)

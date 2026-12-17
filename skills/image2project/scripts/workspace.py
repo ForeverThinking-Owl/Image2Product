@@ -15,7 +15,7 @@ from urllib.parse import unquote
 
 ROOT, RUNS, CORE = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from library import Projects, project_parent, directory, read, atomic, review_file
+from library import packaged_scripts, Projects, project_parent, directory, read, atomic, review_file
 import collaborative_review as joint
 import local_consent
 from design_target import apply_solid_goals
@@ -46,9 +46,7 @@ def workspace_template():
     return template
 
 
-CATALOG = CORE/"catalog.json"
-if not CATALOG.exists():
-    CATALOG = CORE.parents[2]/"node_modules/image2project-core/engine/domain/src/i2p_math/knowledge/catalog.json"
+CATALOG = packaged_scripts()/"catalog.json"
 # Publish a versioned reference copy without replacing user notes or trusting edits.
 catalog_bytes = CATALOG.read_bytes()
 KNOWLEDGE = json.loads(catalog_bytes)["entries"]

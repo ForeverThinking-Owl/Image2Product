@@ -359,9 +359,8 @@ def machining(p,sheet,numbers,hardware,subset=False):
 def viewer():
     """Reuse the exact offline Three.js core already pinned by the desktop distribution."""
     here = Path(__file__).resolve().parent
-    base = here/"kernel"
-    if not base.exists() and (here.parents[2]/"scripts/package.mjs").is_file():
-        base = here.parents[2]/"dist/image2project-plugin/skills/image2project/scripts/kernel"
+    from library import packaged_scripts
+    base = packaged_scripts()/"kernel"
     lock = json.loads(read(here/"desktop.lock.json"))
     assets = json.loads(read(base/"viewer.json",lock["files"]["viewer.json"]))["assets"]
     source = "\n".join(read(here/name).decode().replace("\r\n","\n")

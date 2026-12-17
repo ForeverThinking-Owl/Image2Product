@@ -18,7 +18,7 @@ The optional field note action has no project authority. See [runtime dispatch](
 
 1. A native adapter, MCP stdio or CLI sends the request to the shared desktop scripts in `skills/image2project/scripts/`. `runtime.mjs` describes the host tools. `mcp.mjs` handles discovery, calls and cancellation over stdio. The loopback Web viewer has a separate process and purpose.
 2. `project.mjs` invokes the Python project entry point. `project.py` checks the pinned kernel files. `session.py` loads the selected project, verifies the revision under the local lock and coordinates the operation. `library.py` reads the journal and the engineering report bound to it.
-3. `desktop_command.py` checks request shape, selection identity and Web edit bindings before opening a project. Under the lock, `desktop_flow.py` stages transitions. `brief.py`, `brief_constraints.py` and `edit_scope.py` resolve language, persistent requirements and turn-scoped protections before calling Core with structured facts. `layout_policy.py` enforces the authorized edit scope. `design_loop.py` selects alternative batches from Core findings and traces each repair to the original design. Core validates the structured facts, derives geometry, checks constraints and verifies the resulting dimensions against the request. The desktop session commits a coherent revision. `decision.py` organizes next tasks and `design_memory.py` finds earlier methods to recheck.
+3. `project.mjs` validates the top-level types in the client-owned `engineering.json` contract. `desktop_command.py` checks request shape, selection identity and Web edit bindings. Under the project lock, `desktop_flow.py` stages the proposal. `brief.py` and `edit_scope.py` resolve language and protected fields. `panel_contract.py` and `i2p_domain/design_facts.py` bind units, provenance and revision. `i2p_domain/panel_axes.py` checks the effect of the edit. `panel_policy.py` handles provisional materials and joint choices. `i2p_domain/project_engineering.py` assembles the model with `project_structure.py` and `process_plan.py`. The report and the session commit use the same model.
 4. For a [stage review](COLLABORATIVE-REVIEW.md), `collaborative_review.py` composes the stage view and checks the separate host assessment history. Core's `engineering_review.quantitative_review` derives reproducible findings from the bound report and product model. Reading an existing design cannot silently attach a new rule pack or turn an observation into a verified measurement.
 5. `desktop_guide.py` and `guide_page.py` prepare the agent handoff and local overview. `workspace.py` inlines the stylesheet, labels, review controls and contribution code into `workspace.html`. The language switch uses `workspace-i18n.js`. The resulting index needs no external assets for those controls. Offline files retain their original bytes.
 6. On explicit export, `desktop_delivery.py` acquires the job for the reviewed revision. `project.py` prepares a CAD candidate outside the lock. Publication rechecks the job and revision, validates the receipt, composes documents and schedules, and verifies inventory before publishing a manifest. Specimen records keep a separate history.
@@ -41,15 +41,19 @@ The CLI, native adapter and MCP server use the process environment. Configure th
 
 | Mode | Behavior |
 | --- | --- |
-| `embedded` | Default without a URL. Use the pinned project runtime alone. Set explicitly to revert to this mode without deleting records. |
-| `compare` | Default with a URL. Recompute each selected job through both Core HTTP and the pinned standard implementation. Compare the complete results and the corresponding panel fields. |
-| `http` | Use HTTP for the probe and calculation receipts. Skip the extra standard replay. Still compare the returned values to any corresponding panel fields. The embedded project builder and original report are still required. |
+| `embedded` | Default without a URL. The client builds the model with the pinned numerical implementation. |
+| `compare` | Default with a URL. Use HTTP values in the model and independently compare each selected job to the pinned standard implementation. |
+| `http` | Use HTTP directly for the selected calculations without numerical replay. Remaining compatibility methods still run locally. |
 
-`project-check` tests the layer with a single beam case. Inspect `calculation.mode`. New panel revisions use `core_checks.py` to select equal openings, substrate dimensions, modeled shelf bending and material alternatives. Panel metrics require a supplied density. Local changes with fixed shelf origins skip the equal-opening assumption. Missing calculations do not gain evidence. Checks cover the panel submodel only.
+`project-check` tests a beam case. Inspect `calculation.mode`. A new revision gets one capability snapshot and one shared deadline. The desktop sends only method, version and numerical inputs. Matching jobs share a result within that proposal. The caller verifies algorithm, engine, backend, units, digests, ordering and success. Compare mode checks full results with relative tolerance 1e-11 and absolute tolerance 1e-12, exact labels and ordering, and no change in the deflection limit verdict. Both HTTP modes verify that the returned openings and blanks fit their declared spans and edge builds.
 
-`core_client.py` negotiates `i2p-calculation/1` and method versions before sending batches. Each request contains only algorithm, version and numerical inputs. Identical jobs share a result within one revision. The client checks backend, digests, units, order and success before publication. Numeric comparisons use relative tolerance 1e-11 and absolute tolerance 1e-12. A changed deflection limit verdict still fails. Labels, field sets and array order must match exactly.
+1. Compute the base opening before placing dividers. Local size overrides keep the original origins. Use the resulting individual openings for an unequal layout.
+2. Batch substrate dimensions before planning cuts and drawings. Only supplied density permits a supplemental panel mass estimate.
+3. Batch eligible beam cases and material alternatives before deriving margins, checks and recommendations. Preserve missing inputs and conditional load assumptions. Unsupported solid features stay outside this panel review.
 
-Read `core_calculations` on the project response. Guided output summarizes the recorded comparison. Full output and the immutable revision retain result and input digests, provenance, engine identity, units and target bindings alongside the reviewed model and report digests. Reading a saved receipt is offline and says nothing about current service availability. If a selected check fails, `CHECK_CORE` reports pending work without advancing HEAD. Restore the service or resolve the mismatch, resume the current revision and retry the intended edit. There is no automatic fallback to embedded calculations or Cloud.
+`core_calculations.phase` is `MODEL_BUILD` for new receipts. Earlier receipts remain readable as `PRE_COMMIT` in guided summaries. Full records retain the raw result and its hash, input hash, units, provenance, backend, method version, engine digest and target bindings beside model and report hashes. Panel values use floating-point dimensions to preserve historical drawing hashes across JSON integer spellings. An archived receipt gives no indication of current service availability. Missing jobs produce no evidence.
+
+`CHECK_CORE` leaves the current revision unchanged. Resolve the service failure or mismatch and resume before retrying. No silent fallback to embedded execution or Cloud occurs. Read-only history, trial searches and audit replay do not require a live listener. A failed engineering criterion may be recorded on a draft and cannot authorize production.
 
 ### Candidate studies
 
@@ -125,18 +129,28 @@ Use the build manifest and installer digest to identify a desktop build. A sourc
 
 ## Desktop build
 
-Use Node 20+, Python 3.10+ and access to the pinned Core checkout. Install local CAD dependencies separately if required.
+Use Node 20+ and Python 3.10+. Local CAD dependencies are separate. For a checkout without `node_modules`, point `I2P_COMPAT_SCRIPTS` at the absolute scripts directory of a compatible desktop distribution. A directory containing only the files listed under `files` (relative to `kernel/`) and `resources` (relative to the scripts root) in `desktop.lock.json` also works.
+
+~~~powershell
+$env:I2P_COMPAT_SCRIPTS = (Resolve-Path "../previous/skills/image2project/scripts").Path
+node scripts/version.mjs
+node scripts/build.mjs
+node scripts/build.mjs --verify
+~~~
+
+Use the actual previous package location. `scripts/compatibility.mjs` reads allowlisted bytes and checks all SHA-256 digests before packaging. It never executes scripts from that input. A missing or modified file stops the build. The public project schemas ship with Image2Project and are checked against the client entry points.
+
+For a first build without those resources, leave `I2P_COMPAT_SCRIPTS` unset and supply the exact development dependency declared in `package.json`. The bootstrap verifies the original Core package and produces the same resource set. Keep the lock unchanged when updating client code.
 
 ~~~sh
 npm install --ignore-scripts --no-audit --no-fund --no-package-lock
 npm run version:check
-npm run sync:dsh-skill
 npm run build
 npm run verify
 node skills/image2project/scripts/image2project.mjs project-check
 ~~~
 
-When using a local-only Core commit, the remote Git dependency may be unavailable. Export that exact committed tree into `node_modules/image2project-core` without symlinks before building. Retain the source commit so the pin can be reproduced. The build checks the dependency commit and runtime digest in desktop.lock.json, the domain file hashes and the engineering schemas. The distribution contains the selected runtime files. Installation requires no Core checkout or engineering account.
+The optional package bootstrap and compatibility input are build-time choices. The desktop still ships compatibility files. Neither build mode starts the HTTP listener or switches the running host.
 
 ## Release verification
 

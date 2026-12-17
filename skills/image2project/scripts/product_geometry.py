@@ -1,7 +1,7 @@
 """One local solid and right-handed placement per engineering part, in millimetres."""
 from itertools import product
 from math import hypot, sin, cos, radians
-from i2p_math.contracts import exact, finite, require, vector
+from panel_contract import exact, finite, require, vector
 from i2p_math.geometry.assembly_pose import add, cross, dot, mul, sub
 from i2p_domain.components import validate_profile
 from design_target import digest

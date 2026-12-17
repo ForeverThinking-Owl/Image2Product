@@ -39,10 +39,15 @@ const local = [
   'collaborative_review.py','design_target.py','construction.py','candidate_geometry.py','product_geometry.py','geometry_worker.py','geometry_review.py','geometry-view.html','candidates.py','construction_view.py','local_consent.py','review_view.py','layout_policy.py',
   'design_memory.py','design_loop.py','concepts.py','concept_view.py','decision.py','decision_view.py',
   'client-digest.mjs','inspection.py','inspection.mjs','engineering.json','library.py',
-  'i2p_domain/contribution.py','catalog.json','contribute.py','local.mjs',
+  'panel_contract.py','panel_policy.py','i2p_domain/__init__.py','i2p_domain/design_facts.py',
+  'i2p_domain/project_engineering.py','i2p_domain/project_structure.py','i2p_domain/process_plan.py','i2p_domain/panel_axes.py',
+  ...Object.keys(desktop.resources),'contribute.py','local.mjs',
   'workspace.html','workspace.css','workspace-labels.js','workspace-review.js','workspace-field.js',
   'workspace-i18n.js','workspace.py'
 ]
+for(const name of local){
+  if(Object.hasOwn(desktop.files,name))throw Error('Duplicate desktop and compatibility module: '+name)
+}
 const programs = [...local,'image2project.mjs','mcp.mjs','runtime.mjs','software-mcp.mjs']
 const instructions = ['SKILL.md','references/workflow.md']
 const under = (prefix, names) => names.map(name => prefix + name)
@@ -77,14 +82,18 @@ export async function clientFiles(folder) {
       const guide = path.basename(folder)==='image2project-plugin' && name==='docs/LOCAL-RUNTIME.md'
       if (!entry.isFile() || (!expected.delete(name) && !guide)) throw Error('Unexpected client file: '+name)
       const member = name.split('scripts/kernel/')[1]
-      if (member || entry.name==='desktop.lock.json') {
+      const extra=desktop.resources[name.split('scripts/')[1]]
+      if (extra) {
+        if (createHash('sha256').update(await fs.readFile(path.join(folder,name))).digest('hex')!==extra)
+          throw Error('Unverified desktop resource: '+name)
+      } else if (member || entry.name==='desktop.lock.json') {
         const body=await fs.readFile(path.join(folder,name))
         if (member
           ? createHash('sha256').update(body).digest('hex')!==desktop.files[member]
           : !isDeepStrictEqual(JSON.parse(body),desktop)) throw Error('Unverified desktop component: '+name)
       } else if (/\.(?:py|m?js)$/.test(name)) {
         const code = await fs.readFile(path.join(folder,name),'utf8')
-        if (['core_client.py','core_checks.py','library.py','desktop_command.py','layout_policy.py'].includes(entry.name)
+        if (['core_client.py','core_checks.py','panel_contract.py','panel_policy.py','library.py','desktop_command.py','layout_policy.py'].includes(entry.name)
             && /^\s*(?:from|import)\s+i2p_/m.test(code)) throw Error('Unexpected embedded dependency: '+name)
         const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bzipfile\b/
         const coreImports=/\bcadquery\b|i2p_application|i2p_storage|i2p_connectors/

@@ -27,6 +27,15 @@ export async function verifyRelease(root, version) {
     if (view === 'project' && tools.some(t => ![...release.projects.tools,release.contribution_tool].includes(t.name))) {
       throw Error('Unexpected project entry point')
     }
+    for(const [tool,field,type] of [['i2p_project_start','brief','string'],['i2p_project_continue','project_id','string']]){
+      const schema=tools.find(t=>t.name===tool)?.inputSchema
+      if(schema?.type!=='object'||schema.additionalProperties!==false||!schema.required?.includes(field)||
+         schema.properties?.[field]?.type!==type||schema.properties?.changes?.type!=='object'||
+         schema.properties?.observations?.type!=='object'||
+         (tool==='i2p_project_continue'&&schema.properties?.expected_revision?.type!=='integer')){
+        throw Error('Invalid desktop project schema: '+tool)
+      }
+    }
     if (tools.some(t => t.annotations.openWorldHint !== (t.name===release.contribution_tool))) {
       throw Error('Unexpected external access annotation in ' + view)
     }

@@ -33,7 +33,6 @@
     "i2p_connectors/adapters/structure_engine.py": "93e9bd5b30378acc76a5249b053060cb00b3bd8666137f65dbf8ceee8ddbdb97",
     "i2p_connectors/adapters/structure_package_engine.py": "281340bf7ec05794ff4eface77288cfdd50b1557828aaae3464d26b5901d98b9",
     "i2p_connectors/adapters/structure_process.py": "aced98d7f600a80fbb42be97aa840c323603b7e972142772443f0ef401071ef3",
-    "i2p_domain/__init__.py": "9549ab8112c19d4084cb3d15184f2593b704aba9c3396e69e999cb8dd740599c",
     "i2p_domain/assembly_guide.py": "d22b7ec2e55f680f37b548ec90889a13dc6f1710d357998da0636f1b46d777d3",
     "i2p_domain/assembly_model.py": "c2fd0dc26b5e4da0ff9ebdbdb0ee250a885cd483d15efb229b52a97b99056b64",
     "i2p_domain/components.py": "384dbb27a4f0224996fe8e817a08737b95f7f3d301d5c444e1b8671bb1715ad5",
@@ -41,7 +40,6 @@
     "i2p_domain/contracts.json": "3fdb302f71df1833a70d2080bdf30dce6dcce21b8d8627243b30ad322f75a576",
     "i2p_domain/contracts.py": "8fab87099e30fa503e367721c8a4be89d275709b12602e0b7ac20f0f4989ce9c",
     "i2p_domain/design.py": "ec46f9509bdb1e37e706a7b03f44370918606cba2f20949343bb4a7acadd945e",
-    "i2p_domain/design_facts.py": "c4c11726b4368f9fda0bfe709bc1d017a43919a1b075c8b6d134e352d0ee4610",
     "i2p_domain/design_knowledge.py": "10499b843f7ae37cb630a4ba593c9310a12b8027486f5064ba3b7abf96774ea6",
     "i2p_domain/design_optimization.py": "f26c2146f3449c9ef885b540f4feb93a5fc05277cc3b84cb63e58ae2c4fa5960",
     "i2p_domain/design_requirements.py": "55f47d88f30a6031bb7aec722fa221a28089158ae2b825692d38d9b204dbccc5",
@@ -55,9 +53,7 @@
     "i2p_domain/material_plan.py": "712e9a9689a9ed5689bac5191a0513dda6c44981ad5154c64a37e2b5ad472baa",
     "i2p_domain/mesh_formats.py": "21ed61f686b73ae7c15c16d12c1261a930788860ececbebd8cda6654531e3375",
     "i2p_domain/mesh_geometry.py": "273ae3244f5bbf5407cf48343dbefb612edf6f2fea8903abdc2e7982782886e9",
-    "i2p_domain/panel_axes.py": "f10fffbe9025884a42f6f3829ee9d863acbeb29cd309e696946b6cead1e21e97",
     "i2p_domain/process_catalog.json": "957c4567783abfd588c8b4fe1fe2b1836d39eb7c3dff1d17e6903efb32375917",
-    "i2p_domain/process_plan.py": "757055f78280fb07fccdbfaee2c5a3940a0356a146671d65e15cec1609af7c10",
     "i2p_domain/project_appearance.py": "6de47f1403227fab96de96b188a2d74bd3f5271f7854ce631d2bfcec9454da29",
     "i2p_domain/project_audit.py": "b0b3a69a914767aded073bc21a69e70ad49e30ccba6126752147fc7ae49d319a",
     "i2p_domain/project_audit_page.py": "cdecff031e418472a02b8991d79099e05efdd7ad5cba00fc096428407050f143",
@@ -65,7 +61,6 @@
     "i2p_domain/project_cost.py": "60d5984564478bcceabb0fb7e4f53ed0f3fd1094326394751884ae5b5c1b94a8",
     "i2p_domain/project_coverage.py": "d841197d9057c0ded7a4111e116d9dd70506daa00f86988bc74550be46c54677",
     "i2p_domain/project_drawings.py": "8014721c5840a8f0d3083740d5717372130e615b9357992fcd4cad251ce2e114",
-    "i2p_domain/project_engineering.py": "74a049ba1060ff4cff1730c8979db259e5fd703e36e8b4129f5b541aeba7e1c8",
     "i2p_domain/project_features.py": "f647a2d81f53ea3787899a1214baf2c528ad8b338b5a6309d67647ee98fe5352",
     "i2p_domain/project_fittings.py": "ebc58898cb3fcba4ac4af914034d47856784b470979d8fcc5b50cc8df43cb46d",
     "i2p_domain/project_inspection.py": "482726c6eb2a46fe2e55df901f2bbc90b0fa05ac5d8b771128d3eb9b2fd68eed",
@@ -77,7 +72,6 @@
     "i2p_domain/project_sheets.py": "062976763620bfd76703126c525b748a66ba3004e45c467a88d426c5fc835466",
     "i2p_domain/project_stock.py": "3125bce02c361c8f7700d5b0e448f6b4947b12b6ac3500ef5593d4d4ecb6f1d6",
     "i2p_domain/project_stock_page.py": "f09bf7d0548c2ebd2a002f4e4cf665a4e10821a043fc2de7e7b9c46d510836fb",
-    "i2p_domain/project_structure.py": "88f55adde422dc7a8f1196489e5161178a7a81c5390adef6d05f1f7317dab5b2",
     "i2p_domain/quality_control.py": "02e18fdb25fd5d39354f2c550b674b1d15889ab07014bd7251812faa6e373e74",
     "i2p_domain/sources.py": "049876e449746a59f7f4cb10165726189f4c4a3bf6ea5a637185a661342c697e",
     "i2p_domain/structural_reasoning.py": "a66815f7cd36dae9f4d29da4da9600b40b3bca4e45027207c08dde118979bbe3",
@@ -155,5 +149,9 @@
     "i2p_storage/projects.py": "88d693ab64c709af63581c37c2fe342d301f4a5c60d82abb811198d1ec1bf038",
     "i2p_storage/revisions.py": "8bcf5dbc6fbc3b1b76e499f8aad187eeb9f5ea45c3d498aa628a4e46526f460f",
     "viewer.json": "d886161f1c8ff22d50524a0e6cfb9849db6e0cdf48e6d2fd462ee8142ab162f4"
+  },
+  "resources": {
+    "catalog.json": "60040dd719c63e7d249ebb570cc3b54f71a0a0da27c01af7869eb92fce0597a9",
+    "i2p_domain/contribution.py": "a1abf1859a58f83b1753024119b1bc06419cee4dce18d29a14436678f8b63f33"
   }
 }

@@ -24,7 +24,7 @@ UNITS = {
 LIMIT = 2 * 1024 * 1024
 
 
-class CalculationError(ValueError):
+class CalculationError(RuntimeError):
     """An incomplete check must not advance the journal."""
 
     def __init__(self, code, **context):
@@ -106,8 +106,7 @@ class CoreClient:
         finally:
             conn.close()
 
-    def calculate(self, jobs, reference=None):
-        """Return verified receipts in request order. Never reuse a result across revisions."""
+    def connect(self):
         self.deadline = monotonic() + 15
         caps = self.request("/api/v1/capabilities")
         self.engine = caps.get("engine_sha256")
@@ -123,6 +122,14 @@ class CoreClient:
         for row in caps["algorithms"]:
             require(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] not in methods)
             methods[row["id"]] = row
+        self.methods = methods
+        self.batch_size = size
+
+    def calculate(self, jobs, reference=None):
+        """One capability snapshot and deadline across all phases of this proposal."""
+        if not hasattr(self, "methods"):
+            self.connect()
+        methods, size = self.methods, self.batch_size
         requests = []
         for name, inputs in jobs:
             method = methods.get(name, {})
@@ -162,6 +169,11 @@ class CoreClient:
         for field in UNITS[name]:
             number = result.get(field)
             require(type(number) in (float, int) and 0 <= number <= sys.float_info.max)
+        if name == BEAM:
+            require(isinstance(result.get("assumptions"), list) and result.get("release") == "NONE" and
+                    result.get("authority") == "ENGINEERING_ESTIMATE")
+        if name in (OPENING, BLANK):
+            require(all(result[key] > 0 for key in UNITS[name]))
         if self.mode == "compare":
             require(reference is not None, "CORE_REFERENCE_REQUIRED")
             compare(result, reference(name, inputs), name)

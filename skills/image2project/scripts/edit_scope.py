@@ -3,7 +3,7 @@ import re
 from decimal import Decimal
 
 from library import require
-from i2p_domain.panel_axes import AXES
+from panel_contract import AXES
 from i2p_domain.project_appearance import describe
 
 NUMBER = r"(-?\d+(?:\.\d+)?)"

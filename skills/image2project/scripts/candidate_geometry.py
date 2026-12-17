@@ -2,7 +2,7 @@
 from itertools import combinations
 from math import dist
 
-from i2p_math.contracts import exact, finite, require, vector
+from panel_contract import exact, finite, require, vector
 from i2p_math.geometry.assembly_motion import swept_overlap
 from i2p_math.geometry.topology import graph
 from design_target import dependencies, digest

@@ -14,10 +14,9 @@ import uuid
 from i2p_connectors.adapters.cadquery_adapter import candidates, run_process
 from i2p_domain.mesh_formats import glb_panels
 from i2p_math.geometry.assembly_pose import sub, cross
-from i2p_math.contracts import require
 from i2p_math.precision import format_number
 from design_target import digest, evaluate_goal, solid_counts
-from library import encode, read, atomic, review_file
+from library import require, encode, read, atomic, review_file
 from review_view import I18N
 import local_consent
 

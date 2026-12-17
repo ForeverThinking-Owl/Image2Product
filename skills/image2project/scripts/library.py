@@ -6,11 +6,23 @@ import tempfile
 import hashlib
 import math
 import re
+from pathlib import Path
 
 
 def require(value, message="Invalid local asset"):
     if not value:
         raise ValueError(message)
+
+
+def packaged_scripts():
+    here = Path(__file__).resolve().parent
+    if (here/"kernel").is_dir():
+        return here
+    root = here.parents[2]
+    require((root/"scripts/package.mjs").is_file(), "REINSTALL_DESKTOP_PACKAGE")
+    built = root/"dist/image2project-plugin/skills/image2project/scripts"
+    require((built/"kernel").is_dir(), "BUILD_DESKTOP_PACKAGE_FIRST")
+    return built
 
 
 def encode(value):

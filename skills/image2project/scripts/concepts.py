@@ -1,7 +1,7 @@
 """Functional brief -> support graphs -> revision-bound conditional concept study."""
 from itertools import product
 
-from i2p_math.contracts import finite, integer, require
+from panel_contract import finite, integer, require
 from i2p_domain import concept_review
 from i2p_domain.design import fingerprint
 

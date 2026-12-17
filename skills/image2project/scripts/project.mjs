@@ -12,7 +12,17 @@ const MiB=1024*1024
 
 function validInput(tool,args,extra=[]){
   if(!tool||!args||typeof args!=='object'||Array.isArray(args))return false
-  if(Object.keys(args).some(k=>!extra.includes(k)&&!Object.hasOwn(tool.inputSchema.properties,k)))return false
+  const {required,properties}=tool.inputSchema
+  if(required.some(k=>!Object.hasOwn(args,k)))return false
+  for(const [key,value] of Object.entries(args)){
+    if(extra.includes(key))continue
+    if(!Object.hasOwn(properties,key))return false
+    const {type,minimum,maxLength}=properties[key]
+    if(type==='integer'){
+      if(!Number.isSafeInteger(value)||value<minimum)return false
+    }else if(typeof value!==type || value===null || Array.isArray(value))return false
+    if(type==='string'&&maxLength!==undefined&&[...value].length>maxLength)return false
+  }
   // No local paths, attachments, transcripts or credentials in nested open records.
   function clean(v,keys=[]){
     if(tool.name==='i2p_project_continue'&&keys.length===3&&keys.join('.')==='inspection.acquisition.csv'){

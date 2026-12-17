@@ -154,7 +154,6 @@ class Session:
         env = app.project_guide.public_environment(self.env) if cmd.start else old["initial_environment"]
         doc = proposal.record(delivery.now(),None if cmd.start else old["image"],env)
         report = proposal.report
-        core_checks.bind(doc, report, self.reference)
         # Keep private rule details out of exported project.json. Write the immutable
         # evidence first. An interruption can leave an unreferenced report, never a
         # published revision pointing to a partial report.
@@ -178,7 +177,7 @@ class Session:
 
     def plan(self,store,pin,doc,cmd,*,trial=False):
         return app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
-                               self.guided,policy=self.rules,trial=trial)
+                               self.guided,policy=self.rules,trial=trial,reference=self.reference)
 
     def study(self,store,ir,report,rules,revision,options,prior=()):
         ir = design_target.panel_inputs(ir)
