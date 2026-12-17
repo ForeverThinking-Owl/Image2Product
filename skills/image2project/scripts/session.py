@@ -167,11 +167,12 @@ class Session:
         doc.update(desktop_core=self.core,review_sha256=report["report_sha256"],review_file_sha256=digest)
         from geometry_contract import seal
         seal(doc,report)
+        from geometry_review import prepare_edit, protect_edit
+        baseline = prepare_edit(store,old,doc)
         page = delivery.desktop_review(doc,self.viewer,delivery.page)
         doc["page_sha256"] = sha(page)
         data = encode(doc)
-        from geometry_review import protect_edit
-        protect_edit(store,old,doc,sha(data))
+        protect_edit(store,baseline,doc,sha(data))
         pin = store.commit(data,page,proposal.claims)
         result = self.show(store,pin,doc)
         if cmd.action in command.APPROVE and doc["state"]!="REVIEWED":

@@ -78,14 +78,25 @@ def validate(target):
     groups = [r["kind"] for r in rows if r["critical"] and r["kind"] in PANEL_ROLES]
     require(len(groups)==len(set(groups)), "Use one required group per panel role with its total count")
     acceptance = target["acceptance"]
-    require(type(acceptance) is dict and set(acceptance)=={"use","adaptation","goals"}
+    require(type(acceptance) is dict and {"use","adaptation","goals"}<=acceptance.keys()<={"use","adaptation","goals","front_use","locked_features"}
             and label(acceptance["use"]) and label(acceptance["adaptation"])
             and type(acceptance["goals"]) is list and 1<=len(acceptance["goals"])<=16,
             "Specify the new use, intended adaptations and measurable design goals")
+    locks = acceptance.get("locked_features",[])
+    require(type(locks) is list and all(type(k) is str and k in used for k in locks)
+            and len(locks)==len(set(locks)), "Lock only distinct observed features")
+    if "front_use" in acceptance:
+        use = acceptance["front_use"]
+        require(type(use) is dict and set(use)=={"feature","modes"},"Bind the requested uses to a front zone")
+        zone = next((r for r in rows if r["id"]==use["feature"] and "seams_mm" in r),None)
+        require(zone and type(use["modes"]) is list and len(use["modes"])==zone["count"]
+                and all(m in ("SLIDE","FIXED","PROPOSE") for m in use["modes"]),
+                "Use SLIDE, FIXED or PROPOSE for each visible band, bottom to top")
     for goal in acceptance["goals"]:
         identify(goal)
         metric, value = goal.get("metric"),goal.get("value")
-        require(set(goal)=={"id","label","metric","operator","value"}
+        require({"id","label","metric","operator","value"}<=goal.keys()<={"id","label","metric","operator","value","basis"}
+                and goal.get("basis","HOST_PROPOSAL") in ("HOST_PROPOSAL","USER_REQUIREMENT")
                 and type(metric) is str and metric in (*AXES,*COUNTS,"part_count","clear_height_mm","storage_count","rimmed_tray_count","clear_depth_mm","travel_mm")
                 and goal["operator"] in ("eq","min","max") and type(value) in (float,int)
                 and 0<value<=100000 and (metric.endswith("_mm") or type(value) is int),

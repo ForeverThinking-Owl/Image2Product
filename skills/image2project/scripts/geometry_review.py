@@ -18,7 +18,8 @@ from cad_checks import check_glb
 from i2p_domain.mesh_formats import glb_panels
 from i2p_domain.mesh_geometry import sub, cross
 from display import format_number
-from design_integrity import cover_checks, storage_checks, regressions
+from design_integrity import (cover_checks, storage_checks, regressions, front_checks,
+                              translation_baseline, translation_check, feature_locks)
 from design_target import digest, evaluate_goal, solid_counts
 from library import require, encode, decode, read, atomic, review_file
 from review_view import I18N
@@ -98,6 +99,8 @@ def assess_design(geometry,features,report,goals):
             issue("CHECK_OPENING",[k],status=o["status"],obstructions=o.get("obstructions",[]))
     metrics = {g["metric"] for g in goals}
     storage = "drawer" in required or bool({"storage_count","clear_depth_mm","travel_mm"} & metrics)
+    plan = geometry.get("front_plan") or geometry["basis"]["acceptance"].get("front_use",{})
+    storage = storage or "SLIDE" in plan.get("modes",[])
     groups = set()
     moves = report["motions"]
     moving = {k for move in moves for k in move["parts"]}
@@ -112,6 +115,9 @@ def assess_design(geometry,features,report,goals):
                 issue("CONTACT_UNVERIFIED",j["parts"],joint=j["id"])
         else:
             issue("JOINT_REVIEW",j["parts"],joint=j["id"],gap_mm=j["gap_mm"])
+            pose = j.get("fit",{}).get("orientation")
+            if pose and not pose["met"]:
+                issue("JOINT_ORIENTATION",j["parts"],joint=j["id"],orientation=pose)
 
     def reachable(seeds,allowed):
         joined = seeds & allowed
@@ -171,6 +177,7 @@ def assess_design(geometry,features,report,goals):
             issue("STORAGE_COUNT",drawers,expected=max(1,expected),actual=values["storage_count"])
     if "rimmed_tray_count" in metrics and trays-usable:
         issue("TRAY_RIM",trays-usable)
+    report["fronts"] = front_checks(geometry,report,supported,groups,attached,issue)
     report["storage"] = storage_checks(geometry,report,groups,values,issue)
     report.update(traces=traces,findings=findings,function_counts=values)
     return values
@@ -189,6 +196,7 @@ def review_data(doc,pin,geometry,report):
         row.update(profile=p["profile"]["type"],dimensions=dimensions(p["size_mm"]),
                    bounds=report["bounds_mm"][row["id"]],material=p["material"],process=p["process"])
     report["source_sha256"] = geometry.get("source_sha256")
+    report["locked_features"] = feature_locks(geometry)
     report["pending"].append("TOOL_ACCESS_AND_TOLERANCES")
     if any(m["status"]=="SAMPLED_CLEAR" for m in report["motions"]):
         report["pending"].append("CONTINUOUS_MOTION")
@@ -207,6 +215,10 @@ def review_data(doc,pin,geometry,report):
     for goal in report["goals"]:
         if goal["status"]!="MET":
             report["findings"].append(dict(code="GOAL_"+goal["status"],goal=goal["id"],parts=[]))
+    if "translation" in doc:
+        check = translation_check(doc["translation"],geometry,report["bounds_mm"])
+        report["translation"] = check
+        require(check["met"],"Translation violates the locked shape, position or reference frame")
     if report["findings"] and report["status"]=="REVIEW_REQUIRED":
         report["status"] = "DESIGN_REVISION_REQUIRED"
     report["pending"].append("HOST_VISUAL_COMPARISON")
@@ -377,6 +389,10 @@ def build(doc,pin):
         require(area(joint.get("contact_mm2")),"Missing contact area. Check the Core CAD service")
         link = geometry["connections"][joint["id"]]
         require(joint["parts"]==link["parts"], "Wrong joint members")
+        if "frames" in link.get("fit",{}):
+            pose = joint.get("fit",{}).get("orientation",{})
+            require(type(pose.get("met")) is bool and pose.get("limit_deg")==link["fit"]["angle_deg"]
+                    and (pose["met"] or joint["status"]=="DATUM_FAILED"),"Missing orientation evidence")
         joint["method"] = link["method"]
     members = []
     for key in sorted(inputs["parts"]):
@@ -412,7 +428,9 @@ def summary(report,files):
                 interference=report["interference"],motions=report["motions"],interfaces=report["interfaces"],goals=report["goals"],
                 findings=report.get("findings",[]),openings=report["openings"],
                 **{key:report[key] for key in ("storage_litres",) if key in report},
+                translation=report.get("translation"),fronts=report.get("fronts",[]),
                 covers=report.get("covers",[]),storage=report.get("storage",[]),
+                locked_features=report.get("locked_features",{}),
                 traces=report.get("traces",[]),function_counts=report.get("function_counts",{}),
                 envelope_mm=report["envelope_mm"],pending=report["pending"],files=files)
 
@@ -449,19 +467,33 @@ def snapshot(store,doc,pin,mode,report,assets):
     return summary(report,{k:str(folder/k) for k in assets})
 
 
-def protect_edit(store,old,doc,pin):
+def prepare_edit(store,old,doc):
     # An explicit restore intentionally chooses its own baseline and carries no review.
     if not old or not old["product_ir"].get("geometry") or not doc["product_ir"].get("geometry"):
         return
     if "restore_revision" in doc["turn"].get("construction_edit",{}):
         return
     parent = doc["parent"]
+    prior_locks = feature_locks(old["product_ir"]["geometry"])
+    current_locks = feature_locks(doc["product_ir"]["geometry"])
+    for ref,record in prior_locks.items():
+        require(record and current_locks.get(ref)==record,"Edit rejected. Locked feature changed: "+ref)
     before = None
     if (store.folder/("review-geometry-"+parent)).exists():
         before,_ = local_consent.geometry_report(store.folder,parent,old)
-    if not before or "covers" not in before or "storage" not in before:
+    if not before or "fronts" not in before or "locked_features" not in before:
         before,_ = build(old,parent)
+    edit = doc["turn"].get("construction_edit",{})
+    if "delta_mm" in edit:
+        doc["translation"] = translation_baseline(old,doc,before,edit)
+    return before
+
+
+def protect_edit(store,before,doc,pin):
+    if before is None:
+        return
     after,assets = build(doc,pin)
-    failed = regressions(before,after)
+    edit = doc["turn"].get("construction_edit",{})
+    failed = regressions(before,after,reconfigure="front_modes" in edit)
     require(not failed,"Edit rejected. Revision unchanged. Resolve together: "+" / ".join(failed[:10]))
     snapshot(store,doc,pin,"review",after,{k:assets[k] for k in ("index.html","checks.json")})

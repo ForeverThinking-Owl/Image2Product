@@ -63,7 +63,8 @@ function labels(){
  for(const g of data.goals){
   const line=document.createElement('div'),unit=g.metric.endsWith('_mm')?' mm':''
   const state=zh?{MET:'已满足',NOT_MET:'未满足',UNKNOWN:'待核验'}[g.status]:g.status
-  line.textContent=g.label+' '+{eq:'=',max:'≤',min:'≥'}[g.operator]+' '+g.value+unit+' · '+text('Actual ','实测 ')+(g.actual==null?'—':Number(g.actual.toFixed(6))+unit)+' · '+state
+  const basis=g.basis==='USER_REQUIREMENT'?text('User requirement','用户要求'):g.basis==='HOST_PROPOSAL'?text('Host proposal','宿主提案'):text('Design goal','设计目标')
+  line.textContent=basis+' · '+g.label+' '+{eq:'=',max:'≤',min:'≥'}[g.operator]+' '+g.value+unit+' · '+text('Actual ','实测 ')+(g.actual==null?'—':Number(g.actual.toFixed(6))+unit)+' · '+state
   $('goals').appendChild(line)
  }
  const list=$('functions')
@@ -74,8 +75,20 @@ function labels(){
   if(warning)line.style.color='#9d421a'
   list.appendChild(line)
  }
+ for(const [ref,parts] of Object.entries(data.locked_features||{}))
+  note(text('Locked geometry ','锁定几何 ')+ref+' · '+Object.keys(parts).join(', '))
  for(const trace of data.traces||[]){
   note(trace.feature+' · '+(trace.aligned?text('Seam layout follows host trace','分缝与宿主标注对应'):text('Recheck seam alignment','分缝未对齐'))+' · '+text('Compare silhouette with the photo','请对照原图复核整体轮廓'),!trace.aligned)
+ }
+ const modeName=k=>zh?({FIXED:'固定',SLIDE:'抽拉',PROPOSE:'由宿主提案',UNVERIFIED:'待核验'}[k]||k):k
+ for(const b of data.fronts||[]){
+  note(b.feature+' / '+b.index+' · '+text('Request ','使用要求 ')+modeName(b.requested)+' · '+text('Plan ','方案 ')+modeName(b.design)+
+   ' · '+text('Measured ','几何核对 ')+modeName(b.actual)+' · '+[...b.faces,...b.boxes,...b.motions].join(' / '),b.actual==='UNVERIFIED')
+ }
+ if(data.translation){
+  const t=data.translation
+  note(t.part+' · '+text('Frame ','基准 ')+(t.frame||text('World','世界坐标'))+' · '+text('Measured delta ','实测位移 ')+
+   t.actual_mm.map(n=>Number(n.toFixed(5))).join(' / ')+' mm · '+text('Drift ','横向偏移 ')+Number(t.drift_mm.toFixed(5))+' mm',!t.met)
  }
  for(const c of data.covers||[]){
   const span=v=>v.map(n=>Number(n.toFixed(2))).join(' – ')+' mm'
@@ -95,7 +108,7 @@ function labels(){
  }
  if(data.storage_litres!=null && data.function_counts.storage_count)
   note(text('Connected boxes · nominal volume ','已核对连接的收纳盒 · 名义总容积 ')+data.storage_litres.toFixed(2)+' L')
- const issues={COVER_DATUM_REQUIRED:'顶盖缺少可核对的分缝基准',COVER_SPAN:'顶盖覆盖不足',VERIFY_TOP_PROFILE:'对照原图核实顶部构件覆盖范围',CONTACT_UNVERIFIED:'未测到有效接触面',VERIFY_DEPTH_CLAIM:'净深说明与实测值不一致',VERIFY_GUIDE_CLAIM:'导向安装方式与说明不一致',VERIFY_BOX_CLAIM:'挖腔实体与分板组装说明不一致',JOINT_REVIEW:'连接间隙或基准异常',DISCONNECTED_GROUP:'运动部件未连成整体',GUIDE_CONTACT_REQUIRED:'未验证全开位置与固定支撑接触',TRAY_SUPPORT:'未验证托盘与主体的连接',HANDLE_LAYOUT:'把手分布与分区不符',DETACHED_MOTION:'把手未随前板一起移动',SEAM_ALIGNMENT:'分缝与标注不一致',FEATURE_COUNT:'特征数量不符',TRACE_REQUIRED:'缺少前部分缝标注',FLAT_FRONT_REVIEW:'复核曲面与水平分缝是否相符',CHECK_OPENING:'核对开口与运动',MISSING_USABLE_STORAGE:'未验证可用收纳空间',STORAGE_COUNT:'可用收纳数量不足',TRAY_RIM:'托盘缺少可核验的边沿',GOAL_NOT_MET:'目标未满足',GOAL_UNKNOWN:'目标待核验'}
+ const issues={FRONT_FUNCTION:'分区用途与实际运动不符',JOINT_ORIENTATION:'连接方向或安装面不符',COVER_DATUM_REQUIRED:'顶盖缺少可核对的分缝基准',COVER_SPAN:'顶盖覆盖不足',VERIFY_TOP_PROFILE:'对照原图核实顶部构件覆盖范围',CONTACT_UNVERIFIED:'未测到有效接触面',VERIFY_DEPTH_CLAIM:'净深说明与实测值不一致',VERIFY_GUIDE_CLAIM:'导向安装方式与说明不一致',VERIFY_BOX_CLAIM:'挖腔实体与分板组装说明不一致',JOINT_REVIEW:'连接间隙或基准异常',DISCONNECTED_GROUP:'运动部件未连成整体',GUIDE_CONTACT_REQUIRED:'未验证全开位置与固定支撑接触',TRAY_SUPPORT:'未验证托盘与主体的连接',HANDLE_LAYOUT:'把手分布与分区不符',DETACHED_MOTION:'把手未随前板一起移动',SEAM_ALIGNMENT:'分缝与标注不一致',FEATURE_COUNT:'特征数量不符',TRACE_REQUIRED:'缺少前部分缝标注',FLAT_FRONT_REVIEW:'复核曲面与水平分缝是否相符',CHECK_OPENING:'核对开口与运动',MISSING_USABLE_STORAGE:'未验证可用收纳空间',STORAGE_COUNT:'可用收纳数量不足',TRAY_RIM:'托盘缺少可核验的边沿',GOAL_NOT_MET:'目标未满足',GOAL_UNKNOWN:'目标待核验'}
  for(const issue of data.findings||[]){
   note((zh?issues[issue.code]||issue.code:issue.code.replaceAll('_',' '))+' · '+[issue.goal,issue.feature,issue.motion,...issue.parts,issue.claimed_mm!=null?issue.claimed_mm+' → '+issue.actual_mm+' mm':''].filter(Boolean).join(' / '),true)
  }
@@ -107,8 +120,10 @@ function labels(){
   const line=$('joints').insertRow()
   const overlap=data.interference.some(pair=>pair.parts.every(id=>j.parts.includes(id)))
   const state=j.status==='DATUM_FAILED'?text('Datum mismatch','基准点不匹配'):overlap?text('Interference','干涉'):j.status==='GAP'?text('Gap','存在间隙'):text('Check fit','配合待核')
+  const orientation=j.fit?.orientation
+  const angles=orientation?' · '+text('Normal / twist ','法向偏差 / 扭转偏差 ')+[orientation.normal_error_deg,orientation.twist_error_deg].map(n=>Number(n.toFixed(4))+'°').join(' / '):''
   const fit=j.fit?' · '+text('Datum error ','基准偏差 ')+Number(Math.max(j.fit.datum_error_mm,...j.fit.surface_errors_mm).toFixed(5))+' / '+j.fit.tolerance_mm+' mm':''
-  for(const v of [j.id,j.parts.join(' / '),j.method,Number(j.gap_mm.toFixed(6)),Number(j.contact_mm2.toFixed(3)),state+fit])line.insertCell().textContent=v+''
+  for(const v of [j.id,j.parts.join(' / '),j.method,Number(j.gap_mm.toFixed(6)),Number(j.contact_mm2.toFixed(3)),state+fit+angles])line.insertCell().textContent=v+''
  }
  $('risks').textContent=[...data.interference.map(i=>text('Interference ','干涉 ')+i.parts.join(' / ')),
  ...data.interfaces.filter(i=>i.status==='GAP').map(i=>text('Gap ','间隙 ')+i.id+' '+i.gap_mm.toFixed(3)+' mm')].join(' · ')

@@ -39,6 +39,10 @@ function constructionInputs(list,resume,label){
     record({...cut,kind:{enum:['slot','mortise','tenon']},size_mm:arrayOf(mm,2)})]},0,16)
   part.properties.machining=machining
   joint.properties.fit=record({points_mm:arrayOf(xyz,2),tolerance_mm:{type:'number',minimum:0,maximum:100}})
+  const frame=record({normal:xyz,tangent:xyz})
+  const points=joint.properties.fit
+  joint.properties.fit={oneOf:[points,record({...points.properties,frames:arrayOf(frame,2),angle_deg:{type:'number',minimum:0,maximum:89}})],
+    description:'Local solid datums for each end. Optionally specify two perpendicular unit directions per end and an angular limit. Planar outward normals oppose, tangents align.'}
   const move={id,parts:arrayOf(id,1,32),steps:{type:'integer',minimum:2,maximum:36}}
   const motions=arrayOf({oneOf:[record({...move,delta_mm:xyz}),
     record({...move,pivot_mm:xyz,axis:xyz,angle_deg:{type:'number',minimum:-180,maximum:180}})]},0,16)
@@ -48,7 +52,9 @@ function constructionInputs(list,resume,label){
     description:'Place a recessed circular tray on the horizontal mount edge spanning x_mm. Clear the body at every height.'}
   rear.properties.tray.properties.y_mm={...number,description:'Optional centre Y in project mm. Overlap the mount and check eccentric loading.'}
   const sliding=record({depth_mm:{...mm,minimum:120,maximum:2000,description:'Fixed track depth behind the fronts, not drawer clear depth. Check measured storage after promotion.'},scale_basis:label})
+  const modes=arrayOf({enum:['SLIDE','FIXED']},1,16)
   Object.assign(sliding.properties,{
+    front_modes:{...modes,description:'Proposed use for each band, bottom to top. Match any specified front_use requirements.'},
     wall_mm:{...mm,minimum:4,maximum:40},front_mm:{...mm,minimum:6,maximum:50},gap_mm:{...mm,minimum:1,maximum:20},
     color:part.properties.color,pull_color:part.properties.color,
     foot_height_mm:{...mm,minimum:10,maximum:1000,description:'Support height under lowest seam. Uses foot feature count.'},
@@ -61,8 +67,12 @@ function constructionInputs(list,resume,label){
   resume.inputSchema.properties.construction=construction
   const replace=record({route:id,replacements:arrayOf(record({id,geometry}),1,64)})
   replace.properties.motions=motions
+  const translation=record({route:id,part:id,delta_mm:xyz})
+  translation.properties.frame={...id,description:'Fixed reference part ID. Give delta_mm in its local solid axes. Omit for world XYZ.'}
+  translation.properties.companions={...replace.properties.replacements,description:'Only directly attached free parts that need reshaping. All other independent parts are protected.'}
   resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
-    record({route:id,part:id,delta_mm:xyz}),record({route:id,part:id,material:label,process:label}),
+    translation,record({route:id,part:id,material:label,process:label}),
+    record({route:id,front_modes:modes,reason:label}),
     replace,
     record({route:id,part:id,machining}),record({route:id,motions}),
     record({select:id,reason:label}),record({promote:id}),record({route:id,part:id,quaternion_wxyz:quaternion}),
@@ -91,9 +101,15 @@ export function desktopTools(){
       acceptance:{type:'object',additionalProperties:false,required:['use','adaptation','goals'],
         properties:{use:{...label,description:'Intended use of the new product.'},
           adaptation:{...label,description:'Describe the new construction, including hidden parts designed by the host. Preserve required functions.'},
+          locked_features:{type:'array',uniqueItems:true,maxItems:32,items:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},description:'Preserve exact profiles, machining and placement of these feature IDs across promoted edits.'},
+          front_use:{type:'object',additionalProperties:false,required:['feature','modes'],properties:{
+            feature:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},
+            modes:{type:'array',minItems:1,maxItems:64,items:{enum:['SLIDE','FIXED','PROPOSE']}}},
+            description:'Only user-required operations for a traced feature, bottom to top. Use PROPOSE for undecided bands.'},
           goals:{type:'array',minItems:1,maxItems:16,items:{type:'object',additionalProperties:false,
             required:['id','label','metric','operator','value'],properties:{
               id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,
+              basis:{enum:['HOST_PROPOSAL','USER_REQUIREMENT'],description:'Source of the goal. Do not attribute assumptions to the user.'},
               metric:{type:'string',enum:['width_mm','depth_mm','height_mm','clear_height_mm','clear_depth_mm','travel_mm','divider_count','front_count','support_count','part_count','storage_count','rimmed_tray_count']},
               operator:{type:'string',enum:['eq','min','max']},value:{type:'number',exclusiveMinimum:0,maximum:100000}}}}}},
       features:{type:'array',minItems:1,maxItems:32,items:{

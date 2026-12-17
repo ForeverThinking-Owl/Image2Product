@@ -6,7 +6,7 @@ from panel_contract import exact, require, finite, vector
 from design_target import digest, label, part_links
 from candidate_geometry import point, resolve
 from design_target import panel_inputs
-from product_geometry import compile_geometry, solid, unit
+from product_geometry import compile_geometry, solid, unit, transform, dot
 from desktop_command import select_candidate
 from library import history, encode
 
@@ -49,7 +49,17 @@ def validate_detail(route, parts, model):
             require(a/2<=x<=w-a/2 and b/2<=y<=d-b/2,"Machining exceeds local stock bounds")
     for joint in route["joints"]:
         if "fit" in joint:
-            fit = exact(joint["fit"],("points_mm","tolerance_mm"))
+            fit = joint["fit"]
+            require(type(fit) is dict,"Provide mating datums")
+            exact(fit,("points_mm","tolerance_mm")+(("frames","angle_deg") if "frames" in fit else ()))
+            if "frames" in fit:
+                finite(fit["angle_deg"],"angular tolerance",0,89)
+                require(type(fit["frames"]) is list and len(fit["frames"])==2,"Provide two mating frames")
+                for frame in fit["frames"]:
+                    exact(frame,("normal","tangent"))
+                    n,t = point(frame["normal"]),point(frame["tangent"])
+                    require(max(abs(dot(n,n)-1),abs(dot(t,t)-1),abs(dot(n,t)))<1e-8,
+                            "Use perpendicular unit vectors for the normal and tangent")
             finite(fit["tolerance_mm"],"joint tolerance",0,100)
             points = fit["points_mm"]
             require(type(points) is list and len(points)==2,"Provide two local mating points")
@@ -98,6 +108,9 @@ def route_model(route, features, ir, topology=None):
 
 def apply_edit(spec, edit, store, pin, old):
     require(type(edit) is dict, "Use one construction edit")
+    if "front_modes" in edit:
+        from storage_layout import change_functions
+        return change_functions(spec,edit,old["design_target"])
     if "restore_revision" in edit:
         exact(edit, ["restore_revision"])
         revision = edit["restore_revision"]
@@ -146,7 +159,9 @@ def apply_edit(spec, edit, store, pin, old):
         return spec
     recipe = "material" in edit or "process" in edit
     pose = "quaternion_wxyz" in edit
-    exact(edit, ["route","part"]+(["material","process"] if recipe else ["quaternion_wxyz"] if pose else ["delta_mm"]))
+    fields = ["material","process"] if recipe else ["quaternion_wxyz"] if pose else (
+        ["delta_mm"]+[k for k in ("frame","companions") if k in edit])
+    exact(edit, ["route","part"]+fields)
     route = select_candidate(spec["routes"],edit["route"])
     require(route["id"]==spec["selected"], "Edit the selected route")
     part = select_candidate(route["parts"],edit["part"])
@@ -161,6 +176,16 @@ def apply_edit(spec, edit, store, pin, old):
         part["geometry"]["quaternion_wxyz"] = edit["quaternion_wxyz"]
         return spec
     delta = point(edit["delta_mm"])
+    require(any(delta),"Specify a nonzero translation")
+    prior = old["product_ir"].get("geometry")
+    if "frame" in edit:
+        ref = edit["frame"]
+        require(prior and type(ref) is str and ref in prior["parts"] and ref!=part["id"],
+                "Move relative to a distinct promoted part")
+        delta = transform(prior["parts"][ref]["axes"],delta)
+    if "companions" in edit:
+        require(prior,"Promote the route before moving an assembly")
+        apply_edit(spec,dict(route=route["id"],replacements=edit["companions"]),store,pin,old)
     shape = part["geometry"]
     shape["origin_mm"] = [a+b for a,b in zip(shape["origin_mm"],delta)]
     return spec
@@ -190,18 +215,23 @@ def impact(route, model, previous):
     changed = {k for k,v in model["shapes"].items() if switched or prior_shapes.get(k)!=v}
     if not switched:
         prior = select_candidate(previous["spec"]["routes"],key)
-        if prior.get("motions")!=route.get("motions"):
-            changed.update(k for r in (prior,route) for m in r.get("motions",[]) for k in m["parts"])
+        prior_moves,current_moves = ({m["id"]:m for m in r.get("motions",[])} for r in (prior,route))
+        for mid in prior_moves.keys()|current_moves.keys():
+            if prior_moves.get(mid)!=current_moves.get(mid):
+                changed.update(k for moves in (prior_moves,current_moves) for k in moves.get(mid,{}).get("parts",[]))
         by_id = {p["id"]:p for p in prior["parts"]}
         changed.update(p["id"] for p in route["parts"] if p!=by_id.get(p["id"]))
+    removed = set(prior_shapes)-model["shapes"].keys()
+    lost_joints = [] if switched else sorted({j["id"] for j in prior["joints"]}-{j["id"] for j in route["joints"]})
+    changed.update(removed)
     joints = [j for j in route["joints"] if changed.intersection(j["parts"])]
     layers = affected_chain(changed,route["joints"])
     related = changed.union(*layers)
     spans = {k:dict(before_mm=prior_shapes.get(k,{}).get("axis_length_mm"),
                     after_mm=model["shapes"][k]["axis_length_mm"])
-             for k in sorted(changed) if "axis_length_mm" in model["shapes"][k]}
-    panels = {k:model["shapes"][k] for k in sorted(changed) if "panel_id" in model["shapes"][k]}
-    return dict(changed_parts=sorted(changed), span_changes=spans, joints=[j["id"] for j in joints],
+             for k in sorted(changed-removed) if "axis_length_mm" in model["shapes"][k]}
+    panels = {k:model["shapes"][k] for k in sorted(changed-removed) if "panel_id" in model["shapes"][k]}
+    return dict(changed_parts=sorted(changed),removed_parts=sorted(removed),removed_joints=lost_joints,span_changes=spans, joints=[j["id"] for j in joints],
                 panel_dependencies={k:{name:v[name] for name in ("panel_id","connections","operations","stock_id")}
                                     for k,v in panels.items()},
                 review_layers=layers, review_parts=sorted(related), processes=[s for s in model["assembly"] if s["part"] in related],
@@ -259,14 +289,19 @@ def record(doc, old, request, store, pin):
     if type(spec) is dict and "sliding_storage" in spec:
         from storage_layout import compile_storage
         exact(spec,["sliding_storage"])
-        spec = compile_storage(spec["sliding_storage"],doc["design_target"]["features"])
-    exact(spec, ("scale_basis","selected","reason","routes"), "construction")
+        target = doc["design_target"]
+        spec = compile_storage(spec["sliding_storage"],target["features"],target["acceptance"].get("front_use"))
+    elif "construction" in request:
+        require(type(spec) is dict and "bank" not in spec,"Use sliding_storage to generate a bank")
+    exact(spec, ("scale_basis","selected","reason","routes")+(("bank",) if "bank" in spec else ()), "construction")
     routes = rows(spec["routes"], ("id","strategy","tradeoff","parts","joints"), 1, 3, ("motions",))
     selected = spec["selected"]
     require(label(spec["scale_basis"]) and label(spec["reason"]) and type(selected) is str and selected in routes,
             "Explain scale, selected route and recommendation")
     features = doc["design_target"]["features"]
     models = project(spec,doc)
+    for ref in doc["design_target"]["acceptance"].get("locked_features",[]):
+        require(all(m["feature_parts"][ref] for m in models.values()),"Missing locked feature "+ref)
     for k,route in routes.items():
         prior = previous.get("models",{}).get(k)
         if prior and not (promoted and old["product_ir"].get("geometry")):

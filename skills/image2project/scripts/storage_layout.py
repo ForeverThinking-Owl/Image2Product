@@ -61,10 +61,10 @@ def block(x,y,z,width,depth,height,**options):
                 outline_mm=[[0,0],[width,0],[width,depth],[0,depth]],**options)
 
 
-def compile_storage(options, features):
+def compile_storage(options, features, requested=None):
     require(type(options) is dict and {"depth_mm","scale_basis"}<=options.keys()<=
             {"depth_mm","scale_basis","wall_mm","front_mm","gap_mm","color","rear_profiles",
-             "foot_height_mm","cap","pull_color"}, "Specify sliding storage dimensions and scale basis")
+             "foot_height_mm","cap","pull_color","front_modes"}, "Specify sliding storage dimensions and scale basis")
     depth = finite(options["depth_mm"],"internal depth",120,2000)
     wall = finite(options.get("wall_mm",12),"box wall",4,40)
     front = finite(options.get("front_mm",18),"front thickness",6,50)
@@ -76,7 +76,6 @@ def compile_storage(options, features):
     projection = 25
     travel = floor(depth*0.74)
     length = travel-front-projection-gap
-    require(length>2*wall+20,"Increase internal depth to leave a useful cavity and guide overlap")
     def refs(*kinds):
         return [f["id"] for f in features if f["kind"] in kinds]
     zones = [f for f in features if f["kind"]=="front_zone"]
@@ -86,7 +85,14 @@ def compile_storage(options, features):
     counts = zone.get("handle_counts",[0]*zone["count"])
     handles = [f["id"] for f in features if f["kind"]=="handle" for _ in range(f.get("count",1))]
     require(len(handles)==sum(counts),"Record handle_counts per band")
-    require(len(seams)<=17 and len(handles)+5*zone["count"]+3<=64,"Reduce the number of moving parts")
+    require(len(seams)<=17,"Use at most sixteen front zones")
+    requirements = requested["modes"] if requested else ["PROPOSE"]*zone["count"]
+    modes = options.get("front_modes",["SLIDE" if m=="PROPOSE" else m for m in requirements])
+    require(type(modes) is list and len(modes)==zone["count"] and all(m in ("FIXED","SLIDE") for m in modes),
+            "Give one SLIDE or FIXED design decision per visible zone")
+    require(all(r in ("PROPOSE",m) for r,m in zip(requirements,modes,strict=True)),
+            "Front function conflicts with a user requirement")
+    require("SLIDE" not in modes or length>2*wall+20,"Increase depth for the cavity and guide overlap")
     parts,joints,motions = [],[],[]
     def add(key, links, shape, purpose, parent=None, method=None, material="Veneered plywood",
             process="CNC profile and finish edges", shade=color):
@@ -107,19 +113,31 @@ def compile_storage(options, features):
         outline = edge+inner[::-1]
         add(name,[],extrusion(front+gap,depth-gap,outline_mm=outline),"Side cheek","Spine","Bond and screw to back")
     for index,count in enumerate(counts,1):
-        x,z,w,h = fit_box(zone,index,wall+gap,rail)
-        shoe = dict(material="Steel",process="Fit matched guide hardware to supplier schedule",shade="#757779")
-        def guide(level,run):
-            return block(x+w/4,front,level,w/2,run,rail)
-        fixed = add(f"Track{index}",[],guide(z,depth),"Rear mounted fixed track","Spine",
-                    "Bolt rear bracket through load back",**shoe)
-        slide = add(f"Slide{index}",[],guide(z+rail,depth-gap),"Moving guide with a retained tail",fixed,
-                    "Captured linear bearing pair with end stop",**shoe)
-        box = add(f"Bin{index}",[],block(x,front,z+2*rail,w,length,h,recess=dict(wall_mm=wall,base_mm=wall)),
-                  "Open storage box",slide,"Fasten to moving carriage","Laminated timber","Rough and finish mill pocket")
+        sliding = modes[index-1]=="SLIDE"
+        if sliding:
+            x,z,w,h = fit_box(zone,index,wall+gap,rail)
+            shoe = dict(material="Steel",process="Fit matched guide hardware to supplier schedule",shade="#757779")
+            def guide(level,run):
+                return block(x+w/4,front,level,w/2,run,rail)
+            fixed = add(f"Track{index}",[],guide(z,depth),"Rear mounted fixed track","Spine",
+                        "Bolt rear bracket through load back",**shoe)
+            slide = add(f"Slide{index}",[],guide(z+rail,depth-gap),"Moving guide with a retained tail",fixed,
+                        "Captured linear bearing pair with end stop",**shoe)
+            box = add(f"Bin{index}",[],block(x,front,z+2*rail,w,length,h,recess=dict(wall_mm=wall,base_mm=wall)),
+                      "Open storage box",slide,"Fasten to moving carriage","Laminated timber","Rough and finish mill pocket")
+            # Closed pose. Numeric alignment only, not a hardware manufacturing tolerance.
+            for joint,width in zip(joints[-2:],(w/4,w/2)):
+                joint["fit"] = dict(points_mm=[[w/4,length/2,rail],[width,length/2,0]],
+                                    frames=[dict(normal=[0,0,n],tangent=[0,1,0]) for n in (1,-1)],
+                                    tolerance_mm=0,angle_deg=0)
+        else:
+            x,z,w,h = fit_box(zone,index,wall+gap,0)
+            box = add(f"Cleat{index}",[],block(x,front,z+h/2-wall/2,w,depth,wall),
+                      "Fixed front support","Spine","Secure cleat through back")
         face = add(f"Front{index}",[zone["id"]],extrusion(0,front,band=dict(feature=zone["id"],index=index,gap_mm=gap)),
-                   "Traced moving face",box,"Screw through box front from inside")
-        group = [slide,box,face]
+                   "Traced moving face" if sliding else "Fixed decorative face",box,
+                   "Screw through box front from inside" if sliding else "Dowel face to fixed cleat")
+        group = [slide,box,face] if sliding else []
         for j in range(count):
             ratio = (j+1)/(count+1)
             def center(k):
@@ -127,7 +145,8 @@ def compile_storage(options, features):
             knob = dict(plane="xz",origin_mm=[center(0),-projection,center(1)],diameter_mm=20,thickness_mm=projection)
             group.append(add(f"Pull{index}_{j+1}",[handles.pop(0)],knob,"Pull",face,"Threaded insert with stud",
                              "Turned hardwood","Turn, finish and install stud",pull))
-        motions.append(dict(id=f"Open{index}",parts=group,delta_mm=[0,-travel,0],steps=8))
+        if sliding:
+            motions.append(dict(id=f"Open{index}",parts=group,delta_mm=[0,-travel,0],steps=8))
     if "foot_height_mm" in options:
         feet = [f["id"] for f in features if f["kind"]=="foot" for _ in range(f.get("count",1))]
         require(1<=len(feet)<=8,"Give the observed foot count")
@@ -215,5 +234,38 @@ def compile_storage(options, features):
     route = dict(id="Slide",strategy="Independent guided boxes behind the traced facade",
                  tradeoff="Guide engagement limits depth. Verify bracket loads, anti-tip anchorage and supplier travel.",
                  parts=parts,joints=joints,motions=motions)
-    return dict(scale_basis=options["scale_basis"],selected="Slide",routes=[route],
+    bank = dict(feature=zone["id"],front_modes=modes,depth_mm=depth,front_mm=front,
+                wall_mm=wall,gap_mm=gap,color=color)
+    return dict(scale_basis=options["scale_basis"],selected="Slide",routes=[route],bank=bank,
                 reason="Preserve the traced seams while exposing the entire opening of each proposed box")
+
+
+def change_functions(spec, edit, target):
+    """Regenerate only the mechanisms behind changed bands. Keep all authored faces."""
+    exact(edit,("route","front_modes","reason"))
+    require("bank" in spec and edit["route"]==spec["selected"] and isinstance(edit["reason"],str)
+            and 0<len(edit["reason"].strip())<=480,"Explain the change to the selected sliding bank")
+    bank = spec["bank"]
+    original = spec["routes"][0]
+    opts = {k:v for k,v in bank.items() if k!="feature"}
+    opts.update(front_modes=edit["front_modes"],scale_basis=spec["scale_basis"])
+    rebuilt = compile_storage(opts,target["features"],target["acceptance"].get("front_use"))
+    updated = rebuilt["routes"][0]
+    changed = [i for i,(a,b) in enumerate(zip(bank["front_modes"],opts["front_modes"],strict=True),1) if a!=b]
+    require(changed,"No front function changed")
+    devices = {prefix+str(i) for i in changed for prefix in ("Bin","Track","Slide","Cleat")}
+    faces = {"Front"+str(i) for i in changed}
+    old_parts = {p["id"]:p for p in original["parts"]}
+    for p in updated["parts"]:
+        if p["id"] in faces:
+            old_parts[p["id"]]["function"] = p["function"]
+    # Keep the original assembly order with the replacement mechanisms before their faces.
+    extra = set(old_parts)-devices-{p["id"] for p in updated["parts"]}
+    original["parts"] = [old_parts.get(p["id"],p) for p in updated["parts"]]+[
+        p for p in original["parts"] if p["id"] in extra]
+    original["joints"] = [j for j in original["joints"] if not devices.intersection(j["parts"])]+[
+        j for j in updated["joints"] if devices.intersection(j["parts"])]
+    original["motions"] = [m for m in original["motions"] if not faces.intersection(m["parts"])]+[
+        m for m in updated["motions"] if faces.intersection(m["parts"])]
+    spec.update(bank=rebuilt["bank"],reason=edit["reason"])
+    return spec

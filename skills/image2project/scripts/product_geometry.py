@@ -172,6 +172,8 @@ def compile_geometry(route, model, target, selection, spec):
                                  process=step["process"],joints=step["joints"],
                                  machining=parts[step["part"]].get("machining",[])) for step in model["assembly"]],
                 authority="DESIGN_REVIEW_ONLY")
+    if "bank" in spec:
+        data["front_plan"] = dict(feature=spec["bank"]["feature"],modes=spec["bank"]["front_modes"])
     return dict(data,sha256=digest(data))
 
 

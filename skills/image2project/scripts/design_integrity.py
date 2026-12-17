@@ -1,5 +1,8 @@
 """Compare reference intent with measured geometry before accepting a local edit."""
 import re
+from math import hypot
+from design_target import digest
+from library import require
 
 EPS = 1e-5
 
@@ -96,7 +99,49 @@ def storage_checks(geometry, report, usable, values, issue):
     return boxes
 
 
-def regressions(before, after):
+
+def front_checks(geometry, report, supported, groups, attached, issue):
+    """Independent of the recipe: count motions and usable cavities in the assembled model."""
+    required = geometry["basis"]["acceptance"].get("front_use")
+    plan = geometry.get("front_plan")
+    banded = {k for k,p in geometry["parts"].items() if p.get("band")}
+    rows = []
+    for feature in geometry["feature_inventory"]:
+        if "seams_mm" not in feature:
+            continue
+        ref = feature["id"]
+        for index in range(1,feature["count"]+1):
+            requested = required["modes"][index-1] if required and required["feature"]==ref else "PROPOSE"
+            expected = plan["modes"][index-1] if plan and plan["feature"]==ref else requested
+            ids = [k for k,p in geometry["parts"].items() if p.get("band",{}).get("feature")==ref
+                   and p["band"]["index"]==index]
+            moves = [m for m in report["motions"] if set(ids).intersection(m["parts"])]
+            boxes = sorted({k for m in moves for k in m["parts"] if k in groups})
+            actual = "UNVERIFIED"
+            if len(ids)==1:
+                face, = ids
+                if not moves and {face,*attached[face]}<=supported:
+                    actual = "FIXED"
+                if (len(moves)==1 and "delta_mm" in moves[0] and len(boxes)==1
+                        and banded.intersection(moves[0]["parts"])=={face}
+                        and sum(boxes[0] in m["parts"] for m in report["motions"])==1):
+                    actual = "SLIDE"
+            if any(mode not in ("PROPOSE",actual) for mode in (requested,expected)):
+                issue("FRONT_FUNCTION",ids,feature=ref,index=index,expected=expected,actual=actual)
+            rows.append(dict(feature=ref,index=index,faces=ids,requested=requested,design=expected,
+                             actual=actual,boxes=boxes,motions=[m["id"] for m in moves]))
+    return rows
+
+
+def retired_devices(before, after):
+    """A functional edit can retire only the mechanisms of explicitly deactivated faces."""
+    parts = set(before["bounds_mm"])-after["bounds_mm"].keys()
+    faces = {pid for b in after["fronts"] if b["design"]==b["actual"]=="FIXED" for pid in b["faces"]}
+    moves = {m["id"] for m in before["motions"] if faces.intersection(m["parts"])}
+    joints = {j["id"] for j in before["interfaces"] if parts.intersection(j["parts"])}
+    return dict(motions=moves,storage=parts,openings=parts,interfaces=joints)
+
+def regressions(before, after, *, reconfigure=False):
     """Protect each passing component, not just totals which can hide a swapped failure."""
     def faults(r):
         errors = set()
@@ -109,6 +154,7 @@ def regressions(before, after):
                 errors.add(("MOTION",motion["id"]))
         return errors
     failed = {" ".join(str(s) for s in entry if s) for entry in faults(after)-faults(before)}
+    retired = retired_devices(before,after) if reconfigure else {}
     before_moves = {m["id"]:m for m in before["motions"]}
     for move in after["motions"]:
         prior = before_moves.get(move["id"])
@@ -124,8 +170,74 @@ def regressions(before, after):
         ("goals","id",lambda goal:goal["status"]=="MET")):
         def passed(r):
             return {row[key] for row in r[field] if test(row)}
-        failed.update(field+" "+k for k in passed(before)-passed(after))
+        failed.update(field+" "+k for k in passed(before)-passed(after)-retired.get(field,set()))
     for metric in ("storage_count","rimmed_tray_count"):
-        if after["function_counts"][metric]<before["function_counts"][metric]:
+        loss = before["function_counts"][metric]-after["function_counts"][metric]
+        allowed = sum(b["usable"] and b["part"] in retired.get("storage",()) for b in before["storage"])
+        if loss>(allowed if metric=="storage_count" else 0):
             failed.add(metric)
     return sorted(failed)
+
+
+def translation_baseline(old,doc,before,edit):
+    """Freeze the comparison frame and locks before checking a new CAD result."""
+    g = old["product_ir"]["geometry"]
+    key = edit["part"]
+    frame = edit.get("frame")
+    if frame:
+        require(frame in g["parts"] and frame!=key,"Choose a distinct assembly datum")
+    source = g["parts"][key]
+    linked = {k for j in g["connections"].values() if key in j["parts"] for k in j["parts"]}-{key}
+    allowed = {row["id"] for row in edit.get("companions",[])}
+    require(allowed<=linked and frame not in allowed,"Only attached companions may change during a translation")
+    # Existing two-end members derive placement from both parents.
+    route = next(r for r in old["construction"]["spec"]["routes"] if r["id"]==g["route"])
+    for p in route["parts"]:
+        if any(end["part"] in allowed|{key} for end in p["geometry"].get("ends",[])):
+            allowed.add(p["id"])
+    require(frame not in allowed,"The reference must stay fixed")
+    return dict(baseline=doc["parent"],part=key,frame=frame,delta_mm=edit["delta_mm"],
+                allowed=sorted(allowed),bounds_mm=before["bounds_mm"][key],
+                axes=g["parts"][frame]["axes"] if frame else [[1,0,0],[0,1,0],[0,0,1]],
+                frame_bounds_mm=before["bounds_mm"][frame] if frame else [0]*6,
+                shape_sha256=digest({k:v for k,v in source.items() if k!="origin_mm"}),
+                locked_sha256=locked_digest(g,key,allowed),tolerance_mm=EPS)
+
+
+def locked_digest(g,key,allowed):
+    return digest(dict(parts={k:v for k,v in g["parts"].items() if k!=key and k not in allowed},
+                       features=g["feature_inventory"],target=g["target_sha256"],
+                       motions=g["motions"],connections=g["connections"]))
+
+
+def translation_check(contract,geometry,bounds):
+    """Measure relative motion from the STEP-verified world bounds, independent of placement code."""
+    key,frame = contract["part"],contract["frame"]
+    a,b = contract["bounds_mm"],bounds[key]
+    c = contract["frame_bounds_mm"]
+    d = bounds[frame] if frame else c
+    def center(box,i):
+        return (box[i]+box[i+3])/2
+    relative = [center(b,i)-center(d,i)-center(a,i)+center(c,i) for i in range(3)]
+    local = [sum(x*y for x,y in zip(relative,row)) for row in contract["axes"]]
+    requested = contract["delta_mm"]
+    unit = [x/hypot(*requested) for x in requested]
+    along = sum(x*y for x,y in zip(local,unit))
+    cross = hypot(*(x-along*y for x,y in zip(local,unit)))
+    part = geometry["parts"][key]
+    shape = digest({k:v for k,v in part.items() if k!="origin_mm"})==contract["shape_sha256"]
+    locked = locked_digest(geometry,key,contract["allowed"])==contract["locked_sha256"]
+    size_error = max(abs(b[i+3]-b[i]-a[i+3]+a[i]) for i in range(3))
+    tol = contract["tolerance_mm"]
+    met = locked and shape and size_error<=tol and hypot(*(x-y for x,y in zip(local,requested)))<=tol
+    return dict(part=key,frame=frame,baseline=contract["baseline"],requested_mm=requested,actual_mm=local,
+                along_mm=along,drift_mm=cross,size_error_mm=size_error,shape_preserved=shape,
+                locks_preserved=locked,companions=contract["allowed"],tolerance_mm=tol,met=met)
+
+
+def feature_locks(geometry):
+    """Lock actual local geometry, machining and placement, independent of display labels."""
+    locked = geometry["basis"]["acceptance"].get("locked_features",[])
+    fields = ("axes","origin_mm","size_mm","profile","machining","band","recess")
+    return {ref:{key:digest({name:p[name] for name in fields if name in p})
+                 for key,p in geometry["parts"].items() if ref in p["features"]} for ref in locked}
