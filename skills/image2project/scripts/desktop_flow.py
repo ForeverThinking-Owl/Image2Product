@@ -227,7 +227,7 @@ class Proposal:
         return dict(self.design,created=created,image=image,initial_environment=environment)
 
 
-def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=False):
+def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=False,upgrade=False):
     """Validate a command against one locked desktop revision and stage its effects."""
     request,project_id,start = cmd.request,cmd.project_id,cmd.start
     action,text,command = cmd.action,cmd.text,cmd.digest
@@ -294,6 +294,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
     refresh = not start and action in REFRESH_RULES
     if refresh:
         require("expected_revision" in request,"Rule refresh needs a desktop revision")
+        require(not construction_change,"Refresh the calculation protocol separately from construction edits")
     rules = experience_rules.validate(policy())
     revision = old["revision"]+1 if old else 1
     experience = None
@@ -317,12 +318,14 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
         checked = dict(status="PROPOSAL_ONLY")
     elif review or refresh:
         checked = old["intent"]
-        ir,report = evaluate(previous["facts"])
+        ir,report = evaluate(previous["facts"],previous.get("appearance") if refresh and upgrade else None)
         saved = old["review_sha256"]
         if review and saved!=report["report_sha256"]:
             return dict(show(store,pin,old),ok=False,next="REFRESH",
                         error="Review inputs changed. Use refresh rules and review the new draft before approval.")
-        if refresh and saved==report["report_sha256"]:
+        # Identical panel numbers cannot migrate an archived calculation receipt.
+        # An explicit refresh must bind the full design to a new draft.
+        if refresh and not upgrade and saved==report["report_sha256"]:
             return show(store,pin,old,notice="The engineering review is already current.")
         if ir!=previous:
             checked = dict(status="UNASSESSED")

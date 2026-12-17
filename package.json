@@ -51,6 +51,7 @@
     "platforms/",
     "scripts/",
     "!scripts/verify-collaborative.py",
+    "!scripts/project-service/",
     "docs/",
     "README.md",
     "LICENSE",

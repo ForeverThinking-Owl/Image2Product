@@ -1,6 +1,26 @@
 # Repository and project layout
 
+## Historical project service
+
+`scripts/project-service` is an operator-only source directory excluded from the desktop package. Deploy it separately for remaining engineering/1 clients. The desktop, current Core and numeric Cloud gateway never need it. New design work uses the standard client.
+
+On Linux with Node 20+ and flock, run `node scripts/project-service/server.mjs` under a dedicated account. Configure only the following local settings.
+
+| Variable | Purpose |
+| --- | --- |
+| `I2P_ARCHIVE` | Absolute canonical path to an independently verified, read-only historical release with its original `scripts/project.mjs`. Supported generations are `6f0d590` and the `ca73341` runtime retained in `88c4295`. No installation or checkout discovery occurs. |
+| `I2P_PROJECT_ROOT` | Dedicated canonical private directory for sessions and expiry markers, separate from Cloud and the desktop. Use mode 0700. |
+| `I2P_PROJECT_SOCKET` | Absolute Unix socket path, at most 100 bytes, in a mode 0700 directory outside either store. Keep it private. |
+| `I2P_PYTHON` and `I2P_CAD_PYTHON` | Reviewed historical interpreters, configured independently of the current calculation service. |
+| `I2P_TEMP_SECONDS` | Same retention interval as the Cloud queue, default 86400 seconds. |
+
+The adapter checks the archive and one-shot CLI digests before execution. It never imports a consumer or current Core package. Use a service manager to restrict storage access, networking and resources, and terminate all child processes on shutdown. Verify the reported store identifier and runtime against a trusted deployment record. Follow [Cloud cutover](https://github.com/ForeverThinking-Owl/Image2Project-Cloud/blob/main/LOCAL.md). Refuse unknown storage generations and never silently retry an interrupted write.
+
+The private `i2p-project-http/2` API describes the peer and accepts only session-scoped dispatch, expiration status, queue lease, inventory and digest retrieval operations. Job inventories come from verified revision and delivery manifests. Download tickets stay between the services. No project mount is needed in Cloud. Legacy service availability does not imply a new calculation, an accepted manufacturing proposal or production release.
+
 ## Entry points and recovery
+
+For promoted designs saved under the old calculation protocol, resume the project and inspect `archive_refresh`. With authorization to recalculate, forward that exact object to `i2p_project_continue`. It binds `refresh rules` to the saved selection and expected revision. A successful migration creates a fresh draft even when the panel report has the same digest. It must preserve the source, acceptance target and geometry. Reopen the new revision before requesting `geometry review`. Recheck outstanding findings and obtain new review decisions before publication. A read alone never advances the journal.
 
 Identify the record first. Preserve each identifier and digest in its original storage root. A display label or a recent-project search can help locate a design but cannot authorize edits.
 
@@ -142,10 +162,10 @@ Before the first MVP release, all three repositories use `main` only. Git branch
 | Checkout | Source of truth | Read-only check from the checkout root |
 | --- | --- | --- |
 | Image2Project | VERSION, RELEASE.json, host manifests and skills/image2project/scripts/desktop.lock.json | `npm run version:check` and `node scripts/sync-dsh-skill.mjs --check` |
-| Image2Project-Core | VERSION, package.json, src/manifest.js and the runtime inventory | `npm run version:check` and `node scripts/project.mjs --describe` |
+| Image2Project-Core | VERSION, package.json, engine/domain/pyproject.toml and the runtime inventory | `npm run version:check` and `python -IBS engine/domain/calculate.py --describe` |
 | Image2Project-Cloud | package.json, project-api.mjs and calculation.py | `npm run version:check` offline or with the configured private peer |
 
-Desktop compatibility follows the HTTP protocol and version of each method. The viewer hash and protocol are recorded in `desktop.lock.json`. Cloud verifies numeric engine identity independently. Its separate v1 deployment checks a reviewed project runtime digest and storage layout. Exercise each layout in isolation.
+Desktop compatibility follows the HTTP protocol and version of each method. The viewer hash and protocol are recorded in `desktop.lock.json`. Cloud verifies numeric engine identity independently. Its separate v1 deployment verifies the [private archive API](../scripts/project-service), runtime digest and store identity without mounting project files. Exercise each layout in isolation.
 
 Use the build manifest and installer digest to identify a desktop build. A source checkout, a verified candidate and a host's active installation can differ. Changing the checkout never authorizes changing a running host, project or service.
 
