@@ -3,10 +3,11 @@ from library import require, encode, decode, sha
 import time
 import uuid
 from datetime import datetime, timezone
-from i2p_application import project_documents, project_materials, project_instructions, project_quality, project_audit
-from i2p_application.fitting_schedules import schedules
-from i2p_application.project_delivery import CAD, DELIVERY, verified_report
-from i2p_application.project_visual import ARTIFACTS, presentation, studio_page
+from delivery import project_documents, project_materials, project_instructions, project_quality
+from delivery import audit as project_audit
+from delivery.fitting_schedules import schedules
+from delivery.audit import CAD, DELIVERY, verified_report
+from delivery.project_visual import ARTIFACTS, presentation, studio_page
 from review_view import build_view
 import construction_view
 import construction

@@ -1,5 +1,5 @@
 """Part-level evidence for the furniture project. Candidate stock cannot authorize a load rating."""
-from . import assembly_model, process_plan, supply
+from . import process_plan, supply
 from .design import fingerprint
 from .project_appearance import appearance
 from . import project_drawings, project_stock, project_installation, project_quality
@@ -9,9 +9,8 @@ from .project_structure import compose, layout, openings, XYZ
 from library import require
 from panel_policy import KINDS, EVIDENCE, edges_and_faces, joint_options, material, missing_layout
 from core_checks import PanelCalculations
-from core_client import BEAM, METRICS
+from core_client import BEAM, FIT, METRICS
 from i2p_math.execution import execute_standard
-from i2p_math.interface_envelope import ALGORITHM as FIT
 
 MODEL = "i2p-product/2.0"
 LIMITATIONS = ["Nominal feature study. Fitting envelopes omit threads, driving details and moving mechanisms.",
@@ -20,12 +19,11 @@ LIMITATIONS = ["Nominal feature study. Fitting envelopes omit threads, driving d
 
 
 def manufacturing(parts, envelope, v, calculations):
-    bands, stock, placements = {}, [], {}
+    bands, stock = {}, []
     for k,p in parts.items():
         bands[k] = edges_and_faces(p,v)
         stock.append(dict(id=k,form="panel",material_id=p["material"]["id"],
                           size_mm=p["finished_mm"],source="Product IR finished dimensions"))
-        placements[k] = dict(axes=p["axes"],origin_mm=[p["origin_mm"][a] for a in XYZ])
         p["holes"] = []
     features = []
     for h in v.get("holes",[]):
@@ -53,13 +51,10 @@ def manufacturing(parts, envelope, v, calculations):
                 jobs.append((key, METRICS, dict(u_mm=blank[0], v_mm=blank[1], thickness_mm=blank[2],
                                                density_kg_m3=density)))
         calculations.run(jobs)
-    if len(parts)==1:
-        return route, []
-    model = assembly_model.build(dict(study=study,placements=placements,anchor_part_id=min(parts)),route,{})
-    return route, model["contacts"]
+    return route
 
 
-def interfaces(contacts, parts, v):
+def interfaces(contacts, parts, v, calculations):
     joints, fits = {}, []
     for c in contacts:
         a,b = sorted((c["from"],c["to"]))
@@ -73,9 +68,10 @@ def interfaces(contacts, parts, v):
         if side and "pin_fit" in v:
             rule = v["pin_fit"]
             proposal.update(joint_type="DOWEL",source=rule["source"])
-            fit = execute_standard(FIT,dict(first=dict(nominal_mm=rule["hole_mm"],plus_minus_mm=rule["hole_pm_mm"]),
+            inputs = dict(first=dict(nominal_mm=rule["hole_mm"],plus_minus_mm=rule["hole_pm_mm"]),
                       second=dict(nominal_mm=rule["pin_mm"],plus_minus_mm=rule["pin_pm_mm"]),
-                      limits_mm=rule["clearance_mm"],forces_N=[],capacity_N=None))["result"]
+                      limits_mm=rule["clearance_mm"],forces_N=[],capacity_N=None)
+            fit, = calculations.run([(key,FIT,inputs)])
             fits.append(dict(target=key,metric="diametral_clearance",unit="mm",limits=rule["clearance_mm"],
                              interval=fit["difference_mm"],margin=fit["fit_margin_mm"],status=fit["fit"],
                              source=rule["source"],scope="Conditional dowel option. No installed hardware inferred."))
@@ -157,14 +153,14 @@ def build(facts, previous_look=None, *, calculations=None):
     records,_,catalog = supply.snapshot({})
     for p in parts.values():
         p["material"] = material(p,v.get("material"),records)
-    recipe,envelope,origin = layout(parts,v)
+    recipe,envelope,origin,contacts = layout(parts,v,calculations)
     for name,axis in zip(("width","depth","height"),XYZ):
         if name+"_mm" in v:
             require(abs(v[name+"_mm"]-envelope[axis]) < 1e-6, "Review "+name+" against the explicit geometry")
         require(envelope[axis] <= v.get(name+"_limit_mm",1e5), "Available space exceeded")
-    route, contacts = manufacturing(parts,envelope,v,calculations)
-    joints, fits = interfaces(contacts,parts,v)
-    plan = generate(parts,joints,v,any(r["status"]=="FAIL" for r in route["issues"]))
+    route = manufacturing(parts,envelope,v,calculations)
+    joints, fits = interfaces(contacts,parts,v,calculations)
+    plan = generate(parts,joints,v,any(r["status"]=="FAIL" for r in route["issues"]),calculations)
     plan["origin_mm"] = origin
     plan["bands"] = {k:p["edges"]["vMin"]["band_mm"] for k,p in parts.items() if p["edges"]["vMin"]["band_mm"]}
     if v.get("workshop",{}).get("edge_bands_mm"):

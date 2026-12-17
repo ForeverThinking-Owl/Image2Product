@@ -130,18 +130,22 @@ class Projects:
     def fetch(self,pin):
         require(re.fullmatch("[a-f0-9]{64}",pin))
         folder=directory(self.folder,pin)
-        doc=json.loads(read(folder/"project.json",pin))
+        doc=decode(read(folder/"project.json",pin))
         require(doc["project_id"]==self.folder.name and doc["schema_version"]=="i2p-project/1.0")
         validate_record(doc)
         read(folder/"index.html",doc["page_sha256"])
         return doc
 
-    def delivery(self,pin):
+    def delivery(self,pin,names=None):
+        require(re.fullmatch("[a-f0-9]{64}",pin))
+        if names is not None and not os.path.lexists(self.folder/("delivery-"+pin)):
+            return None
         token=read(self.folder/("delivery-"+pin),limit=100).decode()
         require(re.fullmatch("dir-[0-9a-f]{96}",token))
         folder=directory(self.folder,token[:36])
-        manifest=json.loads(read(folder/"manifest.json",token[36:100]))
+        manifest=decode(read(folder/"manifest.json",token[36:100]))
         files=manifest["files"]
+        require(names is None or set(files)==set(names), "Stale project delivery")
         require(manifest["revision_sha256"]==pin and files["project.json"]==pin)
         require({p.name for p in folder.iterdir()}==set(files)|{"manifest.json"})
         for name,digest in files.items():

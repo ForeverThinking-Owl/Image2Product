@@ -14,7 +14,15 @@ BEAM = "engineering.shelf_beam"
 BLANK = "manufacturing.panel_blank"
 OPENING = "geometry.even_openings"
 METRICS = "manufacturing.panel_metrics"
+MOTION = "geometry.box_motion"
+CONTACT = "geometry.face_contacts"
+ROW = "geometry.centered_row"
+FIT = "engineering.interface_envelope"
 UNITS = {
+    MOTION: {"poses": "1", "travel_mm": "mm", "pivot_mm": "mm", "angle_deg": "deg"},
+    CONTACT: {"coordinate_mm": "mm", "face_bounds": "mm", "area_mm2": "mm²"},
+    ROW: {"positions_mm": "mm"},
+    FIT: {"difference_mm": "mm", "fit_margin_mm": "mm", "demand_N": "N", "reserve_N": "N"},
     OPENING: {"value_mm": "mm"},
     BLANK: {"blank_u_mm": "mm", "blank_v_mm": "mm"},
     BEAM: {"second_moment_mm4": "mm⁴", "uniform_load_N_per_mm": "N/mm",
@@ -66,6 +74,99 @@ def compare(actual, expected, algorithm, field="result"):
     elif type(actual) is type(expected) and actual == expected:
         return
     raise CalculationError("CORE_RESULT_MISMATCH", algorithm=algorithm, field=field)
+
+
+def numeric(value):
+    return type(value) in (float, int) and abs(value) <= sys.float_info.max
+
+
+def check_contacts(inputs, result):
+    parts = {p["id"]: i for i, p in enumerate(inputs["parts"])}
+    rows = result.get("contacts")
+    require(set(result) == {"authority", "note", "contacts"} and result["authority"] == "CALCULATED"
+            and isinstance(result["note"], str) and isinstance(rows, list))
+    previous = (-1, -1)
+    for row in rows:
+        require(isinstance(row, dict) and set(row) == {"from", "to", "normal_axis", *UNITS[CONTACT]})
+        a, b, axis = row["from"], row["to"], row["normal_axis"]
+        require(isinstance(a, str) and isinstance(b, str) and a in parts and b in parts
+                and parts[a] < parts[b] and previous < (parts[a], parts[b]) and axis in ("x", "y", "z"))
+        previous = (parts[a], parts[b])
+        pair = [inputs["parts"][i] for i in previous]
+        plane = row["coordinate_mm"]
+        require(numeric(plane) and all(min(abs(plane-p["origin_mm"][axis]),
+                abs(plane-p["origin_mm"][axis]-p["size_mm"][axis])) <= 1e-7 for p in pair))
+        bounds = row["face_bounds"]
+        require(numeric(row["area_mm2"]) and row["area_mm2"] > 0
+                and isinstance(bounds, list) and len(bounds) == 2)
+        area = 1
+        for dim, bound in zip("xyz".replace(axis, ""), bounds):
+            require(isinstance(bound, dict) and set(bound) == {"axis", "min_mm", "max_mm"}
+                    and bound["axis"] == dim and numeric(bound["min_mm"]) and numeric(bound["max_mm"])
+                    and bound["min_mm"] < bound["max_mm"])
+            compare(bound["min_mm"], max(p["origin_mm"][dim] for p in pair), CONTACT, "min_mm")
+            compare(bound["max_mm"], min(p["origin_mm"][dim]+p["size_mm"][dim] for p in pair), CONTACT, "max_mm")
+            area *= bound["max_mm"] - bound["min_mm"]
+        require(math.isclose(area, row["area_mm2"], rel_tol=1e-11))
+
+
+def check_fit(inputs, result):
+    require(set(result) == {"fit", "load", *UNITS[FIT]})
+    interval, margin = result["difference_mm"], result["fit_margin_mm"]
+    if inputs["limits_mm"] is None:
+        require(interval is None and margin is None and result["fit"] == "INCOMPLETE")
+    else:
+        require(isinstance(interval, list) and len(interval) == 2 and all(map(numeric, interval))
+                and interval[0] <= interval[1] and numeric(margin)
+                and result["fit"] == ("PASS" if margin >= 0 else "FAIL"))
+    demand, reserve = result["demand_N"], result["reserve_N"]
+    require((numeric(demand) and demand > 0) if inputs["forces_N"] else demand is None)
+    if demand is None or inputs["capacity_N"] is None:
+        require(reserve is None and result["load"] == "INCOMPLETE")
+    else:
+        require(numeric(reserve) and result["load"] == ("PASS" if reserve >= 0 else "FAIL"))
+
+
+def check_motion(inputs, result):
+    hits, poses = result.get("obstructions"), result.get("poses")
+    motion = inputs["motion"]
+    require(type(poses) is int and isinstance(hits, list)
+            and all(type(i) is int and 0 < i < len(inputs["boxes"]) for i in hits)
+            and hits == sorted(set(hits)))
+    if "axis" in motion:
+        require(set(result) == {"poses", "obstructions", "travel_mm"} and poses == 1)
+        compare(result["travel_mm"], [motion["travel_mm"] if k == motion["axis"] else 0 for k in "xyz"],
+                MOTION, "travel_mm")
+    else:
+        require(set(result) == {"poses", "obstructions", "angle_deg", "pivot_mm"} and poses == 9
+                and type(result["angle_deg"]) is int and result["angle_deg"] == 90*motion["direction"])
+        box = inputs["boxes"][0]
+        edge = [motion["x_edge"], motion["y_edge"], 0]
+        compare(result["pivot_mm"], [x+(sign+1)*length/2 for x,length,sign in
+                                    zip(box["origin_mm"],box["size_mm"],edge)], MOTION, "pivot_mm")
+
+
+def check_result(name, inputs, result):
+    if name == MOTION:
+        check_motion(inputs, result)
+    elif name == CONTACT:
+        check_contacts(inputs, result)
+    elif name == ROW:
+        points = result.get("positions_mm")
+        require(set(result) == {"positions_mm"} and isinstance(points, list) and len(points) == inputs["count"]
+                and all(numeric(x) and 0 <= x <= inputs["span_mm"] for x in points)
+                and math.isclose(points[0] + points[-1], inputs["span_mm"], rel_tol=1e-11)
+                and all(math.isclose(b-a, inputs["pitch_mm"], rel_tol=1e-11) for a,b in zip(points,points[1:])))
+    elif name == FIT:
+        check_fit(inputs, result)
+    else:
+        for field in UNITS[name]:
+            require(numeric(result.get(field)) and result[field] >= 0)
+        if name == BEAM:
+            require(isinstance(result.get("assumptions"), list) and result.get("release") == "NONE" and
+                    result.get("authority") == "ENGINEERING_ESTIMATE")
+        if name in (OPENING, BLANK):
+            require(all(result[key] > 0 for key in UNITS[name]))
 
 
 class CoreClient:
@@ -125,26 +226,27 @@ class CoreClient:
         self.methods = methods
         self.batch_size = size
 
-    def calculate(self, jobs, reference=None):
-        """One capability snapshot and deadline across all phases of this proposal."""
+    def require_methods(self, names):
         if not hasattr(self, "methods"):
             self.connect()
-        methods, size = self.methods, self.batch_size
-        requests = []
-        for name, inputs in jobs:
-            method = methods.get(name, {})
+        for name in names:
+            method = self.methods.get(name, {})
             require(name in UNITS and method.get("version") == VERSION, "CORE_VERSION_MISMATCH", algorithm=name)
             require(method.get("availability") in ("PYTHON", "NATIVE_CONFIGURED"),
                     "CORE_BACKEND_UNAVAILABLE", algorithm=name)
-            requests.append(dict(algorithm=name, version=VERSION, inputs=inputs))
+
+    def calculate(self, jobs, reference=None):
+        """One capability snapshot and deadline across all phases of this proposal."""
+        requests = [dict(algorithm=name, version=VERSION, inputs=inputs) for name, inputs in jobs]
+        self.require_methods(job["algorithm"] for job in requests)
         receipts = []
-        for offset in range(0, len(requests), size):
-            chunk = requests[offset:offset + size]
+        for offset in range(0, len(requests), self.batch_size):
+            chunk = requests[offset:offset + self.batch_size]
             batch = self.request("/api/v1/batch", dict(items=chunk))
             items = batch.get("items")
             require(isinstance(items, list) and len(items) == len(chunk))
             for job, reply in zip(chunk, items):
-                route = methods[job["algorithm"]]["availability"]
+                route = self.methods[job["algorithm"]]["availability"]
                 receipts.append(self.verify(job, reply, route, reference))
             require(batch.get("status") == "SUCCESS")
         return receipts
@@ -166,14 +268,7 @@ class CoreClient:
             require(backend.get("kind") == "native_cpp" and valid_hash(backend.get("binary_sha256")) and
                     isinstance(self.native_version, str) and backend.get("version") == self.native_version,
                     "CORE_BACKEND_MISMATCH", algorithm=name)
-        for field in UNITS[name]:
-            number = result.get(field)
-            require(type(number) in (float, int) and 0 <= number <= sys.float_info.max)
-        if name == BEAM:
-            require(isinstance(result.get("assumptions"), list) and result.get("release") == "NONE" and
-                    result.get("authority") == "ENGINEERING_ESTIMATE")
-        if name in (OPENING, BLANK):
-            require(all(result[key] > 0 for key in UNITS[name]))
+        check_result(name, inputs, result)
         if self.mode == "compare":
             require(reference is not None, "CORE_REFERENCE_REQUIRED")
             compare(result, reference(name, inputs), name)

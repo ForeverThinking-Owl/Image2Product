@@ -11,12 +11,11 @@ import uuid
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from core_client import CalculationError
-from library import packaged_scripts, require, Projects as Journal, read, project_parent, directory, atomic, is_local, validate_record
+from library import packaged_scripts, require, Projects as Journal, read, project_parent, directory, atomic
 
 ROOT, WORKSPACE = (Path(s).resolve(strict=True) for s in sys.argv[1:3])
 SPEC = json.loads(read(HERE/"desktop.lock.json"))
 LOCK = SPEC["core"]
-MARKER = ".local-core"
 
 
 def kernel():
@@ -82,10 +81,8 @@ def candidate(store,task,configuration,runtime):
     """Create one revision-bound, checked CAD candidate in the local journal."""
     from i2p_connectors.adapters import component_cad
     import desktop_delivery as app
-    from i2p_storage.projects import directory as child
-    from i2p_application.project_delivery import verified_report
     doc = store.fetch(task["pin"])
-    parent = child(child(ROOT,".concepts",True),"component-candidates",True)
+    parent = directory(directory(ROOT,".concepts",True),"component-candidates",True)
     key = uuid.uuid4().hex
     stage = parent/(".pending-"+key)
     stage.mkdir()
@@ -105,7 +102,7 @@ def candidate(store,task,configuration,runtime):
         atomic(stage/"receipt.json",receipt)
         stage.rename(parent/key)
         digest = app.sha(receipt)
-        verified_report(doc,task["pin"],store.candidate(key,digest,app.CAD))
+        app.verified_report(doc,task["pin"],store.candidate(key,digest,app.CAD))
         return dict(component_id=key,component_sha256=digest)
     finally:
         if stage.exists():
@@ -124,31 +121,9 @@ def run(start,args,node):
     check = not start and args.get("project_id")=="environment"
     base = kernel()
     from session import Session
-    from i2p_storage.projects import Projects
+    from journal import Desktop
     from i2p_connectors.adapters import component_cad
     from core_checks import probe
-
-    class Desktop(Projects):
-        def __init__(self,root,key,create=False):
-            if create:
-                from i2p_storage.projects import project_parent as parent, identity
-                dest = parent(ROOT,True)/identity(key)
-                try:
-                    dest.mkdir()
-                except FileExistsError:
-                    pass
-                else:
-                    atomic(dest/MARKER,b"Image2Project/local/1\n")
-            try:
-                super().__init__(root,key)
-            except FileNotFoundError:
-                raise ValueError("PROJECT_NOT_FOUND") from None
-            require(is_local(self.folder),"INVALID_LOCAL_PROJECT")
-
-        def fetch(self,pin):
-            doc = super().fetch(pin)
-            validate_record(doc)
-            return doc
 
     configuration = dict(pythonPath=sys.executable,cadPythonPath=os.environ.get("I2P_CAD_PYTHON",""))
     env = dict(schema_version="i2p-project-environment/1.0",node=node,storage="local",cad="unchecked")

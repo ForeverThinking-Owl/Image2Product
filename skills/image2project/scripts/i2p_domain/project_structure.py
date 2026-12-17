@@ -1,8 +1,7 @@
 """Build a panel graph from explicit stock or from span, support, division and overlay features."""
 from . import components, panel_axes
-from core_client import OPENING, compare
+from core_client import CONTACT, OPENING, compare
 from panel_contract import fields as _fields, identifier, require, vector
-from i2p_math.execution import execute_standard
 
 XYZ = "xyz"
 COLORS = {"Warm white":"#f5f0e5", "White":"#ffffff", "Black":"#292724", "Grey":"#969895",
@@ -137,11 +136,20 @@ def base_layout(v, calculations):
     return parts, clear
 
 
-def layout(parts, v):
+def layout(parts, v, calculations):
     """Use a deterministic face spanning tree only for placement. All contacts remain undecided."""
     from .workshop import interfaces
     mounts = interfaces(parts,v)
-    contacts = execute_standard("geometry.face_contacts", {"parts":list(parts.values())})["result"]["contacts"]
+    # Canonical pair order is also the order used to assign interfaces and fittings.
+    require(1 <= len(parts) <= 16, "Assembly review supports 1 to 16 parts")
+    aliases = {f"p{i}": key for i,key in enumerate(sorted(parts))}
+    boxes = [dict(id=alias, origin_mm=parts[key]["origin_mm"], size_mm=parts[key]["size_mm"])
+             for alias,key in aliases.items()]
+    result, = calculations.run([("assembly",CONTACT,dict(parts=boxes))])
+    contacts = [{**row, "from":aliases[row["from"]], "to":aliases[row["to"]],
+                 "area_mm2":float(row["area_mm2"]),
+                 "face_bounds":[dict(axis=b["axis"],min_mm=float(b["min_mm"]),max_mm=float(b["max_mm"]))
+                                for b in row["face_bounds"]]} for row in result["contacts"]]
     root = min(parts, key=lambda k:(tuple(parts[k]["origin_mm"].values()), k))
     offset = parts[root]["origin_mm"]
     instances = []
@@ -184,4 +192,4 @@ def layout(parts, v):
         proposed = parts[row["id"]]
         require(all(abs(proposed["origin_mm"][a]-offset[a]-row["origin_mm"][a]) < 1e-6 for a in XYZ),
                 "Placement mismatch during geometry replay")
-    return recipe, model["envelope_mm"], offset
+    return recipe, model["envelope_mm"], offset, contacts

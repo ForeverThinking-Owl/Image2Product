@@ -3,13 +3,15 @@ from dataclasses import dataclass
 
 from panel_contract import require, integer
 from core_checks import PanelCalculations, configured
-from i2p_domain.project_engineering import differences, build
+from i2p_domain.project_engineering import differences
 from i2p_domain import engineering_review, experience_rules, panel_axes, project_coverage
 from i2p_domain.project_page import drawing
 from i2p_domain import project_stock, project_installation
 from i2p_domain import project_audit as audit
 from i2p_domain.project_quality import QUERIES as QUALITY
-from i2p_application import project_remnants, project_materials, project_instructions, project_quality, project_audit
+import remnants as project_remnants
+from delivery import project_materials, project_instructions, project_quality
+from delivery import audit as project_audit
 from library import encode, history
 from desktop_command import APPROVE, EXPORT, REPORT, REFRESH_RULES, RESUME
 import desktop_guide as project_guide
@@ -302,8 +304,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
     calculations = PanelCalculations(configured(), reference)
 
     def evaluate(facts, look=None):
-        model = build(facts, look, calculations=calculations)
-        return model, engineering_review.review(model, rules)
+        return engineering_review.calculate(facts, rules, look, calculations=calculations)
 
     intent = {}
     if construction_change:

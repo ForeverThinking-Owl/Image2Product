@@ -7,39 +7,37 @@ import {createHash} from 'node:crypto'
 
 // Each desktop adapter can reach only the Core interfaces it actually uses.
 const desktopAdapters = new Map([
+  ['project.py',new Set(['    from i2p_connectors.adapters import component_cad'])],
   ['geometry_worker.py',new Set([
     'import cadquery as cq',
     'from i2p_connectors.adapters.structure_engine import build, export, bounds',
     'from i2p_connectors.adapters.structure_cad import check_glb'
   ])],
   ['geometry_review.py',new Set(['from i2p_connectors.adapters.cadquery_adapter import candidates, run_process'])],
-  ['desktop_flow.py',new Set([
-    'from i2p_application import project_remnants, project_materials, project_instructions, project_quality, project_audit'
-  ])],
-  ['desktop_delivery.py',new Set([
-    'from i2p_application import project_documents, project_materials, project_instructions, project_quality, project_audit',
-    'from i2p_application.fitting_schedules import schedules',
-    'from i2p_application.project_delivery import CAD, DELIVERY, verified_report',
-    'from i2p_application.project_visual import ARTIFACTS, presentation, studio_page'
-  ])]
+  ['project_documents.py',new Set(['    from i2p_connectors.adapters.project_plot import export'])]
 ])
 
 export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
 const payload=Object.keys(desktop.files).map(name=>{
-  if (/^i2p_application\/(?:standalone\/|projects\.py$)|^i2p_domain\/(?:project_intent|project_request|standalone_constraints)\.py$/.test(name)) {
-    throw Error('Standalone project code in desktop kernel: '+name)
+  if (/^i2p_(?:storage|application)\/|^i2p_domain\/(?:assembly_model|project_intent|project_request|standalone_constraints)\.py$/.test(name)) {
+    throw Error('Retired desktop dependency: '+name)
   }
   return 'kernel/'+name
 })
 const local = [
-  ...payload,'desktop.lock.json','project.mjs','project.py','session.py','core_client.py','core_checks.py',
+  ...payload,'desktop.lock.json','project.mjs','project.py','session.py','core_client.py','core_checks.py','legacy_motion.py',
   'brief.py','brief_constraints.py','edit_scope.py','desktop_command.py','desktop_flow.py','desktop_delivery.py',
   'desktop_guide.py','production_guide.py','calculation_view.py','production-guide.html',
   'production-scene.js','production-detail.js','production-assembly.js','guide_page.py',
   'collaborative_review.py','design_target.py','construction.py','candidate_geometry.py','product_geometry.py','geometry_worker.py','geometry_review.py','geometry-view.html','candidates.py','construction_view.py','local_consent.py','review_view.py','layout_policy.py',
   'design_memory.py','design_loop.py','concepts.py','concept_view.py','decision.py','decision_view.py',
-  'client-digest.mjs','inspection.py','inspection.mjs','engineering.json','library.py',
+  'client-digest.mjs','inspection.py','inspection.mjs','engineering.json','library.py','journal.py','remnants.py',
+  'delivery/__init__.py','delivery/audit.py','delivery/appearance_glb.py','delivery/fitting_schedules.py',
+  'delivery/project_documents.py','delivery/project_instructions.py','delivery/project_materials.py',
+  'delivery/project_quality.py','delivery/project_visual.py',
+  'i2p_domain/project_fittings.py','i2p_domain/project_stock.py','i2p_domain/project_cost.py',
   'panel_contract.py','panel_policy.py','i2p_domain/__init__.py','i2p_domain/design_facts.py',
+  'i2p_domain/engineering_review.py','i2p_domain/project_features.py',
   'i2p_domain/project_engineering.py','i2p_domain/project_structure.py','i2p_domain/process_plan.py','i2p_domain/panel_axes.py',
   ...Object.keys(desktop.resources),'contribute.py','local.mjs',
   'workspace.html','workspace.css','workspace-labels.js','workspace-review.js','workspace-field.js',
@@ -93,13 +91,13 @@ export async function clientFiles(folder) {
           : !isDeepStrictEqual(JSON.parse(body),desktop)) throw Error('Unverified desktop component: '+name)
       } else if (/\.(?:py|m?js)$/.test(name)) {
         const code = await fs.readFile(path.join(folder,name),'utf8')
-        if (['core_client.py','core_checks.py','panel_contract.py','panel_policy.py','library.py','desktop_command.py','layout_policy.py'].includes(entry.name)
+        if (['core_client.py','core_checks.py','panel_contract.py','panel_policy.py','library.py','journal.py','remnants.py','desktop_command.py','layout_policy.py'].includes(entry.name)
             && /^\s*(?:from|import)\s+i2p_/m.test(code)) throw Error('Unexpected embedded dependency: '+name)
         const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bzipfile\b/
         const coreImports=/\bcadquery\b|i2p_application|i2p_storage|i2p_connectors/
         const allowed=desktopAdapters.get(entry.name)
         const checked=allowed?code.split(/\r?\n/).filter(line=>!allowed.has(line)).join('\n'):code
-        if (serverOnly.test(code) || (!/scripts\/project\.py$/.test(name) && coreImports.test(checked))) {
+        if (serverOnly.test(code) || coreImports.test(checked)) {
           throw Error('Service code in client: '+name)
         }
       }

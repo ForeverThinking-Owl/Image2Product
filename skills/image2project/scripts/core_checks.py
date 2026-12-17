@@ -1,14 +1,16 @@
 """Bind independent Core calculations to a staged panel model before journal publication."""
-from core_client import API, BEAM, UNITS, CalculationError, compare, configured, digest
+from core_client import API, BEAM, CONTACT, FIT, MOTION, ROW, UNITS, CalculationError, compare, configured, digest
 
 
 def probe(reference=None):
     client = configured()
     inputs = dict(span_mm=500, depth_mm=300, thickness_mm=18, total_load_N=20, elastic_modulus_MPa=3000)
     if client:
+        client.require_methods(UNITS)
         row, = client.calculate([(BEAM, inputs)], reference)
         result = row["result"]
-        info = dict(mode=client.mode, api=API, engine_sha256=client.engine, backend=row["backend"]["kind"])
+        info = dict(mode=client.mode, api=API, engine_sha256=client.engine, backend=row["backend"]["kind"],
+                    available_methods=sorted(UNITS))
     else:
         if reference is None:
             raise CalculationError("CORE_REFERENCE_REQUIRED")
@@ -21,6 +23,10 @@ def probe(reference=None):
 
 def model_values(receipt):
     result = receipt["result"]
+    if receipt["algorithm"] == ROW:
+        return dict(positions_mm=list(map(float, result["positions_mm"])))
+    if receipt["algorithm"] in (CONTACT, FIT, MOTION):
+        return result
     values = {k: float(result[k]) for k in UNITS[receipt["algorithm"]]}
     return dict(result, **values)
 
@@ -35,15 +41,22 @@ class PanelCalculations:
         self.links = []
         self.expected = {}
 
+    def local_result(self, name, inputs):
+        if name == MOTION:
+            # The pinned reference predates the standalone box-motion API.
+            from legacy_motion import evaluate
+            return evaluate(inputs)
+        return self.reference(name, inputs)
+
     def baseline(self, name, inputs):
-        result = self.reference(name, inputs)
+        result = self.local_result(name, inputs)
         self.expected[digest([name, inputs])] = result
         return result
 
     def run(self, jobs):
         """Targets stay on the desktop. Preserve one binding per use, even for equal jobs."""
         if not self.client:
-            return [self.reference(name, inputs) for _, name, inputs in jobs]
+            return [self.local_result(name, inputs) for _, name, inputs in jobs]
         pending = {}
         keys = []
         for target, name, inputs in jobs:
