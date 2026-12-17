@@ -137,15 +137,15 @@ The plugin owns transitions in `desktop_flow.py` and publication in `desktop_del
 
 ## Development baseline
 
-Before the first MVP release, all three repositories use `main` only. Git branches identify the development line. Each consumer pins an exact Core revision independently. A matching product version cannot establish binary identity.
+Before the first MVP release, all three repositories use `main` only. Git branches identify the development line. Each consumer checks the versioned service contract independently. A matching product version cannot establish binary identity.
 
 | Checkout | Source of truth | Read-only check from the checkout root |
 | --- | --- | --- |
 | Image2Project | VERSION, RELEASE.json, host manifests and skills/image2project/scripts/desktop.lock.json | `npm run version:check` and `node scripts/sync-dsh-skill.mjs --check` |
 | Image2Project-Core | VERSION, package.json, src/manifest.js and the runtime inventory | `npm run version:check` and `node scripts/project.mjs --describe` |
-| Image2Project-Cloud | package.json, core.lock.json and the service descriptor | `npm run version:check` with the pinned package installed |
+| Image2Project-Cloud | package.json, project-api.mjs and calculation.py | `npm run version:check` offline or with the configured private peer |
 
-Desktop compatibility follows the HTTP protocol and version of each method. The viewer hash and protocol are recorded in `desktop.lock.json`. The Cloud worker still has an independent legacy runtime pin. Test any change to that pin with isolated storage and the complete remote contract.
+Desktop compatibility follows the HTTP protocol and version of each method. The viewer hash and protocol are recorded in `desktop.lock.json`. Cloud verifies numeric engine identity independently. Its separate v1 deployment checks a reviewed project runtime digest and storage layout. Exercise each layout in isolation.
 
 Use the build manifest and installer digest to identify a desktop build. A source checkout, a verified candidate and a host's active installation can differ. Changing the checkout never authorizes changing a running host, project or service.
 
