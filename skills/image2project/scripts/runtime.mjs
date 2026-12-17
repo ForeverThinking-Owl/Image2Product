@@ -29,6 +29,7 @@ function constructionInputs(list,resume,label){
     extrusion({outline_mm:arrayOf(arrayOf(number,2),3,128)}),
     extrusion({bezier_mm:arrayOf(arrayOf(number,2),7,49)}),span]}
   const part=record({id,features:arrayOf(id,0,32),function:label,material:label,process:label,fixed:{type:'boolean'},geometry})
+  part.properties.role={const:'cover',description:'Cover the traced top seam across the cabinet depth. Keep the projection and curvature.'}
   part.properties.color={type:'string',pattern:'^#[0-9a-fA-F]{6}$',description:'Proposed display colour in sRGB.'}
   const joint=record({id,parts:arrayOf(id,2),method:label})
   const route=record({id,strategy:label,tradeoff:label,parts:arrayOf(part,1,64),joints:arrayOf(joint,0,128)})
@@ -45,25 +46,28 @@ function constructionInputs(list,resume,label){
   const rear=record({feature:id,outline_mm:arrayOf(arrayOf(number,2),3,128)})
   rear.properties.tray={...record({feature:id,x_mm:number,diameter_mm:mm}),
     description:'Place a recessed circular tray on the horizontal mount edge spanning x_mm. Clear the body at every height.'}
-  const sliding=record({depth_mm:{...mm,minimum:120,maximum:2000,description:'Internal depth behind the fronts'},scale_basis:label})
+  rear.properties.tray.properties.y_mm={...number,description:'Optional centre Y in project mm. Overlap the mount and check eccentric loading.'}
+  const sliding=record({depth_mm:{...mm,minimum:120,maximum:2000,description:'Fixed track depth behind the fronts, not drawer clear depth. Check measured storage after promotion.'},scale_basis:label})
   Object.assign(sliding.properties,{
     wall_mm:{...mm,minimum:4,maximum:40},front_mm:{...mm,minimum:6,maximum:50},gap_mm:{...mm,minimum:1,maximum:20},
     color:part.properties.color,pull_color:part.properties.color,
     foot_height_mm:{...mm,minimum:10,maximum:1000,description:'Support height under lowest seam. Uses foot feature count.'},
-    cap:{...record({feature:id,rise_mm:mm}),description:'Arched top above last seam. Link a decoration feature.'},
+    cap:{...record({feature:id,rise_mm:mm}),description:'Arched shell above last seam. Link the cover feature.'},
     rear_profiles:{...arrayOf(rear,0,12),description:'Trace each arm or extension in the same X,Z frame, vertices around perimeter, no closing duplicate. Root must overlap back in projection. Add tray on supporting mount.'}})
   const construction={type:'object',oneOf:[record({sliding_storage:sliding}),
     record({scale_basis:label,selected:id,reason:label,routes:arrayOf(route,1,3)})],
-    description:'For sliding bins prefer {sliding_storage:{scale_basis,depth_mm,...}} with one traced front_zone and handle_counts. Uses route Slide, matching boxes, tracks, pulls and travel. Include observed cap, feet and rear_profiles. Otherwise use band for each traced front and XY recess for each real drawer or raised tray. Move a drawer, its front and handles together far enough to expose the opening. Use a request ID. Give ordered parts, connected joints and local mm coordinates. Compare distinct routes. Study geometry cannot authorize engineering delivery.'}
+    description:'For sliding bins prefer {sliding_storage:{scale_basis,depth_mm,...}} with one traced front_zone and handle_counts. Slide uses pocketed boxes on bottom guides. Describe measured net depth, travel and mounting from geometry_review.storage. Include observed cap, feet and rear_profiles. Otherwise use band for each traced front and XY recess for each real drawer or raised tray. Move a drawer, its front and handles together far enough to expose the opening. Use a request ID. Give ordered parts, connected joints and local mm coordinates. Compare distinct routes. Study geometry cannot authorize engineering delivery.'}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.construction=construction
   resume.inputSchema.properties.construction=construction
+  const replace=record({route:id,replacements:arrayOf(record({id,geometry}),1,64)})
+  replace.properties.motions=motions
   resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
     record({route:id,part:id,delta_mm:xyz}),record({route:id,part:id,material:label,process:label}),
-    record({route:id,replacements:arrayOf(record({id,geometry}),1,64)}),
+    replace,
     record({route:id,part:id,machining}),record({route:id,motions}),
     record({select:id,reason:label}),record({promote:id}),record({route:id,part:id,quaternion_wxyz:quaternion}),
     record({restore_revision:{type:'integer',minimum:1}})],
-    description:'One separate revision with selection and request ID. Promote the selected route to Product IR with promote, or rotate or translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}
+    description:'One revision with selection and request ID. Submit linked replacements and optional full motions together. Promoted edits reject regressions before saving. Promote the selected route to Product IR with promote, or rotate or translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}
 }
 export function desktopTools(){
   const list=structuredClone([...tools,fieldTool])
@@ -90,7 +94,7 @@ export function desktopTools(){
           goals:{type:'array',minItems:1,maxItems:16,items:{type:'object',additionalProperties:false,
             required:['id','label','metric','operator','value'],properties:{
               id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,
-              metric:{type:'string',enum:['width_mm','depth_mm','height_mm','clear_height_mm','divider_count','front_count','support_count','part_count','storage_count','rimmed_tray_count']},
+              metric:{type:'string',enum:['width_mm','depth_mm','height_mm','clear_height_mm','clear_depth_mm','travel_mm','divider_count','front_count','support_count','part_count','storage_count','rimmed_tray_count']},
               operator:{type:'string',enum:['eq','min','max']},value:{type:'number',exclusiveMinimum:0,maximum:100000}}}}}},
       features:{type:'array',minItems:1,maxItems:32,items:{
       type:'object',additionalProperties:false,required:['id','kind','label','critical','basis'],
@@ -100,7 +104,7 @@ export function desktopTools(){
         seams_mm:{type:'array',minItems:2,maxItems:65,items:{type:'array',minItems:4,maxItems:4,items:{type:'number',minimum:-100000,maximum:100000}},
           description:'For front_zone use count+1 lines traced from the image at proposed scale, bottom to top [left X,left Z,right X,right Z] in mm. Preserve changing offsets, slopes and silhouette. Each side rises strictly.'},
         basis:{type:'string',enum:['HOST_OBSERVATION']},count:{type:'integer',minimum:1,maximum:1000},
-        kind:{enum:['body','curved_profile','front_zone','front','drawer','handle','tray','arm','foot','decoration','finish','support','divider','other']}}}}}}
+        kind:{enum:['body','curved_profile','front_zone','front','drawer','handle','tray','arm','foot','decoration','cover','finish','support','divider','other']}}}}}}
   constructionInputs(list,resume,label)
   const digest={type:'string',pattern:'^[a-f0-9]{64}$'}
   const note={type:'string',minLength:1,maxLength:480}

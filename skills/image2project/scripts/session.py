@@ -169,7 +169,10 @@ class Session:
         seal(doc,report)
         page = delivery.desktop_review(doc,self.viewer,delivery.page)
         doc["page_sha256"] = sha(page)
-        pin = store.commit(encode(doc),page,proposal.claims)
+        data = encode(doc)
+        from geometry_review import protect_edit
+        protect_edit(store,old,doc,sha(data))
+        pin = store.commit(data,page,proposal.claims)
         result = self.show(store,pin,doc)
         if cmd.action in command.APPROVE and doc["state"]!="REVIEWED":
             result["notice"] = "Engineering inputs changed. Review the refreshed design."

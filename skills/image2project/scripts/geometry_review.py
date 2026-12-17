@@ -18,6 +18,7 @@ from cad_checks import check_glb
 from i2p_domain.mesh_formats import glb_panels
 from i2p_domain.mesh_geometry import sub, cross
 from display import format_number
+from design_integrity import cover_checks, storage_checks, regressions
 from design_target import digest, evaluate_goal, solid_counts
 from library import require, encode, decode, read, atomic, review_file
 from review_view import I18N
@@ -96,15 +97,19 @@ def assess_design(geometry,features,report,goals):
         if k not in usable:
             issue("CHECK_OPENING",[k],status=o["status"],obstructions=o.get("obstructions",[]))
     metrics = {g["metric"] for g in goals}
-    storage = "drawer" in required or "storage_count" in metrics
+    storage = "drawer" in required or bool({"storage_count","clear_depth_mm","travel_mm"} & metrics)
     groups = set()
     moves = report["motions"]
     moving = {k for move in moves for k in move["parts"]}
     clashes = {k for pair in report["interference"] for k in pair["parts"]}
+    report["covers"] = cover_checks(parts,features,report["bounds_mm"],issue)
     contacts = []
     for j in report["interfaces"]:
         if j["status"] in ("CHECK_FIT","DATUM_MET") and j["gap_mm"]<=report["gap_threshold_mm"]:
-            contacts.append(j)
+            if j.get("contact_mm2",0)>1e-5:
+                contacts.append(j)
+            else:
+                issue("CONTACT_UNVERIFIED",j["parts"],joint=j["id"])
         else:
             issue("JOINT_REVIEW",j["parts"],joint=j["id"],gap_mm=j["gap_mm"])
 
@@ -140,7 +145,8 @@ def assess_design(geometry,features,report,goals):
             gaps = motion.get("end_gaps_mm",{})
             retained = [j["id"] for j in contacts if ids.intersection(j["parts"]) and
                         supported.intersection(j["parts"]) and j["id"] in gaps and
-                        0<=gaps[j["id"]]<=report["gap_threshold_mm"]]
+                        0<=gaps[j["id"]]<=report["gap_threshold_mm"] and
+                        motion.get("end_contact_mm2",{}).get(j["id"],0)>1e-5]
             if not retained:
                 issue("GUIDE_CONTACT_REQUIRED",ids,motion=motion["id"])
                 valid = False
@@ -165,6 +171,7 @@ def assess_design(geometry,features,report,goals):
             issue("STORAGE_COUNT",drawers,expected=max(1,expected),actual=values["storage_count"])
     if "rimmed_tray_count" in metrics and trays-usable:
         issue("TRAY_RIM",trays-usable)
+    report["storage"] = storage_checks(geometry,report,groups,values,issue)
     report.update(traces=traces,findings=findings,function_counts=values)
     return values
 
@@ -359,7 +366,15 @@ def build(doc,pin):
     report.update(geometry_sha256=geometry["sha256"],solid_service=dict(protocol="i2p-profile-solids/1",
                   workers=workers,input_sha256=digest(inputs),evidence=EVIDENCE,measurements=measured))
     require([r["id"] for r in report["interfaces"]]==sorted(inputs["connections"]),"Wrong interfaces")
+    def area(n):
+        return type(n) in (int,float) and 0<=n<float("inf")
+    for motion in motions:
+        gaps = motion.get("end_gaps_mm",{})
+        areas = motion.get("end_contact_mm2",{})
+        require(set(areas)==set(gaps) and all(area(n) for n in areas.values()),
+                "Missing end-contact evidence. Check the Core CAD service")
     for joint in report["interfaces"]:
+        require(area(joint.get("contact_mm2")),"Missing contact area. Check the Core CAD service")
         link = geometry["connections"][joint["id"]]
         require(joint["parts"]==link["parts"], "Wrong joint members")
         joint["method"] = link["method"]
@@ -397,6 +412,7 @@ def summary(report,files):
                 interference=report["interference"],motions=report["motions"],interfaces=report["interfaces"],goals=report["goals"],
                 findings=report.get("findings",[]),openings=report["openings"],
                 **{key:report[key] for key in ("storage_litres",) if key in report},
+                covers=report.get("covers",[]),storage=report.get("storage",[]),
                 traces=report.get("traces",[]),function_counts=report.get("function_counts",{}),
                 envelope_mm=report["envelope_mm"],pending=report["pending"],files=files)
 
@@ -416,13 +432,36 @@ def generate(store,doc,pin,mode):
             atomic(receipt,pin.encode())
         else:
             assets = {k:assets[k] for k in ("index.html","checks.json")}
-        folder = store.folder/("geometry-"+uuid.uuid4().hex)
-        folder.mkdir()
-        for label,body in assets.items():
-            atomic(folder/label,body)
-        manifest = dict(revision_sha256=pin,geometry_sha256=report["geometry_sha256"],authority=report["authority"],
-                        geometry_contract=doc["geometry_contract"],
-                        files={label:sha256(body).hexdigest() for label,body in assets.items()})
-        atomic(folder/"manifest.json",encode(manifest))
-        atomic(store.folder/(mode+"-geometry-"+pin),encode(dict(folder=folder.name,sha256=digest(manifest))))
+        return snapshot(store,doc,pin,mode,report,assets)
+
+
+def snapshot(store,doc,pin,mode,report,assets):
+    """Called under the project lock. Only the matching HEAD can expose a staged review."""
+    folder = store.folder/("geometry-"+uuid.uuid4().hex)
+    folder.mkdir()
+    for label,body in assets.items():
+        atomic(folder/label,body)
+    manifest = dict(revision_sha256=pin,geometry_sha256=report["geometry_sha256"],authority=report["authority"],
+                    geometry_contract=doc["geometry_contract"],
+                    files={label:sha256(body).hexdigest() for label,body in assets.items()})
+    atomic(folder/"manifest.json",encode(manifest))
+    atomic(store.folder/(mode+"-geometry-"+pin),encode(dict(folder=folder.name,sha256=digest(manifest))))
     return summary(report,{k:str(folder/k) for k in assets})
+
+
+def protect_edit(store,old,doc,pin):
+    # An explicit restore intentionally chooses its own baseline and carries no review.
+    if not old or not old["product_ir"].get("geometry") or not doc["product_ir"].get("geometry"):
+        return
+    if "restore_revision" in doc["turn"].get("construction_edit",{}):
+        return
+    parent = doc["parent"]
+    before = None
+    if (store.folder/("review-geometry-"+parent)).exists():
+        before,_ = local_consent.geometry_report(store.folder,parent,old)
+    if not before or "covers" not in before or "storage" not in before:
+        before,_ = build(old,parent)
+    after,assets = build(doc,pin)
+    failed = regressions(before,after)
+    require(not failed,"Edit rejected. Revision unchanged. Resolve together: "+" / ".join(failed[:10]))
+    snapshot(store,doc,pin,"review",after,{k:assets[k] for k in ("index.html","checks.json")})

@@ -26,6 +26,8 @@ def rows(items, fields, minimum, maximum, optional=()):
 
 def validate_detail(route, parts, model):
     for key,part in parts.items():
+        if "role" in part:
+            require(part["role"]=="cover" and part["features"],"Bind the cover to a reference feature")
         if "color" in part:
             require(type(part["color"]) is str and re.fullmatch("#[0-9a-fA-F]{6}",part["color"]),"Invalid display colour")
         cuts = part.get("machining",[])
@@ -74,7 +76,7 @@ def validate_detail(route, parts, model):
 
 def route_model(route, features, ir, topology=None):
     require(label(route["strategy"]) and label(route["tradeoff"]), "Explain the route and trade-off")
-    parts = rows(route["parts"], ("id","features","function","material","process","fixed","geometry"), 1, 64, ("machining","color"))
+    parts = rows(route["parts"], ("id","features","function","material","process","fixed","geometry"), 1, 64, ("machining","color","role"))
     joints = rows(route["joints"], ("id","parts","method"), 0, 128, ("fit",))
     links = part_links(features.values(),parts,proposed=True)
     for part in parts.values():
@@ -117,7 +119,7 @@ def apply_edit(spec, edit, store, pin, old):
                 "Promote the selected route once on this revision")
         return spec
     if "replacements" in edit:
-        exact(edit,("route","replacements"))
+        exact(edit,("route","replacements","motions") if "motions" in edit else ("route","replacements"))
         route = select_candidate(spec["routes"],edit["route"])
         require(route["id"]==spec["selected"], "Edit the selected route")
         updates = rows(edit["replacements"],("id","geometry"),1,64)
@@ -127,6 +129,8 @@ def apply_edit(spec, edit, store, pin, old):
             require(type(shape) is dict and not part["fixed"] and "panel_id" not in part["geometry"]
                     and "panel_id" not in shape, "Preserve fixed parts and bound panels")
             part["geometry"] = shape
+        if "motions" in edit:
+            route["motions"] = edit["motions"]
         return spec
     if "motions" in edit or "machining" in edit:
         route = select_candidate(spec["routes"],edit.get("route"))
@@ -265,11 +269,12 @@ def record(doc, old, request, store, pin):
     models = project(spec,doc)
     for k,route in routes.items():
         prior = previous.get("models",{}).get(k)
-        if prior:
+        if prior and not (promoted and old["product_ir"].get("geometry")):
             old_pairs = {tuple(pair) for pair in prior["screen"]["potential_overlaps"]}
             for pair in models[k]["screen"]["potential_overlaps"]:
                 require(tuple(pair) in old_pairs,
                         "Possible new envelope overlap. Review clearance before moving: "+" / ".join(pair))
+        if prior:
             for p in route["parts"]:
                 if p["fixed"]:
                     pid = p["id"]

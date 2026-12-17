@@ -187,7 +187,7 @@ def run(start,args,node):
             apply_solid_goals(joint,current["goals"],current["findings"])
             if current["findings"] or current["status"]!="REVIEW_REQUIRED":
                 result["repair"] = dict(action="REVISE",issues=current["findings"],revision=doc["revision"],
-                    instruction="Repair the affected parts using construction_edit.replacements and update motions separately. Retain the original target and the seam datum. Rebuild geometry review. If the trace itself is wrong, report it and correct the reference in a fresh draft.")
+                    instruction="Repair linked parts and affected motions together in one construction_edit with replacements and optional motions. Retain the original target and the seam datum. Rebuild geometry review. If the trace itself is wrong, report it and correct the reference in a fresh draft.")
         if result.get("guide"):
             result["guide"].update(actor="HOST",instruction=(
                 result["repair"]["instruction"] if result.get("repair") else

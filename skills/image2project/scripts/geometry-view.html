@@ -77,6 +77,17 @@ function labels(){
  for(const trace of data.traces||[]){
   note(trace.feature+' · '+(trace.aligned?text('Seam layout follows host trace','分缝与宿主标注对应'):text('Recheck seam alignment','分缝未对齐'))+' · '+text('Compare silhouette with the photo','请对照原图复核整体轮廓'),!trace.aligned)
  }
+ for(const c of data.covers||[]){
+  const span=v=>v.map(n=>Number(n.toFixed(2))).join(' – ')+' mm'
+  note(c.part+' · '+text('Required depth range ','应覆盖的前后区间 ')+span(c.required_y_mm)+' · '+text('Actual ','实际 ')+span(c.actual_y_mm)+' · '+
+   (c.status==='INCOMPLETE'?text('Incomplete cover','顶盖覆盖不足'):text('Extents only. Compare the profile with the reference','仅检查外包范围，请对照原图确认顶盖轮廓')),c.status==='INCOMPLETE')
+ }
+ for(const b of data.storage||[]){
+  const mount={UNDER:'底装',SIDE:'侧装',OTHER:'其他安装方式',UNVERIFIED:'导向位置待核验'}
+  note(b.part+' · '+text('Clear W × D × H ','净宽 × 净深 × 净高 ')+[...b.opening_mm,b.clear_height_mm].map(n=>Number(n.toFixed(2))).join(' × ')+
+   ' mm · '+text('Travel ','行程 ')+b.travel_mm+' mm · '+(zh?mount[b.mount]:b.mount)+
+   (b.construction==='MILLED_POCKET'?text(' · Milled pocket',' · 铣削挖腔'):''),!b.usable)
+ }
  const states={OPEN:'顶部无遮挡',OBSTRUCTED:'顶部受阻',COLLISION:'运动碰撞',UNSUPPORTED_PATH:'该运动路径尚不能核验'}
  for(const op of data.openings||[]){
   const capacity=op.nominal_litres==null?'':' · '+text('Nominal cavity ','名义容积 ')+Number(op.nominal_litres.toFixed(5))+' L'
@@ -84,20 +95,20 @@ function labels(){
  }
  if(data.storage_litres!=null && data.function_counts.storage_count)
   note(text('Connected boxes · nominal volume ','已核对连接的收纳盒 · 名义总容积 ')+data.storage_litres.toFixed(2)+' L')
- const issues={JOINT_REVIEW:'连接间隙或基准异常',DISCONNECTED_GROUP:'运动部件未连成整体',GUIDE_CONTACT_REQUIRED:'未验证全开位置与固定支撑接触',TRAY_SUPPORT:'未验证托盘与主体的连接',HANDLE_LAYOUT:'把手分布与分区不符',DETACHED_MOTION:'把手未随前板一起移动',SEAM_ALIGNMENT:'分缝与标注不一致',FEATURE_COUNT:'特征数量不符',TRACE_REQUIRED:'缺少前部分缝标注',FLAT_FRONT_REVIEW:'复核曲面与水平分缝是否相符',CHECK_OPENING:'核对开口与运动',MISSING_USABLE_STORAGE:'未验证可用收纳空间',STORAGE_COUNT:'可用收纳数量不足',TRAY_RIM:'托盘缺少可核验的边沿',GOAL_NOT_MET:'目标未满足',GOAL_UNKNOWN:'目标待核验'}
+ const issues={COVER_DATUM_REQUIRED:'顶盖缺少可核对的分缝基准',COVER_SPAN:'顶盖覆盖不足',VERIFY_TOP_PROFILE:'对照原图核实顶部构件覆盖范围',CONTACT_UNVERIFIED:'未测到有效接触面',VERIFY_DEPTH_CLAIM:'净深说明与实测值不一致',VERIFY_GUIDE_CLAIM:'导向安装方式与说明不一致',VERIFY_BOX_CLAIM:'挖腔实体与分板组装说明不一致',JOINT_REVIEW:'连接间隙或基准异常',DISCONNECTED_GROUP:'运动部件未连成整体',GUIDE_CONTACT_REQUIRED:'未验证全开位置与固定支撑接触',TRAY_SUPPORT:'未验证托盘与主体的连接',HANDLE_LAYOUT:'把手分布与分区不符',DETACHED_MOTION:'把手未随前板一起移动',SEAM_ALIGNMENT:'分缝与标注不一致',FEATURE_COUNT:'特征数量不符',TRACE_REQUIRED:'缺少前部分缝标注',FLAT_FRONT_REVIEW:'复核曲面与水平分缝是否相符',CHECK_OPENING:'核对开口与运动',MISSING_USABLE_STORAGE:'未验证可用收纳空间',STORAGE_COUNT:'可用收纳数量不足',TRAY_RIM:'托盘缺少可核验的边沿',GOAL_NOT_MET:'目标未满足',GOAL_UNKNOWN:'目标待核验'}
  for(const issue of data.findings||[]){
-  note((zh?issues[issue.code]||issue.code:issue.code.replaceAll('_',' '))+' · '+[issue.goal,issue.feature,issue.motion,...issue.parts].filter(Boolean).join(' / '),true)
+  note((zh?issues[issue.code]||issue.code:issue.code.replaceAll('_',' '))+' · '+[issue.goal,issue.feature,issue.motion,...issue.parts,issue.claimed_mm!=null?issue.claimed_mm+' → '+issue.actual_mm+' mm':''].filter(Boolean).join(' / '),true)
  }
  put('interfaces','Proposed connections and measured gaps','候选连接与实测间隙')
  $('jointHead').replaceChildren();$('joints').replaceChildren()
  const head=$('jointHead').insertRow()
- for(const v of text(['ID','Parts','Proposed method','Gap · mm','Review'],['编号','零件','候选方式','间隙 · mm','审核']))head.appendChild(document.createElement('th')).textContent=v
+ for(const v of text(['ID','Parts','Proposed method','Gap · mm','Contact · mm²','Review'],['编号','零件','候选方式','间隙 · mm','接触面积 · mm²','审核']))head.appendChild(document.createElement('th')).textContent=v
  for(const j of data.interfaces){
   const line=$('joints').insertRow()
   const overlap=data.interference.some(pair=>pair.parts.every(id=>j.parts.includes(id)))
   const state=j.status==='DATUM_FAILED'?text('Datum mismatch','基准点不匹配'):overlap?text('Interference','干涉'):j.status==='GAP'?text('Gap','存在间隙'):text('Check fit','配合待核')
   const fit=j.fit?' · '+text('Datum error ','基准偏差 ')+Number(Math.max(j.fit.datum_error_mm,...j.fit.surface_errors_mm).toFixed(5))+' / '+j.fit.tolerance_mm+' mm':''
-  for(const v of [j.id,j.parts.join(' / '),j.method,Number(j.gap_mm.toFixed(6)),state+fit])line.insertCell().textContent=v+''
+  for(const v of [j.id,j.parts.join(' / '),j.method,Number(j.gap_mm.toFixed(6)),Number(j.contact_mm2.toFixed(3)),state+fit])line.insertCell().textContent=v+''
  }
  $('risks').textContent=[...data.interference.map(i=>text('Interference ','干涉 ')+i.parts.join(' / ')),
  ...data.interfaces.filter(i=>i.status==='GAP').map(i=>text('Gap ','间隙 ')+i.id+' '+i.gap_mm.toFixed(3)+' mm')].join(' · ')
@@ -109,8 +120,9 @@ function labels(){
   const path=m.delta_mm?text('Travel ','平移 ')+m.delta_mm.join(' / ')+' mm':text('Swing ','旋转 ')+m.angle_deg+'°'
   const status=m.status==='COLLISION'?text('Collision ','碰撞 ')+m.pair.join(' / ')+' @ '+(100*m.fraction).toFixed(1)+'%':m.status==='SWEPT_BOX_CLEAR'?text('Swept boxes clear','扫掠包围盒无重叠'):text('No collision at sampled poses','采样姿态未发现碰撞')
   line.textContent=m.id+' · '+path+' · '+m.steps+text(' intervals · ',' 段 · ')+status
+  if(m.pair_tests!=null)line.textContent+=' · '+text('Solid pair checks ','实体对检查次数 ')+m.pair_tests
   for(const [id,gap] of Object.entries(m.end_gaps_mm||{}))
-   line.textContent+=' · '+id+text(' at full travel ',' 全开间隙 ')+Number(gap.toFixed(5))+' mm'
+   line.textContent+=' · '+id+text(' at full travel ',' 全开间隙 ')+Number(gap.toFixed(5))+' mm · '+text('Contact ','接触面积 ')+Number(m.end_contact_mm2[id].toFixed(3))+' mm²'
   if(m.status==='COLLISION')line.style.color='#a34122'
   $('motions').appendChild(line)
  }

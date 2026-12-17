@@ -148,6 +148,8 @@ def compile_geometry(route, model, target, selection, spec):
         if "panel_id" in shape:
             item["scope"] = "PANEL_BLANK_ONLY"
             item["panel"] = {k:shape[k] for k in ("panel_id","panel_sha256","stock_id","operations")}
+        if "role" in entry:
+            item["role"] = entry["role"]
         if "color" in entry:
             item["color"] = entry["color"]
         if entry.get("machining"):

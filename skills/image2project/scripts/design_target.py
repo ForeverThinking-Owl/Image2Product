@@ -4,7 +4,7 @@ from library import encode
 import re
 
 KINDS = ("body","curved_profile","front_zone","front","drawer","handle","tray","arm","foot",
-         "decoration","finish","support","divider","other")
+         "decoration","cover","finish","support","divider","other")
 DRAFT = re.compile(r"不批准|不导出|仅(?:做)?草案|只做草案|draft.only|do not (?:approve|export)|no (?:approval|export)",re.I)
 IMAGE = re.compile(r"图中|按图|图片|照片|参考图|如图|看图|原图|\b(?:photos?|images?|pictured)\b",re.I)
 
@@ -86,7 +86,7 @@ def validate(target):
         identify(goal)
         metric, value = goal.get("metric"),goal.get("value")
         require(set(goal)=={"id","label","metric","operator","value"}
-                and type(metric) is str and metric in (*AXES,*COUNTS,"part_count","clear_height_mm","storage_count","rimmed_tray_count")
+                and type(metric) is str and metric in (*AXES,*COUNTS,"part_count","clear_height_mm","storage_count","rimmed_tray_count","clear_depth_mm","travel_mm")
                 and goal["operator"] in ("eq","min","max") and type(value) in (float,int)
                 and 0<value<=100000 and (metric.endswith("_mm") or type(value) is int),
                 "Invalid acceptance metric, operator or value")
