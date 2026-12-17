@@ -9,7 +9,8 @@ def probe():
     row, = client.calculate([(BEAM, inputs)])
     result = row["result"]
     info = dict(mode=client.mode, api=API, engine_sha256=client.engine, backend=row["backend"]["kind"],
-                available_methods=sorted(UNITS))
+                available_methods=sorted(UNITS), status="READY", service=client.service,
+                lifecycle="managed" if client.managed else "external")
     if result["max_deflection_mm"] <= 0:
         raise CalculationError("COMPUTE_PROBE_FAILED")
     return info

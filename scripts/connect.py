@@ -105,8 +105,13 @@ def probe(server, index):
     status = probe_result.get("structuredContent", {})
     require(status.get("ok") and status.get("execution")=="local" and status.get("workspace_writable")
             and status.get("engineering")=="local" and status.get("storage")=="local","LOCAL_CORE_FAILED")
+    calculation = status.get("calculation", {})
+    require(calculation.get("status") == "READY" and calculation.get("api") == "i2p-calculation/1"
+            and calculation.get("mode") == "http" and calculation.get("lifecycle") in ("managed", "external")
+            and re.fullmatch("[0-9a-f]{64}", calculation.get("engine_sha256", "")), "LOCAL_CORE_FAILED")
     return dict(protocol=init["protocolVersion"], tools=sorted(TOOLS), workspace=index,
-                local_core=status["core"]["commit"], cad=status["cad"]), Path(result["workspace"]["config"])
+                local_core=calculation["engine_sha256"], calculation=calculation,
+                cad=status["cad"]), Path(result["workspace"]["config"])
 
 
 def update_binding(old, server):

@@ -12,9 +12,13 @@ const bundle=/*BUNDLE*/null
 if (!bundle || Number(process.versions.node.split('.')[0])<20) throw Error('Use the complete installer with Node 20+')
 const {values:options}=parseArgs({options:{
   verify:{type:'boolean'},version:{type:'boolean'},'no-open':{type:'boolean'},detect:{type:'boolean'},
-  setup:{type:'boolean'},connect:{type:'string'},check:{type:'string'}
+  setup:{type:'boolean'},connect:{type:'string'},check:{type:'string'},
+  core:{type:'string'},'core-cad-python':{type:'string'}
 }})
-if(Object.keys(options).filter(k=>k!=='no-open').length>1)throw Error('Choose one setup action')
+if(Object.keys(options).filter(k=>!['no-open','core','core-cad-python'].includes(k)).length>1)throw Error('Choose one setup action')
+if(options['core-cad-python']!==undefined&&options.core===undefined)throw Error('Use --core-cad-python with --core')
+if(options.core!==undefined && (!(options.setup||options.connect)||process.env.I2P_CORE_URL))
+  throw Error('Use --core with --setup or --connect and without I2P_CORE_URL')
 const digest=data=>createHash('sha256').update(data).digest('hex')
 if(!/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(bundle.version))throw Error('Invalid version')
 for(const [rel,id] of Object.entries(bundle.files)){
@@ -36,6 +40,19 @@ const target=await chooseHost()
 const checking=!!options.check
 const env={...process.env}
 const python=interpreter()
+if(options.core!==undefined){
+  // Only a path explicitly provided to setup can register an independent service.
+  const entry=options.core
+  const cad=options['core-cad-python']
+  if(!path.isAbsolute(entry)||path.basename(entry)!=='calculate.py'||!disk.lstatSync(entry).isFile()||
+      (cad!==undefined&&!path.isAbsolute(cad)))throw Error('Supply absolute Core and CAD paths')
+  const args=['-ISB',entry,'--register',...(cad?['--cad-python',cad]:[])]
+  const r=spawnSync(python,args,{env,encoding:'utf8',timeout:40000,windowsHide:true})
+  if(r.status!==0)throw Error('Core registration failed. Check the trusted installation and optional CAD interpreter.')
+  const receipt=JSON.parse(r.stdout)
+  if(receipt.registered!==true||receipt.service!=='i2p-service/1'||receipt.api!=='i2p-calculation/1')
+    throw Error('Incompatible Core service registration')
+}
 const {home,runtime}=installation(env,homedir(),path,disk,!checking)
 env.I2P_HOME=home
 if(target)env.I2P_PYTHON=python

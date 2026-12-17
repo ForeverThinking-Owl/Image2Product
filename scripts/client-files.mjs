@@ -10,7 +10,7 @@ const local = [
   'brief.py','brief_constraints.py','cad_checks.py','cad_tools.py','calculation_view.py',
   'candidate_geometry.py','candidates.py','catalog.json','client-digest.mjs',
   'collaborative_review.py','concept_view.py','concepts.py','construction.py','construction_view.py',
-  'contribute.py','core_checks.py','core_client.py','decision.py','decision_view.py',
+  'contribute.py','core_checks.py','core_client.py','core_service.py','decision.py','decision_view.py',
   'delivery/__init__.py','delivery/appearance_glb.py','delivery/audit.py',
   'delivery/drawing_writer.py','delivery/fitting_schedules.py','delivery/project_documents.py',
   'delivery/project_instructions.py','delivery/project_materials.py','delivery/project_plot.py',
@@ -86,7 +86,7 @@ export async function clientFiles(folder) {
           throw Error('Unverified service contract: '+name)
       } else if (/\.(?:py|m?js)$/.test(name)) {
         const code = await fs.readFile(path.join(folder,name),'utf8')
-        if (['core_client.py','core_checks.py','panel_contract.py','panel_policy.py','library.py','journal.py','remnants.py','desktop_command.py','layout_policy.py'].includes(entry.name)
+        if (['core_client.py','core_service.py','core_checks.py','panel_contract.py','panel_policy.py','library.py','journal.py','remnants.py','desktop_command.py','layout_policy.py'].includes(entry.name)
             && /^\s*(?:from|import)\s+i2p_/m.test(code)) throw Error('Unexpected embedded dependency: '+name)
         const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bzipfile\b/
         const coreImports=/\bcadquery\b|i2p_application|i2p_storage|i2p_connectors|i2p_math|image2project-core|legacy_checks|legacy_motion/i

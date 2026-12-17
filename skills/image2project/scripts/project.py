@@ -186,8 +186,10 @@ if __name__=="__main__":
         result = run(**json.loads(sys.stdin.buffer.read()))
     except CalculationError as exc:
         result = dict(ok=False, error=str(exc), next="CHECK_CORE", calculation=dict(status="PENDING", **exc.context),
-                      instruction="Check the separate Core service and I2P_CORE_URL (default http://127.0.0.1:8765). "
-                                  "Use HTTP mode. For solid generation start Core with --cad-python.")
+                      instruction="Run project-check. Check I2P_CORE_URL for an external service. "
+                                  "For managed startup, register the trusted Core installation using "
+                                  "python -IB engine/domain/calculate.py --register after installing or updating Core. "
+                                  "Add --cad-python for solids.")
     except (ValueError,KeyError,TypeError,AttributeError,OSError,ImportError,IndexError) as exc:
         result = dict(ok=False,error=(str(exc) if isinstance(exc,ValueError) else type(exc).__name__) or "INVALID_LOCAL_RECORD")
     sys.stdout.buffer.write(json.dumps(result,ensure_ascii=False,allow_nan=False).encode())

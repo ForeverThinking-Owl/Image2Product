@@ -25,14 +25,22 @@ The optional field note action has no project authority. See [runtime dispatch](
 
 ### Local Core calculations
 
-Start the [Core service](https://github.com/ForeverThinking-Owl/Image2Project-Core#run-the-calculation-api) in its own installation. Run one of the following commands from the Core root. The second also enables STEP, GLB and projection generation.
+Install the [Core service](https://github.com/ForeverThinking-Owl/Image2Project-Core#run-the-calculation-api) separately. For automatic startup run `python -IB engine/domain/calculate.py --register` once from the trusted Core root. Repeat after a Core update. Add `--cad-python` and an absolute interpreter path for solids. The [installer](INSTALL.md) can also register Core during host setup.
+
+The client uses these sources in order:
+
+1. An explicit `I2P_CORE_URL` selects an external loopback service and bypasses registration. An invalid or unreachable override fails closed.
+2. A per-user registration in `~/.image2project/core-service.json` allows startup on the first calculation or environment check. The client validates the launcher and serializes startup under an OS file lock. A private endpoint cache holds the assigned loopback port and instance ID. Only an instance matching the registration and ready response may receive a job. No launcher is taken from a project, tool input or working directory.
+3. Without either setting, the client probes the conventional external endpoint `http://127.0.0.1:8765`. For manual operation run one of these commands from the Core root. The second enables STEP, GLB and projection generation.
 
 ~~~powershell
 python -IB engine/domain/calculate.py --serve --port 8765
 python -IB engine/domain/calculate.py --serve --port 8765 --cad-python $env:I2P_CAD_PYTHON
 ~~~
 
-The client uses `http://127.0.0.1:8765` by default. To use another port, set `I2P_CORE_URL` to the trusted numeric loopback URL before generating the host configuration. The listener does not start with the viewer. Remove old `I2P_CORE_MODE` and `I2P_CAD_MODE` overrides or set both to `http`. An unsupported mode fails explicitly. The plugin never starts a Core process.
+Managed Core instances release their ports after 300 idle seconds by default. A pending request prevents idle exit. The client can replace a stopped instance on demand. It never stops a manually started listener. Use `--unregister` from the same Core installation to disable future managed starts. For a custom manual port set `I2P_CORE_URL` before generating the host configuration. Remove obsolete `I2P_CORE_MODE` and `I2P_CAD_MODE` overrides or set both to `http`.
+
+The client checks `/health`, negotiates `i2p-calculation/1` capabilities and validates method versions. Services advertising `i2p-service/1` also provide `/api/v1/ready`. Managed startup requires this contract. The client binds requests with `X-I2P-Instance` and verifies the engine digest. P2 external listeners can omit the lifecycle contract. Unknown versions fail before calculation. Instance IDs prevent accidental cross-instance reuse and provide no authentication. Use trusted local installations only.
 
 From the plugin root, run `node skills/image2project/scripts/image2project.mjs project-check`. This checks 16 algorithm versions and backend availability, evaluates a beam and queries the optional CAD service. A disabled solid endpoint leaves numerical operations available. No host model or Cloud account is required.
 

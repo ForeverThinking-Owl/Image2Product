@@ -9,6 +9,7 @@ from time import monotonic
 from library import decode, encode, sha
 
 API = "i2p-calculation/1"
+SERVICE = "i2p-service/1"
 VERSION = "1.0.0"
 BEAM = "engineering.shelf_beam"
 BLANK = "manufacturing.panel_blank"
@@ -308,6 +309,9 @@ class CoreClient:
         require(match and int(match[1]) <= 65535 and mode == "http", "CORE_INVALID_CONFIGURATION")
         self.port = int(match[1])
         self.mode = mode
+        self.instance = None
+        self.managed = None
+        self.service = None
 
     def request(self, path, payload=None, *, timeout=4, limit=LIMIT, retry=True):
         # A fixed numeric loopback address bypasses DNS, environment proxies and redirects.
@@ -315,12 +319,13 @@ class CoreClient:
         require(remaining > 0, "CORE_UNAVAILABLE")
         conn = HTTPConnection("127.0.0.1", self.port, timeout=min(remaining, timeout))
         try:
+            headers = {"X-I2P-Instance": self.instance} if self.instance else {}
             if payload is None:
-                conn.request("GET", path)
+                conn.request("GET", path, headers=headers)
             else:
                 body = encode(payload)
                 require(len(body) <= self.max_bytes, "CORE_INPUT_LIMIT")
-                conn.request("POST", path, body, {"Content-Type": "application/json"})
+                conn.request("POST", path, body, {**headers, "Content-Type": "application/json"})
             response = conn.getresponse()
             require(response.status == 200, "CORE_HTTP_ERROR", status=response.status)
             require(response.headers.get_content_type() == "application/json" and
@@ -333,12 +338,15 @@ class CoreClient:
             return value
         except CalculationError:
             raise
-        except (ConnectionResetError, BrokenPipeError, RemoteDisconnected, TimeoutError):
+        except (ConnectionResetError, ConnectionRefusedError, BrokenPipeError, RemoteDisconnected, TimeoutError) as exc:
             # Only stateless batches may be replayed once within the original deadline.
             if retry and path=="/api/v1/batch" and monotonic()<self.deadline:
                 conn.close()
+                if self.managed:
+                    from core_service import attach
+                    attach(self, self.managed, self.deadline)
                 return self.request(path,payload,timeout=timeout,limit=limit,retry=False)
-            raise CalculationError("CORE_UNAVAILABLE") from None
+            raise CalculationError("CORE_UNAVAILABLE") from exc
         except (OSError, HTTPException):
             raise CalculationError("CORE_UNAVAILABLE") from None
         except (ValueError, OverflowError, RecursionError):
@@ -346,9 +354,36 @@ class CoreClient:
         finally:
             conn.close()
 
+    def ready(self, engine, idle_seconds=None, cad_enabled=None):
+        # Windows can take just over two seconds to report a refused loopback connection.
+        state = self.request("/api/v1/ready", timeout=4, limit=4096)
+        instance = state.get("instance")
+        require(state.get("service") == SERVICE and state.get("status") == "READY"
+                and isinstance(instance, str) and re.fullmatch("[a-f0-9]{32}", instance)
+                and (self.instance is None or instance == self.instance)
+                and "idle_seconds" in state and state["idle_seconds"] == idle_seconds
+                and type(state.get("cad_enabled")) is bool
+                and (cad_enabled is None or state["cad_enabled"] == cad_enabled), "CORE_NOT_READY")
+        require(state.get("engine_sha256") == engine,
+                "CORE_REGISTRATION_CHANGED" if self.managed else "CORE_IDENTITY_MISMATCH")
+        self.instance = instance
+
     def connect(self):
+        if self.managed:
+            from core_service import attach
+            attach(self, self.managed)
         self.deadline = monotonic() + 15
+        health = self.request("/health", limit=4096)
+        require(health.get("status") == "OK", "CORE_NOT_READY")
         caps = self.request("/api/v1/capabilities")
+        # P2 external listeners advertised only the calculation protocol.
+        if "service" in caps or self.managed:
+            require(caps.get("service") == SERVICE, "CORE_PROTOCOL_MISMATCH")
+            self.service = SERVICE
+            if self.managed:
+                require(caps.get("engine_sha256") == self.managed[1]["engine_sha256"], "CORE_IDENTITY_MISMATCH")
+            else:
+                self.ready(caps.get("engine_sha256"))
         self.engine = caps.get("engine_sha256")
         self.native_version = caps.get("native_version")
         self.max_bytes = caps.get("max_request_bytes")
@@ -434,8 +469,12 @@ class CoreClient:
 
 
 def configured():
-    return CoreClient(os.environ.get("I2P_CORE_URL") or "http://127.0.0.1:8765",
-                      os.environ.get("I2P_CORE_MODE", "http"))
+    url = os.environ.get("I2P_CORE_URL")
+    client = CoreClient(url or "http://127.0.0.1:8765", os.environ.get("I2P_CORE_MODE", "http"))
+    if not url:
+        from core_service import registration
+        client.managed = registration()
+    return client
 
 
 def compute(name, inputs):

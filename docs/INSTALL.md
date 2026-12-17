@@ -2,7 +2,9 @@
 
 Extract the complete archive. Install Node.js 20+ and Python 3.10+ with SQLite first. Automated Codex configuration uses Python 3.11+ for TOML validation. Use a trusted build and compare its SHA-256 with the delivery receipt.
 
-Before connecting, start `python -IB engine/domain/calculate.py --serve --port 8765` in the separate Core installation. The connector checks numerical service availability and reports CAD separately. See [local runtime](LOCAL-RUNTIME.md) for custom ports and CAD prerequisites.
+For automatic startup register a trusted, separately installed Core once using `python -IB engine/domain/calculate.py --register` from its root. Repeat after updating Core. The installer can combine registration and connection with `--core` followed by the absolute path to that installation’s `engine/domain/calculate.py`. This runs the specified launcher with the selected Python interpreter. To enable solid generation add `--core-cad-python` and an absolute CAD interpreter path. No download or directory search occurs. Alternatively, [run an external service](PROJECT-STRUCTURE.md#local-core-calculations) and omit both installer options.
+
+The connector checks the protocol, engine digest and a numerical calculation before editing the host profile. It reports optional CAD separately. Registration is independent and remains in effect if host setup fails. Use `python -IB engine/domain/calculate.py --unregister` from that Core installation to disable managed starts.
 
 ## One-click setup
 

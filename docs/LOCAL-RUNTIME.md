@@ -1,6 +1,6 @@
 # Desktop execution
 
-Use Node 20+ and Python 3.10+ with SQLite. The plugin contains the desktop workflow, project storage, rendering adapters and offline viewer. Build from source with the pinned Three.js package. Run the calculation service separately from the Core installation with `python -IB engine/domain/calculate.py --serve --port 8765`. To choose another loopback port, configure I2P_CORE_URL before connecting the host. Remove old embedded and comparison mode settings. The workspace and historical files remain local.
+Use Node 20+ and Python 3.10+ with SQLite. The plugin contains the desktop workflow, project storage, rendering adapters and offline viewer. Build from source with the pinned Three.js package. Register the separate Core installation once with `python -IB engine/domain/calculate.py --register` for on-demand startup. An explicit I2P_CORE_URL selects an external listener. Without either, the client uses port 8765. See [service lifecycle and recovery](PROJECT-STRUCTURE.md#local-core-calculations). Remove old embedded and comparison mode settings. The workspace and historical files remain local.
 
 ## First connection
 
