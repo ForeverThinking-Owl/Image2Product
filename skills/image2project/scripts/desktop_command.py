@@ -3,10 +3,7 @@ from dataclasses import dataclass
 import re
 import uuid
 
-from i2p_math.contracts import require
-from i2p_domain.discovery import _fields
-from i2p_application.revisions import decode, sha
-from library import encode
+from library import require, encode, decode, sha
 
 APPROVE = {"确认","确认方案","确认设计","approve","confirm","确认并导出","approve and export"}
 EXPORT = {"导出","export","重试","retry","确认并导出","approve and export"}
@@ -15,6 +12,11 @@ REPORT = {"engineering review","工程审阅","审阅报告"}
 REFRESH_RULES = {"refresh rules","刷新规则"}
 
 IDENTIFIER = re.compile(r"[A-Za-z0-9_.-]{1,96}")
+
+
+def _fields(value, required, optional, label):
+    require(isinstance(value, dict) and set(required) <= value.keys() <= set(required) | set(optional),
+            "Unexpected or missing fields in " + label)
 
 
 def request_digest(request):

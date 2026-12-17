@@ -26,7 +26,7 @@ function validInput(tool,args,extra=[]){
 }
 
 async function desktop(env,paths,input,signal){
-  const childEnv=Object.fromEntries(['PATH','HOME','USERPROFILE','SystemRoot','SYSTEMROOT','TMPDIR','TEMP','TMP','LANG','LC_ALL','WINDIR','PATHEXT','I2P_CAD_PYTHON'].filter(k=>env[k]).map(k=>[k,env[k]]))
+  const childEnv=Object.fromEntries(['PATH','HOME','USERPROFILE','SystemRoot','SYSTEMROOT','TMPDIR','TEMP','TMP','LANG','LC_ALL','WINDIR','PATHEXT','I2P_CAD_PYTHON','I2P_CORE_URL','I2P_CORE_MODE'].filter(k=>env[k]).map(k=>[k,env[k]]))
   for(const python of env.I2P_PYTHON?[env.I2P_PYTHON]:pythonCandidates()){
     try{
       const body=await new Promise((resolve,reject)=>{

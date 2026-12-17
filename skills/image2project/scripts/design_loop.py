@@ -5,7 +5,7 @@ from itertools import zip_longest
 from math import prod
 
 from i2p_domain import design_optimization as core, design_scoring
-from i2p_domain.contracts import require
+from library import require
 from i2p_domain.design import fingerprint
 from i2p_domain.engineering_review import CHECK_INPUTS
 

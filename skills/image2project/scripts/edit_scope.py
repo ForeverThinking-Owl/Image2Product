@@ -2,7 +2,7 @@
 import re
 from decimal import Decimal
 
-from i2p_math.contracts import require
+from library import require
 from i2p_domain.panel_axes import AXES
 from i2p_domain.project_appearance import describe
 

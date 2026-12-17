@@ -31,6 +31,8 @@ The third desktop action, `i2p_experience_capture`, handles voluntary field note
 
 ## Who does what
 
+The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. **Image2Project-Core** provides mathematical and empirical methods, parameter calculations and reproducible checks. All layouts come from explicit inputs. During the [service migration](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md#service-boundaries-and-migration), the pinned runtime still provides geometry, journal primitives and rendering support. The desktop can [check new panel revisions over HTTP](docs/PROJECT-STRUCTURE.md#local-core-calculations). The existing project runtime stays pinned during this transition. The [architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md#architecture) distinguishes the intended ownership from the current implementation.
+
 **Image2Project-Cloud** operates separately. Desktop panel calculation, review and export stay local. Optional sharing uses a separate field intake. The [specialist references](#specialist-and-historical-references) document additional Core operators and historical records. Inspect the tools actually registered in the session.
 
 ## Project organization and packaging

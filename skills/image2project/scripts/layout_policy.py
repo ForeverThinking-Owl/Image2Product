@@ -1,5 +1,5 @@
 """Desktop layout decisions. Host values stay provisional until explicitly confirmed."""
-from i2p_domain.contracts import require
+from library import require
 
 LAYOUT_FIELDS = {"construction","dividers","sides","top","bottom","back_mm","divider_mount","front"}
 

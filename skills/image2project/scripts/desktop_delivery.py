@@ -1,11 +1,9 @@
 """Desktop digital delivery. Verify the current revision, lease and complete inventory."""
-from library import encode
+from library import require, encode, decode, sha
 import time
 import uuid
 from datetime import datetime, timezone
-from i2p_math.contracts import require
 from i2p_application import project_documents, project_materials, project_instructions, project_quality, project_audit
-from i2p_application.revisions import decode, sha
 from i2p_application.fitting_schedules import schedules
 from i2p_application.project_delivery import CAD, DELIVERY, verified_report
 from i2p_application.project_visual import ARTIFACTS, presentation, studio_page

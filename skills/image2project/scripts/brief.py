@@ -1,7 +1,7 @@
 """Interpret user intent before any calculation or journal mutation."""
 import re
 from decimal import Decimal
-from i2p_math.contracts import require
+from library import require
 import edit_scope
 import brief_constraints
 from edit_scope import LINK, NUMBER, UNIT, millimetres

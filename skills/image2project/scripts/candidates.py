@@ -3,9 +3,8 @@ import os
 import re
 
 from i2p_domain.design import fingerprint
-from i2p_math.contracts import require
-from desktop_command import decode, sha, select_candidate
-from library import atomic, encode, read
+from desktop_command import select_candidate
+from library import require, atomic, encode, read, decode, sha
 from candidate_geometry import panel_members, verify_panels
 from i2p_domain import engineering_review
 import concepts

@@ -1,7 +1,7 @@
 """Revision-bound host tasks. Archived checks supply the verdicts, never the host."""
 from collections import Counter
 from design_loop import lineage
-from library import review_file
+from library import review_file, require
 from collaborative_review import pending_evidence
 
 from i2p_domain.engineering_review import CHECK_INPUTS as INPUTS
@@ -86,7 +86,6 @@ def assess_trials(study,ir,report,rules,revision):
     from decision_view import geometry
     from i2p_domain import design_facts, design_optimization as core, engineering_review
     from i2p_domain.design import fingerprint
-    from i2p_domain.contracts import require
 
     require(study["baseline_sha256"]==report["report_sha256"],"Changed report during candidate review")
     winner = study.get("winner")

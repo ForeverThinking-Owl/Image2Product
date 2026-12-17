@@ -6,7 +6,6 @@ import {isDeepStrictEqual} from 'node:util'
 import {createHash} from 'node:crypto'
 
 // Each desktop adapter can reach only the Core interfaces it actually uses.
-const revisions = 'from i2p_application.revisions import decode, sha'
 const desktopAdapters = new Map([
   ['geometry_worker.py',new Set([
     'import cadquery as cq',
@@ -14,12 +13,10 @@ const desktopAdapters = new Map([
     'from i2p_connectors.adapters.structure_cad import check_glb'
   ])],
   ['geometry_review.py',new Set(['from i2p_connectors.adapters.cadquery_adapter import candidates, run_process'])],
-  ['desktop_command.py',new Set([revisions])],
   ['desktop_flow.py',new Set([
     'from i2p_application import project_remnants, project_materials, project_instructions, project_quality, project_audit'
   ])],
   ['desktop_delivery.py',new Set([
-    revisions,
     'from i2p_application import project_documents, project_materials, project_instructions, project_quality, project_audit',
     'from i2p_application.fitting_schedules import schedules',
     'from i2p_application.project_delivery import CAD, DELIVERY, verified_report',
@@ -35,7 +32,7 @@ const payload=Object.keys(desktop.files).map(name=>{
   return 'kernel/'+name
 })
 const local = [
-  ...payload,'desktop.lock.json','project.mjs','project.py','session.py',
+  ...payload,'desktop.lock.json','project.mjs','project.py','session.py','core_client.py','core_checks.py',
   'brief.py','brief_constraints.py','edit_scope.py','desktop_command.py','desktop_flow.py','desktop_delivery.py',
   'desktop_guide.py','production_guide.py','calculation_view.py','production-guide.html',
   'production-scene.js','production-detail.js','production-assembly.js','guide_page.py',
@@ -87,6 +84,8 @@ export async function clientFiles(folder) {
           : !isDeepStrictEqual(JSON.parse(body),desktop)) throw Error('Unverified desktop component: '+name)
       } else if (/\.(?:py|m?js)$/.test(name)) {
         const code = await fs.readFile(path.join(folder,name),'utf8')
+        if (['core_client.py','core_checks.py','library.py','desktop_command.py','layout_policy.py'].includes(entry.name)
+            && /^\s*(?:from|import)\s+i2p_/m.test(code)) throw Error('Unexpected embedded dependency: '+name)
         const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bzipfile\b/
         const coreImports=/\bcadquery\b|i2p_application|i2p_storage|i2p_connectors/
         const allowed=desktopAdapters.get(entry.name)

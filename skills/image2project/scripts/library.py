@@ -4,17 +4,39 @@ import json
 import stat
 import tempfile
 import hashlib
+import math
 import re
 
 
-def require(value):
+def require(value, message="Invalid local asset"):
     if not value:
-        raise ValueError("Invalid local asset")
+        raise ValueError(message)
 
 
 def encode(value):
     """Canonical UTF-8 bytes for desktop records and request identities."""
     return json.dumps(value,sort_keys=True,ensure_ascii=False,allow_nan=False,separators=(",",":")).encode()
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def decode(data):
+    """Check the same JSON rules for desktop commands, saved objects and HTTP replies."""
+    def unique(pairs):
+        value = dict(pairs)
+        require(len(value) == len(pairs), "duplicate record field")
+        return value
+
+    def number(text):
+        value = float(text)
+        require(math.isfinite(value), "nonfinite record value")
+        return value
+
+    value = json.loads(data.decode("utf-8"), object_pairs_hook=unique, parse_float=number, parse_constant=number)
+    require(isinstance(value, dict), "record must be an object")
+    return value
 
 
 def history(store, pin, doc):

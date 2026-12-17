@@ -10,17 +10,13 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from library import Projects as Journal, read, project_parent, directory, atomic, is_local, validate_record
+from core_client import CalculationError
+from library import require, Projects as Journal, read, project_parent, directory, atomic, is_local, validate_record
 
 ROOT, WORKSPACE = (Path(s).resolve(strict=True) for s in sys.argv[1:3])
 SPEC = json.loads(read(HERE/"desktop.lock.json"))
 LOCK = SPEC["core"]
 MARKER = ".local-core"
-
-
-def require(condition, reason):
-    if not condition:
-        raise ValueError(reason)
 
 
 def kernel():
@@ -123,6 +119,12 @@ def candidate(store,task,configuration,runtime):
             shutil.rmtree(stage)
 
 
+def embedded(name, inputs):
+    # The only compatibility adapter for the desktop's numerical service calls.
+    from i2p_math.execution import execute_standard
+    return execute_standard(name, inputs)["result"]
+
+
 def run(start,args,node):
     if not start and args.get("project_id")=="recent":
         return recent(args)
@@ -131,7 +133,7 @@ def run(start,args,node):
     from session import Session
     from i2p_storage.projects import Projects
     from i2p_connectors.adapters import component_cad
-    from i2p_math.execution import execute_standard
+    from core_checks import probe
 
     class Desktop(Projects):
         def __init__(self,root,key,create=False):
@@ -162,9 +164,7 @@ def run(start,args,node):
         with tempfile.TemporaryFile(dir=ROOT) as f:
             f.write(b"ok")
             f.flush()
-        test = execute_standard("engineering.shelf_beam",dict(span_mm=500,depth_mm=300,thickness_mm=18,
-                                total_load_N=20,elastic_modulus_MPa=3000))["result"]
-        require(test["max_deflection_mm"]>0,"COMPUTE_PROBE_FAILED")
+        env["calculation"] = probe(embedded)
         env.update(ok=True,core=LOCK,workspace_writable=True,engineering="local",cad=component_cad.probe(configuration))
         return env
     guided = args.pop("view","guided")
@@ -177,7 +177,7 @@ def run(start,args,node):
             from inspection import prepare_csv
             args = prepare_csv(ROOT,args)
     runtime = json.loads(read(base/"viewer.json"))
-    dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided").dispatch
+    dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided",embedded).dispatch
     import geometry_review as geometry
     action = geometry.ACTIONS.get(str(args.get("reply","")).strip().lower())
     if action:
@@ -245,6 +245,8 @@ if __name__=="__main__":
     os.umask(0o077)
     try:
         result = run(**json.loads(sys.stdin.buffer.read()))
+    except CalculationError as exc:
+        result = dict(ok=False, error=str(exc), next="CHECK_CORE", calculation=dict(status="PENDING", **exc.context))
     except (ValueError,KeyError,TypeError,AttributeError,OSError,ImportError,IndexError) as exc:
         result = dict(ok=False,error=(str(exc) if isinstance(exc,ValueError) else type(exc).__name__) or "INVALID_LOCAL_RECORD")
     sys.stdout.buffer.write(json.dumps(result,ensure_ascii=False,allow_nan=False).encode())

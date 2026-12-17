@@ -16,15 +16,14 @@ import construction
 import local_consent
 import production_guide
 import calculation_view
+import core_checks
 from layout_policy import correction_scope, protect_revision, comparison_choices
 from design_memory import recall
-from library import atomic, directory, read, review_file, history, encode
+from library import require, atomic, directory, read, review_file, history, encode, decode, sha
 import desktop_command as command
-from desktop_command import decode, sha
 import desktop_flow as app
 import desktop_delivery as delivery
 from i2p_domain import design_optimization as optimization, engineering_review
-from i2p_domain.contracts import require
 
 
 PLAN = ("design plan","设计决策","验证计划","失败追溯")
@@ -134,7 +133,8 @@ def bounded_handoff(step, study, options, scope):
 
 
 class Session:
-    def __init__(self,repository,root,workspace,core,env,viewer,configuration,guided):
+    def __init__(self,repository,root,workspace,core,env,viewer,configuration,guided,reference=None):
+        self.reference = reference
         self.repository,self.root,self.workspace = repository,root,workspace
         self.core,self.env,self.viewer = core,env,viewer
         self.configuration,self.guided = configuration,guided
@@ -154,6 +154,7 @@ class Session:
         env = app.project_guide.public_environment(self.env) if cmd.start else old["initial_environment"]
         doc = proposal.record(delivery.now(),None if cmd.start else old["image"],env)
         report = proposal.report
+        core_checks.bind(doc, report, self.reference)
         # Keep private rule details out of exported project.json. Write the immutable
         # evidence first. An interruption can leave an unreferenced report, never a
         # published revision pointing to a partial report.
@@ -459,6 +460,8 @@ class Session:
                 ir = doc["product_ir"]
                 result["_design_report"] = report
                 response = app.present(store,result,action,self.guided)
+                if "core_calculations" in doc:
+                    response["core_calculations"] = core_checks.summary(doc, not self.guided)
                 response["review_binding"] = dict(revision_sha256=pin,core=doc["desktop_core"]["commit"],origin="ARCHIVED")
                 response["files"]["engineering_review"] = str(store.folder/("review-"+doc["review_file_sha256"]+".json"))
                 reasoning = report["structural_reasoning"]

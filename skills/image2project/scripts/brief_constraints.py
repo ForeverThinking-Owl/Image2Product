@@ -1,6 +1,6 @@
 """Explicit, persistent requirements for a panel study. No permissions inferred from text."""
 import re
-from i2p_math.contracts import require
+from library import require
 import edit_scope
 from i2p_domain.project_constraints import KEY, validate
 

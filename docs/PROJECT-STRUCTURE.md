@@ -23,6 +23,34 @@ The optional field note action has no project authority. See [runtime dispatch](
 5. `desktop_guide.py` and `guide_page.py` prepare the agent handoff and local overview. `workspace.py` inlines the stylesheet, labels, review controls and contribution code into `workspace.html`. The language switch uses `workspace-i18n.js`. The resulting index needs no external assets for those controls. Offline files retain their original bytes.
 6. On explicit export, `desktop_delivery.py` acquires the job for the reviewed revision. `project.py` prepares a CAD candidate outside the lock. Publication rechecks the job and revision, validates the receipt, composes documents and schedules, and verifies inventory before publishing a manifest. Specimen records keep a separate history.
 
+### Local Core calculations
+
+Start the [separate Core service](https://github.com/ForeverThinking-Owl/Image2Project-Core#run-the-calculation-api) in its own checkout. The first command below runs from Core. Run the remaining commands in another PowerShell session at the Image2Project root after the desktop build.
+
+~~~powershell
+python -IB engine/domain/calculate.py --serve --port 8790
+~~~
+
+~~~powershell
+$env:I2P_CORE_URL = "http://127.0.0.1:8790"
+$env:I2P_CORE_MODE = "compare"
+node dist/image2project-plugin/skills/image2project/scripts/image2project.mjs project-check
+~~~
+
+The CLI, native adapter and MCP server use the process environment. Configure the same values in the connector environment when the host does not inherit this shell. The URL must be an operator-controlled HTTP listener at 127.0.0.1 or localhost with an explicit port. Use only a trusted local Core. This is a calculation endpoint, separate from the Web viewer. Project inputs cannot set the URL or mode.
+
+| Mode | Behavior |
+| --- | --- |
+| `embedded` | Default without a URL. Use the pinned project runtime alone. Set explicitly to revert to this mode without deleting records. |
+| `compare` | Default with a URL. Recompute each selected job through both Core HTTP and the pinned standard implementation. Compare the complete results and the corresponding panel fields. |
+| `http` | Use HTTP for the probe and calculation receipts. Skip the extra standard replay. Still compare the returned values to any corresponding panel fields. The embedded project builder and original report are still required. |
+
+`project-check` tests the layer with a single beam case. Inspect `calculation.mode`. New panel revisions use `core_checks.py` to select equal openings, substrate dimensions, modeled shelf bending and material alternatives. Panel metrics require a supplied density. Local changes with fixed shelf origins skip the equal-opening assumption. Missing calculations do not gain evidence. Checks cover the panel submodel only.
+
+`core_client.py` negotiates `i2p-calculation/1` and method versions before sending batches. Each request contains only algorithm, version and numerical inputs. Identical jobs share a result within one revision. The client checks backend, digests, units, order and success before publication. Numeric comparisons use relative tolerance 1e-11 and absolute tolerance 1e-12. A changed deflection limit verdict still fails. Labels, field sets and array order must match exactly.
+
+Read `core_calculations` on the project response. Guided output summarizes the recorded comparison. Full output and the immutable revision retain result and input digests, provenance, engine identity, units and target bindings alongside the reviewed model and report digests. Reading a saved receipt is offline and says nothing about current service availability. If a selected check fails, `CHECK_CORE` reports pending work without advancing HEAD. Restore the service or resolve the mismatch, resume the current revision and retry the intended edit. There is no automatic fallback to embedded calculations or Cloud.
+
 ### Candidate studies
 
 Use the existing project actions and [host instructions](../skills/image2project/SKILL.md#reference-inventory-and-draft-authority). `desktop_command.py` validates one action at a time. `candidates.py` binds each candidate to its generator and revision. A search winner is a recommendation. Only an eligible, replayed panel study can supply `concept_draft`. With a host construction active, horizontal support searches are comparative only.
