@@ -7,31 +7,32 @@ import {createHash} from 'node:crypto'
 
 // Each desktop adapter can reach only the Core interfaces it actually uses.
 const desktopAdapters = new Map([
-  ['project.py',new Set(['    from i2p_connectors.adapters import component_cad'])],
+  ['cad_tools.py',new Set(['WORKERS = packaged_scripts()/"kernel"/"i2p_connectors"/"adapters"'])],
   ['geometry_worker.py',new Set([
     'import cadquery as cq',
-    'from i2p_connectors.adapters.structure_engine import build, export, bounds',
-    'from i2p_connectors.adapters.structure_cad import check_glb'
-  ])],
-  ['geometry_review.py',new Set(['from i2p_connectors.adapters.cadquery_adapter import candidates, run_process'])],
-  ['project_documents.py',new Set(['    from i2p_connectors.adapters.project_plot import export'])]
+    'from i2p_connectors.adapters.structure_engine import build, export, bounds'
+  ])]
 ])
 
 export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
 const payload=Object.keys(desktop.files).map(name=>{
-  if (/^i2p_(?:storage|application)\/|^i2p_domain\/(?:assembly_model|project_intent|project_request|standalone_constraints)\.py$/.test(name)) {
+  if (/^i2p_connectors\/adapters\/(?:cadquery_adapter|cadquery_engine|component_cad|fitting_geometry|project_plot|structure_cad|structure_process)\.py$/.test(name)
+      || /^i2p_domain\/(?:assembly_guide|structure|structure_process|structure_routes|structure_verify)\.py$/.test(name)
+      || /^i2p_(?:storage|application)\/|^i2p_domain\/(?:assembly_model|project_intent|project_request|standalone_constraints)\.py$/.test(name)) {
     throw Error('Retired desktop dependency: '+name)
   }
   return 'kernel/'+name
 })
 const local = [
-  ...payload,'desktop.lock.json','project.mjs','project.py','session.py','core_client.py','core_checks.py','legacy_motion.py',
+  ...payload,'desktop.lock.json','project.mjs','project.py','session.py','core_client.py','core_checks.py','legacy_motion.py','legacy_checks.py',
+  'i2p_domain/project_instructions.py','i2p_domain/project_installation.py','i2p_domain/structural_reasoning.py',
   'brief.py','brief_constraints.py','edit_scope.py','desktop_command.py','desktop_flow.py','desktop_delivery.py',
   'desktop_guide.py','production_guide.py','calculation_view.py','production-guide.html',
   'production-scene.js','production-detail.js','production-assembly.js','guide_page.py',
   'collaborative_review.py','design_target.py','construction.py','candidate_geometry.py','product_geometry.py','geometry_worker.py','geometry_review.py','geometry-view.html','candidates.py','construction_view.py','local_consent.py','review_view.py','layout_policy.py',
   'design_memory.py','design_loop.py','concepts.py','concept_view.py','decision.py','decision_view.py',
   'client-digest.mjs','inspection.py','inspection.mjs','engineering.json','library.py','journal.py','remnants.py',
+  'cad_tools.py','cad_checks.py','panel_cad.py','delivery/project_plot.py',
   'delivery/__init__.py','delivery/audit.py','delivery/appearance_glb.py','delivery/fitting_schedules.py',
   'delivery/project_documents.py','delivery/project_instructions.py','delivery/project_materials.py',
   'delivery/project_quality.py','delivery/project_visual.py',

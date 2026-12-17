@@ -1,5 +1,5 @@
 """Bind independent Core calculations to a staged panel model before journal publication."""
-from core_client import API, BEAM, CONTACT, FIT, MOTION, ROW, UNITS, CalculationError, compare, configured, digest
+from core_client import API, BEAM, CONTACT, FIT, MOTION, ROW, NEST, REPLAY, SWEEP, FLOOR, UNITS, CalculationError, compare, configured, digest
 
 
 def probe(reference=None):
@@ -25,10 +25,16 @@ def model_values(receipt):
     result = receipt["result"]
     if receipt["algorithm"] == ROW:
         return dict(positions_mm=list(map(float, result["positions_mm"])))
-    if receipt["algorithm"] in (CONTACT, FIT, MOTION):
+    if receipt["algorithm"] in (CONTACT, FIT, MOTION, NEST, REPLAY, SWEEP, FLOOR):
         return result
     values = {k: float(result[k]) for k in UNITS[receipt["algorithm"]]}
     return dict(result, **values)
+
+
+def offline():
+    """Lazy pinned replay for offline reviews and trial searches."""
+    from legacy_checks import reference
+    return PanelCalculations(None, reference)
 
 
 class PanelCalculations:
@@ -46,6 +52,9 @@ class PanelCalculations:
             # The pinned reference predates the standalone box-motion API.
             from legacy_motion import evaluate
             return evaluate(inputs)
+        if name in (SWEEP, FLOOR):
+            from legacy_checks import sweep, floor
+            return (sweep if name == SWEEP else floor)(inputs)
         return self.reference(name, inputs)
 
     def baseline(self, name, inputs):

@@ -5,10 +5,10 @@ from itertools import combinations
 from pathlib import Path
 import sys
 
-sys.path.insert(0,sys.argv[1])
+sys.path[:0] = [str(Path(__file__).resolve().parent),sys.argv[1]]
 import cadquery as cq
 from i2p_connectors.adapters.structure_engine import build, export, bounds
-from i2p_connectors.adapters.structure_cad import check_glb
+from cad_checks import check_glb
 from i2p_math.contracts import require
 from i2p_math.geometry.assembly_motion import swept_overlap
 

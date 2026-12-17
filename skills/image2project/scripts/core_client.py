@@ -1,5 +1,5 @@
 """Versioned Core client. Configuration belongs to the operator, never a project or tool call."""
-from http.client import HTTPConnection, HTTPException
+from http.client import HTTPConnection, HTTPException, RemoteDisconnected
 import math
 import os
 import re
@@ -18,7 +18,16 @@ MOTION = "geometry.box_motion"
 CONTACT = "geometry.face_contacts"
 ROW = "geometry.centered_row"
 FIT = "engineering.interface_envelope"
+NEST = "manufacturing.nesting_optimize"
+REPLAY = "manufacturing.nesting_verify"
+SWEEP = "geometry.sweep_matrix"
+FLOOR = "engineering.floor_equilibrium"
+VERSIONS = {NEST: "1.0.1"}
 UNITS = {
+    NEST: {"sheets": "mm", "areas": "mm²", "total_material_cost": "currency_code"},
+    REPLAY: {"cut_sequence": "mm", "areas": "mm²", "total_material_cost": "currency_code"},
+    SWEEP: {"hits": "index", "outside": "boolean"},
+    FLOOR: {"resultant_N": "N", "moment_N_mm": "N·mm", "minimum_edge_distance_mm": "mm", "sliding_reserve_N": "N", "support_polygon_mm": "mm"},
     MOTION: {"poses": "1", "travel_mm": "mm", "pivot_mm": "mm", "angle_deg": "deg"},
     CONTACT: {"coordinate_mm": "mm", "face_bounds": "mm", "area_mm2": "mm²"},
     ROW: {"positions_mm": "mm"},
@@ -146,8 +155,69 @@ def check_motion(inputs, result):
                                     zip(box["origin_mm"],box["size_mm"],edge)], MOTION, "pivot_mm")
 
 
+def check_sweeps(inputs, result):
+    count = len(inputs["offsets"])
+    require(set(result) == {"outside","hits"} and all(isinstance(rows,list) and len(rows)==count
+                                                     for rows in result.values()))
+    for hits,outside in zip(result["hits"],result["outside"]):
+        require(type(outside) is bool and isinstance(hits,list)
+                and all(type(i) is int and 0<=i<len(inputs["obstacles"]) for i in hits)
+                and sorted(set(hits))==hits and (not outside or inputs["workspace"] is not None))
+
+
+def check_floor(inputs, result):
+    cases = result.get("load_cases")
+    require(result.get("scope")=="STATIC_TIPPING_AND_TRANSLATION" and result.get("production_release")=="NONE"
+            and isinstance(cases,dict) and cases.keys()=={c["id"] for c in inputs["load_cases"]}
+            and isinstance(result.get("support_polygon_mm"),list) and len(result["support_polygon_mm"])>=3)
+    for row in cases.values():
+        require(isinstance(row,dict) and row.get("tipping") in ("PASS","FAIL")
+                and "minimum_edge_distance_mm" in row and (row["minimum_edge_distance_mm"] is None
+                or numeric(row["minimum_edge_distance_mm"])))
+        if inputs["friction_coefficient"] is None:
+            require(row.get("sliding")=="INCOMPLETE" and "sliding_reserve_N" not in row)
+        else:
+            require(row.get("sliding") in ("PASS","FAIL") and numeric(row.get("sliding_reserve_N")))
+        states = (row["tipping"],row["sliding"])
+        require(row.get("status")==("FAIL" if "FAIL" in states else
+                                   "INCOMPLETE" if "INCOMPLETE" in states else "WITHIN_ASSUMPTIONS"))
+    states = [row["status"] for row in cases.values()]
+    require(result.get("status")==("FAIL" if "FAIL" in states else
+                                   "INCOMPLETE" if "INCOMPLETE" in states else "WITHIN_ASSUMPTIONS"))
+
+
+def check_nesting(name, inputs, result):
+    if name == NEST:
+        require(result.get("schema_version")=="i2p-nesting/1.0" and result.get("production_release")=="NONE"
+                and result.get("authority")=="ENGINEERING_DRAFT" and isinstance(result.get("optimization"),dict))
+        if result.get("status")=="INCOMPLETE":
+            require("blocking" in result and "sheets" not in result)
+            return
+        require(result.get("status")=="PASS" and isinstance(result.get("sheets"),list)
+                and 1<=len(result["sheets"])<=len(inputs["pieces"]) and isinstance(result.get("strategy"),str))
+    else:
+        require(result.get("ok") is True)
+    report = result.get("report")
+    require(isinstance(report,dict) and report.get("ok") is True
+            and isinstance(result.get("cut_sequence"),list) and isinstance(result.get("candidate_remnants"),list)
+            and report.get("currency_code")==inputs["currency_code"]
+            and isinstance(report.get("piece_placements"),dict)
+            and report["piece_placements"].keys()=={p["id"] for p in inputs["pieces"]}
+            and isinstance(report.get("stock_option_usage"),dict)
+            and report["stock_option_usage"].keys()<={p["stock_id"] for p in inputs["stock_options"]}
+            and report.get("pieces")==len(inputs["pieces"])
+            and report.get("sheets")==len((result if name==NEST else inputs)["sheets"])
+            and report.get("cut_count")==len(result["cut_sequence"]))
+
+
 def check_result(name, inputs, result):
-    if name == MOTION:
+    if name in (NEST,REPLAY):
+        check_nesting(name, inputs, result)
+    elif name == SWEEP:
+        check_sweeps(inputs, result)
+    elif name == FLOOR:
+        check_floor(inputs, result)
+    elif name == MOTION:
         check_motion(inputs, result)
     elif name == CONTACT:
         check_contacts(inputs, result)
@@ -176,11 +246,11 @@ class CoreClient:
         self.port = int(match[1])
         self.mode = mode
 
-    def request(self, path, payload=None):
+    def request(self, path, payload=None, *, timeout=4, limit=LIMIT, retry=True):
         # A fixed numeric loopback address bypasses DNS, environment proxies and redirects.
         remaining = self.deadline - monotonic()
         require(remaining > 0, "CORE_UNAVAILABLE")
-        conn = HTTPConnection("127.0.0.1", self.port, timeout=min(remaining, 4))
+        conn = HTTPConnection("127.0.0.1", self.port, timeout=min(remaining, timeout))
         try:
             if payload is None:
                 conn.request("GET", path)
@@ -191,7 +261,7 @@ class CoreClient:
             response = conn.getresponse()
             require(response.status == 200, "CORE_HTTP_ERROR", status=response.status)
             require(response.headers.get_content_type() == "application/json" and
-                    response.length is not None and 0 < response.length <= LIMIT)
+                    response.length is not None and 0 < response.length <= limit)
             data = response.read()
             require(monotonic() <= self.deadline, "CORE_UNAVAILABLE")
             value = decode(data)
@@ -200,6 +270,12 @@ class CoreClient:
             return value
         except CalculationError:
             raise
+        except (ConnectionResetError, BrokenPipeError, RemoteDisconnected, TimeoutError):
+            # Only stateless batches may be replayed once within the original deadline.
+            if retry and path=="/api/v1/batch" and monotonic()<self.deadline:
+                conn.close()
+                return self.request(path,payload,timeout=timeout,limit=limit,retry=False)
+            raise CalculationError("CORE_UNAVAILABLE") from None
         except (OSError, HTTPException):
             raise CalculationError("CORE_UNAVAILABLE") from None
         except (ValueError, OverflowError, RecursionError):
@@ -231,17 +307,35 @@ class CoreClient:
             self.connect()
         for name in names:
             method = self.methods.get(name, {})
-            require(name in UNITS and method.get("version") == VERSION, "CORE_VERSION_MISMATCH", algorithm=name)
+            require(name in UNITS and method.get("version") == VERSIONS.get(name, VERSION), "CORE_VERSION_MISMATCH", algorithm=name)
             require(method.get("availability") in ("PYTHON", "NATIVE_CONFIGURED"),
                     "CORE_BACKEND_UNAVAILABLE", algorithm=name)
 
+    def batches(self, requests):
+        # Nested cutting trees can hit the encoded-byte limit before the item count.
+        chunk = []
+        size = len(encode(dict(items=[])))
+        for job in requests:
+            cost = len(encode(job))
+            # Keep multi-box and cut-tree requests small even on a 32-item service.
+            heavy = job["algorithm"] in (SWEEP,NEST,REPLAY)
+            count = min(self.batch_size,8) if heavy else self.batch_size
+            limit = min(self.max_bytes,16384) if heavy else self.max_bytes
+            if chunk and (len(chunk)>=count or size+1+cost>limit):
+                yield chunk
+                chunk = []
+                size = len(encode(dict(items=[])))
+            size += cost + bool(chunk)
+            chunk.append(job)
+        if chunk:
+            yield chunk
+
     def calculate(self, jobs, reference=None):
         """One capability snapshot and deadline across all phases of this proposal."""
-        requests = [dict(algorithm=name, version=VERSION, inputs=inputs) for name, inputs in jobs]
+        requests = [dict(algorithm=name, version=VERSIONS.get(name, VERSION), inputs=inputs) for name, inputs in jobs]
         self.require_methods(job["algorithm"] for job in requests)
         receipts = []
-        for offset in range(0, len(requests), self.batch_size):
-            chunk = requests[offset:offset + self.batch_size]
+        for chunk in self.batches(requests):
             batch = self.request("/api/v1/batch", dict(items=chunk))
             items = batch.get("items")
             require(isinstance(items, list) and len(items) == len(chunk))
@@ -255,7 +349,7 @@ class CoreClient:
         name, inputs = job["algorithm"], job["inputs"]
         require(isinstance(reply, dict) and reply.get("api") == API)
         require(reply.get("status") == "SUCCESS", "CORE_CALCULATION_FAILED", algorithm=name)
-        require(reply.get("algorithm") == name and reply.get("version") == VERSION and
+        require(reply.get("algorithm") == name and reply.get("version") == job["version"] and
                 reply.get("engine_sha256") == self.engine and reply.get("input_sha256") == digest(inputs) and
                 reply.get("production_release") == "NONE", "CORE_IDENTITY_MISMATCH", algorithm=name)
         result, backend = reply.get("result"), reply.get("backend")

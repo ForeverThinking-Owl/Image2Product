@@ -8,9 +8,8 @@ from .design_knowledge import guide
 from .project_structure import compose, layout, openings, XYZ
 from library import require
 from panel_policy import KINDS, EVIDENCE, edges_and_faces, joint_options, material, missing_layout
-from core_checks import PanelCalculations
+from core_checks import offline
 from core_client import BEAM, FIT, METRICS
-from i2p_math.execution import execute_standard
 
 MODEL = "i2p-product/2.0"
 LIMITATIONS = ["Nominal feature study. Fitting envelopes omit threads, driving details and moving mechanisms.",
@@ -141,7 +140,7 @@ def beams(parts, joints, v, catalog, calculations):
 def build(facts, previous_look=None, *, calculations=None):
     # Pinned optimization and historical audit replays have no live project session.
     if calculations is None:
-        calculations = PanelCalculations(None, lambda name, inputs: execute_standard(name, inputs)["result"])
+        calculations = offline()
     v = {k:f["value"] for k,f in facts.items()}
     needed = missing_layout(facts)
     base = dict(schema_version=MODEL,category="furniture",facts=facts,required=needed,
@@ -238,8 +237,8 @@ def build(facts, previous_look=None, *, calculations=None):
     if "part_sizes" in v and "members" not in v and v["sides"]:
         ir["openings_mm"] = openings(parts,v["height_mm"])
         ir["derivation"]["clear_height_mm"] = "Fixed span origins with local finished sizes"
-    ir["materials"] = project_stock.plan_for(ir)
-    assembly = ir["installation"] = project_installation.plan_for(ir)
+    ir["materials"] = project_stock.plan_for(ir,calculations)
+    assembly = ir["installation"] = project_installation.plan_for(ir,calculations)
     ir["quality"] = project_quality.plan_for(ir)
     if setup:
         # Planning geometry does not qualify a feature solid or a machine setup.
@@ -265,7 +264,7 @@ def build(facts, previous_look=None, *, calculations=None):
                 ir["actions"].append(dict(target="project",reason=row["metric"],recommendation=row["action"]))
     if "stability" in facts or "joint_service" in facts:
         from .structural_reasoning import assess
-        study = assess(ir)
+        study = assess(ir,calculations)
         failures = [(b["joint"],"distributed_joint_force","Review rated fittings under the calculated reaction.")
                     for path in study["paths"] for b in path["branches"] if b["status"]=="FAIL"]
         for key,case in study["stability"].get("load_cases",{}).items():

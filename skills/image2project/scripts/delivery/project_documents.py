@@ -140,7 +140,7 @@ article{break-after:page}article:target{outline:none}img{width:420mm;height:297m
 
 
 def documents(doc,pin,geometry,configuration):
-    from i2p_connectors.adapters.project_plot import export
+    from .project_plot import export
     ir = doc["product_ir"]
     reg = ir["drawings"]
     require(reg["status"]=="PLANNED","Review blocked drawings")

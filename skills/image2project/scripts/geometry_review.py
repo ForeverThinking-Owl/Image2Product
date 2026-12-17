@@ -11,7 +11,7 @@ from struct import pack
 import tempfile
 import uuid
 
-from i2p_connectors.adapters.cadquery_adapter import candidates, run_process
+from cad_tools import candidates, run_process
 from i2p_domain.mesh_formats import glb_panels
 from i2p_math.geometry.assembly_pose import sub, cross
 from i2p_math.precision import format_number

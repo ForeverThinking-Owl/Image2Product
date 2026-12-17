@@ -79,7 +79,7 @@ def recent(args):
 
 def candidate(store,task,configuration,runtime):
     """Create one revision-bound, checked CAD candidate in the local journal."""
-    from i2p_connectors.adapters import component_cad
+    import panel_cad as component_cad
     import desktop_delivery as app
     doc = store.fetch(task["pin"])
     parent = directory(directory(ROOT,".concepts",True),"component-candidates",True)
@@ -87,7 +87,7 @@ def candidate(store,task,configuration,runtime):
     stage = parent/(".pending-"+key)
     stage.mkdir()
     try:
-        files = component_cad.process(None,None,task["recipe"],str(stage),configuration,task["fabrication"])["files"]
+        files = component_cad.process(task["recipe"],str(stage),configuration,task["fabrication"])["files"]
         request = dict(recipe=task["recipe"],fabrication=task["fabrication"],
                        design_context=dict(schema_version="i2p-design/1.0",plan_sha256=task["pin"],
                                            source_binding_sha256=None,target_id=store.key))
@@ -109,12 +109,6 @@ def candidate(store,task,configuration,runtime):
             shutil.rmtree(stage)
 
 
-def embedded(name, inputs):
-    # The only compatibility adapter for the desktop's numerical service calls.
-    from i2p_math.execution import execute_standard
-    return execute_standard(name, inputs)["result"]
-
-
 def run(start,args,node):
     if not start and args.get("project_id")=="recent":
         return recent(args)
@@ -122,8 +116,9 @@ def run(start,args,node):
     base = kernel()
     from session import Session
     from journal import Desktop
-    from i2p_connectors.adapters import component_cad
+    import panel_cad as component_cad
     from core_checks import probe
+    from legacy_checks import reference as embedded
 
     configuration = dict(pythonPath=sys.executable,cadPythonPath=os.environ.get("I2P_CAD_PYTHON",""))
     env = dict(schema_version="i2p-project-environment/1.0",node=node,storage="local",cad="unchecked")
@@ -203,7 +198,7 @@ def run(start,args,node):
             cad = candidate(store,task,configuration,runtime)
             result = dispatch("project_publish",dict(publish,**cad))
         except Exception as exc:
-            reason = str(exc)[:400] if isinstance(exc,ValueError) else "Check the local CAD and drawing dependencies."
+            reason = str(exc)[:400] if isinstance(exc,(CalculationError,ValueError)) else "Check the local CAD and drawing dependencies."
             result = dispatch("project_publish",dict(publish,error=reason))
             result.update(ok=False,error=reason,exported=False)
     return result

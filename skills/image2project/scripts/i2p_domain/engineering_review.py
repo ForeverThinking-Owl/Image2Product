@@ -124,11 +124,11 @@ def decisions(ir):
                     source=item["owner"],action=item["action"])
 
 
-def review(ir,rules=None):
+def review(ir,rules=None,*,calculations=None):
     """Review a trusted Core Product IR. Do not pass a host-authored set of computed results."""
     require(ir.get("schema_version")==MODEL,"Unsupported Product IR")
     rows = list(decisions(ir))
-    study = structural_reasoning.assess(ir)
+    study = structural_reasoning.assess(ir,calculations)
     for path in study["paths"]:
         for b in path["branches"]:
             if "reserve_N" in b:
@@ -166,7 +166,7 @@ def review(ir,rules=None):
 def calculate(facts,rules=None,previous_look=None,*,calculations=None):
     """Deterministic calculation for normalized facts. The caller owns the resulting revision."""
     model = build(facts,previous_look,calculations=calculations)
-    return model,review(model,rules)
+    return model,review(model,rules,calculations=calculations)
 
 
 def quantitative_review(report,ir=None,*,expected_sha256=None):

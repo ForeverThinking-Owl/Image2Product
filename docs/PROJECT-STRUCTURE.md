@@ -45,7 +45,7 @@ The CLI, native adapter and MCP server use the process environment. Configure th
 | `compare` | Default with a URL. Use HTTP values in the model and independently compare each selected job to the pinned standard implementation. |
 | `http` | Use HTTP directly for the selected calculations without numerical replay. Remaining compatibility methods still run locally. |
 
-`project-check` verifies the advertised versions and routes of all eight panel methods and executes one beam case. Restart the independent Core listener after upgrading it. A previous listener may lack contact, interface or box motion support. Inspect `calculation.mode`. A new revision gets one capability snapshot and one shared deadline. The desktop sends only method, version and mathematical inputs. Nominal contacts use temporary box IDs. Motion uses ordered boxes. Project names, part labels, images, stock descriptions and supplier records stay local. Matching jobs share a result within that proposal. The caller verifies algorithm, engine, backend, units, digests, ordering and success. Compare mode checks full results with relative tolerance 1e-11 and absolute tolerance 1e-12, exact labels and ordering, and no change in the deflection limit verdict. Both HTTP modes verify that the returned openings and blanks fit their declared spans and edge builds.
+`project-check` verifies the advertised versions and routes of all twelve panel methods and executes one beam case. Restart the independent Core listener after upgrading it. A previous listener may lack nesting, sweep or equilibrium support. Inspect `calculation.mode`. A new revision gets one capability snapshot and one shared deadline. The desktop sends only method, version and mathematical inputs. Nominal contacts use temporary box IDs. Motion uses ordered boxes. Nesting uses ordered aliases with declared costs and currency. Floor cases use ordinal labels. Project names, part labels, images, stock descriptions and supplier records stay local. Matching jobs share a result within that proposal. The caller verifies algorithm, engine, backend, units, digests, ordering and success. Compare mode checks full results with relative tolerance 1e-11 and absolute tolerance 1e-12, exact labels and ordering, and no change in the deflection limit verdict. Both HTTP modes verify that the returned openings and blanks fit their declared spans and edge builds.
 
 1. Compute the base opening before placing dividers. Local size overrides keep the original origins. Use the resulting individual openings for an unequal layout.
 2. Submit up to 16 finished panel envelopes to `geometry.face_contacts` in stable order. Map results back to the original members for placement and connection proposals. Both consumers use the same faces.
@@ -54,9 +54,25 @@ The CLI, native adapter and MCP server use the process environment. Configure th
 5. Send the chosen translation or pivot to `geometry.box_motion`. Translation covers the whole axial sweep. Rotation checks nine poses only. A clear sample set cannot establish continuous clearance.
 6. Batch eligible beam cases and material alternatives before deriving margins, checks and recommendations. Preserve missing inputs and conditional load assumptions. Unsupported solid features stay outside this panel review.
 
+7. Run `manufacturing.nesting_optimize` (1.0.1) and `manufacturing.nesting_verify` (1.0.0) in batches. Restore transposed cut trees, rank alternatives on the desktop and replay the selected plan. Inventory, currency rules and remnant reservations stay with the client.
+8. Batch tool, panel and fixture sweeps through `geometry.sweep_matrix`. The client selects receiving faces and searches the assembly order. Results describe positive-volume intersections on fixed-orientation paths. A blocked search has no authority over other assembly techniques.
+9. For a current, sourced mass case use `engineering.floor_equilibrium`. A missing coefficient leaves sliding incomplete. A stale mass distribution requires updated evidence. The client restores case names and applies the review policy.
+
 `core_calculations.phase` is `MODEL_BUILD` for new receipts. Earlier receipts remain readable as `PRE_COMMIT` in guided summaries. Full records retain the raw result and its hash, input hash, units, provenance, backend, method version, engine digest and target bindings beside model and report hashes. Panel values use floating-point dimensions to preserve historical drawing hashes across JSON integer spellings. An archived receipt gives no indication of current service availability. Missing jobs produce no evidence.
 
+The client partitions batches by both encoded bytes and item count. A dropped or timed-out numerical batch can be retried once within the original deadline. Sweep and nesting batches are capped at eight items with a 16 KiB target. Individual larger jobs still obey the server byte limit. CAD jobs have a separate deadline and are never automatically retried.
+
 `CHECK_CORE` leaves the current revision unchanged. Resolve the service failure or mismatch and resume before retrying. No silent fallback to embedded execution or Cloud occurs. Read-only history, trial searches and audit replay do not require a live listener. A failed engineering criterion may be recorded on a draft and cannot authorize production.
+
+### Optional panel solid service
+
+Enable this only on a trusted loopback listener. In the Core checkout, start `python -IB engine/domain/calculate.py --serve --port 8790 --cad-python "$env:I2P_CAD_PYTHON"` with the absolute path of a CadQuery interpreter in that variable. Set `I2P_CORE_URL` as above and `I2P_CAD_MODE` on the client. Both settings are forwarded to the project MCP process. Check `project-check` for service and drawing availability.
+
+* `embedded` is the default for solid generation and is independent of `I2P_CORE_MODE`.
+* `compare` runs the local and service workers. The desktop compares measured reports and verifies both sets of artifacts. STEP metadata may differ between runs.
+* `http` uses the service for panel solids, STEP, GLB and the exploded SVG. A missing or incompatible worker blocks this operation. The client still needs local drawing tools for PDF and DXF, and a local worker for custom Product IR geometry.
+
+`panel_cad.py` prepares a geometry-only request with solid and instance IDs, colors, separation offsets, expected contacts and machining primitives. Source images, supplier records, prices, output paths and project documents stay local. `cad_checks.py` checks STEP framing, mesh placement, volume and SVG content. The existing approval, export lease and revision checks still apply.
 
 ### Candidate studies
 
@@ -104,11 +120,11 @@ The plugin owns transitions in `desktop_flow.py` and publication in `desktop_del
 
 [Surface and motion review](WORKSPACE.md#review-a-project) resolves face assignments in project_appearance.py. The application builds a separate GLB in appearance_glb.py and binds the offline payload and schedules in project_visual.py. The domain renders the project studio with studio_page.py. The desktop renders its separate workspace in workspace.py. Browser controls and presentation styles live under src/industrial/product/studio.js and studio.css.
 
-[Engineering drawings](WORKSPACE.md#delivery-audit) use project_drawings.py for setup frames, project_sheets.py for the paper display list and project_documents.py for publication links. The project_plot adapter invokes the fixed project_plot_engine.py worker in the configured CAD environment.
+[Engineering drawings](WORKSPACE.md#delivery-audit) use project_drawings.py for setup frames, project_sheets.py for the paper display list and project_documents.py for publication links. The client delivery/project_plot.py adapter invokes the fixed project_plot_engine.py worker in the configured CAD environment.
 
 [Material planning](WORKSPACE.md#delivery-audit) uses project_stock.py to form demands, search the existing nesting kernel and replay layouts. project_cost.py prices the schedule. remnants.py resolves measured offcuts and the project store reserves them. project_stock_page.py renders the sheet plans and project_materials.py binds them to the drawing package.
 
-[Assembly guidance](WORKSPACE.md#delivery-audit) uses project_installation.py for bounded search and the shared assembly motion sweep. Domain project_instructions.py renders the guide and numbered view. Desktop delivery/project_instructions.py checks the revision before publication. The existing studio replays the computed paths.
+[Assembly guidance](WORKSPACE.md#delivery-audit) uses the client project_installation.py for bounded search and the Core sweep matrix. Domain project_instructions.py renders the guide and numbered view. Desktop delivery/project_instructions.py checks the revision before publication. The existing studio replays the computed paths.
 
 [Dimensional inspection](WORKSPACE.md#inspection-history) uses domain project_quality.py for characteristics and interval decisions, project_inspection.py for the specimen lifecycle and project_quality_page.py for inspection documents. Desktop delivery/project_quality.py verifies the plan and replays the case history. The existing project store seals inspection events under the project lock, independently of CAD publication.
 

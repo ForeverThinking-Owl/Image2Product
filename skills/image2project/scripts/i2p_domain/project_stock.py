@@ -5,8 +5,8 @@ from decimal import Decimal
 import re
 
 from panel_contract import fields as _fields, name_text, finite, integer, require
-from i2p_math.execution import execute_standard
-from i2p_math.manufacturing import nesting
+from core_checks import offline
+from core_client import NEST, REPLAY, CalculationError
 from .material_plan import code
 from .design import fingerprint
 from . import project_cost as cost
@@ -35,7 +35,7 @@ def validate(key,v):
             ids.add(ident)
             require(code(r["material"])!="PENDING","Identify stock material")
             integer(r["available"],"availability",0,1000)
-            require(r["grain_axis"] in nesting.GRAIN,"Invalid stock grain")
+            require(r["grain_axis"] in ("U","V","NONE"),"Invalid stock grain")
             if r.get("unit_cost") is not None:
                 require(cost.price(r["unit_cost"])>0,"New sheet prices must be positive")
             for k in ("thickness_mm","u_mm","v_mm"):
@@ -60,7 +60,7 @@ def validate(key,v):
             for k,value in data.items():
                 code(k)
                 if name=="grain":
-                    require(value in nesting.GRAIN,"Use U, V or NONE")
+                    require(value in ("U","V","NONE"),"Use U, V or NONE")
                 else:
                     require(code(value)!="PENDING","Supply a material ID")
         locked = v.get("lock_rotation",[])
@@ -146,7 +146,7 @@ def scenarios(rows):
     tried = set()
     def emit(selection):
         key = tuple(sorted(selection))
-        if key and key not in tried and len(key)<=nesting.MAX_STOCK_OPTIONS:
+        if key and key not in tried and len(key)<=12:
             tried.add(key)
             yield key
     yield from emit(ids)
@@ -183,28 +183,79 @@ def restore(tree):
     return node
 
 
-def trials(rows,stock,policy,priced,currency,pieces):
+def prepare(method, inputs):
+    # Stable ordinal aliases preserve solver tie-breaks and keep inventory identities local.
+    stock = {v:f"S{i:02d}" for i,v in enumerate(sorted(o["stock_id"] for o in inputs["stock_options"]))}
+    pieces = {v:f"P{i:02d}" for i,v in enumerate(sorted(p["id"] for p in inputs["pieces"]))}
+    materials = {v:f"M{i:02d}" for i,v in enumerate(sorted({p["material_id"] for p in inputs["pieces"]}))}
+    def translate(value, blanks, sheets, groups, field=None):
+        if isinstance(value, list):
+            return [translate(row,blanks,sheets,groups) for row in value]
+        if isinstance(value,dict):
+            names = {"piece_placements":blanks,"stock_option_usage":sheets}.get(field)
+            return {(names[k] if names is not None else k):translate(v,blanks,sheets,groups,k)
+                    for k,v in value.items()}
+        if field in ("piece_id","id"):
+            return blanks[value]
+        if field=="stock_id":
+            return sheets[value]
+        if field=="material_id":
+            return groups[value]
+        if field=="remnant_id":
+            prefix, suffix = value.split("-",1)
+            return sheets[prefix]+"-"+suffix
+        return value
+
+    payload = translate(inputs,pieces,stock,materials)
+    def inverse(table):
+        return {v:k for k,v in table.items()}
+
+    def restore_labels(raw):
+        try:
+            return translate(raw,inverse(pieces),inverse(stock),inverse(materials))
+        except (TypeError,KeyError,ValueError,AttributeError):
+            raise CalculationError("CORE_INVALID_RESPONSE",algorithm=method) from None
+    return ("stock",method,payload),restore_labels
+
+
+def batch(calculations, method, rows):
+    if not rows:
+        return []
+    jobs,decoders = zip(*(prepare(method,inputs) for inputs in rows))
+    results = calculations.run(jobs)
+    return [decode(result) for decode,result in zip(decoders,results,strict=True)]
+
+
+def trials(rows,stock,policy,priced,currency,pieces,calculations):
+    trials = []
+    jobs = []
     for ids in scenarios(rows):
         inputs = dict(stock_options=[option(stock[k],policy,priced) for k in ids],
                       currency_code=currency if priced and currency else "XXX",pieces=pieces)
         for direction in ("U","V"):
             data = inputs if direction=="U" else transpose(inputs)
-            result = execute_standard(nesting.OPTIMIZE,dict(data,max_search_evaluations=nesting.MAX_EVALUATIONS))["result"]
-            if result["status"]=="PASS" and direction=="V":
-                sheets = [dict(r,tree=restore(r["tree"])) for r in result["sheets"]]
-                verified = execute_standard(nesting.VERIFY,dict(inputs,sheets=sheets))["result"]
-                require(verified["ok"],"Transposed cutting plan failed replay")
-                result.update(verified,sheets=sheets)
-            yield ids,direction,inputs,result
+            jobs.append(dict(data,max_search_evaluations=100000))
+            trials.append((ids,direction,inputs))
+    results = batch(calculations,NEST,jobs)
+    replay = {}
+    for i,(_,direction,inputs) in enumerate(trials):
+        if results[i]["status"]=="PASS" and direction=="V":
+            sheets = [dict(r,tree=restore(r["tree"])) for r in results[i]["sheets"]]
+            replay[i] = dict(inputs,sheets=sheets)
+    for i,verified in zip(replay,batch(calculations,REPLAY,list(replay.values())),strict=True):
+        require(verified["ok"],"Transposed cutting plan failed replay")
+        results[i].update(verified,sheets=replay[i]["sheets"])
+    for trial,result in zip(trials,results,strict=True):
+        yield (*trial,result)
 
 
-def solve(pieces,rows,policy,rates,currency):
+def solve(pieces,rows,policy,rates,currency,calculations):
     stock = {r["id"]:r for r in rows}
     priced = all(r.get("unit_cost") is not None for r in rows)
     objective = policy["objective"] if priced else "YIELD"
     candidates = []
     best = score = None
-    for ids,direction,inputs,plan in trials(rows,stock,policy,priced,currency,pieces):
+    for ids,direction,inputs,plan in trials(rows,stock,policy,priced,currency,pieces,calculations):
         if plan["status"]!="PASS":
             candidates.append(dict(options=list(ids),primary_axis=direction,blocked=plan["blocking"]))
             continue
@@ -224,9 +275,9 @@ def solve(pieces,rows,policy,rates,currency):
     if best is not None:
         inputs,plan,winner = best
         winner["selected"] = True
-        checked = execute_standard(nesting.VERIFY,dict(inputs,sheets=plan["sheets"]))["result"]
-        require(checked["ok"] and all(checked[k]==plan[k] for k in ("report","cut_sequence","candidate_remnants")),
-                "Stock replay mismatch")
+        checked, = batch(calculations,REPLAY,[dict(inputs,sheets=plan["sheets"])])
+        if not checked["ok"] or any(checked[k]!=plan[k] for k in ("report","cut_sequence","candidate_remnants")):
+            raise CalculationError("CORE_RESULT_MISMATCH",algorithm=REPLAY,field="stock_replay")
         for sid,usage in checked["report"]["stock_option_usage"].items():
             stock[sid]["used"] = usage["sheets_used"]
         results.update(sheets=plan["sheets"],strategy=plan["strategy"],primary_axis=winner["primary_axis"],
@@ -271,7 +322,8 @@ def combine(plan,results,stock):
     plan["metrics"] = metrics
 
 
-def plan_for(ir):
+def plan_for(ir,calculations=None):
+    calculations = calculations or offline()
     values = {k:v["value"] for k,v in ir["facts"].items()}
     policy = dict(DEFAULT,**values.get("cutting",{}))
     rates = values.get("rates",{})
@@ -299,7 +351,7 @@ def plan_for(ir):
             directional = any(p["grain_axis"]!="NONE" for p in pieces)
             matched = [r for r in rows if r["material"]==sku and r["thickness_mm"]==gauge and r["available"]
                        and min(r["u_mm"],r["v_mm"])>2*r["trim_mm"] and (not directional or r["grain_axis"]!="NONE")]
-            group,checked = solve(pieces,matched,policy,rates,currency)
+            group,checked = solve(pieces,matched,policy,rates,currency,calculations)
             plan["groups"].append(group)
             if checked is None:
                 issues.append(dict(reason="NO_LAYOUT_FOUND" if matched else "NO_MATCHING_STOCK",material=sku,
