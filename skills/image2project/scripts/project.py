@@ -153,6 +153,8 @@ def run(start,args,node):
         result["panel_submodel"] = {k:result.pop(k) for k in panel_fields if k in result}
         result["counts"] = {k:len(primary[k]) for k in ("parts","connections","operations")}
         result["geometry_model"]["unit"] = primary["unit"]
+        result["geometry_model"]["materials"] = sorted({p["material"] for p in primary["parts"].values()})
+        result["geometry_model"]["acceptance_scope"] = "Solid inventory only. Do not substitute panel dimensions, stock, divider counts or review status."
         result["geometry_model"]["inventory"] = [
             dict(id=k,profile=p["profile"]["type"],stock_mm=p["size_mm"],material=p["material"],process=p["process"])
             for k,p in sorted(primary["parts"].items())]
@@ -171,6 +173,9 @@ def run(start,args,node):
                 result["geometry_warning"] = "Review snapshot failed verification. Rebuild geometry review."
         if current:
             result["geometry_review"] = current
+            result["review_scope"].update(visual_acceptance="PENDING_HOST_COMPARISON",
+                measured_functions=current["function_counts"],lineage=current.get("lineage"),
+                trace_status=[c["status"] for c in (current.get("reference") or {}).get("checks",[])])
             result["counts"].update(solids=current["step_solids"],goals=len(current["goals"]),
                                     findings=len(current["findings"]))
             if action=="files":
@@ -187,11 +192,11 @@ def run(start,args,node):
             apply_solid_goals(joint,current["goals"],current["findings"])
             if current["findings"] or current["status"]!="REVIEW_REQUIRED":
                 result["repair"] = dict(action="REVISE",issues=current["findings"],revision=doc["revision"],
-                    instruction="Repair linked parts and affected motions together in one construction_edit with replacements and optional motions. Retain the original target and the seam datum. Rebuild geometry review. If the trace itself is wrong, report it and correct the reference in a fresh draft.")
+                    instruction="Repair linked parts and affected motions together in one construction_edit with replacements and optional motions. Retain the original target and the seam datum. Rebuild geometry review. If a trace or prior goal is unresolved, report it separately. Bind a corrected alternative with design_target.prior, keeping the source, locks and user goals.")
         if result.get("guide"):
             result["guide"].update(actor="HOST",instruction=(
                 result["repair"]["instruction"] if result.get("repair") else
-                "Compare the actual silhouette, seam slopes and count against the original. Inspect openings, fit and pending evidence. Report mismatches. A review copy requires workspace consent."
+                "Compare the original with the actual mesh. Trace alignment checks authored seams only. Check reference, previous goals and pending evidence. Report only solid materials and counts. A review copy requires workspace consent."
                 if current else "Use guide.resume with reply geometry review to build CAD, views, BOM and checks."))
             from desktop_guide import solid_overview
             solid_overview(store,result,doc)

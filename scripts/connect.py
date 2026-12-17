@@ -263,6 +263,41 @@ def deepseek(profile, package, check, launcher):
     return "installed"
 
 
+def workbuddy_guides(profile,plugin,check,report):
+    """Install instructions only. A profile's old script tree is never a runtime."""
+    src = plugin/"skills"/NAME
+    dest = profile/"skills"/NAME
+    files = ("references/workflow.md","SKILL.md")
+    new = {name:read(src/name) for name in files}
+    require(all(new.values()),"MISSING_GUIDE")
+    current = {name:read(dest/name) for name in files}
+    if current==new:
+        report["skill"] = "unchanged"
+        return
+    # A recognizable prior installation may be upgraded. Preserve user-authored files.
+    for name,body in current.items():
+        if body is None or new[name]==body:
+            continue
+        known = False
+        for sibling in plugin.parent.parent.iterdir():
+            old = sibling/plugin.name/"skills"/NAME/name
+            if old.resolve()==old and old.is_file() and read(old)==body:
+                known = True
+                break
+        require(known,"CUSTOM_SKILL")
+    if check:
+        report["skill"] = "needs_setup"
+        return
+    for name,body in new.items():
+        target = dest/name
+        if current[name]!=body:
+            backup = replace(target,current[name],body)
+            if backup:
+                report.setdefault("skill_backups",[]).append(backup["backup"])
+        require(read(target)==body,"CONFIG_CHANGED")
+    report["skill"] = "updated"
+
+
 def run(spec, report):
     host = spec["host"]
     require(host in HOSTS)
@@ -283,8 +318,10 @@ def run(spec, report):
         if host == "workbuddy":
             server.update(type="stdio")
         body = codex_config(raw,server) if host=="codex" else json_config(raw,host,server,plugin)
+        if host=="workbuddy":
+            workbuddy_guides(file.parent,plugin,check,report)
         if raw==body:
-            status = "unchanged"
+            status = "needs_setup" if report.get("skill")=="needs_setup" else "unchanged"
         elif check:
             status = "needs_setup"
         else:

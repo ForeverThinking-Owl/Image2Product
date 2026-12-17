@@ -93,10 +93,14 @@ export function desktopTools(){
     type:'string',enum:['text','image','mixed'],
     description:'Source of the design. Selection identifies the product for any source. Image and mixed inputs require design_target at start.'}
   const label={type:'string',minLength:1,maxLength:120}
+  const pixels=n=>({type:'array',minItems:n,maxItems:n,items:{type:'number',minimum:0,maximum:100000}})
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.design_target={
     type:'object',additionalProperties:false,required:['subject','draft_only','features','acceptance'],
-    description:'Use host vision only. Group visible fronts as front_zone, trace seams_mm before design. Use smooth_edges for curved sides and handle_counts to cross-check knobs per row. Put proposed drawers in adaptation and set storage_count for usable sliding bins, rimmed_tray_count for raised rims. Never count a hidden drawer as observed. Supply selection.source_id and target_id. No files, paths or external recognizers.',
+    description:'Use host vision only. Independently mark photo_trace on original pixels, count each visible handle once and record slanted seams. Then design seams_mm. Never infer image agreement from a successful build. Use smooth_edges for curved sides and handle_counts to cross-check knobs per row. Put proposed drawers in adaptation and set storage_count for usable sliding bins, rimmed_tray_count for raised rims. Never count a hidden drawer as observed. Supply selection.source_id and target_id. No files, paths or external recognizers.',
     properties:{subject:label,draft_only:{type:'boolean'},
+      prior:{type:'object',additionalProperties:false,required:['project_id','revision_sha256','reason'],
+        description:'For an alternate design of this subject retain the source and bind the previous revision. State why any goals or observations changed.',
+        properties:{project_id:{type:'string',pattern:'^[a-f0-9]{32}$'},revision_sha256:{type:'string',pattern:'^[a-f0-9]{64}$'},reason:label}},
       source_sha256:{type:'string',pattern:'^[a-f0-9]{64}$',description:'Optional actual attachment digest reported by the host. Never guess.'},
       acceptance:{type:'object',additionalProperties:false,required:['use','adaptation','goals'],
         properties:{use:{...label,description:'Intended use of the new product.'},
@@ -115,6 +119,12 @@ export function desktopTools(){
       features:{type:'array',minItems:1,maxItems:32,items:{
       type:'object',additionalProperties:false,required:['id','kind','label','critical','basis'],
       properties:{id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,critical:{type:'boolean',description:'True for a required group in the new product. Require distinctive or requested features. Use false for inspiration only. Group identical roles together.'},
+        photo_trace:{type:'object',additionalProperties:false,required:['size_px','seams_px','handles_px','max_error_ratio'],
+          description:'Original image landmarks before design. Pixel origin top left, Y down. Supply bottom-to-top boundary rows [leftX,leftY,rightX,rightY] and a list of [x,y] handle centers per band in the same order. Propose a maximum front-view deviation as a fraction of traced height. Perspective still needs host review.',
+          properties:{size_px:{type:'array',minItems:2,maxItems:2,items:{type:'integer',minimum:1,maximum:100000}},
+            seams_px:{type:'array',minItems:2,maxItems:65,items:pixels(4)},
+            handles_px:{type:'array',minItems:1,maxItems:64,items:{type:'array',maxItems:64,items:pixels(2)}},
+            max_error_ratio:{type:'number',minimum:0,maximum:0.25}}},
         handle_counts:{type:'array',minItems:1,maxItems:64,items:{type:'integer',minimum:0,maximum:64},description:'Visible handles per traced band from bottom to top. Must sum to the handle feature count. Attach each with a joint to its front.'},
         smooth_edges:{type:'boolean',description:'Use true on curved fronts to interpolate side edges between traced seam endpoints with cubic Beziers.'},
         seams_mm:{type:'array',minItems:2,maxItems:65,items:{type:'array',minItems:4,maxItems:4,items:{type:'number',minimum:-100000,maximum:100000}},

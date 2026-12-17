@@ -168,6 +168,16 @@ class Session:
         from geometry_contract import seal
         seal(doc,report)
         from geometry_review import prepare_edit, protect_edit
+        if old and old.get("design_lineage"):
+            doc["design_lineage"] = old["design_lineage"]
+        elif not old and doc.get("design_target"):
+            from design_lineage import lineage
+            prior = lineage(store,doc)
+            if prior:
+                doc["design_lineage"] = prior
+        if doc.get("design_target"):
+            from design_lineage import check_locks
+            check_locks(doc,old)
         baseline = prepare_edit(store,old,doc)
         page = delivery.desktop_review(doc,self.viewer,delivery.page)
         doc["page_sha256"] = sha(page)
@@ -469,6 +479,8 @@ class Session:
                     response["core_calculations"] = core_checks.summary(doc, not self.guided)
                 response["review_binding"] = dict(revision_sha256=pin,core=calculation_identity(doc),origin="ARCHIVED")
                 response["review_binding"]["geometry_contract"] = doc["geometry_contract"]
+                if doc.get("design_lineage"):
+                    response["design_lineage"] = {k:v for k,v in doc["design_lineage"].items() if k!="locks"}
                 response["files"]["engineering_review"] = str(store.folder/("review-"+doc["review_file_sha256"]+".json"))
                 reasoning = report["structural_reasoning"]
                 if "optimization" in doc:

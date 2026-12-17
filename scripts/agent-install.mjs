@@ -99,6 +99,7 @@ async function connect(host,locations,entry,python,env,check){
         DSH_CLI_MISSING:'Locate resources/runtime/cli/bin/dsh in the desktop application (dsh.cmd on Windows). Set I2P_DSH_CLI to its absolute path.',
         DSH_ADD_FAILED:'Fully exit Desktop. Check plugin compatibility and the profile lock before retrying.',
         DSH_VERIFY_FAILED:'Check the desktop plugin list before retrying. The installation could not be confirmed.',
+        CUSTOM_SKILL:'The existing Image2Project skill has local changes. Preserve it and reconcile SKILL.md and references/workflow.md before reconnecting.',
         CUSTOM_CONFIG:'Existing custom configuration preserved. Review only the Image2Project entry.',
         CODEX_NEEDS_PYTHON_311:'Select Python 3.11 or newer with I2P_PYTHON to validate TOML.',
         CONFIG_CHANGED:'The host changed its settings. Close its settings editor and retry.'

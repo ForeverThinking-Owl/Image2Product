@@ -34,6 +34,12 @@ Before requesting a production guide or recording a shop briefing, read [Product
 
 ## Reference inventory and draft authority
 
+In WorkBuddy use the registered Image2Project MCP tools. Ignore any script copies under the host skill directory. Use the current tool schema and linked workflow. Never inspect or execute installed source to recover from invalid input. Send minimal valid arguments and follow field-specific errors.
+
+Before modeling, count visible seams and point to each handle in the original image independently of the proposed compartments. Check each side for asymmetric offsets, sloping edges, appendages and negative space. Confirm the two counts against the marked bands. When possible include photo_trace and an actual source_sha256. If marks or the original are unavailable, report the comparison as pending. Never describe verified model alignment or a successful file digest as an image match.
+
+Prefer edits on the same selected subject. For alternatives preserve its source, stable label and prior revision. Explain every change to the original goals and report any unmet prior goals even if all new goals pass. For promoted geometry use only its solid dimensions, material inventory and measured functions. A panel study cannot supply missing solid partitions or manufacturing data.
+
 Use only the host Agent's native visual understanding of the user's attachment. Never delegate recognition to a plugin, OCR, another model, external service or an image analysis script. If the host cannot see the selected subject, ask for a visible attachment. Never invent observations or silently replace an image request with text.
 
 Design a useful NEW product inspired by the reference. On an image or mixed start send selection.source_id (stable host attachment ID) and target_id (subject ID), plus design_target. Supply subject, draft_only, features and acceptance. Give each feature an ID, label, kind, critical flag for mandatory retention and basis HOST_OBSERVATION. Count visible groups independently. Design internal structure and hidden connections yourself from the visible cues and intended use. Record them as new construction decisions in adaptation and the model. Do not create a list of unknowns about the original or ask for its internal drawings. Optional source_sha256 is host reported only. Keep paths, image bytes and secrets out of tool calls.

@@ -79,6 +79,13 @@ class Desktop(Projects):
 
     def commit(self, data, page, claims=()):
         if not claims:
+            if not self.head.exists():
+                doc = decode(data)
+                if doc.get("design_target"):
+                    from design_lineage import lineage
+                    with self.locked(inventory=True):
+                        require(lineage(self,doc)==doc.get("design_lineage"), "Related design changed. Retry the start")
+                        return self._commit(data,page)
             return self._commit(data,page)
         # Serialize only the reservation and HEAD change. An obsolete pointer is inert
         # unless its owner still has a reviewed HEAD containing the same claim.

@@ -38,6 +38,7 @@ def check_glb(raw, model, report, *, max_bytes=MAX_BYTES, max_triangles=100000):
                     "GLB placement mismatch: " + p["id"])
         row["triangles"] = len(triangles)
         row["mesh_volume_mm3"] = volume
+    return dict(zip((p["id"] for p in parts),reversed(groups),strict=True))
 
 
 def verify_files(root, model, report, **options):

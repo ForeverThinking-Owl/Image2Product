@@ -84,7 +84,7 @@ def storage_checks(geometry, report, usable, values, issue):
                           guide_parts=sorted(sliders),mount=next(iter(locations)) if len(locations)==1 else "UNVERIFIED",
                           construction="MILLED_POCKET" if parts[key].get("recess") else "UNVERIFIED"))
     if usable and len(usable)==sum(b["usable"] for b in boxes):
-        for metric in ("clear_depth_mm","travel_mm"):
+        for metric in ("clear_depth_mm","clear_height_mm","travel_mm"):
             values[metric] = min(b[metric] for b in boxes if b["usable"])
     # Only explicit construction claims are hints. Numerical targets come from structured goals.
     text = geometry["basis"]["acceptance"]["adaptation"]

@@ -25,6 +25,8 @@ function validInput(tool,args,extra=[]){
   }
   // No local paths, attachments, transcripts or credentials in nested open records.
   function clean(v,keys=[]){
+    if(keys.length===1&&keys[0]==='host'&&v&&typeof v==='object'&&!Array.isArray(v))
+      return Object.entries(v).every(([k,b])=>['inspect_image','decompose_structure','ask_user','exchange_files'].includes(k)&&typeof b==='boolean')
     if(tool.name==='i2p_project_continue'&&keys.length===3&&keys.join('.')==='inspection.acquisition.csv'){
       return typeof v==='string'&&Buffer.byteLength(v)<=MiB&&/^\uFEFF?revision_sha256,id,sheet,mark,face,nominal,unit,value,error_mm\r?\n/.test(v)
     }

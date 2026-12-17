@@ -36,7 +36,7 @@ Use --no-open with --connect when no browser is available. A normal install open
 
 ## Live session acceptance
 
-Use WorkBuddy with DeepSeek for the first image-to-design acceptance run. Confirm that the host can see the attachment and record the actual model label. Test additional hosts separately with the same inputs. The installer configures the connector only.
+Use WorkBuddy with DeepSeek for the first image-to-design acceptance run. Confirm that the host can see the attachment and record the actual model label. Test additional hosts separately with the same inputs. The installer configures the connector and its guidance. It never selects a model or authorizes a task.
 
 1. Use the same plugin build, Core engine digest, inputs and prompt in independent workspaces. Record host version, model label and build. Keep other hosts out of this comparison.
 2. In a fresh conversation, require the three registered Image2Project tools. Ask the agent to open the workspace and check the environment through i2p_project_continue. A missing tool stops the test. Never use a shell or another project as a substitute.
@@ -45,6 +45,8 @@ Use WorkBuddy with DeepSeek for the first image-to-design acceptance run. Confir
 5. Compare task completion and errors first. Record elapsed time, extra turns and reported usage or cost when available. Mark missing data unknown. Never trade away a required check to improve cost.
 
 ## WorkBuddy version checks
+
+The WorkBuddy connector checks the shared SKILL.md and references/workflow.md alongside the MCP profile. Connect installs these instructions and backs up changed copies that match an installed package. Custom files are preserved. Check reports a mismatch without updating the host. Only the MCP connector loads the runtime. Do not execute scripts left under the host skill directory.
 
 Use `--check workbuddy` after the first tool call. Compare `expected_build` with the observed session. A `last_other_build` identifies an older observation, which can remain even after a successful profile update. Finish any active tasks, quit using the About menu, reopen the app and check Custom Connectors. If the app requests renewed trust, review the connector locally before continuing. Open a fresh task, call the workspace action and check the observation again. A local self-test alone does not establish a live host connection.
 

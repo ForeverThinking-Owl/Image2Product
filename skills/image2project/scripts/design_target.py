@@ -31,9 +31,12 @@ def label(value):
 def validate(target):
     from panel_contract import vector
     keys = {"subject","features","draft_only","acceptance"}
-    require(type(target) is dict and keys<=set(target)<=keys|{"source_sha256"}
+    require(type(target) is dict and keys<=set(target)<=keys|{"source_sha256","prior"}
             and type(target["draft_only"]) is bool,
             "For a new design supply the observed features, acceptance and draft_only")
+    if "prior" in target:
+        from design_lineage import validate_parent
+        validate_parent(target["prior"])
     if "source_sha256" in target:
         require(type(target["source_sha256"]) is str and re.fullmatch("[0-9a-f]{64}",target["source_sha256"]),
                 "Only include a real SHA-256 supplied by the host")
@@ -47,7 +50,7 @@ def validate(target):
         used.add(row["id"])
     for row in rows:
         identify(row)
-        require(set(row)<= {"id","kind","label","count","critical","basis","seams_mm","handle_counts","smooth_edges"}
+        require(set(row)<= {"id","kind","label","count","critical","basis","seams_mm","handle_counts","smooth_edges","photo_trace"}
                 and row.get("kind") in KINDS and type(row.get("critical")) is bool
                 and row.get("basis")=="HOST_OBSERVATION"
                 and type(row.get("count",1)) is int and 1<=row.get("count",1)<=1000,
@@ -71,6 +74,11 @@ def validate(target):
                 require(x<u and (previous is None or (z>previous[1] and v>previous[3])),
                         "Use [left X,left Z,right X,right Z] with increasing heights on both sides")
                 previous = seam
+        if "photo_trace" in row:
+            from reference_review import validate_trace
+            validate_trace(row)
+    require(len({tuple(row["photo_trace"]["size_px"]) for row in rows if "photo_trace" in row})<=1,
+            "Trace all features in the original image frame")
     distributions = [r["handle_counts"] for r in rows if "handle_counts" in r]
     if distributions:
         require(sum(map(sum,distributions))==sum(r.get("count",1) for r in rows if r["kind"]=="handle"),
@@ -119,7 +127,7 @@ def measures(ir):
 
 def solid_counts(geometry,features):
     """Count distinct linked solids, never inferred bays or the requested inventory."""
-    mapping = {"front_count":{"front","front_zone"},"support_count":{"support"},"divider_count":{"divider"}}
+    mapping = {"front_count":{"front","front_zone"},"support_count":{"support","foot"},"divider_count":{"divider"}}
     values = {"part_count":len(geometry["parts"])}
     for metric,kinds in mapping.items():
         refs = {f["id"] for f in features if f["kind"] in kinds}

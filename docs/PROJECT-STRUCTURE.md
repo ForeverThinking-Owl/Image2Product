@@ -105,6 +105,10 @@ For edits to promoted geometry, `session.py` checks a proposed CAD snapshot unde
 
 The acceptance record separates observed divisions, required uses and proposed mechanisms. The review derives each front's use from actual support, motion membership and usable openings. A functional change may retire the corresponding mechanisms while keeping the observed faces and previously met goals. Locked feature signatures cover both geometry and placement. A translation binds the parent revision and reference axes before the new CAD job. The local reviewer compares the two measured sets of bounds in that frame and checks the moving shape and unchanged parts.
 
+`reference_review.py` checks photographed front boundaries and per-band handle points against checked GLB and STEP measurements. The viewer draws the overlay locally. The attachment stays outside the project. `aligned` describes the authored seam layout only. Without a digest, local comparison is explicitly unverified.
+
+`design_lineage.py` recognizes another draft by matching the source ID or digest and a shared target ID, label or subject. A matching draft requires a pinned parent and reason. Dropped proposals are evaluated against the new model. User goals, required band uses and geometry locks carry forward. Use distinct labels for different subjects in one scene. A changed source identity and renamed subject cannot be reliably linked without an explicit reference.
+
 A mating check compares two transformed datums and their distances from actual surfaces. Optional local frames also check face normals and tangent alignment. Motion uses groups of solids against stationary parts. Core swept boxes eliminate disjoint linear paths. Other pairs receive discrete solid intersections, with a midpoint in each overlapping translation interval and extra axial poses where distinct obstacle sections intersect the swept envelope. A failed constraint or collision blocks the review copy. Unchecked intervals, simultaneous motions, tolerances and physical performance require additional evidence.
 
 ## Shared boundaries

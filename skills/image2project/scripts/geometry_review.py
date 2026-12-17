@@ -183,7 +183,7 @@ def assess_design(geometry,features,report,goals):
     return values
 
 
-def review_data(doc,pin,geometry,report):
+def review_data(doc,pin,geometry,report,meshes):
     require(report["geometry_sha256"]==geometry["sha256"] and
             [r["id"] for r in report["members"]]==sorted(geometry["parts"]), "Incorrect CAD result")
     report.update(revision=doc["revision"],revision_sha256=pin,project_id=doc["project_id"],
@@ -207,7 +207,10 @@ def review_data(doc,pin,geometry,report):
         report["pending"].append("PANEL_MACHINING")
     values = dict(zip(("width_mm","depth_mm","height_mm"),report["envelope_mm"]))
     target = doc["design_target"]
-    values.update(assess_design(geometry,target["features"],report,target["acceptance"]["goals"]))
+    comparators = doc.get("design_lineage",{}).get("retired",[])
+    values.update(assess_design(geometry,target["features"],report,target["acceptance"]["goals"]+comparators))
+    from reference_review import review_reference
+    report["reference"] = review_reference(geometry,report,meshes)
     # Match Core's STEP bounding-box comparison for numerical noise only.
     report["geometry_epsilon_mm"] = 1e-5
     report["goals"] = [evaluate_goal(g,values,epsilon_mm=report["geometry_epsilon_mm"])
@@ -215,6 +218,16 @@ def review_data(doc,pin,geometry,report):
     for goal in report["goals"]:
         if goal["status"]!="MET":
             report["findings"].append(dict(code="GOAL_"+goal["status"],goal=goal["id"],parts=[]))
+    from design_lineage import previous_results
+    report["lineage"] = previous_results(doc,values)
+    if report["lineage"]:
+        for goal in report["lineage"]["prior_goals"]:
+            if goal["status"]!="MET":
+                report["findings"].append(dict(code="PRIOR_GOAL_REVIEW",goal=goal["id"],parts=[]))
+        if report["lineage"]["changed_features"]:
+            report["pending"].append("REFERENCE_CHANGE_REVIEW")
+    for trace in report["traces"]:
+        trace["scope"] = "DESIGN_SEAMS_ONLY"
     if "translation" in doc:
         check = translation_check(doc["translation"],geometry,report["bounds_mm"])
         report["translation"] = check
@@ -402,8 +415,8 @@ def build(doc,pin):
         members.append(dict(id=key,origin_mm=dict(zip("xyz",bounds[:3])),
                             size_mm=dict(zip("xyz",[bounds[i+3]-bounds[i] for i in range(3)]))))
     check_step(report,measured,members)
-    check_glb(files["model.glb"],dict(members=members),report,max_bytes=LOCAL_GLB_BYTES,max_triangles=250000)
-    review_data(doc,pin,geometry,report)
+    meshes = check_glb(files["model.glb"],dict(members=members),report,max_bytes=LOCAL_GLB_BYTES,max_triangles=250000)
+    review_data(doc,pin,geometry,report,meshes)
     views = projections(files["views.json"])
     require(set(views)=={"Front","Right","Top"}, "Wrong projection inventory")
     svg = drawing(report,views)
@@ -428,7 +441,7 @@ def summary(report,files):
                 interference=report["interference"],motions=report["motions"],interfaces=report["interfaces"],goals=report["goals"],
                 findings=report.get("findings",[]),openings=report["openings"],
                 **{key:report[key] for key in ("storage_litres",) if key in report},
-                translation=report.get("translation"),fronts=report.get("fronts",[]),
+                lineage=report.get("lineage"),reference=report.get("reference"),translation=report.get("translation"),fronts=report.get("fronts",[]),
                 covers=report.get("covers",[]),storage=report.get("storage",[]),
                 locked_features=report.get("locked_features",{}),
                 traces=report.get("traces",[]),function_counts=report.get("function_counts",{}),
@@ -474,14 +487,10 @@ def prepare_edit(store,old,doc):
     if "restore_revision" in doc["turn"].get("construction_edit",{}):
         return
     parent = doc["parent"]
-    prior_locks = feature_locks(old["product_ir"]["geometry"])
-    current_locks = feature_locks(doc["product_ir"]["geometry"])
-    for ref,record in prior_locks.items():
-        require(record and current_locks.get(ref)==record,"Edit rejected. Locked feature changed: "+ref)
     before = None
     if (store.folder/("review-geometry-"+parent)).exists():
         before,_ = local_consent.geometry_report(store.folder,parent,old)
-    if not before or "fronts" not in before or "locked_features" not in before:
+    if not before or "reference" not in before or "locked_features" not in before:
         before,_ = build(old,parent)
     edit = doc["turn"].get("construction_edit",{})
     if "delta_mm" in edit:

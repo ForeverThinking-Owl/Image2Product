@@ -14,7 +14,7 @@ const local = [
   'delivery/__init__.py','delivery/appearance_glb.py','delivery/audit.py',
   'delivery/drawing_writer.py','delivery/fitting_schedules.py','delivery/project_documents.py',
   'delivery/project_instructions.py','delivery/project_materials.py','delivery/project_plot.py',
-  'delivery/project_quality.py','delivery/project_visual.py','design_integrity.py','design_loop.py','design_memory.py',
+  'delivery/project_quality.py','delivery/project_visual.py','design_integrity.py','design_lineage.py','reference_review.py','design_loop.py','design_memory.py',
   'design_target.py','desktop.lock.json','desktop_command.py','desktop_delivery.py',
   'desktop_flow.py','desktop_guide.py','display.py','edit_scope.py','engineering.json',
   'geometry-view.html','geometry_contract.py','geometry_review.py','guide_page.py','i2p_domain/__init__.py',
