@@ -11,13 +11,15 @@ from struct import pack
 import xml.etree.ElementTree as ET
 import uuid
 
-from solid_client import generate as build_solids
+from solid_client import generate as build_solids, check_step, same_bounds, EVIDENCE
+from geometry_contract import validate
+from product_geometry import machining_limits
 from cad_checks import check_glb
 from i2p_domain.mesh_formats import glb_panels
 from i2p_domain.mesh_geometry import sub, cross
 from display import format_number
 from design_target import digest, evaluate_goal, solid_counts
-from library import require, encode, read, atomic, review_file
+from library import require, encode, decode, read, atomic, review_file
 from review_view import I18N
 import local_consent
 
@@ -270,7 +272,7 @@ def projections(data):
                         "stroke-width","stroke-linecap","stroke-linejoin","stroke-dasharray","x","y",
                         "x1","x2","y1","y2","points","cx","cy","r","font-size","font-family","version"}
                             and "url" not in v.lower() for k,v in node.attrib.items()),"Invalid projection")
-    obj = json.loads(data)
+    obj = decode(data)
     for value in obj.values():
         if isinstance(value,str):
             validate(value)
@@ -290,33 +292,66 @@ def solid_inputs(geometry):
                 connections={k:extract(j,("id","parts","fit")) for k,j in geometry["connections"].items()})
 
 
+def verify_extents(part, measured):
+    local,world = machining_limits(part)
+    subtractive = not part.get("recess") and any(op["kind"]!="tenon" for op in part.get("machining",[]))
+    for field,limit in (("local_bounds_mm",local),("bounds_mm",world)):
+        box = measured[field]
+        require(same_bounds(box,box) and all(limit[i]-1e-5 <= box[i] < box[i+3] <= limit[i+3]+1e-5
+                                             for i in range(3)), "Solid exceeds design bounds: "+part["id"])
+        # A rotated curve need not touch the corners of its transformed control box.
+        if not subtractive and (field=="local_bounds_mm" or part["profile"]["type"] in ("box","cylinder","polygon")):
+            require(same_bounds(box,limit), "Solid extent mismatch: "+part["id"])
+
+
 def build(doc,pin):
+    validate(doc)
     geometry = doc["product_ir"]["geometry"]
     require(geometry["sha256"]==digest({k:v for k,v in geometry.items() if k!="sha256"}),"Geometry identity mismatch")
     inputs = solid_inputs(geometry)
     names = ["checks.json","views.json","model.glb","assembly.step"]
     if inputs["schema_version"]=="i2p-geometry/2":
         names.append("details.json")
-    _,files,workers = build_solids("/api/v1/cad/profiles","i2p-profile-solids/1",inputs,names)
-    report = json.loads(files["checks.json"])
+    _,files,workers,measured = build_solids("/api/v1/cad/profiles","i2p-profile-solids/1",inputs,names)
+    report = decode(files["checks.json"])
+    require(set(report["bounds_mm"])==set(inputs["parts"]) and report.get("ok") is True,
+            "Wrong geometry inventory")
+    if "geometry_contract" in doc:
+        report["geometry_contract"] = doc["geometry_contract"]
+    require(("motions" in report)==("details.json" in files), "Missing motion review")
+    motions = report.get("motions",[])
+    require(len(motions)==len(inputs["motions"]) and all(
+        all(row.get(key)==value for key,value in move.items()) for row,move in zip(motions,inputs["motions"])),
+        "Wrong motion review")
+    require(sorted(r["part"] for r in report.get("openings",[]))==
+            sorted(k for k,v in inputs["parts"].items() if "recess" in v), "Wrong opening review")
     report.update(geometry_sha256=geometry["sha256"],solid_service=dict(protocol="i2p-profile-solids/1",
-                  workers=workers,input_sha256=digest(inputs)))
+                  workers=workers,input_sha256=digest(inputs),evidence=EVIDENCE,measurements=measured))
     require([r["id"] for r in report["interfaces"]]==sorted(inputs["connections"]),"Wrong interfaces")
     for joint in report["interfaces"]:
-        joint["method"] = geometry["connections"][joint["id"]]["method"]
+        link = geometry["connections"][joint["id"]]
+        require(joint["parts"]==link["parts"], "Wrong joint members")
+        joint["method"] = link["method"]
     members = []
     for key in sorted(inputs["parts"]):
+        verify_extents(inputs["parts"][key],measured[key])
         bounds = report["bounds_mm"][key]
+        require(same_bounds(bounds,measured[key]["bounds_mm"]), "Wrong CAD review bounds")
         members.append(dict(id=key,origin_mm=dict(zip("xyz",bounds[:3])),
                             size_mm=dict(zip("xyz",[bounds[i+3]-bounds[i] for i in range(3)]))))
+    check_step(report,measured,members)
     check_glb(files["model.glb"],dict(members=members),report,max_triangles=250000)
     review_data(doc,pin,geometry,report)
-    svg = drawing(report,projections(files["views.json"]))
+    views = projections(files["views.json"])
+    require(set(views)=={"Front","Right","Top"}, "Wrong projection inventory")
+    svg = drawing(report,views)
     details = b""
     if "motions" in report:
         pages = projections(files["details.json"])
+        require(set(pages)==set(inputs["parts"]), "Wrong detail inventory")
         for row in report["members"]:
             box = pages[row["id"]]["local_bounds_mm"]
+            require(same_bounds(box,measured[row["id"]]["local_bounds_mm"]), "Wrong finished dimensions")
             row["finished_local_mm"] = dimensions([box[i+3]-box[i] for i in range(3)])
         details = detail_sheets(geometry,pages,report)
     glb = files["model.glb"]
@@ -357,6 +392,7 @@ def generate(store,doc,pin,mode):
         for label,body in assets.items():
             atomic(folder/label,body)
         manifest = dict(revision_sha256=pin,geometry_sha256=report["geometry_sha256"],authority=report["authority"],
+                        geometry_contract=doc.get("geometry_contract"),
                         files={label:sha256(body).hexdigest() for label,body in assets.items()})
         atomic(folder/"manifest.json",encode(manifest))
         atomic(store.folder/(mode+"-geometry-"+pin),encode(dict(folder=folder.name,sha256=digest(manifest))))

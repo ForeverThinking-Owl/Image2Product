@@ -18,8 +18,17 @@ SPEC = json.loads(read(HERE/"desktop.lock.json"))
 LOCK = SPEC["core"]
 
 
-def summary(pin, doc):
+def summary(folder, pin, doc):
     ir = doc["product_ir"]
+    geometry = ir.get("geometry")
+    if geometry:
+        from local_consent import geometry_report
+        ir = dict(parts=geometry["parts"])
+        try:
+            report,_ = geometry_report(folder,pin,doc)
+            ir["envelope_mm"] = dict(zip("xyz",report["envelope_mm"]))
+        except FileNotFoundError:
+            pass  # Never substitute the panel envelope while the solid review is pending.
     return dict(project_id=doc["project_id"],revision=doc["revision"],design_state=doc["state"],
                 created=doc["created"],selection=doc.get("selection",{}),parts=len(ir["parts"]),
                 envelope_mm=ir.get("envelope_mm"),revision_sha256=pin)
@@ -41,7 +50,7 @@ def recent(args):
         try:
             store = Journal(ROOT,entry.name)
             pin, doc = store.load()
-            row = summary(pin,doc)
+            row = summary(entry,pin,doc)
             meta = labels.get(entry.name,{})
             label = row["selection"].get("label","")
             name = meta.get("name") or label or doc["brief"][:80]
@@ -65,7 +74,12 @@ def candidate(store,task,configuration,runtime):
     stage = parent/(".pending-"+key)
     stage.mkdir()
     try:
-        files = component_cad.process(task["recipe"],str(stage),configuration,task["fabrication"])["files"]
+        from geometry_contract import Placement
+        ir = doc["product_ir"]
+        require(task["recipe"]==ir["recipe"] and task["fabrication"]==ir["fabrication"]
+                and "geometry" not in ir, "CAD request does not match the reviewed panel design")
+        placement = Placement(doc) if "geometry_contract" in doc else None
+        files = component_cad.process(ir["recipe"],str(stage),configuration,ir["fabrication"],placement)["files"]
         request = dict(recipe=task["recipe"],fabrication=task["fabrication"],
                        design_context=dict(schema_version="i2p-design/1.0",plan_sha256=task["pin"],
                                            source_binding_sha256=None,target_id=store.key))
@@ -130,6 +144,18 @@ def run(start,args,node):
         pin,doc = store.load()
         require(pin==result["review_binding"]["revision_sha256"],"Resume the current geometry revision")
         current = None
+        primary = doc["product_ir"]["geometry"]
+        # The panel calculation remains available as a submodel, never as the promoted product.
+        panel_fields = ("known","assumptions","loads","load_scope","installation","materials","appearance","estimate",
+                        "machining","motion","drawings","coverage","openings_mm","clear_height_mm","evaluated",
+                        "quality","open_items","priority_actions","failed","arrangement","steps","assembly_steps",
+                        "assembly_diagnostics","inventory","remnants","characteristics","inspection_plan","part_coverage")
+        result["panel_submodel"] = {k:result.pop(k) for k in panel_fields if k in result}
+        result["counts"] = {k:len(primary[k]) for k in ("parts","connections","operations")}
+        result["geometry_model"]["unit"] = primary["unit"]
+        result["geometry_model"]["inventory"] = [
+            dict(id=k,profile=p["profile"]["type"],stock_mm=p["size_mm"],material=p["material"],process=p["process"])
+            for k,p in sorted(primary["parts"].items())]
         result["review_scope"] = dict(primary="PRODUCT_IR_GEOMETRY",geometry_sha256=doc["product_ir"]["geometry"]["sha256"],
                                       engineering_review="PANEL_SUBMODEL_ONLY",audit="PANEL_SUBMODEL_ONLY")
         result["engineering_status"] = "SOLID_REVIEW_PENDING"
@@ -146,6 +172,12 @@ def run(start,args,node):
                 result["geometry_warning"] = "Review snapshot failed verification. Rebuild geometry review."
         if current:
             result["geometry_review"] = current
+            result["counts"].update(solids=current["step_solids"],goals=len(current["goals"]),
+                                    findings=len(current["findings"]))
+            if action=="files":
+                files = current["files"]
+                result["files"].update(bom=files["bom.csv"],step=files["assembly.step"],
+                                       model=files["model.glb"],drawings=files["views.svg"])
             result["files"].update(review=current["files"]["index.html"],
                                    geometry_review=current["files"]["index.html"])
             result["envelope_mm"] = dict(zip("xyz",current["envelope_mm"]))

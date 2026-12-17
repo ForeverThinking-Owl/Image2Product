@@ -174,3 +174,21 @@ def compile_geometry(route, model, target, selection, spec):
         for step in data["operations"]:
             step["machining"] = parts[step["part_ids"][0]].get("machining",[])
     return dict(data,sha256=digest(data))
+
+
+def machining_limits(part):
+    """Stock and additive tenons bound the finished solid. Curved stock can have a looser world box."""
+    lo,hi = envelope(part)
+    local = [0,0,0,*part["size_mm"]]
+    for op in part.get("machining",[]):
+        if op["kind"]!="tenon":
+            continue
+        x,y = op["center_mm"]
+        w,d = op["size_mm"]
+        z = -op["depth_mm"] if op["face"]=="z_min" else part["size_mm"][2]+op["depth_mm"]
+        local[2],local[5] = min(local[2],z),max(local[5],z)
+        for u,v in product((-w/2,w/2),(-d/2,d/2)):
+            point = add(part["origin_mm"],transform(part["axes"],(x+u,y+v,z)))
+            lo = list(map(min,lo,point))
+            hi = list(map(max,hi,point))
+    return local,lo+hi

@@ -17,7 +17,7 @@ const local = [
   'delivery/project_quality.py','delivery/project_visual.py','design_loop.py','design_memory.py',
   'design_target.py','desktop.lock.json','desktop_command.py','desktop_delivery.py',
   'desktop_flow.py','desktop_guide.py','display.py','edit_scope.py','engineering.json',
-  'geometry-view.html','geometry_review.py','guide_page.py','i2p_domain/__init__.py',
+  'geometry-view.html','geometry_contract.py','geometry_review.py','guide_page.py','i2p_domain/__init__.py',
   'i2p_domain/components.py','i2p_domain/concept_review.py','i2p_domain/contracts.py',
   'i2p_domain/contribution.py','i2p_domain/design.py','i2p_domain/design_facts.py',
   'i2p_domain/design_knowledge.py','i2p_domain/design_optimization.py',

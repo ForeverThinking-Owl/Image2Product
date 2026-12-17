@@ -165,6 +165,8 @@ class Session:
         else:
             atomic(path,body)
         doc.update(desktop_core=self.core,review_sha256=report["report_sha256"],review_file_sha256=digest)
+        from geometry_contract import seal
+        seal(doc,report)
         page = delivery.desktop_review(doc,self.viewer,delivery.page)
         doc["page_sha256"] = sha(page)
         pin = store.commit(encode(doc),page,proposal.claims)
@@ -462,6 +464,8 @@ class Session:
                 if "core_calculations" in doc:
                     response["core_calculations"] = core_checks.summary(doc, not self.guided)
                 response["review_binding"] = dict(revision_sha256=pin,core=calculation_identity(doc),origin="ARCHIVED")
+                if "geometry_contract" in doc:
+                    response["review_binding"]["geometry_contract"] = doc["geometry_contract"]
                 response["files"]["engineering_review"] = str(store.folder/("review-"+doc["review_file_sha256"]+".json"))
                 reasoning = report["structural_reasoning"]
                 if "optimization" in doc:

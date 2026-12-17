@@ -9,7 +9,7 @@ from display import format_number
 from cad_tools import candidates, digest, regular, require, write_json
 from cad_checks import verify_files
 from core_client import CalculationError, digest as identity
-from solid_client import capabilities, generate
+from solid_client import capabilities, generate, check_step, EVIDENCE
 
 PROTOCOL = "i2p-panel-solids/1"
 ENDPOINT = "/api/v1/cad/solids"
@@ -36,6 +36,8 @@ def probe(configuration):
     try:
         _,caps = capabilities(ENDPOINT,PROTOCOL)
     except CalculationError as exc:
+        if str(exc)=="CORE_CAD_EVIDENCE_REQUIRED":
+            return dict(available=False,reason="Update Core to support measured STEP evidence.")
         if exc.context.get("status")==404:
             return dict(available=False,reason="Enable --cad-python on the Core service for solids.")
         raise
@@ -134,16 +136,22 @@ def schedules(root, recipe, model, report):
         report["missing_density"] = missing
 
 
-def process(recipe,directory,configuration,fabrication):
-    model = assemble([],recipe)
+def assembly(recipe, fabrication, calculations=None):
+    model = assemble([],recipe,calculations)
+    checks = model.pop("checks_pending")
+    expand(model,fabrication)
+    return model,checks
+
+
+def process(recipe,directory,configuration,fabrication,calculations=None):
+    model,checks = assembly(recipe,fabrication,calculations)
     root = Path(directory)
     require(root.is_absolute() and root.resolve(strict=True) == root and not any(root.iterdir())
             and root.parent.name == "component-candidates" and re.fullmatch(r"[.]pending-[0-9a-f]{32}", root.name),
             "Expected an empty component workspace")
-    checks = model.pop("checks_pending")
-    expand(model,fabrication)
     write_json(root / "geometry.json", model)
-    report,assets,workers = generate(ENDPOINT,PROTOCOL,payload(model),PRODUCTS)
+    report,assets,workers,measured = generate(ENDPOINT,PROTOCOL,payload(model),PRODUCTS)
+    check_step(report,measured,model["members"])
     for name,raw in assets.items():
         (root/name).write_bytes(raw)
     verify_files(root, model, report, max_bytes=16*1024*1024, max_triangles=400000)
@@ -154,7 +162,9 @@ def process(recipe,directory,configuration,fabrication):
                   geometry_worker_sha256=workers["structure_engine.py"], parent_receipt_sha256=None,
                   limitations=["Nominal layers only. No drape, compression, adhesive, load, fit or release.",
                                "Stripes are a viewer illustration. Separation does not establish assembly paths."])
-    report["solid_service"] = dict(protocol=PROTOCOL,mode="http",input_sha256=identity(payload(model)))
+    report["solid_service"] = dict(protocol=PROTOCOL,mode="http",input_sha256=identity(payload(model)),
+                                   evidence=EVIDENCE,measurements=measured,
+                                   files={name:digest(data) for name,data in assets.items()})
     report["checks"].extend(["SUBTRACTED_VOLUME","SOLID_INTERFERENCE","STEP_FEATURED_SOLIDS"])
     report["fitting_worker_sha256"] = workers["fitting_engine.py"]
     report["limitations"] = fabrication["policy"]["assumptions"]

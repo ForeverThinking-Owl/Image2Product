@@ -147,6 +147,8 @@ class Projects:
         files=manifest["files"]
         require(names is None or set(files)==set(names), "Stale project delivery")
         require(manifest["revision_sha256"]==pin and files["project.json"]==pin)
+        doc = decode(read(folder/"project.json",pin))
+        require(manifest.get("geometry_contract")==doc.get("geometry_contract"), "Delivery geometry mismatch")
         require({p.name for p in folder.iterdir()}==set(files)|{"manifest.json"})
         for name,digest in files.items():
             require(re.fullmatch("[a-zA-Z0-9_][a-zA-Z0-9_.-]*",name) and re.fullmatch("[a-f0-9]{64}",digest))
@@ -162,6 +164,8 @@ def review_file(folder,doc):
     try:
         report = json.loads(read(path,digest))
         require(report["report_sha256"]==doc["review_sha256"])
+        from geometry_contract import validate
+        validate(doc,report)
         return path,report
     except (KeyError,ValueError,OSError,TypeError) as exc:
         raise ValueError("REVIEW_INTEGRITY_FAILED") from exc

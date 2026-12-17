@@ -2,6 +2,8 @@
 from collections import Counter
 from core_client import CalculationError
 from library import decode, require, sha
+from geometry_contract import Placement
+from core_client import digest
 from i2p_domain import project_audit as audit
 from i2p_domain.project_engineering import build
 from i2p_domain.project_audit_page import page
@@ -44,6 +46,18 @@ def verified_report(doc, pin, assets):
     require(request.get("fabrication")==ir.get("fabrication"), "Wrong fitting revision")
     report = decode(assets["report.json"])
     validate_cad(ir, report)
+    require("geometry" not in ir, "Promoted geometry cannot use the panel export")
+    if "geometry_contract" in doc:
+        from panel_cad import assembly, payload, PRODUCTS
+        from solid_client import EVIDENCE, check_step
+        model,_ = assembly(ir["recipe"],ir["fabrication"],Placement(doc))
+        require(digest(decode(assets["geometry.json"]))==digest(model), "CAD differs from reviewed placement")
+        service = report["solid_service"]
+        require(service["evidence"]==EVIDENCE and service["input_sha256"]==digest(payload(model))
+                and service["files"]=={k:sha(assets[k]) for k in PRODUCTS}, "Wrong CAD artifact set")
+        check_step(report,service["measurements"],model["members"])
+        for item,row in zip(model["members"],report["members"],strict=True):
+            require(all(item[k]==row[k] for k in ("instance","material","layer")), "CAD material mismatch")
     return report
 
 
@@ -62,6 +76,8 @@ def baseline(history,ir):
 
 
 def replay(ir):
+    from design_target import panel_inputs
+    ir = panel_inputs(ir)
     try:
         rebuilt = build(ir["facts"])
     except ValueError as error:
@@ -97,9 +113,18 @@ def verify(doc,pin,assets):
             visual["motions"]==motion_frames(ir) and assets["surfaces.csv"]==surface_table(ir["appearance"]) and
             proof["appearance_glb_sha256"]==sha(assets["appearance.glb"]) and
             proof["model_sha256"]==sha(assets["model.glb"]),"Appearance mismatch")
+    if "geometry_contract" in doc:
+        from .project_visual import presentation
+        from library import encode
+        contract = doc["geometry_contract"]
+        require(index.get("geometry_contract")==contract, "Drawing geometry mismatch")
+        geometry = decode(assets["geometry.json"])
+        compare(project_documents.prepare(doc,pin,geometry)[2],assets)
+        compare(presentation(ir,geometry,assets["model.glb"],pin,encode,contract),assets)
     for files in (project_documents.links(ir,pin),schedules(ir["fabrication"],report)):
         compare(files,assets)
-    return dict(step_solids=report["step_solids"],drawing_pages=check["pages"],setups=check["setups"],
+    return dict(**({"geometry_contract":doc["geometry_contract"]} if "geometry_contract" in doc else {}),
+                step_solids=report["step_solids"],drawing_pages=check["pages"],setups=check["setups"],
                 features=check["features"],files=len(assets))
 
 
@@ -184,7 +209,7 @@ def inspect(store,pin,doc,result,delivery,names,encode,*,live=True):
             sealed = dict(proof,files=len(assets)-len(FILES))
             compare(snapshot(doc,pin,sealed,errors,encode),assets)
             status = "VERIFIED"
-        except INVALID as error:
+        except INVALID + (CalculationError,) as error:
             status,detail = "INVALID",str(error)
             result.update(next="RETRY",last_error=detail)
             result["files"] = {k:v for k,v in result["files"].items() if k in ("review","project")}
@@ -199,6 +224,8 @@ def inspect(store,pin,doc,result,delivery,names,encode,*,live=True):
         data["scope"] = "STORED_REVISION"
         if data["consistency"]=="MATCH":
             data["consistency"] = "NOT_RECALCULATED"
+    if "geometry" in ir:
+        data.update(scope="PANEL_SUBMODEL_ONLY",primary_geometry_sha256=ir["geometry"]["sha256"])
     folder = store.save_audit(render(data,encode))
     result["files"].update({k:str(folder/name) for k,name in PATHS.items()})
     result["audit"] = {k:v for k,v in data.items() if k!="trace"}

@@ -150,7 +150,8 @@ def documents(doc,pin,geometry,configuration):
     files.update(plotted)
     files.update(links(ir,pin))
     files["drawings.html"] = gallery(doc)
-    files["drawing-index.json"] = json.dumps(dict(register=reg,revision=doc["revision"],
+    binding = {"geometry_contract":doc["geometry_contract"]} if "geometry_contract" in doc else {}
+    files["drawing-index.json"] = json.dumps(dict(**binding,register=reg,revision=doc["revision"],
         revision_sha256=pin,project_id=doc["project_id"],process_sha256=ir["process_sha256"],
         pin_fit=ir["facts"].get("pin_fit",{}).get("value"),verification=report,
         files={k:sha(v) for k,v in files.items()}),sort_keys=True,allow_nan=False,ensure_ascii=False).encode()

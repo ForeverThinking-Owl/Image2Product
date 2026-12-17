@@ -214,11 +214,17 @@ def snapshot():
                 if "geometry" in doc["product_ir"]:
                     files[prefix+"panel/index.html"] = files.pop(prefix+"review/index.html")
                     g = doc["product_ir"]["geometry"]
-                    version["counts"].update(parts=len(g["parts"]),connections=len(g["connections"]),operations=len(g["operations"]))
+                    version["counts"] = {k:len(g[k]) for k in ("parts","connections","operations")}
+                    reviewed_solid = None
                     version.update(size={},panels=[],geometryRoute=g["route"])
                     for mode in ("review","files"):
                         try:
                             solid,assets = local_consent.geometry_report(entry,pin,doc,mode)
+                            if mode=="review":
+                                reviewed_solid = solid
+                            elif reviewed_solid!=solid:
+                                version["geometryWarning"] = True
+                                continue
                             for name,value in assets.items():
                                 files[prefix+"geometry/"+mode+"/"+name] = value
                             version["geometry_"+mode] = sorted(assets)
@@ -271,7 +277,8 @@ def snapshot():
                     except INVALID + (AttributeError,):
                         version["collaborationWarning"] = True
                 if ("collaboration" in version and not version.get("collaborationWarning")
-                        and not version.get("damaged") and doc["product_ir"].get("quality")):
+                        and not version.get("damaged") and not version.get("geometryRoute")
+                        and doc["product_ir"].get("quality")):
                     try:
                         view = version["collaboration"]
                         failed = [row["id"] for row in view["checks"] if row["status"]=="FAIL"]
@@ -282,7 +289,7 @@ def snapshot():
                     except INVALID + (AttributeError,IndexError):
                         version["shopWarning"] = True
                 comparison = doc.get("automatic_study",{}).get("comparison")
-                if comparison and report and (comparison["candidates"] or doc["product_ir"].get("failed")):
+                if comparison and report and not version.get("geometryRoute") and (comparison["candidates"] or doc["product_ir"].get("failed")):
                     try:
                         path,sha = decision_view.snapshot(store,pin,doc,comparison)
                         files[prefix+"review/decision.html"] = (path,sha)

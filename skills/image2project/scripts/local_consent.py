@@ -17,6 +17,8 @@ def geometry_report(folder,pin,doc,mode="review"):
         expected.update(("geometry.json","assembly.step","model.glb","views.svg","bom.csv"))
         if doc["product_ir"]["geometry"]["schema_version"]=="i2p-geometry/2":
             expected.add("details.svg")
+    from geometry_contract import validate
+    validate(doc)
     geom = doc["product_ir"]["geometry"]["sha256"]
     require(manifest["revision_sha256"]==pin and manifest["geometry_sha256"]==geom
             and set(manifest["files"])==expected,"Geometry snapshot mismatch")
@@ -25,6 +27,15 @@ def geometry_report(folder,pin,doc,mode="review"):
         read(path,checksum)
     report = json.loads(read(*files["checks.json"]))
     require(report["geometry_sha256"]==geom and report["revision_sha256"]==pin,"Stale geometry review")
+    if "geometry_contract" in doc:
+        require(report.get("geometry_contract")==manifest.get("geometry_contract")==doc["geometry_contract"]
+                and report["project_id"]==doc["project_id"] and report["revision"]==doc["revision"],
+                "Wrong product geometry binding")
+        if mode=="files":
+            from geometry_review import bom
+            from library import encode
+            require(read(*files["geometry.json"])==encode(doc["product_ir"]["geometry"])
+                    and read(*files["bom.csv"])==bom(report), "Geometry inventory mismatch")
     return report,files
 
 
@@ -43,6 +54,8 @@ def geometry_binding(folder,doc,pin,journal):
 
 
 def binding(doc, pin, report, journal):
+    if "geometry" in doc["product_ir"]:
+        return None  # The panel approval cannot authorize a promoted solid assembly.
     target = comparison(doc)
     # An additional opinion cannot silently resolve a concern on the same model.
     from collaborative_review import open_entries

@@ -24,6 +24,8 @@ def text(v):
 def page(d):
     snapshot = d["scope"]=="DESIGN_SNAPSHOT"
     title = "Design snapshot" if snapshot else "Project audit"
+    if d["scope"]=="PANEL_SUBMODEL_ONLY":
+        title = "Panel submodel audit"
     out = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
            '<title>'+title+'</title><style>'+STYLE+'</style><body>',
            '<header>IMAGE2PROJECT &nbsp; / &nbsp; R'+text(d["revision"])+'<h1>'+title+'</h1>',
@@ -40,7 +42,11 @@ def page(d):
     if d["detail"]:
         out.append('<section>'+text(d["detail"])+'</section>')
     if d["verification"]:
-        out.append('<p>'+' &nbsp; · &nbsp; '.join(text(k.replace("_"," "))+' '+text(v) for k,v in d["verification"].items())+'</p>')
+        fields = dict(d["verification"])
+        contract = fields.pop("geometry_contract",None)
+        if contract:
+            fields["geometry_sha256"] = contract["geometry_sha256"]
+        out.append('<p>'+' &nbsp; · &nbsp; '.join(text(k.replace("_"," "))+' '+text(v) for k,v in fields.items())+'</p>')
     out.append('<p>'+' &nbsp; · &nbsp; '.join(k.title()+' '+", ".join(text(s)+' '+str(n) for s,n in v.items())
                                             for k,v in d["coverage"].items() if v)+'</p>')
     change = d["impact"]

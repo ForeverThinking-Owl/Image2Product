@@ -62,7 +62,7 @@ def publish(store, pin, doc, task, runtime, configuration, show):
     assets.update(schedules(ir["fabrication"],report))
     assets["model.html"] = assets.pop("index.html")
     geometry = decode(assets["geometry.json"])
-    assets.update(presentation(ir,geometry,assets["model.glb"],pin,encode))
+    assets.update(presentation(ir,geometry,assets["model.glb"],pin,encode,doc.get("geometry_contract")))
     assets.update(project_documents.documents(doc,pin,geometry,configuration))
     for module in (project_materials,project_instructions,project_quality):
         assets.update(module.package(doc,pin,assets,encode))
@@ -72,7 +72,7 @@ def publish(store, pin, doc, task, runtime, configuration, show):
     assets.update(project_audit.package(doc,pin,assets,encode))
     require(set(assets)==inventory(doc),"Incomplete project delivery")
     assets["manifest.json"] = encode(dict(schema_version="i2p-project-delivery/1.0",revision_sha256=pin,
-            created=now(),files={k:sha(v) for k,v in assets.items()},production_release="NONE"))
+            geometry_contract=doc.get("geometry_contract"),created=now(),files={k:sha(v) for k,v in assets.items()},production_release="NONE"))
     store.publish(pin,assets)
     store.lease(pin,encode({}))
     return show(store,pin,doc)
