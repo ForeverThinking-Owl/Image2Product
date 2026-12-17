@@ -82,7 +82,9 @@ function labels(){
   const capacity=op.nominal_litres==null?'':' · '+text('Nominal cavity ','名义容积 ')+Number(op.nominal_litres.toFixed(5))+' L'
   note(op.part+capacity+' · '+(zh?states[op.status]:op.status)+' '+(op.obstructions||[]).join(', '),op.status!=='OPEN')
  }
- const issues={HANDLE_LAYOUT:'把手分布与分区不符',DETACHED_MOTION:'把手未随前板一起移动',SEAM_ALIGNMENT:'分缝与标注不一致',FEATURE_COUNT:'特征数量不符',TRACE_REQUIRED:'缺少前部分缝标注',FLAT_FRONT_REVIEW:'复核曲面与水平分缝是否相符',CHECK_OPENING:'核对开口与运动',MISSING_USABLE_STORAGE:'未验证可用收纳空间',STORAGE_COUNT:'可用收纳数量不足',TRAY_RIM:'托盘缺少可核验的边沿',GOAL_NOT_MET:'目标未满足',GOAL_UNKNOWN:'目标待核验'}
+ if(data.storage_litres!=null && data.function_counts.storage_count)
+  note(text('Connected boxes · nominal volume ','已核对连接的收纳盒 · 名义总容积 ')+data.storage_litres.toFixed(2)+' L')
+ const issues={JOINT_REVIEW:'连接间隙或基准异常',DISCONNECTED_GROUP:'运动部件未连成整体',GUIDE_CONTACT_REQUIRED:'未验证全开位置与固定支撑接触',TRAY_SUPPORT:'未验证托盘与主体的连接',HANDLE_LAYOUT:'把手分布与分区不符',DETACHED_MOTION:'把手未随前板一起移动',SEAM_ALIGNMENT:'分缝与标注不一致',FEATURE_COUNT:'特征数量不符',TRACE_REQUIRED:'缺少前部分缝标注',FLAT_FRONT_REVIEW:'复核曲面与水平分缝是否相符',CHECK_OPENING:'核对开口与运动',MISSING_USABLE_STORAGE:'未验证可用收纳空间',STORAGE_COUNT:'可用收纳数量不足',TRAY_RIM:'托盘缺少可核验的边沿',GOAL_NOT_MET:'目标未满足',GOAL_UNKNOWN:'目标待核验'}
  for(const issue of data.findings||[]){
   note((zh?issues[issue.code]||issue.code:issue.code.replaceAll('_',' '))+' · '+[issue.goal,issue.feature,issue.motion,...issue.parts].filter(Boolean).join(' / '),true)
  }
@@ -107,6 +109,8 @@ function labels(){
   const path=m.delta_mm?text('Travel ','平移 ')+m.delta_mm.join(' / ')+' mm':text('Swing ','旋转 ')+m.angle_deg+'°'
   const status=m.status==='COLLISION'?text('Collision ','碰撞 ')+m.pair.join(' / ')+' @ '+(100*m.fraction).toFixed(1)+'%':m.status==='SWEPT_BOX_CLEAR'?text('Swept boxes clear','扫掠包围盒无重叠'):text('No collision at sampled poses','采样姿态未发现碰撞')
   line.textContent=m.id+' · '+path+' · '+m.steps+text(' intervals · ',' 段 · ')+status
+  for(const [id,gap] of Object.entries(m.end_gaps_mm||{}))
+   line.textContent+=' · '+id+text(' at full travel ',' 全开间隙 ')+Number(gap.toFixed(5))+' mm'
   if(m.status==='COLLISION')line.style.color='#a34122'
   $('motions').appendChild(line)
  }

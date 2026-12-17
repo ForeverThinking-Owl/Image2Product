@@ -67,6 +67,4 @@ def summary(doc, full):
         return record
     return dict(api=record["api"], mode=record["mode"], revision=record["revision"], scope=record["scope"],
                 engine_sha256=record["engine_sha256"], calculations=len(record["results"]),
-                applications=len(record["bindings"]), phase=record.get("phase", "PRE_COMMIT"),
-                comparison="MATCH" if record["mode"] == "compare" else
-                "NOT_RUN" if "phase" in record else "MODEL_FIELDS")
+                applications=len(record["bindings"]), phase=record["phase"])

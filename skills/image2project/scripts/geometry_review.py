@@ -24,6 +24,7 @@ from review_view import I18N
 import local_consent
 
 HERE = Path(__file__).parent
+LOCAL_GLB_BYTES = 16*1024*1024
 ACTIONS = {"geometry review":"review","几何审核":"review","geometry files":"files","几何评议包":"files"}
 
 
@@ -89,7 +90,7 @@ def assess_design(geometry,features,report,goals):
     if curved and traces and all(len({tuple(s[i] for i in (0,2)) for s in t["seams_mm"]})==1
                                  and all(s[1]==s[3] for s in t["seams_mm"]) for t in traces):
         issue("FLAT_FRONT_REVIEW",fronts)
-    openings = {o["part"]:o for o in report.get("openings",[])}
+    openings = {o["part"]:o for o in report["openings"]}
     usable = {k for k,o in openings.items() if o["status"]=="OPEN"}
     for k,o in openings.items():
         if k not in usable:
@@ -97,31 +98,67 @@ def assess_design(geometry,features,report,goals):
     metrics = {g["metric"] for g in goals}
     storage = "drawer" in required or "storage_count" in metrics
     groups = set()
-    for motion in report.get("motions",[]):
+    moves = report["motions"]
+    moving = {k for move in moves for k in move["parts"]}
+    clashes = {k for pair in report["interference"] for k in pair["parts"]}
+    contacts = []
+    for j in report["interfaces"]:
+        if j["status"] in ("CHECK_FIT","DATUM_MET") and j["gap_mm"]<=report["gap_threshold_mm"]:
+            contacts.append(j)
+        else:
+            issue("JOINT_REVIEW",j["parts"],joint=j["id"],gap_mm=j["gap_mm"])
+
+    def reachable(seeds,allowed):
+        joined = seeds & allowed
+        while True:
+            adjacent = {k for j in contacts if set(j["parts"])<=allowed and
+                        joined.intersection(j["parts"]) for k in j["parts"]}
+            if adjacent<=joined:
+                return joined
+            joined.update(adjacent)
+
+    fixed = parts.keys()-moving-clashes
+    anchors = linked("body","support","foot") & fixed
+    supported = reachable(anchors,fixed) if anchors else fixed
+    for motion in moves:
         ids = set(motion["parts"])
         if not (ids & (fronts|drawers)):
             continue
+        valid = motion["status"] in ("SAMPLED_CLEAR","SWEPT_BOX_CLEAR") and not ids & clashes
         for face in ids & fronts:
             missing = attached[face]-ids
             if missing:
                 issue("DETACHED_MOTION",missing|{face},motion=motion["id"])
+                valid = False
         bins = (ids & usable)-trays
-        if fronts and bins:
-            # A shared motion alone cannot connect an unrelated container to the front.
-            joined = set(ids & fronts)
-            while True:
-                adjacent = {k for j in report["interfaces"] if set(j["parts"])<=ids and
-                            joined.intersection(j["parts"]) for k in j["parts"]}
-                if adjacent<=joined:
-                    break
-                joined.update(adjacent)
-            bins.intersection_update(joined)
-        if storage and (ids & drawers or (not drawers and ids & fronts)) and (not bins or (fronts and not ids & fronts)):
+        if storage and bins:
+            # A common motion cannot bridge a gap, or attach a guide to an unrelated assembly.
+            start = next(iter(bins))
+            if reachable({start},ids)!=ids or (fronts and not ids & fronts):
+                issue("DISCONNECTED_GROUP",ids,motion=motion["id"])
+                valid = False
+            gaps = motion.get("end_gaps_mm",{})
+            retained = [j["id"] for j in contacts if ids.intersection(j["parts"]) and
+                        supported.intersection(j["parts"]) and j["id"] in gaps and
+                        0<=gaps[j["id"]]<=report["gap_threshold_mm"]]
+            if not retained:
+                issue("GUIDE_CONTACT_REQUIRED",ids,motion=motion["id"])
+                valid = False
+        if not valid:
+            bins.clear()
+        if storage and (ids & drawers or (not drawers and ids & fronts)) and not bins:
             issue("MISSING_USABLE_STORAGE",ids,motion=motion["id"])
         if bins and (not fronts or ids & fronts):
             groups.update(bins)
     values["storage_count"] = len(groups)
-    values["rimmed_tray_count"] = len(usable & trays)
+    if storage:
+        report["storage_litres"] = round(sum(openings[k]["nominal_litres"] for k in sorted(groups)),5)
+    available = usable & trays
+    if anchors:
+        for key in available-supported:
+            issue("TRAY_SUPPORT",[key])
+        available &= supported
+    values["rimmed_tray_count"] = len(available)
     if storage:
         expected = sum(f.get("count",1) for f in features if f["kind"]=="drawer" and f["critical"])
         if values["storage_count"]<max(1,expected):
@@ -140,16 +177,14 @@ def review_data(doc,pin,geometry,report):
                   pending=[k for k in doc["construction"]["pending"] if k not in ("SOLID_REVIEW","PROFILE_VALIDITY")])
     for row in report["members"]:
         p = geometry["parts"][row["id"]]
-        if "motions" in report:
-            row["machining"] = p.get("machining",[])
-            row["color"] = p.get("color")
+        row["machining"] = p.get("machining",[])
+        row["color"] = p.get("color")
         row.update(profile=p["profile"]["type"],dimensions=dimensions(p["size_mm"]),
                    bounds=report["bounds_mm"][row["id"]],material=p["material"],process=p["process"])
-    if "motions" in report:
-        report["source_sha256"] = geometry.get("source_sha256")
-        report["pending"].append("TOOL_ACCESS_AND_TOLERANCES")
-        if any(m["status"]=="SAMPLED_CLEAR" for m in report["motions"]):
-            report["pending"].append("CONTINUOUS_MOTION")
+    report["source_sha256"] = geometry.get("source_sha256")
+    report["pending"].append("TOOL_ACCESS_AND_TOLERANCES")
+    if any(m["status"]=="SAMPLED_CLEAR" for m in report["motions"]):
+        report["pending"].append("CONTINUOUS_MOTION")
     bounds = list(report["bounds_mm"].values())
     report["envelope_mm"] = [max(b[i+3] for b in bounds)-min(b[i] for b in bounds) for i in range(3)]
     report["dimensions"] = dimensions(report["envelope_mm"])
@@ -228,21 +263,20 @@ def detail_sheets(geometry,details,report):
 def bom(report):
     buf = io.StringIO()
     writer = csv.writer(buf)
-    extra = ["machining_json","finished_local_mm"] if "motions" in report else []
     writer.writerow(["revision","geometry_sha256","part_id","quantity","profile","local_size_mm",
-                     "proposed_material","proposed_process","volume_mm3","authority",*extra])
+                     "proposed_material","proposed_process","volume_mm3","authority","machining_json","finished_local_mm"])
     def cell(text):
         return "'"+text if text.lstrip().startswith(("=","+","-","@")) else text
     for row in report["members"]:
         writer.writerow([report["revision"],report["geometry_sha256"],row["id"],1,row["profile"],
                          row["dimensions"],cell(row["material"]),cell(row["process"]),
-                         format_number(row["volume_mm3"]),report["authority"]]+
-                        ([json.dumps(row["machining"],sort_keys=True),row["finished_local_mm"]] if extra else []))
+                         format_number(row["volume_mm3"]),report["authority"],
+                         json.dumps(row["machining"],sort_keys=True),row["finished_local_mm"]])
     return buf.getvalue().encode("utf-8-sig")
 
 
 def viewer(report,glb,svg,details):
-    groups = glb_panels(glb,max_meshes=64,max_triangles=250000)
+    groups = glb_panels(glb,max_meshes=64,max_bytes=LOCAL_GLB_BYTES,max_triangles=250000)
     raw = bytearray()
     palette = [[.79,.53,.32],[.68,.39,.21],[.85,.66,.45],[.48,.32,.22]]
     members = []
@@ -287,7 +321,7 @@ def solid_inputs(geometry):
     def extract(row,keys):
         return {k:row[k] for k in keys if k in row}
     fields = ("id","axes","size_mm","origin_mm","profile","machining","recess","color")
-    return dict(schema_version=geometry["schema_version"],motions=geometry.get("motions",[]),
+    return dict(schema_version=geometry["schema_version"],motions=geometry["motions"],
                 parts={k:extract(p,fields) for k,p in geometry["parts"].items()},
                 connections={k:extract(j,("id","parts","fit")) for k,j in geometry["connections"].items()})
 
@@ -309,21 +343,18 @@ def build(doc,pin):
     geometry = doc["product_ir"]["geometry"]
     require(geometry["sha256"]==digest({k:v for k,v in geometry.items() if k!="sha256"}),"Geometry identity mismatch")
     inputs = solid_inputs(geometry)
-    names = ["checks.json","views.json","model.glb","assembly.step"]
-    if inputs["schema_version"]=="i2p-geometry/2":
-        names.append("details.json")
+    names = ["checks.json","views.json","model.glb","assembly.step","details.json"]
     _,files,workers,measured = build_solids("/api/v1/cad/profiles","i2p-profile-solids/1",inputs,names)
     report = decode(files["checks.json"])
     require(set(report["bounds_mm"])==set(inputs["parts"]) and report.get("ok") is True,
             "Wrong geometry inventory")
-    if "geometry_contract" in doc:
-        report["geometry_contract"] = doc["geometry_contract"]
-    require(("motions" in report)==("details.json" in files), "Missing motion review")
-    motions = report.get("motions",[])
+    report["geometry_contract"] = doc["geometry_contract"]
+    require("motions" in report and "openings" in report, "Missing motion or opening review")
+    motions = report["motions"]
     require(len(motions)==len(inputs["motions"]) and all(
         all(row.get(key)==value for key,value in move.items()) for row,move in zip(motions,inputs["motions"])),
         "Wrong motion review")
-    require(sorted(r["part"] for r in report.get("openings",[]))==
+    require(sorted(r["part"] for r in report["openings"])==
             sorted(k for k,v in inputs["parts"].items() if "recess" in v), "Wrong opening review")
     report.update(geometry_sha256=geometry["sha256"],solid_service=dict(protocol="i2p-profile-solids/1",
                   workers=workers,input_sha256=digest(inputs),evidence=EVIDENCE,measurements=measured))
@@ -340,34 +371,32 @@ def build(doc,pin):
         members.append(dict(id=key,origin_mm=dict(zip("xyz",bounds[:3])),
                             size_mm=dict(zip("xyz",[bounds[i+3]-bounds[i] for i in range(3)]))))
     check_step(report,measured,members)
-    check_glb(files["model.glb"],dict(members=members),report,max_triangles=250000)
+    check_glb(files["model.glb"],dict(members=members),report,max_bytes=LOCAL_GLB_BYTES,max_triangles=250000)
     review_data(doc,pin,geometry,report)
     views = projections(files["views.json"])
     require(set(views)=={"Front","Right","Top"}, "Wrong projection inventory")
     svg = drawing(report,views)
-    details = b""
-    if "motions" in report:
-        pages = projections(files["details.json"])
-        require(set(pages)==set(inputs["parts"]), "Wrong detail inventory")
-        for row in report["members"]:
-            box = pages[row["id"]]["local_bounds_mm"]
-            require(same_bounds(box,measured[row["id"]]["local_bounds_mm"]), "Wrong finished dimensions")
-            row["finished_local_mm"] = dimensions([box[i+3]-box[i] for i in range(3)])
-        details = detail_sheets(geometry,pages,report)
+    pages = projections(files["details.json"])
+    require(set(pages)==set(inputs["parts"]), "Wrong detail inventory")
+    for row in report["members"]:
+        box = pages[row["id"]]["local_bounds_mm"]
+        require(same_bounds(box,measured[row["id"]]["local_bounds_mm"]), "Wrong finished dimensions")
+        row["finished_local_mm"] = dimensions([box[i+3]-box[i] for i in range(3)])
+    details = detail_sheets(geometry,pages,report)
     glb = files["model.glb"]
     assets = {"geometry.json":encode(geometry),"assembly.step":files["assembly.step"],
               "model.glb":glb,"views.svg":svg,"bom.csv":bom(report),"checks.json":encode(report),
               "index.html":viewer(report,glb,svg,details)}
-    if details:
-        assets["details.svg"] = details
+    assets["details.svg"] = details
     return report,assets
 
 
 def summary(report,files):
     return dict(geometry_sha256=report["geometry_sha256"],revision_sha256=report["revision_sha256"],
                 authority=report["authority"],status=report["status"],step_solids=report["step_solids"],
-                interference=report["interference"],motions=report.get("motions",[]),interfaces=report["interfaces"],goals=report["goals"],
-                findings=report.get("findings",[]),openings=report.get("openings",[]),
+                interference=report["interference"],motions=report["motions"],interfaces=report["interfaces"],goals=report["goals"],
+                findings=report.get("findings",[]),openings=report["openings"],
+                **{key:report[key] for key in ("storage_litres",) if key in report},
                 traces=report.get("traces",[]),function_counts=report.get("function_counts",{}),
                 envelope_mm=report["envelope_mm"],pending=report["pending"],files=files)
 
@@ -392,7 +421,7 @@ def generate(store,doc,pin,mode):
         for label,body in assets.items():
             atomic(folder/label,body)
         manifest = dict(revision_sha256=pin,geometry_sha256=report["geometry_sha256"],authority=report["authority"],
-                        geometry_contract=doc.get("geometry_contract"),
+                        geometry_contract=doc["geometry_contract"],
                         files={label:sha256(body).hexdigest() for label,body in assets.items()})
         atomic(folder/"manifest.json",encode(manifest))
         atomic(store.folder/(mode+"-geometry-"+pin),encode(dict(folder=folder.name,sha256=digest(manifest))))

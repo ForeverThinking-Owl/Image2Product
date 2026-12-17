@@ -78,7 +78,7 @@ def candidate(store,task,configuration,runtime):
         ir = doc["product_ir"]
         require(task["recipe"]==ir["recipe"] and task["fabrication"]==ir["fabrication"]
                 and "geometry" not in ir, "CAD request does not match the reviewed panel design")
-        placement = Placement(doc) if "geometry_contract" in doc else None
+        placement = Placement(doc)
         files = component_cad.process(ir["recipe"],str(stage),configuration,ir["fabrication"],placement)["files"]
         request = dict(recipe=task["recipe"],fabrication=task["fabrication"],
                        design_context=dict(schema_version="i2p-design/1.0",plan_sha256=task["pin"],
@@ -160,7 +160,6 @@ def run(start,args,node):
                                       engineering_review="PANEL_SUBMODEL_ONLY",audit="PANEL_SUBMODEL_ONLY")
         result["engineering_status"] = "SOLID_REVIEW_PENDING"
         if action:
-            require(doc["desktop_core"]==LOCK,"Send refresh rules with the current selection and expected_revision, then review the new draft")
             current = geometry.generate(store,doc,pin,action)
         else:
             try:
@@ -196,14 +195,6 @@ def run(start,args,node):
                 if current else "Use guide.resume with reply geometry review to build CAD, views, BOM and checks."))
             from desktop_guide import solid_overview
             solid_overview(store,result,doc)
-        if doc["desktop_core"]!=LOCK:
-            result["archive_refresh"] = dict(
-                project_id=doc["project_id"],selection=doc.get("selection"),
-                expected_revision=doc["revision"],reply="refresh rules")
-            if result.get("guide"):
-                result["guide"]["instruction"] = (
-                    "Archived calculation protocol. Use archive_refresh to create a new draft before rebuilding "
-                    "geometry. Keep the original revision and review the new draft separately.")
     elif action and result.get("ok"):
         raise ValueError("Promote the selected construction first")
     task = result.pop("export_task",None)

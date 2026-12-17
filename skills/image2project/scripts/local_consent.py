@@ -14,9 +14,7 @@ def geometry_report(folder,pin,doc,mode="review"):
     manifest = json.loads(read(parent/"manifest.json",pointer["sha256"]))
     expected = {"index.html","checks.json"}
     if mode=="files":
-        expected.update(("geometry.json","assembly.step","model.glb","views.svg","bom.csv"))
-        if doc["product_ir"]["geometry"]["schema_version"]=="i2p-geometry/2":
-            expected.add("details.svg")
+        expected.update(("geometry.json","assembly.step","model.glb","views.svg","bom.csv","details.svg"))
     from geometry_contract import validate
     validate(doc)
     geom = doc["product_ir"]["geometry"]["sha256"]
@@ -27,15 +25,14 @@ def geometry_report(folder,pin,doc,mode="review"):
         read(path,checksum)
     report = json.loads(read(*files["checks.json"]))
     require(report["geometry_sha256"]==geom and report["revision_sha256"]==pin,"Stale geometry review")
-    if "geometry_contract" in doc:
-        require(report.get("geometry_contract")==manifest.get("geometry_contract")==doc["geometry_contract"]
-                and report["project_id"]==doc["project_id"] and report["revision"]==doc["revision"],
-                "Wrong product geometry binding")
-        if mode=="files":
-            from geometry_review import bom
-            from library import encode
-            require(read(*files["geometry.json"])==encode(doc["product_ir"]["geometry"])
-                    and read(*files["bom.csv"])==bom(report), "Geometry inventory mismatch")
+    require(report.get("geometry_contract")==manifest.get("geometry_contract")==doc["geometry_contract"]
+            and report["project_id"]==doc["project_id"] and report["revision"]==doc["revision"],
+            "Wrong product geometry binding")
+    if mode=="files":
+        from geometry_review import bom
+        from library import encode
+        require(read(*files["geometry.json"])==encode(doc["product_ir"]["geometry"])
+                and read(*files["bom.csv"])==bom(report), "Geometry inventory mismatch")
     return report,files
 
 

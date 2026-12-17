@@ -179,8 +179,7 @@ class Session:
 
     def plan(self,store,pin,doc,cmd,*,trial=False):
         return app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
-                               self.guided,policy=self.rules,trial=trial,
-                               upgrade=bool(doc and doc["desktop_core"]!=self.core))
+                               self.guided,policy=self.rules,trial=trial)
 
     def study(self,store,ir,report,rules,revision,options,prior=()):
         ir = design_target.panel_inputs(ir)
@@ -422,11 +421,6 @@ class Session:
                     result.design["source_type"] = source if starting else doc["source_type"]
                     design_target.record(result.design,doc,target,request)
                     construction.record(result.design,doc,request,store,pin)
-                    if doc and cmd.action in command.REFRESH_RULES and doc["desktop_core"]!=self.core:
-                        # A protocol refresh cannot authorize geometry or source changes.
-                        require(result.design.get("design_target")==doc.get("design_target") and
-                                result.design["product_ir"].get("geometry")==doc["product_ir"].get("geometry"),
-                                "Archive geometry changed during refresh. Keep this revision and review a new draft.")
                     if doc and doc.get("design_target") and result.design["state"]!="REVIEWED":
                         result.design["feature_changes"] = design_target.feature_changes(
                             doc["design_target"]["features"],doc["product_ir"],result.design["product_ir"])
@@ -470,8 +464,7 @@ class Session:
                 if "core_calculations" in doc:
                     response["core_calculations"] = core_checks.summary(doc, not self.guided)
                 response["review_binding"] = dict(revision_sha256=pin,core=calculation_identity(doc),origin="ARCHIVED")
-                if "geometry_contract" in doc:
-                    response["review_binding"]["geometry_contract"] = doc["geometry_contract"]
+                response["review_binding"]["geometry_contract"] = doc["geometry_contract"]
                 response["files"]["engineering_review"] = str(store.folder/("review-"+doc["review_file_sha256"]+".json"))
                 reasoning = report["structural_reasoning"]
                 if "optimization" in doc:

@@ -106,7 +106,11 @@ def is_local(folder):
 
 
 def validate_record(doc):
-    require(all(k in doc for k in ("desktop_core","review_sha256","review_file_sha256","field_origins")))
+    from core_client import API
+    require(doc.get("desktop_core")=={"protocol":API,"transport":"http"} and
+            isinstance(doc.get("geometry_contract"),dict),
+            "Unsupported project format. Keep the saved files and start a new design.")
+    require(all(k in doc for k in ("review_sha256","review_file_sha256","field_origins")))
     require(doc.get("source_type") in ("text","image","mixed"))
     require((doc["source_type"] == "text") == ("design_target" not in doc))
 
@@ -172,5 +176,4 @@ def review_file(folder,doc):
 
 
 def calculation_identity(doc):
-    """Keep archived commit identifiers separate from current HTTP engine digests."""
-    return doc.get("core_calculations",{}).get("engine_sha256") or doc["desktop_core"].get("commit") or doc["desktop_core"]["protocol"]
+    return doc.get("core_calculations",{}).get("engine_sha256") or doc["desktop_core"]["protocol"]

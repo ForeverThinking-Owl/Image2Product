@@ -42,8 +42,19 @@ function constructionInputs(list,resume,label){
   const motions=arrayOf({oneOf:[record({...move,delta_mm:xyz}),
     record({...move,pivot_mm:xyz,axis:xyz,angle_deg:{type:'number',minimum:-180,maximum:180}})]},0,16)
   route.properties.motions=motions
-  const construction={...record({scale_basis:label,selected:id,reason:label,routes:arrayOf(route,1,3)}),
-    description:'Use band for each traced front and XY recess for each real drawer or raised tray. Move a drawer, its front and handles together far enough to expose the opening. Use a request ID. Give ordered parts, connected joints and local mm coordinates. Compare distinct routes. Study geometry cannot authorize engineering delivery.'}
+  const rear=record({feature:id,outline_mm:arrayOf(arrayOf(number,2),3,128)})
+  rear.properties.tray={...record({feature:id,x_mm:number,diameter_mm:mm}),
+    description:'Place a recessed circular tray on the horizontal mount edge spanning x_mm. Clear the body at every height.'}
+  const sliding=record({depth_mm:{...mm,minimum:120,maximum:2000,description:'Internal depth behind the fronts'},scale_basis:label})
+  Object.assign(sliding.properties,{
+    wall_mm:{...mm,minimum:4,maximum:40},front_mm:{...mm,minimum:6,maximum:50},gap_mm:{...mm,minimum:1,maximum:20},
+    color:part.properties.color,pull_color:part.properties.color,
+    foot_height_mm:{...mm,minimum:10,maximum:1000,description:'Support height under lowest seam. Uses foot feature count.'},
+    cap:{...record({feature:id,rise_mm:mm}),description:'Arched top above last seam. Link a decoration feature.'},
+    rear_profiles:{...arrayOf(rear,0,12),description:'Trace each arm or extension in the same X,Z frame, vertices around perimeter, no closing duplicate. Root must overlap back in projection. Add tray on supporting mount.'}})
+  const construction={type:'object',oneOf:[record({sliding_storage:sliding}),
+    record({scale_basis:label,selected:id,reason:label,routes:arrayOf(route,1,3)})],
+    description:'For sliding bins prefer {sliding_storage:{scale_basis,depth_mm,...}} with one traced front_zone and handle_counts. Uses route Slide, matching boxes, tracks, pulls and travel. Include observed cap, feet and rear_profiles. Otherwise use band for each traced front and XY recess for each real drawer or raised tray. Move a drawer, its front and handles together far enough to expose the opening. Use a request ID. Give ordered parts, connected joints and local mm coordinates. Compare distinct routes. Study geometry cannot authorize engineering delivery.'}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.construction=construction
   resume.inputSchema.properties.construction=construction
   resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
@@ -58,8 +69,8 @@ export function desktopTools(){
   const list=structuredClone([...tools,fieldTool])
   const resume=list.find(t=>t.name==='i2p_project_continue')
   const start=list.find(t=>t.name==='i2p_project_start')
-  start.description='Image2Project: design from a reference image with host vision. Recount the visible zones and handles independently. Use front_zone with seams_mm for shaped fronts, then construction, promote and geometry review. '+start.description
-  resume.description='Image2Project: continue or review an editable design. Repair geometry findings and rerun geometry review after edits. '+resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
+  start.description='Image2Project: design from a reference image with host vision. Recount the visible zones and handles independently. Use front_zone with seams_mm for shaped fronts, for sliding storage use construction.sliding_storage, then construction_edit.promote=Slide and reply geometry review. '+start.description
+  resume.description='Image2Project: continue or review an editable design. For traced sliding bins send construction.sliding_storage, then promote Slide and request geometry review. Repair geometry findings and rerun geometry review after edits. '+resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
   resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.proposal_mode={
     type:'string',enum:['host'],

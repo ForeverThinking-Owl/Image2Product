@@ -5,7 +5,7 @@ The original DSH entry point for the shared Image2Project engine, version 0.64.0
 This directory contains the DSH adapter source, not a standalone installation package. Build the self-contained package from the repository root, then install it:
 
 ~~~sh
-npm run build:packages
+npm run build
 dsh plugin --profile desktop add ./dist/dsh-image2project
 ~~~
 

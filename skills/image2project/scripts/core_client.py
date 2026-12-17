@@ -376,14 +376,12 @@ class CoreClient:
         health = self.request("/health", limit=4096)
         require(health.get("status") == "OK", "CORE_NOT_READY")
         caps = self.request("/api/v1/capabilities")
-        # P2 external listeners advertised only the calculation protocol.
-        if "service" in caps or self.managed:
-            require(caps.get("service") == SERVICE, "CORE_PROTOCOL_MISMATCH")
-            self.service = SERVICE
-            if self.managed:
-                require(caps.get("engine_sha256") == self.managed[1]["engine_sha256"], "CORE_IDENTITY_MISMATCH")
-            else:
-                self.ready(caps.get("engine_sha256"))
+        require(caps.get("service") == SERVICE, "CORE_PROTOCOL_MISMATCH")
+        self.service = SERVICE
+        if self.managed:
+            require(caps.get("engine_sha256") == self.managed[1]["engine_sha256"], "CORE_IDENTITY_MISMATCH")
+        else:
+            self.ready(caps.get("engine_sha256"))
         self.engine = caps.get("engine_sha256")
         self.native_version = caps.get("native_version")
         self.max_bytes = caps.get("max_request_bytes")

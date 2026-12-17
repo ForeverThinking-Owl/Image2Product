@@ -153,7 +153,7 @@ function jointPanel(v,area,state){
 function targetPanel(v){
  const p=v.collaboration?.plugin, target=p?.target
  if(!target)return ''
- const origin={HOST_REPORTED:t('Host reported','宿主转述'),HOST_PROPOSAL:t('Host proposal','宿主提案'),LEGACY_UNVERIFIED:t('Legacy, unverified','历史来源待核'),PROPOSAL:t('Provisional','暂定值'),EXPERIENCE:t('Reuse','历史经验')}
+ const origin={HOST_REPORTED:t('Host reported','宿主转述'),HOST_PROPOSAL:t('Host proposal','宿主提案'),PROPOSAL:t('Provisional','暂定值'),EXPERIENCE:t('Reuse','历史经验')}
  let html='<h3>'+t('Parameter sources','参数来源')+'</h3><p>'+Object.entries(p.origins).map(([k,n])=>esc(origin[k]||k)+' × '+esc(n)).join(' · ')+'</p>'
  if(target.source==='HOST_ONLY'){
   const a=target.acceptance,r=target.reference

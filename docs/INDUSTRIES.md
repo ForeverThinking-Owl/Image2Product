@@ -42,7 +42,3 @@ Each load specifies id, from, path (an ordered list of joint IDs), support, forc
 The registered engineering.interface_envelope operation subtracts independent intervals [a,b] and [c,d] to obtain [a−d,b−c]. Compare the whole interval with the inclusive limits. Positive margin means excess fit latitude. The load screen sums simultaneous nonnegative scalar forces traversing a joint and compares the total with its declared capacity. Paths must be continuous and acyclic and end at their support. This does not solve force or moment equilibrium, redistribution, stability, fatigue or dynamics. Use G19–G25 where their modeling assumptions apply.
 
 FAIL takes precedence over INCOMPLETE. PASS applies only to the stated checks. All outputs have production_release NONE and machine_execution DISABLED. Geometry-only views have no authority to claim these checks ran.
-
-## Migration
-
-The product registration list, product-specific forms, family layouts, generated kits and bundled sewing pattern are retired. G1 accepts custom definitions. G11 uses explicit proposals and recipes. G15 compares these via G12. G16 uses attachment rules. G17 accepts a recipe or a replayed selection. Existing archived revisions and calculation code required for historical verification remain separate from new creation. Public math discovery excludes 13 historical operations. Older reports and receipts are never rewritten. To update a previous design, reconstruct explicit parts and assumptions, then review the new record.

@@ -71,19 +71,17 @@ https://open.doubao.com/document/plugin-docs-center/getting-started/what-is-plug
 ## DeepSeek Harness
 
 ~~~sh
-npm run build:packages
+npm run build
 dsh plugin --profile desktop add ./dist/dsh-image2project
 ~~~
 DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registration, package identity and the generated shared Skill. Do not install the source-only `platforms/dsh/` directory as a standalone package. Desktop projects use the reviewed standard backend. Ordinary DeepSeek chat does not imply local execution. See [the DSH adapter README](../platforms/dsh/README.md).
 
 ## Build outputs
 
-Run npm run build:packages. Output directories include image2project-plugin, image2project-skill, dsh-image2project and image2project-doubao. Install DSH from dist/dsh-image2project/. The Doubao package uses its desktop CLI connector. Keep credentials and run data out of the packages. These builds are for local testing.
+Run npm run build. Output directories include image2project-plugin, image2project-skill, dsh-image2project and image2project-doubao. Install DSH from dist/dsh-image2project/. The Doubao package uses its desktop CLI connector. Keep credentials and run data out of the packages. These builds are for local testing.
 
 ## Software MCP
 
 For the separate software server, replace `REPOSITORY_ROOT` in [software.json](../mcp/software.json) with the absolute checkout path or run `node skills/image2project/scripts/software-mcp.mjs`. Avoid duplicate registration. Confirm tool availability before use.
 
 Use `i2p_connections_refresh` to inspect upstream metadata and local dependencies. Review license, permissions, schemas and real outputs before enabling third-party connections. The `npm run vendor:mcp -- freecad-mcp` and `blender-mcp` options check out reviewed commits without installation or activation. Keep them outside distributions.
-
-The guarded [external intake](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/EXTERNAL-ARTIFACT-INTAKE.md) accepts local file exchange through `i2p_external_artifact_import` and `i2p_provider_result`. No remote URL or MCP forwarding is supported.

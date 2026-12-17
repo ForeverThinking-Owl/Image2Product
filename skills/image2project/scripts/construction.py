@@ -252,6 +252,10 @@ def record(doc, old, request, store, pin):
     else:
         return
     require("design_target" in doc, "Bind construction to the reference design")
+    if type(spec) is dict and "sliding_storage" in spec:
+        from storage_layout import compile_storage
+        exact(spec,["sliding_storage"])
+        spec = compile_storage(spec["sliding_storage"],doc["design_target"]["features"])
     exact(spec, ("scale_basis","selected","reason","routes"), "construction")
     routes = rows(spec["routes"], ("id","strategy","tradeoff","parts","joints"), 1, 3, ("motions",))
     selected = spec["selected"]

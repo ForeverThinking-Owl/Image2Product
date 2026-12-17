@@ -40,7 +40,7 @@ const local = [
   'panel_cad.py','panel_contract.py','panel_policy.py','product_geometry.py',
   'production-assembly.js','production-detail.js','production-guide.html','production-scene.js',
   'production_guide.py','project.mjs','project.py','remnants.py','review_view.py','session.py',
-  'solid_client.py','workspace-field.js','workspace-i18n.js','workspace-labels.js',
+  'solid_client.py','storage_layout.py','workspace-field.js','workspace-i18n.js','workspace-labels.js',
   'workspace-review.js','workspace.css','workspace.html','workspace.py',
   ...Object.keys(desktop.resources)
 ]

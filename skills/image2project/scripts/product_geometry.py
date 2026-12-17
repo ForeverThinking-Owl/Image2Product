@@ -159,20 +159,17 @@ def compile_geometry(route, model, target, selection, spec):
         if "band" in raw:
             item["band"] = raw["band"]
         parts[key] = item
-    data = dict(schema_version="i2p-geometry/1", route=route["id"],unit="mm",
+    data = dict(schema_version="i2p-geometry/2", route=route["id"], unit="mm",
+                motions=route.get("motions",[]), feature_inventory=target["features"],
+                source_sha256=target.get("source_sha256"),
                 source=selection,target_sha256=digest(target),parts=parts,
                 basis=dict(scale=spec["scale_basis"],reason=spec["reason"],strategy=route["strategy"],
                            tradeoff=route["tradeoff"],acceptance=target["acceptance"]),
                 connections={j["id"]:j for j in route["joints"]},
                 operations=[dict(id="process:"+step["part"],part_ids=[step["part"]],
-                                 process=step["process"],joints=step["joints"]) for step in model["assembly"]],
+                                 process=step["process"],joints=step["joints"],
+                                 machining=parts[step["part"]].get("machining",[])) for step in model["assembly"]],
                 authority="DESIGN_REVIEW_ONLY")
-    if (any("band" in p for p in parts.values()) or route.get("motions") or any("fit" in j for j in route["joints"])
-            or any("machining" in p or "color" in p or p["profile"]["type"]=="shell" for p in parts.values())):
-        data.update(schema_version="i2p-geometry/2",motions=route.get("motions",[]),
-                    feature_inventory=target["features"],source_sha256=target.get("source_sha256"))
-        for step in data["operations"]:
-            step["machining"] = parts[step["part_ids"][0]].get("machining",[])
     return dict(data,sha256=digest(data))
 
 

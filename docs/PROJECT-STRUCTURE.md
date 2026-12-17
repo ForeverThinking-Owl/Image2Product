@@ -1,26 +1,8 @@
 # Repository and project layout
 
-## Historical project service
-
-`scripts/project-service` is an operator-only source directory excluded from the desktop package. Deploy it separately for remaining engineering/1 clients. The desktop, current Core and numeric Cloud gateway never need it. New design work uses the standard client.
-
-On Linux with Node 20+ and flock, run `node scripts/project-service/server.mjs` under a dedicated account. Configure only the following local settings.
-
-| Variable | Purpose |
-| --- | --- |
-| `I2P_ARCHIVE` | Absolute canonical path to an independently verified, read-only historical release with its original `scripts/project.mjs`. Supported generations are `6f0d590` and the `ca73341` runtime retained in `88c4295`. No installation or checkout discovery occurs. |
-| `I2P_PROJECT_ROOT` | Dedicated canonical private directory for sessions and expiry markers, separate from Cloud and the desktop. Use mode 0700. |
-| `I2P_PROJECT_SOCKET` | Absolute Unix socket path, at most 100 bytes, in a mode 0700 directory outside either store. Keep it private. |
-| `I2P_PYTHON` and `I2P_CAD_PYTHON` | Reviewed historical interpreters, configured independently of the current calculation service. |
-| `I2P_TEMP_SECONDS` | Same retention interval as the Cloud queue, default 86400 seconds. |
-
-The adapter checks the archive and one-shot CLI digests before execution. It never imports a consumer or current Core package. Use a service manager to restrict storage access, networking and resources, and terminate all child processes on shutdown. Verify the reported store identifier and runtime against a trusted deployment record. Follow [Cloud cutover](https://github.com/ForeverThinking-Owl/Image2Project-Cloud/blob/main/LOCAL.md). Refuse unknown storage generations and never silently retry an interrupted write.
-
-The private `i2p-project-http/2` API describes the peer and accepts only session-scoped dispatch, expiration status, queue lease, inventory and digest retrieval operations. Job inventories come from verified revision and delivery manifests. Download tickets stay between the services. No project mount is needed in Cloud. Legacy service availability does not imply a new calculation, an accepted manufacturing proposal or production release.
-
 ## Entry points and recovery
 
-For promoted designs saved under the old calculation protocol, resume the project and inspect `archive_refresh`. With authorization to recalculate, forward that exact object to `i2p_project_continue`. It binds `refresh rules` to the saved selection and expected revision. A successful migration creates a fresh draft even when the panel report has the same digest. It must preserve the source, acceptance target and geometry. Reopen the new revision before requesting `geometry review`. Recheck outstanding findings and obtain new review decisions before publication. A read alone never advances the journal.
+The desktop reads one project format. A revision must bind its panel review, calculation protocol and geometry contract. Start a new design for unsupported input. Existing files remain untouched.
 
 Identify the record first. Preserve each identifier and digest in its original storage root. A display label or a recent-project search can help locate a design but cannot authorize edits.
 
@@ -35,6 +17,8 @@ Identify the record first. Preserve each identifier and digest in its original s
 The optional field note action has no project authority. See [runtime dispatch](#local-execution) and [agent workflow](../README.md#start-a-design-project).
 
 ## Local execution
+
+The desktop uses a separate [HTTP calculation service](#local-core-calculations). See [service boundaries](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#service-boundaries).
 
 1. A native adapter, MCP stdio or CLI sends the request to the shared desktop scripts in `skills/image2project/scripts/`. `runtime.mjs` describes the host tools. `mcp.mjs` handles discovery, calls and cancellation over stdio. The loopback Web viewer has a separate process and purpose.
 2. `project.mjs` invokes the Python project entry point. `project.py` checks the offline viewer digest. `session.py` loads the selected project, verifies the revision under the local lock and coordinates the operation. `library.py` reads the journal and the engineering report bound to it.
@@ -60,7 +44,7 @@ python -IB engine/domain/calculate.py --serve --port 8765 --cad-python $env:I2P_
 
 Managed Core instances release their ports after 300 idle seconds by default. A pending request prevents idle exit. The client can replace a stopped instance on demand. It never stops a manually started listener. Use `--unregister` from the same Core installation to disable future managed starts. For a custom manual port set `I2P_CORE_URL` before generating the host configuration. Remove obsolete `I2P_CORE_MODE` and `I2P_CAD_MODE` overrides or set both to `http`.
 
-The client checks `/health`, negotiates `i2p-calculation/1` capabilities and validates method versions. Services advertising `i2p-service/1` also provide `/api/v1/ready`. Managed startup requires this contract. The client binds requests with `X-I2P-Instance` and verifies the engine digest. P2 external listeners can omit the lifecycle contract. Unknown versions fail before calculation. Instance IDs prevent accidental cross-instance reuse and provide no authentication. Use trusted local installations only.
+The client requires `i2p-calculation/1` and `i2p-service/1`. It checks `/health`, `/api/v1/capabilities`, `/api/v1/ready`, the engine digest and method versions before calculation. `X-I2P-Instance` prevents accidental cross-instance reuse. It does not authenticate a caller. Use trusted local installations only.
 
 From the plugin root, run `node skills/image2project/scripts/image2project.mjs project-check`. This checks 16 algorithm versions and backend availability, evaluates a beam and queries the optional CAD service. A disabled solid endpoint leaves numerical operations available. No host model or Cloud account is required.
 
@@ -77,11 +61,11 @@ A staged panel model uses one capability snapshot. The client verifies input and
 8. Batch tool, panel and fixture sweeps through `geometry.sweep_matrix`. The client selects receiving faces and searches the assembly order. Results describe positive-volume intersections on fixed-orientation paths. A blocked search has no authority over other assembly techniques.
 9. For a current, sourced mass case use `engineering.floor_equilibrium`. A missing coefficient leaves sliding incomplete. A stale mass distribution requires updated evidence. The client restores case names and applies the review policy.
 
-`core_calculations.phase` is `MODEL_BUILD` for new receipts. Earlier receipts remain readable as `PRE_COMMIT` in guided summaries. Full records retain the raw result and its hash, input hash, units, provenance, backend, method version, engine digest and target bindings beside model and report hashes. Panel values use floating-point dimensions to preserve historical drawing hashes across JSON integer spellings. An archived receipt gives no indication of current service availability. Missing jobs produce no evidence.
+`core_calculations.phase` is `MODEL_BUILD`. Full records retain the raw result and its hash, input hash, units, provenance, backend, method version, engine digest and target bindings beside model and report hashes. Panel values use floating-point dimensions to preserve historical drawing hashes across JSON integer spellings. An archived receipt gives no indication of current service availability. Missing jobs produce no evidence.
 
 The client partitions batches by both encoded bytes and item count. A dropped or timed-out numerical batch can be retried once within the original deadline. Sweep and nesting batches are capped at eight items with a 16 KiB target. Individual larger jobs still obey the server byte limit. CAD jobs have a separate deadline and are never automatically retried.
 
-On `CHECK_CORE` correct the service or configuration before resuming. Failed model calculations cannot advance HEAD. Stored project records and previously rendered pages remain readable offline. A stored summary marked `NOT_RECALCULATED` provides no fresh calculation evidence. Older constructions without saved connectivity may require Core to regenerate a derived view. Trial searches, explicit replay and new manufacturing evidence require Core. Engineering failures remain visible on drafts.
+On `CHECK_CORE` correct the service or configuration before resuming. Failed model calculations cannot advance HEAD. Stored project records and previously rendered pages remain readable offline. A stored summary marked `NOT_RECALCULATED` provides no fresh calculation evidence. Trial searches, explicit replay and new manufacturing evidence require Core. Engineering failures remain visible on drafts.
 
 ### Geometry and review identity
 
@@ -108,12 +92,14 @@ Use the existing project actions and [host instructions](../skills/image2project
 
 ### Solid review of a selected construction
 
-1. `construction_edit.promote` names the selected route. `product_geometry.py` converts it into `product_ir.geometry` (`i2p-geometry/1`). Each part has a local profile, size, world origin and right-handed axes. The record binds source IDs, design goals, route rationale, parts, ordered operations and connections. Edits rebuild this record. Switching routes returns to the proposal stage. The panel solver only reads the panel portion of Product IR.
+1. `construction_edit.promote` names the selected route. `product_geometry.py` converts it into `product_ir.geometry` (`i2p-geometry/2`). Each part has a local profile, size, world origin and right-handed axes. The record binds source IDs, design goals, route rationale, parts, ordered operations and connections. Edits rebuild this record. Switching routes returns to the proposal stage. The panel solver only reads the panel portion of Product IR.
 2. `candidate_geometry.py` calls Core for topology and checks local envelopes. `geometry_review.py` submits the selected solids to the profile service, verifies mesh volumes and placement, then links returned projections and measured bounds to the original revision. Panel references contribute blank envelopes only.
 3. `geometry_review.py` uses that assembly for STEP read-back, checked GLB triangles, projected views, part volumes, interference, joint distances and overall dimensions. The workspace and host read the same measured goals. A nonzero gap needs review. Touching does not demonstrate joint strength. Keep the separate panel report out of solid acceptance.
 4. A review snapshot is private to the project. A distinct one-use workspace decision permits a design review copy under engineering documents. Verify the revision, review, history and individual file hashes. A new revision needs a fresh review and authorization. Normal approval and production release remain unavailable for this model.
 
-Detailed routes use `i2p-geometry/2`. The record includes feature inventory, source digest when available, ordered machining, optional display colours, mating constraints and independent motions. The CAD worker builds circular shell sectors and applies local cuts or tenons before placement. It checks volume change, solid count and the supporting base of a tenon. The local plan and XZ section use that same machined body. `details.svg` is bound to the same manifest as the assembly. Stock extents and finished local sizes are distinct.
+The record includes feature inventory, source digest when available, ordered machining, optional display colours, mating constraints and independent motions. The CAD worker builds circular shell sectors and applies local cuts or tenons before placement. It checks volume change, solid count and the supporting base of a tenon. The local plan and XZ section use that same machined body. `details.svg` is bound to the same manifest as the assembly. Stock extents and finished local sizes are distinct.
+
+For traced sliding storage, `construction.sliding_storage` expands the proposed boxes, guides, mounts and moving faces into this same record. Only count clear openings with connected moving parts and measured guide contact at full travel. Review continuous clearance, load capacity and stability separately.
 
 A mating check compares two transformed datums and their distances from actual surfaces. Motion uses groups of solids against stationary parts. Core swept boxes eliminate disjoint linear paths. Other pairs receive discrete solid intersections, with an extra midpoint in each overlapping translation interval. A failed constraint or collision blocks the review copy. Unchecked intervals, simultaneous motions, tolerances and physical performance require additional evidence.
 
@@ -163,9 +149,9 @@ Before the first MVP release, all three repositories use `main` only. Git branch
 | --- | --- | --- |
 | Image2Project | VERSION, RELEASE.json, host manifests and skills/image2project/scripts/desktop.lock.json | `npm run version:check` and `node scripts/sync-dsh-skill.mjs --check` |
 | Image2Project-Core | VERSION, package.json, engine/domain/pyproject.toml and the runtime inventory | `npm run version:check` and `python -IBS engine/domain/calculate.py --describe` |
-| Image2Project-Cloud | package.json, project-api.mjs and calculation.py | `npm run version:check` offline or with the configured private peer |
+| Image2Project-Cloud | package.json and calculation.py | `npm run version:check` offline or `python3 -IBS calculation.py --check` with Core on Linux |
 
-Desktop compatibility follows the HTTP protocol and version of each method. The viewer hash and protocol are recorded in `desktop.lock.json`. Cloud verifies numeric engine identity independently. Its separate v1 deployment verifies the [private archive API](../scripts/project-service), runtime digest and store identity without mounting project files. Exercise each layout in isolation.
+Desktop compatibility follows the HTTP protocol and version of each method. The viewer hash and protocol are recorded in `desktop.lock.json`. Cloud verifies numeric engine identity independently.
 
 Use the build manifest and installer digest to identify a desktop build. A source checkout, a verified candidate and a host's active installation can differ. Changing the checkout never authorizes changing a running host, project or service.
 
@@ -202,9 +188,3 @@ The output contains client/ and RELEASE.json. Retain the printed receipt SHA-256
 Run isolated protocol checks in a temporary workspace. Exercise the [installed host](INSTALL.md#live-session-acceptance) separately. Confirm project isolation, stale revision rejection, unchanged evidence after read-only reviews and local operation with sharing disabled.
 
 Before switching an installed host, retain its previous package, connector settings, complete Workspace and Config together. Verify a copy outside the live project store. Stop rollout on hash mismatch, changed historical checks, missing failure evidence, unrequested writes or unauthorized external traffic. Keep the failed copy for diagnosis. Reconnect the last verified compatible package using the host's normal approval process. Test older readers on a copy first. Preserve new advisory records even when an older viewer cannot display them. Never rewind a live project by rewriting its HEAD or re-signing historical artifacts.
-
-## Historical runs and specialist tools
-
-The following layout belongs to the broader operator registry. It is separate from the desktop project journal described above. For a bound industry review use the matching industry check and the original digest. For an image or mesh run use its original status and media tools. For an archived provider job recover the matching revision, receipt and event history under the original operator root. These tools require separate registration. The desktop does not migrate historical jobs or replay archived scripts.
-
-The [versioned source map](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/PROJECT-STRUCTURE.md#source-map) describes older operator directories and [historical files](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/PROJECT-STRUCTURE.md#historical-runs-and-specialist-tools). Keep previews separate from delivery receipts. Preserve source identities, file hashes, job IDs, authorization and specimen evidence when investigating a run. Never replay archived scripts.

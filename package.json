@@ -26,8 +26,6 @@
     ]
   },
   "scripts": {
-    "build:packages": "node scripts/build.mjs",
-    "build:desktop": "node scripts/build.mjs",
     "build:installer": "python3 -IB scripts/desktop-zip.py",
     "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
     "vendor:mcp": "node scripts/vendor-mcp.mjs",
@@ -50,8 +48,6 @@
     "skills/",
     "platforms/",
     "scripts/",
-    "!scripts/verify-collaborative.py",
-    "!scripts/project-service/",
     "docs/",
     "README.md",
     "LICENSE",

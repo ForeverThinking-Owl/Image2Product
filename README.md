@@ -33,7 +33,7 @@ The third desktop action, `i2p_experience_capture`, handles voluntary field note
 
 The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. **Image2Project-Core** provides mathematical and empirical methods, parameter calculations and reproducible checks. All layouts come from explicit inputs. For new calculations register or start the [standalone Core service](docs/PROJECT-STRUCTURE.md#local-core-calculations). The desktop owns the journal, review orchestration and delivery packaging.
 
-**Image2Project-Cloud** operates separately. Desktop panel calculation, review and export stay local. Optional sharing uses a separate field intake. The [specialist references](#specialist-and-historical-references) document additional Core operators and historical records. Inspect the tools actually registered in the session.
+**Image2Project-Cloud** runs an optional private numeric gateway and a separate feedback inbox. Projects, review and export stay local.
 
 ## Project organization and packaging
 
@@ -56,11 +56,5 @@ The build includes client records, the reference catalog and the offline viewer.
 | Inspect a design or verify an export | [Workspace](docs/WORKSPACE.md) · [Drawings, materials and assembly](docs/WORKSPACE.md#delivery-audit) |
 | Review a change | [三方工程审核](docs/COLLABORATIVE-REVIEW.md#中文审核指南) · [Review protocol](docs/COLLABORATIVE-REVIEW.md) · [Scoped edits](docs/COLLABORATIVE-REVIEW.md#scoped-edits) |
 | Trace or extend the implementation | [Architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md) · [Source layout and releases](docs/PROJECT-STRUCTURE.md) |
-
-## Specialist and historical references
-
-The [industry contract](docs/INDUSTRIES.md) remains the named source for Core's industry models. It describes separate operator tools. Check the current host's registered actions before using a procedure.
-
-The [versioned specialist index](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/README.md#specialist-and-historical-references) preserves the full specifications for older or separate workflows. For design work, start with [component geometry](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/COMPONENT-ASSEMBLY.md), [interfaces and processes](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/STRUCTURE-PROCESS.md) or [structural checks](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/STRUCTURAL-LOAD.md). Use the revision that produced an archived record to interpret its results.
 
 [MIT License](LICENSE)

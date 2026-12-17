@@ -25,6 +25,18 @@ The five participants in the broader industrial workflow are the host, Image2Pro
 
 Cloud is optional. A local project requires no project upload, remote review, model key in the plugin or Cloud service. The host chooses its own model and network policy. Treat a shared reference, a private field submission and a verified project input as different records. No review automatically promotes a submitted formula into executable code.
 
+## Service boundaries
+
+The host calls Image2Project through MCP or a native adapter. Image2Project owns the editable Product IR, the revision journal and invalidation of dependent results. It calls an independent Core over loopback HTTP. Cloud is optional. Each repository builds without the other two checkouts.
+
+Core provides numerical kernels, quantitative checks and fixed geometry workers. It receives structured inputs and returns results with their units, method and engine identity. It never opens a project journal or invokes an agent.
+
+The desktop owns proposals, selection, approval and delivery. `desktop.lock.json` pins the calculation protocol and viewer digest. Each calculation receipt identifies the actual engine. A [geometry contract](PROJECT-STRUCTURE.md#geometry-and-review-identity) binds the model and checks to the same revision.
+
+The [Cloud numeric gateway](https://github.com/ForeverThinking-Owl/Image2Project-Cloud#explicit-numeric-jobs) accepts explicit numeric requests for even openings, panel metrics and shelf beam estimates. It calls the same calculation API and checks engine, instance, method, units, provenance and digests. It is loopback-only and opt-in. No desktop workflow automatically forwards jobs. Field intake independently validates the versioned text contract.
+
+Use a versioned HTTP contract and algorithm identity for compatibility. Store input and calculation-runtime digests, backend, output units, assumptions and evidence with the invoking revision. Reuse only a matching result. A changed design invalidates dependent checks. If the service is unavailable, show pending work and allow local history access. The API receives structured parameters only. A calculation result grants no design or production approval.
+
 ## Design and review loop
 
 1. **Interpret.** The host identifies the selected subject, intended use, hard constraints, preferences and gaps in the evidence. Use provisional observations for hypotheses. Preserve negation, units, part scope and original measurements.
@@ -60,7 +72,7 @@ The review stage sets the question being asked. It does not change the stored de
 
 Only the host Agent interprets reference images. The desktop records its observations and checks the new product goals. In a scene with more than one object, use stable source and target identities. Propose internal construction for the new product. Record proposed dimensions separately from measurements. An independent measurement or desired dimension can anchor the design. A generated mesh alone cannot establish hidden construction, materials or actual scale.
 
-Separate visible regions, requested functions and modeled parts. Five visible zones alone establish neither the opening method nor the number of working doors. Use the two [panel actions](PROJECT-STRUCTURE.md#entry-points-and-recovery) for supported assemblies. For other work inspect the active session first. The standalone operator routes for [discovery](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/PRODUCT-DISCOVERY.md), [industry review](INDUSTRIES.md) and [concept CAD](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/STRUCTURE-CAD.md) have their own input and evidence contracts.
+Separate visible regions, requested functions and modeled parts. Five visible zones alone establish neither the opening method nor the number of working doors. Use the two [panel actions](PROJECT-STRUCTURE.md#entry-points-and-recovery) for supported assemblies. For other work inspect the active session first.
 
 ### Design records and revision rules
 
@@ -85,7 +97,7 @@ Keep host-specific differences at the adapter boundary. Use Python for business 
 
 The host is responsible for visual claims, user decisions and its own network policy. A successful local probe cannot establish that the current agent has permission or access. Keep stdio local and workspace session URLs private. Project operations never require the Cloud operator service. Optional field sharing has [separate controls](WORKSPACE.md#privacy-and-recovery).
 
-A shape proposal belongs to concept review only. Keep previews apart from approved geometry and delivery records. The [specialist index](../README.md#specialist-and-historical-references) covers separately registered tools and earlier contracts. Preserve explicit authorization for external transfers, paid operations and engineering software. Never retry a paid call with an unknown outcome. Hardware declarations and digital checks cannot authorize machine operation.
+A shape proposal belongs to concept review only. Keep previews apart from approved geometry and delivery records. Preserve explicit authorization for external transfers, paid operations and engineering software. Never retry a paid call with an unknown outcome. Hardware declarations and digital checks cannot authorize machine operation.
 
 ## Extending the plugin
 
@@ -103,7 +115,7 @@ Use Core's registered methods. Check units, source, assumptions, range, accuracy
 
 Use full precision for computation and machine exchange. Preserve exact definitions and unit conversions. Display up to eight fractional digits, trim trailing zeros and use scientific notation for tiny nonzero values. Never round an intermediate result to satisfy a display rule. Report numerical bounds, measurement uncertainty and manufacturing tolerances separately.
 
-For new entries follow the [Core registry procedure](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/engine/domain/QUANTITATIVE-REVIEW.md). For specialized calculations consult the [earlier method notes](https://github.com/ForeverThinking-Owl/Image2Project/blob/cf196635d99c3f3ce43272f9a0aed4a56a636234/docs/MATH-KNOWLEDGE-AND-PRECISION.md).
+For new entries follow the [Core registry procedure](https://github.com/ForeverThinking-Owl/Image2Project-Core/blob/main/engine/domain/QUANTITATIVE-REVIEW.md).
 
 ### Optional operator transfers
 

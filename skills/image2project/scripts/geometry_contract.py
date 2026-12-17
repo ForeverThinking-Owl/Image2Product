@@ -12,6 +12,7 @@ def binding(doc):
     panel = panel_inputs(ir)
     geometry = ir.get("geometry")
     if geometry:
+        require(geometry.get("schema_version")=="i2p-geometry/2", "Unsupported geometry format")
         require(geometry["sha256"] == digest({k:v for k,v in geometry.items() if k!="sha256"}),
                 "Geometry identity mismatch")
         scope, key = "PRODUCT_IR_GEOMETRY", geometry["sha256"]
@@ -29,8 +30,7 @@ def binding(doc):
 
 def validate(doc, report=None):
     contract = doc.get("geometry_contract")
-    if contract is None:
-        return  # Archived revisions predate this binding.
+    require(isinstance(contract,dict), "Missing geometry contract")
     require(contract == binding(doc), "Stale geometry contract")
     if report is not None:
         require(report["model_sha256"] == contract["panel_model_sha256"]
