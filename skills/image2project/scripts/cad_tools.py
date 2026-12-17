@@ -1,4 +1,4 @@
-"""Bounded, fixed local CAD worker execution and output handling."""
+"""Bounded local document rendering and CAD file handling."""
 import json
 import os
 import shutil
@@ -6,9 +6,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from library import packaged_scripts, read, require, sha as digest
+from library import read, require, sha as digest
 
-WORKERS = packaged_scripts()/"kernel"/"i2p_connectors"/"adapters"
 MAX_PROCESS_OUTPUT = 8 * 1024 * 1024
 
 

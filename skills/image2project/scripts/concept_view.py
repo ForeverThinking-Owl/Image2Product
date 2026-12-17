@@ -4,7 +4,7 @@ from concepts import pair_rows, tradeoff
 from itertools import product
 from math import sqrt
 from candidate_geometry import bounds
-from i2p_math.precision import format_number
+from display import format_number
 
 STYLE = """
 *{box-sizing:border-box}body{margin:0;background:#f2f5f2;color:#163a38;font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}

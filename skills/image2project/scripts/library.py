@@ -16,12 +16,12 @@ def require(value, message="Invalid local asset"):
 
 def packaged_scripts():
     here = Path(__file__).resolve().parent
-    if (here/"kernel").is_dir():
+    if (here/"viewer.json").is_file():
         return here
     root = here.parents[2]
     require((root/"scripts/package.mjs").is_file(), "REINSTALL_DESKTOP_PACKAGE")
     built = root/"dist/image2project-plugin/skills/image2project/scripts"
-    require((built/"kernel").is_dir(), "BUILD_DESKTOP_PACKAGE_FIRST")
+    require((built/"viewer.json").is_file(), "BUILD_DESKTOP_PACKAGE_FIRST")
     return built
 
 
@@ -165,3 +165,8 @@ def review_file(folder,doc):
         return path,report
     except (KeyError,ValueError,OSError,TypeError) as exc:
         raise ValueError("REVIEW_INTEGRITY_FAILED") from exc
+
+
+def calculation_identity(doc):
+    """Keep archived commit identifiers separate from current HTTP engine digests."""
+    return doc.get("core_calculations",{}).get("engine_sha256") or doc["desktop_core"].get("commit") or doc["desktop_core"]["protocol"]

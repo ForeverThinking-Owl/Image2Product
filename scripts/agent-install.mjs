@@ -94,7 +94,7 @@ async function connect(host,locations,entry,python,env,check){
     Object.assign(report,JSON.parse(run.stdout))
     if(report.error){
       report.next={
-        LOCAL_CORE_FAILED:'Check the verified desktop package, Python and workspace permissions. Host settings were not changed.',
+        LOCAL_CORE_FAILED:'Start the separate Core calculation service on 127.0.0.1:8765 or check I2P_CORE_URL, Python and workspace permissions. Host settings were not changed.',
         START_DSH_DESKTOP_ONCE:'Open DeepSeek Harness Desktop once, fully exit, then retry.',
         DSH_CLI_MISSING:'Locate resources/runtime/cli/bin/dsh in the desktop application (dsh.cmd on Windows). Set I2P_DSH_CLI to its absolute path.',
         DSH_ADD_FAILED:'Fully exit Desktop. Check plugin compatibility and the profile lock before retrying.',

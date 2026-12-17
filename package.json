@@ -60,6 +60,6 @@
     "RELEASE.json"
   ],
   "devDependencies": {
-    "image2project-core": "git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#5df98129e71ddac6a90dfc006ed07f2239ff66cd"
+    "three": "0.187.0"
   }
 }

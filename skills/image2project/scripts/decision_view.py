@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+from library import calculation_identity
 from html import escape
 
 from calculation_view import digest, verified, trace
@@ -352,7 +353,7 @@ def render(doc,pin,report,data):
         body.append('<small>R'+e(c["round"])+' · '+e(c["method"])+' · '+e(c["parent"])+'　<code>'+
                     e(c.get("report_sha256") or t("No retained report","未留存可核对的报告"))+'</code></small></details>')
     body.append('<p>'+t("Stop","停止原因")+'　'+name(data["convergence"]["stop"])+'</p></section>')
-    for key,val in (("Revision",pin),("Core",doc["desktop_core"]["commit"]),("Report",report["report_sha256"]),("Study",data["study_sha256"])):
+    for key,val in (("Revision",pin),("Core",calculation_identity(doc)),("Report",report["report_sha256"]),("Study",data["study_sha256"])):
         body.append('<small>'+key+'　<code>'+e(val)+'</code></small>')
     return (''.join(body)+'</main></body></html>').encode()
 

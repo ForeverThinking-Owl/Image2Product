@@ -2,12 +2,24 @@
 from itertools import product
 from math import hypot, sin, cos, radians
 from panel_contract import exact, finite, require, vector
-from i2p_math.geometry.assembly_pose import add, cross, dot, mul, sub
+from i2p_domain.mesh_geometry import cross, sub
 from i2p_domain.components import validate_profile
 from design_target import digest
 
 X,Y,Z = (1,0,0),(0,1,0),(0,0,1)
 PLANES = {"xy":(X,Y,Z), "xz":(X,Z,(0,-1,0)), "yz":(Y,Z,X)}
+
+
+def add(a,b):
+    return tuple(x+y for x,y in zip(a,b))
+
+
+def mul(a,k):
+    return tuple(x*k for x in a)
+
+
+def dot(a,b):
+    return sum(x*y for x,y in zip(a,b))
 
 
 def unit(v):

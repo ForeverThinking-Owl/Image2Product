@@ -47,6 +47,19 @@ def verify_draft(doc,pin,proposal,study,row,members,request,selection):
         convergence=study["convergence"],report_sha256=proposal.report["report_sha256"])
 
 
+def archived(store,pin,options,core):
+    for path in store.folder.glob("concepts-*.json"):
+        try:
+            study = decode(read(path,limit=2*1024*1024))
+            digest = study.pop("study_sha256")
+            if (path.stem=="concepts-"+digest and digest==fingerprint(study)
+                    and study["revision_sha256"]==pin and study["options"]==options and study["core"]==core):
+                return {k:v for k,v in study.items() if k not in ("revision_sha256","core")}
+        except (AttributeError,KeyError,ValueError,TypeError,OSError):
+            continue
+    return None
+
+
 def show_concepts(store,response,study):
     for key,ext,body in (("concept_model",".json",encode(study)),
                          ("concepts",".html",concept_view.render(study).encode())):

@@ -1,6 +1,7 @@
 """Read-only cross-references for the archived calculation, the review journal and specimen events."""
 import hashlib
 import json
+from library import calculation_identity
 from collections import Counter
 from fractions import Fraction
 
@@ -161,7 +162,7 @@ def packet(store,pin,doc,prior,delivery):
     context = digest([pin,report["report_sha256"],journal.get("base_review_sha256"),journal["available"],
                       delivery,damaged,[x["digest"] for x in events],previous])
     return dict(project_id=doc["project_id"],revision=doc["revision"],revision_sha256=pin,context=context,
-                report_sha256=report["report_sha256"],core_commit=doc["desktop_core"]["commit"],
+                report_sha256=report["report_sha256"],core_identity=calculation_identity(doc),
                 base_review_sha256=journal.get("base_review_sha256"),journal_available=journal["available"],
                 history=journal["entries"],open_findings=view["plugin"]["open_findings"],
                 checks=checks,features=stations,events=events,damaged=damaged,previous=previous,
@@ -192,7 +193,7 @@ def appendix(data,tr,e,jump,table):
             return e(json.dumps(x,ensure_ascii=False))
         return e(x)
     out = ['<section class="proof"><p>'+tr("Core report","Core 报告")+' · '+e(data["report_sha256"])+'</p>',
-           '<small>Core · '+e(data["core_commit"])+'　'+tr("Host journal","Agent 意见链")+' · '+show(data["base_review_sha256"])+'</small>']
+           '<small>Core · '+e(data["core_identity"])+'　'+tr("Host journal","Agent 意见链")+' · '+show(data["base_review_sha256"])+'</small>']
     if not data["journal_available"] or data["damaged"]:
         out.append('<p class="warn">'+tr("Damaged journal or specimen evidence. Hold for recovery.",
                                         "意见链或试件记录损坏，暂停并恢复原始记录。")+'</p>')

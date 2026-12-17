@@ -1,5 +1,5 @@
 // Build local installable folders, never publish or upload them.
-import {compatibilityResources} from './compatibility.mjs'
+import {viewerResource} from './viewer.mjs'
 import { clientFiles, desktop } from './client-files.mjs'
 import { verifyRelease, sourceFilter } from './release.mjs'
 import fs from 'node:fs/promises'
@@ -13,11 +13,8 @@ export async function buildPackages(dist) {
   const version = manifest.version
   const writeJSON = (file, value) => fs.writeFile(file, JSON.stringify(value, null, 2) + '\n')
   const local=desktop.core
-  if (manifest.devDependencies['image2project-core'] !== 'git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+local.commit) {
-    throw Error('Core dependency and lock disagree')
-  }
   await verifyRelease(root, version)
-  const clientResources=await compatibilityResources()
+  const writeViewer=await viewerResource()
   const filter = await sourceFilter(root)
   async function copy(source, target) {
     await fs.cp(source, target, { recursive: true, filter })
@@ -30,7 +27,7 @@ export async function buildPackages(dist) {
   }
   async function copySkill(target, standalone = true) {
     await copy(skill, target)
-    if (standalone) await clientResources(path.join(target,'scripts'))
+    if (standalone) await writeViewer(path.join(target,'scripts'))
   }
   const portable = await fresh('image2project-plugin')
   for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','LICENSE','mcp/software.json','VERSION']) {
@@ -78,7 +75,7 @@ export async function buildPackages(dist) {
   }
   const scripts=path.join(dsh,'skills/image2project/scripts')
   await copy(path.join(skill,'scripts'),scripts)
-  await clientResources(scripts)
+  await writeViewer(scripts)
   const dshManifest = JSON.parse(await fs.readFile(path.join(dshSource,'package.json'),'utf8'))
   await writeJSON(path.join(dsh,'package.json'),dshManifest)
   for (const entry of ['README.md','cordis.patch.yml']) await copy(path.join(dshSource,entry),path.join(dsh,entry))

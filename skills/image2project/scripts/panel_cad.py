@@ -1,41 +1,20 @@
-"""Desktop panel CAD request, comparison, verification and schedule publication."""
+"""Desktop panel CAD request, verification and schedule publication."""
 from copy import deepcopy
-from base64 import b64decode
 import csv
 import math
-import os
 from pathlib import Path
 import re
-import subprocess
-from time import monotonic
-
 from i2p_domain.components import assemble, LIMITS
-from i2p_math.manufacturing.member_stock import mass_kg
-from i2p_math.precision import format_number
-from cad_tools import WORKERS, candidates, digest, parse_report, regular, require, run_process, write_json
+from display import format_number
+from cad_tools import candidates, digest, regular, require, write_json
 from cad_checks import verify_files
-from core_client import CoreClient, compare, digest as identity
+from core_client import CalculationError, digest as identity
+from solid_client import capabilities, generate
 
-WORKER = WORKERS/"component_engine.py"
-GEOMETRY_WORKER = WORKERS/"structure_engine.py"
 PROTOCOL = "i2p-panel-solids/1"
 ENDPOINT = "/api/v1/cad/solids"
 PRODUCTS = ("assembly.step","model.glb","exploded.svg")
 FILES = ("geometry.json", "assembly.step", "report.json", "model.glb", "exploded.svg", "layers.csv", "materials.csv")
-
-
-def service():
-    mode = os.environ.get("I2P_CAD_MODE","embedded")
-    if mode=="embedded":
-        return None
-    client = CoreClient(os.environ.get("I2P_CORE_URL",""),mode)
-    client.connect()
-    return client
-
-
-def workers():
-    return {name:digest((WORKERS/name).read_bytes())
-            for name in ("component_engine.py","fitting_engine.py","structure_engine.py")}
 
 
 def payload(model):
@@ -53,45 +32,16 @@ def payload(model):
                 features=list(map(cut,model["fabrication"]["features"])))
 
 
-def remote(client,model):
-    inputs = payload(model)
-    request = dict(protocol=PROTOCOL,inputs=inputs,workers=workers())
-    client.deadline = monotonic()+330
-    reply = client.request(ENDPOINT,request,timeout=325,limit=66*1024*1024)
-    require(reply.get("protocol")==PROTOCOL and reply.get("workers")==request["workers"] and
-            reply.get("input_sha256")==identity(inputs) and reply.get("production_release")=="NONE"
-            and reply.get("status")=="SUCCESS", "CAD response identity mismatch")
-    result = reply.get("report")
-    require(isinstance(result,dict) and result.get("ok") is True and reply.get("report_sha256")==identity(result)
-            and set(reply.get("files",{}))==set(PRODUCTS), "Invalid CAD report")
-    assets = {}
-    for name,file in reply["files"].items():
-        data = b64decode(file["data"],validate=True)
-        require(0<len(data)<=16*1024*1024 and digest(data)==file["sha256"],"CAD artifact integrity failure")
-        assets[name] = data
-    return result,assets
-
-
 def probe(configuration):
-    client = service()
-    if client:
-        caps = client.request(ENDPOINT)
-        require(caps.get("protocol")==PROTOCOL and caps.get("workers")==workers()
-                and isinstance(caps.get("cadquery_version"),str), "CAD service mismatch")
-    choices = candidates(configuration)
-    if choices:
-        try:
-            out,_ = run_process(choices[0],WORKER,["--probe"],30,isolated=True)
-            result = parse_report(out)
-            if client:
-                result.update(solid_mode=client.mode,service_version=caps["cadquery_version"])
-            return result
-        except (ValueError, OSError, IndexError, subprocess.TimeoutExpired):
-            pass
-    if client and client.mode=="http":
-        return dict(available=True,scope="component solid",version=caps["cadquery_version"],solid_mode="http",
-                    drawings=dict(available=False,reason="Configure the local PDF and DXF interpreter."))
-    return dict(available=False, reason="Check CadQuery in I2P_CAD_PYTHON. Editing remains available.")
+    try:
+        _,caps = capabilities(ENDPOINT,PROTOCOL)
+    except CalculationError as exc:
+        if exc.context.get("status")==404:
+            return dict(available=False,reason="Enable --cad-python on the Core service for solids.")
+        raise
+    return dict(available=True,scope="panel and profile solids",version=caps["cadquery_version"],
+                solid_mode="http",drawings=dict(interpreter_configured=bool(candidates(configuration)),
+                                                scope="Local PDF and DXF writer"))
 
 
 def table(root, name, headers, rows):
@@ -156,7 +106,7 @@ def cards(recipe, model):
 
 def schedules(root, recipe, model, report):
     def mass(volume, density):
-        return mass_kg(volume, density) if density is not None else None
+        return volume * density * 1e-9 if density is not None else None
 
     stock = cards(recipe,model)
     totals = {}
@@ -193,35 +143,20 @@ def process(recipe,directory,configuration,fabrication):
     checks = model.pop("checks_pending")
     expand(model,fabrication)
     write_json(root / "geometry.json", model)
-    client = service()
-    local = None
-    if not client or client.mode=="compare":
-        choices = candidates(configuration)
-        require(choices, "Set I2P_CAD_PYTHON to a CadQuery interpreter")
-        out,_ = run_process(choices[0],WORKER,[],300,cwd=root,isolated=True)
-        local = parse_report(out)
-        require(local.get("ok") is True, "Component worker did not complete")
-    if client:
-        report,assets = remote(client,model)
-        if local:
-            compare(report,local,PROTOCOL)
-            verify_files(root,model,local,max_bytes=16*1024*1024,max_triangles=400000)
-        for name,raw in assets.items():
-            (root/name).write_bytes(raw)
-    else:
-        report = local
+    report,assets,workers = generate(ENDPOINT,PROTOCOL,payload(model),PRODUCTS)
+    for name,raw in assets.items():
+        (root/name).write_bytes(raw)
     verify_files(root, model, report, max_bytes=16*1024*1024, max_triangles=400000)
     report["unconfirmed_box_contacts"] = [r for r in report["contacts"] if not r["area_mm2"]]
     report["contacts"] = [r for r in report["contacts"] if r["area_mm2"]]
     schedules(root, recipe, model, report)
-    report.update(**LIMITS, checks=checks, worker_sha256=digest(WORKER.read_bytes()),
-                  geometry_worker_sha256=digest(GEOMETRY_WORKER.read_bytes()), parent_receipt_sha256=None,
+    report.update(**LIMITS, checks=checks, worker_sha256=workers["component_engine.py"],
+                  geometry_worker_sha256=workers["structure_engine.py"], parent_receipt_sha256=None,
                   limitations=["Nominal layers only. No drape, compression, adhesive, load, fit or release.",
                                "Stripes are a viewer illustration. Separation does not establish assembly paths."])
-    if client:
-        report["solid_service"] = dict(protocol=PROTOCOL,mode=client.mode,input_sha256=identity(payload(model)))
+    report["solid_service"] = dict(protocol=PROTOCOL,mode="http",input_sha256=identity(payload(model)))
     report["checks"].extend(["SUBTRACTED_VOLUME","SOLID_INTERFERENCE","STEP_FEATURED_SOLIDS"])
-    report["fitting_worker_sha256"] = digest(WORKER.with_name("fitting_engine.py").read_bytes())
+    report["fitting_worker_sha256"] = workers["fitting_engine.py"]
     report["limitations"] = fabrication["policy"]["assumptions"]
     write_json(root / "report.json", report)
     return dict(ok=True, files={name: digest(regular(root, name)) for name in FILES})

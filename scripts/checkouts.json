@@ -1,0 +1,24 @@
+{
+  "providers": [
+    {
+      "checkout_id": "freecad-mcp",
+      "source": {
+        "type": "github",
+        "repo": "neka-nat/freecad-mcp",
+        "branch": "main",
+        "reviewed_head": "72ec8af8c2dd44455532c2aed643e93ff9cb7512"
+      },
+      "license": "MIT"
+    },
+    {
+      "checkout_id": "blender-mcp",
+      "source": {
+        "type": "github",
+        "repo": "ahujasid/mcp-for-blender",
+        "branch": "main",
+        "reviewed_head": "7bb410676253997ff174edc08a460f7e49baeeea"
+      },
+      "license": "GPL-3.0"
+    }
+  ]
+}

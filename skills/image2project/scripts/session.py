@@ -1,5 +1,6 @@
 """Desktop transaction owner. Validate every staged change before advancing HEAD."""
 import os
+from library import calculation_identity
 from dataclasses import replace
 from functools import partial
 
@@ -133,8 +134,7 @@ def bounded_handoff(step, study, options, scope):
 
 
 class Session:
-    def __init__(self,repository,root,workspace,core,env,viewer,configuration,guided,reference=None):
-        self.reference = reference
+    def __init__(self,repository,root,workspace,core,env,viewer,configuration,guided):
         self.repository,self.root,self.workspace = repository,root,workspace
         self.core,self.env,self.viewer = core,env,viewer
         self.configuration,self.guided = configuration,guided
@@ -177,7 +177,7 @@ class Session:
 
     def plan(self,store,pin,doc,cmd,*,trial=False):
         return app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
-                               self.guided,policy=self.rules,trial=trial,reference=self.reference)
+                               self.guided,policy=self.rules,trial=trial)
 
     def study(self,store,ir,report,rules,revision,options,prior=()):
         ir = design_target.panel_inputs(ir)
@@ -461,7 +461,7 @@ class Session:
                 response = app.present(store,result,action,self.guided)
                 if "core_calculations" in doc:
                     response["core_calculations"] = core_checks.summary(doc, not self.guided)
-                response["review_binding"] = dict(revision_sha256=pin,core=doc["desktop_core"]["commit"],origin="ARCHIVED")
+                response["review_binding"] = dict(revision_sha256=pin,core=calculation_identity(doc),origin="ARCHIVED")
                 response["files"]["engineering_review"] = str(store.folder/("review-"+doc["review_file_sha256"]+".json"))
                 reasoning = report["structural_reasoning"]
                 if "optimization" in doc:
@@ -519,7 +519,8 @@ class Session:
                 if (response["ok"] and not candidate and cmd and not cmd.start and cmd.action in command.RESUME
                         and not stage and not detail and options is None and "concepts" in doc["turn"]
                         and doc["desktop_core"]==self.core and not response.get("notice")):
-                    exploration = concepts.compare(doc,doc["turn"]["concepts"])
+                    # Resuming a saved revision must not depend on a new live calculation.
+                    exploration = candidates.archived(store,pin,doc["turn"]["concepts"],self.core)
                 candidates.present(store,pin,self.core,response,exploration,result.get("construction"),self.guided)
                 if doc.get("design_target") and not doc.get("construction") and response.get("ok") and not response.get("notice"):
                     target = doc["design_target"]

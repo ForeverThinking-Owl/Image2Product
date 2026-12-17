@@ -1,4 +1,5 @@
 """Desktop coordination over immutable design evidence. No calculation or approval authority."""
+from library import calculation_identity
 from collections import Counter
 from datetime import datetime, timezone
 import hashlib
@@ -255,7 +256,7 @@ def summary(doc, pin, report, journal, delivery):
                            target=row["target"], metric=row["metric"], status=row["status"],
                            missing=row.get("missing") or []))
     return dict(schema_version=SCHEMA, revision_sha256=pin, revision=doc["revision"],
-                report_sha256=doc["review_sha256"], core_commit=doc["desktop_core"]["commit"],
+                report_sha256=doc["review_sha256"], core_identity=calculation_identity(doc),
                 default_stage=current, plugin=facts, host_available=journal["available"],
                 assessments={k:dict(**v["assessment"],created=v["created"]) for k,v in latest.items()},
                 checks=checks, pending_evidence=gaps,
@@ -464,7 +465,7 @@ def assessment(store, pin, doc, report, audit, stage=None, submission=None, deta
                   next_action=focus["next_action"], active_counts=focus["counts"], deferred_count=focus["deferred"],
                   host=dict(outcome=focus["host"], authority="ADVISORY_ONLY", scope="DESIGN_ONLY"),
                   plugin=dict(view["plugin"], issues=focus["issues"]),
-                  core=dict(commit=view["core_commit"], report_sha256=doc["review_sha256"],
+                  core=dict(identity=view["core_identity"], report_sha256=doc["review_sha256"],
                             archived_status=report["status"], counts=numeric["counts"]),
                   failed_checks=[c["id"] for c in view["checks"] if c["status"] == "FAIL"],
                   missing_inputs=[item["input"] for item in missing],

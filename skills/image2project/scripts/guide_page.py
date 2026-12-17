@@ -1,7 +1,7 @@
 """A portable, script-free project overview. Links stay inside the local project."""
 from html import escape
 import construction_view
-from i2p_math.precision import format_number
+from display import format_number
 
 STYLE = """
 *{box-sizing:border-box}body{margin:0;background:#f2f4f1;color:#163a38;font:16px/1.55 system-ui,sans-serif}

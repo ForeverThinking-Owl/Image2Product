@@ -2,7 +2,7 @@
 from html import escape
 from math import cos, sin, tau, radians
 from product_geometry import frame, transform
-from i2p_math.precision import format_number as fmt
+from display import format_number as fmt
 
 
 def projected_profile(shape, u, v):

@@ -8,7 +8,7 @@ from .design_knowledge import guide
 from .project_structure import compose, layout, openings, XYZ
 from library import require
 from panel_policy import KINDS, EVIDENCE, edges_and_faces, joint_options, material, missing_layout
-from core_checks import offline
+from core_checks import PanelCalculations
 from core_client import BEAM, FIT, METRICS
 
 MODEL = "i2p-product/2.0"
@@ -40,16 +40,15 @@ def manufacturing(parts, envelope, v, calculations):
         p = parts[row["id"]]
         p["core_mm"] = row["blank_mm"]
         p["operations"] = route["by_part"][p["id"]]
-    if calculations.client:
-        # These are homogeneous substrate estimates. Never fill an absent density.
-        jobs = []
-        for key, part in parts.items():
-            blank = part["core_mm"]
-            density = part["material"].get("density_kg_m3")
-            if blank and density is not None:
-                jobs.append((key, METRICS, dict(u_mm=blank[0], v_mm=blank[1], thickness_mm=blank[2],
-                                               density_kg_m3=density)))
-        calculations.run(jobs)
+    # These are homogeneous substrate estimates. Never fill an absent density.
+    jobs = []
+    for key, part in parts.items():
+        blank = part["core_mm"]
+        density = part["material"].get("density_kg_m3")
+        if blank and density is not None:
+            jobs.append((key, METRICS, dict(u_mm=blank[0], v_mm=blank[1], thickness_mm=blank[2],
+                                           density_kg_m3=density)))
+    calculations.run(jobs)
     return route
 
 
@@ -125,7 +124,6 @@ def beams(parts, joints, v, catalog, calculations):
             row["alternatives"].append(dict(id=sku, modulus_MPa=inputs["elastic_modulus_MPa"],
                                              result_mm=result["max_deflection_mm"], source=catalog[sku]["source"]))
             continue
-        calculations.validate_limits(inputs, result, row["limit"])
         row.update(result_mm=result["max_deflection_mm"], stress_MPa=result["max_bending_stress_MPa"],
                    assumptions=result["assumptions"], alternatives=[])
         if "level" in row:
@@ -138,9 +136,9 @@ def beams(parts, joints, v, catalog, calculations):
 
 
 def build(facts, previous_look=None, *, calculations=None):
-    # Pinned optimization and historical audit replays have no live project session.
+    # Trial optimization and historical audit replays have no live project session.
     if calculations is None:
-        calculations = offline()
+        calculations = PanelCalculations()
     v = {k:f["value"] for k,f in facts.items()}
     needed = missing_layout(facts)
     base = dict(schema_version=MODEL,category="furniture",facts=facts,required=needed,

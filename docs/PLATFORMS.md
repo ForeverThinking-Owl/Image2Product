@@ -2,7 +2,7 @@
 
 See the [agent plugin workflow](../README.md#start-a-design-project). Choose one integration per host. Install the portable plugin to a stable local folder before registration. For [live acceptance](INSTALL.md#live-session-acceptance), start with WorkBuddy and DeepSeek. Verify other integrations separately. The session model is selected by the agent host.
 
-Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. Desktop entry points share the same local project journal. The desktop runs the project session, pinned calculations, engineering review, viewer, local storage, note handling and optional CAD export. Source builds require the pinned Core development dependency.
+Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. All desktop entry points share the same local journal. Start the [Core service](LOCAL-RUNTIME.md) separately. Client builds require Three.js for the offline viewer.
 
 ## Agent-assisted setup
 

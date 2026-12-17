@@ -2,7 +2,7 @@
 from collections import Counter, defaultdict
 from fractions import Fraction
 from panel_contract import finite, require, vector, identifier, fields as _fields, name_text as _name
-from core_checks import offline
+from core_checks import PanelCalculations
 from core_client import SWEEP
 from .design import fingerprint
 
@@ -297,7 +297,7 @@ def instruction(step,motions):
 
 def plan_for(ir,calculations=None):
     policy = dict(DEFAULT,**ir["facts"].get("installation",{}).get("value",{}))
-    steps,status,diagnostics,states = search(ir,policy,calculations or offline())
+    steps,status,diagnostics,states = search(ir,policy,calculations or PanelCalculations())
     fab = ir["fabrication"]
     pending = sorted(set(ir["parts"])-{s["part"] for s in steps})
     gaps = sorted(k for k,j in ir["connections"].items() if j["status"] in ("UNRESOLVED","PROPOSED")

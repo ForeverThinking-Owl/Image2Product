@@ -1,9 +1,9 @@
 """Run the installed CAD environment with one fixed drawing worker and bounded outputs."""
 import tempfile
 from pathlib import Path
-from cad_tools import WORKERS, candidates, digest, parse_report, regular, require, run_process, write_json
+from cad_tools import candidates, digest, parse_report, regular, require, run_process, write_json
 
-WORKER = WORKERS/"project_plot_engine.py"
+WORKER = Path(__file__).with_name("drawing_writer.py")
 
 
 def export(pages,views,configuration):

@@ -3,8 +3,7 @@ from itertools import combinations
 from math import dist
 
 from panel_contract import exact, finite, require, vector
-from i2p_math.geometry.assembly_motion import swept_overlap
-from i2p_math.geometry.topology import graph
+from core_client import GRAPH, compute
 from design_target import dependencies, digest
 import product_geometry as solids
 
@@ -114,7 +113,8 @@ def bounds(shape):
 
 def screen(shapes):
     boxes = {k:bounds(v) for k,v in shapes.items() if "origin_mm" in v}
-    overlaps = [[a,b] for a,b in combinations(boxes,2) if swept_overlap(boxes[a],boxes[b],(0,0,0))]
+    overlaps = [[a,b] for a,b in combinations(boxes,2) if
+                all(ah>bl and bh>al for al,ah,bl,bh in zip(*boxes[a],*boxes[b]))]
     return dict(bounds_mm=boxes, potential_overlaps=overlaps,
                 centerlines_only=sorted(shapes.keys()-boxes.keys()))
 
@@ -141,7 +141,19 @@ def smooth_band(vertices,seams,i):
             +segment(c,d)+segment(d,a,slope(i,0),slope(i-1,0)))
 
 
-def resolve(parts, joints, ir, features):
+def connectivity(parts,pairs):
+    # Only the connectivity of indexed parts is needed for the calculation.
+    ids = {key:f"P{i:03}" for i,key in enumerate(sorted(parts))}
+    names = {v:k for k,v in ids.items()}
+    network = compute(GRAPH, dict(nodes=list(names),edges=[[ids[a],ids[b]] for a,b in pairs]))
+    for field in ("components","bridges"):
+        network[field] = [[names[i] for i in group] for group in network[field]]
+    network["articulation_nodes"] = [names[i] for i in network["articulation_nodes"]]
+    network["degree"] = {names[i]:n for i,n in network["degree"].items()}
+    return network
+
+
+def resolve(parts, joints, ir, features, topology=None):
     shapes = {}
     for key,part in parts.items():
         raw = part["geometry"]
@@ -174,7 +186,7 @@ def resolve(parts, joints, ir, features):
     bound = [v["panel_id"] for v in shapes.values() if v and "panel_id" in v]
     require(len(set(bound))==len(bound), "Assign each panel once and list all its features")
     pairs = [j["parts"] for j in joints.values()]
-    network = graph(list(parts), pairs)
+    network = topology if topology is not None else connectivity(parts,pairs)
     require(network["connected"], "Disconnected construction. Supply the missing interfaces")
     for key, shape in shapes.items():
         if shape is not None:

@@ -8,13 +8,14 @@ import json
 from math import hypot
 from pathlib import Path
 from struct import pack
-import tempfile
+import xml.etree.ElementTree as ET
 import uuid
 
-from cad_tools import candidates, run_process
+from solid_client import generate as build_solids
+from cad_checks import check_glb
 from i2p_domain.mesh_formats import glb_panels
-from i2p_math.geometry.assembly_pose import sub, cross
-from i2p_math.precision import format_number
+from i2p_domain.mesh_geometry import sub, cross
+from display import format_number
 from design_target import digest, evaluate_goal, solid_counts
 from library import require, encode, read, atomic, review_file
 from review_view import I18N
@@ -258,25 +259,68 @@ def viewer(report,glb,svg,details):
     return template.replace(b"__DRAWING__",svg).replace(b"__DATA__",encode(data).replace(b"<",b"\\u003c"))
 
 
-def build(doc,pin,kernel,configuration,folder):
+def projections(data):
+    """Only passive vector paths can enter a local review page."""
+    def validate(svg):
+        svg = svg.replace("<!-- hidden lines -->","").replace("<!-- solid lines -->","")
+        require("<!" not in svg and "<?" not in svg,"Invalid projection")
+        for node in ET.fromstring(svg).iter():
+            require(node.tag in {f"{{http://www.w3.org/2000/svg}}{tag}" for tag in ("svg","g","path")}
+                    and all(k.lower() in {"width","height","viewbox","transform","fill","d","stroke",
+                        "stroke-width","stroke-linecap","stroke-linejoin","stroke-dasharray","x","y",
+                        "x1","x2","y1","y2","points","cx","cy","r","font-size","font-family","version"}
+                            and "url" not in v.lower() for k,v in node.attrib.items()),"Invalid projection")
+    obj = json.loads(data)
+    for value in obj.values():
+        if isinstance(value,str):
+            validate(value)
+        else:
+            validate(value["plan"])
+            if value["section"]:
+                validate(value["section"])
+    return obj
+
+
+def solid_inputs(geometry):
+    def extract(row,keys):
+        return {k:row[k] for k in keys if k in row}
+    fields = ("id","axes","size_mm","origin_mm","profile","machining","recess","color")
+    return dict(schema_version=geometry["schema_version"],motions=geometry.get("motions",[]),
+                parts={k:extract(p,fields) for k,p in geometry["parts"].items()},
+                connections={k:extract(j,("id","parts","fit")) for k,j in geometry["connections"].items()})
+
+
+def build(doc,pin):
     geometry = doc["product_ir"]["geometry"]
     require(geometry["sha256"]==digest({k:v for k,v in geometry.items() if k!="sha256"}),"Geometry identity mismatch")
-    choices = candidates(configuration)
-    require(choices,"Configure the local CAD interpreter")
-    atomic(folder/"geometry.json",encode(geometry))
-    run_process(choices[0],HERE/"geometry_worker.py",[str(kernel)],240,cwd=folder,isolated=True)
-    report = json.loads(read(folder/"checks.json"))
+    inputs = solid_inputs(geometry)
+    names = ["checks.json","views.json","model.glb","assembly.step"]
+    if inputs["schema_version"]=="i2p-geometry/2":
+        names.append("details.json")
+    _,files,workers = build_solids("/api/v1/cad/profiles","i2p-profile-solids/1",inputs,names)
+    report = json.loads(files["checks.json"])
+    report.update(geometry_sha256=geometry["sha256"],solid_service=dict(protocol="i2p-profile-solids/1",
+                  workers=workers,input_sha256=digest(inputs)))
+    require([r["id"] for r in report["interfaces"]]==sorted(inputs["connections"]),"Wrong interfaces")
+    for joint in report["interfaces"]:
+        joint["method"] = geometry["connections"][joint["id"]]["method"]
+    members = []
+    for key in sorted(inputs["parts"]):
+        bounds = report["bounds_mm"][key]
+        members.append(dict(id=key,origin_mm=dict(zip("xyz",bounds[:3])),
+                            size_mm=dict(zip("xyz",[bounds[i+3]-bounds[i] for i in range(3)]))))
+    check_glb(files["model.glb"],dict(members=members),report,max_triangles=250000)
     review_data(doc,pin,geometry,report)
-    svg = drawing(report,json.loads(read(folder/"views.json")))
+    svg = drawing(report,projections(files["views.json"]))
     details = b""
     if "motions" in report:
-        pages = json.loads(read(folder/"details.json"))
+        pages = projections(files["details.json"])
         for row in report["members"]:
             box = pages[row["id"]]["local_bounds_mm"]
             row["finished_local_mm"] = dimensions([box[i+3]-box[i] for i in range(3)])
         details = detail_sheets(geometry,pages,report)
-    glb = read(folder/"model.glb")
-    assets = {"geometry.json":encode(geometry),"assembly.step":read(folder/"assembly.step"),
+    glb = files["model.glb"]
+    assets = {"geometry.json":encode(geometry),"assembly.step":files["assembly.step"],
               "model.glb":glb,"views.svg":svg,"bom.csv":bom(report),"checks.json":encode(report),
               "index.html":viewer(report,glb,svg,details)}
     if details:
@@ -293,13 +337,12 @@ def summary(report,files):
                 envelope_mm=report["envelope_mm"],pending=report["pending"],files=files)
 
 
-def generate(store,doc,pin,kernel,configuration,mode):
+def generate(store,doc,pin,mode):
     require(doc["product_ir"].get("geometry"),"Promote the selected construction route first")
     receipt = None
     if mode=="files":
         receipt = local_consent.verify(store,pin,doc,review_file(store.folder,doc)[1],"geometry_files")
-    with tempfile.TemporaryDirectory(prefix="i2p-geometry-") as name:
-        report,assets = build(doc,pin,kernel,configuration,Path(name).resolve())
+    report,assets = build(doc,pin)
     with store.locked():
         require(store.load()[0]==pin,"Geometry revision changed. Resume before retrying.")
         if mode=="files":

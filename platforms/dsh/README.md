@@ -11,4 +11,4 @@ dsh plugin --profile desktop add ./dist/dsh-image2project
 
 Requires DSH >=0.2.0 <0.4.0, Node 20+ and Python 3.10+. Use runsRoot and pythonPath only to customize local storage and viewing.
 
-The desktop creates, calculates, reviews and saves projects on this device with the pinned Core subset. STEP and drawing export require a local CAD environment. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
+The desktop saves projects locally. New calculations use the separate Core service at http://127.0.0.1:8765 or I2P_CORE_URL. On CHECK_CORE, check this service before retrying. STEP requires its CAD option. PDF and DXF require local drawing libraries. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.

@@ -79,7 +79,7 @@ For each revision, check protected properties before committing. Follow changed 
 
 ## Source and trust boundaries
 
-Build against the exact [Core dependency](PROJECT-STRUCTURE.md#desktop-build). The builder verifies selected files listed in `desktop.lock.json` and generates the bundled viewer. The portable plugin, standalone Skill and native DSH package each use the shared desktop implementation. Doubao uses a connector with a separately installed, matching CLI. No installed host needs an entire Core checkout.
+The [desktop build](PROJECT-STRUCTURE.md#desktop-build) verifies the service contract, client inventory and viewer digest. Portable, standalone and DSH distributions share the desktop implementation. Doubao launches a matching CLI.
 
 Keep host-specific differences at the adapter boundary. Use Python for business orchestration, evidence validation and computation, Node for existing host and CLI/MCP contracts, and browser JavaScript for the local interface. Preserve deterministic math and reviewed native kernels where required. Never execute code supplied as a field note, engineering rule or provider result.
 

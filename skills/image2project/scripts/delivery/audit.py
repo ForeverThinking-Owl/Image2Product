@@ -1,5 +1,6 @@
 """Compare engineering records, delivered bytes and independent specimen history."""
 from collections import Counter
+from core_client import CalculationError
 from library import decode, require, sha
 from i2p_domain import project_audit as audit
 from i2p_domain.project_engineering import build
@@ -159,15 +160,22 @@ def snapshot(doc,pin,proof,errors,encode):
     return render(data,encode)
 
 
-def inspect(store,pin,doc,result,delivery,names,encode):
+def inspect(store,pin,doc,result,delivery,names,encode,*,live=True):
     ir = doc["product_ir"]
     status = "FAILED" if result.get("last_error") else "PENDING"
     if result.get("last_error","").startswith("Delivery integrity check failed."):
         status = "INVALID"
     detail = result.get("last_error")
     proof = {}
-    errors = replay(ir)
-    if delivery:
+    # A history read must not depend on a running service or initiate a new calculation.
+    live = live or bool(delivery)
+    try:
+        errors = replay(ir) if live else []
+    except CalculationError as exc:
+        live,errors,detail = False,[],str(exc)
+        if delivery:
+            status = "UNVERIFIED"
+    if delivery and live:
         try:
             assets = store.audit_assets(delivery,pin,names)
             for module in (project_materials,project_instructions,project_quality):
@@ -187,6 +195,10 @@ def inspect(store,pin,doc,result,delivery,names,encode):
                 result["appearance"]["mode"] = "ENVELOPE"
     cases,damaged = evidence(store,pin,encode)
     data = report(doc,pin,status,proof,errors,"LIVE_REVIEW",cases,damaged,detail)
+    if not live:
+        data["scope"] = "STORED_REVISION"
+        if data["consistency"]=="MATCH":
+            data["consistency"] = "NOT_RECALCULATED"
     folder = store.save_audit(render(data,encode))
     result["files"].update({k:str(folder/name) for k,name in PATHS.items()})
     result["audit"] = {k:v for k,v in data.items() if k!="trace"}

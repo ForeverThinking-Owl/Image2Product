@@ -1,17 +1,33 @@
 """Conditional panel statics. Separate span envelopes never become a simultaneous floor case."""
 from decimal import Decimal
 from fractions import Fraction as F
-from core_checks import offline
+from core_checks import PanelCalculations
 from core_client import FLOOR
 
-from i2p_math import rigid_stability
-from i2p_math.contracts import exact, finite, require
-from i2p_math.structural_load import hull, scalar
-from i2p_math.geometry.assembly_pose import vec
+import re
+from panel_contract import exact, finite, require
+from panel_contract import millimetres
 from .discovery import _fields, _name
 from .design import fingerprint
 
 SCHEMA = "i2p-structural-study/1.0"
+
+
+def scalar(value,low=0,high=10**9,positive=False):
+    n = millimetres(value)
+    require(low<=n<=high and (not positive or n>0),"structural scalar outside domain")
+
+
+def records(rows,fields,low,high,label):
+    require(isinstance(rows,list) and low<=len(rows)<=high,"Invalid "+label+" count")
+    keys = set()
+    for row in rows:
+        exact(row,("id",*fields),label)
+        key = row["id"]
+        require(isinstance(key,str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_:.-]{0,119}",key)
+                and key not in keys,"Invalid or duplicate "+label)
+        keys.add(key)
+    return rows
 
 
 def number(value):
@@ -32,7 +48,8 @@ def footprint(points):
     pairs = [vector(p,2) for p in points]
     xy = [tuple(map(F,p)) for p in pairs]
     require(len(set(xy))==len(xy),"Repeated floor contact")
-    hull(xy)
+    (a,b),(c,d) = xy[:2]
+    require(any((x-a)*(d-b)!=(y-b)*(c-a) for x,y in xy[2:]),"Collinear floor contacts")
     return pairs
 
 
@@ -54,13 +71,13 @@ def validate(key,value):
     spec["contact_options_mm"] = list(map(footprint,options))
     spec["center_of_mass_mm"] = vector(value["center_of_mass_mm"],3)
     cases = value["load_cases"]
-    rigid_stability.index(cases,("point_loads",),1,8,"case")
+    records(cases,("point_loads",),1,8,"case")
     spec["load_cases"] = []
     for case in cases:
         points = []
-        for load in rigid_stability.index(case["point_loads"],("point_mm","force_N"),0,32,"load").values():
+        for load in records(case["point_loads"],("point_mm","force_N"),0,32,"load"):
             point = vector(load["point_mm"],3)
-            require(vec(point)[2]>=0,"Applied load below floor")
+            require(all(abs(F(x))<=200000 for x in point) and F(point[2])>=0,"Applied load below floor")
             points.append(dict(id=load["id"],point_mm=point,force_N=vector(load["force_N"],3)))
         spec["load_cases"].append(dict(id=case["id"],point_loads=points))
     return spec
@@ -75,7 +92,7 @@ def article(facts):
 def stability(ir,calculations=None):
     facts = ir["facts"]
     needed = [k for k in ("stability","floor_contacts_mm") if k not in facts]
-    result = dict(status="INCOMPLETE",missing=needed,algorithm=rigid_stability.ALGORITHM,
+    result = dict(status="INCOMPLETE",missing=needed,algorithm="engineering.rigid_body_stability",
                   scope="Declared whole assembly and additional point loads only. No credit for anchors or yaw resistance.")
     if needed:
         return result
@@ -97,7 +114,7 @@ def stability(ir,calculations=None):
     mu = spec.get("friction_coefficient")
     inputs = dict(bodies=bodies,gravity_m_s2=spec["gravity_m_s2"],min_tipping_margin_mm=spec["min_tipping_margin_mm"],
                   supports=supports,load_cases=cases,friction_coefficient=mu)
-    raw, = (calculations or offline()).run([("floor",FLOOR,inputs)])
+    raw, = (calculations or PanelCalculations()).run([("floor",FLOOR,inputs)])
     solved = dict(raw,load_cases={c["id"]:raw["load_cases"][f"C{i}"] for i,c in enumerate(spec["load_cases"])})
     if mu is None:
         needed.append("friction_coefficient")

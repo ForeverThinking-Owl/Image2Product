@@ -187,7 +187,10 @@ def layout(parts, v, calculations):
                                       specification=mat["label"],source=mat["locator"])
         recipe["components"][k] = dict(profile={"type":"box"},core_material=k,build="z_max",layers=[],
                                        core_mm=[p["size_mm"][a] for a in XYZ])
-    model = components.assemble([],recipe)
+    model = components.assemble([],recipe,calculations)
+    def pairs(rows):
+        return sorted(sorted([r["from"],r["to"]])+[r["normal_axis"]] for r in rows)
+    compare(pairs(model["contacts"]),pairs(contacts),CONTACT,"placement_contacts")
     for row in model["instances"]:
         proposed = parts[row["id"]]
         require(all(abs(proposed["origin_mm"][a]-offset[a]-row["origin_mm"][a]) < 1e-6 for a in XYZ),

@@ -22,7 +22,7 @@ Respond to any trust prompt in the host. Start a new session if needed. Ask the 
 When the brief calls for a horizontal service surface, first identify which sides need access, whether an end must be solid and whether seams are acceptable. With the envelope and candidate stock sizes, the host can [compare support systems](skills/image2project/references/workflow.md#function-led-structure-search) before committing to a panel layout. The local comparison includes isometric views, load paths, failed checks and the history of revisions to the candidates. A concept cannot authorize manufacture.
 
 1. The host interprets the brief or image, separates observations from proposals and asks for decisions that affect the design. Use `i2p_project_start` for each selected subject. Supply tentative layout choices in `observations`. Use `source_type` to identify text, image or mixed input. Image and mixed projects require a design target at creation. The host alone interprets the image and proposes hidden construction. Keep the source with the host. A local comparison view requires authorized read-only access to the selected reference. An attachment ID alone cannot display it.
-2. Image2Project binds the request to a local project, runs the selected calculation mode and the remaining pinned engineering checks and saves a draft. Track input sources, assumptions and the revision. Inspect the [interactive view](docs/WORKSPACE.md#review-a-project) and [part details](docs/COLLABORATIVE-REVIEW.md#scoped-edits).
+2. Image2Project binds the request to a local project, requests calculations over HTTP and reviews the returned evidence and saves a draft. Track input sources, assumptions and the revision. Inspect the [interactive view](docs/WORKSPACE.md#review-a-project) and [part details](docs/COLLABORATIVE-REVIEW.md#scoped-edits).
 3. Read `collaborative_review` alongside the design and engineering evidence. The agent checks intent and applicability, Image2Project checks completeness and consistency, and Core supplies the quantitative findings. Resolve missing inputs relevant to the current stage. A host assessment cannot change a calculation or approve the design.
 4. Continue with `i2p_project_continue` and the current `guide.resume`. Use a new request ID for a new change. Recalculate and recheck the affected parts after edits. Reconcile a stale revision before retrying.
 5. Ask for explicit approval of the displayed revision. Export only on request with a ready local CAD environment. Verify the [delivery audit](docs/WORKSPACE.md#delivery-audit) before handing over drawings, models and schedules. Record [specimen measurements](docs/WORKSPACE.md#inspection-history) separately.
@@ -31,13 +31,13 @@ The third desktop action, `i2p_experience_capture`, handles voluntary field note
 
 ## Who does what
 
-The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. **Image2Project-Core** provides mathematical and empirical methods, parameter calculations and reproducible checks. All layouts come from explicit inputs. During the [service migration](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md#service-boundaries-and-migration), the pinned runtime still provides specialized geometry, nesting, validation and rendering support. The desktop owns the journal, review orchestration and delivery packaging. The desktop can [build panel revisions with HTTP calculations](docs/PROJECT-STRUCTURE.md#local-core-calculations). A [verified compatibility resource set](docs/PROJECT-STRUCTURE.md#desktop-build) also supports builds without installing the Core source package. The [architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md#architecture) distinguishes the intended ownership from the current implementation.
+The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. **Image2Project-Core** provides mathematical and empirical methods, parameter calculations and reproducible checks. All layouts come from explicit inputs. For new calculations start the [standalone Core service](docs/PROJECT-STRUCTURE.md#local-core-calculations). The desktop owns the journal, review orchestration and delivery packaging.
 
 **Image2Project-Cloud** operates separately. Desktop panel calculation, review and export stay local. Optional sharing uses a separate field intake. The [specialist references](#specialist-and-historical-references) document additional Core operators and historical records. Inspect the tools actually registered in the session.
 
 ## Project organization and packaging
 
-Read [repository instructions](AGENTS.md), [project layout](docs/PROJECT-STRUCTURE.md) and [release metadata](RELEASE.json). Prepare the exact dependency using [Core build instructions](docs/PROJECT-STRUCTURE.md#desktop-build). Then run the following commands from the plugin checkout.
+Read [repository instructions](AGENTS.md), [project layout](docs/PROJECT-STRUCTURE.md) and [release metadata](RELEASE.json). Prepare the offline viewer using [client build instructions](docs/PROJECT-STRUCTURE.md#desktop-build). Then run the following commands from the plugin checkout.
 
 ~~~sh
 npm run version:check
@@ -46,7 +46,7 @@ npm run verify
 npm run build:installer
 ~~~
 
-The build ships a verified subset of Core including Python modules, the catalog and the viewer. It produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/PROJECT-STRUCTURE.md#release-verification) for version changes and artifact verification.
+The build includes client records, the reference catalog and the offline viewer. Core runs separately. It produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/PROJECT-STRUCTURE.md#release-verification) for version changes and artifact verification.
 
 ## Documentation guide
 

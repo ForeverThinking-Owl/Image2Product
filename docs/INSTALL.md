@@ -2,7 +2,7 @@
 
 Extract the complete archive. Install Node.js 20+ and Python 3.10+ with SQLite first. Automated Codex configuration uses Python 3.11+ for TOML validation. Use a trusted build and compare its SHA-256 with the delivery receipt.
 
-Projects, calculations and reviews run locally. The installer checks the local computation and reports CAD separately. For STEP, PDF and DXF use an approved Python environment with CadQuery, ezdxf and ReportLab. If needed, configure I2P_CAD_PYTHON with its absolute interpreter path before setup. See [local runtime](LOCAL-RUNTIME.md) for runtime requirements and privacy.
+Before connecting, start `python -IB engine/domain/calculate.py --serve --port 8765` in the separate Core installation. The connector checks numerical service availability and reports CAD separately. See [local runtime](LOCAL-RUNTIME.md) for custom ports and CAD prerequisites.
 
 ## One-click setup
 
@@ -36,7 +36,7 @@ Use --no-open with --connect when no browser is available. A normal install open
 
 Use WorkBuddy with DeepSeek for the first image-to-design acceptance run. Confirm that the host can see the attachment and record the actual model label. Test additional hosts separately with the same inputs. The installer configures the connector only.
 
-1. Use the same plugin build, Core pin, inputs and prompt in independent workspaces. Record host version, model label and build. Keep other hosts out of this comparison.
+1. Use the same plugin build, Core engine digest, inputs and prompt in independent workspaces. Record host version, model label and build. Keep other hosts out of this comparison.
 2. In a fresh conversation, require the three registered Image2Project tools. Ask the agent to open the workspace and check the environment through i2p_project_continue. A missing tool stops the test. Never use a shell or another project as a substitute.
 3. Start each sample separately. Request the production guide with the same guide.resume and reply "production guide". Verify part IDs, machining faces, datum, actual operation order, prerequisite records, missing limits and failed checks. The guide must remain on hold.
 4. Revise only the intended part. Reopen after restart, confirm the current revision, isolate any old drawing and repeat the read without modifying project records. Check the printed view separately. Record the tool results and any human interventions. Installer and protocol diagnostics alone cannot pass this test.

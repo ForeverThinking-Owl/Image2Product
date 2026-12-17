@@ -135,7 +135,7 @@ def present(store,result,action):
 
 
 def solid_overview(store,response,doc):
-    from construction import expand
+    from construction import stored_view
     links = {}
     files = response["files"]
     if files.get("geometry_review"):
@@ -144,4 +144,4 @@ def solid_overview(store,response,doc):
     summary = pick(response,"guide revision state next counts envelope_mm project_id engineering_status")
     summary.update(known={},assumptions={})
     target = response.get("collaborative_review",{}).get("plugin",{}).get("target")
-    files["overview"] = str(store.save_overview(page(summary,links,"",target,expand(doc))))
+    files["overview"] = str(store.save_overview(page(summary,links,"",target,stored_view(doc))))

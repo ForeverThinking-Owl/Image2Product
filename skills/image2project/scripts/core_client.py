@@ -22,8 +22,15 @@ NEST = "manufacturing.nesting_optimize"
 REPLAY = "manufacturing.nesting_verify"
 SWEEP = "geometry.sweep_matrix"
 FLOOR = "engineering.floor_equilibrium"
+GRAPH = "geometry.contact_graph"
+LAYERS = "manufacturing.layered_assembly"
+STRUCTURE = "furniture.parametric_structure"
 VERSIONS = {NEST: "1.0.1"}
 UNITS = {
+    "engineering.beam_sizing_ratios": {"thickness_factor": "1", "depth_factor": "1", "span_factor": "1"},
+    "geometry.contact_graph": {"degree": "count", "cycle_rank": "count"},
+    "manufacturing.layered_assembly": {"origin_mm": "mm", "envelope_mm": "mm", "solid_count": "count"},
+    "furniture.parametric_structure": {"parts": "mm", "clearances": "mm"},
     NEST: {"sheets": "mm", "areas": "mm²", "total_material_cost": "currency_code"},
     REPLAY: {"cut_sequence": "mm", "areas": "mm²", "total_material_cost": "currency_code"},
     SWEEP: {"hits": "index", "outside": "boolean"},
@@ -211,7 +218,63 @@ def check_nesting(name, inputs, result):
 
 
 def check_result(name, inputs, result):
-    if name in (NEST,REPLAY):
+    if name == "engineering.beam_sizing_ratios":
+        require(set(result)==set(UNITS[name]) and all(numeric(x) and x>0 for x in result.values()))
+        compare(result["thickness_factor"]*result["span_factor"],1,name)
+        compare(result["depth_factor"],inputs["deflection_mm"]/inputs["limit_mm"],name)
+        compare(result["thickness_factor"]**3,result["depth_factor"],name)
+    elif name == GRAPH:
+        nodes = set(inputs["nodes"])
+        groups = result.get("components")
+        degree = result.get("degree")
+        require(isinstance(groups,list) and all(isinstance(g,list) and g for g in groups)
+                and sorted(n for g in groups for n in g)==sorted(nodes)
+                and isinstance(degree,dict) and set(degree)==nodes
+                and all(type(n) is int and 0<=n<len(nodes) for n in degree.values())
+                and sum(degree.values())==2*len(inputs["edges"])
+                and result.get("connected") is (len(groups)==1)
+                and result.get("cycle_rank")==len(inputs["edges"])-len(nodes)+len(groups)
+                and isinstance(result.get("bridges"),list) and isinstance(result.get("articulation_nodes"),list))
+    elif name == LAYERS:
+        parts = result.get("instances")
+        expected = {p["id"]:p for p in inputs["instances"]}
+        require(isinstance(parts,list) and all(isinstance(p,dict) for p in parts)
+                and len(parts)==len(expected) and {p.get("id") for p in parts}==expected.keys()
+                and type(result.get("solid_count")) is int and isinstance(result.get("contacts"),list))
+        def vector(v,positive=False):
+            require(isinstance(v,dict) and set(v)==set("xyz") and all(numeric(x) for x in v.values())
+                    and (not positive or min(v.values())>0))
+        count = len(inputs["base"])
+        for part in parts:
+            original = expected[part["id"]]
+            compare({k:part.get(k) for k in original},original,name,"instance")
+            layers = part.get("layers")
+            section = inputs["sections"][part["component"]]
+            require(isinstance(layers,list) and len(layers)==1+len(section["thicknesses_mm"]))
+            count += len(layers)
+            for box in [part,*layers]:
+                require(isinstance(box,dict))
+                vector(box.get("size_mm"),True)
+                vector(box.get("origin_mm"))
+            compare(list(layers[0]["size_mm"][k] for k in "xyz"),section["core_mm"],name,"core_mm")
+        require(count==result["solid_count"])
+        vector(result.get("origin_mm"))
+        vector(result.get("envelope_mm"),True)
+        boxes = [*inputs["base"],*parts]
+        for axis in "xyz":
+            start = min(p["origin_mm"][axis] for p in boxes)
+            end = max(p["origin_mm"][axis]+p["size_mm"][axis] for p in boxes)
+            compare(result["origin_mm"][axis],start,name,"origin_mm")
+            compare(result["envelope_mm"][axis],end-start,name,"envelope_mm")
+        check_contacts({"parts":boxes},{"authority":"CALCULATED","note":"","contacts":result["contacts"]})
+    elif name == STRUCTURE:
+        require(result.get("status") in ("READY_FOR_REVIEW","REVIEW_CONTACTS","NEED_PARAMETERS","REVISE")
+                and result.get("authority")=="CONCEPT_ONLY" and result.get("production_release")=="NONE"
+                and result.get("machine_execution")=="DISABLED")
+        if result["status"]=="READY_FOR_REVIEW":
+            require(isinstance(result.get("parts"),list) and result["parts"]
+                    and isinstance(result.get("connections"),list) and "clearances" in result)
+    elif name in (NEST,REPLAY):
         check_nesting(name, inputs, result)
     elif name == SWEEP:
         check_sweeps(inputs, result)
@@ -242,7 +305,7 @@ def check_result(name, inputs, result):
 class CoreClient:
     def __init__(self, url, mode):
         match = re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})/?", url)
-        require(match and int(match[1]) <= 65535 and mode in ("compare", "http"), "CORE_INVALID_CONFIGURATION")
+        require(match and int(match[1]) <= 65535 and mode == "http", "CORE_INVALID_CONFIGURATION")
         self.port = int(match[1])
         self.mode = mode
 
@@ -330,7 +393,7 @@ class CoreClient:
         if chunk:
             yield chunk
 
-    def calculate(self, jobs, reference=None):
+    def calculate(self, jobs):
         """One capability snapshot and deadline across all phases of this proposal."""
         requests = [dict(algorithm=name, version=VERSIONS.get(name, VERSION), inputs=inputs) for name, inputs in jobs]
         self.require_methods(job["algorithm"] for job in requests)
@@ -341,11 +404,11 @@ class CoreClient:
             require(isinstance(items, list) and len(items) == len(chunk))
             for job, reply in zip(chunk, items):
                 route = self.methods[job["algorithm"]]["availability"]
-                receipts.append(self.verify(job, reply, route, reference))
+                receipts.append(self.verify(job, reply, route))
             require(batch.get("status") == "SUCCESS")
         return receipts
 
-    def verify(self, job, reply, route, reference):
+    def verify(self, job, reply, route):
         name, inputs = job["algorithm"], job["inputs"]
         require(isinstance(reply, dict) and reply.get("api") == API)
         require(reply.get("status") == "SUCCESS", "CORE_CALCULATION_FAILED", algorithm=name)
@@ -362,17 +425,20 @@ class CoreClient:
             require(backend.get("kind") == "native_cpp" and valid_hash(backend.get("binary_sha256")) and
                     isinstance(self.native_version, str) and backend.get("version") == self.native_version,
                     "CORE_BACKEND_MISMATCH", algorithm=name)
-        check_result(name, inputs, result)
-        if self.mode == "compare":
-            require(reference is not None, "CORE_REFERENCE_REQUIRED")
-            compare(result, reference(name, inputs), name)
+        try:
+            check_result(name, inputs, result)
+        except (KeyError,ValueError,IndexError,TypeError,ArithmeticError) as exc:
+            raise CalculationError("CORE_INVALID_RESPONSE",algorithm=name) from exc
         return {k: reply[k] for k in ("algorithm", "version", "input_sha256", "result_sha256", "result",
                                       "units", "backend", "assumptions", "knowledge_ids", "source") if k in reply}
 
 
 def configured():
-    url = os.environ.get("I2P_CORE_URL", "")
-    mode = os.environ.get("I2P_CORE_MODE", "compare" if url else "embedded")
-    if mode == "embedded":
-        return None
-    return CoreClient(url, mode)
+    return CoreClient(os.environ.get("I2P_CORE_URL") or "http://127.0.0.1:8765",
+                      os.environ.get("I2P_CORE_MODE", "http"))
+
+
+def compute(name, inputs):
+    """One isolated concept or geometry calculation without a panel journal."""
+    row, = configured().calculate([(name, inputs)])
+    return row["result"]

@@ -110,3 +110,12 @@ def scalar_or_feature(key, value):
     else:
         name_text(value, key, 180)
     return value
+
+
+def millimetres(value):
+    from decimal import Decimal
+    require(isinstance(value,str) and re.fullmatch(r"-?[0-9]{1,12}(?:[.][0-9]{1,24})?",value),
+            "bounded decimal millimetre string required")
+    result = Decimal(value)
+    require(abs(result)<=10**9, "dimension outside linear chain range")
+    return result

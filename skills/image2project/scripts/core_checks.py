@@ -1,21 +1,15 @@
 """Bind independent Core calculations to a staged panel model before journal publication."""
-from core_client import API, BEAM, CONTACT, FIT, MOTION, ROW, NEST, REPLAY, SWEEP, FLOOR, UNITS, CalculationError, compare, configured, digest
+from core_client import API, BEAM, CONTACT, FIT, MOTION, ROW, NEST, REPLAY, SWEEP, FLOOR, LAYERS, UNITS, CalculationError, configured, digest
 
 
-def probe(reference=None):
+def probe():
     client = configured()
     inputs = dict(span_mm=500, depth_mm=300, thickness_mm=18, total_load_N=20, elastic_modulus_MPa=3000)
-    if client:
-        client.require_methods(UNITS)
-        row, = client.calculate([(BEAM, inputs)], reference)
-        result = row["result"]
-        info = dict(mode=client.mode, api=API, engine_sha256=client.engine, backend=row["backend"]["kind"],
-                    available_methods=sorted(UNITS))
-    else:
-        if reference is None:
-            raise CalculationError("CORE_REFERENCE_REQUIRED")
-        result = reference(BEAM, inputs)
-        info = dict(mode="embedded")
+    client.require_methods(UNITS)
+    row, = client.calculate([(BEAM, inputs)])
+    result = row["result"]
+    info = dict(mode=client.mode, api=API, engine_sha256=client.engine, backend=row["backend"]["kind"],
+                available_methods=sorted(UNITS))
     if result["max_deflection_mm"] <= 0:
         raise CalculationError("COMPUTE_PROBE_FAILED")
     return info
@@ -25,47 +19,22 @@ def model_values(receipt):
     result = receipt["result"]
     if receipt["algorithm"] == ROW:
         return dict(positions_mm=list(map(float, result["positions_mm"])))
-    if receipt["algorithm"] in (CONTACT, FIT, MOTION, NEST, REPLAY, SWEEP, FLOOR):
+    if receipt["algorithm"] in (CONTACT, FIT, MOTION, NEST, REPLAY, SWEEP, FLOOR, LAYERS):
         return result
     values = {k: float(result[k]) for k in UNITS[receipt["algorithm"]]}
     return dict(result, **values)
 
 
-def offline():
-    """Lazy pinned replay for offline reviews and trial searches."""
-    from legacy_checks import reference
-    return PanelCalculations(None, reference)
-
-
 class PanelCalculations:
-    """One calculation session per proposal. Resolve a phase before its dependants run."""
+    """One HTTP session per proposal, including trial searches and replay."""
 
-    def __init__(self, client, reference):
-        self.client = client
-        self.reference = reference
+    def __init__(self):
+        self.client = configured()
         self.results = {}
         self.links = []
-        self.expected = {}
-
-    def local_result(self, name, inputs):
-        if name == MOTION:
-            # The pinned reference predates the standalone box-motion API.
-            from legacy_motion import evaluate
-            return evaluate(inputs)
-        if name in (SWEEP, FLOOR):
-            from legacy_checks import sweep, floor
-            return (sweep if name == SWEEP else floor)(inputs)
-        return self.reference(name, inputs)
-
-    def baseline(self, name, inputs):
-        result = self.local_result(name, inputs)
-        self.expected[digest([name, inputs])] = result
-        return result
 
     def run(self, jobs):
         """Targets stay on the desktop. Preserve one binding per use, even for equal jobs."""
-        if not self.client:
-            return [self.local_result(name, inputs) for _, name, inputs in jobs]
         pending = {}
         keys = []
         for target, name, inputs in jobs:
@@ -75,17 +44,11 @@ class PanelCalculations:
             keys.append(key)
             self.links.append(dict(target=target, result=key))
         if pending:
-            rows = self.client.calculate(pending.values(), self.baseline)
+            rows = self.client.calculate(pending.values())
             self.results.update(zip(pending, rows))
         # JSON may spell a native dimension as 864 while the panel model expects
         # 864.0. Keep raw receipt bytes reproducible and normalize only model values.
         return [model_values(self.results[key]) for key in keys]
-
-    def validate_limits(self, inputs, result, limit):
-        if limit and self.client and self.client.mode == "compare":
-            expected = self.expected[digest([BEAM, inputs])]
-            compare(result["max_deflection_mm"] > limit, expected["max_deflection_mm"] > limit,
-                    BEAM, "exceeds_limit")
 
     def bind(self, doc, report):
         if not self.results:

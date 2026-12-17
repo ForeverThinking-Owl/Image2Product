@@ -15,10 +15,9 @@ const manifest=await metadata('package.json')
 const lockFile='skills/image2project/scripts/desktop.lock.json'
 if(release.core.lock!==lockFile)throw Error('Unexpected desktop lock path')
 const {core}=await metadata(lockFile)
-if(core.protocol!==release.core.protocol || !/^[a-f0-9]{40}$/.test(core.commit) ||
-   !/^[a-f0-9]{64}$/.test(core.runtime_sha256) ||
-   manifest.devDependencies['image2project-core']!=='git+https://github.com/ForeverThinking-Owl/Image2Project-Core.git#'+core.commit) {
-  throw Error('Check the Core pin in package.json, RELEASE.json and '+lockFile)
+if(core.protocol!=='i2p-calculation/1' || core.protocol!==release.core.protocol ||
+   core.transport!=='http' || manifest.devDependencies.three!=='0.187.0') {
+  throw Error('Check the calculation protocol and offline viewer dependency')
 }
 function parts(value) {
   if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?$/.test(value))throw Error('Invalid release version')

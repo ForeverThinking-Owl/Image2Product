@@ -360,9 +360,9 @@ def viewer():
     """Reuse the exact offline Three.js core already pinned by the desktop distribution."""
     here = Path(__file__).resolve().parent
     from library import packaged_scripts
-    base = packaged_scripts()/"kernel"
+    base = packaged_scripts()
     lock = json.loads(read(here/"desktop.lock.json"))
-    assets = json.loads(read(base/"viewer.json",lock["files"]["viewer.json"]))["assets"]
+    assets = json.loads(read(base/"viewer.json",lock["resources"]["viewer.json"]))["assets"]
     source = "\n".join(read(here/name).decode().replace("\r\n","\n")
                        for name in ("production-detail.js","production-assembly.js","production-scene.js"))
     require("</script" not in source.lower())

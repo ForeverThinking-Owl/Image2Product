@@ -5,7 +5,7 @@ from decimal import Decimal
 import re
 
 from panel_contract import fields as _fields, name_text, finite, integer, require
-from core_checks import offline
+from core_checks import PanelCalculations
 from core_client import NEST, REPLAY, CalculationError
 from .material_plan import code
 from .design import fingerprint
@@ -323,7 +323,7 @@ def combine(plan,results,stock):
 
 
 def plan_for(ir,calculations=None):
-    calculations = calculations or offline()
+    calculations = calculations or PanelCalculations()
     values = {k:v["value"] for k,v in ir["facts"].items()}
     policy = dict(DEFAULT,**values.get("cutting",{}))
     rates = values.get("rates",{})

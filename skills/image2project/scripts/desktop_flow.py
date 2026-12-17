@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 from panel_contract import require, integer
-from core_checks import PanelCalculations, configured
+from core_checks import PanelCalculations
 from i2p_domain.project_engineering import differences
 from i2p_domain import engineering_review, experience_rules, panel_axes, project_coverage
 from i2p_domain.project_page import drawing
@@ -182,7 +182,9 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
         if result.get("next") in ("REVIEW","EXPORT_OR_EDIT"):
             result["next"] = "REVISE"
     if "construction" in doc:
-        result["construction"] = construction.expand(doc)
+        result["construction"] = construction.stored_view(doc)
+        if result["construction"] is None:
+            result["construction_warning"] = "Reconnect Core to rebuild this archived route view."
         if result["next"]=="COMPLETE_BRIEF":
             result.update(next="REVISE",questions=[])
     if ir.get("geometry"):
@@ -196,7 +198,7 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
         files.update({k:str(delivery/v) for k,v in project_quality.PATHS.items()})
         files.update({k:str(delivery/v) for k,v in project_audit.PATHS.items()})
     if check and "export_task" not in result:
-        project_audit.inspect(store,pin,doc,result,delivery,names,encode)
+        project_audit.inspect(store,pin,doc,result,delivery,names,encode,live=action in audit.QUERIES)
         if guided:
             result["arrangement"] = drawing(ir)
             result["target_review"] = target
@@ -225,7 +227,7 @@ class Proposal:
         return dict(self.design,created=created,image=image,initial_environment=environment)
 
 
-def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=False,reference=None):
+def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=False):
     """Validate a command against one locked desktop revision and stage its effects."""
     request,project_id,start = cmd.request,cmd.project_id,cmd.start
     action,text,command = cmd.action,cmd.text,cmd.digest
@@ -301,7 +303,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
         require(prior and prior["state"]=="REVIEWED", "Reuse needs a reviewed project")
         experience = dict(facts=prior["product_ir"]["facts"],identity=other.key+"/"+ref)
     # Reads, retries and stale requests have already returned.
-    calculations = PanelCalculations(configured(), reference)
+    calculations = PanelCalculations()
 
     def evaluate(facts, look=None):
         return engineering_review.calculate(facts, rules, look, calculations=calculations)

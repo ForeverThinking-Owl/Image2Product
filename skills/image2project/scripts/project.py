@@ -18,28 +18,6 @@ SPEC = json.loads(read(HERE/"desktop.lock.json"))
 LOCK = SPEC["core"]
 
 
-def kernel():
-    spec = SPEC
-    base = directory(packaged_scripts(), "kernel")
-    files = spec["files"]
-    # Reject extra modules, stale bytecode and links as well as modified dependencies.
-    found = set()
-    for path in base.rglob("*"):
-        require(not path.is_symlink() and path.resolve()==path,"INVALID_KERNEL_PATH")
-        if path.is_dir():
-            continue
-        name = path.relative_to(base).as_posix()
-        require(name in files,"UNEXPECTED_KERNEL_FILE")
-        try:
-            read(path,files[name])
-        except ValueError as exc:
-            raise ValueError("KERNEL_INTEGRITY_FAILED") from exc
-        found.add(name)
-    require(found==set(files),"INCOMPLETE_KERNEL")
-    sys.path.insert(0,str(base))
-    return base
-
-
 def summary(pin, doc):
     ir = doc["product_ir"]
     return dict(project_id=doc["project_id"],revision=doc["revision"],design_state=doc["state"],
@@ -113,12 +91,10 @@ def run(start,args,node):
     if not start and args.get("project_id")=="recent":
         return recent(args)
     check = not start and args.get("project_id")=="environment"
-    base = kernel()
     from session import Session
     from journal import Desktop
     import panel_cad as component_cad
     from core_checks import probe
-    from legacy_checks import reference as embedded
 
     configuration = dict(pythonPath=sys.executable,cadPythonPath=os.environ.get("I2P_CAD_PYTHON",""))
     env = dict(schema_version="i2p-project-environment/1.0",node=node,storage="local",cad="unchecked")
@@ -127,7 +103,7 @@ def run(start,args,node):
         with tempfile.TemporaryFile(dir=ROOT) as f:
             f.write(b"ok")
             f.flush()
-        env["calculation"] = probe(embedded)
+        env["calculation"] = probe()
         env.update(ok=True,core=LOCK,workspace_writable=True,engineering="local",cad=component_cad.probe(configuration))
         return env
     guided = args.pop("view","guided")
@@ -139,8 +115,8 @@ def run(start,args,node):
         if "csv" in args["inspection"].get("acquisition",{}):
             from inspection import prepare_csv
             args = prepare_csv(ROOT,args)
-    runtime = json.loads(read(base/"viewer.json"))
-    dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided",embedded).dispatch
+    runtime = json.loads(read(packaged_scripts()/"viewer.json",SPEC["resources"]["viewer.json"]))
+    dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided").dispatch
     import geometry_review as geometry
     action = geometry.ACTIONS.get(str(args.get("reply","")).strip().lower())
     if action:
@@ -158,8 +134,8 @@ def run(start,args,node):
                                       engineering_review="PANEL_SUBMODEL_ONLY",audit="PANEL_SUBMODEL_ONLY")
         result["engineering_status"] = "SOLID_REVIEW_PENDING"
         if action:
-            require(doc["desktop_core"]==LOCK,"Review with the pinned Core runtime")
-            current = geometry.generate(store,doc,pin,base,configuration,action)
+            require(doc["desktop_core"]==LOCK,"Rebuild the archived design with the current calculation protocol")
+            current = geometry.generate(store,doc,pin,action)
         else:
             try:
                 report,assets = geometry.local_consent.geometry_report(store.folder,pin,doc)
@@ -209,7 +185,9 @@ if __name__=="__main__":
     try:
         result = run(**json.loads(sys.stdin.buffer.read()))
     except CalculationError as exc:
-        result = dict(ok=False, error=str(exc), next="CHECK_CORE", calculation=dict(status="PENDING", **exc.context))
+        result = dict(ok=False, error=str(exc), next="CHECK_CORE", calculation=dict(status="PENDING", **exc.context),
+                      instruction="Check the separate Core service and I2P_CORE_URL (default http://127.0.0.1:8765). "
+                                  "Use HTTP mode. For solid generation start Core with --cad-python.")
     except (ValueError,KeyError,TypeError,AttributeError,OSError,ImportError,IndexError) as exc:
         result = dict(ok=False,error=(str(exc) if isinstance(exc,ValueError) else type(exc).__name__) or "INVALID_LOCAL_RECORD")
     sys.stdout.buffer.write(json.dumps(result,ensure_ascii=False,allow_nan=False).encode())

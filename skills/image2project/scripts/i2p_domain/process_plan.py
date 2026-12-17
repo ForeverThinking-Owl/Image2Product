@@ -2,17 +2,18 @@
 from collections import defaultdict
 from decimal import Decimal
 import json
-from library import packaged_scripts
+from pathlib import Path
+from graphlib import TopologicalSorter, CycleError
+import heapq
 
 from core_client import BLANK, compare
 from panel_contract import fields, finite, require
 from panel_policy import EDGES
-from i2p_math.manufacturing.process import topological_order
 from .design import fingerprint
 from .design_requirements import BASE
 from .material_plan import code, exact, known_text
 
-BOOK = json.loads((packaged_scripts()/"kernel/i2p_domain/process_catalog.json").read_text(encoding="utf-8"))
+BOOK = json.loads(Path(__file__).with_name("process_catalog.json").read_text(encoding="utf-8"))
 LIMITS = dict(BASE, schema_version=BOOK["schema_version"], limitations=BOOK["limitations"],
               cam="DISABLED", purchasing="DISABLED", physical_qualification="NOT_ESTABLISHED")
 MAX_STEPS = 512
@@ -147,8 +148,18 @@ def panel_route(request, calculations):
         add("assembly", "ASSEMBLE", list(parts), size, tails.values())
         add("final", "INSPECT", list(parts), size, ["assembly"])
     model = dict(parts=rows, envelope_mm=size, accessories=[], upstream=None, issues=issues)
-    order, cycles = topological_order(steps)
-    if cycles:
+    # Stable operation IDs break ties between concurrently ready workshop steps.
+    sequence = TopologicalSorter({key:row["predecessors"] for key,row in steps.items()})
+    order = []
+    try:
+        sequence.prepare()
+        ready = []
+        while sequence.is_active():
+            for key in sequence.get_ready():
+                heapq.heappush(ready,key)
+            order.append(heapq.heappop(ready))
+            sequence.done(order[-1])
+    except CycleError:
         issues.append(finding("FAIL", "PROCESS_PRECEDENCE_CYCLE", "route", "Review added precedence constraints."))
     status = verdict(issues)
     pin = fingerprint(dict(book=BOOK, request=request, source=None, model=model, operations=steps, order=order))

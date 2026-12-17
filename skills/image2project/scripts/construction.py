@@ -72,7 +72,7 @@ def validate_detail(route, parts, model):
     require(cost<=100000,"Reduce the number of motion samples or moving parts")
 
 
-def route_model(route, features, ir):
+def route_model(route, features, ir, topology=None):
     require(label(route["strategy"]) and label(route["tradeoff"]), "Explain the route and trade-off")
     parts = rows(route["parts"], ("id","features","function","material","process","fixed","geometry"), 1, 64, ("machining","color"))
     joints = rows(route["joints"], ("id","parts","method"), 0, 128, ("fit",))
@@ -89,7 +89,7 @@ def route_model(route, features, ir):
                              and set(p["parts"]) <= set(order[:i+1])]) for i,k in enumerate(order)]
     counts = {k:dict(observed=f["count"], proposed_parts=len(links[k]))
               for k,f in features.items() if "count" in f and f["count"]!=len(links[k])}
-    model = resolve(parts,joints,ir,features)
+    model = resolve(parts,joints,ir,features,topology)
     validate_detail(route,parts,model)
     return dict(model, feature_parts=links, review_counts=counts, assembly=assembly)
 
@@ -204,9 +204,9 @@ def impact(route, model, previous):
                 features=[k for k,ids in model["feature_parts"].items() if changed.intersection(ids)])
 
 
-def project(spec, doc):
+def project(spec, doc, topology=None):
     features = {r["id"]:r for r in doc["design_target"]["features"]}
-    return {r["id"]:route_model(r,features,doc["product_ir"]) for r in spec["routes"]}
+    return {r["id"]:route_model(r,features,doc["product_ir"],topology[r["id"]] if topology is not None else None) for r in spec["routes"]}
 
 
 def expand(doc):
@@ -215,9 +215,18 @@ def expand(doc):
     if "models" in study:
         return study
     require(study["panel_model_sha256"]==digest(panel_inputs(doc["product_ir"])), "Construction model changed")
-    models = project(study["spec"],doc)
-    require(digest(models)==study["projection_sha256"], "Construction projection changed. Check the pinned runtime")
+    models = project(study["spec"],doc,study.get("topology"))
+    require(digest(models)==study["projection_sha256"], "Construction projection changed. Recheck this revision")
     return dict(study,models=models)
+
+
+def stored_view(doc):
+    """Only old revisions may need live graph reconstruction. Edits still call expand."""
+    from core_client import CalculationError
+    try:
+        return expand(doc)
+    except CalculationError:
+        return None
 
 
 def record(doc, old, request, store, pin):
@@ -279,7 +288,9 @@ def record(doc, old, request, store, pin):
         doc["turn"] = dict(doc["turn"])
         doc["turn"].pop("construction")
         doc["turn"]["construction_sha256"] = digest(spec)
-    doc["construction"] = dict(spec=spec, projection_sha256=digest(models), status="ENGINEERING_DRAFT" if promoted else "PROPOSAL_ONLY",
+    doc["construction"] = dict(spec=spec,projection_sha256=digest(models),
+        topology={key:model["topology"] for key,model in models.items()},
+        status="ENGINEERING_DRAFT" if promoted else "PROPOSAL_ONLY",
         revision=doc["revision"], panel_model_sha256=digest(doc["product_ir"]),
         impact=impact(routes[selected],models[selected],previous),
         pending=pending)

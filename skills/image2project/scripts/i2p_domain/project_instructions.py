@@ -1,7 +1,7 @@
 """Printable instructions and a numbered, illustrative separation of the reviewed panels."""
 from html import escape
 from itertools import product
-from i2p_math.precision import format_number as fmt
+from display import format_number as fmt
 
 SCOPE = ("Nominal panels, one straight insertion at a time. Hold the base and support every loose panel. "
          "Verify stability, actual connectors, tool handling, fits and retention separately. No production release.")
