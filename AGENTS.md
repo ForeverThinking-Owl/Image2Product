@@ -1,5 +1,11 @@
 # Image2Project — repository instructions
 
+## Scope and completion
+
+- For a question or review, inspect the relevant evidence without changing project state. For implementation, verify the requested outcome against the affected contract. When challenged, recheck assumptions against the current source and observed results.
+- Repository maintenance and operating a customer project have different scopes. Read the shared Skill as a contract during maintenance. Do not initialize a workspace, create a design or call a provider to review instructions.
+- If a check is blocked, finish independent checks and identify the missing evidence. Distinguish static inspection, simulated fixtures and live host results. Do not replace a requested output without agreement.
+
 ## Commit review
 
 Follow [What to commit](README.md#what-to-commit). Stage explicit paths for one change. Review the entire staged diff and file list, including new files, for private data and unrelated work. Run `git diff --cached --check` and `git ls-files --cached --ignored --exclude-per-directory=.gitignore`. Investigate every path reported by the second command, including files already tracked. Do not use blanket staging or bypass ignore rules. Keep logs, drafts and one-off evidence outside Git.
@@ -34,7 +40,7 @@ After review repeat the inputs and reviewed_plan_sha256 with i2p_industry_build.
 
 Keep product discovery read-only and driven by the shared discovery.json vocabulary. Separate declared host capabilities, provider readiness and actual user permissions. Validate subject-local evidence, source identity and selection. Use i2p_product_analysis to guide the next step. Never use a discovery result as proof of recognition, dimensions, a reviewed revision or permission to execute. See [subject selection](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md#from-an-image-to-a-proposed-structure).
 
-- Separate image observation from structural design. If the host reports only partial evidence, use industry requirements and preflight findings to request the missing observations. If it cannot see the source, use actual user observations where supported or leave recognition incomplete. Keep proposed parts and connections distinct from visible facts. Do not force an unsupported product into an existing profile.
+- Separate image observation from structural design. If the host reports only partial evidence, use industry requirements and preflight findings to request the missing observations. If it cannot see the source, leave image recognition incomplete and request a visible attachment. Use user observations only on a supported path the user chose. Keep proposed parts and connections distinct from visible facts. Do not force an unsupported product into an existing profile.
 - Use the host multimodal model (or actual user observations) for recognition, semantic parts, and reliable pixel annotations. Do not introduce a required local detector, duplicate vision model, or OpenCV dependency. For cabinet reference fitting, provide annotation_context with original raster identity and limitations where supported; omit uncertain landmarks rather than fabricating coordinates. Numerical rectification checks are not visual recognition or measurement accuracy.
 - Recompute only unconfirmed generated-shape suggestions when the anchor changes. Retain independent user, source and previous reviewed values unless explicitly edited. The parameter form requires stale suggestions to be refreshed or consciously kept before export.
 
@@ -70,6 +76,6 @@ Keep product discovery read-only and driven by the shared discovery.json vocabul
 
 ## Repository maintenance
 - Keep engine/, native/, src/, requirements/ and assets/ in Image2Project-Core. Consume the pinned package and never commit a second copy here. See [the desktop build](docs/PROJECT-STRUCTURE.md#desktop-build). Keep host-specific adapter source under platforms/ and required host discovery manifests at the root. DSH installs from the self-contained generated dist/dsh-image2project/ folder; never check in copied core source or build outputs.
-- One tool composition root, one shared Skill. Run npm run sync:dsh-skill after editing Skill or workflow. Avoid duplicate core implementations per host.
+- One tool composition root, one shared Skill. After editing the shared Skill or workflow, run `npm run sync:dsh-skill` and `node scripts/sync-dsh-skill.mjs --check`. Check reference anchors in the shared and bundled versions. Keep the generated file with its source change. Compare the same representative requests before and after instruction changes, including a request that should skip the Skill, a read-only review, an image start and a revision-bound edit. Avoid duplicate core implementations per host.
 - Keep only current product source, required resources, operational configuration, build/package tooling and current documentation. Review platform-specific dependency locks under Image2Project-Core/requirements/. Build and verify the actual runtime outside the tracked repository. Do not keep development-history documents, standalone test code, example run data or obsolete experiments in the source tree.
 - Update the README execution checklist only when the stated completion criteria are met. Update VERSION, RELEASE.json and all package/plugin manifests together. Report actual verification scope and limitations. Do not publish or claim production readiness without the required engineering validation.
