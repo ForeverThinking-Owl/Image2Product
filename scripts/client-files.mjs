@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto'
 
 export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
 const local = [
-  'assembly_fit.py','brief.py','brief_constraints.py','cad_checks.py','cad_tools.py','calculation_view.py',
+  'assembly_fit.py','assembly_views.py','visual_raster.py','visual_review.py','brief.py','brief_constraints.py','cad_checks.py','cad_tools.py','calculation_view.py',
   'candidate_geometry.py','candidates.py','catalog.json','client-digest.mjs',
   'collaborative_review.py','concept_view.py','concepts.py','construction.py','construction_view.py',
   'contribute.py','core_checks.py','core_client.py','core_service.py','decision.py','decision_view.py',

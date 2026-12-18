@@ -216,6 +216,12 @@ def review_data(doc,pin,geometry,report,meshes):
     values.update(assess_design(geometry,target["features"],report,target["acceptance"]["goals"]+comparators))
     from reference_review import review_reference
     report["reference"] = review_reference(geometry,report,meshes)
+    comparison = doc["turn"].get("construction_edit",{}).get("visual_review")
+    if comparison:
+        report["reference"].update(visual_acceptance="HOST_COMPARED",host_comparison=comparison)
+        for item in report["reference"]["annotations"]:
+            if item["feature"] in comparison["notes"]:
+                item["status"] = "HOST_COMPARED"
     # Match Core's STEP bounding-box comparison for numerical noise only.
     report["geometry_epsilon_mm"] = 1e-5
     report["goals"] = [evaluate_goal(g,values,epsilon_mm=report["geometry_epsilon_mm"])
@@ -386,7 +392,7 @@ def verify_extents(part, measured):
             require(same_bounds(box,limit), "Solid extent mismatch: "+part["id"])
 
 
-def build(doc,pin,*,trial=False):
+def build(doc,pin,*,trial=False,preview=False):
     validate(doc)
     geometry = doc["product_ir"]["geometry"]
     require(geometry["sha256"]==digest({k:v for k,v in geometry.items() if k!="sha256"}),"Geometry identity mismatch")
@@ -433,8 +439,10 @@ def build(doc,pin,*,trial=False):
     check_step(report,measured,members)
     meshes = check_glb(files["model.glb"],dict(members=members),report,max_bytes=LOCAL_GLB_BYTES,max_triangles=400000)
     review_data(doc,pin,geometry,report,meshes)
+    from assembly_views import silhouettes
+    report["assembly_views"] = silhouettes(meshes)
     if trial:
-        return report,{}
+        return report,meshes if preview else {}
     views = projections(files["views.json"])
     require(set(views)=={"Front","Right","Top"}, "Wrong projection inventory")
     svg = drawing(report,views)
@@ -504,12 +512,13 @@ def summary(report,files):
                 envelope_mm=report["envelope_mm"],pending=report["pending"],files=files)
 
 
-def candidate_report(doc,pin,geometry):
+def candidate_report(doc,pin,geometry,*,preview=False):
     """Measure a candidate in memory without making it the engineering authority."""
     from geometry_contract import binding
     trial = dict(doc,product_ir=dict(doc["product_ir"],geometry=geometry))
     trial["geometry_contract"] = binding(trial)
-    return build(trial,pin,trial=True)[0]
+    result = build(trial,pin,trial=True,preview=preview)
+    return result if preview else result[0]
 
 
 def inspect_design(store,pin,doc,key,*,preflight=False):
@@ -587,7 +596,11 @@ def inspect_design(store,pin,doc,key,*,preflight=False):
             "or an untagged free bridge part, new_joint and two methods in endpoint order. "
             "Use extend_cover with the cover ID, new id and method for measured front and rear gaps. "
             "Include route, reason and a fresh request_id on edits. Use no request_id on reads.")
-        if not failed:
+        from visual_review import marked
+        if candidate and not failed and marked(target):
+            answer.update(next="VISUAL_REVIEW",
+                instruction="Reread the original independently and request geometry visual with visual_check before promotion.")
+        elif not failed:
             answer["instruction"] = ("Verify the projected contours against the original before promotion." if candidate
                                      else "Compare the measured model with the original. Report pending checks.")
         if answer["coordination"]["blocked_pairs"]:
@@ -730,7 +743,7 @@ def prepare_edit(store,old,doc):
     before = None
     if (store.folder/("review-geometry-"+parent)).exists():
         before,_ = local_consent.geometry_report(store.folder,parent,old)
-    if not before or "reference" not in before or "locked_features" not in before or (
+    if not before or "assembly_views" not in before or "reference" not in before or "locked_features" not in before or (
             "storage_litres" in before and "capacity" not in before):
         before,_ = build(old,parent)
     edit = doc["turn"].get("construction_edit",{})
@@ -744,13 +757,22 @@ def protect_edit(store,before,doc,pin):
         return
     after,assets = build(doc,pin)
     edit = doc["turn"].get("construction_edit",{})
-    check_repair(before,after,edit)
+    check_repair(before,after,edit,promoted=True)
     snapshot(store,doc,pin,"review",after,{k:assets[k] for k in ("index.html","checks.json")})
 
 
-def check_repair(before,after,edit):
+def check_repair(before,after,edit,*,promoted=False):
     fitting = bool({"refit","repair_joint","extend_cover"} & edit.keys())
     failed = regressions(before,after,reconfigure="front_modes" in edit,fitting=fitting)
+    repairing = fitting or bool({"replacements","delta_mm","quaternion_wxyz","front_modes","box_depth_mm"} & edit.keys())
+    ref = before["reference"]
+    if promoted and repairing and (any(a.get("visual") for a in ref["annotations"]) or
+                                   any("photo_px" in q for q in ref["checks"])):
+        from assembly_views import difference
+        shifts = difference(before["assembly_views"],after["assembly_views"])
+        for view,row in shifts.items():
+            if row["review"]:
+                failed.append(f"Assembly {view} silhouette changed {row}. Keep additions within the visible profile or revise the candidate.")
     if "refit" in edit:
         valid = {j["id"] for j in after["interfaces"] if j["status"]=="DATUM_MET"
                  and j.get("contact_mm2",0)>1e-5 and j["gap_mm"]<=1e-5}

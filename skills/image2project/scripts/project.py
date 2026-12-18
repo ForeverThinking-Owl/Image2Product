@@ -133,6 +133,17 @@ def run(start,args,node):
     dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided").dispatch
     import geometry_review as geometry
     action = geometry.ACTIONS.get(str(args.get("reply","")).strip().lower())
+    if not start and str(args.get("reply","")).strip().lower() in ("reference visual","geometry visual"):
+        from visual_review import view
+        require(set(args)-{"visual_check"}=={"project_id","expected_revision","selection","reply"}
+                and type(args["expected_revision"]) is int,"Use guide.resume, visual reply and optional visual_check only")
+        store = Desktop(ROOT,args["project_id"])
+        with store.locked():
+            pin,doc = store.load()
+            require(doc and doc.get("selection") and doc["selection"]==args["selection"]
+                    and doc["revision"]==args["expected_revision"],"Refresh the selected revision")
+            return view(store,WORKSPACE,pin,doc,args.get("visual_check"),args["reply"].strip().lower()=="geometry visual")
+    require("visual_check" not in args,"Use visual_check only with reference visual or geometry visual")
     query = re.fullmatch(r"geometry (inspect|preflight)(?: ([A-Za-z][A-Za-z0-9_-]{0,31}))?",
                          str(args.get("reply","")).strip(),re.I)
     if query:
@@ -207,7 +218,7 @@ def run(start,args,node):
             result["audit"] = result["engineering_review"]
             result["next"] = "REVISE" if current["findings"] or current["status"]!="REVIEW_REQUIRED" else "REVIEW"
             result["files"]["engineering_review"] = current["files"]["checks.json"]
-            result["review_scope"].update(visual_acceptance="PENDING_HOST_COMPARISON",
+            result["review_scope"].update(visual_acceptance=current["reference"]["visual_acceptance"],
                 measured_functions=current["function_counts"],lineage=current.get("lineage"),
                 trace_status=[c["status"] for c in (current.get("reference") or {}).get("checks",[])])
             result["counts"].update(solids=current["step_solids"],goals=len(current["goals"]),

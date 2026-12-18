@@ -99,9 +99,13 @@ export async function serve(runtime, input = process.stdin, output = process.std
         const paging = runtime.desktop && p.name === 'i2p_project_continue' &&
           typeof args.reply === 'string' && args.reply.startsWith('result page ')
         const value = paging ? results.page(args) : await runtime.call(p.name, args, controller.signal)
+        const images = runtime.desktop && p.name === 'i2p_project_continue' &&
+          /^(reference|geometry) visual$/i.test(args.reply?.trim?.()) && Array.isArray(value?.images_png) ? value.images_png : []
+        if (images.length) delete value.images_png
         const result = runtime.desktop ? results.compact(value) : value
         const isError = result?.ok === false && ('error' in result || 'errors' in result)
         const payload = { content: [{ type: 'text', text: JSON.stringify(result) }], isError }
+        for (const data of images) payload.content.push({ type: 'image', mimeType: 'image/png', data })
         if (supported.indexOf(version) < 2 && isObject(result)) payload.structuredContent = result
         return reply(id, payload)
       } catch (e) {

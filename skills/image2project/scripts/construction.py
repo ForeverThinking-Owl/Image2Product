@@ -215,7 +215,7 @@ def apply_edit(spec, edit, store, pin, old, report=None):
         spec.update(selected=edit["select"], reason=edit["reason"])
         return spec
     if "promote" in edit:
-        exact(edit, ["promote"])
+        exact(edit, ["promote"]+(["visual_review"] if "visual_review" in edit else []))
         require(edit["promote"]==spec["selected"] and "geometry" not in old["product_ir"],
                 "Promote the selected route once on this revision")
         return spec
@@ -358,7 +358,21 @@ def record(doc, old, request, store, pin):
     edit = request.get("construction_edit",{})
     promoted = bool(old and old["product_ir"].get("geometry"))
     baseline = None
-    if "construction" in request:
+    if "retrace" in edit:
+        from visual_review import retrace
+        retrace(doc,old,edit)
+        if "sliding_storage" in edit:
+            require(not previous or ("bank" in previous["spec"] and
+                    not any(p["fixed"] for route in previous["spec"]["routes"] for p in route["parts"])),
+                    "Keep fixed geometry on a retrace")
+            spec = {"sliding_storage":edit["sliding_storage"]}
+        elif previous:
+            require(not any("seams_mm" in change for change in edit["retrace"].values()),
+                    "Rebuild the bank with sliding_storage when changing design seams")
+            spec = deepcopy(previous["spec"])
+        else:
+            return
+    elif "construction" in request:
         require(not previous, "Edit the existing construction separately")
         spec = deepcopy(request["construction"])
     elif "construction_edit" in request:
@@ -408,7 +422,11 @@ def record(doc, old, request, store, pin):
         require(all(m["feature_parts"][ref] for m in models.values()),"Missing locked feature "+ref)
     for k,route in routes.items():
         prior = previous.get("models",{}).get(k)
-        if prior and not baseline and not (promoted and old["product_ir"].get("geometry")):
+        if prior and "sliding_storage" in edit:
+            require(prior["shapes"].keys()<=models[k]["shapes"].keys(),
+                    "Rebuild would discard existing parts. Restore the pre-repair candidate first.")
+        # A regenerated bank is a new candidate. Require solid preflight in its visual review.
+        if prior and "sliding_storage" not in edit and not baseline and not (promoted and old["product_ir"].get("geometry")):
             old_pairs = {tuple(pair) for pair in prior["screen"]["potential_overlaps"]}
             for pair in models[k]["screen"]["potential_overlaps"]:
                 require(tuple(pair) in old_pairs,
@@ -459,8 +477,11 @@ def record(doc, old, request, store, pin):
             invalid = datum_issues(geometry)
             require(not invalid,"Resolve local datum conflicts before promotion: "+", ".join(j["id"] for j in invalid[:12])+
                     ". Use geometry preflight then refit with world_point_mm, or bridge a measured gap.")
+            from visual_review import confirm, marked
+            if marked(doc["design_target"]) or "visual_review" in edit:
+                confirm(store,pin,doc["design_target"],geometry,edit.get("visual_review"))
             freedom = freedoms(geometry)
-            if any(all(freedom[k]=="FIXED" for k in pair) for pair in model["screen"]["potential_overlaps"]):
+            if "visual_review" not in edit and any(all(freedom[k]=="FIXED" for k in pair) for pair in model["screen"]["potential_overlaps"]):
                 # Envelopes alone cannot establish interference on a traced or curved member.
                 from geometry_review import candidate_report
                 report = candidate_report(old,pin,geometry)
@@ -474,7 +495,7 @@ def record(doc, old, request, store, pin):
         doc["delta"]["geometry"] = dict(sha256=geometry["sha256"],parts=doc["construction"]["impact"]["changed_parts"])
 
 
-GUIDANCE = ("Use guide.resume with reply geometry preflight before promotion. Resolve failed datums and clashes before locking. Use geometry inspect PART_ID for shape, fit and locks. "
+GUIDANCE = ("Use guide.resume with reply geometry preflight before promotion. Resolve failed datums and clashes before locking. Use geometry inspect PART_ID for shape, fit and locks. Recheck the original independently and request geometry visual with visual_check. "
             "Use construction_edit to revise or promote the selected route before geometry review.")
 
 

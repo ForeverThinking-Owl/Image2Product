@@ -74,18 +74,27 @@ function constructionInputs(list,resume,label){
     record({scale_basis:label,selected:id,reason:label,routes:arrayOf(route,1,3)})],
     description:'For sliding bins prefer {sliding_storage:{scale_basis,depth_mm,...}} with one traced front_zone and handle_counts. Slide uses pocketed boxes on bottom guides. Describe measured net depth, travel and mounting from geometry_review.storage. Include observed cap, feet and rear_profiles. Otherwise use band for each traced front and XY recess for each real drawer or raised tray. Move a drawer, its front and handles together far enough to expose the opening. Use a request ID. Give ordered parts, connected joints and local mm coordinates. Compare distinct routes. Study geometry cannot authorize engineering delivery.'}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.construction=construction
-  resume.inputSchema.properties.construction=construction
   const replace=record({route:id,replacements:arrayOf(record({id,geometry}),1,64)})
   replace.properties.motions=motions
   const translation=record({route:id,part:id,delta_mm:xyz})
   translation.properties.frame={...id,description:'Fixed reference part ID. Give delta_mm in its local solid axes. Omit for world XYZ.'}
   translation.properties.companions={...replace.properties.replacements,description:'Only directly attached free parts that need reshaping. All other independent parts are protected.'}
+  const marks=list.find(t=>t.name==='i2p_project_start').inputSchema.properties.design_target.properties.features.items.properties
+  const observations={type:'object',minProperties:1,maxProperties:32,additionalProperties:{
+    type:'object',additionalProperties:false,minProperties:1,properties:{photo_trace:marks.photo_trace,visual:marks.visual}}}
+  resume.inputSchema.properties.visual_check={...observations,description:'For reference visual or geometry visual. Map feature IDs to fresh photo_trace or visual using the same source pixel frame. Reobserve independently of design coordinates.'}
+  resume.inputSchema.properties.construction=construction
+  const retrace=record({reason:label,retrace:{...observations,additionalProperties:{
+    ...observations.additionalProperties,properties:{...observations.additionalProperties.properties,seams_mm:marks.seams_mm}}}})
+  retrace.properties.sliding_storage={$ref:'#/properties/construction/oneOf/0/properties/sliding_storage'}
+  const promote=record({promote:id})
+  promote.properties.visual_review=record({view_id:{type:'string',pattern:'^[a-f0-9]{64}$'},notes:{type:'object',additionalProperties:{...label,maxLength:480}}})
   const refit=record({route:id,reason:label,refit:arrayOf(record({id,world_point_mm:xyz}),1,128)})
   refit.properties.replacements=replace.properties.replacements
   const bridge=record({route:id,reason:label,repair_joint:id,bridge:part,new_joint:id,methods:arrayOf(label,2)})
   bridge.properties.contact_points_mm={...arrayOf(xyz,2),description:'For an existing point fit only. Two world contact points in endpoint order. Retains the original tolerance.'}
   resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
-    record({route:id,reason:label,repair_joint:id,replace_endpoint:id,anchor:id,method:label}),
+    promote,retrace,record({route:id,reason:label,repair_joint:id,replace_endpoint:id,anchor:id,method:label}),
     bridge,refit,
     record({route:id,reason:label,extend_cover:id,id:{...id,maxLength:29},method:label}),
     translation,record({route:id,part:id,material:label,process:label}),
@@ -94,16 +103,16 @@ function constructionInputs(list,resume,label){
     record({route:id,front_modes:modes,box_depth_mm:inside,reason:label}),
     replace,
     record({route:id,part:id,machining}),record({route:id,motions}),
-    record({select:id,reason:label}),record({promote:id}),record({route:id,part:id,quaternion_wxyz:quaternion}),
+    record({select:id,reason:label}),record({route:id,part:id,quaternion_wxyz:quaternion}),
     record({restore_revision:{type:'integer',minimum:1}})],
-    description:'One revision with selection and request ID. For a failed static contact use repair_joint with a new anchor or untagged bridge and two joint methods. For measured front or rear gaps use extend_cover with a new id and method. Use refit with assembly points and optional linked replacements. Never relax tolerance. Submit linked replacements and optional full motions together. Promoted edits reject regressions before saving. Promote the selected route to Product IR with promote, or rotate or translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}
+    description:'One revision with selection and request ID. For corrected observations send retrace keyed by feature ID and reason. Include sliding_storage to regenerate changed seams_mm. For marked designs include visual_review with promote, using the current view_id and distinct notes for all required_notes. For a failed static contact use repair_joint with a new anchor or untagged bridge and two joint methods. For measured front or rear gaps use extend_cover with a new id and method. Use refit with assembly points and optional linked replacements. Never relax tolerance. Submit linked replacements and optional full motions together. Promoted edits reject regressions before saving. Promote the selected route to Product IR with promote, or rotate or translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}
 }
 export function desktopTools(){
   const list=structuredClone([...tools,fieldTool])
   const resume=list.find(t=>t.name==='i2p_project_continue')
   const start=list.find(t=>t.name==='i2p_project_start')
-  start.description='Image2Project: design from a reference image with host vision. Recount the visible zones and handles independently. Use front_zone with seams_mm for shaped fronts, for sliding storage use construction.sliding_storage, run geometry preflight, resolve conflicts, then construction_edit.promote=Slide and reply geometry review. '+start.description
-  resume.description='Image2Project: continue or review an editable design. Read only with reply geometry inspect or geometry inspect PART_ID plus project_id, expected_revision and selection. Run reply geometry preflight on the candidate before promotion. Append PART_ID for measured contacts. Review fixed conflicts, assembly coordinates and motion before locking. Do not inspect installed files. For traced sliding bins use construction.sliding_storage, preflight, correct, promote Slide and request geometry review. Read large results via result_pages.read. Repair geometry findings and rerun geometry review after edits. '+resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
+  start.description='Image2Project: design from a reference image with host vision. Recount the visible zones and handles independently. Use front_zone with seams_mm for shaped fronts, for sliding storage use construction.sliding_storage, run geometry preflight, resolve conflicts, compare geometry visual and promote with visual_review, then request geometry review. '+start.description
+  resume.description='Image2Project: read reference visual then geometry visual with visual_check. Compare native MCP images before promote with visual_review. Use construction_edit.retrace before promotion. Read only with reply geometry inspect or geometry inspect PART_ID plus project_id, expected_revision and selection. Run reply geometry preflight on the candidate before promotion. Append PART_ID for measured contacts. Review fixed conflicts, assembly coordinates and motion before locking. Do not inspect installed files. For traced sliding bins use construction.sliding_storage, preflight, correct, promote Slide and request geometry review. Read large results via result_pages.read. Repair geometry findings and rerun geometry review after edits. '+resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
   resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.proposal_mode={
     type:'string',enum:['host'],

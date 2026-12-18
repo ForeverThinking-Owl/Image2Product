@@ -8,7 +8,7 @@ Keep only files needed to build, run, maintain or explain the product. Keep pers
 
 ## Connect a desktop agent
 
-Use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). Verify the supplied installer against its trusted receipt. After authorization, connect one host. Use the host’s own model selection. The first image-to-design acceptance run targets WorkBuddy with DeepSeek. The example below connects WorkBuddy.
+Use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). For image markup and candidate review, install Pillow 9.1+ in the selected Python environment. Verify the supplied installer against its trusted receipt. After authorization, connect one host. Use the host’s own model selection. The first image-to-design acceptance run targets WorkBuddy with DeepSeek. The example below connects WorkBuddy.
 
 ~~~sh
 node Image2Project-G44.mjs --verify
