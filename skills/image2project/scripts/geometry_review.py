@@ -245,7 +245,12 @@ def review_data(doc,pin,geometry,report,meshes):
         require(check["met"],"Translation violates the locked shape, position or reference frame")
     if report["findings"] and report["status"]=="REVIEW_REQUIRED":
         report["status"] = "DESIGN_REVISION_REQUIRED"
-    report["pending"].append("HOST_VISUAL_COMPARISON")
+    if not comparison:
+        report["pending"].append("HOST_VISUAL_COMPARISON")
+    if report["reference"]["risks"]:
+        report["pending"].append("REFERENCE_DIFFERENCES")
+    if not report["reference"]["source_bound"] and any(a["visual"] for a in report["reference"]["annotations"]):
+        report["pending"].append("REFERENCE_SOURCE")
     changes = doc.get("revision_changes")
     report["revision_changes"] = dict(changes) if changes else None
     if changes and "previous_capacity" in changes and "capacity" in report:
@@ -492,6 +497,7 @@ def assessment(report):
                 geometry_sha256=report["geometry_sha256"],findings=report["findings"],
                 pending=report["pending"],production_release="NONE",goals=report["goals"],
                 prior_goals=(report.get("lineage") or {}).get("prior_goals",[]),
+                visual_risks=report["reference"].get("risks",{}),
                 visual=report["reference"]["visual_acceptance"],source_bound=report["reference"]["source_bound"],
                 incomplete_contours=[r["feature"] for r in report["reference"].get("contours",[])
                                      if not r.get("sample_rows") or r.get("matched_rows")!=r["sample_rows"]],
@@ -598,7 +604,7 @@ def inspect_design(store,pin,doc,key,*,preflight=False):
         answer.update(next="REVISE" if failed else "PROMOTE" if candidate else "REVIEW",
                       coordination=coordination,review=assessment(report),
                       covers=report["covers"],functions=report["function_counts"],
-                      front_checks=report["reference"]["checks"],
+                      front_checks=report["reference"]["checks"],mark_coverage=report["reference"].get("coverage",[]),
                       visual_checks=report["reference"].get("contours",[]),
                       interfaces=[j for j in report["interfaces"] if not j.get("contact_mm2") or
                                   j["status"] not in ("CHECK_FIT","DATUM_MET")])
@@ -614,7 +620,8 @@ def inspect_design(store,pin,doc,key,*,preflight=False):
         from visual_review import marked
         if candidate and not failed and marked(target):
             answer.update(next="VISUAL_REVIEW",
-                instruction="Reread the original independently and request geometry visual with visual_check before promotion.")
+                clean_read=dict(resume,reply="reference original"),
+                instruction="Read clean_read for the original and observation_id. Reobserve independently. Resolve risks before requesting geometry visual. Use reply resume with project_id after context loss. No shell or file reads.")
         elif not failed:
             answer["instruction"] = ("Verify the projected contours against the original before promotion." if candidate
                                      else "Compare the measured model with the original. Report pending checks.")
@@ -629,6 +636,12 @@ def inspect_design(store,pin,doc,key,*,preflight=False):
         if "duplicate_repair" in answer:
             answer["instruction"] = ("Submit duplicate_repair as construction_edit with guide.resume and a fresh request_id. "
                                      "Recheck geometry preflight and geometry visual. Fixed conflicts may remain.")
+    if candidate and not target.get("source_sha256"):
+        from visual_review import marked
+        if marked(target):
+            answer["reference_binding"] = dict(status="UNBOUND_DRAFT",read=dict(project_id="environment",reply="reference sources"))
+            if answer["next"]=="VISUAL_REVIEW":
+                answer.update(next="SOURCE_REQUIRED",instruction="Confirm the registered original via reference_binding.read and bind the full draft using reframe before promotion.")
     if key is not None:
         require(key in parts,"Select an exact part ID from geometry inspect")
         p = parts[key]

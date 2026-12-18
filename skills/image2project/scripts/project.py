@@ -114,8 +114,25 @@ def run(start,args,node):
 
     configuration = dict(pythonPath=sys.executable,cadPythonPath=os.environ.get("I2P_CAD_PYTHON",""))
     env = dict(schema_version="i2p-project-environment/1.0",node=node,storage="local",cad="unchecked")
+    reply = str(args.get("reply","")).strip().lower()
+    if check and (query:=re.fullmatch(r"reference sources(?: ([0-9]{1,7}))?",reply)):
+        from visual_review import sources
+        require(set(args)=={"project_id","reply"},"Query registered sources separately")
+        return sources(WORKSPACE,int(query[1] or 0))
+    if not start and not check and reply=="resume":
+        from visual_review import recovery
+        require(set(args)=={"project_id","reply"},"Resume using project_id and reply resume only")
+        store = Desktop(ROOT,args["project_id"])
+        with store.locked():
+            pin,doc = store.load()
+            require(doc,"No saved revision")
+            return recovery(store,WORKSPACE,pin,doc)
     if check and "source_sha256" in args:
         from visual_review import source_info
+        if reply=="reference original" and set(args)=={"project_id","source_sha256","reply"}:
+            info = source_info(WORKSPACE,args["source_sha256"],original=True)
+            return dict(ok=True,source_sha256=args["source_sha256"],frame=info["frame"],images_png=info["panels"],
+                        instruction="Confirm this clean image matches the attachment. Use original_px, never thumbnail pixels.")
         require(set(args)=={"project_id","source_sha256"},"Query reference dimensions separately")
         info = source_info(WORKSPACE,args["source_sha256"])
         return dict(ok=True,frame=info["frame"],source_sha256=args["source_sha256"],
@@ -137,6 +154,8 @@ def run(start,args,node):
             size = size_of(target)
             if size and target.get("source_sha256"):
                 frame = source_info(WORKSPACE,target["source_sha256"],size)["frame"]
+                if frame.get("original_px") and frame["original_px"]!=size:
+                    frame["status"]="FRAME_MISMATCH"
                 if frame["status"] in ("FRAME_MISMATCH","INVALID_REFERENCE"):
                     return dict(ok=False,error=frame["status"],frame=frame,
                                 instruction="No project saved. Reobserve the uncropped original at original_px before starting.")
@@ -152,9 +171,10 @@ def run(start,args,node):
     import geometry_review as geometry
     action = geometry.ACTIONS.get(str(args.get("reply","")).strip().lower())
     if not start and str(args.get("reply","")).strip().lower() in ("reference original","reference visual","geometry visual"):
-        from visual_review import view
+        from visual_review import view, observation_id
         require("recheck_notes" not in args or args.get("visual_check"),"Include the independent marks with recheck_notes")
-        require(set(args)-{"visual_check","recheck_notes"}=={"project_id","expected_revision","selection","reply"}
+        require("observation_id" not in args or args.get("visual_check"),"Use observation_id with visual_check")
+        require(set(args)-{"visual_check","recheck_notes","observation_id"}=={"project_id","expected_revision","selection","reply"}
                 and type(args["expected_revision"]) is int,"Use guide.resume, visual reply and optional visual_check only")
         store = Desktop(ROOT,args["project_id"])
         with store.locked():
@@ -168,10 +188,11 @@ def run(start,args,node):
                 info = source_info(WORKSPACE,target.get("source_sha256"),size_of(target),True)
                 return dict(ok=True,revision=doc["revision"],revision_sha256=pin,
                             guide=dict(resume={k:args[k] for k in ("project_id","selection","expected_revision")}),
+                            observation_id=observation_id(pin,target.get("source_sha256"),info["frame"]),
                             frame=info["frame"],images_png=info["panels"],required=compare(target,None)[0]["required"],
-                            instruction="Reobserve from scratch on this clean image or native attachment. Use original_px for new observations, never display_px. For FRAME_MISMATCH correct the uncropped frame via construction_edit {reframe:true,reason} first.")
-            return view(store,WORKSPACE,pin,doc,args.get("visual_check"),args["reply"].strip().lower()=="geometry visual",args.get("recheck_notes"))
-    require("visual_check" not in args and "recheck_notes" not in args,"Use visual_check only with reference visual or geometry visual")
+                            instruction="Reobserve each required field from this clean original. Include observation_id with visual_check and specific recheck_notes. Do not reuse coordinates from a previous reply. Use original_px for new observations, never display_px. For FRAME_MISMATCH correct the uncropped frame via construction_edit {reframe:true,reason} first.")
+            return view(store,WORKSPACE,pin,doc,args.get("visual_check"),args["reply"].strip().lower()=="geometry visual",args.get("recheck_notes"),args.get("observation_id"))
+    require("visual_check" not in args and "recheck_notes" not in args and "observation_id" not in args,"Use visual_check only with reference visual or geometry visual")
     query = re.fullmatch(r"geometry (inspect|preflight)(?: ([A-Za-z][A-Za-z0-9_-]{0,31}))?",
                          str(args.get("reply","")).strip(),re.I)
     if query:
@@ -293,6 +314,9 @@ def run(start,args,node):
         raise ValueError("Promote the selected construction first")
     elif result.get("ok") and guided=="guided" and not args.get("review_stage") and not args.get("host_review"):
         geometry.guide_candidate(result)
+        if start and args.get("design_target") and size and not target.get("source_sha256"):
+            result["reference_binding"] = dict(status="UNBOUND_DRAFT",read=dict(project_id="environment",reply="reference sources"),
+                instruction="Confirm a registered image and bind the full-frame draft with construction_edit {reframe:true,source_sha256,reason} before promotion.")
     task = result.pop("export_task",None)
     if task:
         store = Desktop(ROOT,result["project_id"])

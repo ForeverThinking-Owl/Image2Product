@@ -94,21 +94,26 @@ function constructionInputs(list,resume,label){
     type:'object',additionalProperties:false,minProperties:1,properties:{photo_trace:marks.photo_trace,visual:marks.visual}}}
   resume.inputSchema.properties.source_sha256={type:'string',pattern:'^[a-f0-9]{64}$',description:'Only with project_id environment. Get original_px before drawing. No local paths.'}
   resume.inputSchema.properties.visual_check={...observations,description:'For reference visual or geometry visual. Map feature IDs to fresh photo_trace or visual using the same source pixel frame. Reobserve independently of design coordinates.'}
+  resume.inputSchema.properties.observation_id={type:'string',pattern:'^[a-f0-9]{64}$',description:'From reference original for this revision. Include with independent visual_check.'}
   resume.inputSchema.properties.recheck_notes={type:'object',minProperties:1,maxProperties:32,additionalProperties:{...label,minLength:6,maxLength:480},
     description:'Only alongside visual_check. For exactly matching measurements describe an independently observed landmark for each required feature.'}
   resume.inputSchema.properties.construction=construction
   const retrace=record({reason:label,retrace:{...observations,additionalProperties:{
     ...observations.additionalProperties,properties:{...observations.additionalProperties.properties,seams_mm:marks.seams_mm}}}})
   retrace.properties.sliding_storage=sliding
+  const reframe=record({reframe:{const:true},reason:label})
+  reframe.properties.source_sha256={type:'string',pattern:'^[a-f0-9]{64}$',description:'Bind a verified full-frame original to an unbound draft. Never change identity.'}
   const promote=record({promote:id})
   promote.properties.visual_review=record({view_id:{type:'string',pattern:'^[a-f0-9]{64}$'},notes:{type:'object',additionalProperties:{...label,maxLength:480}}})
+  promote.properties.visual_review.properties.differences={type:'object',additionalProperties:{enum:['PERSPECTIVE','OCCLUSION','DESIGN_CHANGE','UNRESOLVED']},
+    description:'One explanation category per required_differences feature. Keep open issues visible.'}
   const refit=record({route:id,reason:label,refit:arrayOf(record({id:{...id,description:"Joint ID from coordination.refit_joint_ids only. Never a part ID."},world_point_mm:xyz}),1,128)})
   refit.properties.replacements=replace.properties.replacements
   const bridge=record({route:id,reason:label,repair_joint:id,bridge:part,new_joint:id,methods:arrayOf(label,2)})
   bridge.properties.contact_points_mm={...arrayOf(xyz,2),description:'For an existing point fit only. Two world contact points in endpoint order. Retains the original tolerance.'}
   resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
     record({route:id,reason:label,remount:arrayOf(record({id,delta_mm:xyz}),1,64)}),
-    record({route:id,reason:label,remove_generated:arrayOf(id,1,24)}),record({reframe:{const:true},reason:label}),promote,retrace,record({route:id,reason:label,repair_joint:id,replace_endpoint:id,anchor:id,method:label}),
+    record({route:id,reason:label,remove_generated:arrayOf(id,1,24)}),reframe,promote,retrace,record({route:id,reason:label,repair_joint:id,replace_endpoint:id,anchor:id,method:label}),
     bridge,refit,
     record({route:id,reason:label,extend_cover:id,id:{...id,maxLength:29},method:label}),
     translation,record({route:id,part:id,material:label,process:label}),
@@ -134,9 +139,12 @@ function inputHelp(args,list){
   if(Object.keys(args).length!==2)return invalid
   const schema=list.find(t=>t.name==='i2p_project_continue').inputSchema
   const p=schema.properties
-  const topics=new Map(Object.entries({...schema.definitions,visual_check:p.visual_check,recheck_notes:p.recheck_notes,
+  const target=list.find(t=>t.name==='i2p_project_start').inputSchema.properties.design_target
+  const {features,acceptance}=target.properties
+  const compactTarget={...target,properties:{...target.properties,features:{...features,items:{description:'See input feature'}},acceptance:{description:'See input acceptance'}}}
+  const topics=new Map(Object.entries({design_target:compactTarget,acceptance,...schema.definitions,observation_id:p.observation_id,visual_check:p.visual_check,recheck_notes:p.recheck_notes,
     selection:p.selection,construction:p.construction,
-    feature:list.find(t=>t.name==='i2p_project_start').inputSchema.properties.design_target.properties.features.items}))
+    feature:features.items}))
   for(const option of p.construction_edit.oneOf){
     for(const field of option.required){
       if(['reason','id','route','part','methods','new_joint','anchor','method','process'].includes(field))continue
@@ -174,7 +182,7 @@ export function desktopTools(){
       prior:{type:'object',additionalProperties:false,required:['project_id','revision_sha256','reason'],
         description:'For an alternate design of this subject retain the source and bind the previous revision. State why any goals or observations changed.',
         properties:{project_id:{type:'string',pattern:'^[a-f0-9]{32}$'},revision_sha256:{type:'string',pattern:'^[a-f0-9]{64}$'},reason:label}},
-      source_sha256:{type:'string',pattern:'^[a-f0-9]{64}$',description:'Optional actual attachment digest reported by the host. Never guess.'},
+      source_sha256:{type:'string',pattern:'^[a-f0-9]{64}$',description:'Confirmed digest from environment reference sources. Required for marked visual promotion. Never guess.'},
       acceptance:{type:'object',additionalProperties:false,required:['use','adaptation','goals'],
         properties:{use:{...label,maxLength:480,description:'Intended use of the new product.'},
           adaptation:{...label,maxLength:480,description:'Describe the new construction, including hidden parts designed by the host. Preserve required functions.'},
@@ -340,7 +348,7 @@ export function desktopTools(){
   id.description=local+' '+id.description
   id.pattern='^workspace$|'+id.pattern
   for(const t of [start,resume]){
-    t.description='If truncated, call i2p_project_continue with project_id "environment" and reply "input" for compact field help. '+t.description
+    t.description='After context loss use i2p_project_continue with project_id and reply "resume" only. Before image start use project_id "environment" and reply "reference sources". Never inspect files. If truncated, call i2p_project_continue with project_id "environment" and reply "input" for compact field help. '+t.description
   }
   return list
 }
@@ -376,6 +384,8 @@ export async function createRuntime(options={}){
       :await project(env,paths,name,args,signal)
     // A committed operation must not look retryable if only the subsequent refresh failed.
     if(result.ok&&!options.probe)result.workspace=await workspace().catch(error=>({available:false,error:error.message}))
+    if(!options.softwareOnly&&name==='i2p_project_continue'&&/^[a-f0-9]{32}$/.test(args?.project_id)&&args.reply!=='resume')
+      result.recover={project_id:args.project_id,reply:'resume'}
     return result
   }
   return {paths,home,note,ready,desktop:!options.softwareOnly,runsRoot:runs,workspaceRoot:dir,workspace,initial,list,call,version:pluginVersion,

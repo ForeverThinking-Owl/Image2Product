@@ -50,7 +50,10 @@ def solid_review(review):
     if not review:
         return "<p>设计版本快照，请在本地工作区查看本版实体审核。 · Design snapshot. Open this revision in the workspace for solid review.</p>"
     lines = ["<h2>实体审核 · Solid review</h2><b>"+review_label(review["status"])+"</b>",
-             "<p>造型待宿主对照 · Host comparison pending</p>"]
+             ("<p>宿主已提交对照说明 · Host comparison recorded</p>" if review.get("visual")=="HOST_COMPARED"
+              else "<p>造型待宿主对照 · Host comparison pending</p>")]
+    if review.get("visual_risks"):
+        lines.append("<p>造型差异待核验 · Check shape differences · "+escape(", ".join(sorted(review["visual_risks"])))+"</p>")
     if not review["source_bound"]:
         lines.append("<p>原图摘要未绑定 · No source digest</p>")
     for issue in review["findings"]:

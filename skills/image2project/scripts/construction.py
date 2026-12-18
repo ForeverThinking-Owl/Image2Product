@@ -608,7 +608,7 @@ def record(doc, old, request, store, pin, *, workspace=None):
                     ". Use geometry preflight then refit with world_point_mm, or bridge a measured gap.")
             from visual_review import confirm, marked
             if marked(doc["design_target"]) or "visual_review" in edit:
-                confirm(store,pin,doc["design_target"],geometry,edit.get("visual_review"))
+                confirm(store,pin,doc["design_target"],geometry,edit.get("visual_review"),workspace)
             freedom = freedoms(geometry)
             if "visual_review" not in edit and any(all(freedom[k]=="FIXED" for k in pair) for pair in model["screen"]["potential_overlaps"]):
                 # Envelopes alone cannot establish interference on a traced or curved member.

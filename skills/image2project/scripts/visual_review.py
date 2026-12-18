@@ -5,6 +5,7 @@ from hashlib import sha256
 from math import dist
 from pathlib import Path
 import json
+import re
 import subprocess
 import sys
 
@@ -80,14 +81,21 @@ def compare(target,patch):
                     error = max(dist(p,q) for p,q in zip(left,right,strict=True))
                 else:
                     error = max(deviation(left,right,kind),deviation(right,left,kind))
+                reversed_seam = False
+                if kind=="SEAM":
+                    from reference_review import slope
+                    first,second = slope(*left),slope(*right)
+                    reversed_seam = first!=second and "LEVEL" not in (first,second)
                 if error>0:
                     rows.append(dict(feature=key,kind=kind,index=i+1,delta_px=round(error,2),
-                                     conflict=error>.02*h))
+                                     reversed_seam=reversed_seam,conflict=reversed_seam or error>.02*h))
     missing = [k for k,fields in needed.items() if not set(fields)<=patch.get(k,{}).keys()]
-    rows.sort(key=lambda r:-r["delta_px"])
+    rows.sort(key=lambda r:(not r["conflict"],-r["delta_px"]))
     status = ("REVISE_MARKS" if any(r["conflict"] for r in rows) else
               "RETRACE_REQUIRED" if missing or not needed else "HOST_RECHECK")
+    changed_keys = {r["feature"] for r in rows if r["delta_px"]>max(1,.003*size_of(target)[1])}
     return dict(status=status,required=needed,missing=missing,largest_deltas=rows[:16],
+                landmark_notes=sorted(set(needed)-changed_keys),
                 identical=not rows,scope="TWO_HOST_MARK_SETS_ONLY",screen_ratio=.02),repeat
 
 
@@ -143,26 +151,52 @@ def size_of(target):
 
 
 def source_info(workspace,source,size=None,original=False):
-    import re
     if source is not None:
         require(type(source) is str and re.fullmatch("[0-9a-f]{64}",source),"Expected attachment SHA-256")
-    data = reference(workspace,source)
+    try:
+        data = reference(workspace,source)
+    except (OSError,ValueError):
+        return dict(panels=[],frame=dict(status="INVALID_REFERENCE",size_px=size))
     if not data:
         return dict(panels=[],frame=dict(status="HOST_ATTACHMENT_ONLY",size_px=size))
     return render(dict(source=data,size=size,original=original))
+
+
+def sources(workspace,offset):
+    """Only discover explicitly registered workspace digests, never arbitrary paths or host history."""
+    try:
+        root = directory(workspace,"References")
+    except FileNotFoundError:
+        names = []
+    else:
+        names = sorted({p.stem for p in root.iterdir() if re.fullmatch(r"[0-9a-f]{64}\.(?:jpg|jpeg|png)",p.name)})
+    page = []
+    for key in names[offset:offset+8]:
+        try:
+            frame = source_info(workspace,key)["frame"]
+        except (OSError,ValueError):
+            continue
+        if frame["status"]=="DIGEST_VERIFIED":
+            page.append(dict(source_sha256=key,original_px=frame["original_px"]))
+    return dict(ok=True,sources=page,more="reference sources "+str(offset+8) if offset+8<len(names) else None,
+                instruction="Compare the attachment with reply reference original on project_id environment plus source_sha256. "
+                "Use the confirmed digest in design_target and original_px. Never infer identity from size or list order. "
+                "If absent, keep a draft and request a registered original.")
 
 
 def reframe(doc,old,edit,workspace):
     """Migrate a full-frame drawing, never infer that the source was cropped or reobserved."""
     target = old.get("design_target")
     editable(old,target)
-    require(set(edit)=={"reframe","reason"} and edit["reframe"] is True and label(edit["reason"],480),
-            "Explain why the old coordinates span the entire uncropped image")
+    require(set(edit) in ({"reframe","reason"},{"reframe","reason","source_sha256"}) and
+            edit["reframe"] is True and label(edit["reason"],480),"Explain why the old coordinates span the entire uncropped image")
+    source = edit.get("source_sha256",target.get("source_sha256"))
+    require(source and target.get("source_sha256",source)==source,"Never replace an existing reference")
     size = size_of(target)
-    frame = source_info(workspace,target.get("source_sha256"),size)["frame"]
-    require(size and frame.get("original_px") and size!=frame["original_px"],
-            "Reframe requires a verified original with a different pixel size")
-    new = deepcopy(target)
+    frame = source_info(workspace,source,size)["frame"]
+    require(size and frame.get("original_px") and (size!=frame["original_px"] or not target.get("source_sha256")),
+            "Use a verified original to bind an unbound draft or correct a different full-frame size")
+    new = dict(deepcopy(target),source_sha256=source)
     def point(p):
         return [v*frame["original_px"][i%2]/size[i%2] for i,v in enumerate(p)]
     for f in new["features"]:
@@ -178,6 +212,61 @@ def reframe(doc,old,edit,workspace):
     doc["design_target"] = validate(new)
     doc["turn"].update(previous_target_sha256=digest(target),design_target_sha256=digest(new),
                        frame_change=dict(before=size,after=frame["original_px"],observation=False))
+
+
+def recovery(store,workspace,pin,doc):
+    """Return enough to resume a design without guessing identity, reading files or changing state."""
+    target = doc.get("design_target")
+    require(target and doc.get("selection"),"Use resume for an image design")
+    resume = dict(project_id=store.key,selection=doc["selection"],expected_revision=doc["revision"])
+    source = target.get("source_sha256")
+    frame = source_info(workspace,source,size_of(target))["frame"]
+    spec = doc.get("construction",{}).get("spec",{})
+    geometry = doc["product_ir"].get("geometry")
+    actual = frame.get("original_px")
+    next_read = "geometry review" if geometry else "geometry preflight" if spec else "geometry inspect"
+    answer = dict(ok=True,revision_sha256=pin,revision=doc["revision"],project_id=store.key,
+                  guide=dict(resume=resume),subject=target["subject"],source_sha256=source,
+                  frame=frame,route=spec.get("selected"),goals=target["acceptance"]["goals"],
+                  features=[dict(id=f["id"],kind=f["kind"],critical=f["critical"]) for f in target["features"]],
+                  required=compare(target,None)[0]["required"],production_release="NONE",
+                  stage="ENGINEERING" if geometry else "CANDIDATE" if spec else "DESIGN",
+                  next_read=dict(resume,reply=next_read),
+                  instruction="Only use MCP. Send next_read unchanged. Query input TOPIC on project_id environment for fields. "
+                  "Read geometry inspect PART_ID for part details. Use a fresh request_id for an edit, then resume again.")
+    if geometry:
+        from collections import Counter
+        from geometry_review import assessment,local_consent
+        try:
+            report,assets = local_consent.geometry_report(store.folder,pin,doc)
+        except FileNotFoundError:
+            pass
+        except (OSError,ValueError,KeyError):
+            answer["warning"] = "The stored geometry report could not be verified. Run next_read to rebuild it."
+        else:
+            if "risks" not in report["reference"]:
+                answer["warning"] = "Refresh this revision with next_read for shape checks and current visual status."
+                return answer
+            answer.update(audit=assessment(report),functions=report["function_counts"],
+                          envelope_mm=report["envelope_mm"],capacity=report.get("capacity"),
+                          review_page=str(assets["index.html"][0]),motion_checks=report["motions"],
+                          joints=Counter(j["status"] for j in report["interfaces"]),
+                          openings=report["openings"],material_counts=Counter(p["material"] for p in geometry["parts"].values()),
+                          parts=list(geometry["parts"]),operations=len(geometry["operations"]),
+                          visual_comparison=report["reference"].get("host_comparison"))
+            answer["instruction"] = ("Use these measured facts for the engineering draft. Read geometry inspect PART_ID "
+                "for geometry, machining and connections. Report pending items. Never parse workspace files.")
+            answer["next_read"] = dict(resume,reply="geometry inspect")
+    elif marked(target):
+        if not source:
+            answer.update(next_read=dict(project_id="environment",reply="reference sources"),
+                          instruction="Confirm the original by image before binding. Use construction_edit {reframe:true,source_sha256,reason} only for a full uncropped draft.")
+        elif not actual or frame["size_px"]!=actual:
+            answer.update(next_read=dict(resume,reply="reference original"),
+                          instruction="Restore the registered original or reframe this full-image draft. Do not guess a digest.")
+        else:
+            answer["clean_read"] = dict(resume,reply="reference original")
+    return answer
 
 
 def images(workspace,target,pin,repeat,report,meshes,highlight,added):
@@ -204,7 +293,22 @@ def images(workspace,target,pin,repeat,report,meshes,highlight,added):
     return render(data)
 
 
-def view(store,workspace,pin,doc,patch,model,recheck_notes=None):
+def observation_id(pin,source,frame):
+    """Bind the clean-image read to this immutable draft. No inference of visual agreement."""
+    if frame["status"]=="DIGEST_VERIFIED" and frame.get("original_px")==frame.get("size_px"):
+        return digest(dict(revision=pin,source=source,frame=frame["size_px"],purpose="CLEAN_ORIGINAL"))
+
+
+def check_notes(notes,required,allowed):
+    require(type(notes) is dict,"Supply an object keyed by feature ID")
+    missing,extra = sorted(set(required)-notes.keys()),sorted(notes.keys()-set(allowed))
+    require(not missing and not extra,f"Missing notes: {missing}. Unknown keys: {extra}. Required: {sorted(required)}")
+    invalid = [k for k,v in notes.items() if not label(v,480) or len(v.strip())<6]
+    require(not invalid,"Give a concrete observation (6–480 characters) for "+", ".join(invalid))
+    require(len({v.strip() for v in notes.values()})==len(notes),"Describe each landmark separately. Repeated text is not evidence.")
+
+
+def view(store,workspace,pin,doc,patch,model,recheck_notes=None,observation=None):
     import construction
     from geometry_review import candidate_report, build
     from product_geometry import compile_geometry
@@ -217,12 +321,9 @@ def view(store,workspace,pin,doc,patch,model,recheck_notes=None):
         check.update(status="INVALID_RECHECK",error=str(exc)[:240])
     # Equal pixel coordinates are possible. Never reward invented displacement.
     if recheck_notes is not None:
-        require(type(recheck_notes) is dict and set(recheck_notes)==set(check["required"]) and
-                all(label(v,480) and len(v.strip())>=6 for v in recheck_notes.values()) and
-                len({v.strip() for v in recheck_notes.values()})==len(recheck_notes),
-                "Describe a distinct observed landmark for every required feature")
+        check_notes(recheck_notes,check.get("landmark_notes",[]),features(target))
         check["host_landmarks"] = recheck_notes
-    repeated = check.get("identical") and not recheck_notes and check["status"]=="HOST_RECHECK"
+    repeated = bool(check.get("landmark_notes")) and not recheck_notes and check["status"]=="HOST_RECHECK"
     report,meshes = None,None
     extra,added = [],[]
     geometry = doc["product_ir"].get("geometry")
@@ -266,6 +367,11 @@ def view(store,workspace,pin,doc,patch,model,recheck_notes=None):
                  guide=dict(resume=dict(project_id=store.key,expected_revision=doc["revision"],selection=doc["selection"])),
                  images_png=visual["panels"],production_release="NONE",next=check["status"],
                  instruction="Compare original and marks. Green recorded, red recheck, blue assembly. Orange untagged members. Red additions in the lower row. The upper row excludes those additions for comparison only. Never infer visual acceptance from numbers.")
+    expected = observation_id(pin,target.get("source_sha256"),frame)
+    fresh = expected is not None and observation==expected
+    if marked(target):
+        reply["clean_read"] = dict(reply["guide"]["resume"],reply="reference original")
+        reply["source_verified"] = bool(expected)
     if report:
         from geometry_review import contour_summary
         reply.update(geometry_sha256=geometry["sha256"],views=list(VIEWS),untagged=extra,
@@ -280,22 +386,23 @@ def view(store,workspace,pin,doc,patch,model,recheck_notes=None):
         reply["failed_joints"] = conflict_map(geometry,report)["failed_joints"]
         blocked = (reply["failed_joints"] or report["findings"] or report["interference"] or datum_issues(geometry)
                    or report["status"]!="REVIEW_REQUIRED")
-        attention = [c["feature"] for c in reply["contours"] if not c.get("sample_rows") or
-                     c.get("matched_rows")!=c["sample_rows"] or (c.get("max_error_ratio") or 0)>.02]
-        reply["visual_attention"] = dict(features=attention,added_parts=added,
-            reason="Incomplete samples or front discrepancy over 2% of trace height. Check perspective and occlusion. Inspect every addition.")
-        if candidate and check["status"]=="HOST_RECHECK" and not blocked and not bad_frame and not repeated:
+        ref = report["reference"]
+        attention = sorted(ref["risks"])
+        reply["visual_attention"] = dict(features=attention,reasons=ref["risks"],added_parts=added,
+            coverage=ref["coverage"],fronts=[{k:c[k] for k in ("feature","directions","max_error_ratio","max_distance_px","limit") if k in c} for c in ref["checks"]],
+            reason="Image Y increases downwards. Review each mismatch against the actual photo. Projected coverage cannot establish a visual match.")
+        if candidate and fresh and check["status"]=="HOST_RECHECK" and not blocked and not bad_frame and not repeated:
             notes = [f["id"] for f in target["features"] if f["critical"] or f["id"] in attention]
             notes += ["assembly"]+["part_"+k for k in added]
             evidence = dict(pin=pin,geometry=geometry["sha256"],target=digest(target),check=check,
-                            recheck=patch,reference_frame=reply["reference_frame"],required_notes=notes,
+                            observation_id=observation,risks=ref["risks"],recheck=patch,reference_frame=reply["reference_frame"],required_notes=notes,
                             images=[sha256(img.encode()).hexdigest() for img in visual["panels"]])
             body = json.dumps(evidence,sort_keys=True,separators=(",",":")).encode()
             view_id = sha256(body).hexdigest()
             atomic(store.folder/("visual-"+view_id+".json"),body)
             reply.update(view_id=view_id,next="HOST_COMPARE",
-                required_notes=notes,
-                instruction="Compare the original with every view. Orange marks untagged members. Compare red additions below against the assembly without them above. Revise discrepancies. Only after host comparison send promote with visual_review {view_id,notes} for every required key.")
+                required_notes=notes,required_differences=attention,
+                instruction="Compare the original with every view. Orange marks untagged members. Compare red additions below against the assembly without them above. Revise discrepancies. Only after host comparison send promote with visual_review {view_id,notes,differences}. Explain each required_notes key. Classify each required_differences ID as PERSPECTIVE, OCCLUSION, DESIGN_CHANGE or UNRESOLVED. These remain review items.")
         elif blocked:
             reply["next"] = "REVISE"
             reply["instruction"] += " Inspect geometry preflight on candidates or geometry review after promotion."
@@ -307,13 +414,20 @@ def view(store,workspace,pin,doc,patch,model,recheck_notes=None):
         reply["instruction"] += " Resolve visual_attention in the design or explain perspective differences per feature."
     if repeated:
         reply["next"] = "INDEPENDENT_CHECK_REQUIRED"
-        reply["instruction"] += " Identical traces cannot establish a second reading. Request reference original. Inspect independently. Do not jitter points. For a genuine exact match send visual_check and recheck_notes keyed by every required feature describing distinct observed landmarks."
+        reply["instruction"] += " Coincident or near-identical marks require landmark_notes evidence. Request reference original. Inspect independently. Do not jitter points. For a genuine exact match send visual_check and recheck_notes keyed by every required feature describing distinct observed landmarks."
     if check["status"]=="INVALID_RECHECK":
         reply.update(next="RETRACE_REQUIRED",instruction="Correct visual_check using check.required and frame.size_px. Model views remain available.")
     if check["status"]=="REVISE_MARKS" and candidate:
         reply["next"] = "REVISE_MARKS"
         reply["instruction"] += " Correct the observation with construction_edit.retrace and reason before locking."
 
+    if candidate and marked(target) and not expected:
+        reply.update(next="SOURCE_REQUIRED",source_query=dict(project_id="environment",reply="reference sources"),
+                     instruction="Model views are provisional. Confirm the matching original by digest. Bind a full-frame draft via construction_edit {reframe:true,source_sha256,reason}. Never infer a match.")
+    elif candidate and patch and not fresh and check["status"]=="HOST_RECHECK" and not repeated:
+        reply.update(next="ORIGINAL_REQUIRED",instruction="Use clean_read on this revision. Reobserve independently. Send observation_id with visual_check.")
+    if candidate and frame["status"]=="HOST_ATTACHMENT_ONLY" and target.get("source_sha256"):
+        reply.update(next="SOURCE_REQUIRED",instruction="Restore this exact registered original. Never replace its digest.")
     if bad_frame:
         reply.update(next=frame["status"],instruction="No registered overlay or visual approval. Inspect standalone images. Check the verified original.")
         if candidate and frame["status"]=="FRAME_MISMATCH":
@@ -321,23 +435,28 @@ def view(store,workspace,pin,doc,patch,model,recheck_notes=None):
     return reply
 
 
-def confirm(store,pin,target,geometry,review):
-    require(isinstance(review,dict) and set(review)=={"view_id","notes"},
+def confirm(store,pin,target,geometry,review,workspace):
+    require(isinstance(review,dict) and set(review) in ({"view_id","notes"},{"view_id","notes","differences"}),
             "Use geometry visual with visual_check and review the images before promotion")
     key = review["view_id"]
-    import re
     require(type(key) is str and re.fullmatch("[0-9a-f]{64}",key),"Invalid visual review ID")
     try:
         receipt = json.loads(read(store.folder/("visual-"+key+".json"),key))
     except FileNotFoundError:
         raise ValueError("Request geometry visual on this revision before promotion") from None
-    require(receipt["check"].get("status")=="HOST_RECHECK" and
-            (not receipt["check"].get("identical") or receipt["check"].get("host_landmarks")),
-            "Recheck recorded observations independently on this revision")
     require(receipt["pin"]==pin and receipt["target"]==digest(target) and receipt["geometry"]==geometry["sha256"],
             "Visual review is stale. Recheck the current candidate")
-    notes = review["notes"]
+    frame = source_info(workspace,target.get("source_sha256"),size_of(target))["frame"]
+    expected = observation_id(pin,target.get("source_sha256"),frame)
+    require(expected and receipt.get("observation_id")==expected and receipt.get("reference_frame")=="DIGEST_VERIFIED",
+            "Recheck the verified original on the current revision before promotion")
+    check = receipt["check"]
+    require(check.get("status")=="HOST_RECHECK" and set(check.get("landmark_notes",[]))<=check.get("host_landmarks",{}).keys(),
+            "Recheck recorded observations independently on this revision")
     required = set(receipt["required_notes"])
-    require(type(notes) is dict and set(notes)==required and all(label(note,480) and len(note.strip())>=6 for note in notes.values())
-            and len({v.strip() for v in notes.values()})==len(required),
-            "Supply a specific comparison for every required key, including the assembly and added parts")
+    check_notes(review["notes"],required,required|features(target).keys())
+    risks = set(receipt["risks"])
+    choices = review.get("differences",{})
+    require(type(choices) is dict and choices.keys()==risks and
+            all(v in ("PERSPECTIVE","OCCLUSION","DESIGN_CHANGE","UNRESOLVED") for v in choices.values()),
+            f"Classify visual_review.differences for {sorted(risks)}. Use PERSPECTIVE, OCCLUSION, DESIGN_CHANGE or UNRESOLVED.")

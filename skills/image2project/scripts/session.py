@@ -170,7 +170,8 @@ class Session:
         from geometry_review import prepare_edit, protect_edit
         if old and old.get("design_lineage"):
             doc["design_lineage"] = old["design_lineage"]
-        elif not old and doc.get("design_target"):
+        elif doc.get("design_target") and (not old or
+                (not old.get("design_target",{}).get("source_sha256") and doc["design_target"].get("source_sha256"))):
             from design_lineage import lineage
             prior = lineage(store,doc)
             if prior:

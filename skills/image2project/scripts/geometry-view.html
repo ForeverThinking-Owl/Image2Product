@@ -96,7 +96,8 @@ function labels(){
  put('legend','Teal circles = original marks · orange squares = mesh projection. Perspective may shift points.','青圈为原图标注，橙框为网格投影。透视会影响对位。')
  if(data.source_sha256)put('compareLabel','Compare locally (SHA-256)','本地对照（校验 SHA-256）')
  else put('compareLabel','Local comparison only · source digest missing','仅本地目视对照 · 未绑定原图摘要')
- if(original)$('compareStatus').textContent=data.source_sha256?text('File matched · visual review pending','文件匹配 · 仍需目视复核'):text('Source unverified','来源未校验')
+ const visualState=data.reference?.visual_acceptance==='HOST_COMPARED'?text('Host comparison recorded','宿主已提交对照说明'):text('Visual comparison pending','造型待宿主对照')
+ if(original)$('compareStatus').textContent=data.source_sha256?text('File matched','文件匹配')+' · '+visualState:text('Source unverified','来源未校验')
  put('hint','Drag to orbit · Shift + drag to pan · Scroll to zoom · Select to isolate','拖动旋转 · Shift 拖动平移 · 滚轮缩放 · 选择零件单独查看')
  put('review','Geometry checks','几何检查');put('parts','Parts and proposed stock','零件与候选用料')
  $('status').textContent=rows.length+text(' solids · STEP read-back and GLB checked · ',' 个实体 · 已核验 STEP 回读和 GLB · ')+data.dimensions+' mm'
@@ -116,7 +117,9 @@ function labels(){
   if(warning)line.style.color='#9d421a'
   list.appendChild(line)
  }
- note(data.status+' · '+text('Visual comparison pending','造型待宿主对照')+' · '+text('Pending checks ','待核验项 ')+data.pending.length,true)
+ const risks=Object.keys(data.reference?.risks||{}).sort()
+ if(risks.length)note(text('Check shape differences · ','造型差异待核验 · ')+risks.join(', '))
+ note(data.status+' · '+visualState+' · '+text('Pending checks ','待核验项 ')+data.pending.length,true)
  if(data.revision_changes)note(text('Changed parts ','实际变更零件 ')+data.revision_changes.changed_parts.join(', '))
  for(const [metric,delta] of Object.entries(data.revision_changes?.function_changes||{}))
   note(text('Measured change ','实测结果变化 ')+metric+' · '+delta.before+' → '+delta.after)
@@ -130,7 +133,15 @@ function labels(){
  for(const a of annotations){
   const count=a.observed==null?'':text(' · observed ',' · 观察数量 ')+a.observed
   const proposal=a.proposal?text(' · proposed ',' · 设计数量 ')+a.proposal.count+' · '+a.proposal.reason:''
-  note(a.feature+' · '+a.label+count+proposal+' → '+a.parts.join(', ')+text(' · visual check pending',' · 造型待复核'))
+  const compared=a.status==='HOST_COMPARED'
+  const label=compared?text(' · comparison recorded',' · 已提交对照说明'):text(' · visual check pending',' · 造型待复核')
+  const issue=risks.includes(a.feature)
+  note(a.feature+' · '+a.label+count+proposal+' → '+(a.parts.join(', ')||text('No part','未建模'))+label+(issue?text(' · check difference',' · 核对差异'):''),issue)
+  const host=data.reference?.host_comparison?.notes?.[a.feature]
+  if(compared&&host)note(text('Host observation · ','宿主说明 · ')+host)
+ }
+ for(const c of data.reference?.coverage||[]){
+  if(c.outside)note(c.feature+text(' · marks beyond projected parts ',' · 超出部件投影范围的标注 ')+c.outside+'/'+c.samples+text(' · check perspective',' · 需核对透视'),true)
  }
  for(const c of data.reference?.contours||[]){
   note(c.feature+' · '+text('Outer envelope · ','外轮廓投影 · ')+(c.max_distance_px==null?
@@ -138,6 +149,8 @@ function labels(){
    text(' · check perspective',' · 需核对透视'),c.status==='DEVIATION')
  }
  for(const c of data.reference?.checks||[]){
+  const slope=v=>zh?{UP_RIGHT:'右上',DOWN_RIGHT:'右下',LEVEL:'近水平'}[v]:v
+  for(const d of c.directions||[])note(c.feature+text(' · seam ',' · 分缝 ')+d.seam+text(' · photo / model ',' · 照片标注 / 模型 ')+slope(d.photo)+' / '+slope(d.model),d.photo!==d.model)
   note(c.feature+' · '+(c.projected_px?text('Largest front deviation / limit ','最大正视偏差 / 限值 ')+
    c.max_distance_px.toFixed(2)+' px · '+[c.max_error_ratio,c.limit].map(v=>(v*100).toFixed(2)+'%').join(' / '):text('Missing or unusable photo landmarks','原图标注缺失或无法对照')),c.status!=='WITHIN_PROPOSED_LIMIT')
  }

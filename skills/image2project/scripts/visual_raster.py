@@ -39,7 +39,7 @@ def compose(data):
     if source and frame["size_px"]:
         w,h = frame["size_px"]
         ratio = abs((source.width/source.height)/(w/h)-1)
-        if ratio>.01:
+        if source.size!=(w,h):
             frame.update(status="FRAME_MISMATCH",aspect_delta=ratio)
             marks = []
     if data.get("original") or (frame["status"]=="FRAME_MISMATCH" and "marks" in data):
