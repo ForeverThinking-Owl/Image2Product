@@ -18,25 +18,40 @@ def png(image):
     return base64.b64encode(f.getvalue()).decode()
 
 
+def photo(source):
+    with Image.open(io.BytesIO(base64.b64decode(source)),formats=["JPEG","PNG"]) as im:
+        if im.width*im.height>24000000 or getattr(im,"n_frames",1)!=1:
+            raise ValueError("Use a single reference under 24 MP")
+        return ImageOps.exif_transpose(im).convert("RGB")
+
+
 def compose(data):
     panels = []
-    marks = data["marks"]
-    source = data.get("source")
-    verified = False
-    if marks:
+    frame = dict(status="HOST_ATTACHMENT_ONLY",size_px=data.get("size"))
+    source = None
+    if data.get("source"):
+        try:
+            source = photo(data["source"])
+            frame.update(status="DIGEST_VERIFIED",original_px=list(source.size))
+        except (ValueError,OSError,Image.DecompressionBombError) as exc:
+            frame.update(status="INVALID_REFERENCE",error=str(exc)[:150])
+    marks = data.get("marks",[])
+    if source and frame["size_px"]:
+        w,h = frame["size_px"]
+        ratio = abs((source.width/source.height)/(w/h)-1)
+        if ratio>.01:
+            frame.update(status="FRAME_MISMATCH",aspect_delta=ratio)
+            marks = []
+    if data.get("original") or (frame["status"]=="FRAME_MISMATCH" and "marks" in data):
+        if source:
+            source.thumbnail((1100,1400),Image.Resampling.LANCZOS)
+            frame["display_px"] = list(source.size)
+            panels.append(png(source))
+    elif marks:
         w,h = data["size"]
         factor = min(680/w,860/h)
         size = max(1,round(factor*w)),max(1,round(factor*h))
-        original = Image.new("RGB",size,"#E7ECE7")
-        if source:
-            with Image.open(io.BytesIO(base64.b64decode(source)),formats=["JPEG","PNG"]) as im:
-                if im.width*im.height>24000000 or getattr(im,"n_frames",1)!=1:
-                    raise ValueError("Use a single reference under 24 MP")
-                im = ImageOps.exif_transpose(im)
-                if abs((im.width/im.height)/(w/h)-1)>.01:
-                    raise ValueError("Reference aspect differs from host marks. Retrace in one uncropped frame")
-                original = im.convert("RGB").resize(size,Image.Resampling.LANCZOS)
-                verified = True
+        original = source.resize(size,Image.Resampling.LANCZOS) if source else Image.new("RGB",size,"#E7ECE7")
         sheet = Image.new("RGB",(size[0]*2+36,size[1]+64),BG)
         left = original.copy()
         right = original.copy()
@@ -69,7 +84,7 @@ def compose(data):
         for i,img in enumerate((left,right)):
             sheet.paste(img,(12+i*(size[0]+12),40))
         d = ImageDraw.Draw(sheet)
-        d.text((12,12),"Host marks" if verified else "Marks only / compare native attachment",fill=GREEN)
+        d.text((12,12),"Host marks" if source else "Marks only / compare native attachment",fill=GREEN)
         d.text((24+size[0],12),"Retrace in red / model in blue" if data.get("alignment") else "Retrace in red",fill=RED)
         d.text((12,size[1]+45),data["pin"][:14],fill=INK)
         panels.append(png(sheet))
@@ -88,7 +103,7 @@ def compose(data):
                 d.text((off+14,top+12),view.upper()+suffix,fill=RED if row else GREEN)
                 d.text((off+14,top+n+36),data["pin"][:14],fill=INK)
         panels.append(png(sheet))
-    return dict(panels=panels,reference_verified=verified)
+    return dict(panels=panels,frame=frame)
 
 
 if __name__=="__main__":

@@ -100,7 +100,7 @@ export async function serve(runtime, input = process.stdin, output = process.std
           typeof args.reply === 'string' && args.reply.startsWith('result page ')
         const value = paging ? results.page(args) : await runtime.call(p.name, args, controller.signal)
         const images = runtime.desktop && p.name === 'i2p_project_continue' &&
-          /^(reference|geometry) visual$/i.test(args.reply?.trim?.()) && Array.isArray(value?.images_png) ? value.images_png : []
+          /^(reference (visual|original)|geometry visual)$/i.test(args.reply?.trim?.()) && Array.isArray(value?.images_png) ? value.images_png : []
         if (images.length) delete value.images_png
         const result = runtime.desktop ? results.compact(value) : value
         const isError = result?.ok === false && ('error' in result || 'errors' in result)

@@ -561,6 +561,9 @@ def inspect_design(store,pin,doc,key,*,preflight=False):
         parts=list(parts),fixed=[k for k,p in parts.items() if p["fixed"]],
         next="REVISE" if conflicts or issues else "PREFLIGHT" if candidate else "SOLID_REVIEW_PENDING",
         instruction="Run geometry preflight before promotion. Inspect affected members with geometry inspect PART_ID. Correct fit coordinates with refit and world_point_mm.")
+    impact = doc["construction"].get("impact",{}).get("preflight")
+    if impact:
+        answer["last_repair"] = impact
     bank = spec.get("bank")
     if bank:
         from storage_layout import guide_limits
@@ -578,6 +581,18 @@ def inspect_design(store,pin,doc,key,*,preflight=False):
         report,_ = local_consent.geometry_report(store.folder,pin,doc)
     if report:
         coordination = conflict_map(geometry,report,key)
+        failed_joints = set(coordination["failed_joints"])
+        coordination["gap_joint_ids"] = [j["id"] for j in route["joints"] if "fit" not in j and j["id"] in failed_joints]
+        coordination["refit_joint_ids"] = [j["id"] for j in route["joints"] if "fit" in j and
+                                            (key is None or key in j["parts"])]
+        if candidate and not doc.get("geometry_locks") and not doc.get("design_lineage"):
+            redundant = construction.redundant_accessories(spec,route,target)
+            overcounts = {x["feature"] for x in report["findings"] if x["code"]=="FEATURE_COUNT"}
+            if not set(redundant.values())<=overcounts:
+                redundant = {}
+            if redundant:
+                answer["duplicate_repair"] = dict(route=route["id"],remove_generated=sorted(redundant),
+                    reason="Keep the authored members and remove redundant generated accessories")
         failed = (conflicts or issues or report["findings"] or report["interference"] or
                   report["status"]!="REVIEW_REQUIRED" or coordination["failed_joints"])
         answer.update(next="REVISE" if failed else "PROMOTE" if candidate else "REVIEW",
@@ -603,10 +618,17 @@ def inspect_design(store,pin,doc,key,*,preflight=False):
         elif not failed:
             answer["instruction"] = ("Verify the projected contours against the original before promotion." if candidate
                                      else "Compare the measured model with the original. Report pending checks.")
+        if candidate and failed:
+            answer["instruction"] = ("Inspect geometry preflight PART_ID. Use refit only for coordination.refit_joint_ids, "
+                "repair_joint for eligible static gaps. For linked movable parts use remount [{id,delta_mm}] with route and reason. "
+                "Preserve SHAPE, use axial changes only for PROFILE. Recheck preflight and geometry visual.")
         if answer["coordination"]["blocked_pairs"]:
             answer["instruction"] = ("Fixed members intersect. Do not promote or override locks. "
-                "Use another route or restore the pre-construction study and revise the candidate mountings. "
-                "Keep source requirements. Ask if user constraints prevent a solution.")
+                "Check coordination.freedom. Use a different existing route or earlier study if available. "
+                "Report conflicting anchors if neither exists. Never send fixed parts to refit.")
+        if "duplicate_repair" in answer:
+            answer["instruction"] = ("Submit duplicate_repair as construction_edit with guide.resume and a fresh request_id. "
+                                     "Recheck geometry preflight and geometry visual. Fixed conflicts may remain.")
     if key is not None:
         require(key in parts,"Select an exact part ID from geometry inspect")
         p = parts[key]
@@ -762,8 +784,9 @@ def protect_edit(store,before,doc,pin):
 
 
 def check_repair(before,after,edit,*,promoted=False):
-    fitting = bool({"refit","repair_joint","extend_cover"} & edit.keys())
-    failed = regressions(before,after,reconfigure="front_modes" in edit,fitting=fitting)
+    fitting = bool({"refit","repair_joint","extend_cover","remount"} & edit.keys())
+    failed = regressions(before,after,reconfigure="front_modes" in edit,fitting=fitting,
+                         duplicates=edit.get("remove_generated",()) if not promoted else ())
     repairing = fitting or bool({"replacements","delta_mm","quaternion_wxyz","front_modes","box_depth_mm"} & edit.keys())
     ref = before["reference"]
     if promoted and repairing and (any(a.get("visual") for a in ref["annotations"]) or

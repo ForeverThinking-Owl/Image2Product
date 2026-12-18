@@ -143,13 +143,15 @@ def apply_exterior(exterior,parts,joints,features):
         require(type(change["geometry"]) is dict and not {"panel_id","band"}.intersection(change["geometry"]),
                 "Provide a local solid for the exterior")
         generated[key]["geometry"] = change["geometry"]
-    extra = exterior["parts"]
+    from copy import deepcopy
+    extra = deepcopy(exterior["parts"])
     require(type(extra) is list and type(exterior["joints"]) is list and (shapes or extra or exterior.get("bindings")),
             "Supply exterior shapes or attached parts")
     for part in extra:
         require(type(part) is dict and type(part.get("id")) is str and
                 not part["id"].startswith(("Bin","Track","Slide","Cleat","Front","Pull")),
                 "Use distinct IDs outside the generated mechanism groups")
+        part.setdefault("fixed",False)
     # A separately authored contour belongs to its own member, not every generated cheek.
     curves = {f["id"] for f in features if f["kind"]=="curved_profile"}
     claimed = set()
@@ -160,6 +162,16 @@ def apply_exterior(exterior,parts,joints,features):
     for p in parts:
         p["features"] = [k for k in p["features"] if k not in claimed]
     parts.extend(extra)
+    for f in features:
+        if f["kind"] not in ("arm","tray","cover","foot") or not design_count(f):
+            continue
+        ref = f["id"]
+        original = [k for k,p in generated.items() if ref in p["features"]]
+        authored = [p["id"] for p in extra if ref in p["features"]]
+        if original and authored and len(original)+len(authored)>design_count(f):
+            raise ValueError(f"Duplicate feature {ref}: generated {original}, authored {authored}. "
+                             "Choose one owner. Remove overlapping rear_profiles, cap or foot_height_mm "
+                             "when supplying exterior.parts, or use exterior.shapes with generated IDs.")
     bindings = rows(exterior.get("bindings",[]),("id","parts"),0,32)
     permitted = {f["id"] for f in features if f["kind"] in ("body","curved_profile","finish","decoration")}
     known = {p["id"] for p in parts}

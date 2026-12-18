@@ -158,6 +158,8 @@ def repair_interface(spec,edit,report):
         if "bridge" in edit:
             exact(edit,("route","reason","repair_joint","bridge","methods","new_joint")+(("contact_points_mm",) if fit else ()))
             part,methods = edit["bridge"],edit["methods"]
+            if type(part) is dict and "fixed" not in part:
+                part = dict(part,fixed=False)
             require(type(part) is dict and type(part.get("id")) is str and part.get("features")==[] and part.get("fixed") is False
                     and type(methods) is list and len(methods)==2,
                     "Supply one free, untagged joining member and two methods")
@@ -179,8 +181,73 @@ def repair_interface(spec,edit,report):
     return spec
 
 
+def redundant_accessories(spec,route,target):
+    """Only generated, unbound duplicates may be withdrawn from an unpromoted bank."""
+    from design_integrity import protection_modes
+    if "bank" not in spec:
+        return {}
+    locks = protection_modes(target["acceptance"])
+    candidates = {}
+    for feature in target["features"]:
+        kind,ref = feature["kind"],feature["id"]
+        if kind not in ("arm","tray") or locks.get(ref) in ("EXACT","PLACEMENT","PROFILE"):
+            continue
+        owners = [p for p in route["parts"] if ref in p["features"]]
+        pattern,purpose = (("Mount","Rear profile extension") if kind=="arm" else ("Tray","Rimmed platform"))
+        generated = [p for p in owners if re.fullmatch(pattern+r"[1-9][0-9]*",p["id"])
+                     and p["function"]==purpose and p["features"]==[ref] and not p["fixed"] and "machining" not in p]
+        if not generated or len(owners)-len(generated)!=design_count(feature):
+            continue
+        for p in generated:
+            key = p["id"]
+            if any(key in m["parts"] for m in route.get("motions",[])):
+                continue
+            parent = "Spine" if kind=="arm" else "Mount"+key[4:]
+            if any(j["id"]=="J_"+key and j["parts"]==[parent,key] and "fit" not in j for j in route["joints"]):
+                candidates[key] = ref
+    # Do not orphan a retained part, a custom attachment or a fit.
+    while True:
+        count = len(candidates)
+        for j in route["joints"]:
+            a,b = j["parts"]
+            if "fit" in j or j["id"]!="J_"+b or b not in candidates:
+                candidates.pop(a,None)
+                candidates.pop(b,None)
+        if len(candidates)==count:
+            break
+    return candidates
+
+
+def remove_duplicates(spec,edit,old,report):
+    exact(edit,("route","reason","remove_generated"))
+    require(edit["route"]==spec["selected"] and label(edit["reason"],480),"Explain the duplicate correction")
+    route = select_candidate(spec["routes"],spec["selected"])
+    allowed = redundant_accessories(spec,route,old["design_target"])
+    keys = edit["remove_generated"]
+    require(type(keys) is list and keys and all(type(k) is str for k in keys)
+            and set(keys)==allowed.keys() and len(keys)==len(allowed),
+            "Use only the complete remove_generated list from geometry preflight")
+    duplicates = {x["feature"] for x in report["findings"] if x["code"]=="FEATURE_COUNT"}
+    require(set(allowed.values())<=duplicates,"Only resolve measured feature overcounts")
+    require(all(j["parts"][0] not in allowed or j["parts"][1] in allowed for j in route["joints"]),
+            "Keep supports for retained members")
+    route["parts"] = [p for p in route["parts"] if p["id"] not in allowed]
+    route["joints"] = [j for j in route["joints"] if not allowed.keys() & set(j["parts"])]
+    return spec
+
+
 def apply_edit(spec, edit, store, pin, old, report=None):
     require(type(edit) is dict, "Use one construction edit")
+    if "remount" in edit:
+        exact(edit,("route","reason","remount"))
+        require(edit["route"]==spec["selected"] and label(edit["reason"],480),
+                "Explain the linked mounting adjustment on the selected candidate")
+        shifts = rows(edit["remount"],("id","delta_mm"),1,64)
+        for key,row in shifts.items():
+            apply_edit(spec,dict(route=edit["route"],part=key,delta_mm=row["delta_mm"]),store,pin,old)
+        return spec
+    if "remove_generated" in edit:
+        return remove_duplicates(spec,edit,old,report)
     if "refit" in edit:
         exact(edit,("route","reason","refit")+(("replacements",) if "replacements" in edit else ()))
         require(edit["route"]==spec["selected"] and label(edit["reason"],480),"Explain corrections to the selected route")
@@ -188,6 +255,10 @@ def apply_edit(spec, edit, store, pin, old, report=None):
         if "replacements" in edit:
             apply_edit(spec,dict(route=edit["route"],replacements=edit["replacements"]),store,pin,old)
         for key,row in rows(edit["refit"],("id","world_point_mm"),1,128).items():
+            matches = [j["id"] for j in route["joints"] if key in j["parts"]]
+            require(any(j["id"]==key for j in route["joints"]),
+                    f"refit.id needs a joint ID, received {key}. Connected joints: {matches[:10]}. "
+                    "Read geometry preflight for refit_joint_ids. Use repair_joint for a gap without fit.")
             joint = select_candidate(route["joints"],key)
             require("fit" in joint,"Select a declared fit. Use repair_joint for an unbound contact")
             fit = joint["fit"]
@@ -353,12 +424,19 @@ def stored_view(doc):
         return None
 
 
-def record(doc, old, request, store, pin):
+def record(doc, old, request, store, pin, *, workspace=None):
     previous = expand(old) if old and "construction" in old else {}
     edit = request.get("construction_edit",{})
     promoted = bool(old and old["product_ir"].get("geometry"))
     baseline = None
-    if "retrace" in edit:
+    if "reframe" in edit:
+        from visual_review import reframe
+        require(workspace and old,"Use a local draft with a verified original")
+        reframe(doc,old,edit,workspace)
+        if not previous:
+            return
+        spec = deepcopy(previous["spec"])
+    elif "retrace" in edit:
         from visual_review import retrace
         retrace(doc,old,edit)
         if "sliding_storage" in edit:
@@ -378,7 +456,13 @@ def record(doc, old, request, store, pin):
     elif "construction_edit" in request:
         require(previous, "Propose construction before editing it")
         require(type(edit) is dict,"Use one construction edit")
-        if {"repair_joint","extend_cover"} & edit.keys() or ("refit" in edit and not promoted):
+        if "remove_generated" in edit:
+            require(not promoted and not old.get("geometry_locks") and not old.get("design_lineage")
+                    and old["state"]!="REVIEWED","Only remove measured duplicates before formal locks")
+        if "remount" in edit:
+            require(not promoted and old["state"]!="REVIEWED",
+                    "Use remount on candidates only. Use linked replacements and geometry review after promotion.")
+        if {"repair_joint","extend_cover","remove_generated","remount"} & edit.keys() or ("refit" in edit and not promoted):
             if promoted:
                 import local_consent
                 baseline,_ = local_consent.geometry_report(store.folder,pin,old)
@@ -387,6 +471,17 @@ def record(doc, old, request, store, pin):
                 prior = previous["spec"]
                 route = select_candidate(prior["routes"],prior["selected"])
                 geometry = compile_geometry(route,previous["models"][route["id"]],old["design_target"],old["selection"],prior)
+                if "refit" in edit:
+                    eligible = [j["id"] for j in route["joints"] if "fit" in j]
+                    for key in rows(edit["refit"],("id","world_point_mm"),1,128):
+                        require(key in eligible,f"refit.id needs a fitted joint ID, received {key}. "
+                                f"Eligible: {eligible[:16]}. Use repair_joint for static gaps or remount for placement.")
+                if "remount" in edit:
+                    from assembly_fit import freedoms
+                    freedom = freedoms(geometry)
+                    for key in rows(edit["remount"],("id","delta_mm"),1,64):
+                        require(freedom.get(key) in ("REMOUNT","AXIAL_FIT","EDITABLE"),
+                                f"Cannot remount {key}: {freedom.get(key,'UNKNOWN_PART')}. Preserve anchors and placement locks.")
                 baseline = candidate_report(old,pin,geometry)
         spec = apply_edit(deepcopy(previous["spec"]), edit, store, pin, old, baseline)
         if spec is None:
@@ -409,6 +504,12 @@ def record(doc, old, request, store, pin):
         spec = compile_storage(spec["sliding_storage"],target["features"],target["acceptance"].get("front_use"))
     elif "construction" in request:
         require(type(spec) is dict and "bank" not in spec,"Use sliding_storage to generate a bank")
+    if type(spec) is dict and "construction" in request and type(spec.get("routes")) is list:
+        for route in spec["routes"]:
+            if type(route) is dict and type(route.get("parts")) is list:
+                for part in route["parts"]:
+                    if type(part) is dict:
+                        part.setdefault("fixed",False)
     exact(spec, ("scale_basis","selected","reason","routes")+(("bank",) if "bank" in spec else ()), "construction")
     routes = rows(spec["routes"], ("id","strategy","tradeoff","parts","joints"), 1, 3, ("motions",))
     selected = spec["selected"]
@@ -438,6 +539,16 @@ def record(doc, old, request, store, pin):
                     require(prior["shapes"][pid]==models[k]["shapes"][pid],
                             "Edit conflicts with fixed geometry: "+pid)
     model = models[selected]
+    if not promoted and not baseline and {"delta_mm","replacements","quaternion_wxyz","machining"} & edit.keys():
+        from design_integrity import feature_locks
+        prior = previous["spec"]
+        before = select_candidate(prior["routes"],selected)
+        def locks(route,projection,study):
+            return feature_locks(compile_geometry(route,projection,doc["design_target"],doc["selection"],study))
+        original = locks(before,previous["models"][selected],prior)
+        current = locks(routes[selected],model,spec)
+        conflicts = [ref for ref,value in original.items() if current.get(ref)!=value]
+        require(not conflicts,"Candidate edit violates protected features: "+", ".join(conflicts))
     pending = ["ENGINEERING_BINDING","MATERIAL_PROPERTIES","PROCESS_FEASIBILITY"]
     if model["review_counts"]:
         pending.append("FEATURE_QUANTITIES")
@@ -469,8 +580,26 @@ def record(doc, old, request, store, pin):
                 "Fit one unchanged design target and panel study at a time")
         # Both alternatives use the same signed panel review. No new revision exists yet.
         after = candidate_report(dict(old,construction=doc["construction"]),pin,geometry)
-        require(after["locked_features"]==baseline["locked_features"],"Preserve reference protections during fitting")
+        locks = deepcopy(baseline["locked_features"])
+        if "remove_generated" in edit:
+            removed = edit["remove_generated"]
+            prior_route = select_candidate(previous["spec"]["routes"],selected)
+            for ref in set(redundant_accessories(previous["spec"],prior_route,old["design_target"]).values()):
+                if ref in locks:
+                    if "count" in locks[ref]:
+                        locks[ref] = {"count":sum(ref in p["features"] for p in routes[selected]["parts"])}
+                    else:
+                        for key in removed:
+                            locks[ref].pop(key,None)
+            require(len(after["findings"])<len(baseline["findings"]),"Removal must improve measured findings")
+        require(after["locked_features"]==locks,"Preserve reference protections during fitting")
         check_repair(baseline,after,edit)
+        from assembly_views import difference
+        doc["construction"]["impact"]["preflight"] = dict(
+            before_findings=len(baseline["findings"]),after_findings=len(after["findings"]),
+            before_interference=len(baseline["interference"]),after_interference=len(after["interference"]),
+            silhouettes=difference(baseline["assembly_views"],after["assembly_views"]),
+            visual_acceptance="PENDING_HOST_COMPARISON")
     if promoted:
         if "promote" in edit:
             from assembly_fit import blocked_pairs, datum_issues, freedoms

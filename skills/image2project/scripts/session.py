@@ -441,7 +441,7 @@ class Session:
                 if isinstance(result,app.Proposal):
                     result.design["source_type"] = source if starting else doc["source_type"]
                     design_target.record(result.design,doc,target,request)
-                    construction.record(result.design,doc,request,store,pin)
+                    construction.record(result.design,doc,request,store,pin,workspace=self.workspace)
                     if doc and doc.get("design_target") and result.design["state"]!="REVIEWED":
                         result.design["feature_changes"] = design_target.feature_changes(
                             doc["design_target"]["features"],doc["product_ir"],result.design["product_ir"])

@@ -114,6 +114,12 @@ def run(start,args,node):
 
     configuration = dict(pythonPath=sys.executable,cadPythonPath=os.environ.get("I2P_CAD_PYTHON",""))
     env = dict(schema_version="i2p-project-environment/1.0",node=node,storage="local",cad="unchecked")
+    if check and "source_sha256" in args:
+        from visual_review import source_info
+        require(set(args)=={"project_id","source_sha256"},"Query reference dimensions separately")
+        info = source_info(WORKSPACE,args["source_sha256"])
+        return dict(ok=True,frame=info["frame"],source_sha256=args["source_sha256"],
+                    instruction="Use original_px for every full-frame observation. If unavailable, inspect the native attachment. Never use shell tools.")
     if check:
         require(set(args)=={"project_id"},"CHECK_ENVIRONMENT_SEPARATELY")
         with tempfile.TemporaryFile(dir=ROOT) as f:
@@ -124,6 +130,18 @@ def run(start,args,node):
         return env
     if start:
         args.pop("host",None)
+        if args.get("design_target"):
+            from design_target import validate
+            from visual_review import source_info, size_of
+            target = validate(args["design_target"])
+            size = size_of(target)
+            if size and target.get("source_sha256"):
+                frame = source_info(WORKSPACE,target["source_sha256"],size)["frame"]
+                if frame["status"] in ("FRAME_MISMATCH","INVALID_REFERENCE"):
+                    return dict(ok=False,error=frame["status"],frame=frame,
+                                instruction="No project saved. Reobserve the uncropped original at original_px before starting.")
+    elif "source_sha256" in args:
+        raise ValueError("Use project_id environment for source_sha256")
     elif "inspection" in args:
         require("expected_revision" in args,"REVISION_REQUIRED")
         if "csv" in args["inspection"].get("acquisition",{}):
@@ -133,17 +151,27 @@ def run(start,args,node):
     dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided").dispatch
     import geometry_review as geometry
     action = geometry.ACTIONS.get(str(args.get("reply","")).strip().lower())
-    if not start and str(args.get("reply","")).strip().lower() in ("reference visual","geometry visual"):
+    if not start and str(args.get("reply","")).strip().lower() in ("reference original","reference visual","geometry visual"):
         from visual_review import view
-        require(set(args)-{"visual_check"}=={"project_id","expected_revision","selection","reply"}
+        require("recheck_notes" not in args or args.get("visual_check"),"Include the independent marks with recheck_notes")
+        require(set(args)-{"visual_check","recheck_notes"}=={"project_id","expected_revision","selection","reply"}
                 and type(args["expected_revision"]) is int,"Use guide.resume, visual reply and optional visual_check only")
         store = Desktop(ROOT,args["project_id"])
         with store.locked():
             pin,doc = store.load()
             require(doc and doc.get("selection") and doc["selection"]==args["selection"]
                     and doc["revision"]==args["expected_revision"],"Refresh the selected revision")
-            return view(store,WORKSPACE,pin,doc,args.get("visual_check"),args["reply"].strip().lower()=="geometry visual")
-    require("visual_check" not in args,"Use visual_check only with reference visual or geometry visual")
+            if args["reply"].strip().lower()=="reference original":
+                from visual_review import source_info, size_of, compare
+                target = doc.get("design_target")
+                require(target and "visual_check" not in args,"Read an unmarked original before submitting observations")
+                info = source_info(WORKSPACE,target.get("source_sha256"),size_of(target),True)
+                return dict(ok=True,revision=doc["revision"],revision_sha256=pin,
+                            guide=dict(resume={k:args[k] for k in ("project_id","selection","expected_revision")}),
+                            frame=info["frame"],images_png=info["panels"],required=compare(target,None)[0]["required"],
+                            instruction="Reobserve from scratch on this clean image or native attachment. Use original_px for new observations, never display_px. For FRAME_MISMATCH correct the uncropped frame via construction_edit {reframe:true,reason} first.")
+            return view(store,WORKSPACE,pin,doc,args.get("visual_check"),args["reply"].strip().lower()=="geometry visual",args.get("recheck_notes"))
+    require("visual_check" not in args and "recheck_notes" not in args,"Use visual_check only with reference visual or geometry visual")
     query = re.fullmatch(r"geometry (inspect|preflight)(?: ([A-Za-z][A-Za-z0-9_-]{0,31}))?",
                          str(args.get("reply","")).strip(),re.I)
     if query:

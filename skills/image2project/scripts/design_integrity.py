@@ -162,11 +162,20 @@ def retired_devices(before, after):
     joints = {j["id"] for j in before["interfaces"] if parts.intersection(j["parts"])}
     return dict(motions=moves,storage=parts,openings=parts,interfaces=joints)
 
-def regressions(before, after, *, reconfigure=False, fitting=False):
+def regressions(before, after, *, reconfigure=False, fitting=False, duplicates=()):
     """Protect each passing component, not just totals which can hide a swapped failure."""
+    # A blocked tray has no prior support result. Once its failed duplicate
+    # is removed, carry the same unresolved support finding on the retained tray.
+    duplicate_support = {k for x in before["findings"] if x["code"]=="TRAY_SUPPORT"
+                         for k in x["parts"] if k in duplicates}
+    groups = [set(x["parts"]) for x in before["findings"] if x["code"]=="FEATURE_COUNT"]
+    exposed = {k for x in before["findings"] if x["code"]=="CHECK_OPENING" for k in x["parts"]
+               if any(k in g and duplicate_support.intersection(g,x.get("obstructions",[])) for g in groups)}
     def faults(r):
         errors = set()
         for f in r["findings"]:
+            if f["code"]=="TRAY_SUPPORT" and r is after and len(f["parts"])==1 and f["parts"][0] in exposed:
+                continue
             errors.add((f["code"],"/".join(f["parts"]),f.get("joint"),f.get("motion"),f.get("feature"),f.get("goal")))
         for pair in r["interference"]:
             errors.add(("INTERFERENCE","/".join(sorted(pair["parts"]))))
@@ -225,6 +234,11 @@ def regressions(before, after, *, reconfigure=False, fitting=False):
                 (fitting and not covered(old)<=covered(new)) or new["max_error_ratio"]>ceiling+EPS):
             failed.add("Worse reference deviation "+key[1]+" ("+key[0]+")")
     retired = retired_devices(before,after) if reconfigure else {}
+    if duplicates:
+        for key in ("rimmed_tray_count","storage_count"):
+            if after["function_counts"][key]<before["function_counts"][key]:
+                failed.add("Lost usable function "+key)
+        retired["openings"] = set(duplicates)
     before_moves = {m["id"]:m for m in before["motions"]}
     for move in after["motions"]:
         prior = before_moves.get(move["id"])
