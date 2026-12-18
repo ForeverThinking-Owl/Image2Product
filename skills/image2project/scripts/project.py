@@ -102,6 +102,8 @@ def candidate(store,task,configuration,runtime):
 
 
 def run(start,args,node):
+    guided = args.pop("view","guided")
+    require(guided in ("guided","full"),"INVALID_VIEW")
     if not start and args.get("project_id")=="recent":
         return recent(args)
     check = not start and args.get("project_id")=="environment"
@@ -120,8 +122,6 @@ def run(start,args,node):
         env["calculation"] = probe()
         env.update(ok=True,core=LOCK,workspace_writable=True,engineering="local",cad=component_cad.probe(configuration))
         return env
-    guided = args.pop("view","guided")
-    require(guided in ("guided","full"),"INVALID_VIEW")
     if start:
         args.pop("host",None)
     elif "inspection" in args:
@@ -133,16 +133,17 @@ def run(start,args,node):
     dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided").dispatch
     import geometry_review as geometry
     action = geometry.ACTIONS.get(str(args.get("reply","")).strip().lower())
-    inspect = re.fullmatch(r"geometry inspect(?: ([A-Za-z][A-Za-z0-9_-]{0,31}))?",str(args.get("reply","")).strip(),re.I)
-    if inspect:
+    query = re.fullmatch(r"geometry (inspect|preflight)(?: ([A-Za-z][A-Za-z0-9_-]{0,31}))?",
+                         str(args.get("reply","")).strip(),re.I)
+    if query:
         require(not start and set(args)=={"project_id","expected_revision","selection","reply"} and
-                type(args["expected_revision"]) is int,"Use guide.resume with only reply geometry inspect")
+                type(args["expected_revision"]) is int,"Use guide.resume with only reply geometry inspect or geometry preflight")
         store = Desktop(ROOT,args["project_id"])
         with store.locked():
             pin,doc = store.load()
             require(doc and doc.get("selection") and args["selection"]==doc["selection"]
                     and doc["revision"]==args["expected_revision"],"Refresh the selected revision")
-            return geometry.inspect_design(store,pin,doc,inspect[1])
+            return geometry.inspect_design(store,pin,doc,query[2],preflight=query[1].lower()=="preflight")
     if action:
         require(not start and set(args)=={"project_id","selection","expected_revision","reply"}
                 and type(args["expected_revision"]) is int and args["selection"],
@@ -224,7 +225,7 @@ def run(start,args,node):
             apply_solid_goals(joint,current["goals"],current["findings"])
             if current["findings"] or current["status"]!="REVIEW_REQUIRED":
                 result["repair"] = dict(action="REVISE",issues=current["findings"],revision=doc["revision"],
-                    instruction="Read geometry inspect or geometry inspect PART_ID with guide.resume. Repair failed contacts with repair_joint, rear cover gaps with extend_cover. Use replacements for unlocked shapes. Keep goals, locks and source. Review again, report remaining gaps. Never inspect installed code.")
+                    instruction="Read geometry inspect or geometry inspect PART_ID with guide.resume. Repair failed contacts with repair_joint, cover gaps with extend_cover, datum conflicts with refit and optional linked replacements. Use replacements for unlocked shapes. Keep goals, locks and source. Review again, report remaining gaps. Never inspect installed code.")
         if result.get("guide"):
             result["guide"].update(actor="HOST",instruction=(
                 result["repair"]["instruction"] if result.get("repair") else

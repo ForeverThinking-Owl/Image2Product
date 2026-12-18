@@ -18,7 +18,7 @@ from cad_checks import check_glb
 from i2p_domain.mesh_geometry import sub, cross
 from display import format_number
 from design_integrity import (cover_checks, storage_checks, regressions, front_checks,
-                              translation_baseline, translation_check, feature_locks)
+                              translation_baseline, translation_check, feature_locks, protection_modes)
 from design_target import digest, evaluate_goal, solid_counts, design_count
 from library import require, encode, decode, read, atomic, review_file
 from review_view import I18N
@@ -386,7 +386,7 @@ def verify_extents(part, measured):
             require(same_bounds(box,limit), "Solid extent mismatch: "+part["id"])
 
 
-def build(doc,pin):
+def build(doc,pin,*,trial=False):
     validate(doc)
     geometry = doc["product_ir"]["geometry"]
     require(geometry["sha256"]==digest({k:v for k,v in geometry.items() if k!="sha256"}),"Geometry identity mismatch")
@@ -433,6 +433,8 @@ def build(doc,pin):
     check_step(report,measured,members)
     meshes = check_glb(files["model.glb"],dict(members=members),report,max_bytes=LOCAL_GLB_BYTES,max_triangles=400000)
     review_data(doc,pin,geometry,report,meshes)
+    if trial:
+        return report,{}
     views = projections(files["views.json"])
     require(set(views)=={"Front","Right","Top"}, "Wrong projection inventory")
     svg = drawing(report,views)
@@ -502,16 +504,24 @@ def summary(report,files):
                 envelope_mm=report["envelope_mm"],pending=report["pending"],files=files)
 
 
-def inspect_design(store,pin,doc,key):
+def candidate_report(doc,pin,geometry):
+    """Measure a candidate in memory without making it the engineering authority."""
+    from geometry_contract import binding
+    trial = dict(doc,product_ir=dict(doc["product_ir"],geometry=geometry))
+    trial["geometry_contract"] = binding(trial)
+    return build(trial,pin,trial=True)[0]
+
+
+def inspect_design(store,pin,doc,key,*,preflight=False):
     """Public, revision-scoped diagnostics. Never promote or save the candidate."""
     import construction
+    from assembly_fit import conflict_map, datum_issues
     from product_geometry import compile_geometry, envelope
     from library import history
     target = doc.get("design_target")
     require(target,"Select an image design")
     rules = target["acceptance"]
-    modes = {ref:"EXACT" for ref in rules.get("locked_features",[])}
-    modes.update({r["feature"]:r["mode"] for r in rules.get("protect",[])})
+    modes = protection_modes(rules)
     resume = dict(project_id=store.key,expected_revision=doc["revision"],selection=doc["selection"])
     answer = dict(ok=True,revision=doc["revision"],revision_sha256=pin,project_id=store.key,
                   guide=dict(resume=resume),protection=modes,goals=rules["goals"],production_release="NONE")
@@ -528,6 +538,8 @@ def inspect_design(store,pin,doc,key):
     if candidate:
         geometry = compile_geometry(route,study["models"][route["id"]],target,doc["selection"],spec)
     parts = geometry["parts"]
+    issues = datum_issues(geometry,key)
+    answer.update(datum_issues=issues,datum_frame="world_point_mm is in assembly XYZ. Each points_mm entry is in that part's stock axes.")
     nominated = feature_locks(geometry)
     previous = doc.get("geometry_locks",{})
     conflicts = {}
@@ -538,8 +550,8 @@ def inspect_design(store,pin,doc,key):
     answer.update(route=route["id"],stage="CANDIDATE" if candidate else "PRODUCT_IR",
         bindings=study["models"][route["id"]]["feature_parts"],lock_conflicts=conflicts,
         parts=list(parts),fixed=[k for k,p in parts.items() if p["fixed"]],
-        next="REVISE" if conflicts else "PROMOTE" if candidate else "SOLID_REVIEW_PENDING",
-        instruction="Inspect a member with reply geometry inspect PART_ID. Keep protected local contours. Check real contacts after promotion.")
+        next="REVISE" if conflicts or issues else "PREFLIGHT" if candidate else "SOLID_REVIEW_PENDING",
+        instruction="Run geometry preflight before promotion. Inspect affected members with geometry inspect PART_ID. Correct fit coordinates with refit and world_point_mm.")
     bank = spec.get("bank")
     if bank:
         from storage_layout import guide_limits
@@ -549,18 +561,39 @@ def inspect_design(store,pin,doc,key):
         answer["boxes"] = [dict(id=p["id"],geometry=p["geometry"]) for p in route["parts"]
                            if p["id"].startswith("Bin") and not p["fixed"]]
     report = None
-    if not candidate and (store.folder/("review-geometry-"+pin)).exists():
+    if preflight:
+        require(candidate,"For a promoted model use geometry review")
+        report = candidate_report(doc,pin,geometry)
+        answer.update(stage="CANDIDATE_PREFLIGHT",saved=False)
+    elif not candidate and (store.folder/("review-geometry-"+pin)).exists():
         report,_ = local_consent.geometry_report(store.folder,pin,doc)
-        answer.update(next="REVISE" if report["findings"] or report["status"]!="REVIEW_REQUIRED" else "REVIEW",review=assessment(report),
+    if report:
+        coordination = conflict_map(geometry,report,key)
+        failed = (conflicts or issues or report["findings"] or report["interference"] or
+                  report["status"]!="REVIEW_REQUIRED" or coordination["failed_joints"])
+        answer.update(next="REVISE" if failed else "PROMOTE" if candidate else "REVIEW",
+                      coordination=coordination,review=assessment(report),
                       covers=report["covers"],functions=report["function_counts"],
                       front_checks=report["reference"]["checks"],
                       visual_checks=report["reference"].get("contours",[]),
                       interfaces=[j for j in report["interfaces"] if not j.get("contact_mm2") or
                                   j["status"] not in ("CHECK_FIT","DATUM_MET")])
-        answer["instruction"] = ("Use repair_joint on a failed static interface with replace_endpoint, anchor and method, "
+        if preflight:
+            answer["review"]["scope"] = "CANDIDATE_PREFLIGHT"
+        answer["instruction"] = ("This trial creates no revision. Refit local datums with refit [{id,world_point_mm}] and optional replacements. "
+            "Keep exterior contours and resolve clashes before promotion. Rerun geometry preflight." if preflight else
+            "Use refit with linked replacements for datums. For a point-fit bridge supply two contact_points_mm. "
+            "Use repair_joint on a failed static interface with replace_endpoint, anchor and method, "
             "or an untagged free bridge part, new_joint and two methods in endpoint order. "
-            "Use extend_cover with the cover ID, new id and method for a measured rear gap. "
+            "Use extend_cover with the cover ID, new id and method for measured front and rear gaps. "
             "Include route, reason and a fresh request_id on edits. Use no request_id on reads.")
+        if not failed:
+            answer["instruction"] = ("Verify the projected contours against the original before promotion." if candidate
+                                     else "Compare the measured model with the original. Report pending checks.")
+        if answer["coordination"]["blocked_pairs"]:
+            answer["instruction"] = ("Fixed members intersect. Do not promote or override locks. "
+                "Use another route or restore the pre-construction study and revise the candidate mountings. "
+                "Keep source requirements. Ask if user constraints prevent a solution.")
     if key is not None:
         require(key in parts,"Select an exact part ID from geometry inspect")
         p = parts[key]
@@ -711,16 +744,29 @@ def protect_edit(store,before,doc,pin):
         return
     after,assets = build(doc,pin)
     edit = doc["turn"].get("construction_edit",{})
-    failed = regressions(before,after,reconfigure="front_modes" in edit)
+    check_repair(before,after,edit)
+    snapshot(store,doc,pin,"review",after,{k:assets[k] for k in ("index.html","checks.json")})
+
+
+def check_repair(before,after,edit):
+    fitting = bool({"refit","repair_joint","extend_cover"} & edit.keys())
+    failed = regressions(before,after,reconfigure="front_modes" in edit,fitting=fitting)
+    if "refit" in edit:
+        valid = {j["id"] for j in after["interfaces"] if j["status"]=="DATUM_MET"
+                 and j.get("contact_mm2",0)>1e-5 and j["gap_mm"]<=1e-5}
+        missing = {row["id"] for row in edit["refit"]}-valid
+        require(not missing,"Refit needs measured contact and matching datums: "+", ".join(sorted(missing)))
     if "repair_joint" in edit or "extend_cover" in edit:
         ids = {edit["repair_joint"]} if "repair_joint" in edit else {"J_"+edit["id"]}
         if "bridge" in edit:
             ids.add(edit["new_joint"])
-        contacts = {j["id"] for j in after["interfaces"] if j.get("contact_mm2",0)>1e-5 and j["gap_mm"]<=1e-5}
+        if "extend_cover" in edit:
+            ids = {j["id"] for j in after["interfaces"]}-{j["id"] for j in before["interfaces"]}
+        contacts = {j["id"] for j in after["interfaces"] if j.get("contact_mm2",0)>1e-5 and j["gap_mm"]<=1e-5
+                    and j["status"] in ("CHECK_FIT","DATUM_MET")}
         require(ids<=contacts,"Repair rejected. No positive face contact: "+", ".join(sorted(ids-contacts)))
         if "extend_cover" in edit:
-            require(any(c.get("extension")==edit["id"] and c["status"]=="EXTENTS_ONLY" for c in after["covers"]),
+            require(any(edit["id"] in c.get("extensions",[]) and c["status"]=="EXTENTS_ONLY" for c in after["covers"]),
                     "Extension did not complete the cover span")
         require(len(after["findings"])<len(before["findings"]),"Repair must resolve an existing finding")
     require(not failed,"Edit rejected. Revision unchanged. Resolve together: "+" / ".join(failed[:10]))
-    snapshot(store,doc,pin,"review",after,{k:assets[k] for k in ("index.html","checks.json")})

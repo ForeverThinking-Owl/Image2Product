@@ -28,7 +28,7 @@ function constructionInputs(list,resume,label){
     extrusion({diameter_mm:{...mm,maximum:100000}}),
     extrusion({outline_mm:arrayOf(arrayOf(number,2),3,128)}),
     extrusion({bezier_mm:arrayOf(arrayOf(number,2),7,49)}),span]}
-  const part=record({id,features:arrayOf(id,0,32),function:label,material:label,process:label,fixed:{type:'boolean'},geometry})
+  const part=record({id,features:arrayOf(id,0,32),function:label,material:label,process:label,fixed:{type:'boolean',description:'Hard anchor. Use false for adjustable attachments and preserve visible contours with acceptance.protect. True prevents all geometric corrections.'},geometry})
   part.properties.role={const:'cover',description:'Cover the traced top seam across the cabinet depth. Keep the projection and curvature.'}
   part.properties.color={type:'string',pattern:'^#[0-9a-fA-F]{6}$',description:'Proposed display colour in sRGB.'}
   const joint=record({id,parts:arrayOf(id,2),method:label})
@@ -41,8 +41,10 @@ function constructionInputs(list,resume,label){
   joint.properties.fit=record({points_mm:arrayOf(xyz,2),tolerance_mm:{type:'number',minimum:0,maximum:100}})
   const frame=record({normal:xyz,tangent:xyz})
   const points=joint.properties.fit
-  joint.properties.fit={oneOf:[points,record({...points.properties,frames:arrayOf(frame,2),angle_deg:{type:'number',minimum:0,maximum:89}})],
-    description:'Local solid datums for each end. Optionally specify two perpendicular unit directions per end and an angular limit. Planar outward normals oppose, tangents align.'}
+  const world=record({world_point_mm:xyz,tolerance_mm:points.properties.tolerance_mm})
+  const framed=fit=>record({...fit.properties,frames:arrayOf(frame,2),angle_deg:{type:'number',minimum:0,maximum:89}})
+  joint.properties.fit={oneOf:[world,points,framed(points),framed(world)],
+    description:'Prefer one world_point_mm at the joint in assembly XYZ. Alternatively provide two points_mm in the respective local stock axes. Optionally specify two perpendicular unit directions per end and an angular limit. Planar outward normals oppose, tangents align.'}
   const move={id,parts:arrayOf(id,1,32),steps:{type:'integer',minimum:2,maximum:36}}
   const motions=arrayOf({oneOf:[record({...move,delta_mm:xyz}),
     record({...move,pivot_mm:xyz,axis:xyz,angle_deg:{type:'number',minimum:-180,maximum:180}})]},0,16)
@@ -78,9 +80,13 @@ function constructionInputs(list,resume,label){
   const translation=record({route:id,part:id,delta_mm:xyz})
   translation.properties.frame={...id,description:'Fixed reference part ID. Give delta_mm in its local solid axes. Omit for world XYZ.'}
   translation.properties.companions={...replace.properties.replacements,description:'Only directly attached free parts that need reshaping. All other independent parts are protected.'}
+  const refit=record({route:id,reason:label,refit:arrayOf(record({id,world_point_mm:xyz}),1,128)})
+  refit.properties.replacements=replace.properties.replacements
+  const bridge=record({route:id,reason:label,repair_joint:id,bridge:part,new_joint:id,methods:arrayOf(label,2)})
+  bridge.properties.contact_points_mm={...arrayOf(xyz,2),description:'For an existing point fit only. Two world contact points in endpoint order. Retains the original tolerance.'}
   resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
     record({route:id,reason:label,repair_joint:id,replace_endpoint:id,anchor:id,method:label}),
-    record({route:id,reason:label,repair_joint:id,bridge:part,new_joint:id,methods:arrayOf(label,2)}),
+    bridge,refit,
     record({route:id,reason:label,extend_cover:id,id:{...id,maxLength:29},method:label}),
     translation,record({route:id,part:id,material:label,process:label}),
     record({route:id,front_modes:modes,reason:label}),
@@ -90,14 +96,14 @@ function constructionInputs(list,resume,label){
     record({route:id,part:id,machining}),record({route:id,motions}),
     record({select:id,reason:label}),record({promote:id}),record({route:id,part:id,quaternion_wxyz:quaternion}),
     record({restore_revision:{type:'integer',minimum:1}})],
-    description:'One revision with selection and request ID. For a failed static contact use repair_joint with a new anchor or untagged bridge and two joint methods. For a measured rear gap use extend_cover with a new id and method. Submit linked replacements and optional full motions together. Promoted edits reject regressions before saving. Promote the selected route to Product IR with promote, or rotate or translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}
+    description:'One revision with selection and request ID. For a failed static contact use repair_joint with a new anchor or untagged bridge and two joint methods. For measured front or rear gaps use extend_cover with a new id and method. Use refit with assembly points and optional linked replacements. Never relax tolerance. Submit linked replacements and optional full motions together. Promoted edits reject regressions before saving. Promote the selected route to Product IR with promote, or rotate or translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}
 }
 export function desktopTools(){
   const list=structuredClone([...tools,fieldTool])
   const resume=list.find(t=>t.name==='i2p_project_continue')
   const start=list.find(t=>t.name==='i2p_project_start')
-  start.description='Image2Project: design from a reference image with host vision. Recount the visible zones and handles independently. Use front_zone with seams_mm for shaped fronts, for sliding storage use construction.sliding_storage, then construction_edit.promote=Slide and reply geometry review. '+start.description
-  resume.description='Image2Project: continue or review an editable design. Read only with reply geometry inspect or geometry inspect PART_ID plus project_id, expected_revision and selection. Inspect before promotion or repair. Do not inspect installed files. For traced sliding bins send construction.sliding_storage, then promote Slide and request geometry review. Repair geometry findings and rerun geometry review after edits. '+resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
+  start.description='Image2Project: design from a reference image with host vision. Recount the visible zones and handles independently. Use front_zone with seams_mm for shaped fronts, for sliding storage use construction.sliding_storage, run geometry preflight, resolve conflicts, then construction_edit.promote=Slide and reply geometry review. '+start.description
+  resume.description='Image2Project: continue or review an editable design. Read only with reply geometry inspect or geometry inspect PART_ID plus project_id, expected_revision and selection. Run reply geometry preflight on the candidate before promotion. Append PART_ID for measured contacts. Review fixed conflicts, assembly coordinates and motion before locking. Do not inspect installed files. For traced sliding bins use construction.sliding_storage, preflight, correct, promote Slide and request geometry review. Read large results via result_pages.read. Repair geometry findings and rerun geometry review after edits. '+resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
   resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.proposal_mode={
     type:'string',enum:['host'],

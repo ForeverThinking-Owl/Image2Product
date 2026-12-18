@@ -37,7 +37,7 @@ def cover_checks(parts, features, bounds, issue, interfaces=(), moving=(), bank=
                     continue
                 # Only a matching, static continuation with a measured face contact can
                 # extend an existing cover. Disconnected bounding boxes are insufficient.
-                extension = None
+                extensions = []
                 for joint in interfaces:
                     if k not in joint["parts"] or joint.get("contact_mm2",0)<=EPS or joint["gap_mm"]>EPS:
                         continue
@@ -49,15 +49,15 @@ def cover_checks(parts, features, bounds, issue, interfaces=(), moving=(), bank=
                     if (not other.get("machining") and not p.get("machining") and
                             p["profile"]==other["profile"] and p["axes"]==other["axes"] and
                             p["size_mm"][:2]==other["size_mm"][:2] and
-                            abs(abs(p["axes"][2][1])-1)<EPS and abs(box[4]-extra[1])<EPS and
+                            abs(abs(p["axes"][2][1])-1)<EPS and
+                            (abs(bounds[k][4]-extra[1])<EPS or abs(bounds[k][1]-extra[4])<EPS) and
                             all(abs(box[i]-extra[i])<EPS for i in (0,2,3,5))):
                         box = list(box)
-                        box[4] = extra[4]
-                        extension = peer
-                        break
+                        box[1],box[4] = min(box[1],extra[1]),max(box[4],extra[4])
+                        extensions.append(peer)
                 gaps = [max(0,box[1]-front),max(0,back-box[4]),max(0,box[0]-x-dx),max(0,u+dx-box[3])]
                 missing = max(gaps)>EPS or box[5]<max(z,v)+dz-EPS
-                covers.append(dict(part=k,front=key,extension=extension,required_y_mm=[front,back],actual_y_mm=[box[1],box[4]],
+                covers.append(dict(part=k,front=key,extension=extensions[0] if extensions else None,extensions=extensions,required_y_mm=[front,back],actual_y_mm=[box[1],box[4]],
                                    uncovered_mm=dict(zip(("front","back","left","right"),gaps)),
                                    status="INCOMPLETE" if missing else "EXTENTS_ONLY"))
                 if missing:
@@ -162,7 +162,7 @@ def retired_devices(before, after):
     joints = {j["id"] for j in before["interfaces"] if parts.intersection(j["parts"])}
     return dict(motions=moves,storage=parts,openings=parts,interfaces=joints)
 
-def regressions(before, after, *, reconfigure=False):
+def regressions(before, after, *, reconfigure=False, fitting=False):
     """Protect each passing component, not just totals which can hide a swapped failure."""
     def faults(r):
         errors = set()
@@ -192,25 +192,38 @@ def regressions(before, after, *, reconfigure=False):
         new = current.get(identity(g))
         if not new or gap(new) is None or gap(new)>gap(g)+EPS:
             failed.add("Worse goal "+g["id"]+" ("+str(g["actual"])+" -> "+str((new or {}).get("actual"))+")")
+    overlaps = {tuple(sorted(row["parts"])):row["volume_mm3"] for row in before["interference"]}
+    for row in after["interference"]:
+        pair = tuple(sorted(row["parts"]))
+        if pair in overlaps and row["volume_mm3"]>overlaps[pair]+max(EPS,overlaps[pair]*1e-7):
+            failed.add("Increased interference "+"/".join(pair))
     prior = {j["id"]:j for j in before["interfaces"]}
     for j in after["interfaces"]:
         old = prior.get(j["id"])
         if old and (j.get("gap_mm") or 0)>max(old.get("gap_mm") or 0,before.get("gap_threshold_mm",0))+EPS:
             failed.add("Wider joint gap "+j["id"])
+        if old and "fit" in old and "fit" in j and old["parts"]==j["parts"]:
+            prev,now = old["fit"],j["fit"]
+            if now["datum_error_mm"]>max(prev["datum_error_mm"],prev["tolerance_mm"])+EPS:
+                failed.add("Worse datum mismatch "+j["id"])
     covers = {r["part"]:r["uncovered_mm"] for r in before["covers"]}
     for row in after["covers"]:
         if row["part"] in covers and any(v>covers[row["part"]][k]+EPS for k,v in row["uncovered_mm"].items()):
             failed.add("Increased uncovered span "+row["part"])
     def deviations(report):
         reference = report.get("reference",{})
-        return {r["feature"]:r for r in reference.get("checks",[])+reference.get("contours",[])
-                if r.get("limit") is not None and "max_error_ratio" in r}
+        # Front landmarks and the external silhouette can refer to the same feature.
+        return {(kind,r["feature"]):r for kind in ("checks","contours") for r in reference.get(kind,[])
+                if (fitting or r.get("limit") is not None) and "max_error_ratio" in r}
+    def covered(row):
+        return {s["y"] for s in row.get("samples_px",[]) if s["observed_x"] and s["model_x"]}
     updated = deviations(after)
-    for ref,old in deviations(before).items():
-        new = updated.get(ref)
+    for key,old in deviations(before).items():
+        new = updated.get(key)
+        ceiling = max(old.get("limit") or 0,old["max_error_ratio"])
         if (not new or new.get("matched_rows",0)<old.get("matched_rows",0) or
-                new["max_error_ratio"]>max(old["limit"],old["max_error_ratio"])+EPS):
-            failed.add("Worse reference deviation "+ref)
+                (fitting and not covered(old)<=covered(new)) or new["max_error_ratio"]>ceiling+EPS):
+            failed.add("Worse reference deviation "+key[1]+" ("+key[0]+")")
     retired = retired_devices(before,after) if reconfigure else {}
     before_moves = {m["id"]:m for m in before["motions"]}
     for move in after["motions"]:
@@ -292,11 +305,15 @@ def translation_check(contract,geometry,bounds):
                 locks_preserved=locked,companions=contract["allowed"],tolerance_mm=tol,met=met)
 
 
-def feature_locks(geometry):
-    """Lock actual local geometry, machining and placement, independent of display labels."""
-    acceptance = geometry["basis"]["acceptance"]
+def protection_modes(acceptance):
     modes = {k:"EXACT" for k in acceptance.get("locked_features",[])}
     modes.update({r["feature"]:r["mode"] for r in acceptance.get("protect",[])})
+    return modes
+
+
+def feature_locks(geometry):
+    """Lock actual local geometry, machining and placement, independent of display labels."""
+    modes = protection_modes(geometry["basis"]["acceptance"])
     shape = ("size_mm","profile","machining","band","recess")
     pose = ("axes","origin_mm")
     locks = {}
