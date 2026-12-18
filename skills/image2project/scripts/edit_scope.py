@@ -12,7 +12,7 @@ LINK = r"\s*(?:(?:[为是约取到:=：]|调整为|调整到|调到|调为|改�
 FIELDS = {"thickness_mm":r"加厚|减薄|板厚(?:度)?|厚度?|thickness", "depth_mm":r"深度?|depth",
           "width_mm":r"宽度?|width", "height_mm":r"高度?|height"}
 DIMENSIONS = {**FIELDS, "back_mm":r"背板|back panel", "band_mm":r"封边|edge band"}
-NEGATIVE = re.compile(r"不要|不用|别|不得|禁止|不许|无需|不再|不改|不去掉|不删除|不取消|不增加|不减少|"
+NEGATIVE = re.compile(r"不要|不用|(?<![识分区特类])别|不得|禁止|不许|无需|不再|不改|不去掉|不删除|不取消|不增加|不减少|"
                       r"\b(?:do not|don't|never|not)\b", re.I)
 KEEP = re.compile(r"不动|不变|保持|维持|不调整|不修改|保留原|\b(?:unchanged|keep|preserve)\b",re.I)
 # A negative presence request explicitly removes a component. A negated
@@ -101,7 +101,7 @@ def normalize_edits(text, previous):
     return text
 
 
-def prepare(text, changes, observations, parts, previous=None):
+def prepare(text, changes, observations, parts, previous=None, *, reference_start=False):
     require(isinstance(changes,dict) and isinstance(observations,dict),"Expected project changes and observations")
     # Some hosts use the exact schema field names as labels in prose.
     text = re.sub(r"\b(width|depth|height)_mm\b",r"\1",text,flags=re.I)
@@ -134,6 +134,13 @@ def prepare(text, changes, observations, parts, previous=None):
             else:
                 protected.add("other_parts")
             continue
+        # Preserving the reference on initial intake does not freeze a prior panel model.
+        if reference_start and not previous and KEEP.search(clause) and not NEGATIVE.search(clause) and not EDIT.search(clause):
+            # A first brief may give an explicit design dimension alongside retained styling.
+            initial = KEEP.sub(" ",clause)
+            if not MEASURE.search(initial):
+                continue
+            clause = initial
         negative = NEGATIVE.search(clause)
         if (negative and not REMOVE.fullmatch(clause)) or KEEP.search(clause):
             # Ignore a pure instruction to retain a value. Do not apply part of a mixed edit.

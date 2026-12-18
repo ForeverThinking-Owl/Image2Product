@@ -212,7 +212,7 @@ def snapshot():
                 files[prefix+"review/project.json"] = (entry/pin/"project.json",pin)
                 files[prefix+"review/index.html"] = (entry/pin/"index.html",doc["page_sha256"])
                 if "geometry" in doc["product_ir"]:
-                    files[prefix+"panel/index.html"] = files.pop(prefix+"review/index.html")
+                    files.pop(prefix+"review/index.html")
                     g = doc["product_ir"]["geometry"]
                     version["counts"] = {k:len(g[k]) for k in ("parts","connections","operations")}
                     reviewed_solid = None
@@ -231,6 +231,9 @@ def snapshot():
                             version["solidStatus"] = solid["status"]
                             if mode=="review":
                                 files[prefix+"review/index.html"] = assets["index.html"]
+                                files[prefix+"review/engineering.json"] = assets["checks.json"]
+                                version["solidPending"] = solid["pending"]
+                                version["priorGoals"] = (solid.get("lineage") or {}).get("prior_goals",[])
                                 version["solidGoals"] = solid["goals"]
                                 version["solidFindings"] = solid.get("findings",[])
                             version["size"] = dict(zip("xyz",solid["envelope_mm"]))
@@ -246,7 +249,8 @@ def snapshot():
                     version["decision"] = dict(status=report["status"],count=len(report["checks"]),
                         areas={k:row["status"] for k,row in report["areas"].items()},
                         loads=loads[:12],more=len(loads)>12,triggered=report["experience"]["triggered"])
-                    files[prefix+"review/engineering.json"] = (path,doc["review_file_sha256"])
+                    if "geometryRoute" not in version:
+                        files[prefix+"review/engineering.json"] = (path,doc["review_file_sha256"])
                 except INVALID + (AttributeError,):
                     version["reviewWarning"] = True
                 if (entry/("delivery-"+pin)).exists():

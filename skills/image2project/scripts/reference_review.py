@@ -90,7 +90,8 @@ def compare_front(trace,obs,geometry,meshes,report):
     errors = [dist(a,b)/h for a,b in zip(observed,mapped,strict=True)]
     peak = max(errors)
     return dict(feature=trace["feature"],size_px=obs["size_px"],photo_px=observed,projected_px=mapped,
-                worst=errors.index(peak),max_error_ratio=peak,limit=obs["max_error_ratio"],
+                worst_point_index=errors.index(peak),max_distance_px=peak*h,comparison_count=len(errors),
+                unique_landmarks=len(set(map(tuple,observed))),max_error_ratio=peak,limit=obs["max_error_ratio"],
                 status="DEVIATION" if peak>obs["max_error_ratio"] else "WITHIN_PROPOSED_LIMIT")
 
 
@@ -105,5 +106,18 @@ def review_reference(geometry,report,meshes):
         checks.append(result or dict(feature=ref,status=status))
         if obs and (not result or result["status"]=="DEVIATION"):
             report["findings"].append(dict(code="REFERENCE_DEVIATION",feature=ref,parts=trace["parts"]))
-    return dict(scope="FRONT_LANDMARKS_ONLY",source_bound=bool(geometry.get("source_sha256")),
+    annotations = []
+    for feature in geometry["feature_inventory"]:
+        ids = sorted(k for k,p in geometry["parts"].items() if feature["id"] in p["features"])
+        annotations.append(dict(feature=feature["id"],kind=feature["kind"],label=feature["label"],
+                                critical=feature["critical"],parts=ids,observed=feature.get("count"),
+                                proposal=feature.get("proposal"),visual=feature.get("visual"),
+                                relations=feature.get("relations",[]),status="PENDING_HOST_COMPARISON"))
+    acceptance = geometry["basis"]["acceptance"]
+    return dict(annotations=annotations,requirements=acceptance.get("requirements",[]),
+                protections=acceptance.get("protect",[]),
+                unmarked_critical=[a["feature"] for a in annotations if a["critical"] and not a["visual"]
+                                   and not any(c["feature"]==a["feature"] and "photo_px" in c for c in checks)
+                                   and not (a["kind"]=="handle" and any(c.get("projected_px") for c in checks))],
+                scope="FRONT_LANDMARKS_ONLY",source_bound=bool(geometry.get("source_sha256")),
                 visual_acceptance="PENDING_HOST_COMPARISON",checks=checks)

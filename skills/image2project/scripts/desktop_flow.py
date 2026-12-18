@@ -32,7 +32,6 @@ def history_entry(folder,pin,doc):
     if not doc["product_ir"].get("geometry"):
         return dict(row,review=panel)
     from local_consent import geometry_report
-    row["panel_review"] = panel
     try:
         _,assets = geometry_report(folder,pin,doc)
         row["review"] = str(assets["index.html"][0])
@@ -227,7 +226,7 @@ class Proposal:
         return dict(self.design,created=created,image=image,initial_environment=environment)
 
 
-def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=False):
+def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=False,reference_start=False):
     """Validate a command against one locked desktop revision and stage its effects."""
     request,project_id,start = cmd.request,cmd.project_id,cmd.start
     action,text,command = cmd.action,cmd.text,cmd.digest
@@ -331,7 +330,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
     else:
         try:
             facts = merge(previous.get("facts",{}),text,edits,observations,revision,experience,
-                          parts=previous.get("parts",{}),intent=intent)
+                          parts=previous.get("parts",{}),intent=intent,reference_start=reference_start)
             if "part_sizes" in intent["requested"] and "expected_revision" not in request:
                 return dict(show(store,pin,old),ok=False,next="REFRESH",
                             error="Resume before changing part sizes. Supply expected_revision.")

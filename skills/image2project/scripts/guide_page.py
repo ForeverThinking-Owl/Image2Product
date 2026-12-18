@@ -29,18 +29,51 @@ def text(v):
     return escape(str(v)) if v is not None else "Pending"
 
 
+def display_value(v):
+    return text(round(v,4) if type(v) is float else v)
+
+
+def review_label(code):
+    labels = {"REVIEW_REQUIRED":"需要复核 · Review required",
+              "DESIGN_REVISION_REQUIRED":"需要修改设计 · Design revision required",
+              "PRIOR_GOAL_REVIEW":"原方案目标待复核 · Review prior goal",
+              "CHECK_OPENING":"开口需检查 · Check opening",
+              "GOAL_NOT_MET":"未满足目标 · Goal not met",
+              "MET":"已满足 · Met","NOT_MET":"未满足 · Not met"}
+    return '<span title="'+text(code)+'">'+labels.get(code,text(code))+'</span>'
+
+
+def solid_review(review):
+    if not review:
+        return "<p>设计版本快照，请在本地工作区查看本版实体审核。 · Design snapshot. Open this revision in the workspace for solid review.</p>"
+    lines = ["<h2>实体审核 · Solid review</h2><b>"+review_label(review["status"])+"</b>",
+             "<p>造型待宿主对照 · Host comparison pending</p>"]
+    if not review["source_bound"]:
+        lines.append("<p>原图摘要未绑定 · No source digest</p>")
+    for issue in review["findings"]:
+        lines.append('<p class="BLOCK">'+review_label(issue["code"])+" "+text(issue.get("goal") or issue.get("feature") or "")+"</p>")
+    for g in review["prior_goals"]:
+        lines.append("<p>原目标 · Prior goal "+text(g["id"])+" · "+text(g["label"])+" · "+display_value(g["value"])+" → "+
+                     display_value(g["actual"])+" · "+review_label(g["status"])+"</p>")
+    lines.append("<p>待核验 · Pending · "+text(len(review["pending"]))+"</p>")
+    if review["changes"]:
+        lines.append("<p>实际变更零件 · Changed parts · "+text(", ".join(review["changes"]["changed_parts"]))+"</p>")
+    return "".join(lines)
+
+
 def page(r,links,arrangement,target=None,construction=None):
     g = r["guide"]
     audit = r.get("audit",{})
     counts = r["counts"]
     size = r.get("envelope_mm")
-    dims = " × ".join(text(size[k]) for k in "xyz")+" mm" if size else "Geometry pending"
+    dims = " × ".join(display_value(size[k]) for k in "xyz")+" mm" if size else "Geometry pending"
     out = ['<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
            '<title>项目概览 · Project overview · R'+text(r["revision"])+'</title><style>'+STYLE+'</style><body><main>',
            '<header><div><small>IMAGE2PROJECT &nbsp; / &nbsp; R'+text(r["revision"])+' &nbsp; / &nbsp; '+text(r["state"])+'</small>',
            '<h1>'+dims+'</h1><p>宽 × 深 × 高 · Width × depth × height</p><p>'+text(counts["parts"])+' parts · '+text(counts["connections"])+
            ' connections · '+text(counts["operations"])+' operations</p></div>'+arrangement+'</header>',
-           '<section><h2>'+text(r["next"].replace("_"," ").title())+'</h2><p>'+text(g["instruction"])+'</p>']
+           '<section>'+(solid_review(r.get("solid_review")) if "solid_review" in r else
+                        '<h2>'+text(r["next"].replace("_"," ").title())+'</h2><p>'+text(g["instruction"])+'</p>')]
     if target and "GEOMETRY_REVIEW_ONLY" in target["blockers"]:
         if links:
             out.append('<p>工程草案，实体审核请打开本版三维评议 · Engineering draft. See this revision’s 3D review for measured results.</p>')
@@ -51,13 +84,17 @@ def page(r,links,arrangement,target=None,construction=None):
     if target and target.get("acceptance"):
         ref,design = target["reference"],target["acceptance"]
         out.append('<h2>新产品验收 · New product acceptance</h2><p>'+text(design["use"])+'</p><p>'+text(design["adaptation"])+'</p>')
+        for item in design.get("requirements",[]):
+            out.append("<p>用户要求 · User requirement · "+text(item["text"])+" → "+text(item["features"])+"</p>")
         for goal in design["goals"]:
             out.append('<p>'+text(goal["id"])+' · '+text(goal["label"])+' · '+text(goal["metric"])+' '+
-                       text(goal["operator"])+' '+text(goal["value"])+' → '+text(goal["actual"])+' · '+text(goal["status"])+'</p>')
+                       text(goal["operator"])+' '+text(goal["value"])+' → '+display_value(goal["actual"])+' · '+review_label(goal["status"])+'</p>')
         out.append('<h2>宿主图片参考 · Host reference</h2><p>'+text(ref["source_id"])+' / '+text(ref["target_id"])+' · '+text(target["subject"])+'</p>')
     if target and target["features"]:
         for row in target["features"]:
             out.append('<p>'+text(row["id"])+' · '+text(row["label"])+(' × '+text(row["count"]) if "count" in row else '')+'</p>')
+            if row.get("proposal"):
+                out.append("<p>设计数量 · Proposed count · "+text(row["proposal"]["count"])+" · "+text(row["proposal"]["reason"])+"</p>")
         states = {"GEOMETRY_BOUND":"已绑定工程几何 · Geometry bound","LINKED":"已关联零件 · Parts linked", "UNSUPPORTED":"当前模型无法表达 · Unsupported geometry or role",
                   "MISSING":"缺少对应零件 · Parts missing", "COUNT_MISMATCH":"零件数量不符 · Part count differs",
                   "MODEL_PENDING":"待完成建模 · Awaiting model"}
@@ -68,6 +105,10 @@ def page(r,links,arrangement,target=None,construction=None):
         if msg:
             out.append('<p class="BLOCK">'+text(msg)+'</p>')
     out.append('<nav>'+''.join('<a href="'+escape(url)+'">'+text(label)+'</a>' for label,url in links.items())+'</nav></section>')
+    if "solid_review" in r:
+        out.append("<footer>仅供设计评议，未放行生产。 · Design review only. No production release.<br><code>"+
+                   text(r["project_id"])+"</code></footer></main></body></html>")
+        return "".join(out).encode()
     out.append(construction_view.section(construction))
     intent = r.get("intent",{})
     if intent:

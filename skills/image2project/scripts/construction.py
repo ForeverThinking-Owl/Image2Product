@@ -3,7 +3,7 @@ from copy import deepcopy
 import re
 
 from panel_contract import exact, require, finite, vector
-from design_target import digest, label, part_links
+from design_target import digest, label, part_links, design_count
 from candidate_geometry import point, resolve
 from design_target import panel_inputs
 from product_geometry import compile_geometry, solid, unit, transform, dot
@@ -100,7 +100,7 @@ def route_model(route, features, ir, topology=None):
                      joints=[j for j,p in joints.items() if k in p["parts"]
                              and set(p["parts"]) <= set(order[:i+1])]) for i,k in enumerate(order)]
     counts = {k:dict(observed=f["count"], proposed_parts=len(links[k]))
-              for k,f in features.items() if "count" in f and f["count"]!=len(links[k])}
+              for k,f in features.items() if f["kind"] not in ("body","curved_profile","finish") and design_count(f) and design_count(f)!=len(links[k])}
     model = resolve(parts,joints,ir,features,topology)
     validate_detail(route,parts,model)
     return dict(model, feature_parts=links, review_counts=counts, assembly=assembly)
@@ -108,7 +108,7 @@ def route_model(route, features, ir, topology=None):
 
 def apply_edit(spec, edit, store, pin, old):
     require(type(edit) is dict, "Use one construction edit")
-    if "front_modes" in edit:
+    if "front_modes" in edit or "box_depth_mm" in edit:
         from storage_layout import change_functions
         return change_functions(spec,edit,old["design_target"])
     if "restore_revision" in edit:

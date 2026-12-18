@@ -174,6 +174,7 @@ function targetPanel(v){
   for(const f of target.features){
    const link=target.feature_links?.find(row=>row.feature_id===f.id)
    html+='<p>'+esc(f.id)+' · '+esc(f.label)+(f.count?' × '+esc(f.count):'')+(link?' · '+t('Required','必须保留'):'')+'</p>'
+   if(f.proposal)html+='<p>'+t('Proposed count','设计数量')+' · '+esc(f.proposal.count)+' · '+esc(f.proposal.reason)+'</p>'
    if(!link)continue
    html+='<p'+(['LINKED','GEOMETRY_BOUND'].includes(link.status)?'':' class="danger"')+'>'+linkState[link.status]+(link.part_ids.length?' · '+esc(link.part_ids.join(', ')):'')+'</p>'
    const delta=link.changes
@@ -205,8 +206,9 @@ function engineeringPanel(v){
  const mm=x=>Number.isFinite(x)?esc(Number(x.toPrecision(6)))+' mm':'—'
  let html='<section class="engineeringPanel"><div class="row"><h2>'+t('Engineering review','工程审阅')+' · V'+esc(v.number)+'</h2><small>'+t('Design only · No production release','仅限设计审核 · 未放行生产')+'</small></div>'
  if(v.geometryRoute){
-  const note=!v.geometry_review?t('Ask the host to run geometry review.','请让宿主执行几何审核。'):v.solidStatus!=='REVIEW_REQUIRED'?t('Geometry check failed','几何检查未通过')+' · '+esc(v.solidStatus):t('Solid checks ready. Review joint fit and loads.','实体检查已完成，连接配合与受力仍需复核。')
-  return html+'<p>'+note+'</p>'+targetPanel(v)+'</section>'
+  const note=!v.geometry_review?t('Ask the host to run geometry review.','请让宿主执行几何审核。'):v.solidStatus!=='REVIEW_REQUIRED'?t('Revision required','需要修改或复核')+' · '+esc(v.solidStatus):t('Solid checks ready. Review joint fit and loads.','实体检查已完成，连接配合与受力仍需复核。')
+  const prior=(v.priorGoals||[]).map(g=>'<p>'+t('Prior goal','原目标')+' · '+esc(g.label)+' · '+esc(g.value)+' → '+esc(g.actual)+' · '+esc(g.status)+'</p>').join('')
+  return html+'<p>'+note+'</p>'+prior+(v.solidFindings||[]).map(i=>'<p>'+esc(i.code)+' '+esc(i.goal||i.feature||'')+'</p>').join('')+'<p>'+t('Pending checks','待核验项')+' · '+esc((v.solidPending||[]).length)+'</p>'+targetPanel(v)+'</section>'
  }
  html+=targetPanel(v)+jointPanel(v,area,state)
  html+='<details class="rawChecks"><summary>'+t('All archived checks','全部归档检查')+' · '+esc(r.count)+' '+state(r.status)+'</summary>'

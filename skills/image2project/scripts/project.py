@@ -150,6 +150,7 @@ def run(start,args,node):
                         "machining","motion","drawings","coverage","openings_mm","clear_height_mm","evaluated",
                         "quality","open_items","priority_actions","failed","arrangement","steps","assembly_steps",
                         "assembly_diagnostics","inventory","remnants","characteristics","inspection_plan","part_coverage")
+        panel_fields += ("fittings","blockers","required","constraints","delivery","priority","criteria")
         result["panel_submodel"] = {k:result.pop(k) for k in panel_fields if k in result}
         result["counts"] = {k:len(primary[k]) for k in ("parts","connections","operations")}
         result["geometry_model"]["unit"] = primary["unit"]
@@ -158,9 +159,23 @@ def run(start,args,node):
         result["geometry_model"]["inventory"] = [
             dict(id=k,profile=p["profile"]["type"],stock_mm=p["size_mm"],material=p["material"],process=p["process"])
             for k,p in sorted(primary["parts"].items())]
-        result["review_scope"] = dict(primary="PRODUCT_IR_GEOMETRY",geometry_sha256=doc["product_ir"]["geometry"]["sha256"],
-                                      engineering_review="PANEL_SUBMODEL_ONLY",audit="PANEL_SUBMODEL_ONLY")
+        # Keep specialist panel evidence out of the primary handoff and its file links.
+        for field in ("engineering_review","audit","decision","core_calculations"):
+            if field in result:
+                result["panel_submodel"][field] = result.pop(field)
+        if guided=="guided":
+            result.pop("panel_submodel")
+        result["files"] = {k:v for k,v in result["files"].items() if k in ("project","folder")}
+        result["review_scope"] = dict(primary="PRODUCT_IR_GEOMETRY",geometry_sha256=primary["sha256"],
+                                      panel_submodel="PANEL_SUBMODEL_ONLY")
+        if "guide" in result:
+            result["guide"].pop("missing",None)
+            result["guide"].pop("production_query",None)
+            result["guide"].pop("decision_step",None)
+        result["next"] = "SOLID_REVIEW_PENDING"
+        result["questions"] = []
         result["engineering_status"] = "SOLID_REVIEW_PENDING"
+        result["review_scope"].update(engineering_review="PRODUCT_IR_GEOMETRY",audit="PRODUCT_IR_GEOMETRY")
         if action:
             current = geometry.generate(store,doc,pin,action)
         else:
@@ -172,7 +187,13 @@ def run(start,args,node):
             except (ValueError,KeyError,TypeError,OSError):
                 result["geometry_warning"] = "Review snapshot failed verification. Rebuild geometry review."
         if current:
+            if not current.get("revision_changes") and doc.get("parent"):
+                current["revision_changes"] = geometry.revision_changes(doc,store.fetch(doc["parent"]))
             result["geometry_review"] = current
+            result["engineering_review"] = geometry.assessment(current)
+            result["audit"] = result["engineering_review"]
+            result["next"] = "REVISE" if current["findings"] else "REVIEW"
+            result["files"]["engineering_review"] = current["files"]["checks.json"]
             result["review_scope"].update(visual_acceptance="PENDING_HOST_COMPARISON",
                 measured_functions=current["function_counts"],lineage=current.get("lineage"),
                 trace_status=[c["status"] for c in (current.get("reference") or {}).get("checks",[])])

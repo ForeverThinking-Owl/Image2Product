@@ -53,7 +53,12 @@ function constructionInputs(list,resume,label){
   rear.properties.tray.properties.y_mm={...number,description:'Optional centre Y in project mm. Overlap the mount and check eccentric loading.'}
   const sliding=record({depth_mm:{...mm,minimum:120,maximum:2000,description:'Fixed track depth behind the fronts, not drawer clear depth. Check measured storage after promotion.'},scale_basis:label})
   const modes=arrayOf({enum:['SLIDE','FIXED']},1,16)
+  const inside={...mm,maximum:2000,description:'Outer box depth. Keep within the available opening travel.'}
+  const exterior=record({shapes:arrayOf(record({id,geometry}),0,64),parts:arrayOf(part,0,64),joints:arrayOf(joint,0,128)})
   Object.assign(sliding.properties,{
+    box_depth_mm:inside,
+    pull_centers_mm:{...arrayOf(arrayOf(arrayOf(number,2),0,64),1,16),description:'Designed XZ handle centers in mm, grouped bottom to top. Preserve observed asymmetry.'},
+    exterior:{...exterior,description:'Override local geometry by ID in shapes, e.g. Spine, Left, Right, Crown, Mount1, Foot1. Add independent authored exterior parts and joints. Keep all three lists, empty when unused.'},
     front_modes:{...modes,description:'Proposed use for each band, bottom to top. Match any specified front_use requirements.'},
     wall_mm:{...mm,minimum:4,maximum:40},front_mm:{...mm,minimum:6,maximum:50},gap_mm:{...mm,minimum:1,maximum:20},
     color:part.properties.color,pull_color:part.properties.color,
@@ -73,6 +78,8 @@ function constructionInputs(list,resume,label){
   resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
     translation,record({route:id,part:id,material:label,process:label}),
     record({route:id,front_modes:modes,reason:label}),
+    record({route:id,box_depth_mm:inside,reason:label}),
+    record({route:id,front_modes:modes,box_depth_mm:inside,reason:label}),
     replace,
     record({route:id,part:id,machining}),record({route:id,motions}),
     record({select:id,reason:label}),record({promote:id}),record({route:id,part:id,quaternion_wxyz:quaternion}),
@@ -103,8 +110,14 @@ export function desktopTools(){
         properties:{project_id:{type:'string',pattern:'^[a-f0-9]{32}$'},revision_sha256:{type:'string',pattern:'^[a-f0-9]{64}$'},reason:label}},
       source_sha256:{type:'string',pattern:'^[a-f0-9]{64}$',description:'Optional actual attachment digest reported by the host. Never guess.'},
       acceptance:{type:'object',additionalProperties:false,required:['use','adaptation','goals'],
-        properties:{use:{...label,description:'Intended use of the new product.'},
-          adaptation:{...label,description:'Describe the new construction, including hidden parts designed by the host. Preserve required functions.'},
+        properties:{use:{...label,maxLength:480,description:'Intended use of the new product.'},
+          adaptation:{...label,maxLength:480,description:'Describe the new construction, including hidden parts designed by the host. Preserve required functions.'},
+          requirements:{type:'array',maxItems:32,items:{type:'object',additionalProperties:false,required:['text','features'],
+            properties:{text:{...label,maxLength:480},features:{type:'array',minItems:1,maxItems:32,uniqueItems:true,items:{type:'string'}}}},
+            description:'Original user demands and their critical feature IDs. Keep host assumptions separate.'},
+          protect:{type:'array',maxItems:32,items:{type:'object',additionalProperties:false,required:['feature','mode'],
+            properties:{feature:{type:'string'},mode:{enum:['SHAPE','PLACEMENT','COUNT']}}},
+            description:'One mode per feature. Use SHAPE to keep local shape but allow movement. Use locked_features for full locks.'},
           locked_features:{type:'array',uniqueItems:true,maxItems:32,items:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},description:'Preserve exact profiles, machining and placement of these feature IDs across promoted edits.'},
           front_use:{type:'object',additionalProperties:false,required:['feature','modes'],properties:{
             feature:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},
@@ -119,6 +132,16 @@ export function desktopTools(){
       features:{type:'array',minItems:1,maxItems:32,items:{
       type:'object',additionalProperties:false,required:['id','kind','label','critical','basis'],
       properties:{id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,critical:{type:'boolean',description:'True for a required group in the new product. Require distinctive or requested features. Use false for inspiration only. Group identical roles together.'},
+        visual:{type:'object',additionalProperties:false,required:['size_px','paths'],properties:{
+          size_px:{type:'array',minItems:2,maxItems:2,items:{type:'integer',minimum:1,maximum:100000}},
+          paths:{type:'array',minItems:1,maxItems:16,items:{type:'object',additionalProperties:false,required:['kind','points_px'],
+            properties:{kind:{enum:['OUTER','INNER','EDGE','CENTERLINE','DIRECTION','POINT']},
+              points_px:{type:'array',minItems:1,maxItems:128,items:pixels(2)}}}}},
+          description:'Trace visible outlines, holes, axes and anchors in original pixels. Use EDGE for partial contours. Do not duplicate closing points.'},
+        relations:{type:'array',minItems:1,maxItems:32,items:{type:'object',additionalProperties:false,required:['feature','relation'],
+          properties:{feature:{type:'string'},relation:{enum:['LEFT_OF','RIGHT_OF','ABOVE','BELOW','INSIDE','TOUCHES','SUPPORTS','ALIGNED']}}}},
+        proposal:{type:'object',additionalProperties:false,required:['count','reason'],properties:{count:{type:'integer',minimum:1,maximum:64},reason:label},
+          description:'For foot, support, tray, arm or decoration, keep observed count separate from the new proposed count.'},
         photo_trace:{type:'object',additionalProperties:false,required:['size_px','seams_px','handles_px','max_error_ratio'],
           description:'Original image landmarks before design. Pixel origin top left, Y down. Supply bottom-to-top boundary rows [leftX,leftY,rightX,rightY] and a list of [x,y] handle centers per band in the same order. Propose a maximum front-view deviation as a fraction of traced height. Perspective still needs host review.',
           properties:{size_px:{type:'array',minItems:2,maxItems:2,items:{type:'integer',minimum:1,maximum:100000}},

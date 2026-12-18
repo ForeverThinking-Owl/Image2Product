@@ -63,7 +63,7 @@ function sketch(v,explode=false){
  return '<svg role="img" aria-label="'+t('Panel layout','板件布局')+'" viewBox="'+[x-pad,y-pad,X-x+pad*2,Y-y+pad*2].join(' ')+'">'+shapes.join('')+'</svg>'
 }
 function link(v,name){
- const key=v.key+(name.startsWith('geometry/')||name==='panel/index.html'?name:name?'files/'+name:'review/index.html')
+ const key=v.key+(name.startsWith('geometry/')?name:name?'files/'+name:'review/index.html')
  return data.offline?data.local[key]:key
 }
 function anchor(v,name,cls,body){
@@ -86,7 +86,7 @@ function home(p,v){
  if(v.geometry_files)html+='<div class="start">'+v.geometry_files.map(n=>anchor(v,'geometry/files/'+n,'btn',esc(n))).join('')+'</div>'
  if(p.selection?.target_id)html+='<p class="sub">'+t('Source / product','来源 / 产品')+'　'+esc(p.selection.source_id)+' / '+esc(p.selection.target_id)+'</p>'
  if(v.damaged)html+='<p class="danger">'+t('Delivery integrity failed. Recheck in your agent.','交付文件完整性检查失败，请在 Agent 中复核。')+'</p>'
- html+='<div class="start" style="margin-top:14px">'+anchor(v,v.geometryRoute?'panel/index.html':'','btn',v.geometryRoute?t('Base panel sketch only','仅查看基础板件草图'):t('Original review','原始方案'))+'<a class="btn" target="_blank" rel="noopener" href="'+esc(data.offline?data.local[v.key+'review/project.json']:v.key+'review/project.json')+'">'+t('Design record','设计记录')+'</a></div>'
+ html+='<div class="start" style="margin-top:14px">'+(v.geometryRoute?'':anchor(v,'','btn',t('Original review','原始方案')))+'<a class="btn" target="_blank" rel="noopener" href="'+esc(data.offline?data.local[v.key+'review/project.json']:v.key+'review/project.json')+'">'+t('Design record','设计记录')+'</a></div>'
  if(v.optionsWarning)html+='<p class="danger">'+t('Cannot verify the engineering comparison.','修正方案核对失败，请检查审阅依据。')+'</p>'
  if(v.optionsReview){
   const target=v.key+'review/decision.html'

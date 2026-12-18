@@ -23,9 +23,31 @@ PANEL_ROLES = {"front":"moving_overlay", "support":"support", "divider":"divider
 COUNTS = {kind+"_count":role for kind,role in PANEL_ROLES.items()}
 
 
-def label(value):
-    return (type(value) is str and value.strip() and len(value)<=120 and value.isprintable()
+def label(value, limit=120):
+    return (type(value) is str and value.strip() and len(value)<=limit and value.isprintable()
             and not re.search(r"(?:[a-z]+://|data:image/|[a-z]:[\\/]|^[/\\])",value,re.I))
+
+
+def validate_visual(row):
+    """All coordinates are host observations in the unchanged original frame."""
+    from panel_contract import vector, exact
+    visual = row["visual"]
+    exact(visual, ("size_px","paths"), "visual")
+    w,h = vector(visual["size_px"],2,"original image size",1,100000)
+    require(all(type(x) is int for x in visual["size_px"]), "Expected integer image dimensions")
+    paths = visual["paths"]
+    require(type(paths) is list and 1<=len(paths)<=16,"Supply one to sixteen observed paths")
+    for path in paths:
+        exact(path,("kind","points_px"),"visual path")
+        kind = path["kind"]
+        points = path["points_px"]
+        minimum = {"OUTER":3,"INNER":3,"EDGE":2,"CENTERLINE":2,"DIRECTION":2,"POINT":1}
+        require(type(kind) is str and kind in minimum and type(points) is list and
+                minimum[kind]<=len(points)<=dict(POINT=1,DIRECTION=2).get(kind,128),"Invalid visual path")
+        for point in points:
+            x,y = vector(point,2,"photo landmark",0,max(w,h))
+            require(x<w and y<h,"Landmark outside original image")
+        require(len(set(map(tuple,points)))==len(points),"Use distinct points without a closing duplicate")
 
 
 def validate(target):
@@ -50,7 +72,8 @@ def validate(target):
         used.add(row["id"])
     for row in rows:
         identify(row)
-        require(set(row)<= {"id","kind","label","count","critical","basis","seams_mm","handle_counts","smooth_edges","photo_trace"}
+        require(set(row)<= {"id","kind","label","count","critical","basis","seams_mm","handle_counts","smooth_edges","photo_trace",
+                            "visual","relations","proposal"}
                 and row.get("kind") in KINDS and type(row.get("critical")) is bool
                 and row.get("basis")=="HOST_OBSERVATION"
                 and type(row.get("count",1)) is int and 1<=row.get("count",1)<=1000,
@@ -77,8 +100,25 @@ def validate(target):
         if "photo_trace" in row:
             from reference_review import validate_trace
             validate_trace(row)
-    require(len({tuple(row["photo_trace"]["size_px"]) for row in rows if "photo_trace" in row})<=1,
-            "Trace all features in the original image frame")
+    frames = set()
+    for row in rows:
+        if "proposal" in row:
+            proposal = row["proposal"]
+            require("count" in row and row["kind"] in ("foot","arm","support","tray","decoration") and
+                    type(proposal) is dict and set(proposal)=={"count","reason"} and
+                    type(proposal["count"]) is int and 1<=proposal["count"]<=64 and label(proposal["reason"]),
+                    "Keep the observed count. Explain proposed additions separately")
+        if "relations" in row:
+            links = row["relations"]
+            require(type(links) is list and 1<=len(links)<=32 and all(
+                type(link) is dict and set(link)=={"feature","relation"} and
+                type(link["feature"]) is str and link["feature"] in used and link["feature"]!=row["id"] and
+                link["relation"] in ("LEFT_OF","RIGHT_OF","ABOVE","BELOW","INSIDE","TOUCHES","SUPPORTS","ALIGNED")
+                for link in links), "Specify a visual relation to another observed feature")
+        if "visual" in row:
+            validate_visual(row)
+        frames.update(tuple(row[key]["size_px"]) for key in ("visual","photo_trace") if key in row)
+    require(len(frames)<=1, "Trace all features in the original image frame")
     distributions = [r["handle_counts"] for r in rows if "handle_counts" in r]
     if distributions:
         require(sum(map(sum,distributions))==sum(r.get("count",1) for r in rows if r["kind"]=="handle"),
@@ -86,13 +126,28 @@ def validate(target):
     groups = [r["kind"] for r in rows if r["critical"] and r["kind"] in PANEL_ROLES]
     require(len(groups)==len(set(groups)), "Use one required group per panel role with its total count")
     acceptance = target["acceptance"]
-    require(type(acceptance) is dict and {"use","adaptation","goals"}<=acceptance.keys()<={"use","adaptation","goals","front_use","locked_features"}
-            and label(acceptance["use"]) and label(acceptance["adaptation"])
+    require(type(acceptance) is dict and {"use","adaptation","goals"}<=acceptance.keys()<={"use","adaptation","goals","front_use","locked_features","protect","requirements"}
+            and label(acceptance["use"],480) and label(acceptance["adaptation"],480)
             and type(acceptance["goals"]) is list and 1<=len(acceptance["goals"])<=16,
             "Specify the new use, intended adaptations and measurable design goals")
+    requirements = acceptance.get("requirements",[])
+    require(type(requirements) is list and len(requirements)<=32,"Invalid user requirements")
+    for requirement in requirements:
+        require(type(requirement) is dict and set(requirement)=={"text","features"} and label(requirement["text"],480),
+                "Keep the user's requirement together with the applicable feature IDs")
+        refs = requirement["features"]
+        require(type(refs) is list and 1<=len(refs)<=32 and all(type(ref) is str and ref in used for ref in refs)
+                and len(set(refs))==len(refs),"Link each requirement to distinct observed features")
+        require(all(row["critical"] for row in rows if row["id"] in refs),"Required features must be critical")
     locks = acceptance.get("locked_features",[])
     require(type(locks) is list and all(type(k) is str and k in used for k in locks)
             and len(locks)==len(set(locks)), "Lock only distinct observed features")
+    rules = acceptance.get("protect",[])
+    require(type(rules) is list and len(rules)<=32 and all(
+        type(rule) is dict and set(rule)=={"feature","mode"} and type(rule["feature"]) is str and
+        rule["feature"] in used and rule["feature"] not in locks and rule["mode"] in ("SHAPE","PLACEMENT","COUNT")
+        for rule in rules) and len({r["feature"] for r in rules})==len(rules),
+        "Specify one protection mode per observed feature or use locked_features for exact protection")
     if "front_use" in acceptance:
         use = acceptance["front_use"]
         require(type(use) is dict and set(use)=={"feature","modes"},"Bind the requested uses to a front zone")
@@ -123,6 +178,10 @@ def measures(ir):
             values[key] = sum(p["role"]==role for p in parts)
         values["clear_height_mm"] = min(ir["openings_mm"]) if ir.get("openings_mm") else ir.get("clear_height_mm")
     return values
+
+
+def design_count(feature):
+    return feature.get("proposal",{}).get("count",feature.get("count"))
 
 
 def solid_counts(geometry,features):
@@ -183,7 +242,7 @@ def geometry_links(features, geometry):
             continue
         ids = sorted(resolved[feature["id"]])
         joints,operations = dependencies(geometry,ids)
-        yield dict(feature_id=feature["id"],kind=feature["kind"],expected=feature.get("count"),
+        yield dict(feature_id=feature["id"],kind=feature["kind"],expected=design_count(feature),observed=feature.get("count"),
                    status="GEOMETRY_BOUND" if ids else "MISSING",part_ids=ids,
                    connection_ids=sorted(joints),operation_ids=sorted(operations))
 

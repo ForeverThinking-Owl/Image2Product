@@ -17,6 +17,14 @@ SCHEDULES = {"hardware.csv","placements.csv","features.csv"}
 
 
 def desktop_review(*args):
+    doc = args[0]
+    geometry = doc["product_ir"].get("geometry")
+    if geometry:
+        # The archived page precedes CAD review. Never render a panel audit as the assembly.
+        from guide_page import page as overview
+        return overview(dict(project_id=doc["project_id"],revision=doc["revision"],state=doc["state"],
+                             counts={k:len(geometry[k]) for k in ("parts","connections","operations")},
+                             guide={},solid_review=None,known={},assumptions={}),{},"")
     body = studio_page(*args)
     if "construction" in args[0]:
         section = construction_view.section(construction.expand(args[0])).encode()

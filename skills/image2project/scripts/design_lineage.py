@@ -1,7 +1,7 @@
 """Keep prior requirements and measured comparators when the host restarts a design."""
 import re
-from library import Projects, require, is_local
-from design_target import label, digest, evaluate_goal
+from library import Projects, require, is_local, atomic, read, encode, decode
+from design_target import label, digest, evaluate_goal, DRAFT
 from design_integrity import feature_locks
 
 
@@ -41,6 +41,63 @@ def related(store,doc):
             yield pin,old
 
 
+def preserve_intent(prior,target):
+    before,active = prior["acceptance"],target["acceptance"]
+    require(not prior.get("source_sha256") or prior["source_sha256"]==target.get("source_sha256"),
+            "Keep the original attachment digest")
+    require(not prior["draft_only"] or target["draft_only"],"Preserve the draft-only restriction")
+    require(set(before.get("locked_features",[]))<=set(active.get("locked_features",[])), "Preserve locked features")
+    require(all(rule in active.get("protect",[]) for rule in before.get("protect",[])),
+            "Preserve feature protection modes")
+    require(all(item in active.get("requirements",[]) for item in before.get("requirements",[])),
+            "Preserve explicit user requirements and feature bindings")
+    if "front_use" in before:
+        a,b = before["front_use"],active.get("front_use",{})
+        require(a["feature"]==b.get("feature") and len(a["modes"])==len(b["modes"])
+                and all(x=="PROPOSE" or x==y for x,y in zip(a["modes"],b["modes"])),
+                "Preserve required band functions")
+    features = {x["id"]:x for x in target["features"]}
+    for old in prior["features"]:
+        new = features.get(old["id"],{})
+        if old["critical"]:
+            require(new.get("critical") and old["kind"]==new["kind"],"Preserve the critical feature "+old["id"])
+        for field in ("count","handle_counts"):
+            if field in old:
+                require(new.get(field)==old[field],"Keep observed "+field+" for "+old["id"]+". Propose additions separately")
+        if "visual" in old:
+            require("visual" in new and old["visual"]["size_px"]==new["visual"]["size_px"]
+                    and all(path in new["visual"]["paths"] for path in old["visual"]["paths"]),
+                    "Keep observed paths for "+old["id"])
+        require(all(link in new.get("relations",[]) for link in old.get("relations",[])),
+                "Keep observed relationships for "+old["id"])
+        if "photo_trace" in old:
+            trace = new.get("photo_trace",{})
+            require(all(trace.get(k)==old["photo_trace"][k] for k in ("size_px","seams_px","handles_px")),
+                    "Keep the original photo coordinates for "+old["id"])
+    for goal in before["goals"]:
+        if goal.get("basis")=="USER_REQUIREMENT":
+            require(goal in active["goals"],"Preserve user goal "+goal["id"])
+
+
+def retain_intake(store,target,brief):
+    """Under the selection lock, keep valid design constraints even if construction fails."""
+    path = store.folder/"reference-intake.json"
+    try:
+        baseline = decode(read(path))
+    except FileNotFoundError:
+        baseline = None
+    if baseline is not None:
+        preserve_intent(baseline["target"],target)
+        require(baseline["target"]["subject"]==target["subject"],"Keep the selected subject on retry")
+        for prior in baseline["target"]["features"]:
+            if prior.get("photo_trace"):
+                current = next((f for f in target["features"] if f["id"]==prior["id"]),{})
+                require(current.get("photo_trace")==prior["photo_trace"], "Keep the original trace on retry")
+        require(not baseline["draft_only"] or target["draft_only"] or DRAFT.search(brief),"Keep draft-only authority")
+    else:
+        atomic(path,encode(dict(target=target,brief=brief,draft_only=bool(DRAFT.search(brief)))))
+
+
 def lineage(store,doc):
     target = doc["design_target"]
     parent = target.get("prior")
@@ -59,28 +116,18 @@ def lineage(store,doc):
     retired,locks,changes = {},{},set()
     for pin,old in peers:
         prior = old["design_target"]
-        require(not prior.get("source_sha256") or prior["source_sha256"]==target.get("source_sha256"),
-                "Keep the original attachment digest")
+        preserve_intent(prior,target)
         require(not old.get("draft_only") or target["draft_only"],"Preserve the draft-only restriction")
         before = prior["acceptance"]
         for goal in before["goals"]:
             if goals.get(goal["id"])!=goal:
-                require(goal.get("basis")!="USER_REQUIREMENT","Preserve user goal "+goal["id"])
                 retired[digest(goal)] = goal
-        if "front_use" in before:
-            a,b = before["front_use"],active.get("front_use",{})
-            require(a["feature"]==b.get("feature") and len(a["modes"])==len(b["modes"])
-                    and all(x=="PROPOSE" or x==y for x,y in zip(a["modes"],b["modes"])),
-                    "Preserve required band functions")
         locked = before.get("locked_features",[])
-        require(set(locked)<=set(active.get("locked_features",[])), "Preserve locked features")
         for f in prior["features"]:
             ref = f["id"]
             if features.get(ref)!=f:
                 require(ref not in locked and (not f["critical"] or features.get(ref,{}).get("critical")),
                         "Preserve the critical feature "+ref)
-                require("photo_trace" not in f or features.get(ref,{}).get("photo_trace"),
-                        "Keep photo evidence for "+ref)
                 changes.add(ref)
         inherited = old.get("design_lineage",{})
         for g in inherited.get("retired",[]):
@@ -103,6 +150,7 @@ def check_locks(doc,old):
     geometry = doc["product_ir"].get("geometry")
     if geometry:
         signatures = feature_locks(geometry)
+        require(all(signatures.values()),"Bind every protected feature to the promoted model")
         for ref,expected in locked.items():
             reason = "Edit rejected. Locked feature changed: " if previous.get("product_ir",{}).get("geometry") else "Alternative changed locked geometry "
             require(expected and signatures.get(ref)==expected,reason+ref)

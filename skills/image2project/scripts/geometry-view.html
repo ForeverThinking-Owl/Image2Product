@@ -33,16 +33,28 @@ for(const row of rows)$('focus').add(new Option(row.id,row.id))
 $('pathControls').hidden=!data.motions?.length
 for(const m of data.motions||[])$('motion').add(new Option(m.id,m.id))
 const marks=data.reference?.checks.filter(c=>c.projected_px)||[]
+const annotations=data.reference?.annotations||[]
 let original=null
 function compare(){
  const ref=$('reference')
  ref.hidden=!original
- $('legend').hidden=!original||!marks.length
+ $('legend').hidden=!original||(!marks.length&&!annotations.some(a=>a.visual))
  if(!original)return
  const ctx=ref.getContext('2d')
  ctx.drawImage(original,0,0,ref.width,ref.height)
  const r=Math.max(3,ref.width/130)
  ctx.lineWidth=Math.max(1,r/3)
+ for(const a of annotations){
+  if(!a.visual)continue
+  const [w,h]=a.visual.size_px
+  for(const path of a.visual.paths){
+   ctx.beginPath();ctx.strokeStyle=path.kind==='INNER'?'#ffde55':'#00e6df'
+   for(const [x,y] of path.points_px)ctx.lineTo(x*ref.width/w,y*ref.height/h)
+   if(['INNER','OUTER'].includes(path.kind))ctx.closePath()
+   if(path.kind==='POINT')ctx.arc(path.points_px[0][0]*ref.width/w,path.points_px[0][1]*ref.height/h,r,0,Math.PI*2)
+   ctx.stroke()
+  }
+ }
  for(const c of marks){
   const [w,h]=c.size_px
   const px=([x,y])=>[x*ref.width/w,y*ref.height/h]
@@ -67,7 +79,7 @@ $('attachment').onchange=async e=>{
   }
   const image=await createImageBitmap(f)
   if(f!==e.target.files[0])return
-  if(marks.some(c=>c.size_px[0]!==image.width||c.size_px[1]!==image.height))throw Error()
+  if([...marks,...annotations.filter(a=>a.visual).map(a=>a.visual)].some(c=>c.size_px[0]!==image.width||c.size_px[1]!==image.height))throw Error()
   const ref=$('reference'),s=Math.min(1,1500/Math.max(image.width,image.height))
   ref.width=Math.max(1,Math.round(image.width*s));ref.height=Math.max(1,Math.round(image.height*s))
   original=image;compare();labels()
@@ -104,17 +116,31 @@ function labels(){
   if(warning)line.style.color='#9d421a'
   list.appendChild(line)
  }
+ note(data.status+' · '+text('Visual comparison pending','造型待宿主对照')+' · '+text('Pending checks ','待核验项 ')+data.pending.length,true)
+ if(data.revision_changes)note(text('Changed parts ','实际变更零件 ')+data.revision_changes.changed_parts.join(', '))
+ for(const [metric,delta] of Object.entries(data.revision_changes?.function_changes||{}))
+  note(text('Measured change ','实测结果变化 ')+metric+' · '+delta.before+' → '+delta.after)
  if(data.lineage){
   note(text('Prior design ','关联方案 ')+data.lineage.parent.project_id+' · '+data.lineage.parent.reason)
   for(const g of data.lineage.prior_goals)note(text('Prior goal ','原目标 ')+g.label+' · '+g.value+' → '+(g.actual??'—'),g.status!=='MET')
   if(data.lineage.changed_features.length)note(text('Changed reference features ','变更的原图特征 ')+data.lineage.changed_features.join(', '),true)
  }
+ for(const req of data.reference?.requirements||[])
+  note(text('User requirement ','用户要求 ')+req.text+' → '+req.features.join(', '))
+ for(const a of annotations){
+  const count=a.observed==null?'':text(' · observed ',' · 观察数量 ')+a.observed
+  const proposal=a.proposal?text(' · proposed ',' · 设计数量 ')+a.proposal.count+' · '+a.proposal.reason:''
+  note(a.feature+' · '+a.label+count+proposal+' → '+a.parts.join(', ')+text(' · visual check pending',' · 造型待复核'))
+ }
  for(const c of data.reference?.checks||[]){
   note(c.feature+' · '+(c.projected_px?text('Largest front deviation / limit ','最大正视偏差 / 限值 ')+
-   [c.max_error_ratio,c.limit].map(v=>(v*100).toFixed(2)+'%').join(' / '):text('Missing or unusable photo landmarks','原图标注缺失或无法对照')),c.status!=='WITHIN_PROPOSED_LIMIT')
+   c.max_distance_px.toFixed(2)+' px · '+[c.max_error_ratio,c.limit].map(v=>(v*100).toFixed(2)+'%').join(' / '):text('Missing or unusable photo landmarks','原图标注缺失或无法对照')),c.status!=='WITHIN_PROPOSED_LIMIT')
  }
- for(const [ref,parts] of Object.entries(data.locked_features||{}))
-  note(text('Locked geometry ','锁定几何 ')+ref+' · '+Object.keys(parts).join(', '))
+ for(const [ref,parts] of Object.entries(data.locked_features||{})){
+  const mode=data.reference?.protections?.find(p=>p.feature===ref)?.mode||'EXACT'
+  const label={EXACT:text('Exact','完整锁定'),COUNT:text('Count','数量'),PLACEMENT:text('Placement','位置和方向'),SHAPE:text('Shape','形状')}
+  note(text('Protected feature ','受保护特征 ')+ref+' · '+label[mode]+' · '+(mode==='COUNT'?parts.count:Object.keys(parts).join(', ')))
+ }
  for(const trace of data.traces||[]){
   note(trace.feature+' · '+(trace.aligned?text('Seam layout follows host trace','分缝与宿主标注对应'):text('Recheck seam alignment','分缝未对齐'))+' · '+text('Compare silhouette with the photo','请对照原图复核整体轮廓'),!trace.aligned)
  }

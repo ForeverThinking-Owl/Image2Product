@@ -12,7 +12,7 @@ def cover_checks(parts, features, bounds, issue):
     kinds = {f["id"]:f["kind"] for f in features}
     def linked(part, kind):
         return any(kinds.get(ref)==kind for ref in part["features"])
-    bodies = [bounds[k] for k,p in parts.items() if linked(p,"body")]
+    bodies = [bounds[k] for k,p in parts.items() if linked(p,"body") or linked(p,"curved_profile")]
     covers = []
     for feature in features:
         if not feature.get("seams_mm"):
@@ -237,7 +237,17 @@ def translation_check(contract,geometry,bounds):
 
 def feature_locks(geometry):
     """Lock actual local geometry, machining and placement, independent of display labels."""
-    locked = geometry["basis"]["acceptance"].get("locked_features",[])
-    fields = ("axes","origin_mm","size_mm","profile","machining","band","recess")
-    return {ref:{key:digest({name:p[name] for name in fields if name in p})
-                 for key,p in geometry["parts"].items() if ref in p["features"]} for ref in locked}
+    acceptance = geometry["basis"]["acceptance"]
+    modes = {k:"EXACT" for k in acceptance.get("locked_features",[])}
+    modes.update({r["feature"]:r["mode"] for r in acceptance.get("protect",[])})
+    shape = ("size_mm","profile","machining","band","recess")
+    pose = ("axes","origin_mm")
+    locks = {}
+    for ref,mode in modes.items():
+        parts = {k:p for k,p in geometry["parts"].items() if ref in p["features"]}
+        if mode=="COUNT":
+            locks[ref] = {"count":len(parts)} if parts else {}
+            continue
+        fields = {"EXACT":pose+shape,"SHAPE":shape,"PLACEMENT":pose}[mode]
+        locks[ref] = {key:digest({name:p[name] for name in fields if name in p}) for key,p in parts.items()}
+    return locks

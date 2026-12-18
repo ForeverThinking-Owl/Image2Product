@@ -20,7 +20,7 @@ from i2p_domain.mesh_geometry import sub, cross
 from display import format_number
 from design_integrity import (cover_checks, storage_checks, regressions, front_checks,
                               translation_baseline, translation_check, feature_locks)
-from design_target import digest, evaluate_goal, solid_counts
+from design_target import digest, evaluate_goal, solid_counts, design_count
 from library import require, encode, decode, read, atomic, review_file
 from review_view import I18N
 import local_consent
@@ -31,7 +31,7 @@ ACTIONS = {"geometry review":"review","几何审核":"review","geometry files":"
 
 
 def dimensions(size):
-    return " × ".join(map(format_number,size))
+    return " × ".join(format_number(n,4) for n in size)
 
 
 def assess_design(geometry,features,report,goals):
@@ -60,7 +60,7 @@ def assess_design(geometry,features,report,goals):
     for feature in features:
         ref,kind = feature["id"],feature["kind"]
         ids = sorted(k for k,p in parts.items() if ref in p["features"])
-        expected = feature.get("count")
+        expected = design_count(feature)
         if feature["critical"] and kind in ("front","front_zone","handle","foot","tray","arm") and expected and len(ids)!=expected:
             issue("FEATURE_COUNT",ids,feature=ref,expected=expected,actual=len(ids))
         if "seams_mm" in feature:
@@ -129,7 +129,7 @@ def assess_design(geometry,features,report,goals):
             joined.update(adjacent)
 
     fixed = parts.keys()-moving-clashes
-    anchors = linked("body","support","foot") & fixed
+    anchors = linked("body","curved_profile","support","foot") & fixed
     supported = reachable(anchors,fixed) if anchors else fixed
     for motion in moves:
         ids = set(motion["parts"])
@@ -175,8 +175,9 @@ def assess_design(geometry,features,report,goals):
         expected = sum(f.get("count",1) for f in features if f["kind"]=="drawer" and f["critical"])
         if values["storage_count"]<max(1,expected):
             issue("STORAGE_COUNT",drawers,expected=max(1,expected),actual=values["storage_count"])
-    if "rimmed_tray_count" in metrics and trays-usable:
-        issue("TRAY_RIM",trays-usable)
+    missing_rim = {key for key in trays if not parts[key].get("recess")}
+    if "rimmed_tray_count" in metrics and missing_rim:
+        issue("TRAY_RIM",missing_rim)
     report["fronts"] = front_checks(geometry,report,supported,groups,attached,issue)
     report["storage"] = storage_checks(geometry,report,groups,values,issue)
     report.update(traces=traces,findings=findings,function_counts=values)
@@ -235,6 +236,12 @@ def review_data(doc,pin,geometry,report,meshes):
     if report["findings"] and report["status"]=="REVIEW_REQUIRED":
         report["status"] = "DESIGN_REVISION_REQUIRED"
     report["pending"].append("HOST_VISUAL_COMPARISON")
+    changes = doc.get("revision_changes")
+    report["revision_changes"] = dict(changes) if changes else None
+    if changes and "previous_functions" in changes:
+        report["revision_changes"]["function_changes"] = {
+            metric:dict(before=n,after=values[metric]) for metric,n in changes["previous_functions"].items()
+            if metric in values and values[metric]!=n}
 
 
 def drawing(report, views):
@@ -435,8 +442,41 @@ def build(doc,pin):
     return report,assets
 
 
+def revision_changes(doc, old, baseline=None):
+    """Compare the actual placed parts, separate from goals and derived function counts."""
+    geometry = doc["product_ir"]["geometry"]
+    previous = (old or {}).get("product_ir",{}).get("geometry")
+    if not previous:
+        return None
+    def changed(section):
+        a,b = previous[section],geometry[section]
+        return sorted(k for k in a.keys() | b.keys() if a.get(k)!=b.get(k))
+    parts = changed("parts")
+    affected = sorted(k for k,j in geometry["connections"].items()
+                      if set(j["parts"]).intersection(parts) or j!=previous["connections"].get(k))
+    changes = dict(parent=doc["parent"],changed_parts=parts,changed_connections=changed("connections"),
+                changed_motions=sorted(k for k in {m["id"] for m in previous["motions"]+geometry["motions"]}
+                    if [m for m in previous["motions"] if m["id"]==k]!=[m for m in geometry["motions"] if m["id"]==k]),
+                affected_connections=affected,affected_operations=sorted(op["id"] for op in geometry["operations"]
+                    if set(op["part_ids"]).intersection(parts) or set(op["joints"]).intersection(affected)))
+    if baseline:
+        changes["previous_functions"] = baseline["function_counts"]
+    return changes
+
+
+def assessment(report):
+    """The same revision-bound facts drive the tool, overview and workspace."""
+    return dict(scope="PRODUCT_IR_GEOMETRY",status=report["status"],revision_sha256=report["revision_sha256"],
+                geometry_sha256=report["geometry_sha256"],findings=report["findings"],
+                pending=report["pending"],production_release="NONE",goals=report["goals"],
+                prior_goals=(report.get("lineage") or {}).get("prior_goals",[]),
+                visual=report["reference"]["visual_acceptance"],source_bound=report["reference"]["source_bound"],
+                changes=report.get("revision_changes"))
+
+
 def summary(report,files):
     return dict(geometry_sha256=report["geometry_sha256"],revision_sha256=report["revision_sha256"],
+                revision_changes=report.get("revision_changes"),
                 authority=report["authority"],status=report["status"],step_solids=report["step_solids"],
                 interference=report["interference"],motions=report["motions"],interfaces=report["interfaces"],goals=report["goals"],
                 findings=report.get("findings",[]),openings=report["openings"],
@@ -453,6 +493,13 @@ def generate(store,doc,pin,mode):
     receipt = None
     if mode=="files":
         receipt = local_consent.verify(store,pin,doc,review_file(store.folder,doc)[1],"geometry_files")
+    if doc.get("parent") and "revision_changes" not in doc:
+        # A fresh review can compare an older project without changing its archived revision.
+        parent = store.fetch(doc["parent"])
+        baseline = None
+        if (store.folder/("review-geometry-"+doc["parent"])).exists():
+            baseline,_ = local_consent.geometry_report(store.folder,doc["parent"],parent)
+        doc = dict(doc,revision_changes=revision_changes(doc,parent,baseline))
     report,assets = build(doc,pin)
     with store.locked():
         require(store.load()[0]==pin,"Geometry revision changed. Resume before retrying.")

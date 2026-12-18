@@ -135,13 +135,12 @@ def present(store,result,action):
 
 
 def solid_overview(store,response,doc):
-    from construction import stored_view
     links = {}
     files = response["files"]
     if files.get("geometry_review"):
         relative = Path(files["geometry_review"]).relative_to(store.folder)
         links["打开三维实体 · Open 3D solids"] = quote(relative.as_posix())
     summary = pick(response,"guide revision state next counts envelope_mm project_id engineering_status")
-    summary.update(known={},assumptions={})
+    summary.update(known={},assumptions={},solid_review=response.get("engineering_review"))
     target = response.get("collaborative_review",{}).get("plugin",{}).get("target")
-    files["overview"] = str(store.save_overview(page(summary,links,"",target,stored_view(doc))))
+    files["overview"] = str(store.save_overview(page(summary,links,"",target)))

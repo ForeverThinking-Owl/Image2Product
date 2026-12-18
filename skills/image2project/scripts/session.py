@@ -179,6 +179,9 @@ class Session:
             from design_lineage import check_locks
             check_locks(doc,old)
         baseline = prepare_edit(store,old,doc)
+        if doc["product_ir"].get("geometry"):
+            from geometry_review import revision_changes
+            doc["revision_changes"] = revision_changes(doc,old,baseline)
         page = delivery.desktop_review(doc,self.viewer,delivery.page)
         doc["page_sha256"] = sha(page)
         data = encode(doc)
@@ -191,9 +194,9 @@ class Session:
             result["environment"] = self.env
         return result,pin,doc
 
-    def plan(self,store,pin,doc,cmd,*,trial=False):
+    def plan(self,store,pin,doc,cmd,*,trial=False,reference_start=False):
         return app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
-                               self.guided,policy=self.rules,trial=trial)
+                               self.guided,policy=self.rules,trial=trial,reference_start=reference_start)
 
     def study(self,store,ir,report,rules,revision,options,prior=()):
         ir = design_target.panel_inputs(ir)
@@ -393,6 +396,9 @@ class Session:
         store = self.repository(self.root,key,bool(cmd and cmd.start))
         with store.locked():
             pin,doc = store.load()
+            if starting and not doc and target:
+                from design_lineage import retain_intake
+                retain_intake(store,target,request["brief"])
             if starting and doc:
                 require(doc["source_type"] == source and doc.get("design_target") == target,
                         "Selected product already has a different source or reference. Resume it or choose another target.")
@@ -423,7 +429,7 @@ class Session:
             if publish:
                 result = delivery.publish(store,pin,doc,request,self.viewer,self.configuration,self.show)
             else:
-                result = self.plan(store,pin,doc,cmd)
+                result = self.plan(store,pin,doc,cmd,reference_start=bool(starting and target))
                 if concept_action and not isinstance(result,app.Proposal) and result["ok"] and not result.get("notice"):
                     if selection is not None:
                         result = self.concept_draft(store,pin,doc,cmd,selection)
@@ -544,7 +550,9 @@ class Session:
                 if doc.get("design_target") and not doc.get("construction") and response.get("ok") and not response.get("notice"):
                     target = doc["design_target"]
                     response["reference_design"] = dict(
-                        features=[dict(id=r["id"],kind=r["kind"],count=r.get("count")) for r in target["features"]],
+                        source_bound=bool(target.get("source_sha256")),
+                        features=[dict(id=r["id"],kind=r["kind"],count=r.get("count"),proposal=r.get("proposal"),
+                                       traced=bool(r.get("visual") or r.get("photo_trace"))) for r in target["features"]],
                         next_step="Recheck visible zones and handle distribution on the original. Use guide.resume with a fresh request_id and construction. Keep one XZ band per traced zone on a common origin. Use upright XY recess {wall_mm,base_mm} for actual storage and tray rims. Include front, handles and bin in one slide. Compare the shape before promotion. A panel layout is not the reference model.")
                 if ir.get("geometry"):
                     g = ir["geometry"]

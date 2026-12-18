@@ -38,6 +38,8 @@ In WorkBuddy use the registered Image2Project MCP tools. Ignore any script copie
 
 Before modeling, count visible seams and point to each handle in the original image independently of the proposed compartments. Check each side for asymmetric offsets, sloping edges, appendages and negative space. Confirm the two counts against the marked bands. When possible include photo_trace and an actual source_sha256. If marks or the original are unavailable, report the comparison as pending. Never describe verified model alignment or a successful file digest as an image match.
 
+Record visual paths for each distinctive outline, hole, axis or attachment using feature.visual in original pixels. Keep visible count separate from proposal.count. Bind explicit user requirements to feature IDs. Preserve these records, the original SHA-256 when available, and every protection across retries. Correct the rejected input without reducing the inventory. See the [exterior and storage contract](references/workflow.md#exterior-and-storage).
+
 Prefer edits on the same selected subject. For alternatives preserve its source, stable label and prior revision. Explain every change to the original goals and report any unmet prior goals even if all new goals pass. For promoted geometry use only its solid dimensions, material inventory and measured functions. A panel study cannot supply missing solid partitions or manufacturing data.
 
 Use only the host Agent's native visual understanding of the user's attachment. Never delegate recognition to a plugin, OCR, another model, external service or an image analysis script. If the host cannot see the selected subject, ask for a visible attachment. Never invent observations or silently replace an image request with text.
