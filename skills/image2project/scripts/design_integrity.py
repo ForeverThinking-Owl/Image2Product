@@ -7,12 +7,13 @@ from library import require
 EPS = 1e-5
 
 
-def cover_checks(parts, features, bounds, issue):
+def cover_checks(parts, features, bounds, issue, interfaces=(), moving=(), bank=False):
     """A traced front establishes the XZ datum. Extents screen coverage, not likeness."""
     kinds = {f["id"]:f["kind"] for f in features}
     def linked(part, kind):
         return any(kinds.get(ref)==kind for ref in part["features"])
-    bodies = [bounds[k] for k,p in parts.items() if linked(p,"body") or linked(p,"curved_profile")]
+    bodies = [bounds[k] for k,p in parts.items() if linked(p,"body") or linked(p,"curved_profile")
+              or (bank and k in ("Left","Right","Spine"))]
     covers = []
     for feature in features:
         if not feature.get("seams_mm"):
@@ -34,9 +35,29 @@ def cover_checks(parts, features, bounds, issue):
                 candidate = linked(p,"decoration") and box[5]>max(z,v)+dz and box[0]<=x+dx+EPS and box[3]>=u+dx-EPS
                 if not (explicit or candidate):
                     continue
+                # Only a matching, static continuation with a measured face contact can
+                # extend an existing cover. Disconnected bounding boxes are insufficient.
+                extension = None
+                for joint in interfaces:
+                    if k not in joint["parts"] or joint.get("contact_mm2",0)<=EPS or joint["gap_mm"]>EPS:
+                        continue
+                    peer = next((q for q in joint["parts"] if q!=k),None)
+                    other = parts.get(peer,{})
+                    if other.get("role")!="cover_extension" or peer in moving or k in moving:
+                        continue
+                    extra = bounds[peer]
+                    if (not other.get("machining") and not p.get("machining") and
+                            p["profile"]==other["profile"] and p["axes"]==other["axes"] and
+                            p["size_mm"][:2]==other["size_mm"][:2] and
+                            abs(abs(p["axes"][2][1])-1)<EPS and abs(box[4]-extra[1])<EPS and
+                            all(abs(box[i]-extra[i])<EPS for i in (0,2,3,5))):
+                        box = list(box)
+                        box[4] = extra[4]
+                        extension = peer
+                        break
                 gaps = [max(0,box[1]-front),max(0,back-box[4]),max(0,box[0]-x-dx),max(0,u+dx-box[3])]
                 missing = max(gaps)>EPS or box[5]<max(z,v)+dz-EPS
-                covers.append(dict(part=k,front=key,required_y_mm=[front,back],actual_y_mm=[box[1],box[4]],
+                covers.append(dict(part=k,front=key,extension=extension,required_y_mm=[front,back],actual_y_mm=[box[1],box[4]],
                                    uncovered_mm=dict(zip(("front","back","left","right"),gaps)),
                                    status="INCOMPLETE" if missing else "EXTENTS_ONLY"))
                 if missing:
@@ -154,6 +175,42 @@ def regressions(before, after, *, reconfigure=False):
                 errors.add(("MOTION",motion["id"]))
         return errors
     failed = {" ".join(str(s) for s in entry if s) for entry in faults(after)-faults(before)}
+    # Compare the magnitude even when a failure already existed under the same ID.
+    def gap(g):
+        if g.get("actual") is None:
+            return None
+        delta = g["actual"]-g["value"]
+        return {"eq":abs(delta),"min":max(0,-delta),"max":max(0,delta)}[g["operator"]]
+    def goals(report):
+        return report["goals"]+((report.get("lineage") or {}).get("prior_goals",[]))
+    def identity(g):
+        return tuple(g[k] for k in ("id","metric","operator","value"))
+    current = {identity(g):g for g in goals(after)}
+    for g in goals(before):
+        if gap(g) is None:
+            continue
+        new = current.get(identity(g))
+        if not new or gap(new) is None or gap(new)>gap(g)+EPS:
+            failed.add("Worse goal "+g["id"]+" ("+str(g["actual"])+" -> "+str((new or {}).get("actual"))+")")
+    prior = {j["id"]:j for j in before["interfaces"]}
+    for j in after["interfaces"]:
+        old = prior.get(j["id"])
+        if old and (j.get("gap_mm") or 0)>max(old.get("gap_mm") or 0,before.get("gap_threshold_mm",0))+EPS:
+            failed.add("Wider joint gap "+j["id"])
+    covers = {r["part"]:r["uncovered_mm"] for r in before["covers"]}
+    for row in after["covers"]:
+        if row["part"] in covers and any(v>covers[row["part"]][k]+EPS for k,v in row["uncovered_mm"].items()):
+            failed.add("Increased uncovered span "+row["part"])
+    def deviations(report):
+        reference = report.get("reference",{})
+        return {r["feature"]:r for r in reference.get("checks",[])+reference.get("contours",[])
+                if r.get("limit") is not None and "max_error_ratio" in r}
+    updated = deviations(after)
+    for ref,old in deviations(before).items():
+        new = updated.get(ref)
+        if (not new or new.get("matched_rows",0)<old.get("matched_rows",0) or
+                new["max_error_ratio"]>max(old["limit"],old["max_error_ratio"])+EPS):
+            failed.add("Worse reference deviation "+ref)
     retired = retired_devices(before,after) if reconfigure else {}
     before_moves = {m["id"]:m for m in before["motions"]}
     for move in after["motions"]:
@@ -247,6 +304,13 @@ def feature_locks(geometry):
         parts = {k:p for k,p in geometry["parts"].items() if ref in p["features"]}
         if mode=="COUNT":
             locks[ref] = {"count":len(parts)} if parts else {}
+            continue
+        if mode=="PROFILE":
+            # Preserve the projected footprint in the two local axes, allow axial fit.
+            from product_geometry import dot
+            locks[ref] = {key:digest(dict(axes=p["axes"],size=p["size_mm"][:2],
+                plane_position=[round(dot(p["origin_mm"],v),7) for v in p["axes"][:2]],
+                contour={name:p[name] for name in shape[1:] if name in p})) for key,p in parts.items()}
             continue
         fields = {"EXACT":pose+shape,"SHAPE":shape,"PLACEMENT":pose}[mode]
         locks[ref] = {key:digest({name:p[name] for name in fields if name in p}) for key,p in parts.items()}

@@ -66,13 +66,15 @@ def preserve_intent(prior,target):
                 require(new.get(field)==old[field],"Keep observed "+field+" for "+old["id"]+". Propose additions separately")
         if "visual" in old:
             require("visual" in new and old["visual"]["size_px"]==new["visual"]["size_px"]
-                    and all(path in new["visual"]["paths"] for path in old["visual"]["paths"]),
+                    and all(path in new["visual"]["paths"] for path in old["visual"]["paths"])
+                    and new["visual"].get("max_error_ratio",1)<=old["visual"].get("max_error_ratio",1),
                     "Keep observed paths for "+old["id"])
         require(all(link in new.get("relations",[]) for link in old.get("relations",[])),
                 "Keep observed relationships for "+old["id"])
         if "photo_trace" in old:
             trace = new.get("photo_trace",{})
-            require(all(trace.get(k)==old["photo_trace"][k] for k in ("size_px","seams_px","handles_px")),
+            require(all(trace.get(k)==old["photo_trace"][k] for k in ("size_px","seams_px","handles_px"))
+                    and trace.get("max_error_ratio",1)<=old["photo_trace"]["max_error_ratio"],
                     "Keep the original photo coordinates for "+old["id"])
     for goal in before["goals"]:
         if goal.get("basis")=="USER_REQUIREMENT":
@@ -153,7 +155,10 @@ def check_locks(doc,old):
         require(all(signatures.values()),"Bind every protected feature to the promoted model")
         for ref,expected in locked.items():
             reason = "Edit rejected. Locked feature changed: " if previous.get("product_ir",{}).get("geometry") else "Alternative changed locked geometry "
-            require(expected and signatures.get(ref)==expected,reason+ref)
+            actual = signatures.get(ref,{})
+            changed = sorted(k for k in expected.keys()|actual.keys() if expected.get(k)!=actual.get(k))
+            require(expected and actual==expected,reason+ref+" ["+", ".join(changed[:12])+
+                    "]. Use geometry inspect on this revision. Keep the protected members and repair the interface.")
         locked = signatures
     if locked:
         doc["geometry_locks"] = locked

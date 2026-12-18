@@ -133,6 +133,16 @@ def run(start,args,node):
     dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided").dispatch
     import geometry_review as geometry
     action = geometry.ACTIONS.get(str(args.get("reply","")).strip().lower())
+    inspect = re.fullmatch(r"geometry inspect(?: ([A-Za-z][A-Za-z0-9_-]{0,31}))?",str(args.get("reply","")).strip(),re.I)
+    if inspect:
+        require(not start and set(args)=={"project_id","expected_revision","selection","reply"} and
+                type(args["expected_revision"]) is int,"Use guide.resume with only reply geometry inspect")
+        store = Desktop(ROOT,args["project_id"])
+        with store.locked():
+            pin,doc = store.load()
+            require(doc and doc.get("selection") and args["selection"]==doc["selection"]
+                    and doc["revision"]==args["expected_revision"],"Refresh the selected revision")
+            return geometry.inspect_design(store,pin,doc,inspect[1])
     if action:
         require(not start and set(args)=={"project_id","selection","expected_revision","reply"}
                 and type(args["expected_revision"]) is int and args["selection"],
@@ -150,7 +160,7 @@ def run(start,args,node):
                         "machining","motion","drawings","coverage","openings_mm","clear_height_mm","evaluated",
                         "quality","open_items","priority_actions","failed","arrangement","steps","assembly_steps",
                         "assembly_diagnostics","inventory","remnants","characteristics","inspection_plan","part_coverage")
-        panel_fields += ("fittings","blockers","required","constraints","delivery","priority","criteria")
+        panel_fields += ("optimization","fittings","blockers","required","constraints","delivery","priority","criteria")
         result["panel_submodel"] = {k:result.pop(k) for k in panel_fields if k in result}
         result["counts"] = {k:len(primary[k]) for k in ("parts","connections","operations")}
         result["geometry_model"]["unit"] = primary["unit"]
@@ -169,6 +179,8 @@ def run(start,args,node):
         result["review_scope"] = dict(primary="PRODUCT_IR_GEOMETRY",geometry_sha256=primary["sha256"],
                                       panel_submodel="PANEL_SUBMODEL_ONLY")
         if "guide" in result:
+            result["guide"].pop("strategy",None)
+            result["guide"].pop("optimization_step",None)
             result["guide"].pop("missing",None)
             result["guide"].pop("production_query",None)
             result["guide"].pop("decision_step",None)
@@ -192,7 +204,7 @@ def run(start,args,node):
             result["geometry_review"] = current
             result["engineering_review"] = geometry.assessment(current)
             result["audit"] = result["engineering_review"]
-            result["next"] = "REVISE" if current["findings"] else "REVIEW"
+            result["next"] = "REVISE" if current["findings"] or current["status"]!="REVIEW_REQUIRED" else "REVIEW"
             result["files"]["engineering_review"] = current["files"]["checks.json"]
             result["review_scope"].update(visual_acceptance="PENDING_HOST_COMPARISON",
                 measured_functions=current["function_counts"],lineage=current.get("lineage"),
@@ -208,12 +220,11 @@ def run(start,args,node):
             result["envelope_mm"] = dict(zip("xyz",current["envelope_mm"]))
             result["engineering_status"] = current["status"]
             joint = result.get("collaborative_review",{})
-            joint["geometry"] = {k:v for k,v in current.items() if k!="files"}
             from design_target import apply_solid_goals
             apply_solid_goals(joint,current["goals"],current["findings"])
             if current["findings"] or current["status"]!="REVIEW_REQUIRED":
                 result["repair"] = dict(action="REVISE",issues=current["findings"],revision=doc["revision"],
-                    instruction="Repair linked parts and affected motions together in one construction_edit with replacements and optional motions. Retain the original target and the seam datum. Rebuild geometry review. If a trace or prior goal is unresolved, report it separately. Bind a corrected alternative with design_target.prior, keeping the source, locks and user goals.")
+                    instruction="Read geometry inspect or geometry inspect PART_ID with guide.resume. Repair failed contacts with repair_joint, rear cover gaps with extend_cover. Use replacements for unlocked shapes. Keep goals, locks and source. Review again, report remaining gaps. Never inspect installed code.")
         if result.get("guide"):
             result["guide"].update(actor="HOST",instruction=(
                 result["repair"]["instruction"] if result.get("repair") else
@@ -221,8 +232,27 @@ def run(start,args,node):
                 if current else "Use guide.resume with reply geometry review to build CAD, views, BOM and checks."))
             from desktop_guide import solid_overview
             solid_overview(store,result,doc)
+        if "collaborative_review" in result:
+            joint = result["collaborative_review"]
+            if "panel_submodel" in result:
+                result["panel_submodel"]["collaboration"] = joint
+            primary_review = {k:joint[k] for k in ("revision","revision_sha256","host","production_release",
+                                                   "machine_execution") if k in joint}
+            primary_review.update(scope="PRODUCT_IR_GEOMETRY",next_action=result["next"],
+                agent_step=dict(action=result["next"],instruction=result.get("guide",{}).get("instruction") or
+                                "Use geometry inspect on this revision and check the solid review."))
+            target = joint.get("plugin",{}).get("target",{})
+            primary_review["plugin"] = dict(target=dict(feature_links=target.get("feature_links",[])),
+                                            detail="Use geometry inspect for part IDs and locks.")
+            if current:
+                primary_review["agent_step"].update(goal_checks=current["goals"],findings=current["findings"])
+            result["collaborative_review"] = primary_review
+        if guided=="guided" and not args.get("review_stage") and not args.get("host_review"):
+            geometry.compact_guidance(result)
     elif action and result.get("ok"):
         raise ValueError("Promote the selected construction first")
+    elif result.get("ok") and guided=="guided" and not args.get("review_stage") and not args.get("host_review"):
+        geometry.guide_candidate(result)
     task = result.pop("export_task",None)
     if task:
         store = Desktop(ROOT,result["project_id"])

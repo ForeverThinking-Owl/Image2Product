@@ -181,7 +181,8 @@ class Session:
         baseline = prepare_edit(store,old,doc)
         if doc["product_ir"].get("geometry"):
             from geometry_review import revision_changes
-            doc["revision_changes"] = revision_changes(doc,old,baseline)
+            compare = store.fetch(baseline["revision_sha256"]) if baseline and baseline["revision_sha256"]!=doc["parent"] else old
+            doc["revision_changes"] = revision_changes(doc,compare,baseline)
         page = delivery.desktop_review(doc,self.viewer,delivery.page)
         doc["page_sha256"] = sha(page)
         data = encode(doc)

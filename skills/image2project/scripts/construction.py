@@ -27,7 +27,9 @@ def rows(items, fields, minimum, maximum, optional=()):
 def validate_detail(route, parts, model):
     for key,part in parts.items():
         if "role" in part:
-            require(part["role"]=="cover" and part["features"],"Bind the cover to a reference feature")
+            require((part["role"]=="cover" and part["features"]) or
+                    (part["role"]=="cover_extension" and not part["features"]),
+                    "Bind the main cover to a feature and leave extensions untagged")
         if "color" in part:
             require(type(part["color"]) is str and re.fullmatch("#[0-9a-fA-F]{6}",part["color"]),"Invalid display colour")
         cuts = part.get("machining",[])
@@ -92,8 +94,8 @@ def route_model(route, features, ir, topology=None):
     for part in parts.values():
         require(all(label(part[k]) for k in ("function","material","process"))
                 and type(part["fixed"]) is bool, "Describe function, candidate material, process and locks")
-    require(all(links[k] or not f["critical"] for k,f in features.items()),
-            "Preserve all mandatory features in each candidate")
+    missing = [k for k,f in features.items() if f["critical"] and not links[k]]
+    require(not missing,"Preserve all mandatory features in each candidate: "+", ".join(missing))
     require(all(label(j["method"]) for j in joints.values()), "Explain the proposed joint")
     order = list(parts)
     assembly = [dict(part=k, process=parts[k]["process"],
@@ -106,8 +108,63 @@ def route_model(route, features, ir, topology=None):
     return dict(model, feature_parts=links, review_counts=counts, assembly=assembly)
 
 
+def repair_interface(spec,edit,store,pin,old):
+    """A repair keeps all prior members. New contacts must be measured before commit."""
+    import local_consent
+    require(old["product_ir"].get("geometry") and edit.get("route")==spec["selected"] and label(edit.get("reason"),480),
+            "Repair the reviewed route and explain the correction")
+    report,_ = local_consent.geometry_report(store.folder,pin,old)
+    route = select_candidate(spec["routes"],spec["selected"])
+    parts,joints = route["parts"],route["joints"]
+    if "extend_cover" in edit:
+        exact(edit,("route","extend_cover","reason","id","method"))
+        key = edit["extend_cover"]
+        require(type(edit["id"]) is str and re.fullmatch("[A-Za-z][A-Za-z0-9_-]{0,28}",edit["id"]),
+                "Use a new extension ID up to 29 characters")
+        cover = select_candidate(parts,key)
+        row = next((c for c in report["covers"] if c["part"]==key),None)
+        require(row and row["uncovered_mm"]["back"]>1e-5,"No measured rear cover shortfall")
+        shape = deepcopy(cover["geometry"])
+        require(shape.get("plane")=="xz" and "quaternion_wxyz" not in shape and
+                not cover.get("machining") and ("outline_mm" in shape or "bezier_mm" in shape),
+                "A rear extension requires a plain XZ extrusion")
+        shape["origin_mm"][1] += shape["thickness_mm"]
+        shape["thickness_mm"] = round(row["uncovered_mm"]["back"],5)
+        extension = dict(cover,id=edit["id"],features=[],function="Rear cover extension",geometry=shape,fixed=False)
+        extension["role"] = "cover_extension"
+        parts.append(extension)
+        joints.append(dict(id="J_"+edit["id"],parts=[key,edit["id"]],method=edit["method"]))
+    else:
+        key = edit["repair_joint"]
+        require(any(t.get("joint")==key and t["code"] in ("JOINT_REVIEW","CONTACT_UNVERIFIED")
+                    for t in report["findings"]),"Select a failed contact in the current solid review")
+        joint = select_candidate(joints,key)
+        require("fit" not in joint,"Keep declared datums. Correct part geometry instead")
+        a,b = joint["parts"]
+        moving = {k for m in route.get("motions",[]) for k in m["parts"]}
+        require(not {a,b}.intersection(moving),"Use linked replacements for moving interfaces")
+        if "bridge" in edit:
+            exact(edit,("route","reason","repair_joint","bridge","methods","new_joint"))
+            part,methods = edit["bridge"],edit["methods"]
+            require(type(part) is dict and type(part.get("id")) is str and part.get("features")==[] and part.get("fixed") is False
+                    and type(methods) is list and len(methods)==2,
+                    "Supply one free, untagged joining member and two methods")
+            parts.append(part)
+            joint.update(parts=[a,part["id"]],method=methods[0])
+            joints.append(dict(id=edit["new_joint"],parts=[part["id"],b],method=methods[1]))
+        else:
+            exact(edit,("route","reason","repair_joint","replace_endpoint","anchor","method"))
+            anchor = edit["anchor"]
+            require(edit["replace_endpoint"] in (a,b) and type(anchor) is str and anchor not in moving|{a,b}
+                    and any(p["id"]==anchor for p in parts),"Select an existing fixed-side anchor")
+            joint.update(parts=[anchor if k==edit["replace_endpoint"] else k for k in (a,b)],method=edit["method"])
+    return spec
+
+
 def apply_edit(spec, edit, store, pin, old):
     require(type(edit) is dict, "Use one construction edit")
+    if "repair_joint" in edit or "extend_cover" in edit:
+        return repair_interface(spec,edit,store,pin,old)
     if "front_modes" in edit or "box_depth_mm" in edit:
         from storage_layout import change_functions
         return change_functions(spec,edit,old["design_target"])
@@ -347,7 +404,7 @@ def record(doc, old, request, store, pin):
         doc["delta"]["geometry"] = dict(sha256=geometry["sha256"],parts=doc["construction"]["impact"]["changed_parts"])
 
 
-GUIDANCE = ("Review the proposed routes and affected interfaces. Check pending claims separately. "
+GUIDANCE = ("Use guide.resume with reply geometry inspect before promotion. Use geometry inspect PART_ID for shape, fit and locks. "
             "Use construction_edit to revise or promote the selected route before geometry review.")
 
 

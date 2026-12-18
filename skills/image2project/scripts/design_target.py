@@ -32,7 +32,8 @@ def validate_visual(row):
     """All coordinates are host observations in the unchanged original frame."""
     from panel_contract import vector, exact
     visual = row["visual"]
-    exact(visual, ("size_px","paths"), "visual")
+    require(type(visual) is dict,"Use original pixel paths")
+    exact(visual, {"size_px","paths"}|({"max_error_ratio"} & visual.keys()), "visual")
     w,h = vector(visual["size_px"],2,"original image size",1,100000)
     require(all(type(x) is int for x in visual["size_px"]), "Expected integer image dimensions")
     paths = visual["paths"]
@@ -48,6 +49,10 @@ def validate_visual(row):
             x,y = vector(point,2,"photo landmark",0,max(w,h))
             require(x<w and y<h,"Landmark outside original image")
         require(len(set(map(tuple,points)))==len(points),"Use distinct points without a closing duplicate")
+    if "max_error_ratio" in visual:
+        from panel_contract import finite
+        finite(visual["max_error_ratio"],"outer contour tolerance",0,.25)
+        require(any(p["kind"]=="OUTER" for p in paths),"A contour limit requires a full outer outline")
 
 
 def validate(target):
@@ -145,9 +150,9 @@ def validate(target):
     rules = acceptance.get("protect",[])
     require(type(rules) is list and len(rules)<=32 and all(
         type(rule) is dict and set(rule)=={"feature","mode"} and type(rule["feature"]) is str and
-        rule["feature"] in used and rule["feature"] not in locks and rule["mode"] in ("SHAPE","PLACEMENT","COUNT")
+        rule["feature"] in used and rule["feature"] not in locks and rule["mode"] in ("SHAPE","PLACEMENT","COUNT","PROFILE")
         for rule in rules) and len({r["feature"] for r in rules})==len(rules),
-        "Specify one protection mode per observed feature or use locked_features for exact protection")
+        "Use each feature once. Remove duplicates between acceptance.protect and locked_features. Use SHAPE for adjustable mounting, PROFILE for axial fitting, exact locks only for immutable parts.")
     if "front_use" in acceptance:
         use = acceptance["front_use"]
         require(type(use) is dict and set(use)=={"feature","modes"},"Bind the requested uses to a front zone")

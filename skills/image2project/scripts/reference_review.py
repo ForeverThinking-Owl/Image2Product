@@ -14,7 +14,7 @@ def validate_trace(feature):
     counts = feature.get("handle_counts")
     require("seams_mm" in feature and type(seams) is list and len(seams)==feature["count"]+1
             and type(rows) is list and counts is not None and len(rows)==len(counts),
-            "Recount boundaries and handles on the original, one row per band")
+            "Supply handle_counts, seams_mm, photo_trace.seams_px (count + 1) and handles_px (one row per band)")
     for i,line in enumerate(seams):
         x,y,u,v = vector(line,4,"photo seam",0,max(w,h))
         require(x<u<=w and max(y,v)<=h and (i==0 or (y<seams[i-1][1] and v<seams[i-1][3])),
@@ -90,9 +90,68 @@ def compare_front(trace,obs,geometry,meshes,report):
     errors = [dist(a,b)/h for a,b in zip(observed,mapped,strict=True)]
     peak = max(errors)
     return dict(feature=trace["feature"],size_px=obs["size_px"],photo_px=observed,projected_px=mapped,
-                worst_point_index=errors.index(peak),max_distance_px=peak*h,comparison_count=len(errors),
+                frame=[h/d,x-u*h/d,y-v*h/d,h],worst_point_index=errors.index(peak),max_distance_px=peak*h,comparison_count=len(errors),
                 unique_landmarks=len(set(map(tuple,observed))),max_error_ratio=peak,limit=obs["max_error_ratio"],
                 status="DEVIATION" if peak>obs["max_error_ratio"] else "WITHIN_PROPOSED_LIMIT")
+
+
+def contour_checks(annotations,checks,meshes,report):
+    """Compare front envelopes at a shared image scale. Never fit each part separately."""
+    frames = [c["frame"] for c in checks if "frame" in c]
+    results = []
+    for a in annotations:
+        visual = a["visual"] or {}
+        paths = [p["points_px"] for p in visual.get("paths",[]) if p["kind"]=="OUTER"]
+        if not paths:
+            continue
+        row = dict(feature=a["feature"],parts=a["parts"],scope="ORTHOGRAPHIC_OUTER_ENVELOPE",
+                   status="NO_UNIQUE_FRONT_FRAME",limit=visual.get("max_error_ratio"))
+        results.append(row)
+        if len(frames)==1 and a["parts"]:
+            scale,dx,dy,height = frames[0]
+            row.update(measure_edges(paths,a["parts"],meshes,scale,dx,dy,height))
+        if row["limit"] is not None:
+            passed = row.get("max_error_ratio",float("inf"))<=row["limit"] and row.get("matched_rows")==9
+            row["status"] = "WITHIN_PROPOSED_LIMIT" if passed else "DEVIATION"
+            if not passed:
+                report["findings"].append(dict(code="CONTOUR_DEVIATION",feature=a["feature"],parts=a["parts"]))
+    return results
+
+
+def measure_edges(paths,ids,meshes,scale,dx,dy,height):
+    photo = [q for path in paths for q in path]
+    top,bottom = min(y for x,y in photo),max(y for x,y in photo)
+    if bottom-top<1e-6:
+        return dict(status="DEGENERATE_MARKS")
+    levels = [top+(bottom-top)*(n+.5)/9 for n in range(9)]
+    def sample(poly,y):
+        for (x,v),(u,w) in zip(poly,poly[1:]+poly[:1]):
+            if (v>y)!=(w>y):
+                yield x+(u-x)*(y-v)/(w-v)
+    edges = [[] for _ in levels]
+    lo,hi = float("inf"),-float("inf")
+    for key in ids:
+        for triangle in meshes[key]:
+            poly = [(dx+scale*x,dy-scale*z) for x,_,z in triangle]
+            ys = [p[1] for p in poly]
+            l,h = min(ys),max(ys)
+            lo,hi = min(lo,l),max(hi,h)
+            for i,y in enumerate(levels):
+                if l<=y<h:
+                    edges[i].extend(sample(poly,y))
+    errors = [abs(lo-top),abs(hi-bottom)]
+    matched = 0
+    samples = []
+    for y,actual in zip(levels,edges):
+        observed = [x for path in paths for x in sample(path,y)]
+        def span(xs):
+            return [round(min(xs),3),round(max(xs),3)] if xs else None
+        samples.append(dict(y=round(y,3),observed_x=span(observed),model_x=span(actual)))
+        if observed and actual:
+            errors.extend([abs(min(actual)-min(observed)),abs(max(actual)-max(observed))])
+            matched += 1
+    return dict(status="HOST_REVIEW",matched_rows=matched,sample_rows=len(levels),samples_px=samples,
+                max_distance_px=round(max(errors),4),max_error_ratio=max(errors)/height)
 
 
 def review_reference(geometry,report,meshes):
@@ -114,10 +173,11 @@ def review_reference(geometry,report,meshes):
                                 proposal=feature.get("proposal"),visual=feature.get("visual"),
                                 relations=feature.get("relations",[]),status="PENDING_HOST_COMPARISON"))
     acceptance = geometry["basis"]["acceptance"]
-    return dict(annotations=annotations,requirements=acceptance.get("requirements",[]),
+    contours = contour_checks(annotations,checks,meshes,report)
+    return dict(annotations=annotations,contours=contours,requirements=acceptance.get("requirements",[]),
                 protections=acceptance.get("protect",[]),
                 unmarked_critical=[a["feature"] for a in annotations if a["critical"] and not a["visual"]
                                    and not any(c["feature"]==a["feature"] and "photo_px" in c for c in checks)
                                    and not (a["kind"]=="handle" and any(c.get("projected_px") for c in checks))],
-                scope="FRONT_LANDMARKS_ONLY",source_bound=bool(geometry.get("source_sha256")),
+                scope="FRONT_LANDMARKS_AND_OUTER_ENVELOPES" if contours else "FRONT_LANDMARKS_ONLY",source_bound=bool(geometry.get("source_sha256")),
                 visual_acceptance="PENDING_HOST_COMPARISON",checks=checks)

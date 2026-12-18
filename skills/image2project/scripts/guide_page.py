@@ -38,6 +38,9 @@ def review_label(code):
               "DESIGN_REVISION_REQUIRED":"需要修改设计 · Design revision required",
               "PRIOR_GOAL_REVIEW":"原方案目标待复核 · Review prior goal",
               "CHECK_OPENING":"开口需检查 · Check opening",
+              "COVER_SPAN":"顶罩覆盖不足 · Incomplete cover",
+              "JOINT_REVIEW":"连接待修正 · Check joint",
+              "CONTOUR_DEVIATION":"外轮廓偏差 · Contour deviation",
               "GOAL_NOT_MET":"未满足目标 · Goal not met",
               "MET":"已满足 · Met","NOT_MET":"未满足 · Not met"}
     return '<span title="'+text(code)+'">'+labels.get(code,text(code))+'</span>'
@@ -51,7 +54,17 @@ def solid_review(review):
     if not review["source_bound"]:
         lines.append("<p>原图摘要未绑定 · No source digest</p>")
     for issue in review["findings"]:
-        lines.append('<p class="BLOCK">'+review_label(issue["code"])+" "+text(issue.get("goal") or issue.get("feature") or "")+"</p>")
+        ids = [issue[k] for k in ("joint","goal","feature") if issue.get(k)]+issue.get("parts",[])
+        detail = " · "+display_value(issue["gap_mm"])+" mm" if "gap_mm" in issue else ""
+        lines.append('<p class="BLOCK">'+review_label(issue["code"])+" "+text(" / ".join(ids))+detail+"</p>")
+    if review.get("incomplete_contours"):
+        lines.append("<p>外轮廓采样不完整，需对照原图 · Incomplete contour samples · "+
+                     text(", ".join(review["incomplete_contours"]))+"</p>")
+    if review.get("capacity"):
+        capacity = review["capacity"]
+        lines.append("<p>抽箱名义容积（不含托盘） · Boxes only · "+display_value(capacity["storage_only_litres"])+" L</p>")
+        if "change_litres" in capacity:
+            lines.append("<p>抽箱容积变化 · Box volume change · "+display_value(capacity["change_litres"])+" L</p>")
     for g in review["prior_goals"]:
         lines.append("<p>原目标 · Prior goal "+text(g["id"])+" · "+text(g["label"])+" · "+display_value(g["value"])+" → "+
                      display_value(g["actual"])+" · "+review_label(g["status"])+"</p>")

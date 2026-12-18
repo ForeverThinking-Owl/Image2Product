@@ -50,6 +50,8 @@ Specify acceptance.use, acceptance.adaptation (what changes and why) and measura
 
 Mark defining features and requested functions critical. Treat incidental inspiration as noncritical. Group required front panels, side supports and dividers by role with a total count. Do not downgrade a requirement to pass review. For a curved cabinet capture its profile, front zones, paired knobs, tray and stance when defining the design. Compare profiled panels with a segmented skin against a separate frame with continuous cladding. Inspect current geometry and explain trade-offs, conflicts and the next useful sample. Compare front, side and elevated views against the original after each revision. Check top coverage and attachments even when all numerical goals pass. Describe the measured storage and motion from geometry_review, including contact limits. A design outside the model remains available for discussion as a draft.
 
+On the project MCP surface keep the design and review inside the project tools. Do not read plugin code, project files or logs to infer geometry. Use guide.resume with only reply "geometry inspect" for the selected route, then "geometry inspect PART_ID" for local geometry, measured interfaces and image correspondences. Check the exact parts for each defining feature before promotion. Repair failed interfaces without weakening protections. Use the solid review for the promoted assembly and compare its measured outcomes with the image and brief.
+
 Before defining candidate parts, routes, motions or edits from a reference, read [Reference geometry and edits](references/workflow.md#reference-geometry-and-edits).
 
 ## Collaborative design review

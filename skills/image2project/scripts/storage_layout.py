@@ -58,10 +58,17 @@ def block(x,y,z,width,depth,height,**options):
                 outline_mm=[[0,0],[width,0],[width,depth],[0,depth]],**options)
 
 
-def compile_storage(options, features, requested=None):
+def guide_limits(depth,front,gap):
+    # Allow the entire mouth to pass the knobs above while retaining guide engagement.
+    projection = 25
+    travel = floor(depth*0.74)
+    return projection, travel, travel-front-projection-gap
+
+
+def compile_storage(options, features, requested=None, *, mechanisms_only=False):
     require(type(options) is dict and {"depth_mm","scale_basis"}<=options.keys()<=
             {"depth_mm","scale_basis","wall_mm","front_mm","gap_mm","color","rear_profiles",
-             "foot_height_mm","cap","pull_color","front_modes","exterior","pull_centers_mm","box_depth_mm"}, "Specify sliding storage dimensions and scale basis")
+             "foot_height_mm","cap","pull_color","front_modes","exterior","pull_centers_mm","box_depth_mm","smooth_shell"}, "Specify sliding storage dimensions and scale basis")
     depth = finite(options["depth_mm"],"internal depth",120,2000)
     wall = finite(options.get("wall_mm",12),"box wall",4,40)
     front = finite(options.get("front_mm",18),"front thickness",6,50)
@@ -69,11 +76,8 @@ def compile_storage(options, features, requested=None):
     color = options.get("color","#794831")
     pull = options.get("pull_color","#D6AA58")
     rail = 10
-    # Allow the entire mouth to pass the knobs above while retaining guide engagement.
-    projection = 25
-    travel = floor(depth*0.74)
-    capacity = travel-front-projection-gap
-    length = finite(options["box_depth_mm"],"outer box depth",2*wall+20,capacity) if "box_depth_mm" in options else capacity
+    projection,travel,capacity = guide_limits(depth,front,gap)
+    length = finite(options["box_depth_mm"],f"outer box depth (range {2*wall+20:g} to {capacity:g} mm, travel {travel} mm)",2*wall+20,capacity) if "box_depth_mm" in options else capacity
     def refs(*kinds):
         return [f["id"] for f in features if f["kind"] in kinds]
     zones = [f for f in features if f["kind"]=="front_zone"]
@@ -99,7 +103,10 @@ def compile_storage(options, features, requested=None):
         if parent:
             joints.append(dict(id="J_"+key,parts=[parent,key],method=method))
         return key
-    shell(add,refs,seams,front,wall,depth,gap)
+    smooth = options.get("smooth_shell",False)
+    require(type(smooth) is bool and (not smooth or zone.get("smooth_edges")),
+            "Use smooth_edges on the front zone before smooth_shell")
+    shell(add,refs,seams,front,wall,depth,gap,smooth)
     centers = options.get("pull_centers_mm")
     if "pull_centers_mm" in options:
         require(type(centers) is list and len(centers)==len(counts) and all(
@@ -144,7 +151,9 @@ def compile_storage(options, features, requested=None):
             motions.append(dict(id=f"Open{index}",parts=group,delta_mm=[0,-travel,0],steps=8))
     accessories(add,parts,features,options,seams,front,wall,depth,gap)
     if "exterior" in options:
-        apply_exterior(options["exterior"],parts,joints)
+        apply_exterior(options["exterior"],parts,joints,features)
+    elif not mechanisms_only:
+        require(len(refs("curved_profile"))<=1,"Use exterior.bindings to distinguish multiple curved profiles")
     route = dict(id="Slide",strategy="Independent guided boxes behind the traced facade",
                  tradeoff="Guide engagement limits depth. Verify bracket loads, anti-tip anchorage and supplier travel.",
                  parts=parts,joints=joints,motions=motions)
@@ -168,7 +177,7 @@ def change_functions(spec, edit, target):
     resize = "box_depth_mm" in edit and edit["box_depth_mm"]!=bank.get("box_depth_mm")
     if resize:
         opts["box_depth_mm"] = edit["box_depth_mm"]
-    rebuilt = compile_storage(opts,target["features"],target["acceptance"].get("front_use"))
+    rebuilt = compile_storage(opts,target["features"],target["acceptance"].get("front_use"),mechanisms_only=True)
     updated = rebuilt["routes"][0]
     changed = [i for i,(a,b) in enumerate(zip(bank["front_modes"],opts["front_modes"],strict=True),1) if a!=b or (resize and b=="SLIDE")]
     require(changed,"No front function changed")
@@ -179,7 +188,7 @@ def change_functions(spec, edit, target):
         # Only replace the depth of matching generated boxes. Never reset authored poses,
         # cuts, processes or motion paths as a side effect of an internal size change.
         defaults = {k:v for k,v in bank.items() if k!="feature"}
-        reference = compile_storage(dict(defaults,scale_basis=spec["scale_basis"]),target["features"])
+        reference = compile_storage(dict(defaults,scale_basis=spec["scale_basis"]),target["features"],mechanisms_only=True)
         prior = {p["id"]:p for p in reference["routes"][0]["parts"]}
         for part in updated["parts"]:
             key = part["id"]

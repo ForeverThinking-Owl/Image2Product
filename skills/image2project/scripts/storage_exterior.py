@@ -7,19 +7,39 @@ def extrusion(y, thickness, **profile):
     return dict(plane="xz",origin_mm=[0,y,0],thickness_mm=thickness,**profile)
 
 
-def shell(add, refs, seams, front, wall, depth, gap):
+def curved_strip(left,right):
+    """Use the same shape-preserving cubic tangents as the traced faces."""
+    from candidate_geometry import smooth_band
+    require(2<=len(left)<=8,"Continuous strips support up to seven bands. Split longer contours explicitly.")
+    sides = [a+b for a,b in zip(left,right,strict=True)]
+    path = [left[0]]
+    for i in range(1,len(sides)):
+        require(all(sides[i][k]>sides[i-1][k] for k in (1,3)),"Side contour folds across an end seam")
+        band = smooth_band([left[i-1],right[i-1],right[i],left[i]],sides,i)
+        path.extend(band[1:7] if i==1 else band[4:7])
+    path.extend(band[7:10])
+    for i in range(len(sides)-1,0,-1):
+        path.extend(smooth_band([left[i-1],right[i-1],right[i],left[i]],sides,i)[10:])
+    return path
+
+
+def shell(add, refs, seams, front, wall, depth, gap, smooth):
+    def strip(y,run,l,r):
+        return (extrusion(y,run,bezier_mm=curved_strip(l,r)) if smooth
+                else extrusion(y,run,outline_mm=l+r[::-1]))
     back = front+depth
     body = refs("body","curved_profile")
     left,right = [s[:2] for s in seams],[s[2:] for s in seams]
-    add("Spine",refs("body","curved_profile","finish"),extrusion(back,front,outline_mm=left+right[::-1]),
+    add("Spine",refs("body","curved_profile","finish"),strip(back,front,left,right),
         "Contoured load back for the guide brackets")
     for name,edge,offset in [("Left",left,wall),("Right",right,-wall)]:
         inner = [[x+offset,z] for x,z in edge]
         for j in (0,-1):
             x,z,u,v = seams[j]
             inner[j][1] += offset*(v-z)/(u-x)
-        outline = edge+inner[::-1]
-        add(name,body,extrusion(front+gap,depth-gap,outline_mm=outline),"Side cheek","Spine","Bond and screw to back")
+        l,r = (edge,inner) if offset>0 else (inner,edge)
+        shape = strip(front+gap,depth-gap,l,r) if smooth else strip(front+gap,depth-gap,edge,inner)
+        add(name,body,shape,"Side cheek","Spine","Bond and screw to back")
 
 
 def accessories(add, parts, features, options, seams, front, wall, depth, gap):
@@ -110,10 +130,11 @@ def accessories(add, parts, features, options, seams, front, wall, depth, gap):
                 "Dowel and bond to flat seat","Hardwood","Turn rim and recess")
 
 
-def apply_exterior(exterior,parts,joints):
+def apply_exterior(exterior,parts,joints,features):
     """Authored shapes retain generated interfaces. Additional parts use explicit joints."""
     from construction import rows
-    exact(exterior,("shapes","parts","joints"),"exterior")
+    require(type(exterior) is dict,"Expected exterior parts and joints")
+    exact(exterior,{"shapes","parts","joints"}|({"bindings"} & exterior.keys()),"exterior")
     shapes = rows(exterior["shapes"],("id","geometry"),0,64)
     generated = {p["id"]:p for p in parts}
     for key,change in shapes.items():
@@ -123,11 +144,30 @@ def apply_exterior(exterior,parts,joints):
                 "Provide a local solid for the exterior")
         generated[key]["geometry"] = change["geometry"]
     extra = exterior["parts"]
-    require(type(extra) is list and type(exterior["joints"]) is list and (shapes or extra),
+    require(type(extra) is list and type(exterior["joints"]) is list and (shapes or extra or exterior.get("bindings")),
             "Supply exterior shapes or attached parts")
     for part in extra:
         require(type(part) is dict and type(part.get("id")) is str and
                 not part["id"].startswith(("Bin","Track","Slide","Cleat","Front","Pull")),
                 "Use distinct IDs outside the generated mechanism groups")
+    # A separately authored contour belongs to its own member, not every generated cheek.
+    curves = {f["id"] for f in features if f["kind"]=="curved_profile"}
+    claimed = set()
+    for p in extra:
+        require(isinstance(p.get("features"),list) and all(type(k) is str for k in p["features"]),
+                "List the feature IDs of each exterior member")
+        claimed.update(curves.intersection(p["features"]))
+    for p in parts:
+        p["features"] = [k for k in p["features"] if k not in claimed]
     parts.extend(extra)
+    bindings = rows(exterior.get("bindings",[]),("id","parts"),0,32)
+    permitted = {f["id"] for f in features if f["kind"] in ("body","curved_profile","finish","decoration")}
+    known = {p["id"] for p in parts}
+    for ref,binding in bindings.items():
+        ids = binding["parts"]
+        require(ref in permitted and type(ids) is list and ids and all(type(k) is str and k in known for k in ids)
+                and len(ids)==len(set(ids)), "Bind body, contours, finish or decoration to distinct existing part IDs")
+        for p in parts:
+            p["features"] = [k for k in p["features"] if k!=ref]+([ref] if p["id"] in ids else [])
+    require(len(curves-claimed-bindings.keys())<=1,"Use exterior.bindings to distinguish multiple curved profiles")
     joints.extend(exterior["joints"])

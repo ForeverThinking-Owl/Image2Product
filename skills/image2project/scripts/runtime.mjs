@@ -53,9 +53,12 @@ function constructionInputs(list,resume,label){
   rear.properties.tray.properties.y_mm={...number,description:'Optional centre Y in project mm. Overlap the mount and check eccentric loading.'}
   const sliding=record({depth_mm:{...mm,minimum:120,maximum:2000,description:'Fixed track depth behind the fronts, not drawer clear depth. Check measured storage after promotion.'},scale_basis:label})
   const modes=arrayOf({enum:['SLIDE','FIXED']},1,16)
-  const inside={...mm,maximum:2000,description:'Outer box depth. Keep within the available opening travel.'}
+  const inside={...mm,maximum:2000,description:'Outer box depth. Maximum floor(0.74 * depth_mm) minus front_mm, 25 and gap_mm. Subtract two walls for clear depth.'}
   const exterior=record({shapes:arrayOf(record({id,geometry}),0,64),parts:arrayOf(part,0,64),joints:arrayOf(joint,0,128)})
+  exterior.properties.bindings={...arrayOf(record({id,parts:arrayOf(id,1,64)}),1,32),
+    description:'Explicit ID of body, curved_profile, finish or decoration and its exact part IDs. A separate exterior contour owns only its declared members.'}
   Object.assign(sliding.properties,{
+    smooth_shell:{type:'boolean',description:'Fit cubic side cheeks and back through the front seams. Requires smooth_edges and at most seven bands.'},
     box_depth_mm:inside,
     pull_centers_mm:{...arrayOf(arrayOf(arrayOf(number,2),0,64),1,16),description:'Designed XZ handle centers in mm, grouped bottom to top. Preserve observed asymmetry.'},
     exterior:{...exterior,description:'Override local geometry by ID in shapes, e.g. Spine, Left, Right, Crown, Mount1, Foot1. Add independent authored exterior parts and joints. Keep all three lists, empty when unused.'},
@@ -76,6 +79,9 @@ function constructionInputs(list,resume,label){
   translation.properties.frame={...id,description:'Fixed reference part ID. Give delta_mm in its local solid axes. Omit for world XYZ.'}
   translation.properties.companions={...replace.properties.replacements,description:'Only directly attached free parts that need reshaping. All other independent parts are protected.'}
   resume.inputSchema.properties.construction_edit={type:'object',oneOf:[
+    record({route:id,reason:label,repair_joint:id,replace_endpoint:id,anchor:id,method:label}),
+    record({route:id,reason:label,repair_joint:id,bridge:part,new_joint:id,methods:arrayOf(label,2)}),
+    record({route:id,reason:label,extend_cover:id,id:{...id,maxLength:29},method:label}),
     translation,record({route:id,part:id,material:label,process:label}),
     record({route:id,front_modes:modes,reason:label}),
     record({route:id,box_depth_mm:inside,reason:label}),
@@ -84,14 +90,14 @@ function constructionInputs(list,resume,label){
     record({route:id,part:id,machining}),record({route:id,motions}),
     record({select:id,reason:label}),record({promote:id}),record({route:id,part:id,quaternion_wxyz:quaternion}),
     record({restore_revision:{type:'integer',minimum:1}})],
-    description:'One revision with selection and request ID. Submit linked replacements and optional full motions together. Promoted edits reject regressions before saving. Promote the selected route to Product IR with promote, or rotate or translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}
+    description:'One revision with selection and request ID. For a failed static contact use repair_joint with a new anchor or untagged bridge and two joint methods. For a measured rear gap use extend_cover with a new id and method. Submit linked replacements and optional full motions together. Promoted edits reject regressions before saving. Promote the selected route to Product IR with promote, or rotate or translate a free profile in project XYZ, revise candidate stock and process, select a route or restore construction on the same panel model.'}
 }
 export function desktopTools(){
   const list=structuredClone([...tools,fieldTool])
   const resume=list.find(t=>t.name==='i2p_project_continue')
   const start=list.find(t=>t.name==='i2p_project_start')
   start.description='Image2Project: design from a reference image with host vision. Recount the visible zones and handles independently. Use front_zone with seams_mm for shaped fronts, for sliding storage use construction.sliding_storage, then construction_edit.promote=Slide and reply geometry review. '+start.description
-  resume.description='Image2Project: continue or review an editable design. For traced sliding bins send construction.sliding_storage, then promote Slide and request geometry review. Repair geometry findings and rerun geometry review after edits. '+resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
+  resume.description='Image2Project: continue or review an editable design. Read only with reply geometry inspect or geometry inspect PART_ID plus project_id, expected_revision and selection. Inspect before promotion or repair. Do not inspect installed files. For traced sliding bins send construction.sliding_storage, then promote Slide and request geometry review. Repair geometry findings and rerun geometry review after edits. '+resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
   resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.proposal_mode={
     type:'string',enum:['host'],
@@ -116,8 +122,8 @@ export function desktopTools(){
             properties:{text:{...label,maxLength:480},features:{type:'array',minItems:1,maxItems:32,uniqueItems:true,items:{type:'string'}}}},
             description:'Original user demands and their critical feature IDs. Keep host assumptions separate.'},
           protect:{type:'array',maxItems:32,items:{type:'object',additionalProperties:false,required:['feature','mode'],
-            properties:{feature:{type:'string'},mode:{enum:['SHAPE','PLACEMENT','COUNT']}}},
-            description:'One mode per feature. Use SHAPE to keep local shape but allow movement. Use locked_features for full locks.'},
+            properties:{feature:{type:'string'},mode:{enum:['SHAPE','PLACEMENT','COUNT','PROFILE']}}},
+            description:'Choose one mode per feature. PROFILE preserves planar contour, orientation and in-plane location while allowing axial fit. SHAPE permits remounting. Never duplicate an ID in locked_features.'},
           locked_features:{type:'array',uniqueItems:true,maxItems:32,items:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},description:'Preserve exact profiles, machining and placement of these feature IDs across promoted edits.'},
           front_use:{type:'object',additionalProperties:false,required:['feature','modes'],properties:{
             feature:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},
@@ -133,6 +139,7 @@ export function desktopTools(){
       type:'object',additionalProperties:false,required:['id','kind','label','critical','basis'],
       properties:{id:{type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'},label,critical:{type:'boolean',description:'True for a required group in the new product. Require distinctive or requested features. Use false for inspiration only. Group identical roles together.'},
         visual:{type:'object',additionalProperties:false,required:['size_px','paths'],properties:{
+          max_error_ratio:{type:'number',minimum:0,maximum:0.25,description:'Optional maximum outer envelope error divided by traced front height. Requires a single front photo_trace and complete OUTER path. Use only for comparable front views.'},
           size_px:{type:'array',minItems:2,maxItems:2,items:{type:'integer',minimum:1,maximum:100000}},
           paths:{type:'array',minItems:1,maxItems:16,items:{type:'object',additionalProperties:false,required:['kind','points_px'],
             properties:{kind:{enum:['OUTER','INNER','EDGE','CENTERLINE','DIRECTION','POINT']},

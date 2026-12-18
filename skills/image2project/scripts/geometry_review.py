@@ -15,7 +15,6 @@ from solid_client import generate as build_solids, check_step, same_bounds, EVID
 from geometry_contract import validate
 from product_geometry import machining_limits
 from cad_checks import check_glb
-from i2p_domain.mesh_formats import glb_panels
 from i2p_domain.mesh_geometry import sub, cross
 from display import format_number
 from design_integrity import (cover_checks, storage_checks, regressions, front_checks,
@@ -105,7 +104,7 @@ def assess_design(geometry,features,report,goals):
     moves = report["motions"]
     moving = {k for move in moves for k in move["parts"]}
     clashes = {k for pair in report["interference"] for k in pair["parts"]}
-    report["covers"] = cover_checks(parts,features,report["bounds_mm"],issue)
+    report["covers"] = cover_checks(parts,features,report["bounds_mm"],issue,report["interfaces"],moving,geometry.get("front_plan"))
     contacts = []
     for j in report["interfaces"]:
         if j["status"] in ("CHECK_FIT","DATUM_MET") and j["gap_mm"]<=report["gap_threshold_mm"]:
@@ -129,7 +128,9 @@ def assess_design(geometry,features,report,goals):
             joined.update(adjacent)
 
     fixed = parts.keys()-moving-clashes
-    anchors = linked("body","curved_profile","support","foot") & fixed
+    # An isolated decorative contour cannot anchor itself or a cantilever.
+    anchors = (linked("foot","support") & fixed or linked("body") & fixed or
+               ({"Spine"} & fixed if plan else linked("curved_profile") & fixed))
     supported = reachable(anchors,fixed) if anchors else fixed
     for motion in moves:
         ids = set(motion["parts"])
@@ -164,7 +165,10 @@ def assess_design(geometry,features,report,goals):
             groups.update(bins)
     values["storage_count"] = len(groups)
     if storage:
-        report["storage_litres"] = round(sum(openings[k]["nominal_litres"] for k in sorted(groups)),5)
+        volumes = {k:openings[k]["nominal_litres"] for k in sorted(groups)}
+        report["storage_litres"] = round(sum(volumes.values()),5)
+        report["capacity"] = dict(storage_only_litres=report["storage_litres"],by_box_litres=volumes,
+                                  separate_trays_litres={k:openings[k]["nominal_litres"] for k in sorted(usable & trays)})
     available = usable & trays
     if anchors:
         for key in available-supported:
@@ -238,6 +242,11 @@ def review_data(doc,pin,geometry,report,meshes):
     report["pending"].append("HOST_VISUAL_COMPARISON")
     changes = doc.get("revision_changes")
     report["revision_changes"] = dict(changes) if changes else None
+    if changes and "previous_capacity" in changes and "capacity" in report:
+        prev = changes["previous_capacity"]
+        delta = {k:round(v-prev.get(k,0),6) for k,v in report["capacity"]["by_box_litres"].items()}
+        delta.update({k:-v for k,v in prev.items() if k not in delta})
+        report["capacity"].update(change_litres=round(sum(delta.values()),5),by_box_change_litres=delta)
     if changes and "previous_functions" in changes:
         report["revision_changes"]["function_changes"] = {
             metric:dict(before=n,after=values[metric]) for metric,n in changes["previous_functions"].items()
@@ -314,12 +323,12 @@ def bom(report):
     return buf.getvalue().encode("utf-8-sig")
 
 
-def viewer(report,glb,svg,details):
-    groups = glb_panels(glb,max_meshes=64,max_bytes=LOCAL_GLB_BYTES,max_triangles=250000)
+def viewer(report,meshes,svg,details):
     raw = bytearray()
     palette = [[.79,.53,.32],[.68,.39,.21],[.85,.66,.45],[.48,.32,.22]]
     members = []
-    for i,(row,triangles) in enumerate(zip(report["members"],reversed(groups),strict=True)):
+    for i,row in enumerate(report["members"]):
+        triangles = meshes[row["id"]]
         tint = [c/255 for c in bytes.fromhex(row["color"][1:])] if row.get("color") else palette[i%len(palette)]
         members.append(dict(row,start=len(raw)//24,tint=tint))
         for a,b,c in triangles:
@@ -422,7 +431,7 @@ def build(doc,pin):
         members.append(dict(id=key,origin_mm=dict(zip("xyz",bounds[:3])),
                             size_mm=dict(zip("xyz",[bounds[i+3]-bounds[i] for i in range(3)]))))
     check_step(report,measured,members)
-    meshes = check_glb(files["model.glb"],dict(members=members),report,max_bytes=LOCAL_GLB_BYTES,max_triangles=250000)
+    meshes = check_glb(files["model.glb"],dict(members=members),report,max_bytes=LOCAL_GLB_BYTES,max_triangles=400000)
     review_data(doc,pin,geometry,report,meshes)
     views = projections(files["views.json"])
     require(set(views)=={"Front","Right","Top"}, "Wrong projection inventory")
@@ -437,7 +446,7 @@ def build(doc,pin):
     glb = files["model.glb"]
     assets = {"geometry.json":encode(geometry),"assembly.step":files["assembly.step"],
               "model.glb":glb,"views.svg":svg,"bom.csv":bom(report),"checks.json":encode(report),
-              "index.html":viewer(report,glb,svg,details)}
+              "index.html":viewer(report,meshes,svg,details)}
     assets["details.svg"] = details
     return report,assets
 
@@ -461,6 +470,9 @@ def revision_changes(doc, old, baseline=None):
                     if set(op["part_ids"]).intersection(parts) or set(op["joints"]).intersection(affected)))
     if baseline:
         changes["previous_functions"] = baseline["function_counts"]
+        changes["parent"] = baseline["revision_sha256"]
+        if "capacity" in baseline:
+            changes["previous_capacity"] = baseline["capacity"]["by_box_litres"]
     return changes
 
 
@@ -471,7 +483,9 @@ def assessment(report):
                 pending=report["pending"],production_release="NONE",goals=report["goals"],
                 prior_goals=(report.get("lineage") or {}).get("prior_goals",[]),
                 visual=report["reference"]["visual_acceptance"],source_bound=report["reference"]["source_bound"],
-                changes=report.get("revision_changes"))
+                incomplete_contours=[r["feature"] for r in report["reference"].get("contours",[])
+                                     if not r.get("sample_rows") or r.get("matched_rows")!=r["sample_rows"]],
+                capacity=report.get("capacity"),changes=report.get("revision_changes"))
 
 
 def summary(report,files):
@@ -480,12 +494,152 @@ def summary(report,files):
                 authority=report["authority"],status=report["status"],step_solids=report["step_solids"],
                 interference=report["interference"],motions=report["motions"],interfaces=report["interfaces"],goals=report["goals"],
                 findings=report.get("findings",[]),openings=report["openings"],
-                **{key:report[key] for key in ("storage_litres",) if key in report},
+                **{key:report[key] for key in ("storage_litres","capacity") if key in report},
                 lineage=report.get("lineage"),reference=report.get("reference"),translation=report.get("translation"),fronts=report.get("fronts",[]),
                 covers=report.get("covers",[]),storage=report.get("storage",[]),
                 locked_features=report.get("locked_features",{}),
                 traces=report.get("traces",[]),function_counts=report.get("function_counts",{}),
                 envelope_mm=report["envelope_mm"],pending=report["pending"],files=files)
+
+
+def inspect_design(store,pin,doc,key):
+    """Public, revision-scoped diagnostics. Never promote or save the candidate."""
+    import construction
+    from product_geometry import compile_geometry, envelope
+    from library import history
+    target = doc.get("design_target")
+    require(target,"Select an image design")
+    rules = target["acceptance"]
+    modes = {ref:"EXACT" for ref in rules.get("locked_features",[])}
+    modes.update({r["feature"]:r["mode"] for r in rules.get("protect",[])})
+    resume = dict(project_id=store.key,expected_revision=doc["revision"],selection=doc["selection"])
+    answer = dict(ok=True,revision=doc["revision"],revision_sha256=pin,project_id=store.key,
+                  guide=dict(resume=resume),protection=modes,goals=rules["goals"],production_release="NONE")
+    answer["source_sha256"] = target.get("source_sha256")
+    if not doc.get("construction"):
+        answer.update(next="PROPOSE",features=target["features"],acceptance=rules,
+                      instruction="Use guide.resume with a new request_id and construction. Match the observed contours before promotion.")
+        return answer
+    study = construction.expand(doc)
+    spec = study["spec"]
+    route = next(r for r in spec["routes"] if r["id"]==spec["selected"])
+    geometry = doc["product_ir"].get("geometry")
+    candidate = not geometry
+    if candidate:
+        geometry = compile_geometry(route,study["models"][route["id"]],target,doc["selection"],spec)
+    parts = geometry["parts"]
+    nominated = feature_locks(geometry)
+    previous = doc.get("geometry_locks",{})
+    conflicts = {}
+    for ref in modes:
+        saved,now = previous.get(ref),nominated.get(ref,{})
+        if not now or saved and saved!=now:
+            conflicts[ref] = sorted(k for k in (saved or {}).keys()|now.keys() if (saved or {}).get(k)!=now.get(k))
+    answer.update(route=route["id"],stage="CANDIDATE" if candidate else "PRODUCT_IR",
+        bindings=study["models"][route["id"]]["feature_parts"],lock_conflicts=conflicts,
+        parts=list(parts),fixed=[k for k,p in parts.items() if p["fixed"]],
+        next="REVISE" if conflicts else "PROMOTE" if candidate else "SOLID_REVIEW_PENDING",
+        instruction="Inspect a member with reply geometry inspect PART_ID. Keep protected local contours. Check real contacts after promotion.")
+    bank = spec.get("bank")
+    if bank:
+        from storage_layout import guide_limits
+        _,travel,limit = guide_limits(bank["depth_mm"],bank["front_mm"],bank["gap_mm"])
+        answer["bank"] = dict(bank,travel_mm=travel,max_box_depth_mm=limit,
+                              max_generated_clear_depth_mm=limit-2*bank["wall_mm"])
+        answer["boxes"] = [dict(id=p["id"],geometry=p["geometry"]) for p in route["parts"]
+                           if p["id"].startswith("Bin") and not p["fixed"]]
+    report = None
+    if not candidate and (store.folder/("review-geometry-"+pin)).exists():
+        report,_ = local_consent.geometry_report(store.folder,pin,doc)
+        answer.update(next="REVISE" if report["findings"] or report["status"]!="REVIEW_REQUIRED" else "REVIEW",review=assessment(report),
+                      covers=report["covers"],functions=report["function_counts"],
+                      front_checks=report["reference"]["checks"],
+                      visual_checks=report["reference"].get("contours",[]),
+                      interfaces=[j for j in report["interfaces"] if not j.get("contact_mm2") or
+                                  j["status"] not in ("CHECK_FIT","DATUM_MET")])
+        answer["instruction"] = ("Use repair_joint on a failed static interface with replace_endpoint, anchor and method, "
+            "or an untagged free bridge part, new_joint and two methods in endpoint order. "
+            "Use extend_cover with the cover ID, new id and method for a measured rear gap. "
+            "Include route, reason and a fresh request_id on edits. Use no request_id on reads.")
+    if key is not None:
+        require(key in parts,"Select an exact part ID from geometry inspect")
+        p = parts[key]
+        answer["observations"] = [f for f in target["features"] if f["id"] in p["features"]]
+        if report:
+            answer["visual_checks"] = [r for r in answer["visual_checks"] if key in r["parts"]]
+        prior = next(((i,d) for i,d in history(store,pin,doc) if i!=pin and d["product_ir"].get("geometry")),None)
+        if prior:
+            older = prior[1]["product_ir"]["geometry"]["parts"].get(key,{})
+            answer["previous"] = dict(revision=prior[1]["revision"],
+                changed_fields=sorted(k for k in older.keys()|p.keys() if older.get(k)!=p.get(k)),
+                part=next((part for r in prior[1]["construction"]["spec"]["routes"]
+                           if r["id"]==prior[1]["construction"]["spec"]["selected"]
+                           for part in r["parts"] if part["id"]==key),None))
+        answer.pop("parts")
+        answer.update(part=next(t for t in route["parts"] if t["id"]==key),
+            local_size_mm=p["size_mm"],axes=p["axes"],world_origin_mm=p["origin_mm"],
+            bounds_mm=report["bounds_mm"][key] if report else sum((list(v) for v in envelope(p)),[]),
+            bounds_source="STEP" if report else "DESIGN_ENVELOPE",
+            locks={ref:modes[ref] for ref in p["features"] if ref in modes},
+            joints=[j for j in route["joints"] if key in j["parts"]],
+            contacts=[j for j in report["interfaces"] if key in j["parts"]] if report else [],
+            motions=[m for m in route.get("motions",[]) if key in m["parts"]])
+    elif report:
+        answer["visual_checks"] = contour_summary(report["reference"])
+    return answer
+
+
+def contour_summary(ref):
+    return [{k:v for k,v in row.items() if k!="samples_px"} for row in ref.get("contours",[])]
+
+
+def guide_candidate(result):
+    """Keep a traced reference proposal on the construction path in guided MCP mode."""
+    joint = result.get("collaborative_review",{})
+    target = joint.get("plugin",{}).get("target",{})
+    if (not any(f.get("seams_mm") for f in target.get("features",[]))
+            or joint.get("next_action")!="COMPLETE_BRIEF" or result.get("notice")
+            or not result.get("guide") or result.get("known")):
+        return
+    import construction
+    if "construction" in result:
+        action,instruction = "INSPECT",construction.GUIDANCE
+    elif "reference_design" in result:
+        action,instruction = "PROPOSE",result["reference_design"]["next_step"]
+    else:
+        return
+    for field in ("optimization","decision"):
+        result.pop(field,None)
+    guide = result["guide"]
+    for field in ("optimization_step","decision_step","strategy","missing"):
+        guide.pop(field,None)
+    guide.update(actor="HOST",instruction=instruction)
+    result.update(next=action,review_scope=dict(primary="REFERENCE_PROPOSAL",engineering_review="PANEL_SUBMODEL_ONLY"))
+    for field in ("missing_inputs","active_counts"):
+        joint.pop(field,None)
+    joint.update(scope="REFERENCE_PROPOSAL",next_action=action,agent_step=dict(action=action,instruction=instruction))
+
+
+def compact_guidance(result):
+    """Keep large inventories available through inspect and full views."""
+    if len(encode(result))<24000:
+        return
+    result["geometry_model"].pop("inventory",None)
+    joint = result.get("collaborative_review",{})
+    if joint.get("scope")=="PRODUCT_IR_GEOMETRY":
+        joint["plugin"] = dict(detail="Use geometry inspect for feature bindings, and geometry inspect PART_ID for changes.")
+    report = result.get("geometry_review")
+    if report:
+        report["interfaces"] = [j for j in report["interfaces"] if not j.get("contact_mm2") or
+                                j["status"] not in ("CHECK_FIT","DATUM_MET")]
+        report["interface_scope"] = "Exceptions only. Read geometry inspect PART_ID for every connected interface or view full."
+        report["locked_features"] = {f:list(v) if "count" not in v else v for f,v in report["locked_features"].items()}
+        report["reference"] = dict(report["reference"])
+        ref = report["reference"]
+        ref["contours"] = contour_summary(ref)
+        ref["annotations"] = [{k:v for k,v in row.items() if k!="visual"} for row in ref["annotations"]]
+        ref["checks"] = [{k:v for k,v in row.items() if k not in ("photo_px","projected_px")} for row in ref["checks"]]
+    result["detail"] = "Use reply geometry inspect PART_ID, or view full for all checks and raw observations."
 
 
 def generate(store,doc,pin,mode):
@@ -529,15 +683,22 @@ def snapshot(store,doc,pin,mode,report,assets):
 
 def prepare_edit(store,old,doc):
     # An explicit restore intentionally chooses its own baseline and carries no review.
-    if not old or not old["product_ir"].get("geometry") or not doc["product_ir"].get("geometry"):
+    if not old or not doc["product_ir"].get("geometry"):
         return
     if "restore_revision" in doc["turn"].get("construction_edit",{}):
         return
     parent = doc["parent"]
+    if not old["product_ir"].get("geometry"):
+        from library import history
+        prior = next(((k,d) for k,d in history(store,parent,old) if d["product_ir"].get("geometry")),None)
+        if not prior:
+            return
+        parent,old = prior
     before = None
     if (store.folder/("review-geometry-"+parent)).exists():
         before,_ = local_consent.geometry_report(store.folder,parent,old)
-    if not before or "reference" not in before or "locked_features" not in before:
+    if not before or "reference" not in before or "locked_features" not in before or (
+            "storage_litres" in before and "capacity" not in before):
         before,_ = build(old,parent)
     edit = doc["turn"].get("construction_edit",{})
     if "delta_mm" in edit:
@@ -551,5 +712,15 @@ def protect_edit(store,before,doc,pin):
     after,assets = build(doc,pin)
     edit = doc["turn"].get("construction_edit",{})
     failed = regressions(before,after,reconfigure="front_modes" in edit)
+    if "repair_joint" in edit or "extend_cover" in edit:
+        ids = {edit["repair_joint"]} if "repair_joint" in edit else {"J_"+edit["id"]}
+        if "bridge" in edit:
+            ids.add(edit["new_joint"])
+        contacts = {j["id"] for j in after["interfaces"] if j.get("contact_mm2",0)>1e-5 and j["gap_mm"]<=1e-5}
+        require(ids<=contacts,"Repair rejected. No positive face contact: "+", ".join(sorted(ids-contacts)))
+        if "extend_cover" in edit:
+            require(any(c.get("extension")==edit["id"] and c["status"]=="EXTENTS_ONLY" for c in after["covers"]),
+                    "Extension did not complete the cover span")
+        require(len(after["findings"])<len(before["findings"]),"Repair must resolve an existing finding")
     require(not failed,"Edit rejected. Revision unchanged. Resolve together: "+" / ".join(failed[:10]))
     snapshot(store,doc,pin,"review",after,{k:assets[k] for k in ("index.html","checks.json")})

@@ -132,13 +132,18 @@ function labels(){
   const proposal=a.proposal?text(' · proposed ',' · 设计数量 ')+a.proposal.count+' · '+a.proposal.reason:''
   note(a.feature+' · '+a.label+count+proposal+' → '+a.parts.join(', ')+text(' · visual check pending',' · 造型待复核'))
  }
+ for(const c of data.reference?.contours||[]){
+  note(c.feature+' · '+text('Outer envelope · ','外轮廓投影 · ')+(c.max_distance_px==null?
+   text('Needs a shared front view','需要统一正视基准'):c.max_distance_px.toFixed(2)+' px · '+c.matched_rows+'/9')+
+   text(' · check perspective',' · 需核对透视'),c.status==='DEVIATION')
+ }
  for(const c of data.reference?.checks||[]){
   note(c.feature+' · '+(c.projected_px?text('Largest front deviation / limit ','最大正视偏差 / 限值 ')+
    c.max_distance_px.toFixed(2)+' px · '+[c.max_error_ratio,c.limit].map(v=>(v*100).toFixed(2)+'%').join(' / '):text('Missing or unusable photo landmarks','原图标注缺失或无法对照')),c.status!=='WITHIN_PROPOSED_LIMIT')
  }
  for(const [ref,parts] of Object.entries(data.locked_features||{})){
   const mode=data.reference?.protections?.find(p=>p.feature===ref)?.mode||'EXACT'
-  const label={EXACT:text('Exact','完整锁定'),COUNT:text('Count','数量'),PLACEMENT:text('Placement','位置和方向'),SHAPE:text('Shape','形状')}
+  const label={EXACT:text('Exact','完整锁定'),COUNT:text('Count','数量'),PLACEMENT:text('Placement','位置和方向'),SHAPE:text('Shape','形状'),PROFILE:text('Projected profile','投影轮廓')}
   note(text('Protected feature ','受保护特征 ')+ref+' · '+label[mode]+' · '+(mode==='COUNT'?parts.count:Object.keys(parts).join(', ')))
  }
  for(const trace of data.traces||[]){
