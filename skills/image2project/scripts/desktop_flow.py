@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 from panel_contract import require, integer
-from core_checks import PanelCalculations
+from model_calculations import PanelCalculations
 from i2p_domain.project_engineering import differences
 from i2p_domain import engineering_review, experience_rules, panel_axes, project_coverage
 from i2p_domain.project_page import drawing
@@ -183,7 +183,7 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
     if "construction" in doc:
         result["construction"] = construction.stored_view(doc)
         if result["construction"] is None:
-            result["construction_warning"] = "Reconnect Core to rebuild this archived route view."
+            result["construction_warning"] = "Check the archived topology and its calculation inputs."
         if result["next"]=="COMPLETE_BRIEF":
             result.update(next="REVISE",questions=[])
     if ir.get("geometry"):

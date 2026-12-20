@@ -1,4 +1,4 @@
-"""Read-only, offline comparison of the candidate geometry and checks returned by Core."""
+"""Read-only, offline comparison of the candidate geometry and checks returned by the local engine."""
 from html import escape
 from concepts import pair_rows, tradeoff
 from itertools import product
@@ -289,7 +289,7 @@ def sizing(study):
         "DOMAIN_CHECKED":"All compatible combinations were checked."
     }
     out = ['<section><h2>Inverse sizing / 参数反解 · '+label(info["method"])+'</h2>',
-           '<p>'+status[info["stop"]]+' Read-only. 仅作概念比较，以 Core 逐项验算为准。</p>',
+           '<p>'+status[info["stop"]]+' Read-only. 仅作概念比较，以 逐项验算为准。</p>',
            '<p>Checked / 已验算 <strong>'+text(len(rows))+' / '+text(info["compatible"])+'</strong> compatible · budget '+
            text(info["budget"])+' · first match / 首个符合项 '+text(info["first_pass"])+' · screened out '+text(info["eliminated"])+
            ' · beam estimates '+text(info["beam_calls"])+' · reused '+text(info["beam_cache_hits"])+'</p>']
@@ -318,12 +318,12 @@ def sizing(study):
                 items.extend([("Minimum rail width / 横梁宽度下界",number(bound["min_depth_mm"],"mm")),
                               ("Trial post and rail width / 立柱与横梁试算宽度",number(spec[width],"mm"))])
             out.append('<h3>'+title+'</h3><dl>'+''.join(entry(k,v) for k,v in items)+'</dl>')
-        out.append('<p>Core peak / 复算峰值 · '+text(focus["metrics"]["deflection_mm"])+' mm · limit '+
+        out.append('<p>Calculated peak / 复算峰值 · '+text(focus["metrics"]["deflection_mm"])+' mm · limit '+
                    text(study["requirements"]["deflection_limit_mm"])+' mm</p></article>')
     if rows:
         out.append('<div class="matrix"><table><thead><tr><th>Check</th><th>Deck / web / post / rail (mm)<br>面板 / 侧板 / 立柱 / 横梁</th>'
                    '<th>Peak 挠度 (mm)</th><th>Opening 净开口 (mm)</th><th>Clear height 净高 (mm)</th><th>Volume 体积 (mm³)</th>'
-                   '<th>Core</th></tr></thead><tbody>')
+                   '<th>Checks / 验算</th></tr></thead><tbody>')
         for row in sorted(rows,key=lambda r:r["id"]):
             ident = text(row["id"])
             sections = " / ".join(number(row["spec"].get(k)) for k in ("deck_mm","web_mm","post_mm","rail_height_mm"))

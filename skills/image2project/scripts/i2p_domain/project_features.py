@@ -3,7 +3,7 @@ import math
 from collections import Counter, defaultdict
 from decimal import Decimal
 from library import require
-from core_client import FIT, MOTION, PROJECTION, ROW
+from calculations import FIT, MOTION, PROJECTION, ROW
 from . import joinery
 from .design import fingerprint
 from .project_fittings import CATALOG, POLICY

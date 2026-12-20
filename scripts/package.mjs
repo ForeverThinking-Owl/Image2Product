@@ -12,7 +12,7 @@ export async function buildPackages(dist) {
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
   const version = manifest.version
   const writeJSON = (file, value) => fs.writeFile(file, JSON.stringify(value, null, 2) + '\n')
-  const local=desktop.core
+  const local=desktop.calculations
   await verifyRelease(root, version)
   const writeViewer=await viewerResource()
   const filter = await sourceFilter(root)
@@ -33,11 +33,11 @@ export async function buildPackages(dist) {
   for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','LICENSE','mcp/software.json','VERSION']) {
     await copy(path.join(root, entry), path.join(portable, entry))
   }
-  // Ship the desktop contract, without the operator's native engine inventory.
+  // Ship the desktop evidence format with the plugin.
   const release=JSON.parse(await fs.readFile(path.join(root,'RELEASE.json'),'utf8'))
-  if(release.core.protocol!==local.protocol || release.default_access.mode!=='local' ||
+  if(release.calculations.format!==local.format || release.default_access.mode!=='local' ||
      release.default_access.engineering_parameters!=='local' || release.default_access.project_upload!==false)throw Error('Invalid desktop contract')
-  const fields=['schema_version','version','channel','default_access','core','tools','software_tools','contribution_tool']
+  const fields=['schema_version','version','channel','default_access','calculations','tools','software_tools','contribution_tool']
   await writeJSON(path.join(portable,'RELEASE.json'),{
     ...Object.fromEntries(fields.map(key=>[key,release[key]])),projects:{tools:release.projects.tools,schema_version:release.projects.schema_version}
   })
@@ -93,5 +93,5 @@ export async function buildPackages(dist) {
   for (const file of ['SKILL.md','references/workflow.md']) {
     await copy(path.join(skill,file),path.join(guide,file))
   }
-  return {version,core:local,cli}
+  return {version,calculations:local,cli}
 }

@@ -1,8 +1,8 @@
 """One immutable link between a desktop revision, its numerical review and its solid scope."""
-from core_client import LAYERS, digest
+from calculations import LAYERS, digest
 from design_target import panel_inputs
 from i2p_domain.design import fingerprint
-from library import require
+from library import calculation_record, require
 
 SCHEMA = "i2p-geometry-contract/1"
 
@@ -25,7 +25,7 @@ def binding(doc):
                 unit="mm", scope=scope, geometry_sha256=key, product_ir_sha256=digest(ir),
                 panel_model_sha256=fingerprint(panel), panel_review_sha256=doc["review_sha256"],
                 panel_review_scope="PANEL_SUBMODEL_ONLY" if geometry else scope,
-                calculations_sha256=digest(doc.get("core_calculations")))
+                calculations_sha256=digest(calculation_record(doc)))
 
 
 def validate(doc, report=None):
@@ -37,7 +37,7 @@ def validate(doc, report=None):
                 and report["report_sha256"] == contract["panel_review_sha256"]
                 and report["report_sha256"] == fingerprint({k:v for k,v in report.items() if k!="report_sha256"}),
                 "Engineering review does not match the panel model")
-    receipt = doc.get("core_calculations")
+    receipt = calculation_record(doc)
     if receipt:
         require(receipt["revision"] == contract["revision"]
                 and receipt["model_sha256"] == contract["panel_model_sha256"]
@@ -63,7 +63,8 @@ class Placement:
     def __init__(self, doc):
         validate(doc)
         require("geometry" not in doc["product_ir"], "Use the promoted geometry review")
-        self.record = doc["core_calculations"]
+        self.record = calculation_record(doc)
+        require(self.record, "Missing placement evidence")
 
     def run(self, jobs):
         (target, name, inputs), = jobs

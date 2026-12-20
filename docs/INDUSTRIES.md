@@ -1,6 +1,6 @@
 # Engineering by industry
 
-The [desktop workflow](../README.md#start-a-design-project) binds observed features, proposed parts and interfaces to a revision. Start with the registered project actions. The host interprets images, proposes designs and explains unresolved decisions. Image2Project owns the design, review policy, evidence and delivery. Core accepts numerical inputs over HTTP.
+The [desktop workflow](../README.md#start-a-design-project) binds observed features, proposed parts and interfaces to a revision. Start with the registered project actions. The host interprets images, proposes designs and explains unresolved decisions. Image2Project owns the design, review policy, evidence and delivery. Desktop engineering methods accept explicit numerical inputs locally.
 
 ## Design review
 

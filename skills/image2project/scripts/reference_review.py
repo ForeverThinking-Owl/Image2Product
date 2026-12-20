@@ -1,4 +1,5 @@
 """Check host-provided landmarks against the delivered mesh. No image decoding or recognition."""
+from solid_cad import evidence_for
 from math import dist
 from library import require
 from panel_contract import exact, finite, vector
@@ -90,7 +91,7 @@ def compare_front(trace,obs,geometry,meshes,report):
             return None
         centers = []
         for k in ids:
-            a,_,b,c,_,e = report["solid_service"]["measurements"][k]["bounds_mm"]
+            a,_,b,c,_,e = evidence_for(report)["measurements"][k]["bounds_mm"]
             centers.append([(a+c)/2,-(b+e)/2])
         predicted.extend(sorted(centers))
         observed.extend(sorted(obs["handles_px"][i]))

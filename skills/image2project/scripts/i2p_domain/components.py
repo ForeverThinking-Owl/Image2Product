@@ -4,8 +4,8 @@ import json
 import re
 from panel_contract import exact, finite, require, vector
 from copy import deepcopy
-from core_checks import PanelCalculations
-from core_client import LAYERS as ALGORITHM
+from model_calculations import PanelCalculations
+from calculations import LAYERS as ALGORITHM
 from .material_plan import code, known_text
 
 AXES = tuple("xyz")

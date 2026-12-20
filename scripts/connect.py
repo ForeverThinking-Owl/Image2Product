@@ -117,13 +117,10 @@ def probe(server, index):
             and status.get("workspace_writable") and status.get("engineering")=="local"
             and status.get("storage")=="local", "MCP_ENVIRONMENT")
     calculation = status.get("calculation", {})
-    require(calculation.get("mode") == "http" and calculation.get("lifecycle") == "external", "MCP_ENVIRONMENT")
-    if calculation.get("status") == "READY":
-        require(calculation.get("api") == "i2p-calculation/1" and
-                re.fullmatch("[0-9a-f]{64}", calculation.get("engine_sha256", "")), "MCP_ENVIRONMENT")
-    else:
-        require(calculation.get("status") == "PENDING" and calculation.get("error")
-                and status.get("next") == "CHECK_CORE", "MCP_ENVIRONMENT")
+    require(calculation.get("mode") == "local" and calculation.get("lifecycle") == "in_process"
+            and calculation.get("status") == "READY" and calculation.get("format") == "i2p-local-evidence/1"
+            and calculation.get("backend") == "python_stdlib"
+            and re.fullmatch("[0-9a-f]{64}", calculation.get("engine_sha256", "")), "MCP_ENVIRONMENT")
     return dict(protocol=init["protocolVersion"], tools=sorted(TOOLS), workspace=index,
                 calculation=calculation, cad=status["cad"]), Path(result["workspace"]["config"])
 
@@ -149,9 +146,10 @@ def update_binding(old, server):
     else:
         require(script.parts[-5:]==("image2project-plugin","skills",NAME,"scripts","image2project.mjs")
                 and script.parents[5]==runtime/"plugins")
-    for key in sorted(settings.intersection(env)):
-        require(isinstance(env[key],str))
-        server["env"].setdefault(key,env[key])
+    # Accept obsolete managed endpoint keys on upgrade, but never propagate them.
+    if "I2P_CAD_PYTHON" in env:
+        require(isinstance(env["I2P_CAD_PYTHON"],str))
+        server["env"].setdefault("I2P_CAD_PYTHON",env["I2P_CAD_PYTHON"])
     for key in ("I2P_HOME","I2P_WORKSPACE","I2P_RUNS_ROOT"):
         require(key not in env or env[key] == server["env"].get(key))
     for key, restrictive in (("I2P_OFFLINE","1"),("I2P_LOCAL_WEB","0")):
@@ -363,7 +361,7 @@ def run(spec, report):
         changes.append((receipt,prior,json.dumps(state,sort_keys=True).encode()))
         publish(changes)
     report["local_settings"] = {key:value for key,value in server["env"].items()
-                                if key in ("I2P_CORE_URL","I2P_CORE_SHA256","I2P_CORE_MODE","I2P_LOCAL_WEB")}
+                                if key in ("I2P_CAD_PYTHON","I2P_LOCAL_WEB")}
     report["stage"] = "complete"
 
 

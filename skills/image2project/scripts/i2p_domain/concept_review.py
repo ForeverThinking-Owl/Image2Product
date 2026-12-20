@@ -3,7 +3,7 @@ from functools import lru_cache
 from math import fsum, prod
 
 from panel_contract import exact, finite, integer, require
-from core_client import BEAM, STRUCTURE, compute, configured
+from calculations import BEAM, STRUCTURE, compute
 
 
 BEAM_INPUTS = ("load_N", "elastic_modulus_MPa", "deflection_limit_mm")
@@ -111,24 +111,19 @@ def _geometry(spec, req, bays):
 
 
 class Study:
-    """One pinned Core instance per search. Replays start with a fresh study."""
+    """One set of local calculations per search. Replays start with a fresh study."""
 
     def __init__(self):
-        self.client = configured()
         self.beam = lru_cache(maxsize=64, typed=True)(self._beam)
         self.ratios = lru_cache(maxsize=128, typed=True)(self._ratios)
-
-    def measure(self, name, inputs):
-        row, = self.client.calculate([(name, inputs)])
-        return row["result"]
 
     def _beam(self, span, depth, thickness, load, modulus):
         args = dict(span_mm=span, depth_mm=depth, thickness_mm=thickness,
                     total_load_N=load, elastic_modulus_MPa=modulus)
-        return args, self.measure(BEAM, args)["max_deflection_mm"]
+        return args, compute(BEAM, args)["max_deflection_mm"]
 
     def _ratios(self, deflection, limit):
-        return sizing(deflection, limit, self.measure)
+        return sizing(deflection, limit)
 
 
 def _bending(members, req, bays, axis, study):
@@ -153,7 +148,7 @@ def _bending(members, req, bays, axis, study):
     return cases, peak["deck"], peak["bearing"]
 
 
-def assess_layout(definition, values_mm, study):
+def assess_layout(definition, values_mm):
     """Map design connections to arcs and interpret measured geometry on the desktop."""
     members = definition["members"]
     labels = {m["id"]: (m["kind"], m["role"]) for m in members}
@@ -167,7 +162,7 @@ def assess_layout(definition, values_mm, study):
             arcs.append([a, b])
     numeric = [{k: m[k] for k in ("id", "size", "relative_to", "align", "offset")} for m in members]
     model = dict(members=numeric, arcs=arcs, clearances=definition["clearances"])
-    measured = study.measure(STRUCTURE, dict(definition=model, values_mm=values_mm))
+    measured = compute(STRUCTURE, dict(definition=model, values_mm=values_mm))
     if "missing_parameters" in measured:
         return dict(status="NEED_PARAMETERS", missing=measured["missing_parameters"])
     if "geometry_error" in measured:
@@ -199,7 +194,7 @@ def evaluate(spec, requirements, study):
     req = requirements
     bays = validate_surface(spec, req)
     parametric = _geometry(spec, req, bays)
-    geometry = assess_layout(**parametric, study=study)
+    geometry = assess_layout(**parametric)
     checks = []
     metrics = dict(volume_mm3=None, part_count=None, openings_mm={}, opening_mm=None, clear_height_mm=None,
                    deflection_mm=None, deck_deflection_mm=None, rail_deflection_mm=None)
@@ -282,8 +277,8 @@ def evaluate(spec, requirements, study):
     return review
 
 
-def sizing(deflection, limit, measure=compute):
-    return measure("engineering.beam_sizing_ratios",dict(deflection_mm=deflection,limit_mm=limit))
+def sizing(deflection, limit):
+    return compute("engineering.beam_sizing_ratios",dict(deflection_mm=deflection,limit_mm=limit))
 
 
 def beam_bounds(span, depth, thickness, deflection, limit, ratios=sizing):

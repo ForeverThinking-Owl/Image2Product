@@ -94,7 +94,6 @@ if(!target){
     if(report.ok){
       console.log('Local setup complete / 本地安装完成  '+hosts[target][0])
       console.log(report.access)
-      if(report.mcp.calculation.status!=='READY')console.log('Calculation service pending / 计算服务待连接 · '+report.mcp.calculation.error)
       if(!report.access.includes(report.index))console.log('Offline index: '+report.index)
       if(report.temporary_workspace)console.log('原测试目录已保留，连接器已改用固定工作区。')
       console.log(target==='pi'?'在 Pi 中使用 /reload。':target==='dsh'?'请重新打开 DeepSeek Harness。':

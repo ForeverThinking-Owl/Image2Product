@@ -97,7 +97,7 @@ function station(T,m,root){
       '这里列出计算依赖。实际失效原因须由试件验证。')+'</small>'
     for(const [k,v] of Object.entries(a.inputs))html+=fact(fieldName(k),value(v))
     if(a.material_trials.length){
-      html+='<p>'+t('Core material trials · same geometry and load','Core 材料试算 · 几何与载荷不变')+'</p>'
+      html+='<p>'+t('Material trials · same geometry and load','材料试算 · 几何与载荷不变')+'</p>'
       for(const x of a.material_trials)html+=fact(x.id,num(x.result_mm)+' mm · '+num(x.modulus_MPa)+' MPa · '+value(x.source))
     }
     return html+'</details>'
@@ -191,7 +191,7 @@ function station(T,m,root){
     let html=heading(t('ENGINEERING REVIEW','联合审阅')+'   /   '+c.id,c.target+' · '+metric(c))+
       choices(checks,x=>x.id+' · '+x.target+' · '+metric(x)+' · '+statusName(x.status))+
       '<div class="'+(c.status==='WITHIN_ASSUMPTIONS'?'lead':'alert')+'">'+esc(statusName(c.status))+'</div>'+
-      '<div>'+fact(t('Core result','计算结果'),value(c.value)+unit)+fact(t('Limit','限值'),(c.operator||'')+' '+value(c.limit)+unit)+
+      '<div>'+fact(t('Calculation result','计算结果'),value(c.value)+unit)+fact(t('Limit','限值'),(c.operator||'')+' '+value(c.limit)+unit)+
       fact(t('Margin','余量'),value(c.margin)+unit)+'</div>'
     html+=revisionCard(c)
     if(c.before&&calc.previous.facts_changed)html+='<small>'+t('Inputs changed. Recheck the load case.','输入已变，须重新核对工况。')+'</small>'
@@ -334,7 +334,7 @@ function station(T,m,root){
     return b
   }
   function issueScene(r){
-    // The path envelope is projected from Core's exact start and end poses. Never animate a rejected approach.
+    // The path envelope is projected from the plan’s exact start and end poses. Never animate a rejected approach.
     const selected=part(r.part),offset=r.offset||[0,0,0]
     const boxes=[]
     if(selected){
@@ -367,7 +367,7 @@ function station(T,m,root){
       }
     })
     svg+=text([360,430],t('Blocked · do not replay this approach','已拦截 · 不演示受阻路径'))
-    return svg+text([360,459],t('Projection only · read the Core findings','投影仅供定位 · 结论以 Core 检查项为准'))
+    return svg+text([360,459],t('Projection only · read the calculated findings','投影仅供定位 · 结论以 计算检查项为准'))
   }
   function partGeometry(mesh,p,job,isolated){
     const stage=isolated?job.step:Infinity

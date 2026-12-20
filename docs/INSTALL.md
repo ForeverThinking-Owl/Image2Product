@@ -2,9 +2,9 @@
 
 Extract the complete archive. Install Node.js 20+ and Python 3.10+ with SQLite first. Automated Codex configuration uses Python 3.11+ for TOML validation. Use a trusted build and compare its SHA-256 with the delivery receipt.
 
-Install the desktop independently. For calculation and STEP output use a separately operated [Core endpoint](PROJECT-STRUCTURE.md#local-core-calculations). Set `I2P_CORE_URL` before connecting a host if the default loopback port 8765 is unsuitable. The installer never accepts or executes a calculation service launcher.
+Install the desktop independently. The numerical methods and knowledge catalog work offline. For STEP, GLB and solid checks set `I2P_CAD_PYTHON` to the absolute interpreter path of a trusted local environment with CadQuery. For PDF and DXF include ReportLab and ezdxf in the same environment. Set it before connecting the host. No Core service or source checkout is needed. See [local solid workers](PROJECT-STRUCTURE.md#local-solid-workers).
 
-The connector verifies MCP, the workspace and local storage. Service readiness is a separate result under `mcp.calculation`. A pending calculation or disabled CAD service does not prevent installation. Check the environment again after the service is available. A successful connector check alone cannot establish that a design has been evaluated.
+The connector verifies MCP, storage and numerical readiness. Check `mcp.cad.available` and `mcp.cad.drawings` separately. Missing CAD dependencies leave numerical calculations available. A successful environment check cannot establish that a design has been evaluated.
 
 ## One-click setup
 
@@ -38,13 +38,13 @@ Use --no-open with --connect when no browser is available. A normal install open
 
 Keep the verified installer and its digest outside the source checkout. Verify the new installer and run the same connect command against the same installation home. The WorkBuddy command uses Runtime/workbuddy.mjs with a visible release directory name and the complete client digest as arguments. The launcher checks the installed scripts before starting MCP. A different release can require new host approval. The installer never grants trust or re-enables a disabled connector.
 
-Run the check command again. A repeated connection with unchanged settings reuses the same build and profile. An unavailable Core leaves calculation pending. Set I2P_CORE_URL and the approved I2P_CORE_SHA256 explicitly to change services. Existing values are retained when omitted. Keep workspace data separate. For recovery reconnect a verified compatible installer with the same launcher contract. For installations predating that contract restore the reviewed original profile and matching instructions before restarting the host.
+Run the check command again. A repeated connection with unchanged settings reuses the same build and profile. Upgrading a managed connector preserves the configured CAD interpreter unless replaced and drops obsolete calculation endpoint settings. Keep workspace data separate. For recovery reconnect a verified compatible installer with the same launcher contract. For installations predating that contract restore the reviewed original profile and matching instructions before restarting the host.
 
 ## Live session acceptance
 
 Use WorkBuddy with DeepSeek for the first image-to-design acceptance run. Confirm that the host can see the attachment and record the actual model label. Test additional hosts separately with the same inputs. The installer configures the connector and its guidance. It never selects a model or authorizes a task.
 
-1. Use the same plugin build, Core engine digest, inputs and prompt in independent workspaces. Record host version, model label and build. Keep other hosts out of this comparison.
+1. Use the same plugin build, local calculation digest, inputs and prompt in independent workspaces. Record host version, model label and build. Keep other hosts out of this comparison.
 2. In a fresh conversation, require the three registered Image2Project tools. Ask the agent to open the workspace and check the environment through i2p_project_continue. A missing tool stops the test. Never use a shell or another project as a substitute.
 3. Start each sample separately. Request the production guide with the same guide.resume and reply "production guide". Verify part IDs, machining faces, datum, actual operation order, prerequisite records, missing limits and failed checks. The guide must remain on hold.
 4. Revise only the intended part. Reopen after restart, confirm the current revision, isolate any old drawing and repeat the read without modifying project records. Check the printed view separately. Record the tool results and any human interventions. Installer and protocol diagnostics alone cannot pass this test.

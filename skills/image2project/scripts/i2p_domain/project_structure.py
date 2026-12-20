@@ -1,6 +1,6 @@
 """Build a panel graph from explicit stock or from span, support, division and overlay features."""
 from . import components, panel_axes
-from core_client import CONTACT, OPENING, compare
+from calculations import CONTACT, OPENING, compare
 from panel_contract import fields as _fields, identifier, require, vector
 
 XYZ = "xyz"

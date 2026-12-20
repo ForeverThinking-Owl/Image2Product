@@ -1,0 +1,39 @@
+{
+  "desktop": {
+    "engineering.beam_sizing_ratios": [{"deflection_mm":4,"limit_mm":2.5},"ee701ba0cd1d4707c5913c19852627c8008c1cee538e0f406919c5ae0910a2a2"],
+    "engineering.floor_equilibrium": [{"bodies":[{"id":"Body","mass_kg":"12","center_of_mass_mm":["100","50","90"]}],"gravity_m_s2":"9.81","min_tipping_margin_mm":"3","supports":[{"id":"F0","part_id":"Body","point_mm":["0","0","0"]},{"id":"F1","part_id":"Body","point_mm":["200","0","0"]},{"id":"F2","part_id":"Body","point_mm":["200","100","0"]},{"id":"F3","part_id":"Body","point_mm":["0","100","0"]}],"load_cases":[{"id":"base","point_loads":[]},{"id":"overturn","point_loads":[{"id":"Side","part_id":"Body","point_mm":["100","50","200"],"force_N":["0","100","0"]}]}],"friction_coefficient":"0.3"},"0ee293e9ede1e5528ae12e004e988fa5dc031123001ff8cf7add1135ff476b85"],
+    "engineering.interface_envelope": [{"first":{"nominal_mm":10,"plus_minus_mm":0.01},"second":{"nominal_mm":9.92,"plus_minus_mm":0.03},"limits_mm":[0.04,0.12],"forces_N":[15,5],"capacity_N":20},"53f1bbcbde8677cd45b72390c888e9971094ee1a31c0e11bfab05fc760dfa33d"],
+    "engineering.shelf_beam": [{"span_mm":500,"depth_mm":300,"thickness_mm":18,"total_load_N":20,"elastic_modulus_MPa":3000},"5224d96350e813473979193c517dfb800299e671ef3ca27d2a29d0d785193257"],
+    "geometry.box_motion": [{"boxes":[{"origin_mm":[0,0,0],"size_mm":[10,10,10]},{"origin_mm":[20,0,0],"size_mm":[10,10,10]}],"motion":{"axis":"x","travel_mm":13}},"1788c430431fa8ac93ff0dd353731c04425217a89747fdeed23c4b8addcd6b2c"],
+    "geometry.centered_row": [{"span_mm":64,"count":3,"pitch_mm":32},"4798f07c635d464b5b93bca3ae805b178468e435687e8988f5b392e3e9fc5f16"],
+    "geometry.contact_graph": [{"nodes":["A","B","C","D"],"edges":[["A","B"],["B","C"],["C","A"]]},"45a4446fe5265fe15a20a8258bf4a6fdbcc17a3013bbc69ce5b8866acc0bd341"],
+    "geometry.even_openings": [{"span_mm":600,"thickness_mm":18,"divider_count":2},"503d7f5cebd923c872511f2a2de77f4f279eb193ee9715997065743717bb0f77"],
+    "geometry.face_contacts": [{"parts":[{"id":"p0","origin_mm":{"x":0,"y":0,"z":0},"size_mm":{"x":18,"y":54,"z":63}},{"id":"p18","origin_mm":{"x":18,"y":0,"z":0},"size_mm":{"x":18,"y":54,"z":63}}]},"a15a5b20c32d62ac3b7d4b5a51444b3fd3937e30000f82435b1b7aaedc4b4551"],
+    "geometry.member_layout": [{"definition":{"members":[{"id":"base","relative_to":"envelope","align":["min","min","min"],"offset":["0","0","0"],"size":["width","depth","half"]},{"id":"top","relative_to":"envelope","align":["min","min","max"],"offset":["0","0","0"],"size":["width","depth","half"]}],"arcs":[["top","base"]],"clearances":[]},"values_mm":{"width":500,"height":40,"depth":300,"half":20}},"7e00b86fa03d3f0d494692dd1a2c000308243e9d9467b009e622e9267bd847f6"],
+    "geometry.rounded_sweep": [{"x_mm":12,"y_mm":16,"radius_mm":2,"end_deg":90},"c07501e518d2906fd78e7023b0e4446d3b183b86614cf88acb30178d28f4ee7c"],
+    "geometry.sweep_matrix": [{"mover":[[0,0,0],[10,10,10]],"offsets":[[10,0,0],[12,0,0],[-5,0,0]],"obstacles":[[[20,0,0],[25,10,10]]],"workspace":[[0,0,0],[50,50,50]]},"ea6a9ea6f71266471e13f9f81f7d6b60930a07ba42acfc5f85bd167683cd8dc3"],
+    "manufacturing.layered_assembly": [{"base":[],"sections":{"P":{"core_mm":[400,200,18],"build":"z_max","thicknesses_mm":[1,2]}},"instances":[{"id":"Board","component":"P","relative_to":"origin","align":["min","min","min"],"offset_mm":[0,0,0]}]},"88c581942d7fe1b39a54999809b8901a07a076cbb3df5741f9feb6043f614bff"],
+    "manufacturing.nesting_optimize": [{"stock_options":[{"stock_id":"S1","kind":"NEW_STOCK","stock":{"material_id":"OAK","thickness_mm":18,"u_mm":1200,"v_mm":800,"kerf_mm":3,"trim_mm":{"uMin":5,"uMax":5,"vMin":5,"vMax":5},"max_sheets":2},"grain_axis":"U","available_sheets":2,"cost_per_sheet":"90","minimum_remnant_mm":{"u_mm":80,"v_mm":80}}],"pieces":[{"id":"P0","material_id":"OAK","thickness_mm":18,"u_mm":450,"v_mm":200,"allow_rotate":true,"grain_axis":"U"},{"id":"P1","material_id":"OAK","thickness_mm":18,"u_mm":450,"v_mm":200,"allow_rotate":true,"grain_axis":"U"},{"id":"P2","material_id":"OAK","thickness_mm":18,"u_mm":450,"v_mm":200,"allow_rotate":true,"grain_axis":"U"}],"currency_code":"CNY","max_search_evaluations":3000},"952acf96fab32134b4236a59f4421e29b23834e72b1488064b2f59b4c303bd21"],
+    "manufacturing.nesting_verify": [{"stock_options":[{"stock_id":"S1","kind":"NEW_STOCK","stock":{"material_id":"OAK","thickness_mm":18,"u_mm":1200,"v_mm":800,"kerf_mm":3,"trim_mm":{"uMin":5,"uMax":5,"vMin":5,"vMax":5},"max_sheets":2},"grain_axis":"U","available_sheets":2,"cost_per_sheet":"90","minimum_remnant_mm":{"u_mm":80,"v_mm":80}}],"pieces":[{"id":"P0","material_id":"OAK","thickness_mm":18,"u_mm":450,"v_mm":200,"allow_rotate":true,"grain_axis":"U"},{"id":"P1","material_id":"OAK","thickness_mm":18,"u_mm":450,"v_mm":200,"allow_rotate":true,"grain_axis":"U"},{"id":"P2","material_id":"OAK","thickness_mm":18,"u_mm":450,"v_mm":200,"allow_rotate":true,"grain_axis":"U"}],"currency_code":"CNY","sheets":[{"sheet_id":1,"stock_id":"S1","tree":{"axis":"u","children":[{"axis":"v","children":[{"h":200,"kind":"piece","piece_id":"P0","rotated":false,"w":450,"x":5,"y":5},{"axis":"v","children":[{"h":200,"kind":"piece","piece_id":"P1","rotated":false,"w":450,"x":5,"y":208},{"axis":"v","children":[{"h":200,"kind":"piece","piece_id":"P2","rotated":false,"w":450,"x":5,"y":411},{"h":181,"kind":"free","w":450,"x":5,"y":614}],"h":384,"kerf_mm":3,"kind":"cut","offset_mm":200,"w":450,"x":5,"y":411}],"h":587,"kerf_mm":3,"kind":"cut","offset_mm":200,"w":450,"x":5,"y":208}],"h":790,"kerf_mm":3,"kind":"cut","offset_mm":200,"w":450,"x":5,"y":5},{"h":790,"kind":"free","w":737,"x":458,"y":5}],"h":790,"kerf_mm":3,"kind":"cut","offset_mm":450,"w":1190,"x":5,"y":5}}]},"0528059015b0a41af178f1156b8d0c50110ba70fe68ae4d512f4bddf6fc32401"],
+    "manufacturing.panel_blank": [{"finished_u_mm":600,"finished_v_mm":300,"bands":{"uMin":1,"uMax":1,"vMin":1,"vMax":1}},"b372b8b8970c0992f2241f2c3c4c679de742d88940fc50fe6b45814c2e97ac9b"],
+    "manufacturing.panel_metrics": [{"u_mm":600,"v_mm":320,"thickness_mm":18,"density_kg_m3":700},"5039059a7739aab0994322afcb0c99c881c3756cc84036f2ea7486bb9ea228aa"]
+  },
+  "mechanics": {
+    "axial": ["3d6059821e8353275570c5c441bc7a7c55ea68d1f56d6008aa36d24016cd190d","INCOMPLETE"],
+    "beam": ["2233ffaa147ac82dcf6e01de012dd7afaaa653c0476ed9c721756694534efb39","PASS"],
+    "beam_limit": ["2f13cdca0793429fc078b263d4ec7b2e17d29b58b0c2378c2298d809e60cb29f","FAIL"],
+    "chain": ["d6ea356aa6e047f050b094445bb7d5fcd922369266b90184ffef74c9a6c3e647",null],
+    "insertion": ["25130dd416d6175cdee59950b5d6fdc52bd65808fe74fb123c87a835d5c103a7","PASS"],
+    "lateral": ["883e605c9d49780ea78593e9e6b41b6aaa25cb6a8d72bcd17b4a233e040e56fc","INCOMPLETE"],
+    "load_path": ["12e5e3ff985930831303db89da2eafa41870c9c0da5eea7556a05c01c9c9a9cc","PASS"],
+    "lost_support": ["18e9265e4fde035fad1d7e161b0d629f92d62d57f021b89d50b96d75bfc8ae3b","FAIL"],
+    "no_tool": ["e1cd7b9fb79db18e87ba1d9e4874ba17eff8b1d471495ff80218584a4961a90a","INDETERMINATE"],
+    "overturn": ["03676e482f28f763d95c2333c073c5b344d3366878ecca235b31bb6294c4b9fd","FAIL"],
+    "pose": ["ae7f4648953d7e73ea301354d7760564bc7a10090df22dd86045128cd5810d52","PASS"],
+    "racking": ["476fe072b9a92557b55e15efcdd2a3566647ad51af2056a26fc383d1bb3605da","PASS"],
+    "short_span": ["d4f9d7fb11ea9c64800b5093c2be4c4ed14c54a95009f83bbda1e9e69af40b38","INCOMPLETE"],
+    "stability": ["2738dbda1d851b660ef1e20441d91d038e3037abe2692673c7dd816f7ad46a77","PASS"],
+    "stiffness_gap": ["9d05b963bb9505dbea07e6661a462fcd707c2c1ba9f9e7d6d4445540208459d2","INCOMPLETE"],
+    "unbalanced": ["455a79f8ccc9e946b434a809db534a12f1ad17109454f40eb124377c79e6430b","FAIL"]
+  }
+}

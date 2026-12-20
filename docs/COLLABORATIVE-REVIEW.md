@@ -1,6 +1,6 @@
 # Collaborative design review
 
-The local desktop combines three independent contributions for one immutable design revision. The host interprets the brief, proposes a design and evaluates use and risks. Image2Project owns workflow, completeness, revision binding and presentation. Core supplies reproducible calculations and check results. Digital review never certifies a physical product.
+The local desktop combines three independent contributions for one immutable design revision. The host interprets the brief, proposes a design and evaluates use and risks. Image2Project owns workflow, completeness, revision binding and presentation. The local calculation layer supplies reproducible calculations and check results. Digital review never certifies a physical product.
 
 [中文 · 三方工程审核](#中文审核指南) · [Scoped edits](#scoped-edits)
 
@@ -73,7 +73,7 @@ The local journal stores a bounded, hash-linked assessment history separately fr
 
 ## Following a check to the workstation
 
-Follow the separate read in `collaborative_review.agent_step.locate` when offered. A manual read uses the exact current guide.resume fields and reply "production guide calculation V002" with a check ID from this report. Use view full for the complete calculation packet. Check IDs have meaning only within a project, revision digest and Core report. Displayed arrows show direction. Values are from the archived model. A matched previous metric is historical context only. Check load cases, units, assumptions, conflicts and measurement mode before comparing values.
+Follow the separate read in `collaborative_review.agent_step.locate` when offered. A manual read uses the exact current guide.resume fields and reply "production guide calculation V002" with a check ID from this report. Use view full for the complete calculation packet. Check IDs have meaning only within a project, revision digest and calculation report. Displayed arrows show direction. Values are from the archived model. A matched previous metric is historical context only. Check load cases, units, assumptions, conflicts and measurement mode before comparing values.
 
 Review one open DISCUSS with the original stage, current revision and base digests, fresh request ID and identical nonempty check set. In host_review include recheck with finding_sha256 from plugin.open_findings, owner and basis. NO_CONCERN can settle that discussion only if every cited check is within its assumptions with no missing fields and the audit and specimen evidence have no conflicting failure or damage. A REVISE request stays open on this revision. A general favorable opinion closes nothing. Read all open_findings and failed_checks even when the latest opinion is favorable. A recheck never approves, exports or records a measurement. The local journal records reviewer statements without authenticating their authors.
 
@@ -81,7 +81,7 @@ For a bounded independent replay use concepts.verify_grid with up to 32 compatib
 
 ## Interpreting a structural failure
 
-Agent step traces associate a failed check with the archived report, contributing inputs, sources and outstanding evidence. Material alternatives are conditional Core trials at fixed geometry and load. Resolve stock, compatibility, mass, stability and manufacturing constraints before treating an alternative as a design.
+Agent step traces associate a failed check with the archived report, contributing inputs, sources and outstanding evidence. Material alternatives are conditional calculation trials at fixed geometry and load. Resolve stock, compatibility, mass, stability and manufacturing constraints before treating an alternative as a design.
 
 Use the exact guide.resume with one read per topic. Replace V002 with the current ID.
 
@@ -91,13 +91,13 @@ Use the exact guide.resume with one read per topic. Replace V002 with the curren
 | production guide path V002 | path.branches | Direction, branch reactions and per-position forces are conditional. The moving lines have no time or velocity meaning. |
 | production guide compare V002 | comparison | One unique prior metric with matching target, unit and operator. Review changed conditions and input sources separately. |
 
-The drawing follows the full-span uniform-load elastic curve in the [FE Reference Handbook, Simply Supported Beam Slopes and Deflections](https://faculty.eng.fau.edu/suh/files/2015/08/FE_REFERENCE_9_3_WEB.pdf#page=90). For normalized span coordinate t, the ordinate relative to the center is 16t(1−2t²+t³)/5. The 65 drawing samples scale a verified positive Core peak only for a complete simple-support estimate. They supply no design result, local stress, physical deformation measurement or new acceptance criterion.
+The drawing follows the full-span uniform-load elastic curve in the [FE Reference Handbook, Simply Supported Beam Slopes and Deflections](https://faculty.eng.fau.edu/suh/files/2015/08/FE_REFERENCE_9_3_WEB.pdf#page=90). For normalized span coordinate t, the ordinate relative to the center is 16t(1−2t²+t³)/5. The 65 drawing samples scale a verified positive calculated peak only for a complete simple-support estimate. They supply no design result, local stress, physical deformation measurement or new acceptance criterion.
 
 The concept comparison uses the original candidate with the smallest available peak and no other failed check in the displayed set. Select a candidate to see changed sections, matching member inputs, component peaks, opening, height and volume. Each pair is scoped to a single study. Selection is read-only and does not alter convergence or the winner.
 
 ## Autonomous repair comparisons
 
-A start or edit runs the local search before recording the revision. Core rejects failed engineering checks, missing required inputs, lost evidence and constraint violations. For a failed span with stock yield available and no conflicting declared priority or physical gain threshold, the plugin requests Core's balanced ranking. Its default weights are 4 for deflection, 2 each for net yield and feature count, and 1 each for parts and hardware. Fifty points denotes the baseline. These weights encode preferences only. The comparison keeps cost, strength evidence, access, qualified joints and stability visible even when a field has no score. An explicit objective or weights take precedence. Contact alternatives remain separate and must come from the project.
+A start or edit runs the local search before recording the revision. The plugin rejects failed engineering checks, missing required inputs, lost evidence and constraint violations. For a failed span with stock yield available and no conflicting declared priority or physical gain threshold, the plugin requests the local balanced ranking. Its default weights are 4 for deflection, 2 each for net yield and feature count, and 1 each for parts and hardware. Fifty points denotes the baseline. These weights encode preferences only. The comparison keeps cost, strength evidence, access, qualified joints and stability visible even when a field has no score. An explicit objective or weights take precedence. Contact alternatives remain separate and must come from the project.
 
 The plugin replays up to three distinct outcomes against the original facts, next revision, pinned engine and rule pack. It includes the selected trial, prefers diverse eligible improvements, and can show non-improving controls. A replay must reproduce the original candidate report digest. The signed-off workflow is unchanged. Agent suggestions cannot confirm an edit, a physical cause, an allowable stress, approval or export.
 
@@ -165,7 +165,7 @@ model. BUDGET_LIMIT means unknown, PARTIAL_MATCH means a match without a proof o
 Missing service evidence remains open. The estimate cache is local to one requirements set.
 Candidate counts exclude the separately reported beam estimates. Timings remain outside hashes.
 
-Core uses the existing uniform total load beam result. For ratio r = peak / remaining allowance,
+The local method uses the existing uniform total load beam result. For ratio r = peak / remaining allowance,
 minimum height is h × r^(1/3), maximum span is L / r^(1/3), and minimum breadth is b × r.
 For a deck and rail, subtract the other peak first. Hold all other inputs fixed in each calculation.
 A nonpositive allowance requires another change. Only complete unrounded forward checks can qualify a row.
@@ -232,7 +232,7 @@ Supply a source and nonnegative symmetric half-widths in mm in `changes.drawing_
 
 ## 中文审核指南
 
-面向桌面插件开发、宿主接入和联调人员。适用范围为本地板式家具设计。三方分别是 Agent 宿主机、Image2Project 和 Image2Project-Core。Image2Project-Cloud 提供可选的远程服务。
+面向桌面插件开发、宿主接入和联调人员。适用范围为本地板式家具设计。三方分别是 Agent 宿主机、Image2Project 的项目检查与本地计算模块。Image2Project-Cloud 提供可选的远程服务。
 
 ### 一次设计由谁完成
 
@@ -240,16 +240,16 @@ Supply a source and nonnegative symmetric half-widths in mm in `changes.drawing_
 | --- | --- | --- |
 | Agent 宿主机，例如 WorkBuddy + DeepSeek | 理解图片与文字，识别修改对象，比较方案，判断是否满足用途，与用户确认取舍 | 尺寸和使用场景是否匹配？哪些结论来自用户？还存在哪些假设、歧义或风险？ |
 | Image2Project | 保存项目、版本和来源，组织各阶段输入，核对零件连接、工序和图纸引用，管理交付与反馈，汇总三方意见 | 三方看的是否为同一版？哪些参数影响当前任务？哪些缺失可以稍后处理？交付包是否已核验？ |
-| Image2Project-Core | 计算几何、材料和结构参数，执行有依据的数学与经验公式，记录条件、比较结果和缺失输入 | 现有输入支持哪些计算？结果在什么条件下成立？哪里超限？哪些数值仍无法计算？ |
+| 本地计算模块 | 计算几何、材料和结构参数，执行有依据的数学与经验公式，记录条件、比较结果和缺失输入 | 现有输入支持哪些计算？结果在什么条件下成立？哪里超限？哪些数值仍无法计算？ |
 | Image2Project-Cloud | 为独立客户端提供受控的远程执行、任务与文件传输，另设现场反馈收件服务 | 运行的版本和协议能否核实？记录能否追踪？本地设计工作可以离线进行。 |
 
-宿主意见只代表对该版设计的判断。插件可以指出资料不一致。Core 的失败项只能通过核实资料、修正设计或采用经过审查的方法重新计算处理。三方结论有冲突时共同展示，明确失败优先处理。用户的设计确认、数字文件校验和实物检验各有独立记录。它们都不自动授权生产或控制设备。
+宿主意见只代表对该版设计的判断。插件可以指出资料不一致。计算失败项只能通过核实资料、修正设计或采用经过审查的方法重新计算处理。三类结论有冲突时共同展示，明确失败优先处理。用户的设计确认、数字文件校验和实物检验各有独立记录。它们都不自动授权生产或控制设备。
 
 ### 从用户输入到复核
 
 1. 宿主确认对象、目标、单位、不变条件和可接受的假设。用户明确的参数与宿主推测分开传入。缺少载荷、材料牌号、价格或检验限值时先查允许使用的资料。
 2. 所有项目由宿主提出布局。明确参数放入 `changes`，候选参数放入 `observations`。插件列出缺项。产品名称和空间上限不会自动生成尺寸。用 `selection` 标识产品，用 `source_type` 区分文字、图片和混合来源。图片和混合来源必须在创建时提供 `design_target`。
-3. 插件管理修改范围，调用固定版本的 Core。Core 保留输入来源、计算依据与检查结果。插件将报告与本版设计绑定，核对引用，识别待办，更新工作区。
+3. 插件管理修改范围，调用随插件发布的本地计算模块。模块保留输入来源、计算依据与检查结果。插件将报告与本版设计绑定，核对引用，识别待办，更新工作区。
 4. 宿主用 `i2p_project_continue` 单独读取 `review_stage`，结合用户原始目标、实际使用和风险完成评价。需要记录时另发 `host_review`。带上当前项目、版本、版本摘要、意见历史摘要和独立请求编号。存在对象选择时同时带回选择信息。
 5. 插件通过 `collaborative_review.next_action` 提示当前阶段下一步，通过 `decision.next_task` 提供技术处理细节。宿主的意见只有待讨论、建议修改、未提出异议三种。宿主不得将自己的意见写成用户批准、材料证明或实测结果。
 6. 同一请求重放会返回原回执。历史意见可按版本追查，改动设计会产生新版本，原意见留在旧版本。历史损坏或并发冲突时应先恢复或刷新。校验摘要只能发现部分一致性问题，不能证明作者身份。

@@ -5,8 +5,8 @@ from decimal import Decimal
 import re
 
 from panel_contract import fields as _fields, name_text, finite, integer, require
-from core_checks import PanelCalculations
-from core_client import NEST, REPLAY, CalculationError
+from model_calculations import PanelCalculations
+from calculations import NEST, REPLAY, CalculationError
 from .material_plan import code
 from .design import fingerprint
 from . import project_cost as cost
@@ -214,7 +214,7 @@ def prepare(method, inputs):
         try:
             return translate(raw,inverse(pieces),inverse(stock),inverse(materials))
         except (TypeError,KeyError,ValueError,AttributeError):
-            raise CalculationError("CORE_INVALID_RESPONSE",algorithm=method) from None
+            raise CalculationError("INVALID_CALCULATION_RESULT",algorithm=method) from None
     return ("stock",method,payload),restore_labels
 
 
@@ -277,7 +277,7 @@ def solve(pieces,rows,policy,rates,currency,calculations):
         winner["selected"] = True
         checked, = batch(calculations,REPLAY,[dict(inputs,sheets=plan["sheets"])])
         if not checked["ok"] or any(checked[k]!=plan[k] for k in ("report","cut_sequence","candidate_remnants")):
-            raise CalculationError("CORE_RESULT_MISMATCH",algorithm=REPLAY,field="stock_replay")
+            raise CalculationError("CALCULATION_RESULT_MISMATCH",algorithm=REPLAY,field="stock_replay")
         for sid,usage in checked["report"]["stock_option_usage"].items():
             stock[sid]["used"] = usage["sheets_used"]
         results.update(sheets=plan["sheets"],strategy=plan["strategy"],primary_axis=winner["primary_axis"],

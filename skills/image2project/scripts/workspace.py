@@ -15,7 +15,7 @@ from urllib.parse import unquote
 
 ROOT, RUNS, SCRIPTS = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from core_client import CalculationError, knowledge_catalog
+from calculations import CalculationError, knowledge_catalog
 from library import Projects, project_parent, directory, read, atomic, review_file
 import collaborative_review as joint
 import local_consent
@@ -501,7 +501,7 @@ class Local(HTTPServer):
 
 def background():
     # Reuse only a viewer with the same code and outbound policy.
-    keys = ("I2P_OFFLINE", "I2P_CORE_URL", "I2P_CORE_SHA256", "I2P_CORE_MODE")
+    keys = ("I2P_OFFLINE",)
     policy = hashlib.sha256(json.dumps([str(SCRIPTS), *map(os.getenv, keys)]).encode()).hexdigest()
     # An OS lock disappears automatically when a host kills the viewer.
     lock = (ROOT/".workspace.lock").open("a+b")

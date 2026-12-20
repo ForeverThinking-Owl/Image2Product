@@ -6,7 +6,7 @@ from pathlib import Path
 from graphlib import TopologicalSorter, CycleError
 import heapq
 
-from core_client import BLANK, compare
+from calculations import BLANK, compare
 from panel_contract import fields, finite, require
 from panel_policy import EDGES
 from .design import fingerprint

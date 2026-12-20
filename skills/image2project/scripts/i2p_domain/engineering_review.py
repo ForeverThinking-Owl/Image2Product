@@ -5,7 +5,7 @@ from . import experience_rules, project_audit, structural_reasoning
 from library import require
 from .design import fingerprint
 from .project_engineering import build, MODEL
-from core_client import FIT
+from calculations import FIT
 
 SCHEMA = "i2p-engineering-review/1.0"
 AREAS = ("geometry","structure","material","manufacturing","assembly","cost","inspection","evidence")

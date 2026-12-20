@@ -2,7 +2,7 @@
 
 ## Entry points and recovery
 
-The desktop reads one project format. A revision must bind its panel review, calculation protocol and geometry contract. Start a new design for unsupported input. Existing files remain untouched.
+The desktop reads one project format. A revision must bind its panel review, calculation evidence and geometry contract. Start a new design for unsupported input. Existing files remain untouched.
 
 Identify the record first. Preserve each identifier and digest in its original storage root. A display label or a recent-project search can help locate a design but cannot authorize edits.
 
@@ -18,7 +18,7 @@ The optional field note action has no project authority. See [runtime dispatch](
 
 ## Local execution
 
-The desktop uses a separate [HTTP calculation service](#local-core-calculations). See [service boundaries](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#service-boundaries).
+The desktop uses [local engineering calculations](#local-calculations). See [service boundaries](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#service-boundaries).
 
 1. A native adapter, MCP stdio or CLI sends the request to the shared desktop scripts in `skills/image2project/scripts/`. `runtime.mjs` describes the host tools. `mcp.mjs` handles discovery, calls and cancellation over stdio. The loopback Web viewer has a separate process and purpose.
 2. `project.mjs` invokes the Python project entry point. `project.py` checks the offline viewer digest. `session.py` loads the selected project, verifies the revision under the local lock and coordinates the operation. `library.py` reads the journal and the engineering report bound to it.
@@ -27,19 +27,26 @@ The desktop uses a separate [HTTP calculation service](#local-core-calculations)
 5. `desktop_guide.py` and `guide_page.py` prepare the agent handoff and local overview. `workspace.py` inlines the stylesheet, labels, review controls and contribution code into `workspace.html`. The language switch uses `workspace-i18n.js`. The resulting index needs no external assets for those controls. Offline files retain their original bytes.
 6. On explicit export, `desktop_delivery.py` acquires the job for the reviewed revision. `project.py` prepares a CAD candidate outside the lock. Publication rechecks the job and revision, validates the receipt, composes documents and schedules, and verifies inventory before publishing a manifest. Specimen records keep a separate history.
 
-### Local Core calculations
+### Local calculations
 
-The [Core service](https://github.com/ForeverThinking-Owl/Image2Project-Core#run-the-calculation-api) owns its installation, interpreter, CAD environment and lifetime. The desktop consumes HTTP only. It does not search for executables, read a service registry or start or stop a peer.
+The desktop runs 17 engineering methods in process with the Python standard library. No server, network, host model, Cloud account or sibling checkout is required for these methods. From the plugin root run `node skills/image2project/scripts/image2project.mjs project-check`. Expect `calculation.mode=local` and `calculation.status=READY`. CAD has a separate availability result.
 
-Use `I2P_CORE_URL` or the default `http://127.0.0.1:8765`. Only HTTP on 127.0.0.1 or localhost with an explicit port is accepted. An operator may pin the reviewed engine digest with `I2P_CORE_SHA256`. Invalid settings or a different engine block calculations. Set these values in the client environment before generating the MCP profile. Keep the trusted server local.
+`engineering/` owns the implementations, method versions, units, assumptions and linked knowledge entries. `calculations.py` normalizes inputs, verifies results and fingerprints the implementation and data. `model_calculations.py` computes each distinct job once per proposal and preserves every target binding. A project stores calculation evidence with its revision. Earlier HTTP evidence stays bound to its original revision and engine identity. New revisions compute fresh evidence locally. Recompare a historical candidate locally before drafting it. The desktop resource lock pins the method and knowledge tables. Never relabel a historical result as a fresh check.
 
-The desktop can start and show stored projects while the service is offline. An environment check reports local workspace readiness via `ok` and independent calculation readiness via `calculation.status`. For `PENDING`, inspect `calculation.error`, repair the service or client configuration and repeat the check. A fresh call discovers the new instance. The knowledge tab queries the local Web proxy on demand. It validates the current catalog digest and never installs a second catalog in the desktop package.
+The client assigns roles, determines support directions, flags insufficient clearance and chooses alternatives. Nominal contact and sampled poses cannot establish strength or continuous clearance.
 
-The client requires `i2p-calculation/1` and `i2p-service/1`. It checks `/health`, `/api/v1/capabilities`, `/api/v1/ready`, the engine digest and method versions before calculation. `X-I2P-Instance` prevents accidental cross-instance reuse. It does not authenticate a caller. Use trusted local installations only.
+The following local Python entry points support independent checks. They do not run automatically against every project. Pass explicit inputs in the units named by each function. The exact mechanics and assembly functions accept bounded decimal strings. Their returned status includes applicability and unresolved conditions. A passing screen does not authorize manufacture.
 
-From the plugin root, run `node skills/image2project/scripts/image2project.mjs project-check`. This checks 17 algorithm versions and backend availability, evaluates a beam and queries the optional CAD service. A disabled solid endpoint leaves numerical operations available. No host model or Cloud account is required.
+| Module in `engineering/` | Local operations |
+| --- | --- |
+| `structural_load.py` | `beam` checks a simply supported rectangular section under uniform load. `solve` checks a cabinet reaction ledger and its load path. |
+| `structural_stiffness.py` | `solve` checks small-motion drift and connection compliance with declared stiffnesses. |
+| `vertical_strength.py` | `solve` screens gross vertical sections under balanced vertical loads. |
+| `rigid_stability.py` | `solve` evaluates support polygon margins under the supplied load cases. |
+| `assembly_pose.py` and `assembly_motion.py` | `solve` checks proposed dowel poses and straight translation steps respectively. |
+| `tolerance.py` | `linear_chain` returns independent worst-case dimensional bounds. |
 
-A staged panel model uses one capability snapshot. The client verifies input and output digests, algorithm and engine identity, units, backend, ordering and result constraints. Contacts and layer placement share temporary part codes. Source images, descriptive labels and project paths stay in the client. `geometry.contact_graph` supplies connectivity, `geometry.member_layout` measures nominal contacts, directed reachability and clearances, `geometry.rounded_sweep` measures peak hinge projection, `manufacturing.layered_assembly` evaluates placement and `engineering.beam_sizing_ratios` supplies single-variable trial factors. The client assigns roles and support directions, flags unassigned contacts or insufficient clearances and chooses and rechecks alternatives. A hinge projection measures required forward space. Collision checks still sample individual poses.
+Run `python -IBS scripts/check-local.py` for deterministic desktop and mechanics reference cases. Release staging runs these checks on the packaged plugin. Add `--cad` to verify a panel volume and detect a sliding collision with the configured CAD interpreter. Use `--plugin PATH` to check another trusted installation. The reference inputs are synthetic and supply no material ratings or design defaults.
 
 1. Compute the base opening before placing dividers. Local size overrides keep the original origins. Use the resulting individual openings for an unequal layout.
 2. Submit up to 16 finished panel envelopes to `geometry.face_contacts` in stable order. Map results back to the original members for placement and connection proposals. Both consumers use the same faces.
@@ -52,11 +59,9 @@ A staged panel model uses one capability snapshot. The client verifies input and
 8. Batch tool, panel and fixture sweeps through `geometry.sweep_matrix`. The client selects receiving faces and searches the assembly order. Results describe positive-volume intersections on fixed-orientation paths. A blocked search has no authority over other assembly techniques.
 9. For a current, sourced mass case use `engineering.floor_equilibrium`. A missing coefficient leaves sliding incomplete. A stale mass distribution requires updated evidence. The client restores case names and applies the review policy.
 
-`core_calculations.phase` is `MODEL_BUILD`. Full records retain the raw result and its hash, input hash, units, provenance, backend, method version, engine digest and target bindings beside model and report hashes. Panel values use floating-point dimensions to preserve historical drawing hashes across JSON integer spellings. An archived receipt gives no indication of current service availability. Missing jobs produce no evidence.
+`calculations.phase` is `MODEL_BUILD`. Full records retain the raw result and its hash, input hash, units, provenance, backend, method version, engine digest and target bindings beside model and report hashes. Panel values use floating-point dimensions to preserve historical drawing hashes across JSON integer spellings. An archived receipt gives no indication of current readiness. Missing jobs produce no evidence.
 
-The client partitions batches by both encoded bytes and item count. A dropped or timed-out numerical batch can be retried once within the original deadline. Sweep and nesting batches are capped at eight items with a 16 KiB target. Individual larger jobs still obey the server byte limit. CAD jobs have a separate deadline and are never automatically retried.
-
-On `CHECK_CORE` correct the service or configuration before resuming. Failed model calculations cannot advance HEAD. Stored project records and previously rendered pages remain readable offline. A stored summary marked `NOT_RECALCULATED` provides no fresh calculation evidence. Trial searches, explicit replay and new manufacturing evidence require Core. Engineering failures remain visible on drafts.
+On `CHECK_CALCULATION`, check the installed desktop package and the supplied inputs before resuming. Failed calculations cannot advance HEAD. An archived summary marked `NOT_RECALCULATED` provides no fresh evidence. Trial searches, replay and manufacturing checks use the same local methods. Engineering failures remain visible on drafts.
 
 ### Geometry and review identity
 
@@ -72,15 +77,17 @@ A valid image start keeps its selection-scoped reference intake under the projec
 
 The sliding assembly uses storage_exterior.py for independent exterior members and storage_layout.py for mechanism layout. Host shapes and joints are resolved through the regular construction contract. A depth-only change preserves external parts and uses solid regression checks. The workspace and host publish the verified solid review and checks for the current revision. Panel reports remain scoped to panel calculations.
 
-### Optional solid services
+### Local solid workers
 
-Only use a trusted loopback listener. `/api/v3/cad/solids` receives panel geometry. `/api/v3/cad/profiles` receives local frames, profiles, machining, interface datums and motion cases. A GET advertises the protocol, role-based worker digests and `i2p-solid-evidence/1`. New CAD jobs require this evidence version. Earlier Core services remain usable for compatible numeric methods. Update the independently operated service and use a fresh listener before generating new solids. CAD v3 requires explicit projection settings, local section planes and generic solid primitives. The desktop maps machining and hardware to these primitives, specifies styling and view directions and classifies the measured assembly for review. The client binds POST responses to the same identities, input and file hashes. A CAD job has its own deadline and no automatic retry. Only the Core service needs CadQuery. PDF and DXF use a separate client document writer.
+The desktop runs without Core. Set `I2P_CAD_PYTHON` before connecting the host. The local acceptance environment uses CadQuery 2.8.0, ReportLab 4.4.9 and ezdxf 1.4.5. The installer does not download or execute a service launcher. A missing CAD environment leaves project history and numerical calculations available. On `CHECK_CAD`, inspect the reported failure, interpreter and package integrity.
+
+`solid_cad.py` validates the geometry contract, checks the packaged worker hashes, runs a fixed script with isolated Python in a private temporary directory and reads only the expected bounded files. The 300-second limit applies to each build. Only geometry and view settings enter the worker. CAD never reads the project journal or calls an agent. The worker reimports STEP and checks geometry, volumes and contacts. The desktop checks the measured inventory against the requested parts and the GLB. Review and delivery compare the same measured evidence for profiles. Export timestamps and STEP style identifiers may vary. The delivery manifest binds the actual file bytes. Existing HTTP evidence stays readable without a service.
 
 `panel_cad.py` prepares a geometry-only request with solid and instance IDs, colors, separation offsets, expected contacts and machining primitives. Source images, supplier records, prices, output paths and project documents stay local. `cad_checks.py` checks STEP framing, mesh placement, volume and SVG content. The existing approval, export lease and revision checks still apply.
 
 ### Candidate studies
 
-Use the existing project actions and [host instructions](../skills/image2project/SKILL.md#reference-inventory-and-draft-authority). `desktop_command.py` validates one action at a time. `candidates.py` binds each candidate to its generator and revision. Each support search uses one Core instance and reuses equal beam and sizing inputs within the search. Grid replay starts a fresh study. Every layout still gets a separate geometry check. A search winner is a recommendation. Only an eligible, replayed panel study can supply `concept_draft`. With a host construction active, horizontal support searches are comparative only.
+Use the existing project actions and [host instructions](../skills/image2project/SKILL.md#reference-inventory-and-draft-authority). `desktop_command.py` validates one action at a time. `candidates.py` binds each candidate to its generator and revision. Each support search uses one local implementation and reuses equal beam and sizing inputs within the search. Grid replay starts a fresh study. Every layout still gets a separate geometry check. A search winner is a recommendation. Only an eligible, replayed panel study can supply `concept_draft`. With a host construction active, horizontal support searches are comparative only.
 
 - `concepts.py` searches and ranks support alternatives. `construction.py` stores the host's route choices, proposed stock, interfaces and process sequence. The journal stores each construction specification once. Rebuild projections from that revision's specification and Product IR and check the digest before use.
 - `design_target.py` resolves features, parts, connections and operations. `proposal.part_ids` identifies declared design intent. Only actual engineering links can support review. A study stays draft-only while engineering binding is pending.
@@ -90,7 +97,7 @@ Use the existing project actions and [host instructions](../skills/image2project
 ### Solid review of a selected construction
 
 1. `construction_edit.promote` names the selected route. `product_geometry.py` converts it into `product_ir.geometry` (`i2p-geometry/2`). Each part has a local profile, size, world origin and right-handed axes. The record binds source IDs, design goals, route rationale, parts, ordered operations and connections. Edits rebuild this record. Switching routes returns to the proposal stage. The panel solver only reads the panel portion of Product IR.
-2. `candidate_geometry.py` calls Core for topology and checks local envelopes. `geometry_review.py` submits the selected solids to the profile service, verifies mesh volumes and placement, then links returned projections and measured bounds to the original revision. Panel references contribute blank envelopes only.
+2. `candidate_geometry.py` uses local topology checks and checks local envelopes. `geometry_review.py` submits the selected solids to the profile service, verifies mesh volumes and placement, then links returned projections and measured bounds to the original revision. Panel references contribute blank envelopes only.
 3. `geometry_review.py` uses that assembly for STEP read-back, checked GLB triangles, projected views, part volumes, interference, joint distances and overall dimensions. The workspace and host read the same measured goals. A nonzero gap needs review. Touching does not demonstrate joint strength. Keep the separate panel report out of solid acceptance.
 4. A review snapshot is private to the project. A distinct one-use workspace decision permits a design review copy under engineering documents. Verify the revision, review, history and individual file hashes. A new revision needs a fresh review and authorization. Normal approval and production release remain unavailable for this model.
 
@@ -98,7 +105,7 @@ The record includes feature inventory, source digest when available, ordered mac
 
 For traced sliding storage, `construction.sliding_storage` expands the proposed boxes, guides, mounts and moving faces into this same record. Only count clear openings with connected moving parts and measured guide contact at full travel. Use measured cavity width, depth, height and travel for the usage summary. The optional clear_depth_mm and travel_mm goals check minima across verified Y-axis sliding cavities. An explicit cover on a traced bank must span the top seam and the depth to the back. The extent screen still requires a host comparison with the original in multiple views.
 
-The desktop MCP adapter keeps large reference results as connection-local snapshots. The host can inspect individual parts or read exact pages without file access. In `assembly_fit.py` an assembly contact becomes two local stock datums after linked geometry changes. The original tolerances and local frames stay in the construction record. Candidate preflight uses the same Core solid service and STEP and GLB checks as promoted review. It writes no review snapshot. A candidate repair compares two trials against the same panel study and source protections. An envelope overlap alone cannot prove a clash between fixed shapes.
+The desktop MCP adapter keeps large reference results as connection-local snapshots. The host can inspect individual parts or read exact pages without file access. In `assembly_fit.py` an assembly contact becomes two local stock datums after linked geometry changes. The original tolerances and local frames stay in the construction record. Candidate preflight uses the same local profile worker and STEP and GLB checks as promoted review. It writes no review snapshot. A candidate repair compares two trials against the same panel study and source protections. An envelope overlap alone cannot prove a clash between fixed shapes.
 
 For edits to promoted geometry, `session.py` checks a proposed CAD snapshot under the revision lock. `design_integrity.py` compares measured goals, individual openings, groups, cover spans, contact evidence and failed checks against the previous revision. An absent baseline must be calculated first. Failed edits leave HEAD unchanged. Successful edits expose only the snapshot for their new revision. An explicit restore creates a new revision pending review. Review continuous clearance, load capacity and stability separately.
 
@@ -120,7 +127,7 @@ The project MCP command "geometry inspect" reads the selected revision without c
 
 `design_lineage.py` recognizes another draft by matching the source ID or digest and a shared target ID, label or subject. A matching draft requires a pinned parent and reason. Dropped proposals are evaluated against the new model. User goals, required band uses and geometry locks carry forward. Use distinct labels for different subjects in one scene. A changed source identity and renamed subject cannot be reliably linked without an explicit reference.
 
-A mating check compares two transformed datums and their distances from actual surfaces. Optional local frames also check face normals and tangent alignment. Motion uses groups of solids against stationary parts. Core swept boxes eliminate disjoint linear paths. Other pairs receive discrete solid intersections, with a midpoint in each overlapping translation interval and extra axial poses where distinct obstacle sections intersect the swept envelope. A failed constraint or collision blocks the review copy. Unchecked intervals, simultaneous motions, tolerances and physical performance require additional evidence.
+A mating check compares two transformed datums and their distances from actual surfaces. Optional local frames also check face normals and tangent alignment. Motion uses groups of solids against stationary parts. Local swept boxes eliminate disjoint linear paths. Other pairs receive discrete solid intersections, with a midpoint in each overlapping translation interval and extra axial poses where distinct obstacle sections intersect the swept envelope. A failed constraint or collision blocks the review copy. Unchecked intervals, simultaneous motions, tolerances and physical performance require additional evidence.
 
 ## Shared boundaries
 
@@ -132,7 +139,7 @@ Plugin code lives under `skills/image2project/scripts/`. The desktop transaction
 | `<revision_sha256>/index.html` | Review page bound to the design |
 | `review-<file_sha256>.json` | Private engineering report, with the internal report digest also recorded in the design |
 | `host-review-<revision_sha256>.json` | Optional local chain of stage assessments for one revision |
-| `concepts-<study_sha256>.json` | Candidate graphs, geometry definitions, beam cases and convergence bound to a revision and Core |
+| `concepts-<study_sha256>.json` | Candidate graphs, geometry definitions, beam cases and convergence bound to a revision and calculation digest |
 | `concepts-<page_sha256>.html` | Offline comparison view generated from the concept study |
 | Delivery pointer and package manifest | Verified outputs for the reviewed design, including the project page and model view |
 
@@ -144,15 +151,15 @@ The desktop resolves [scoped edits](COLLABORATIVE-REVIEW.md#scoped-edits) in `ed
 
 The plugin owns transitions in `desktop_flow.py` and publication in `desktop_delivery.py`. The desktop module `delivery/audit.py` verifies the CAD request, revision, recipe, fittings and assembly report. The worker's index.html becomes model.html because the project has its own index page. `journal.py` shares checked history and manifest reads with `library.py`. It owns project locks, reservations, immutable snapshots, leases and inspection records. The desktop `delivery/` package derives schedules, visuals, drawings, instructions, inspections and audit results.
 
-[Fitting geometry](WORKSPACE.md#review-a-project) uses project_fittings.py for supplier references and input contracts, project_features.py for joint decisions, feature coordinates, motion and process dependencies, and fitting_schedules.py for export. `panel_cad.py` expands the plan. The Core service performs solid subtraction and interference checks.
+[Fitting geometry](WORKSPACE.md#review-a-project) uses project_fittings.py for supplier references and input contracts, project_features.py for joint decisions, feature coordinates, motion and process dependencies, and fitting_schedules.py for export. `panel_cad.py` expands the plan. The local component worker performs solid subtraction and interference checks.
 
 [Surface and motion review](WORKSPACE.md#review-a-project) resolves face assignments in project_appearance.py. The application builds a separate GLB in appearance_glb.py and binds the offline payload and schedules in project_visual.py. The domain renders the project studio with studio_page.py. The desktop renders its separate workspace in workspace.py. Browser controls and presentation styles live under scripts/studio.js and studio.css.
 
 [Engineering drawings](WORKSPACE.md#delivery-audit) use project_drawings.py for setup frames, project_sheets.py for the paper display list and project_documents.py for publication links. The client delivery/project_plot.py adapter invokes the fixed delivery/drawing_writer.py with ReportLab and ezdxf in the configured document interpreter.
 
-[Material planning](WORKSPACE.md#delivery-audit) uses project_stock.py to form demands, request Core nesting optimization and replay layouts. project_cost.py prices the schedule. remnants.py resolves measured offcuts and the project store reserves them. project_stock_page.py renders the sheet plans and project_materials.py binds them to the drawing package.
+[Material planning](WORKSPACE.md#delivery-audit) uses project_stock.py to form demands, run local nesting optimization and replay layouts. project_cost.py prices the schedule. remnants.py resolves measured offcuts and the project store reserves them. project_stock_page.py renders the sheet plans and project_materials.py binds them to the drawing package.
 
-[Assembly guidance](WORKSPACE.md#delivery-audit) uses the client project_installation.py for bounded search and the Core sweep matrix. Domain project_instructions.py renders the guide and numbered view. Desktop delivery/project_instructions.py checks the revision before publication. The existing studio replays the computed paths.
+[Assembly guidance](WORKSPACE.md#delivery-audit) uses the client project_installation.py for bounded search and the local sweep matrix. Domain project_instructions.py renders the guide and numbered view. Desktop delivery/project_instructions.py checks the revision before publication. The existing studio replays the computed paths.
 
 [Dimensional inspection](WORKSPACE.md#inspection-history) uses domain project_quality.py for characteristics and interval decisions, project_inspection.py for the specimen lifecycle and project_quality_page.py for inspection documents. Desktop delivery/project_quality.py verifies the plan and replays the case history. The existing project store seals inspection events under the project lock, independently of CAD publication.
 
@@ -162,7 +169,7 @@ The plugin owns transitions in `desktop_flow.py` and publication in `desktop_del
 
 ## Development baseline
 
-Before the first MVP release, all three repositories use `main` only. Git branches identify the development line. Each consumer checks the versioned service contract independently. A matching product version cannot establish binary identity.
+Before the first MVP release, all three repositories use `main` only. Git branches identify the development line. The desktop builds and starts independently of both sibling repositories. A matching product version cannot establish binary identity.
 
 | Checkout | Source of truth | Read-only check from the checkout root |
 | --- | --- | --- |
@@ -170,7 +177,7 @@ Before the first MVP release, all three repositories use `main` only. Git branch
 | Image2Project-Core | VERSION, package.json, engine/domain/pyproject.toml and the runtime inventory | `npm run version:check` and `python -IBS engine/domain/calculate.py --describe` |
 | Image2Project-Cloud | package.json and calculation.py | `npm run version:check` offline or `python3 -IBS calculation.py --check` with Core on Linux |
 
-Desktop compatibility follows the HTTP protocol and version of each method. The viewer hash and protocol are recorded in `desktop.lock.json`. Cloud verifies numeric engine identity independently.
+Desktop identity comes from `desktop.lock.json`, the locally computed implementation digest and the method versions. The current evidence format is `i2p-local-evidence/1`. Earlier evidence is read only in its original revision. No Core installation or HTTP handshake is part of desktop compatibility.
 
 Use the build manifest and installer digest to identify a desktop build. A source checkout, a verified candidate and a host's active installation can differ. Changing the checkout never authorizes changing a running host, project or service.
 
@@ -187,7 +194,7 @@ npm run build
 npm run verify
 ~~~
 
-`scripts/viewer.mjs` combines the reviewed Three.js modules with `scripts/studio.js` and `scripts/studio.css`. The output SHA-256 must match `desktop.lock.json`. `scripts/client-files.mjs` enforces the complete package inventory and rejects service code. The catalog is local reference data. Run the service check separately after installation.
+`scripts/viewer.mjs` combines the reviewed Three.js modules with `scripts/studio.js` and `scripts/studio.css`. The output SHA-256 must match `desktop.lock.json`. `scripts/client-files.mjs` enforces the complete package inventory and rejects service code. The catalog is local reference data. Verify local numerical and CAD readiness separately after installation.
 
 ## Release verification
 

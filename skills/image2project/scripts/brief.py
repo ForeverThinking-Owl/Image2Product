@@ -201,7 +201,7 @@ def global_values(text, parts):
 
 
 def interpret(previous, text, changes, observations, parts, *, reference_start=False):
-    """Resolve language and edit permissions before handing structured inputs to Core."""
+    """Resolve language and edit permissions before handing structured inputs to the local engine."""
     supplied = set(changes) if isinstance(changes,dict) else set()
     text,changes = brief_constraints.extract(expand_size(text),changes,previous,parts)
     text,changes,protected = edit_scope.prepare(text,changes,observations,parts,previous,reference_start=reference_start)

@@ -1,4 +1,4 @@
-"""Bounded host design loop. Only Core may score or qualify a proposed patch."""
+"""Bounded host design loop. Only the local validator may score or qualify a proposed patch."""
 from collections import Counter
 from decimal import Decimal
 from itertools import zip_longest
@@ -101,7 +101,7 @@ def run(ir,report,rules,revision,objective,choices,weights,hints,rounds,min_gain
     axes = core.domain(choices,rounds) if choices else {}
     allowed = alternatives(axes,current)
     # A complete explicit grid fits in the same first-round allowance as a neighborhood.
-    # Keep the baseline as one option on every axis. Core revalidates locks and joint maps.
+    # Keep the baseline as one option on every axis. The plugin revalidates locks and joint maps.
     exhaustive = bool(axes) and prod(len(v)+1 for v in axes.values()) <= core.LIMIT
     baseline_failures = core.findings(report,{})
     history,rows,seen = [],[],set()

@@ -1,10 +1,10 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.64.0-alpha.5",
+  "version": "0.65.0-alpha.3",
   "channel": "alpha",
   "default_access": {"mode": "local", "workspace": "local", "engineering_parameters": "local", "project_upload": false, "paid_services": false},
-  "core": {
-    "protocol": "i2p-calculation/1",
+  "calculations": {
+    "format": "i2p-local-evidence/1",
     "lock": "skills/image2project/scripts/desktop.lock.json"
   },
   "tools": 3,

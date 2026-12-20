@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 CLIENT = Path(__file__).resolve().parents[1]
@@ -54,7 +55,7 @@ def verify_release(out, expected):
     manifest = target/"BUILD.json"
     require(manifest.is_file() and digest(manifest)==receipt["client"]["manifest_sha256"],"Wrong client manifest")
     info = data(manifest)
-    require(info["version"]==receipt["version"] and info["core"]==receipt["core"],"Version mismatch")
+    require(info["version"]==receipt["version"] and info["calculations"]==receipt["calculations"],"Version mismatch")
     actual = {}
     for file in target.rglob("*"):
         if file==manifest or file.is_dir():
@@ -71,13 +72,17 @@ def release(out):
     require(not os.path.lexists(out) and out.resolve() == out and out.parent.is_dir() and
             CLIENT not in out.parents, "Use a new directory outside the source")
     app_sha = revision(CLIENT, "I2P_CLIENT_REVISION")
-    core = data(CLIENT/LOCK)["core"]
+    calculations = data(CLIENT/LOCK)["calculations"]
     with tempfile.TemporaryDirectory(dir=out.parent) as folder:
         stage = Path(folder)/"set"
         stage.mkdir()
         client = json.loads(subprocess.check_output(["node", "scripts/build.mjs"], cwd=CLIENT))
         version = client["version"]
         shutil.copytree(CLIENT/"dist", stage/"client", symlinks=True)
+        # Test the staged plugin with no site packages, host profile or sibling checkout.
+        subprocess.run([sys.executable, "-IBS", CLIENT/"scripts/check-local.py",
+                        "--plugin", stage/"client/image2project-plugin"], cwd=stage,
+                       check=True, stdout=subprocess.DEVNULL, timeout=60)
         cli = data(stage/"client/BUILD.json")["cli"]
         connector = data(stage/"client/image2project-doubao/com.doubao/cli.json")["connectors"]["image2project"]
         require(cli["version"] == version and set(connector) == {"versionCheck"} and
@@ -85,7 +90,7 @@ def release(out):
                 all(commands == ["image2project --verify-client "+version+" "+cli["sha256"]]
                     for commands in connector["versionCheck"].values()), "Wrong desktop CLI reference")
         require(app_sha==revision(CLIENT,"I2P_CLIENT_REVISION"),"Source changed during build")
-        receipt = dict(schema="i2p-desktop-release/1",version=version,client_revision=app_sha,core=core,client=client)
+        receipt = dict(schema="i2p-desktop-release/1",version=version,client_revision=app_sha,calculations=calculations,client=client)
         index = stage/"RELEASE.json"
         index.write_text(json.dumps(receipt, indent=2, sort_keys=True)+"\n", encoding="utf8")
         result = verify_release(stage, digest(index))

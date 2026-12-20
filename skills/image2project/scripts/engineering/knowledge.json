@@ -1,0 +1,290 @@
+{
+  "catalog_version": "1.40.0-desktop.1",
+  "entries": [
+    {
+      "id": "conversion.mm3_to_m3",
+      "kind": "exact_conversion",
+      "version": "1.0.0",
+      "title": "Cubic millimetres to cubic metres",
+      "statement": "1 mm^3 = 10^-9 m^3 exactly.",
+      "assumptions": [
+        "SI prefix conversion is exact."
+      ],
+      "algorithms": [
+        "manufacturing.panel_metrics"
+      ],
+      "exact_factor": "1/1000000000",
+      "scientific": "1e-9",
+      "unit": "m^3/mm^3"
+    },
+    {
+      "id": "formula.equal_opening",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Equal openings",
+      "statement": "clear = (span - n*t)/(n+1).",
+      "assumptions": [
+        "Equal thickness and spacing; positive opening."
+      ],
+      "algorithms": [
+        "geometry.even_openings"
+      ]
+    },
+    {
+      "id": "formula.centered_row",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Centered positions",
+      "statement": "x_i = (span-(n-1)*pitch)/2 + i*pitch.",
+      "assumptions": [
+        "Positive pitch, positive count, row fits span."
+      ],
+      "algorithms": [
+        "geometry.centered_row"
+      ]
+    },
+    {
+      "id": "formula.interval_overlap",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Interval overlap",
+      "statement": "l = min(a_max,b_max)-max(a_min,b_min); face area = l_u*l_v for positive in-plane lengths.",
+      "assumptions": [
+        "Axis-aligned intervals; numerical contact policy applies."
+      ],
+      "algorithms": [
+        "geometry.face_contacts"
+      ]
+    },
+    {
+      "id": "formula.edging",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Panel blank with additive edges",
+      "statement": "U_blank = U_finished-b_uMin-b_uMax; analogous for V.",
+      "assumptions": [
+        "Additive edge bands; no automatic trimming or machining allowance."
+      ],
+      "algorithms": [
+        "manufacturing.panel_blank"
+      ]
+    },
+    {
+      "id": "formula.rectangular_panel",
+      "kind": "mathematical_formula",
+      "version": "1.0.0",
+      "title": "Rectangular panel quantities",
+      "statement": "A=u*v; P=2*(u+v); V=u*v*t; m=rho*V*10^-9 for mm and kg/m^3.",
+      "assumptions": [
+        "Uniform rectangular panel; actual density is sourced engineering input."
+      ],
+      "algorithms": [
+        "manufacturing.panel_metrics"
+      ]
+    },
+    {
+      "id": "model.shelf_beam",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Simply supported shelf beam",
+      "statement": "I=b*t^3/12; delta=5*w*L^4/(384*E*I); sigma=(w*L^2/8)*(t/2)/I.",
+      "assumptions": [
+        "Linear elastic idealization; simply supported; uniform load; actual elastic modulus; no creep, joint or racking assessment."
+      ],
+      "algorithms": [
+        "engineering.shelf_beam"
+      ],
+      "source": "https://research.fs.usda.gov/fpl/wood-handbook"
+    },
+    {
+      "id": "tolerance.contact_mm",
+      "kind": "numerical_tolerance",
+      "version": "1.0.0",
+      "title": "Nominal box-contact epsilon",
+      "statement": "1e-7 mm absolute interval threshold for nominal box contact.",
+      "assumptions": [
+        "Floating-point geometric comparison, not process tolerance."
+      ],
+      "algorithms": [
+        "geometry.face_contacts"
+      ],
+      "value_scientific": "1e-7",
+      "unit": "mm",
+      "comparison": "absolute"
+    },
+    {
+      "id": "algorithm.sweep_matrix",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Continuous translation against indexed boxes",
+      "statement": "Intersect the strict open slab inequalities with the unit time interval for each displacement. Test both endpoints for containment in the convex workspace.",
+      "assumptions": [
+        "Integer ticks of 1e-7 mm. Fixed orientations. Zero displacement tests the initial position.",
+        "Boundary contact is allowed. No rotational clearance, order selection or process qualification."
+      ],
+      "algorithms": [
+        "geometry.sweep_matrix"
+      ]
+    },
+    {
+      "id": "algorithm.beam_sizing_ratios",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Single-variable deflection sizing ratios",
+      "statement": "For fixed total uniformly distributed force and modulus, use deflection proportional to span cubed divided by width and thickness cubed. Scale one dimension at a time.",
+      "assumptions": [
+        "Simply supported rectangular beam, bending only. Input deflection and limit must be positive.",
+        "Hold all other variables fixed. Rebuild and check each proposed change before review."
+      ],
+      "algorithms": [
+        "engineering.beam_sizing_ratios"
+      ]
+    },
+    {
+      "id": "algorithm.floor_equilibrium",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Static edge margin and horizontal sliding screen",
+      "statement": "Combine rigid body tipping with a downward resultant and squared horizontal demand bounded by squared friction capacity. Display the signed reserve in newtons.",
+      "assumptions": [
+        "Static loads on a horizontal contact polygon. Uniform optional friction coefficient.",
+        "No yaw equilibrium, dynamic effects, anchoring or load rating."
+      ],
+      "algorithms": [
+        "engineering.floor_equilibrium"
+      ]
+    },
+    {
+      "id": "algorithm.box_motion",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Check axial travel or sample a signed quarter turn of one rigid box",
+      "statement": "Intersect open slab inequalities over the full translation interval. For a turn use rational quaternions (8, 0, 0, direction times i) for i from 0 through 8 and test each oriented box by separating axes.",
+      "assumptions": [
+        "The first box moves against 1 to 15 fixed boxes. Return their zero-based indices in the original list. Boundary-only contact is allowed.",
+        "Axial translation covers the full segment. A turn tests nine rotations about the selected vertical edge, with no guarantee between samples.",
+        "Ideal rigid envelopes only. No linkage, load, trajectory clearance or production qualification."
+      ],
+      "algorithms": [
+        "geometry.box_motion"
+      ]
+    },
+    {
+      "id": "algorithm.multi_stock_guillotine_nesting",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Bounded multi-start multi-stock guillotine nesting",
+      "statement": "Group rectangular pieces by exact material and thickness. For each of six deterministic orderings, place pieces in existing free guillotine leaves by minimum residual area; when no current leaf fits, choose an available stock option by incremental sheet cost, gross area and residual waste. Enforce per-option sheet inventory and transform piece grain U/V under 90-degree rotation. Verify each complete candidate with the independent multi-stock cutting-tree verifier, then select lexicographically by incremental cost, new sheets, total sheets, unrecoverable free/kerf/trim waste and cut count. A declared evaluation budget bounds the strategy search; a feasible result is not globally optimal.",
+      "assumptions": [
+        "Rectangular pieces and sheets, one material/thickness group per sheet, fixed full-length guillotine cuts, explicit stock and remnant records, kerf, trim and grain direction",
+        "Deterministic greedy strategy family; no irregular/free-form nesting, arbitrary cut-tree search or proof of global optimum",
+        "Remnant outputs are candidate rectangles requiring physical inspection and remeasurement; cost of remnant stock is zero incremental cost only"
+      ],
+      "algorithms": [
+        "manufacturing.nesting_optimize"
+      ]
+    },
+    {
+      "id": "algorithm.independent_multi_stock_cutting_verification",
+      "kind": "numerical_algorithm",
+      "version": "1.0.0",
+      "title": "Independent multi-stock guillotine plan and offcut verification",
+      "statement": "Reconstruct each sheet's full-length recursive cut tree from its declared trimmed stock rectangle and kerf offsets. Check every piece exactly once, material and thickness compatibility, rotated grain direction, stock availability and each stock-specific cut tree with the original independent verifier. Derive a deterministic depth-first cut sequence and candidate rectangular free leaves from the verified tree. Reconcile raw/usable stock area, parts, kerf, trim and free area; report per-stock and per-material utilization, incremental cost and candidate offcut recovery.",
+      "assumptions": [
+        "Same restricted rectangular guillotine tree as the existing verifier; no machine handling or actual cut execution",
+        "Source-declared inventory/cost and grain rules require independent procurement/production evidence; offcut candidates require remeasurement"
+      ],
+      "algorithms": [
+        "manufacturing.nesting_verify"
+      ]
+    },
+    {
+      "id": "model.cabinet_stock_utilization_and_offcut_recovery",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Cabinet board stock utilization, incremental cost and candidate offcut recovery",
+      "statement": "For each selected stock option and material/thickness group, reconcile gross stock area into trim, usable region, saw kerf, placed part area and remaining free area. Report gross and usable utilization separately. Candidate offcut recovery is the sum of rectangular free leaves meeting declared minimum dimensions, divided by total free area; it is a planning yield, not verified physical reusable inventory. Incremental material cost sums declared per-sheet prices for new stock; an existing remnant has zero incremental cost in this job, not zero historical acquisition cost. Keep unlike material groups separate and retain source locators for stock size, price and availability.",
+      "assumptions": [
+        "Rectangular guillotine cut tree and declared sheet cost/availability; no transport, tax, labour, disposal, supplier minimum or edge-band cost",
+        "Candidate remnant dimensions are nominal cut-tree envelopes and must be inspected and remeasured before reuse"
+      ],
+      "algorithms": [
+        "manufacturing.nesting_optimize",
+        "manufacturing.nesting_verify"
+      ]
+    },
+    {
+      "id": "formula.rounded_corner_sweep",
+      "kind": "mathematical_formula",
+      "version": "2.0.0",
+      "title": "Maximum projection of a rotating rounded corner",
+      "statement": "Maximize x sin(t) + y cos(t) + radius on [0, end]. Check atan2(x,y) and the endpoints.",
+      "assumptions": [
+        "Nonnegative offsets and radius in mm. Rotation from 0 to at most 90 degrees."
+      ],
+      "algorithms": [
+        "geometry.rounded_sweep"
+      ]
+    },
+    {
+      "id": "model.member_layout",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Axis-aligned member placement and contact graph measurements",
+      "statement": "Resolve signed dimensions and relative positions. Measure axial gaps, contact components and directed reachability from z=0.",
+      "assumptions": [
+        "Axis-aligned solid boxes in millimetres, z up. Numerical boundary 1e-7 mm.",
+        "Only requested arcs with measured face contact contribute to reachability. No joint strength is implied."
+      ],
+      "algorithms": [
+        "geometry.member_layout"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.interface_envelope",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Worst-case interface fit and scalar service load screen",
+      "statement": "Subtract independent closed intervals [a,b] and [c,d] as [a-d,b-c]. Sum the scalar demands routed through each joint and compare against the declared effective capacity of the whole joint.",
+      "assumptions": [
+        "Dimensions vary independently within symmetric limits.",
+        "Simultaneous, nonnegative service forces. Explicit load paths only. No equilibrium, leverage, stiffness, redistribution or dynamic response."
+      ],
+      "algorithms": [
+        "engineering.interface_envelope"
+      ],
+      "source": "Image2Project interface contract, docs/INDUSTRIES.md"
+    },
+    {
+      "id": "model.layered_assembly",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Finished component envelopes and layer placement",
+      "statement": "For a wrap add twice the cumulative thickness per axis. For a face stack add the sum on its normal. Align finished faces in dependency order and intersect bounding intervals.",
+      "assumptions": [
+        "Rigid nominal axis-aligned envelopes without compression or adhesive allowance.",
+        "Envelope interference is conservative. Actual profile contact requires CAD verification."
+      ],
+      "algorithms": [
+        "manufacturing.layered_assembly"
+      ],
+      "source": null
+    },
+    {
+      "id": "model.contact_graph",
+      "kind": "engineering_model",
+      "version": "1.0.0",
+      "title": "Undirected contact connectivity",
+      "statement": "Track discovery order and minimum reachable ancestor in a depth-first traversal. Compute bridges, articulation vertices, connected components and cycle rank.",
+      "assumptions": [
+        "Simple graph of declared or verified interfaces. Labels record the evidence level.",
+        "Connectivity alone does not establish joint strength or load paths."
+      ],
+      "algorithms": [
+        "geometry.contact_graph"
+      ],
+      "source": null
+    }
+  ]
+}

@@ -6,7 +6,7 @@
 <style>
 /*workspace.css*/
 </style></head><body>
-<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.64.0-alpha.5</small></div></aside>
+<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.65.0-alpha.3</small></div></aside>
 <main><header></header><div id="notice"></div><div id="view"></div></main>
 <dialog><div class="row"><h3 id="filename"></h3><button class="btn" id="close" aria-label="Close">×</button></div><div id="content" class="scroll"></div></dialog>
 <!--LANGUAGE-->
@@ -130,7 +130,7 @@ function search(){
   loadCatalog()
   $('#results').textContent=catalogState==='loading'?t('Loading knowledge…','正在读取知识库…'):
    catalogState==='offline'?t('Open the local Web service for the live catalog.','请进入本地 Web 服务查看实时知识库。'):
-   t('Calculation service unavailable. Refresh after reconnecting.','计算服务暂不可用，连接后请刷新。')
+   t('Knowledge catalog unavailable. Check the installed package.','知识目录暂不可用，请检查安装包。')
   return
  }
  const query=$('input').value.trim().toLowerCase()

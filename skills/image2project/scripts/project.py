@@ -10,12 +10,12 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from core_client import CalculationError, configured
-from library import packaged_scripts, require, Projects as Journal, read, project_parent, directory, atomic
+from calculations import CalculationError, implementation_id
+from library import CALCULATION_FORMAT, packaged_scripts, require, Projects as Journal, read, project_parent, directory, atomic
 
 ROOT, WORKSPACE = (Path(s).resolve(strict=True) for s in sys.argv[1:3])
 SPEC = json.loads(read(HERE/"desktop.lock.json"))
-LOCK = SPEC["core"]
+require(SPEC["calculations"] == {"format": CALCULATION_FORMAT, "mode": "local"}, "Invalid desktop calculation format")
 
 
 def summary(folder, pin, doc):
@@ -110,7 +110,7 @@ def run(start,args,node):
     from session import Session
     from journal import Desktop
     import panel_cad as component_cad
-    from core_checks import probe
+    from model_calculations import probe
 
     configuration = dict(pythonPath=sys.executable,cadPythonPath=os.environ.get("I2P_CAD_PYTHON",""))
     env = dict(schema_version="i2p-project-environment/1.0",node=node,storage="local",cad="unchecked")
@@ -142,19 +142,8 @@ def run(start,args,node):
         with tempfile.TemporaryFile(dir=ROOT) as f:
             f.write(b"ok")
             f.flush()
-        env.update(ok=True,core=LOCK,workspace_writable=True,engineering="local")
-        try:
-            client = configured()
-            env["calculation"] = probe(client)
-        except CalculationError as exc:
-            env.update(next="CHECK_CORE", calculation=dict(status="PENDING", error=str(exc),
-                       details=exc.context, mode="http", lifecycle="external"),
-                       cad=dict(available=False, reason="Calculation service unavailable."))
-        else:
-            try:
-                env["cad"] = component_cad.probe(configuration, client)
-            except CalculationError as exc:
-                env["cad"] = dict(available=False, reason=str(exc))
+        env.update(ok=True, workspace_writable=True, engineering="local", calculation=probe())
+        env["cad"] = component_cad.probe(configuration)
         return env
     if start:
         args.pop("host",None)
@@ -178,7 +167,8 @@ def run(start,args,node):
             from inspection import prepare_csv
             args = prepare_csv(ROOT,args)
     runtime = json.loads(read(packaged_scripts()/"viewer.json",SPEC["resources"]["viewer.json"]))
-    dispatch = Session(Desktop,ROOT,WORKSPACE,LOCK,env,runtime,configuration,guided=="guided").dispatch
+    dispatch = Session(Desktop,ROOT,WORKSPACE,dict(format=CALCULATION_FORMAT, implementation_sha256=implementation_id()),
+                       env,runtime,configuration,guided=="guided").dispatch
     import geometry_review as geometry
     action = geometry.ACTIONS.get(str(args.get("reply","")).strip().lower())
     if not start and str(args.get("reply","")).strip().lower() in ("reference original","reference visual","geometry visual"):
@@ -242,7 +232,7 @@ def run(start,args,node):
             dict(id=k,profile=p["profile"]["type"],stock_mm=p["size_mm"],material=p["material"],process=p["process"])
             for k,p in sorted(primary["parts"].items())]
         # Keep specialist panel evidence out of the primary handoff and its file links.
-        for field in ("engineering_review","audit","decision","core_calculations"):
+        for field in ("engineering_review","audit","decision","calculations"):
             if field in result:
                 result["panel_submodel"][field] = result.pop(field)
         if guided=="guided":
@@ -347,10 +337,12 @@ if __name__=="__main__":
     try:
         result = run(**json.loads(sys.stdin.buffer.read()))
     except CalculationError as exc:
-        result = dict(ok=False, error=str(exc), next="CHECK_CORE",
-                      calculation=dict(status="PENDING", details=exc.context),
-                      instruction="Check the independently operated calculation service and I2P_CORE_URL. "
-                                  "Retry only after the required capabilities are ready.")
+        cad = str(exc).startswith("CAD_")
+        result = dict(ok=False, error=str(exc), next="CHECK_CAD" if cad else "CHECK_CALCULATION",
+                      **({"cad": dict(available=False, details=exc.context)} if cad else
+                         {"calculation": dict(status="PENDING", details=exc.context)}),
+                      instruction=("Check the local CAD input, worker files and I2P_CAD_PYTHON." if cad else
+                                   "Review the local calculation inputs and constraints before retrying."))
     except (ValueError,KeyError,TypeError,AttributeError,OSError,ImportError,IndexError) as exc:
         result = dict(ok=False,error=(str(exc) if isinstance(exc,ValueError) else type(exc).__name__) or "INVALID_LOCAL_RECORD")
     sys.stdout.buffer.write(json.dumps(result,ensure_ascii=False,allow_nan=False).encode())

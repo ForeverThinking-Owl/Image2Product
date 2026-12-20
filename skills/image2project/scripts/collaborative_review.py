@@ -190,7 +190,7 @@ def stage_of(row):
 
 
 def coverage(ir, delivery):
-    """Only compare stored identifiers. Geometry and tolerances belong to Core."""
+    """Only compare stored identifiers. Geometry and tolerances belong to the local engine."""
     parts = set(ir["parts"])
     connections = ir.get("connections", {})
     invalid = [key for key,row in connections.items()
@@ -436,7 +436,7 @@ def agent_step(doc, report, view, stage, missing, detail):
 def assessment(store, pin, doc, report, audit, stage=None, submission=None, detail=False):
     from i2p_domain.engineering_review import quantitative_review
     numeric = quantitative_review(report, design_target.panel_inputs(doc["product_ir"]), expected_sha256=doc["review_sha256"])
-    # Only a complete Core audit can establish delivery integrity. Use its full, pre-compaction result.
+    # Only a complete evidence audit can establish delivery integrity. Use its full, pre-compaction result.
     delivery = audit.get("delivery", "PENDING")
     if delivery in ("INVALID","FAILED"):
         delivery = "DAMAGED"

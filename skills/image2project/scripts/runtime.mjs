@@ -2,7 +2,7 @@
 import {fileURLToPath} from 'node:url'
 import {localPaths,refresh,workspaceAccess,fieldTool,capture,observer} from './local.mjs'
 import {tools,project} from './project.mjs'
-export const pluginVersion='0.64.0-alpha.5'
+export const pluginVersion='0.65.0-alpha.3'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
 function constructionInputs(list,resume,label){
   const id={type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'}
@@ -268,7 +268,7 @@ export function desktopTools(){
   const length={type:'number',minimum:0.000001,maximum:100000}
   const concepts={
     type:'object',additionalProperties:false,required:['intent','surface','access','sections'],
-    description:'Explore one horizontal service surface before choosing construction. Give the function, open faces below it, permitted seams and provisional sections. Use project width_mm, depth_mm, height_mm. Composes webs, beam/post lines and mixed systems, checks each in Core and iterates. Read only on continue with expected_revision. Never authorizes production.',
+    description:'Explore one horizontal service surface before choosing construction. Give the function, open faces below it, permitted seams and provisional sections. Use project width_mm, depth_mm, height_mm. Composes webs, beam/post lines and mixed systems, checks each locally and iterates. Read only on continue with expected_revision. Never authorizes production.',
     properties:{
       intent:{type:'string',minLength:1,maxLength:300,description:'Functional job in the user’s language. Translate it into explicit functional fields.'},
       surface:{type:'string',enum:['continuous','seams_allowed']},
@@ -323,7 +323,7 @@ export function desktopTools(){
     description:'Local panel study only. Use separately. Compare automatically, then draft only inside user-authorized choices with guide.resume and a new request_id. Never approves or exports.',
     properties:{
       mode:{type:'string',enum:['compare','draft'],default:'compare'},
-      max_rounds:{type:'integer',minimum:1,maximum:4,default:3,description:'Small explicit grids up to 16 combinations including the baseline are enumerated. Larger grids use Core failures to combine alternatives. Up to 15 per round. Use 1 for a single grid. Draft only within explicit authorized choices.'},
+      max_rounds:{type:'integer',minimum:1,maximum:4,default:3,description:'Small explicit grids up to 16 combinations including the baseline are enumerated. Larger grids use failed checks to combine alternatives. Up to 15 per round. Use 1 for a single grid. Draft only within explicit authorized choices.'},
       min_gain:{type:'number',minimum:0,maximum:1000000000,default:0,description:'Minimum positive incremental gain in objective units or balanced points.'},
       reuse_experience:{type:'boolean',default:true,description:'Recheck compatible locally reviewed methods in automatic comparisons only.'},
       objective:{type:'string',enum:[...metrics,'balanced','stability_margin_mm','clearance_mm'],

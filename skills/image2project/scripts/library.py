@@ -98,18 +98,46 @@ def project_parent(root):
 
 
 def is_local(folder):
-    marker = folder/".local-core"
+    marker = folder/".local-project"
+    if not os.path.lexists(marker):
+        marker = folder/".local-core"
     if not os.path.lexists(marker):
         return False
     require(read(marker,limit=64)==b"Image2Project/local/1\n")
     return True
 
 
+CALCULATION_FORMAT = "i2p-local-evidence/1"
+_ARCHIVE_FORMAT = "i2p-calculation/1"
+
+
+def calculation_record(doc):
+    """Read the original evidence without rewriting a content-addressed revision."""
+    if "desktop_core" in doc:
+        require(doc["desktop_core"] == {"protocol": _ARCHIVE_FORMAT, "transport": "http"}
+                and "calculation_format" not in doc and "calculations" not in doc,
+                "Invalid historical calculation contract")
+        return doc.get("core_calculations")
+    require(doc.get("calculation_format") in (CALCULATION_FORMAT, _ARCHIVE_FORMAT) and "core_calculations" not in doc,
+            "Unsupported calculation format")
+    return doc.get("calculations")
+
+
 def validate_record(doc):
-    from core_client import API
-    require(doc.get("desktop_core")=={"protocol":API,"transport":"http"} and
-            isinstance(doc.get("geometry_contract"),dict),
-            "Unsupported project format. Keep the saved files and start a new design.")
+    receipt = calculation_record(doc)
+    contract = doc.get("geometry_contract")
+    require(isinstance(contract, dict) and contract.get("calculations_sha256") == sha(encode(receipt)),
+            "Missing or inconsistent calculation evidence")
+    if receipt is not None:
+        current = doc.get("calculation_format") == CALCULATION_FORMAT
+        require(isinstance(receipt, dict) and
+                ((receipt.get("format") == CALCULATION_FORMAT and receipt.get("mode") == "local"
+                  and "api" not in receipt) if current else
+                 (receipt.get("api") == _ARCHIVE_FORMAT and "format" not in receipt))
+                and receipt.get("revision") == doc["revision"] and receipt.get("report_sha256") == doc["review_sha256"]
+                and receipt.get("model_sha256") == contract.get("panel_model_sha256")
+                and re.fullmatch("[0-9a-f]{64}", receipt.get("engine_sha256", "")),
+                "Invalid calculation evidence")
     require(all(k in doc for k in ("review_sha256","review_file_sha256","field_origins")))
     require(doc.get("source_type") in ("text","image","mixed"))
     require((doc["source_type"] == "text") == ("design_target" not in doc))
@@ -176,4 +204,4 @@ def review_file(folder,doc):
 
 
 def calculation_identity(doc):
-    return doc.get("core_calculations",{}).get("engine_sha256") or doc["desktop_core"]["protocol"]
+    return (calculation_record(doc) or {}).get("engine_sha256", CALCULATION_FORMAT)

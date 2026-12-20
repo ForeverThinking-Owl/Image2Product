@@ -1,8 +1,8 @@
 """Conditional panel statics. Separate span envelopes never become a simultaneous floor case."""
 from decimal import Decimal
 from fractions import Fraction as F
-from core_checks import PanelCalculations
-from core_client import FLOOR
+from model_calculations import PanelCalculations
+from calculations import FLOOR
 
 import re
 from panel_contract import fields as _fields, exact, finite, require

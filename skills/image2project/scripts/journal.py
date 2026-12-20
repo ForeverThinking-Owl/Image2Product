@@ -33,7 +33,7 @@ class Desktop(Projects):
             except FileExistsError:
                 pass
             else:
-                atomic(dest/".local-core",b"Image2Project/local/1\n")
+                atomic(dest/".local-project",b"Image2Project/local/1\n")
         try:
             super().__init__(self.root,identity(key))
         except FileNotFoundError:

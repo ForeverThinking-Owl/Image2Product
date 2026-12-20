@@ -1,6 +1,6 @@
 # Image2Project
 
-Image2Project is an AI industrial design assistant delivered as a local plugin for a host agent. Its first goal is to turn one selected subject in a reference photo into an editable manufacturing proposal that a user can understand and a maker can assess, quote and refine. The host interprets a reference image, proposes a new design and reviews the result. The desktop supports panel furniture delivery and compares support structures for horizontal surfaces. A selected construction can become an editable solid model for a local 3D, drawing, BOM and CAD review. Full freeform furniture delivery remains an MVP target. Version `0.64.0-alpha.5` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
+Image2Project is a local industrial design plugin that lets a host agent develop, inspect and revise engineering designs over time. The host supplies the agent and chooses the modeling tools. Its first goal is to turn one selected subject in a reference photo into an editable manufacturing proposal that a user can understand and a maker can assess, quote and refine. The host interprets a reference image, proposes a new design and reviews the result. The desktop supports panel furniture delivery and compares support structures for horizontal surfaces. A selected construction can become an editable solid model for a local 3D, drawing, BOM and CAD review. Full freeform furniture delivery remains an MVP target. Version `0.65.0-alpha.3` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
 
 ## What to commit
 
@@ -22,8 +22,8 @@ Respond to any trust prompt in the host. Start a new session if needed. Ask the 
 When the brief calls for a horizontal service surface, first identify which sides need access, whether an end must be solid and whether seams are acceptable. With the envelope and candidate stock sizes, the host can [compare support systems](skills/image2project/references/workflow.md#function-led-structure-search) before committing to a panel layout. The local comparison includes isometric views, load paths, failed checks and the history of revisions to the candidates. A concept cannot authorize manufacture.
 
 1. The host interprets the brief or image, separates observations from proposals and asks for decisions that affect the design. Use `i2p_project_start` for each selected subject. Supply tentative layout choices in `observations`. Use `source_type` to identify text, image or mixed input. Image and mixed projects require a design target at creation. The host alone interprets the image and proposes hidden construction. Keep the source with the host. A local comparison view requires authorized read-only access to the selected reference. An attachment ID alone cannot display it.
-2. Image2Project binds the request to a local project, requests calculations over HTTP and reviews the returned evidence and saves a draft. Track input sources, assumptions and the revision. Inspect the [interactive view](docs/WORKSPACE.md#review-a-project) and [part details](docs/COLLABORATIVE-REVIEW.md#scoped-edits).
-3. Read `collaborative_review` alongside the design and engineering evidence. The agent checks intent and applicability, Image2Project checks completeness and consistency, and Core supplies the quantitative findings. Resolve missing inputs relevant to the current stage. A host assessment cannot change a calculation or approve the design.
+2. Image2Project binds the request to a local project, runs calculations locally, reviews the resulting evidence and saves a draft. Track input sources, assumptions and the revision. Inspect the [interactive view](docs/WORKSPACE.md#review-a-project) and [part details](docs/COLLABORATIVE-REVIEW.md#scoped-edits).
+3. Read `collaborative_review` alongside the design and engineering evidence. The agent checks intent and applicability, Image2Project checks completeness and consistency, and the local calculation layer supplies the quantitative findings. Resolve missing inputs relevant to the current stage. A host assessment cannot change a calculation or approve the design.
 4. Continue with `i2p_project_continue` and the current `guide.resume`. Use a new request ID for a new change. Recalculate and recheck the affected parts after edits. Reconcile a stale revision before retrying.
 5. Ask for explicit approval of the displayed revision. Export only on request with a ready local CAD environment. Verify the [delivery audit](docs/WORKSPACE.md#delivery-audit) before handing over drawings, models and schedules. Record [specimen measurements](docs/WORKSPACE.md#inspection-history) separately.
 
@@ -31,7 +31,7 @@ The third desktop action, `i2p_experience_capture`, handles voluntary field note
 
 ## Who does what
 
-The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. **Image2Project-Core** provides mathematical and empirical methods, parameter calculations and reproducible checks. All layouts come from explicit inputs. For new calculations register or start the [standalone Core service](docs/PROJECT-STRUCTURE.md#local-core-calculations). The desktop owns the journal, review orchestration and delivery packaging.
+The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. The plugin includes [17 local engineering methods](docs/PROJECT-STRUCTURE.md#local-calculations) and their knowledge entries. All layouts come from explicit inputs. For [solid CAD operations](docs/PROJECT-STRUCTURE.md#local-solid-workers) configure a local Python environment with CadQuery. No Core installation is required. The desktop owns the journal, review orchestration and delivery packaging.
 
 **Image2Project-Cloud** runs an optional private numeric gateway and a separate feedback inbox. Projects, review and export stay local.
 
@@ -46,7 +46,7 @@ npm run verify
 npm run build:installer
 ~~~
 
-The build includes client records and the offline viewer. The live knowledge tab queries the independent Core service. The desktop build produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/PROJECT-STRUCTURE.md#release-verification) for version changes and artifact verification.
+The build includes client records and the offline viewer. The live knowledge tab reads the bundled catalog. The desktop build produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/PROJECT-STRUCTURE.md#release-verification) for version changes and artifact verification.
 
 ## Documentation guide
 

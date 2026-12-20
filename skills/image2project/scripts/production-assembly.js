@@ -1,4 +1,4 @@
-// Playback is a rehearsal of the selected Core step. It never advances the project.
+// Playback is a rehearsal of the selected assembly step. It never advances the project.
 function workshopTrial({m,t,esc,num,dims,part,btn,link,list,fact,get,sides,detail,datum,pos,faceLabel,
                         redraw,draw,setCamera,go,issues,conflictLabel}){
   const fit=m.trial_assembly

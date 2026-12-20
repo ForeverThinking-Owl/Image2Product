@@ -1,9 +1,9 @@
-"""Geometry boundary for host profiles, existing panels and Core support candidates."""
+"""Geometry boundary for host profiles, existing panels and local support candidates."""
 from itertools import combinations
 from math import dist
 
 from panel_contract import exact, finite, require, vector
-from core_client import GRAPH, compute
+from calculations import GRAPH, compute
 from design_target import dependencies, digest
 import product_geometry as solids
 

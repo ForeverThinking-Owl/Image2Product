@@ -11,7 +11,7 @@ from struct import pack
 import xml.etree.ElementTree as ET
 import uuid
 
-from solid_client import PROFILE, generate as build_solids, check_step, same_bounds, EVIDENCE
+from solid_cad import PROFILE, generate as build_solids, check_step, same_bounds
 from geometry_contract import validate
 from product_geometry import machining_limits
 from cad_checks import check_glb
@@ -222,7 +222,7 @@ def review_data(doc,pin,geometry,report,meshes):
         for item in report["reference"]["annotations"]:
             if item["feature"] in comparison["notes"]:
                 item["status"] = "HOST_COMPARED"
-    # Match Core's STEP bounding-box comparison for numerical noise only.
+    # Match the STEP bounding-box comparison for numerical noise only.
     report["geometry_epsilon_mm"] = 1e-5
     report["goals"] = [evaluate_goal(g,values,epsilon_mm=report["geometry_epsilon_mm"])
                        for g in doc["design_target"]["acceptance"]["goals"]]
@@ -422,9 +422,8 @@ def build(doc,pin,*,trial=False,preview=False):
     geometry = doc["product_ir"]["geometry"]
     require(geometry["sha256"]==digest({k:v for k,v in geometry.items() if k!="sha256"}),"Geometry identity mismatch")
     inputs = solid_inputs(geometry)
-    names = ["checks.json","views.json","model.glb","assembly.step","details.json"]
-    _,files,workers,measured = build_solids(*PROFILE,inputs,names)
-    report = decode(files["checks.json"])
+    report,files,evidence = build_solids(PROFILE,inputs)
+    measured = evidence["measurements"]
     require(set(report["bounds_mm"])==set(inputs["parts"]) and report.get("ok") is True,
             "Wrong geometry inventory")
     report["geometry_contract"] = doc["geometry_contract"]
@@ -436,8 +435,7 @@ def build(doc,pin,*,trial=False,preview=False):
         "Wrong motion review")
     require(sorted(r["part"] for r in report["openings"])==
             sorted(k for k,v in inputs["parts"].items() if "recess" in v), "Wrong opening review")
-    report.update(geometry_sha256=geometry["sha256"],solid_service=dict(protocol=PROFILE[1],
-                  workers=workers,input_sha256=digest(inputs),evidence=EVIDENCE,measurements=measured))
+    report.update(geometry_sha256=geometry["sha256"],solid_evidence=evidence)
     require([r["id"] for r in report["interfaces"]]==sorted(inputs["connections"]),"Wrong interfaces")
     def area(n):
         return type(n) in (int,float) and 0<=n<float("inf")
@@ -445,9 +443,9 @@ def build(doc,pin,*,trial=False,preview=False):
         gaps = motion.get("end_gaps_mm",{})
         areas = motion.get("end_contact_mm2",{})
         require(set(areas)==set(gaps) and all(area(n) for n in areas.values()),
-                "Missing end-contact evidence. Check the Core CAD service")
+                "Missing end-contact evidence. Check the local CAD worker")
     for joint in report["interfaces"]:
-        require(area(joint.get("contact_mm2")),"Missing contact area. Check the Core CAD service")
+        require(area(joint.get("contact_mm2")),"Missing contact area. Check the local CAD worker")
         link = geometry["connections"][joint["id"]]
         require(joint["parts"]==link["parts"], "Wrong joint members")
         if "frames" in link.get("fit",{}):

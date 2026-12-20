@@ -34,7 +34,7 @@ def floor_view(floor,name):
 
 
 def span_profile(load,check):
-    """Unitless drawing ordinates only. The archived Core peak remains the sole dimensional result."""
+    """Unitless drawing ordinates only. The archived calculated peak remains the sole dimensional result."""
     if (load.get("algorithm")!="engineering.shelf_beam" or load.get("missing") or
             load.get("load_basis")!="TOTAL_WITH_SELF_WEIGHT" or check["status"] not in ("FAIL","WITHIN_ASSUMPTIONS")
             or not load.get("span_mm") or not load.get("limit") or not load.get("result_mm")
@@ -192,8 +192,8 @@ def appendix(data,tr,e,jump,table):
         if isinstance(x,(list,dict)):
             return e(json.dumps(x,ensure_ascii=False))
         return e(x)
-    out = ['<section class="proof"><p>'+tr("Core report","Core 报告")+' · '+e(data["report_sha256"])+'</p>',
-           '<small>Core · '+e(data["core_identity"])+'　'+tr("Host journal","Agent 意见链")+' · '+show(data["base_review_sha256"])+'</small>']
+    out = ['<section class="proof"><p>'+tr("Calculation report","计算报告")+' · '+e(data["report_sha256"])+'</p>',
+           '<small>Engine · '+e(data["core_identity"])+'　'+tr("Host journal","Agent 意见链")+' · '+show(data["base_review_sha256"])+'</small>']
     if not data["journal_available"] or data["damaged"]:
         out.append('<p class="warn">'+tr("Damaged journal or specimen evidence. Hold for recovery.",
                                         "意见链或试件记录损坏，暂停并恢复原始记录。")+'</p>')
@@ -246,7 +246,7 @@ def appendix(data,tr,e,jump,table):
                      show(c["operator"] or "")+' '+show(c["limit"])+'<small>'+tr("Margin","余量")+' '+show(c["margin"])+'</small>',
                      '<b class="'+('hold' if c["status"]=="FAIL" else '')+'">'+e(c["status"])+'</b><small>'+
                      ' · '.join(jump("note"+str(i),e(x["request_id"])) for i,x in enumerate(data["history"]) if ident in x["assessment"]["check_ids"])+'</small>'])
-    out.append(table([tr("Check","检查项"),tr("Object / evidence","对象与依据"),tr("Result","结果"),tr("Limit","限值"),tr("Core / Agent","Core / Agent")],rows))
+    out.append(table([tr("Check","检查项"),tr("Object / evidence","对象与依据"),tr("Result","结果"),tr("Limit","限值"),tr("Check / Agent","计算 / Agent")],rows))
     out.append('<h3>'+tr("Plugin · stage actions","插件 · 各阶段处理建议")+'</h3>')
     out.append(table([tr("Stage","阶段"),tr("Action","下一步"),tr("Host","Agent 意见"),tr("Issues","未决")],
                      [[e(stage),e(row["next_action"]),show(row["host"]),show(row["issues"]+row["unresolved"])] for stage,row in data["stages"].items()]))

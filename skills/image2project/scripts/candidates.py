@@ -1,4 +1,4 @@
-"""One revision-bound candidate catalogue over separate host and Core generators."""
+"""One revision-bound candidate catalogue over separate host and local generators."""
 import os
 import re
 
@@ -12,13 +12,15 @@ import concept_view
 import construction
 
 
-def bind(study, pin, core):
-    study.update(revision_sha256=pin, core=core)
+def bind(study, pin, engine):
+    # Archived HTTP studies retain their original field and fingerprint on display.
+    study["revision_sha256"] = pin
+    study["core" if engine.get("transport") == "http" else "calculation"] = engine
     study["study_sha256"] = fingerprint(study)
     return study
 
 
-def draft(store, pin, doc, core, selection):
+def draft(store, pin, doc, engine, selection):
     require("construction" not in doc, "Compare only while a construction study is active")
     require(set(selection)=={"candidate_id","study_sha256"}
             and type(selection["study_sha256"]) is str and re.fullmatch("[a-f0-9]{64}",selection["study_sha256"])
@@ -26,8 +28,8 @@ def draft(store, pin, doc, core, selection):
             "Invalid concept selection")
     digest = selection["study_sha256"]
     saved = decode(read(store.folder/("concepts-"+digest+".json"),limit=2*1024*1024))
-    require(saved["revision_sha256"]==pin and saved["core"]==core,"Compare this revision again")
-    study = bind(concepts.compare(doc,saved["options"]),pin,core)
+    require(saved["revision_sha256"]==pin and saved.get("calculation")==engine,"Compare this revision again")
+    study = bind(concepts.compare(doc,saved["options"]),pin,engine)
     require(study["study_sha256"]==digest and encode(study)==encode(saved),"Concept study changed. Compare again.")
     row = select_candidate(study["candidates"],selection["candidate_id"])
     return study,row,panel_members(row)
@@ -47,14 +49,15 @@ def verify_draft(doc,pin,proposal,study,row,members,request,selection):
         convergence=study["convergence"],report_sha256=proposal.report["report_sha256"])
 
 
-def archived(store,pin,options,core):
+def archived(store,pin,options,engine):
     for path in store.folder.glob("concepts-*.json"):
         try:
             study = decode(read(path,limit=2*1024*1024))
             digest = study.pop("study_sha256")
             if (path.stem=="concepts-"+digest and digest==fingerprint(study)
-                    and study["revision_sha256"]==pin and study["options"]==options and study["core"]==core):
-                return {k:v for k,v in study.items() if k not in ("revision_sha256","core")}
+                    and study["revision_sha256"]==pin and study["options"]==options
+                    and study.get("calculation", study.get("core"))==engine):
+                return {k:v for k,v in study.items() if k not in ("revision_sha256","core","calculation")}
         except (AttributeError,KeyError,ValueError,TypeError,OSError):
             continue
     return None
@@ -71,15 +74,17 @@ def show_concepts(store,response,study):
             atomic(path,body)
         response["files"][key] = str(path)
 
-def present(store, pin, core, response, exploration, study, guided):
+def present(store, pin, engine, response, exploration, study, guided):
     """Scope IDs by generator. Only the active selection can drive the next edit."""
     entries = []
     if response["ok"] and exploration is not None:
-        bind(exploration,pin,core)
+        bind(exploration,pin,engine)
         try:
             show_concepts(store,response,exploration)
         except (OSError,ValueError):
             response["concept_warning"] = "Check local study files. Recompare before drafting."
+        if "core" in exploration:
+            response.setdefault("concept_warning", "Historical study. Compare again locally before drafting.")
         concepts.handoff(response,exploration,guided)
         for row in exploration["candidates"]:
             eligible = row["panel_draft"] and "concept_warning" not in response

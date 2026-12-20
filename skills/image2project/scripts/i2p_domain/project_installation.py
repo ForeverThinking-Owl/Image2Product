@@ -2,8 +2,8 @@
 from collections import Counter, defaultdict
 from fractions import Fraction
 from panel_contract import finite, require, vector, identifier, fields as _fields, name_text as _name
-from core_checks import PanelCalculations
-from core_client import SWEEP
+from model_calculations import PanelCalculations
+from calculations import SWEEP
 from .design import fingerprint
 
 SIDES = ("-y","+y","+z","-z","-x","+x")

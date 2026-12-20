@@ -1,15 +1,14 @@
-"""Versioned Core client. Configuration belongs to the operator, never a project or tool call."""
-from http.client import HTTPConnection, HTTPException, RemoteDisconnected
+"""Verify deterministic desktop computations and bind their local provenance."""
+from copy import deepcopy
+from functools import lru_cache
 import math
-import os
+from pathlib import Path
 import re
 import sys
-from time import monotonic
 
-from library import decode, encode, sha
+import engineering
+from library import decode, encode, read, sha
 
-API = "i2p-calculation/1"
-SERVICE = "i2p-service/1"
 VERSION = "1.0.0"
 BEAM = "engineering.shelf_beam"
 BLANK = "manufacturing.panel_blank"
@@ -27,28 +26,18 @@ GRAPH = "geometry.contact_graph"
 LAYERS = "manufacturing.layered_assembly"
 STRUCTURE = "geometry.member_layout"
 PROJECTION = "geometry.rounded_sweep"
-VERSIONS = {NEST: "1.0.1"}
-UNITS = {
-    "engineering.beam_sizing_ratios": {"thickness_factor": "1", "depth_factor": "1", "span_factor": "1"},
-    "geometry.contact_graph": {"degree": "count", "cycle_rank": "count"},
-    "manufacturing.layered_assembly": {"origin_mm": "mm", "envelope_mm": "mm", "solid_count": "count"},
-    PROJECTION: {"endpoint_mm":"mm", "maximum_mm":"mm", "peak_deg":"deg"},
-    STRUCTURE: {"parts": "mm", "clearances": "mm"},
-    NEST: {"sheets": "mm", "areas": "mm²", "total_material_cost": "currency_code"},
-    REPLAY: {"cut_sequence": "mm", "areas": "mm²", "total_material_cost": "currency_code"},
-    SWEEP: {"hits": "index", "outside": "boolean"},
-    FLOOR: {"resultant_N": "N", "moment_N_mm": "N·mm", "minimum_edge_distance_mm": "mm", "sliding_reserve_N": "N", "support_polygon_mm": "mm"},
-    MOTION: {"poses": "1", "travel_mm": "mm", "pivot_mm": "mm", "angle_deg": "deg"},
-    CONTACT: {"coordinate_mm": "mm", "face_bounds": "mm", "area_mm2": "mm²"},
-    ROW: {"positions_mm": "mm"},
-    FIT: {"difference_mm": "mm", "fit_margin_mm": "mm", "demand_N": "N", "reserve_N": "N"},
-    OPENING: {"value_mm": "mm"},
-    BLANK: {"blank_u_mm": "mm", "blank_v_mm": "mm"},
-    BEAM: {"second_moment_mm4": "mm⁴", "uniform_load_N_per_mm": "N/mm",
-           "max_deflection_mm": "mm", "max_bending_stress_MPa": "MPa"},
-    METRICS: {"face_area_mm2": "mm²", "perimeter_mm": "mm", "volume_mm3": "mm³", "mass_kg": "kg"},
-}
-LIMIT = 2 * 1024 * 1024
+
+ROOT = Path(engineering.__file__).resolve().parent
+
+
+def resource(name):
+    pins = decode(read(ROOT.parent / "desktop.lock.json"))["resources"]
+    return decode(read(ROOT / name, pins["engineering/" + name]))
+
+
+METHODS = resource("methods.json")
+UNITS = {k: spec["units"] for k, spec in METHODS.items()}
+VERSIONS = {k: spec["version"] for k, spec in METHODS.items() if spec["version"] != VERSION}
 
 
 class CalculationError(RuntimeError):
@@ -59,7 +48,7 @@ class CalculationError(RuntimeError):
         self.context = context
 
 
-def require(condition, code="CORE_INVALID_RESPONSE", **context):
+def require(condition, code="INVALID_CALCULATION_RESULT", **context):
     if not condition:
         raise CalculationError(code, **context)
 
@@ -88,11 +77,11 @@ def compare(actual, expected, algorithm, field="result"):
         if type(actual) in (int, float) and abs(actual) <= sys.float_info.max:
             if math.isclose(actual, expected, rel_tol=1e-11, abs_tol=1e-12):
                 return
-            raise CalculationError("CORE_RESULT_MISMATCH", algorithm=algorithm, field=field,
+            raise CalculationError("CALCULATION_RESULT_MISMATCH", algorithm=algorithm, field=field,
                                    expected=expected, received=actual)
     elif type(actual) is type(expected) and actual == expected:
         return
-    raise CalculationError("CORE_RESULT_MISMATCH", algorithm=algorithm, field=field)
+    raise CalculationError("CALCULATION_RESULT_MISMATCH", algorithm=algorithm, field=field)
 
 
 def numeric(value):
@@ -349,181 +338,49 @@ def check_result(name, inputs, result):
             require(all(result[key] > 0 for key in UNITS[name]))
 
 
-class CoreClient:
-    def __init__(self, url, mode):
-        match = re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})/?", url)
-        require(match and int(match[1]) <= 65535 and mode == "http", "CORE_INVALID_CONFIGURATION")
-        self.port = int(match[1])
-        self.mode = mode
-        self.instance = None
-        self.expected_engine = os.environ.get("I2P_CORE_SHA256")
-        require(self.expected_engine is None or valid_hash(self.expected_engine), "CORE_INVALID_CONFIGURATION")
-        self.service = None
-
-    def request(self, path, payload=None, *, timeout=4, limit=LIMIT, retry=True):
-        # A fixed numeric loopback address bypasses DNS, environment proxies and redirects.
-        remaining = self.deadline - monotonic()
-        require(remaining > 0, "CORE_UNAVAILABLE")
-        conn = HTTPConnection("127.0.0.1", self.port, timeout=min(remaining, timeout))
-        try:
-            headers = {"X-I2P-Instance": self.instance} if self.instance else {}
-            if payload is None:
-                conn.request("GET", path, headers=headers)
-            else:
-                body = encode(payload)
-                require(len(body) <= self.max_bytes, "CORE_INPUT_LIMIT")
-                conn.request("POST", path, body, {**headers, "Content-Type": "application/json"})
-            response = conn.getresponse()
-            require(response.status == 200, "CORE_HTTP_ERROR", status=response.status)
-            require(response.headers.get_content_type() == "application/json" and
-                    response.length is not None and 0 < response.length <= limit and
-                    "Content-Encoding" not in response.headers and "Transfer-Encoding" not in response.headers)
-            data = response.read()
-            require(monotonic() <= self.deadline, "CORE_UNAVAILABLE")
-            value = decode(data)
-            encode(value)  # Reject non-finite numbers and invalid Unicode.
-            require(isinstance(value,dict) and value.get("api") == API, "CORE_PROTOCOL_MISMATCH")
-            return value
-        except CalculationError:
-            raise
-        except (ConnectionResetError, ConnectionRefusedError, BrokenPipeError, RemoteDisconnected, TimeoutError) as exc:
-            # Only stateless batches may be replayed once within the original deadline.
-            if retry and path=="/api/v1/batch" and monotonic()<self.deadline:
-                conn.close()
-                return self.request(path,payload,timeout=timeout,limit=limit,retry=False)
-            raise CalculationError("CORE_UNAVAILABLE") from exc
-        except (OSError, HTTPException):
-            raise CalculationError("CORE_UNAVAILABLE") from None
-        except (ValueError, OverflowError, RecursionError):
-            raise CalculationError("CORE_INVALID_RESPONSE") from None
-        finally:
-            conn.close()
-
-    def connect(self):
-        # Pin the instance before reading any capability or submitting a job.
-        self.deadline = monotonic() + 15
-        state = self.request("/api/v1/ready", timeout=4, limit=4096)
-        instance = state.get("instance")
-        idle = state.get("idle_seconds")
-        require(state.get("service") == SERVICE and state.get("status") == "READY"
-                and isinstance(instance, str) and re.fullmatch("[a-f0-9]{32}", instance)
-                and (self.instance is None or instance == self.instance)
-                and "idle_seconds" in state and (idle is None or type(idle) is int and 5 <= idle <= 86400)
-                and type(state.get("cad_enabled")) is bool, "CORE_NOT_READY")
-        self.engine = state.get("engine_sha256")
-        require(valid_hash(self.engine) and self.expected_engine in (None, self.engine), "CORE_IDENTITY_MISMATCH")
-        self.instance = instance
-        health = self.request("/health", limit=4096)
-        require(health.get("status") == "OK", "CORE_NOT_READY")
-        caps = self.request("/api/v1/capabilities")
-        require(caps.get("service") == SERVICE, "CORE_PROTOCOL_MISMATCH")
-        require(caps.get("engine_sha256") == self.engine, "CORE_IDENTITY_MISMATCH")
-        self.service = SERVICE
-        self.knowledge_sha256 = caps.get("knowledge_sha256")
-        self.native_version = caps.get("native_version")
-        self.max_bytes = caps.get("max_request_bytes")
-        size = caps.get("max_batch")
-        require(caps.get("calculation_only") is True and caps.get("project_sessions") is False and
-                caps.get("production_release") == "NONE" and caps.get("machine_execution") == "DISABLED" and
-                valid_hash(self.engine) and type(size) is int and 1 <= size <= 32 and
-                type(self.max_bytes) is int and 0 < self.max_bytes <= 262144 and
-                isinstance(caps.get("algorithms"), list), "CORE_INCOMPATIBLE")
-        methods = {}
-        for row in caps["algorithms"]:
-            require(isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] not in methods)
-            methods[row["id"]] = row
-        self.methods = methods
-        self.batch_size = size
-
-    def require_methods(self, names):
-        if not hasattr(self, "methods"):
-            self.connect()
-        for name in names:
-            method = self.methods.get(name, {})
-            require(name in UNITS and method.get("version") == VERSIONS.get(name, VERSION), "CORE_VERSION_MISMATCH", algorithm=name)
-            require(method.get("availability") in ("PYTHON", "NATIVE_CONFIGURED"),
-                    "CORE_BACKEND_UNAVAILABLE", algorithm=name)
-
-    def batches(self, requests):
-        # Nested cutting trees can hit the encoded-byte limit before the item count.
-        chunk = []
-        size = len(encode(dict(items=[])))
-        for job in requests:
-            cost = len(encode(job))
-            # Keep multi-box and cut-tree requests small even on a 32-item service.
-            heavy = job["algorithm"] in (SWEEP,NEST,REPLAY)
-            count = min(self.batch_size,8) if heavy else self.batch_size
-            limit = min(self.max_bytes,16384) if heavy else self.max_bytes
-            if chunk and (len(chunk)>=count or size+1+cost>limit):
-                yield chunk
-                chunk = []
-                size = len(encode(dict(items=[])))
-            size += cost + bool(chunk)
-            chunk.append(job)
-        if chunk:
-            yield chunk
-
-    def calculate(self, jobs):
-        """One capability snapshot and deadline across all phases of this proposal."""
-        requests = [dict(algorithm=name, version=VERSIONS.get(name, VERSION), inputs=inputs) for name, inputs in jobs]
-        self.require_methods(job["algorithm"] for job in requests)
-        receipts = []
-        for chunk in self.batches(requests):
-            batch = self.request("/api/v1/batch", dict(items=chunk))
-            items = batch.get("items")
-            require(isinstance(items, list) and len(items) == len(chunk))
-            for job, reply in zip(chunk, items):
-                route = self.methods[job["algorithm"]]["availability"]
-                receipts.append(self.verify(job, reply, route))
-            require(batch.get("status") == "SUCCESS")
-        return receipts
-
-    def verify(self, job, reply, route):
-        name, inputs = job["algorithm"], job["inputs"]
-        require(isinstance(reply, dict) and reply.get("api") == API)
-        require(reply.get("status") == "SUCCESS", "CORE_CALCULATION_FAILED", algorithm=name)
-        require(reply.get("algorithm") == name and reply.get("version") == job["version"] and
-                reply.get("engine_sha256") == self.engine and reply.get("input_sha256") == digest(inputs) and
-                reply.get("production_release") == "NONE", "CORE_IDENTITY_MISMATCH", algorithm=name)
-        result, backend = reply.get("result"), reply.get("backend")
-        require(isinstance(result, dict) and reply.get("result_sha256") == digest(result) and
-                reply.get("units") == UNITS[name] and isinstance(backend, dict) and
-                isinstance(reply.get("knowledge_ids"), list) and isinstance(reply.get("assumptions"), list))
-        if route == "PYTHON":
-            require(backend.get("kind") == "python_stdlib", "CORE_BACKEND_MISMATCH", algorithm=name)
-        else:
-            require(backend.get("kind") == "native_cpp" and valid_hash(backend.get("binary_sha256")) and
-                    isinstance(self.native_version, str) and backend.get("version") == self.native_version,
-                    "CORE_BACKEND_MISMATCH", algorithm=name)
-        try:
-            check_result(name, inputs, result)
-        except (KeyError,ValueError,IndexError,TypeError,ArithmeticError) as exc:
-            raise CalculationError("CORE_INVALID_RESPONSE",algorithm=name) from exc
-        return {k: reply[k] for k in ("algorithm", "version", "input_sha256", "result_sha256", "result",
-                                      "units", "backend", "assumptions", "knowledge_ids", "source") if k in reply}
+@lru_cache(maxsize=1)
+def implementation_id():
+    """Identify the local algorithms, assumptions, units and validation code in this process."""
+    files = {p.name: sha(p.read_bytes()) for p in ROOT.iterdir() if p.suffix in (".py", ".json")}
+    files["validation"] = sha(Path(__file__).read_bytes())
+    return digest(files)
 
 
-def configured():
-    return CoreClient(os.environ.get("I2P_CORE_URL", "http://127.0.0.1:8765"),
-                      os.environ.get("I2P_CORE_MODE", "http"))
-
-
+@lru_cache(maxsize=1)
 def knowledge_catalog():
-    client = configured()
-    client.connect()
-    require(valid_hash(client.knowledge_sha256), "CORE_KNOWLEDGE_UNAVAILABLE")
-    response = client.request("/api/v1/knowledge")
-    catalog = response.get("catalog")
-    require(isinstance(catalog, dict) and response.get("engine_sha256") == client.engine
-            and digest(catalog) == response.get("catalog_sha256") == client.knowledge_sha256
-            and isinstance(catalog.get("catalog_version"), str)
-            and isinstance(catalog.get("entries"), list)
-            and all(isinstance(row, dict) and isinstance(row.get("id"), str) for row in catalog["entries"]),
-            "CORE_KNOWLEDGE_MISMATCH")
+    try:
+        catalog = resource("knowledge.json")
+    except (KeyError, ValueError, OSError) as exc:
+        raise CalculationError("CALCULATION_KNOWLEDGE") from exc
+    require(METHODS.keys() == engineering.TOOLS.keys(), "CALCULATION_INVENTORY")
+    linked = set()
+    ids = set()
+    for entry in catalog["entries"]:
+        require(entry["id"] not in ids, "DUPLICATE_KNOWLEDGE")
+        ids.add(entry["id"])
+        linked.update(entry["algorithms"])
+    require(linked == METHODS.keys(), "CALCULATION_KNOWLEDGE")
     return catalog
 
 
+def receipt(name, inputs):
+    """Canonicalize through the project encoding to detach inputs and results from mutable models."""
+    require(name in METHODS, "UNSUPPORTED_CALCULATION", algorithm=name)
+    spec = METHODS[name]
+    try:
+        payload = encode(inputs)
+        args = decode(payload)
+        value = engineering.evaluate(name, args, spec["inputs"])
+        result = decode(encode(value))
+        check_result(name, args, result)
+    except (ValueError, KeyError, IndexError, TypeError, ArithmeticError, RecursionError) as exc:
+        raise CalculationError("INVALID_CALCULATION", algorithm=name, detail=str(exc)[:160]) from exc
+    return dict(algorithm=name, version=spec["version"], input_sha256=sha(payload),
+                result_sha256=digest(result), result=result, units=dict(spec["units"]),
+                backend={"kind": "python_stdlib"}, assumptions=deepcopy(spec["assumptions"]),
+                source=spec["source"], knowledge_ids=[entry["id"] for entry in knowledge_catalog()["entries"]
+                                                     if name in entry["algorithms"]])
+
+
 def compute(name, inputs):
-    """One isolated concept or geometry calculation without a panel journal."""
-    row, = configured().calculate([(name, inputs)])
-    return row["result"]
+    return receipt(name, inputs)["result"]

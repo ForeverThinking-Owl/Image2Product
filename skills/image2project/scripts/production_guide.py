@@ -130,7 +130,7 @@ def dimension_chain(ir,sheet,cut):
 
 
 def assembly_lessons(ir):
-    """Bind each rehearsal to one selected Core approach and its receiving features."""
+    """Bind each rehearsal to one selected approach and its receiving features."""
     plan = ir["installation"]
     parts = ir["parts"]
     hardware = {h["id"]:h for h in ir["fabrication"]["hardware"]}
@@ -450,7 +450,7 @@ def render(doc,pin,summary):
             '<div class="hero"><div><small>'+e(doc["project_id"])+'</small><h1>'+tr("Production guide","生产交底")+
             '</h1><p>'+e(doc["brief"])+'</p><p>'+tr("Revision created","版本创建于")+' '+e(doc["created"])+
             '</p><small>SHA256　'+e(pin)+'</small><p class="warn">'+status+' · '+e(missing)+
-            tr(" without limits"," 项缺限值")+'<br>'+tr("Core checks failed","Core 未通过项")+' '+e(len(summary["failed_checks"]))+' · '+
+            tr(" without limits"," 项缺限值")+'<br>'+tr("Calculation checks failed","计算未通过项")+' '+e(len(summary["failed_checks"]))+' · '+
             e(summary["quality"])+'</p></div><figure>'+assembly(parts)+'</figure></div><nav>'+nav+'</nav>',
             '<p>'+tr("Frozen plan. Confirm currency, released drawings and shop instructions. No work or inspection has been logged here.",
                       "本页是版本快照。先核对现行版次、签发图纸和工艺规程。本页不记录完工、实测或签字。")+'</p>']
@@ -648,7 +648,7 @@ def render(doc,pin,summary):
                     tr("Basis","依据")],rows),'<p class="warn">'+status+'</p>',
              '<h3>'+tr("Engineering review · open items","工程审阅 · 待处理")+'</h3><p>'+
              e(" · ".join(summary["blockers"]))+'</p>']
-    body.append('<p>'+tr("Failed Core checks","Core 未通过项")+' · '+
+    body.append('<p>'+tr("Failed calculation checks","计算未通过项")+' · '+
                 e(", ".join(summary["failed_checks"]) or "—")+'　'+tr("Agent process review","Agent 工艺审阅")+
                 ' · '+e(summary["process_review"])+'</p>')
     owners = {"Inspector":"质检","Hardware supplier":"五金供应方","Material supplier":"材料供应方",
@@ -672,7 +672,7 @@ def render(doc,pin,summary):
     body.append('<small>'+tr("Review digest","审阅摘要")+'　'+e(doc["review_sha256"])+'</small>')
     calc = summary["calculation"]
     body.append(heading(6,("Read each result with its assumptions. Specimen events and advisory notes are separate.",
-                            "逐项核对计算结果与适用条件。试件记录、Agent 意见与 Core 结论分别保留。")))
+                            "逐项核对计算结果与适用条件。试件记录、Agent 意见与 计算结论分别保留。")))
     body.append(calculation_view.appendix(calc,tr,e,jump,table))
     template = TEMPLATE
     if any("\u4e00"<=ch<="\u9fff" for ch in doc["brief"]):
@@ -787,7 +787,7 @@ def lesson_for(ir,request):
 
 
 def conflicts(install):
-    """Use original Core rejections, including failed alternatives on a partial route."""
+    """Use original calculation rejections, including failed alternatives on a partial route."""
     rows = []
     for step in install["diagnostics"]+install["steps"]:
         for path in step.get("paths",[]):

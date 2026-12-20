@@ -1,6 +1,6 @@
 """Desktop transaction owner. Validate every staged change before advancing HEAD."""
 import os
-from library import calculation_identity
+from library import CALCULATION_FORMAT, calculation_identity, calculation_record
 from dataclasses import replace
 from functools import partial
 
@@ -17,7 +17,7 @@ import construction
 import local_consent
 import production_guide
 import calculation_view
-import core_checks
+import model_calculations
 from layout_policy import correction_scope, protect_revision, comparison_choices
 from design_memory import recall
 from library import require, atomic, directory, read, review_file, history, encode, decode, sha
@@ -134,9 +134,9 @@ def bounded_handoff(step, study, options, scope):
 
 
 class Session:
-    def __init__(self,repository,root,workspace,core,env,viewer,configuration,guided):
+    def __init__(self,repository,root,workspace,engine,env,viewer,configuration,guided):
         self.repository,self.root,self.workspace = repository,root,workspace
-        self.core,self.env,self.viewer = core,env,viewer
+        self.engine,self.env,self.viewer = engine,env,viewer
         self.configuration,self.guided = configuration,guided
         self.show = partial(app.output,guided=guided)
 
@@ -164,7 +164,7 @@ class Session:
             read(path,digest)
         else:
             atomic(path,body)
-        doc.update(desktop_core=self.core,review_sha256=report["report_sha256"],review_file_sha256=digest)
+        doc.update(calculation_format=CALCULATION_FORMAT,review_sha256=report["report_sha256"],review_file_sha256=digest)
         from geometry_contract import seal
         seal(doc,report)
         from geometry_review import prepare_edit, protect_edit
@@ -204,7 +204,7 @@ class Session:
         ir = design_target.panel_inputs(ir)
         reason = report["structural_reasoning"]
         inferred = "stability_margin_mm" if "floor_contacts_mm" in options.get("choices",{}) else reason["objective"]
-        # For a failed span prefer Core's multi-objective screen when the yield input is available.
+        # For a failed span prefer the multi-objective screen when the yield input is available.
         # Preserve explicit objectives and thresholds expressed in physical units.
         if (reason["strategy"]=="REDUCE_DEFLECTION" and inferred=="deflection" and
                 "objective" not in options and not options.get("min_gain") and
@@ -259,7 +259,7 @@ class Session:
 
     def concept_draft(self,store,pin,doc,cmd,selection):
         require(not doc.get("selection") or cmd.request.get("selection"),"Forward the current product selection")
-        study,row,members = candidates.draft(store,pin,doc,self.core,selection)
+        study,row,members = candidates.draft(store,pin,doc,self.engine,selection)
         edit = command.prepare("project_continue",dict(cmd.request,observations=dict(members=members)))
         proposal = self.plan(store,pin,doc,replace(edit,digest=cmd.digest))
         require(isinstance(proposal,app.Proposal) and proposal.design["state"]=="DRAFT",
@@ -483,8 +483,8 @@ class Session:
                 ir = doc["product_ir"]
                 result["_design_report"] = report
                 response = app.present(store,result,action,self.guided)
-                if "core_calculations" in doc:
-                    response["core_calculations"] = core_checks.summary(doc, not self.guided)
+                if calculation_record(doc):
+                    response["calculations"] = model_calculations.summary(calculation_record(doc), not self.guided)
                 response["review_binding"] = dict(revision_sha256=pin,core=calculation_identity(doc),origin="ARCHIVED")
                 response["review_binding"]["geometry_contract"] = doc["geometry_contract"]
                 if doc.get("design_lineage"):
@@ -543,12 +543,14 @@ class Session:
                         self.present_decision(store,pin,doc,response,record,study is not None)
                 if "concept_origin" in doc:
                     response["concept_origin"] = doc["concept_origin"]
+                binding = self.engine
                 if (response["ok"] and not candidate and cmd and not cmd.start and cmd.action in command.RESUME
                         and not stage and not detail and options is None and "concepts" in doc["turn"]
-                        and doc["desktop_core"]==self.core and not response.get("notice")):
+                        and not response.get("notice")):
                     # Resuming a saved revision must not depend on a new live calculation.
-                    exploration = candidates.archived(store,pin,doc["turn"]["concepts"],self.core)
-                candidates.present(store,pin,self.core,response,exploration,result.get("construction"),self.guided)
+                    binding = doc.get("desktop_core", self.engine)
+                    exploration = candidates.archived(store,pin,doc["turn"]["concepts"],binding)
+                candidates.present(store,pin,binding,response,exploration,result.get("construction"),self.guided)
                 if doc.get("design_target") and not doc.get("construction") and response.get("ok") and not response.get("notice"):
                     target = doc["design_target"]
                     response["reference_design"] = dict(

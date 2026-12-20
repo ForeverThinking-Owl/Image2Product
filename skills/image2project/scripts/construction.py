@@ -417,7 +417,7 @@ def expand(doc):
 
 def stored_view(doc):
     """Only old revisions may need live graph reconstruction. Edits still call expand."""
-    from core_client import CalculationError
+    from calculations import CalculationError
     try:
         return expand(doc)
     except CalculationError:

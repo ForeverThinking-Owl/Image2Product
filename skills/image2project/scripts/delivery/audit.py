@@ -1,9 +1,9 @@
 """Compare engineering records, delivered bytes and independent specimen history."""
 from collections import Counter
-from core_client import CalculationError
+from calculations import CalculationError
 from library import decode, require, sha
 from geometry_contract import Placement
-from core_client import digest
+from calculations import digest
 from i2p_domain import project_audit as audit
 from i2p_domain.project_engineering import build
 from i2p_domain.project_audit_page import page
@@ -49,11 +49,15 @@ def verified_report(doc, pin, assets):
     require("geometry" not in ir, "Promoted geometry cannot use the panel export")
     if "geometry_contract" in doc:
         from panel_cad import assembly, payload, PRODUCTS
-        from solid_client import EVIDENCE, check_step
+        from solid_cad import PANEL, EVIDENCE, check_step, evidence_for
         model,_ = assembly(ir["recipe"],ir["fabrication"],Placement(doc))
         require(digest(decode(assets["geometry.json"]))==digest(model), "CAD differs from reviewed placement")
-        service = report["solid_service"]
-        require(service["evidence"]==EVIDENCE and service["input_sha256"]==digest(payload(model))
+        service = evidence_for(report)
+        if "solid_evidence" in report:
+            require(service["workers"]==dict(component=report["worker_sha256"],
+                    structure=report["geometry_worker_sha256"],fitting=report["fitting_worker_sha256"]),
+                    "CAD worker evidence mismatch")
+        require(service["protocol"]==PANEL and service["evidence"]==EVIDENCE and service["input_sha256"]==digest(payload(model))
                 and service["files"]=={k:sha(assets[k]) for k in PRODUCTS}, "Wrong CAD artifact set")
         check_step(report,service["measurements"],model["members"])
         for item,row in zip(model["members"],report["members"],strict=True):

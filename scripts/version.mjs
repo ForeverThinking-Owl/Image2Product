@@ -1,4 +1,4 @@
-// Keep product versions separate from independently pinned Core and protocol versions.
+// Keep product versions separate from the local calculation format.
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -8,16 +8,16 @@ const root=fileURLToPath(new URL('../',import.meta.url))
 const {values:{set}}=parseArgs({options:{set:{type:'string'}}})
 const read=file=>fs.readFile(file,'utf8')
 const version=(await read(path.join(root,'VERSION'))).trim()
-// Check consumer identity without installing Core or changing its independent version.
+// Verify the local calculation contract and viewer dependency.
 const metadata=async name=>JSON.parse(await read(path.join(root,name)))
 const release=await metadata('RELEASE.json')
 const manifest=await metadata('package.json')
 const lockFile='skills/image2project/scripts/desktop.lock.json'
-if(release.core.lock!==lockFile)throw Error('Unexpected desktop lock path')
-const {core}=await metadata(lockFile)
-if(core.protocol!=='i2p-calculation/1' || core.protocol!==release.core.protocol ||
-   core.transport!=='http' || manifest.devDependencies.three!=='0.187.0') {
-  throw Error('Check the calculation protocol and offline viewer dependency')
+if(release.calculations.lock!==lockFile)throw Error('Unexpected desktop lock path')
+const {calculations}=await metadata(lockFile)
+if(calculations.format!=='i2p-local-evidence/1' || calculations.format!==release.calculations.format ||
+   calculations.mode!=='local' || manifest.devDependencies.three!=='0.187.0') {
+  throw Error('Check the local evidence format and offline viewer dependency')
 }
 function parts(value) {
   if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?$/.test(value))throw Error('Invalid release version')
@@ -61,4 +61,4 @@ if(set){
     throw error
   }
 }
-console.log(JSON.stringify({version:set??version,checked:changes.size,core}))
+console.log(JSON.stringify({version:set??version,checked:changes.size,calculations}))

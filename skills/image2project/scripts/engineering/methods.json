@@ -1,0 +1,315 @@
+{
+  "engineering.beam_sizing_ratios": {
+    "inputs": [
+      "deflection_mm",
+      "limit_mm"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "depth_factor": "1",
+      "span_factor": "1",
+      "thickness_factor": "1"
+    },
+    "assumptions": [
+      "Simply supported rectangular beam, bending only. Input deflection and limit must be positive.",
+      "Hold all other variables fixed. Rebuild and check each proposed change before review."
+    ],
+    "source": null
+  },
+  "engineering.floor_equilibrium": {
+    "inputs": [
+      "bodies",
+      "friction_coefficient",
+      "gravity_m_s2",
+      "load_cases",
+      "min_tipping_margin_mm",
+      "supports"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "minimum_edge_distance_mm": "mm",
+      "moment_N_mm": "N·mm",
+      "resultant_N": "N",
+      "sliding_reserve_N": "N",
+      "support_polygon_mm": "mm"
+    },
+    "assumptions": [
+      "Static loads on a horizontal contact polygon. Uniform optional friction coefficient.",
+      "No yaw equilibrium, dynamic effects, anchoring or load rating."
+    ],
+    "source": null
+  },
+  "engineering.interface_envelope": {
+    "inputs": [
+      "capacity_N",
+      "first",
+      "forces_N",
+      "limits_mm",
+      "second"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "demand_N": "N",
+      "difference_mm": "mm",
+      "fit_margin_mm": "mm",
+      "reserve_N": "N"
+    },
+    "assumptions": [
+      "Dimensions vary independently within symmetric limits.",
+      "Simultaneous, nonnegative service forces. Explicit load paths only. No equilibrium, leverage, stiffness, redistribution or dynamic response."
+    ],
+    "source": "Image2Project interface contract, docs/INDUSTRIES.md"
+  },
+  "engineering.shelf_beam": {
+    "inputs": [
+      "depth_mm",
+      "elastic_modulus_MPa",
+      "span_mm",
+      "thickness_mm",
+      "total_load_N"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "max_bending_stress_MPa": "MPa",
+      "max_deflection_mm": "mm",
+      "second_moment_mm4": "mm⁴",
+      "uniform_load_N_per_mm": "N/mm"
+    },
+    "assumptions": [
+      "linear elastic",
+      "simply supported",
+      "uniform total load",
+      "no creep/joint/racking analysis"
+    ],
+    "source": "https://research.fs.usda.gov/fpl/wood-handbook"
+  },
+  "geometry.box_motion": {
+    "inputs": [
+      "boxes",
+      "motion"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "angle_deg": "deg",
+      "pivot_mm": "mm",
+      "poses": "1",
+      "travel_mm": "mm"
+    },
+    "assumptions": [
+      "The first box moves against 1 to 15 fixed boxes. Return their zero-based indices in the original list. Boundary-only contact is allowed.",
+      "Axial translation covers the full segment. A turn tests nine rotations about the selected vertical edge, with no guarantee between samples.",
+      "Ideal rigid envelopes only. No linkage, load, trajectory clearance or production qualification."
+    ],
+    "source": null
+  },
+  "geometry.centered_row": {
+    "inputs": [
+      "count",
+      "pitch_mm",
+      "span_mm"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "positions_mm": "mm"
+    },
+    "assumptions": [
+      "center distances only",
+      "no edge-strength guarantee"
+    ],
+    "source": null
+  },
+  "geometry.contact_graph": {
+    "inputs": [
+      "edges",
+      "nodes"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "cycle_rank": "count",
+      "degree": "count"
+    },
+    "assumptions": [
+      "Simple graph of declared or verified interfaces. Labels record the evidence level.",
+      "Connectivity alone does not establish joint strength or load paths."
+    ],
+    "source": null
+  },
+  "geometry.even_openings": {
+    "inputs": [
+      "divider_count",
+      "span_mm",
+      "thickness_mm"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "value_mm": "mm"
+    },
+    "assumptions": [
+      "parallel equal-thickness dividers"
+    ],
+    "source": null
+  },
+  "geometry.face_contacts": {
+    "inputs": [
+      "parts"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "area_mm2": "mm²",
+      "coordinate_mm": "mm",
+      "face_bounds": "mm"
+    },
+    "assumptions": [
+      "axis-aligned boxes",
+      "no physical joint calculation"
+    ],
+    "source": null
+  },
+  "geometry.member_layout": {
+    "inputs": [
+      "definition",
+      "values_mm"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "clearances": "mm",
+      "parts": "mm"
+    },
+    "assumptions": [
+      "Axis-aligned solid boxes in millimetres, z up. Numerical boundary 1e-7 mm.",
+      "Only requested arcs with measured face contact contribute to reachability. No joint strength is implied."
+    ],
+    "source": null
+  },
+  "geometry.rounded_sweep": {
+    "inputs": [
+      "end_deg",
+      "radius_mm",
+      "x_mm",
+      "y_mm"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "endpoint_mm": "mm",
+      "maximum_mm": "mm",
+      "peak_deg": "deg"
+    },
+    "assumptions": [
+      "Nonnegative offsets and radius in mm. Rotation from 0 to at most 90 degrees."
+    ],
+    "source": null
+  },
+  "geometry.sweep_matrix": {
+    "inputs": [
+      "mover",
+      "obstacles",
+      "offsets",
+      "workspace"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "hits": "index",
+      "outside": "boolean"
+    },
+    "assumptions": [
+      "Integer ticks of 1e-7 mm. Fixed orientations. Zero displacement tests the initial position.",
+      "Boundary contact is allowed. No rotational clearance, order selection or process qualification."
+    ],
+    "source": null
+  },
+  "manufacturing.layered_assembly": {
+    "inputs": [
+      "base",
+      "instances",
+      "sections"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "envelope_mm": "mm",
+      "origin_mm": "mm",
+      "solid_count": "count"
+    },
+    "assumptions": [
+      "Rigid nominal axis-aligned envelopes without compression or adhesive allowance.",
+      "Envelope interference is conservative. Actual profile contact requires CAD verification."
+    ],
+    "source": null
+  },
+  "manufacturing.nesting_optimize": {
+    "inputs": [
+      "currency_code",
+      "max_search_evaluations",
+      "pieces",
+      "stock_options"
+    ],
+    "version": "1.0.1",
+    "units": {
+      "areas": "mm²",
+      "sheets": "mm",
+      "total_material_cost": "currency_code"
+    },
+    "assumptions": [
+      "Rectangular full-length guillotine cuts, one material/thickness group per sheet, explicit stock and remnant inventory, grain, trim and kerf",
+      "Bounded greedy strategies, not a global optimum; candidate offcuts require physical inspection and remeasurement",
+      "No saw machine program, clamping, edge-banding application, safety or production release"
+    ],
+    "source": null
+  },
+  "manufacturing.nesting_verify": {
+    "inputs": [
+      "currency_code",
+      "pieces",
+      "sheets",
+      "stock_options"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "areas": "mm²",
+      "cut_sequence": "mm",
+      "total_material_cost": "currency_code"
+    },
+    "assumptions": [
+      "The same bounded rectangular full-length cut-tree geometry as the existing independent guillotine verifier",
+      "Declared costs and inventory are not independently authenticated; candidate offcuts are not physical stock until remeasured",
+      "Not a machine-safety or process validation"
+    ],
+    "source": null
+  },
+  "manufacturing.panel_blank": {
+    "inputs": [
+      "bands",
+      "finished_u_mm",
+      "finished_v_mm"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "blank_u_mm": "mm",
+      "blank_v_mm": "mm"
+    },
+    "assumptions": [
+      "additive edge bands",
+      "no automatic trim allowance"
+    ],
+    "source": null
+  },
+  "manufacturing.panel_metrics": {
+    "inputs": [
+      "density_kg_m3",
+      "thickness_mm",
+      "u_mm",
+      "v_mm"
+    ],
+    "version": "1.0.0",
+    "units": {
+      "face_area_mm2": "mm²",
+      "mass_kg": "kg",
+      "perimeter_mm": "mm",
+      "volume_mm3": "mm³"
+    },
+    "assumptions": [
+      "uniform rectangular panel",
+      "actual density required"
+    ],
+    "source": null
+  }
+}

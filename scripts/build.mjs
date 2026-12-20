@@ -46,7 +46,7 @@ async function verify(dir){
   const {meta,hash}=await checkedInventory(dir)
   const version=(await read(path.join(root,'VERSION'))).trim()
   const installer=path.join(dir,installerName)
-  if(meta.version!==version||!isDeepStrictEqual(meta.core,desktop.core)||
+  if(meta.version!==version||!isDeepStrictEqual(meta.calculations,desktop.calculations)||
      await read(installer)!==await desktopSource(dir))throw Error('Build inventory mismatch')
   const result=JSON.parse(execFileSync(process.execPath,[installer,'--verify'],{encoding:'utf8'}))
   if(!result.verified||result.version!==version)throw Error('Installer verification failed')

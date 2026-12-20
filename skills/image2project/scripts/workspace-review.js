@@ -123,7 +123,7 @@ function jointPanel(v,area,state){
    (plugin.overridden_suggestions||[]).map(r=>'<p>'+term(r.field)+' · '+t('Recorded value retained','保留已记录的值')+' '+esc(r.applied)+t(' · Proposed ',' · 原建议 ')+esc(r.suggested)+'</p>').join('')+
    plugin.specimens.map(r=>'<p>'+term(r.mode)+' · '+term(r.status)+' × '+esc(r.count)+'</p>').join('')+
    focus.issues.map(k=>'<p class="'+(['DELIVERY_PENDING','DELIVERY_MANIFEST_ONLY','CHECK_SPECIMENS'].includes(k)?'sub':'danger')+'">'+term(k)+'</p>').join(''))
- html+=section(t('Core · calculations','Core · 计算核验'),'<b>'+t('Current checks · ','当前工程检查 · ')+core.length+'</b><p>'+counts.map(([k,n])=>labels[k]+' '+n).join(' · ')+'</p><p>'+t('Separate evidence records · ','另列依据记录 · ')+(current.length-core.length)+'</p>')+'</div>'
+ html+=section(t('Engine · calculations','计算核验'),'<b>'+t('Current checks · ','当前工程检查 · ')+core.length+'</b><p>'+counts.map(([k,n])=>labels[k]+' '+n).join(' · ')+'</p><p>'+t('Separate evidence records · ','另列依据记录 · ')+(current.length-core.length)+'</p>')+'</div>'
  function findings(rows,caption,expand){
    const grouped=new Map()
    for(const c of rows){

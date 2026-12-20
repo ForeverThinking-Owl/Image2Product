@@ -1,4 +1,4 @@
-// Client distributions have a closed set of entry points and a versioned service contract.
+// Client distributions have a closed set of entry points and a versioned local calculation contract.
 // Verify the finished folders even when the installer is built from an existing dist.
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -10,7 +10,7 @@ const local = [
   'assembly_fit.py','assembly_views.py','visual_raster.py','visual_review.py','brief.py','brief_constraints.py','cad_checks.py','cad_tools.py','calculation_view.py',
   'candidate_geometry.py','candidates.py','client-digest.mjs',
   'collaborative_review.py','concept_view.py','concepts.py','construction.py','construction_view.py',
-  'contribute.py','core_checks.py','core_client.py','decision.py','decision_view.py',
+  'contribute.py','model_calculations.py','calculations.py','decision.py','decision_view.py',
   'delivery/__init__.py','delivery/appearance_glb.py','delivery/audit.py',
   'delivery/drawing_writer.py','delivery/fitting_schedules.py','delivery/project_documents.py',
   'delivery/project_instructions.py','delivery/project_materials.py','delivery/project_plot.py',
@@ -40,8 +40,26 @@ const local = [
   'panel_cad.py','panel_contract.py','panel_policy.py','product_geometry.py',
   'production-assembly.js','production-detail.js','production-guide.html','production-scene.js',
   'production_guide.py','project.mjs','project.py','remnants.py','review_view.py','session.py',
-  'solid_client.py','storage_layout.py','storage_exterior.py','workspace-field.js','workspace-i18n.js','workspace-labels.js',
+  'solid_cad.py','cad/__init__.py','cad/validation.py','storage_layout.py','storage_exterior.py','workspace-field.js','workspace-i18n.js','workspace-labels.js',
   'workspace-review.js','workspace.css','workspace.html','workspace.py',
+  'engineering/__init__.py',
+  'engineering/assembly_motion.py',
+  'engineering/assembly_pose.py',
+  'engineering/box_motion.py',
+  'engineering/contracts.py',
+  'engineering/guillotine.py',
+  'engineering/interface_envelope.py',
+  'engineering/layers.py',
+  'engineering/member_layout.py',
+  'engineering/nesting.py',
+  'engineering/panels.py',
+  'engineering/rigid_stability.py',
+  'engineering/spatial.py',
+  'engineering/structural_load.py','engineering/structural_stiffness.py','engineering/vertical_strength.py',
+  'engineering/sweep_matrix.py',
+  'engineering/tolerance.py',
+  'engineering/topology.py',
+  'engineering/units.py',
   ...Object.keys(desktop.resources)
 ]
 const programs = [...local,'image2project.mjs','mcp.mjs','runtime.mjs','software-mcp.mjs']
@@ -89,14 +107,17 @@ export async function clientFiles(folder,previous) {
           throw Error('Unverified desktop resource: '+name)
       } else if (entry.name==='desktop.lock.json') {
         if (!isDeepStrictEqual(JSON.parse(await fs.readFile(path.join(folder,name),'utf8')),desktop))
-          throw Error('Unverified service contract: '+name)
-      } else if (/\.(?:py|m?js)$/.test(name)) {
+          throw Error('Unverified desktop contract: '+name)
+      }
+      if (/\.(?:py|m?js)$/.test(name)) {
         const code = await fs.readFile(path.join(folder,name),'utf8')
-        if (['core_client.py','core_checks.py','panel_contract.py','panel_policy.py','library.py','journal.py','remnants.py','desktop_command.py','layout_policy.py'].includes(entry.name)
+        if (['calculations.py','model_calculations.py','panel_contract.py','panel_policy.py','library.py','journal.py','remnants.py','desktop_command.py','layout_policy.py'].includes(entry.name)
             && /^\s*(?:from|import)\s+i2p_/m.test(code)) throw Error('Unexpected embedded dependency: '+name)
         const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bzipfile\b/
-        const coreImports=/\bcadquery\b|i2p_application|i2p_storage|i2p_connectors|i2p_math|i2p_interfaces|i2p_transport|image2project-(?:core|cloud)|core-service\.json|calculate\.py|service_registration|legacy_checks|legacy_motion/i
-        if (serverOnly.test(code) || coreImports.test(code)) {
+        const coreImports=/I2P_CORE_|I2P_CAD_MODE|\/api\/v[0-9]+\/cad\/|i2p_application|i2p_storage|i2p_connectors|i2p_math|i2p_interfaces|i2p_transport|image2project-(?:core|cloud)|core-service\.json|calculate\.py|service_registration|legacy_checks|legacy_motion/im
+        const kernel=/^\s*(?:from\s+cadquery\b|import\s+cadquery\b)/m
+        const worker=extra && /\/cad\/(?:component_engine|profile_worker)\.py$/.test(name)
+        if (serverOnly.test(code) || coreImports.test(code) || (!worker && kernel.test(code))) {
           throw Error('Service code in client: '+name)
         }
       }

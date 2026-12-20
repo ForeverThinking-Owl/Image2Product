@@ -87,7 +87,7 @@ def difference(key, before, after):
 
 
 def rationale(data):
-    """Explain the existing Core decision without making a second selection."""
+    """Explain the existing decision without making a second selection."""
     from decimal import Decimal
     rows = data["candidates"]
     winner = next((c for c in rows if c["id"]==data["selected"]),None)
@@ -294,12 +294,12 @@ def render(doc,pin,report,data):
                      "distributed_joint_force":"核对额定承载、两侧板材和各点反力。仅试算有匹配依据的五金。"}
             body.append('<p>'+e(t(cause["verify"],hints.get(r["metric"],cause["verify"])))+'</p>')
         body.append('<small>'+t("Source","依据")+'　'+e(r.get("source"))+'　'+e(r.get("action") or '')+'</small></article>')
-    body.append('</section>'+inverse_view(data,t,patch)+'<section id="options"><h2>'+t("Core replay","Core 独立复算")+'</h2>')
+    body.append('</section>'+inverse_view(data,t,patch)+'<section id="options"><h2>'+t("Calculation replay","独立复算")+'</h2>')
     if weights:
         body.append('<p>'+t("Weights","权重")+'　'+'　'.join(name(k)+' × '+str(v) for k,v in sorted(weights.items()))+'</p>')
     if data["objective"]=="balanced" and rows:
-        body.append('<small>'+t("After hard checks, Core takes the weighted mean of component scores relative to 50. Missing costs or ratings are not savings or strength evidence.",
-                    "先检查硬约束，再按权重汇总 Core 分项分，原方案为 50 分。缺少报价或额定值时不能推断节约成本或强度满足。")+'</small>')
+        body.append('<small>'+t("After hard checks, the plugin takes the weighted mean of component scores relative to 50. Missing costs or ratings are not savings or strength evidence.",
+                    "先检查硬约束，再按权重汇总 分项分，原方案为 50 分。缺少报价或额定值时不能推断节约成本或强度满足。")+'</small>')
     if not replay:
         body.append('<p>'+t("No eligible alternatives to replay. Do not invent limits, prices or ratings.",
                     "没有可进入复核的方案。请补齐必要数据或调整允许范围，不能假设限值、价格或承载。")+'</p>')
@@ -353,7 +353,7 @@ def render(doc,pin,report,data):
         body.append('<small>R'+e(c["round"])+' · '+e(c["method"])+' · '+e(c["parent"])+'　<code>'+
                     e(c.get("report_sha256") or t("No retained report","未留存可核对的报告"))+'</code></small></details>')
     body.append('<p>'+t("Stop","停止原因")+'　'+name(data["convergence"]["stop"])+'</p></section>')
-    for key,val in (("Revision",pin),("Core",calculation_identity(doc)),("Report",report["report_sha256"]),("Study",data["study_sha256"])):
+    for key,val in (("Revision",pin),("Engine",calculation_identity(doc)),("Report",report["report_sha256"]),("Study",data["study_sha256"])):
         body.append('<small>'+key+'　<code>'+e(val)+'</code></small>')
     return (''.join(body)+'</main></body></html>').encode()
 

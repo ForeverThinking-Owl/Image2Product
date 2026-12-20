@@ -210,7 +210,7 @@ def evaluate_goal(goal, values, *, epsilon_mm=0):
 
 
 def panel_inputs(ir):
-    """Core's panel solver consumes only the panel portion of a desktop revision."""
+    """The panel solver consumes only the panel portion of a desktop revision."""
     return {k:v for k,v in ir.items() if k!="geometry"} if "geometry" in ir else ir
 
 

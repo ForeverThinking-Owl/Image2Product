@@ -7,8 +7,8 @@ from .project_features import generate, link_operations
 from .project_structure import compose, layout, openings, XYZ
 from library import require
 from panel_policy import EVIDENCE, edges_and_faces, joint_options, material, missing_layout
-from core_checks import PanelCalculations
-from core_client import BEAM, FIT, METRICS, STRUCTURE, LAYERS, VERSION, VERSIONS
+from model_calculations import PanelCalculations
+from calculations import BEAM, FIT, METRICS, STRUCTURE, LAYERS, VERSION, VERSIONS
 
 MODEL = "i2p-product/2.0"
 LIMITATIONS = ["Nominal feature study. Fitting envelopes omit threads, driving details and moving mechanisms.",

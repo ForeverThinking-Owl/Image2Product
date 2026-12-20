@@ -1,8 +1,8 @@
-# Platform installation — 0.64.0-alpha.5
+# Platform installation — 0.65.0-alpha.3
 
 See the [agent plugin workflow](../README.md#start-a-design-project). Choose one integration per host. Install the portable plugin to a stable local folder before registration. For [live acceptance](INSTALL.md#live-session-acceptance), start with WorkBuddy and DeepSeek. Verify other integrations separately. The session model is selected by the agent host.
 
-Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. All desktop entry points share the same local journal. Use the independently operated [Core service](LOCAL-RUNTIME.md) for new calculations. Client builds require Three.js for the offline viewer.
+Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. All desktop entry points share the same local journal. Use the bundled [local methods](LOCAL-RUNTIME.md) for new calculations. Client builds require Three.js for the offline viewer.
 
 ## Agent-assisted setup
 

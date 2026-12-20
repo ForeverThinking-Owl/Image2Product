@@ -6,14 +6,11 @@ from pathlib import Path
 import re
 from i2p_domain.components import assemble, LIMITS
 from display import format_number
-from cad_tools import candidates, regular, write_json
+from cad_tools import regular, write_json
 from library import require, sha as digest
 from cad_checks import verify_files
-from core_client import CalculationError, digest as identity
-from solid_client import PANEL, PROFILE, capabilities, generate, check_step, EVIDENCE
+from solid_cad import PANEL, PRODUCTS, check_step, generate, probe
 
-ENDPOINT, PROTOCOL = PANEL
-PRODUCTS = ("assembly.step","model.glb","exploded.svg")
 FILES = ("geometry.json", "assembly.step", "report.json", "model.glb", "exploded.svg", "layers.csv", "materials.csv")
 
 
@@ -35,21 +32,6 @@ def payload(model):
                 contacts=[{k:row[k] for k in ("from","to","normal_axis","coordinate_mm","area_mm2","optional")}
                           for row in model["contacts"]],
                 features=list(map(cut,model["fabrication"]["features"])))
-
-
-def probe(configuration, client):
-    try:
-        _,caps = capabilities(*PANEL, client=client)
-        capabilities(*PROFILE, client=client)
-    except CalculationError as exc:
-        if str(exc)=="CORE_CAD_EVIDENCE_REQUIRED":
-            return dict(available=False,reason="Update Core to support measured STEP evidence.")
-        if exc.context.get("status")==404:
-            return dict(available=False,reason="Enable solid geometry in the calculation service.")
-        raise
-    return dict(available=True,scope="panel and profile solids",version=caps["cadquery_version"],
-                solid_mode="http",drawings=dict(interpreter_configured=bool(candidates(configuration)),
-                                                scope="Local PDF and DXF writer"))
 
 
 def table(root, name, headers, rows):
@@ -156,7 +138,8 @@ def process(recipe,directory,configuration,fabrication,calculations=None):
             and root.parent.name == "component-candidates" and re.fullmatch(r"[.]pending-[0-9a-f]{32}", root.name),
             "Expected an empty component workspace")
     write_json(root / "geometry.json", model)
-    report,assets,workers,measured = generate(ENDPOINT,PROTOCOL,payload(model),PRODUCTS)
+    report,assets,evidence = generate(PANEL,payload(model),configuration)
+    workers,measured = evidence["workers"],evidence["measurements"]
     check_step(report,measured,model["members"])
     for name,raw in assets.items():
         (root/name).write_bytes(raw)
@@ -168,9 +151,7 @@ def process(recipe,directory,configuration,fabrication,calculations=None):
                   geometry_worker_sha256=workers["structure"], parent_receipt_sha256=None,
                   limitations=["Nominal layers only. No drape, compression, adhesive, load, fit or release.",
                                "Stripes are a viewer illustration. Separation does not establish assembly paths."])
-    report["solid_service"] = dict(protocol=PROTOCOL,mode="http",input_sha256=identity(payload(model)),
-                                   evidence=EVIDENCE,measurements=measured,
-                                   files={name:digest(data) for name,data in assets.items()})
+    report["solid_evidence"] = evidence
     report["checks"].extend(["SUBTRACTED_VOLUME","SOLID_INTERFERENCE","STEP_FEATURED_SOLIDS"])
     report["fitting_worker_sha256"] = workers["fitting"]
     report["limitations"] = fabrication["policy"]["assumptions"]
