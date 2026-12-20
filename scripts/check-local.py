@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import tempfile
 
 
 def require(ok, reason):
@@ -41,6 +42,44 @@ def numerical():
     status = probe()
     require(status["status"] == "READY" and status["mode"] == "local", "Local engine unavailable")
     return dict(methods=len(cases["desktop"]), mechanical_cases=len(checked), engine=status["engine_sha256"])
+
+
+def open_projects():
+    from open_design import run, workspace
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        (root/".image2project-journal").write_bytes(b"Image2Project/1\n")
+        project = run(root, True, dict(brief="Free geometry"))
+        source = Path(project["design"])/"part.py"
+        source.write_bytes(b'raise RuntimeError("Never execute a saved source")')
+        outputs = Path(project["outputs"])
+        (outputs/"part.obj").write_bytes(b"v 0 0 0\nv 2 0 0\nv 0 3 0\nf 1 2 3\n")
+        obj = dict(source=source.name, model="part.obj", unit="cm")
+        first = dict(project["guide"]["resume"], request_id="draft", design_result=obj)
+        saved = run(root, False, first)
+        require(saved["observed"]["dimensions_mm"] == [20, 30, 0], "OBJ scale changed")
+        source.write_bytes(b"# Revised source")
+        require(run(root, False, first)["replayed_revision"] == 1, "Repeated capture advanced revision")
+        for bad in (dict(first, request_id="stale"),
+                    dict(saved["guide"]["resume"], design_result=dict(obj, source="../part.py"))):
+            try:
+                run(root, False, bad)
+            except ValueError:
+                continue
+            raise ValueError("Invalid open edit accepted")
+        (outputs/"part.stl").write_bytes(b"solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\n"
+                                         b"vertex 21 0 0\nvertex 0 30 0\nendloop\nendfacet\nendsolid a\n")
+        second = dict(saved["guide"]["resume"], design_result=dict(obj, model="part.stl", unit="mm"))
+        latest = run(root, False, second)
+        gallery, assets = workspace(root, project["project_id"], {})
+        require(latest["observed"]["dimensions_mm"] == [21, 30, 0] and
+                latest["engineering_status"] == "NOT_EVALUATED" and
+                [v["number"] for v in gallery["versions"]] == [2, 1] and
+                len(assets) == 2 and all(path.name == "preview.html" for path, _ in assets.values()) and
+                (Path(saved["snapshot"])/"design"/source.name).read_bytes() != source.read_bytes(),
+                "Open preview, history or isolation changed")
+        return len(assets)
 
 
 def solids():
@@ -165,6 +204,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(scripts))
     sys.addaudithook(offline)
     result = numerical()
+    result["open_previews"] = open_projects()
     if args.cad:
         result["cad"] = solids()
     print(json.dumps(result))

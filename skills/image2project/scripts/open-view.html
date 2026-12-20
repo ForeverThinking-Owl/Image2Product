@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>Image2Project · 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f1;color:#173b36;font:14px system-ui;display:flex;flex-direction:column;height:100dvh}
+header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px}
+header,footer{background:white}header strong{margin-right:auto;overflow-wrap:anywhere}footer{justify-content:space-between}
+button,select{border:1px solid #d5ded7;border-radius:7px;background:white;color:inherit;font:inherit;padding:6px 11px;cursor:pointer}
+button:hover,#iso{color:white;background:#156657}#state{color:#91501c;font-size:12px}canvas{width:100%;min-height:180px;flex:1;touch-action:none;cursor:grab;background:radial-gradient(white,#efeee7)}
+#hint{color:#4d6360;font-size:12px}
+</style>
+<header><strong id="title"></strong><span id="state"></span><button id="lang"></button></header>
+<nav><button id="iso">3D</button><button id="front"></button><button id="side"></button><button id="top"></button><button id="reset"></button><select id="focus"><option value="" id="all"></option></select></nav>
+<canvas id="scene"></canvas><footer><strong id="size"></strong><span id="hint"></span></footer>
+<script data-i2p-display data-locale="" data-home>__LANGUAGE__</script>
+<script>
+const data=__DATA__, $=id=>document.getElementById(id), canvas=$('scene'), rows=data.members
+let zh=window.i2pLanguage.chinese
+const put=(id,en,cn)=>$(id).textContent=zh?cn:en
+$('title').textContent=data.tool+'  /  '+data.model+'  ·  R'+data.revision
+$('size').textContent=data.observed.dimensions_mm.map(v=>+v.toFixed(3)).join(' × ')+' mm'
+for(const row of rows)$('focus').add(new Option(row.id,row.id))
+function labels(){
+ document.documentElement.lang=zh?'zh-CN':'en'
+ put('lang','中文','English');put('front','Front','正视');put('side','Side','侧视');put('top','Top','俯视');put('reset','Reset','重置');put('all','All meshes','全部网格')
+ put('state','Preview only · Engineering unchecked','仅供预览 · 未作工程审核')
+ put('hint','Drag to rotate · Shift + drag to pan · Scroll to zoom','拖动旋转 · Shift + 拖动平移 · 滚轮缩放')
+}
+$('lang').onclick=()=>{zh=!zh;window.i2pLanguage.saveLanguage(zh?'zh':'en');labels()}
+window.i2pLanguage.onChange(value=>{zh=value;labels()})
+labels()
+__SCENE__
+</script></html>

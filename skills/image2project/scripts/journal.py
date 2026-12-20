@@ -22,6 +22,26 @@ def asset(name):
     return name
 
 
+@contextmanager
+def project_lock(path):
+    try:
+        with path.open("xb") as f:
+            f.write(b"0")
+    except FileExistsError:
+        read(path,limit=1)
+    with path.open("r+b") as lock:
+        try:
+            if os.name=="nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+            else:
+                import fcntl
+                fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except OSError:
+            raise ValueError("Project busy. Resume after the current edit.") from None
+        yield
+
+
 class Desktop(Projects):
     def __init__(self,root,key,create=False):
         self.root = Path(root)
@@ -57,25 +77,9 @@ class Desktop(Projects):
                 (stage/asset(name)).write_bytes(data)
             stage.rename(dest)
 
-    @contextmanager
     def locked(self, inventory=False):
         path = self.folder.parent / "stock.lock" if inventory else self.folder / "lock"
-        try:
-            with path.open("xb") as f:
-                f.write(b"0")
-        except FileExistsError:
-            read(path,limit=1)
-        with path.open("r+b") as lock:
-            try:
-                if os.name=="nt":
-                    import msvcrt
-                    msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
-                else:
-                    import fcntl
-                    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            except OSError:
-                raise ValueError("Project busy. Resume after the current edit.") from None
-            yield
+        return project_lock(path)
 
     def commit(self, data, page, claims=()):
         if not claims:

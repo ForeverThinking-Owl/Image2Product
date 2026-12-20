@@ -17,6 +17,31 @@ Use --setup for a host selection menu, --detect for profile hints or --connect f
 
 Select **中文** or **English** at the top of the workspace or a project page. The local viewer uses the desktop language on first use, remembers your choice in the browser and updates other open views. It applies the display layer after verifying each HTML file, including archived reviews. The original project text, downloaded files and revision checksums remain unchanged. Open HTML through the local viewer for bilingual navigation. Files opened directly from a delivery folder retain their archived content.
 
+## Open designs
+
+Start with i2p_project_start and {"brief":"Design a reading lamp","project_mode":"open","request_id":"lamp-01"}. The response includes project_id, revision 0 and the local design, assets and outputs directories. The host may use any authorized modeling tool or write its own program. Keep editable sources under design, supporting references under assets and the display model under outputs. Image2Project never runs those files.
+
+Call i2p_project_continue with the fields returned in guide.resume and a fresh request_id. Add design_result as in this example.
+
+~~~json
+{
+  "source": "lamp.py",
+  "model": "lamp.stl",
+  "unit": "mm",
+  "tool": "CadQuery",
+  "include": ["lib/base.py"],
+  "assets": ["reference.jpg"],
+  "note": "Widened the base"
+}
+~~~
+
+Only source and model are required for GLB. For STL or OBJ specify mm, cm, m or in. Use relative filenames with forward slashes. Include and assets list additional files to preserve. Only the named files are copied. Save changes with the latest expected_revision and a new request_id. Repeating a request ID returns the current state and the original replayed_revision. Use reply "resume" or "history" with the project ID to recover after a restart. An edit to the working files leaves saved snapshots unchanged.
+
+- Export a static indexed GLB 2.0 in metres with a single scene, positions and optional normals, binary or ASCII STL, or triangulated UTF-8 OBJ. The viewer ignores textures, external resources and source materials. Export simpler geometry if a rich native format is unsupported.
+- Each model is limited to 24 MiB, 150,000 triangles and 512 groups. Each additional file is limited to 64 MiB and the entire capture to 96 MiB. A project holds up to 1,000 captures.
+- Select a project and revision to view its model, mesh bounds in millimetres and saved file names. The offline index links to the standalone preview. Web access exposes the generated view and file names only. Keep the workspace private.
+- A capture records the submitted pair. It does not establish that the source generated the mesh or validate the design for engineering, delivery or production. The following engineering procedures apply to structured projects.
+
 ## Review a project
 
 Start in Overview and select the revision. Use the stage view to inspect the host assessment, the plugin's project checks and the local engine's quantitative findings together. A stage selects the review question. Only an explicit user decision can approve the displayed revision. A host review cannot change a recorded calculation. Use the full engineering report for check targets, assumptions, limits and missing inputs. The count of triggered workspace rules covers only those local advisories.

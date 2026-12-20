@@ -16,7 +16,7 @@ function scopesOf(settings){
 }
 async function sharing(){
  const panel=$('#sharing')
- if(!panel)return
+ if(!panel||data.offline)return
  try{
   const settings=await fieldAction({op:'settings'})
   if(!panel.isConnected)return

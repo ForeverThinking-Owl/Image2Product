@@ -2,13 +2,14 @@
 
 ## Entry points and recovery
 
-The desktop reads one project format. A revision must bind its panel review, calculation evidence and geometry contract. Start a new design for unsupported input. Existing files remain untouched.
+The workspace lists open and structured projects together. Each structured revision binds its panel review, calculation evidence and geometry contract. Open designs retain the host source and display export independently.
 
 Identify the record first. Preserve each identifier and digest in its original storage root. A display label or a recent-project search can help locate a design but cannot authorize edits.
 
 | Desktop starting point | Operation | Verify |
 | --- | --- | --- |
 | Host connection | `i2p_project_continue` with only `{"project_id":"workspace"}` | Current session access, `workspace.access` and the offline index |
+| [Open design](WORKSPACE.md#open-designs) | Start with project_mode "open" or resume with the project ID | Editable source, display export, declared units and current revision |
 | Selected panel project | `i2p_project_start` with a brief, stable selection if needed and request ID | Current source and target, scoped facts, assumptions and revision |
 | Existing project | `i2p_project_continue` with the project ID | Read the latest `guide.resume` before a separate edit |
 | Review or unresolved finding | Continue with a separate `review_stage` query, or use the engineering report and design plan | [Review protocol](COLLABORATIVE-REVIEW.md), input sources and bound checks |
@@ -18,7 +19,9 @@ The optional field note action has no project authority. See [runtime dispatch](
 
 ## Local execution
 
-The desktop uses [local engineering calculations](#local-calculations). See [service boundaries](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#service-boundaries).
+For open designs, project.py dispatches directly to open_design.py before entering the structured session. A per-project lock guards the expected revision. Each capture stages the declared files, generated viewer and manifest together, then advances .image2project/project.json atomically. open_mesh.py reads static geometry. mesh_scene.py and mesh-scene.js supply the shared mesh buffer and WebGL controls for open and engineering views.
+
+The structured workflow below uses [local engineering calculations](#local-calculations). See [service boundaries](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#service-boundaries).
 
 1. A native adapter, MCP stdio or CLI sends the request to the shared desktop scripts in `skills/image2project/scripts/`. `runtime.mjs` describes the host tools. `mcp.mjs` handles discovery, calls and cancellation over stdio. The loopback Web viewer has a separate process and purpose.
 2. `project.mjs` invokes the Python project entry point. `project.py` checks the offline viewer digest. `session.py` loads the selected project, verifies the revision under the local lock and coordinates the operation. `library.py` reads the journal and the engineering report bound to it.
@@ -65,7 +68,7 @@ On `CHECK_CALCULATION`, check the installed desktop package and the supplied inp
 
 ### Geometry and review identity
 
-For each new revision `geometry_contract.py` stores `i2p-geometry-contract/1` beside Product IR. It binds project ID, revision number, millimetre units, the full Product IR digest, the active geometry digest, the panel model and report fingerprints and the calculation receipt digest. It preserves the existing numerical fingerprint encoding. The revision SHA-256 covers this record and the rendered page digest. External receipts and manifests reference that revision SHA-256.
+For each new structured revision `geometry_contract.py` stores `i2p-geometry-contract/1` beside Product IR. It binds project ID, revision number, millimetre units, the full Product IR digest, the active geometry digest, the panel model and report fingerprints and the calculation receipt digest. It preserves the existing numerical fingerprint encoding. The revision SHA-256 covers this record and the rendered page digest. External receipts and manifests reference that revision SHA-256.
 
 - A panel export reuses the exact `manufacturing.layered_assembly` receipt from model construction. The desktop reconstructs the member inventory, bands, fittings and cuts from that receipt and the reviewed plan. It compares the CAD payload, solid evidence, appearance model, sheet projections, BOM and schedules before publication. The drawing index, appearance verification, audit and delivery manifest carry the same design binding.
 - A promoted construction is recompiled from its selected route before commit. Its placed solids become the primary model. The panel report covers only the panel submodel. A panel approval cannot release a promoted assembly. The geometry review and authorized review copy use the same member list, motions, openings, views and material assignments. Stock dimensions and machined local extents can differ. Rotated curved profiles have conservative world limits. Measured STEP extents drive finished dimensions after placement checks.

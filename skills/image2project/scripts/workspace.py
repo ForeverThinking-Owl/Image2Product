@@ -16,6 +16,7 @@ from urllib.parse import unquote
 ROOT, RUNS, SCRIPTS = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from calculations import CalculationError, knowledge_catalog
+import open_design
 from library import Projects, project_parent, directory, read, atomic, review_file
 import collaborative_review as joint
 import local_consent
@@ -119,7 +120,7 @@ def organize(change):
     if (not re.fullmatch("[a-f0-9]{32}",key) or type(change["name"]) is not str or
             len(change["name"])>80 or type(change["star"]) is not bool or
             type(change["archived"]) is not bool or type(change["generation"]) is not int or
-            not Projects(RUNS,key).load()[0]):
+            not (open_design.load(RUNS,key) if open_design.is_open(RUNS,key) else Projects(RUNS,key).load()[0])):
         raise ValueError()
     catalog = labels()
     version = catalog.get(key,{}).get("generation",0)
@@ -187,6 +188,11 @@ def snapshot():
         if not re.fullmatch("[a-f0-9]{32}",entry.name):
             continue
         try:
+            if open_design.is_open(RUNS,entry.name):
+                project,files = open_design.workspace(RUNS,entry.name,catalog.get(entry.name,{}))
+                projects.append(project)
+                allowed.update(files)
+                continue
             store = Projects(RUNS,entry.name)
             pin, doc = store.load()
             if not doc:

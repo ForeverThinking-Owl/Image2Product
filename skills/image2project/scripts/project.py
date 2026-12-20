@@ -10,6 +10,7 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import open_design
 from calculations import CalculationError, implementation_id
 from library import CALCULATION_FORMAT, packaged_scripts, require, Projects as Journal, read, project_parent, directory, atomic
 
@@ -48,16 +49,22 @@ def recent(args):
         if not re.fullmatch("[a-f0-9]{32}",entry.name):
             continue
         try:
-            store = Journal(ROOT,entry.name)
-            pin, doc = store.load()
-            row = summary(entry,pin,doc)
+            if open_design.is_open(ROOT,entry.name):
+                _,meta,doc = open_design.load(ROOT,entry.name)
+                row = open_design.summary(doc)
+                stamp = meta/"project.json"
+            else:
+                store = Journal(ROOT,entry.name)
+                pin, doc = store.load()
+                row = summary(entry,pin,doc)
+                stamp = entry/"HEAD"
             meta = labels.get(entry.name,{})
             label = row["selection"].get("label","")
             name = meta.get("name") or label or doc["brief"][:80]
             if query and not any(query in text.casefold() for text in (name,label,entry.name)):
                 continue
             row.update(name=name,archived=bool(meta.get("archived")))
-            rows.append(((entry/"HEAD").stat().st_mtime_ns,entry.name,row))
+            rows.append((stamp.stat().st_mtime_ns,entry.name,row))
         except (OSError,ValueError,TypeError,KeyError,AttributeError):
             skipped += 1
     return dict(ok=True,projects=[r for _,_,r in sorted(rows,reverse=True)[:50]],
@@ -106,6 +113,11 @@ def run(start,args,node):
     require(guided in ("guided","full"),"INVALID_VIEW")
     if not start and args.get("project_id")=="recent":
         return recent(args)
+    if (start and args.get("project_mode")=="open") or (not start and open_design.is_open(ROOT,args.get("project_id"))):
+        args.pop("project_mode",None)
+        return open_design.run(ROOT,start,args)
+    require("project_mode" not in args and "design_result" not in args,"OPEN_PROJECT_REQUIRED")
+    require(args.get("expected_revision",1)>0,"INVALID_REVISION")
     check = not start and args.get("project_id")=="environment"
     from session import Session
     from journal import Desktop

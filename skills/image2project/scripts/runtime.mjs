@@ -2,7 +2,7 @@
 import {fileURLToPath} from 'node:url'
 import {localPaths,refresh,workspaceAccess,fieldTool,capture,observer} from './local.mjs'
 import {tools,project} from './project.mjs'
-export const pluginVersion='0.65.0-alpha.3'
+export const pluginVersion='0.66.0-alpha.1'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
 function constructionInputs(list,resume,label){
   const id={type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'}
@@ -143,7 +143,7 @@ function inputHelp(args,list){
   const {features,acceptance}=target.properties
   const compactTarget={...target,properties:{...target.properties,features:{...features,items:{description:'See input feature'}},acceptance:{description:'See input acceptance'}}}
   const topics=new Map(Object.entries({design_target:compactTarget,acceptance,...schema.definitions,observation_id:p.observation_id,visual_check:p.visual_check,recheck_notes:p.recheck_notes,
-    selection:p.selection,construction:p.construction,
+    selection:p.selection,construction:p.construction,design_result:p.design_result,
     feature:features.items}))
   for(const option of p.construction_edit.oneOf){
     for(const field of option.required){
@@ -347,8 +347,10 @@ export function desktopTools(){
   resume.description=local+' Use reply "design plan" alone with a local project to see verification and failure history. '+resume.description
   id.description=local+' '+id.description
   id.pattern='^workspace$|'+id.pattern
+  start.description='Start free modeling with brief and project_mode "open". For structured engineering follow these instructions. '+start.description
+  resume.description='Open projects use design_result plus expected_revision or reply "history"/"resume". Other operations below apply to structured projects. '+resume.description
   for(const t of [start,resume]){
-    t.description='After context loss use i2p_project_continue with project_id and reply "resume" only. Before image start use project_id "environment" and reply "reference sources". Never inspect files. If truncated, call i2p_project_continue with project_id "environment" and reply "input" for compact field help. '+t.description
+    t.description='After context loss use i2p_project_continue with project_id and reply "resume" only. For open projects choose any tool, author in design, export in outputs and capture with design_result. For structured image start use project_id "environment" and reply "reference sources". Do not inspect managed records. If truncated, call i2p_project_continue with project_id "environment" and reply "input" for compact field help. '+t.description
   }
   return list
 }

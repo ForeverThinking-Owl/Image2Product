@@ -1,13 +1,10 @@
 """Produce revision-specific review evidence from one verified, local CAD build."""
-from base64 import b64encode
 import csv
 from hashlib import sha256
 from html import escape
 import io
 import json
-from math import hypot
 from pathlib import Path
-from struct import pack
 import xml.etree.ElementTree as ET
 import uuid
 
@@ -15,7 +12,6 @@ from solid_cad import PROFILE, generate as build_solids, check_step, same_bounds
 from geometry_contract import validate
 from product_geometry import machining_limits
 from cad_checks import check_glb
-from i2p_domain.mesh_geometry import sub, cross
 from display import format_number
 from design_integrity import (cover_checks, storage_checks, regressions, front_checks,
                               translation_baseline, translation_check, feature_locks, protection_modes)
@@ -335,22 +331,10 @@ def bom(report):
 
 
 def viewer(report,meshes,svg,details):
-    raw = bytearray()
-    palette = [[.79,.53,.32],[.68,.39,.21],[.85,.66,.45],[.48,.32,.22]]
-    members = []
-    for i,row in enumerate(report["members"]):
-        triangles = meshes[row["id"]]
-        tint = [c/255 for c in bytes.fromhex(row["color"][1:])] if row.get("color") else palette[i%len(palette)]
-        members.append(dict(row,start=len(raw)//24,tint=tint))
-        for a,b,c in triangles:
-            normal = cross(sub(b,a),sub(c,a))
-            length = hypot(*normal) or 1
-            n = [x/length for x in normal]
-            for p in (a,b,c):
-                raw.extend(pack("<6f",*p,*n))
-    data = dict(report,members=members,mesh=b64encode(raw).decode())
+    from mesh_scene import scene
+    data = scene(report,meshes)
     template = read(HERE/"geometry-view.html").replace(b"__LANGUAGE__",I18N)
-    template = template.replace(b"__DETAILS__",details)
+    template = template.replace(b"__DETAILS__",details).replace(b"__SCENE__",read(HERE/"mesh-scene.js"))
     return template.replace(b"__DRAWING__",svg).replace(b"__DATA__",encode(data).replace(b"<",b"\\u003c"))
 
 

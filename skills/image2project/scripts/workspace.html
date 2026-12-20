@@ -1,12 +1,12 @@
 <!doctype html><!-- workspace-v2 --><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Image2Project</title>
 <style>
 /*workspace.css*/
 </style></head><body>
-<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.65.0-alpha.3</small></div></aside>
+<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.66.0-alpha.1</small></div></aside>
 <main><header></header><div id="notice"></div><div id="view"></div></main>
 <dialog><div class="row"><h3 id="filename"></h3><button class="btn" id="close" aria-label="Close">×</button></div><div id="content" class="scroll"></div></dialog>
 <!--LANGUAGE-->
@@ -36,6 +36,11 @@ const projects=data.projects
 const num=n=>Number.isFinite(n)?String(+n.toFixed(8)):'—'
 const title=p=>p.selection?.label||p.selection?.target_id||p.id.slice(0,8).toUpperCase()
 function sketch(v,explode=false){
+ if(v.open_design){
+  if(!v.thumbnail)return '<div class="unbuilt">'+icon(5)+statusLabel(v)+'</div>'
+  const d=v.thumbnail.map(face=>'M'+face.map(([x,y])=>Number(x)+','+Number(y)).join('L')+'Z').join('')
+  return '<svg viewBox="0 0 160 112" aria-hidden="true"><path d="'+d+'" fill="#16705b" fill-opacity=".06" stroke="#196754" stroke-width=".65"/></svg>'
+ }
  const project=([x,y,z])=>[x*.87+y*.62,x*.31-y*.5-z]
  const tone=(c,fallback,factor)=>/^#[a-f0-9]{6}$/i.test(c)?'#'+c.slice(1).match(/../g).map(n=>Math.round(parseInt(n,16)*factor).toString(16).padStart(2,'0')).join(''):fallback
  let points=[],shapes=[]
@@ -70,6 +75,16 @@ function anchor(v,name,cls,body){
  return '<a class="'+cls+'" href="'+esc(link(v,name))+'" target="_blank" rel="noopener noreferrer">'+body+'</a>'
 }
 /*workspace-review.js*/
+function openPage(p,v){
+ let html=pathline(p.folder)+'<section><div class="row"><strong>'+t('Open design','开放设计')+' · '+esc(v.tool||statusLabel(v))+'</strong><span class="badge warm">'+t('Engineering unchecked','未作工程审核')+'</span></div><p>'+esc(p.brief)+'</p>'
+ if(!v.number)return html+'<p>'+t('Create the source in design and export a model to outputs. Ask your agent to capture the result.','请让 Agent 在 design 中创建源文件，将模型导出至 outputs 并保存版本。')+'</p></section>'
+ const size=v.observed.dimensions_mm.map(x=>+x.toFixed(3)).join(' × ')+' mm'
+ html+='<div class="row"><strong>'+size+'</strong>'+anchor(v,'','btn primary',t('Open 3D preview','打开三维预览')+' ↗')+'</div>'
+ if(v.note)html+='<p>'+esc(v.note)+'</p>'
+ if(!data.offline&&page===0)html+='<iframe title="3D" style="border:0;width:100%;height:58vh;min-height:360px;margin-top:12px" src="'+esc(link(v,''))+'"></iframe>'
+ else if(page===0)html+='<div class="canvas" style="height:260px">'+sketch(v)+'</div>'
+ return html+'<h3>'+t('Saved source and outputs','已保存的源文件与模型')+'</h3>'+pathline(v.snapshot)+'<pre>'+v.inputs.map(esc).join('\n')+'</pre></section>'
+}
 function home(p,v){
  const done=v.files.length>0
  const preview=v.geometryRoute&&!v.geometry_review
@@ -144,12 +159,14 @@ const sample={panels:[[0,310,0,960,12,1240],[0,0,0,22,310,1240],[938,0,0,22,310,
 const latest=()=>projects.findIndex(p=>!p.meta.archived)
 let separated=false,query=''
 function statusLabel(v){
+ if(v.open_design)return v.number?t('Preview only','仅供预览'):t('Waiting for model','等待模型')
  if(v.damaged)return t('Check files','文件待检查')
  if(v.files.length)return t('Exported','已导出')
  if(v.state==='REVIEWED')return t('Reviewed','已复核')
  return v.state==='NEEDS_INPUT'?t('Needs input','待补充'):t('Draft','草案')
 }
 function drawing(v){
+ if(v?.open_design)return '<div class="model">'+sketch(v)+'</div><small class="plate">'+esc(v.tool||statusLabel(v))+'</small>'
  const view=v||sample
  if(!view.panels.length)return '<div class="unbuilt">'+icon(5)+t('Waiting for dimensions','等待补充尺寸')+'</div>'
  const sized=v&&['x','y','z'].every(k=>Number.isFinite(v.size?.[k]))
@@ -165,7 +182,7 @@ function feature(){
  const secondary=p&&v.files.includes('drawings.pdf')?anchor(v,'drawings.pdf','alt',t('View drawings','查看图纸')+' ↗'):
   '<button class="alt" data-page="5">'+t('Local references','本地资料')+icon(7)+'</button>'
  return '<article class="feature"><div class="intro"><span class="cap">'+subtitle+'</span><h2 title="'+esc(name)+'">'+esc(name)+'</h2><p>'+esc(hint)+'</p>'+
- (p?'<div class="numbers">'+[[v.counts.parts,t('parts','个零件')],[p.versions.length,t('revisions','个版本')],[v.files.length,t('files','个文件')]].map(([n,label])=>'<span><b>'+n+'</b> '+label+'</span>').join('')+'</div>':'')+
+ (p?'<div class="numbers">'+[v.open_design?[v.observed?.mesh_count||0,t('meshes','组网格')]:[v.counts.parts,t('parts','个零件')],[p.versions.length,t('revisions','个版本')],[(v.inputs||v.files).length,t('files','个文件')]].map(([n,label])=>'<span><b>'+n+'</b> '+label+'</span>').join('')+'</div>':'')+
  '<div class="start"><button class="btn" '+(p?'data-project="'+i+'"':'data-page="3"')+'>'+(p?t('Open project','打开项目'):t('Connect an agent','接入 Agent'))+icon(7)+'</button>'+secondary+'</div></div><div class="tech">'+drawing(v)+'</div></article>'
 }
 function pathline(path){
@@ -219,7 +236,7 @@ function portfolio(){
  const tabs=[t('Active','进行中'),t('Starred','收藏'),t('Archived','已归档'),t('All','全部')]
  const links=[[5,1,t('References','本地资料'),data.documents.length],[2,2,t('Knowledge','工程知识'),(catalogState==='ready'?data.knowledge.length:'—')],[7,9,t('Deliveries','交付中心'),deliveries().filter(r=>!r.v.damaged).length]]
  const shortcuts='<div class="shortcuts">'+links.map(([page,i,label,n])=>'<button data-page="'+page+'"><span class="tile">'+icon(i)+'</span><b>'+label+'</b><small>'+n+'</small></button>').join('')+'</div>'
- return feature()+pathline(data.root)+'<p class="sub">'+t('Projects are saved and calculated on this device.','项目在本机保存和计算。')+'</p>'+(projects.length?shortcuts:guide())+(data.offline?'<div id="sharing">'+t('Offline snapshot. Open the local service for live sharing settings.','离线快照。请进入本地服务查看自动提交设置。')+'</div>':'<section id="sharing" aria-live="polite"></section>')+
+ return feature()+pathline(data.root)+'<p class="sub">'+t('Projects are saved on this device.','项目保存在本机。')+'</p>'+(projects.length?shortcuts:guide())+(data.offline?'<div id="sharing">'+t('Offline snapshot. Open the local service for live sharing settings.','离线快照。请进入本地服务查看自动提交设置。')+'</div>':'<section id="sharing" aria-live="polite"></section>')+
  '<div class="shelfTitle"><h2>'+t('Project gallery','项目画廊')+'<small>'+String(projects.length).padStart(2,'0')+'</small></h2><div class="find">'+searchIcon+'<input type="search" id="global" aria-label="'+t('Search workspace','检索工作区')+'" placeholder="'+t('Find designs, revisions or files','搜索项目、版本或文件')+'"></div></div><div class="start filters">'+tabs.map((x,i)=>'<button data-filter="'+i+'" aria-pressed="'+(i===filter)+'" class="btn '+(i===filter?'primary':'')+'">'+x+'</button>').join('')+'<small id="matches" aria-live="polite"></small></div><div id="results"></div>'
 }
 let filter=0
@@ -236,14 +253,14 @@ function listProjects(){
   const hits=[]
   if(q)p.versions.forEach((r,j)=>{
    const a=r.files.filter(n=>fname(n).toLowerCase().includes(q))
-   const caption='V'+r.number+' · '+(r.note||'')
+   const caption=['V'+r.number,r.tool,r.model,r.source,r.note].filter(Boolean).join(' · ')
    if(caption.toLowerCase().includes(q))hits.push('<button class="item" data-project="'+i+'" data-j="'+j+'">'+esc(caption)+'</button>')
    hits.push(...a.map(n=>anchor(r,n,'item','<small>V'+r.number+'</small>'+esc(fname(n)))))
   })
   if(!match&&!hits.length)return
   const tag=m.archived?t('Archived','已归档'):statusLabel(v)
   const actions=data.offline?'':'<div class="start"><button class="btn" data-op="name" data-i="'+i+'">'+t('Rename','重命名')+'</button><button class="btn" data-op="star" data-i="'+i+'">'+(m.star?t('Unstar','取消收藏'):t('Star','收藏'))+'</button><button class="btn" data-op="archived" data-i="'+i+'">'+(m.archived?t('Restore','恢复'):t('Archive','归档'))+'</button></div>'
-  rows.push([m.star?0:1,'<article class="projectRow"><button class="thumbnail canvas" aria-label="'+esc(m.name||title(p))+'" data-project="'+i+'">'+sketch(v)+'</button><div class="summary"><div class="row"><button class="projectName" data-project="'+i+'">'+(m.star?'★ ':'')+esc(m.name||title(p))+'</button><span class="badge">'+tag+'</span></div><p>'+esc(p.brief)+'</p><p class="sub">'+(p.selection?.target_id?esc(p.selection.target_id)+'　·　':'')+'V'+v.number+'　·　'+v.files.length+' '+t('files','个文件')+'　·　'+esc(v.created.slice(0,10))+'</p>'+actions+'</div></article>'+hits.join('')])
+  rows.push([m.star?0:1,'<article class="projectRow"><button class="thumbnail canvas" aria-label="'+esc(m.name||title(p))+'" data-project="'+i+'">'+sketch(v)+'</button><div class="summary"><div class="row"><button class="projectName" data-project="'+i+'">'+(m.star?'★ ':'')+esc(m.name||title(p))+'</button><span class="badge">'+tag+'</span></div><p>'+esc(p.brief)+'</p><p class="sub">'+(p.selection?.target_id?esc(p.selection.target_id)+'　·　':'')+'V'+v.number+'　·　'+(v.inputs||v.files).length+' '+t('files','个文件')+'　·　'+esc(v.created.slice(0,10))+'</p>'+actions+'</div></article>'+hits.join('')])
  })
  $('#matches').textContent=rows.length+' '+t('shown','项')
  $('#results').innerHTML=rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1]).join('')||'<section class="empty">'+icon(1)+(projects.length?t('No matching projects','暂无匹配项目')+'<button class="btn" id="showAll">'+t('Clear filters','清除筛选')+'</button>':t('Your first project will appear here after you connect an agent.','接入 Agent 并创建设计后，第一个项目会显示在这里。'))+'</section>'
@@ -329,7 +346,8 @@ function render(){
  else if(page===7)html+='<input type="search" id="findDelivery" aria-label="'+t('Search deliveries','搜索交付')+'" placeholder="'+t('Find a project, revision or file','搜索项目、版本或文件')+'"><div id="results"></div>'
  else if(page===6)html+=contribution()
  else if(page===5)html+=references()
- else if(!p&&page<2)html+='<section><h2>'+t('Your first design','开始第一个项目')+'</h2><p>'+t('Ask your agent to design panel furniture. Include the available space, use and preferred finish. Refresh this page after the first proposal.','在 Agent 中描述可用空间、家具用途和喜欢的材质。生成首个方案后刷新本页。')+'</p><button class="btn primary" data-page="3">'+labels[3]+'</button></section>'
+ else if(!p&&page<2)html+='<section><h2>'+t('Your first design','开始第一个项目')+'</h2><p>'+t('Describe your design to the agent. Choose free modeling or a structured engineering project. Refresh after the first save.','告诉 Agent 你想设计什么，可自由建模或创建结构化工程项目。首次保存后刷新此页。')+'</p><button class="btn primary" data-page="3">'+labels[3]+'</button></section>'
+ else if(p?.open_design&&page<2)html+=openPage(p,v)
  else if(page===0)html+=pathline(p.folder)+home(p,v)
  else if(page===3)html+='<section><h3>'+t('Local files','本地文件')+'</h3><pre>'+esc(data.storage)+'</pre><p>'+t('Start the plugin again to restart the viewer after 30 minutes of inactivity. Keep this folder and the local address private.','闲置 30 分钟后服务自动退出，再次运行插件即可启动。请勿分享工作区目录或本机访问地址。')+'</p><h2>MCP · stdio</h2><p>'+t('Use one native plugin or import the settings below.','选择原生插件或导入以下配置，二者选一。')+'</p><pre>'+esc(data.config?JSON.stringify(data.config,null,2):t('For stdio settings, open the local index.html generated by Start.','原生插件可直接使用。需要 stdio 配置时，请打开 Start 生成的本地 index.html。'))+'</pre></section>'
  else html+=(page===2?invitation():'')+'<input aria-label="'+t('Search','搜索')+'"  placeholder="'+(page===2?t('Search knowledge','检索知识'):t('Filter files','筛选文件'))+' · '+(page===2?(catalogState==='ready'?data.knowledge.length:'…'):v.files.length)+'"><div id="results"></div>'
@@ -338,7 +356,7 @@ function render(){
  else if(page===7){$('#findDelivery').oninput=listDeliveries;listDeliveries()}
  else if(page===6)fieldInit()
  else if(page===5){$('input').oninput=listDocs;listDocs();importer()}
- else if(page===0&&p)bindMeasurements(p,v)
+ else if(page===0&&p&&!p.open_design)bindMeasurements(p,v)
  else if($('input')){$('input').oninput=search;search()}
  if($('#choose'))$('#choose').onchange=e=>{pid=+e.target.value;rev=0;render()}
  if($('#versions'))$('#versions').onchange=e=>{rev=+e.target.value;render()}
