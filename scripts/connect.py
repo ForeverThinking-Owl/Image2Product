@@ -1,4 +1,5 @@
 """Installer-only host setup. Never execute commands from an existing profile."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -49,11 +50,8 @@ def read(file):
 
 
 def replace(file, original, body):
-    if original == body:
-        return {}
     safe_dir(file.parent)
     file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    backup = {}
     with tempfile.NamedTemporaryFile(dir=file.parent, delete=False) as stream:
         tmp = Path(stream.name)
         stream.write(body)
@@ -62,20 +60,32 @@ def replace(file, original, body):
     try:
         require(read(file) == original, "CONFIG_CHANGED")
         if original is None:
-            # Publish without replacing a profile created by another process.
             os.link(tmp, file)
         else:
-            with tempfile.NamedTemporaryFile(dir=file.parent, prefix=file.name+".i2p-",
-                                             suffix=".bak", delete=False) as copy:
-                copy.write(original)
-                copy.flush()
-                os.fsync(copy.fileno())
-                backup["backup"] = copy.name
-            require(read(file) == original, "CONFIG_CHANGED")
             os.replace(tmp, file)
-        return backup
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def publish(changes):
+    """Restore only files this setup still owns if a later write fails."""
+    written = []
+    try:
+        for file, before, after in changes:
+            if before == after:
+                continue
+            replace(file, before, after)
+            written.append((file, before, after))
+            require(read(file) == after, "CONFIG_CHANGED")
+    except BaseException:
+        for file, before, after in reversed(written):
+            if read(file) != after:
+                continue
+            if before is None:
+                file.unlink()
+            else:
+                replace(file, after, before)
+        raise
 
 
 def probe(server, index):
@@ -123,15 +133,25 @@ def update_binding(old, server):
     require(isinstance(old, dict) and old.get("type", "stdio") == "stdio" and
             not set(old).intersection(("url","httpUrl","serverUrl")))
     args, env = old.get("args"), old.get("env", {})
-    require(isinstance(args, list) and len(args)==2 and args[1]=="project-mcp" and
+    settings = {"I2P_CORE_URL","I2P_CORE_SHA256","I2P_CORE_MODE","I2P_CAD_MODE","I2P_CAD_PYTHON"}
+    require(isinstance(args,list) and len(args) in (2,4) and args[-1]=="project-mcp" and
             isinstance(args[0],str) and Path(args[0]).is_absolute() and
             Path(str(old.get("command",""))).name.lower() in ("node","node.exe") and
-            isinstance(env, dict) and not set(env)-set(server["env"])-{"I2P_OFFLINE","I2P_LOCAL_WEB","I2P_PYTHON"})
+            isinstance(env,dict) and not set(env)-set(server["env"])-settings-{"I2P_OFFLINE","I2P_LOCAL_WEB","I2P_PYTHON"})
     script = Path(args[0])
-    require(script.parts[-3:] == ("image2project","scripts","image2project.mjs"))
     home = Path(server["env"]["I2P_HOME"])
-    require("cwd" not in old and (script == Path(server["args"][0]) or
-            (script.is_relative_to(home/"Runtime"/"plugins") and "image2project-plugin" in script.parts)))
+    runtime = home/"Runtime"
+    require("cwd" not in old and ".." not in script.parts)
+    if len(args)==4:
+        require(server["env"]["I2P_CONNECTOR"]=="workbuddy" and script==runtime/"workbuddy.mjs"
+                and re.fullmatch(r"[0-9][a-z0-9.-]*-[a-f0-9]{12}",args[1])
+                and re.fullmatch("[a-f0-9]{64}",args[2]))
+    else:
+        require(script.parts[-5:]==("image2project-plugin","skills",NAME,"scripts","image2project.mjs")
+                and script.parents[5]==runtime/"plugins")
+    for key in sorted(settings.intersection(env)):
+        require(isinstance(env[key],str))
+        server["env"].setdefault(key,env[key])
     for key in ("I2P_HOME","I2P_WORKSPACE","I2P_RUNS_ROOT"):
         require(key not in env or env[key] == server["env"].get(key))
     for key, restrictive in (("I2P_OFFLINE","1"),("I2P_LOCAL_WEB","0")):
@@ -174,7 +194,7 @@ def patch(text, fields, value):
 def json_config(raw, host, server, plugin):
     doc = parse(raw or b"{}")
     require(isinstance(doc, dict))
-    before = json.dumps(doc, allow_nan=False)
+    before = json.dumps(doc, sort_keys=True, allow_nan=False)
     if host == "pi":
         require(NAME not in doc.get("mcpServers", {}),"DUPLICATE_CONNECTOR")
         packages = doc.setdefault("packages", [])
@@ -194,13 +214,18 @@ def json_config(raw, host, server, plugin):
     else:
         servers = doc.setdefault("mcpServers", {})
         require(isinstance(servers,dict))
-        require(not any(k!=NAME and (k.lower()==NAME or "image2project.mjs" in str(v.get("args","")))
-                        for k,v in servers.items() if isinstance(v,dict)), "DUPLICATE_CONNECTOR")
+        for key, entry in servers.items():
+            if key == NAME or not isinstance(entry, dict):
+                continue
+            args = entry.get("args", [])
+            duplicate = host == "workbuddy" and isinstance(args,list) and args[:1] == server["args"][:1]
+            require(key.lower()!=NAME and "image2project.mjs" not in str(args) and not duplicate,
+                    "DUPLICATE_CONNECTOR")
         if NAME in servers:
             merged = update_binding(servers[NAME],server)
             server.update(merged)
         servers[NAME] = server
-    if before == json.dumps(doc,allow_nan=False):
+    if before == json.dumps(doc,sort_keys=True,allow_nan=False):
         return raw
     if raw:
         fields = ["packages"] if host=="pi" else ["mcpServers",NAME]
@@ -267,39 +292,20 @@ def deepseek(profile, package, check, launcher):
     return "installed"
 
 
-def workbuddy_guides(profile,plugin,check,report):
-    """Install instructions only. A profile's old script tree is never a runtime."""
-    src = plugin/"skills"/NAME
-    dest = profile/"skills"/NAME
-    files = ("references/workflow.md","SKILL.md")
-    new = {name:read(src/name) for name in files}
-    require(all(new.values()),"MISSING_GUIDE")
-    current = {name:read(dest/name) for name in files}
-    if current==new:
-        report["skill"] = "unchanged"
-        return
-    # A recognizable prior installation may be upgraded. Preserve user-authored files.
-    for name,body in current.items():
-        if body is None or new[name]==body:
-            continue
-        known = False
-        for sibling in plugin.parent.parent.iterdir():
-            old = sibling/plugin.name/"skills"/NAME/name
-            if old.resolve()==old and old.is_file() and read(old)==body:
-                known = True
-                break
-        require(known,"CUSTOM_SKILL")
-    if check:
-        report["skill"] = "needs_setup"
-        return
-    for name,body in new.items():
-        target = dest/name
-        if current[name]!=body:
-            backup = replace(target,current[name],body)
-            if backup:
-                report.setdefault("skill_backups",[]).append(backup["backup"])
-        require(read(target)==body,"CONFIG_CHANGED")
-    report["skill"] = "updated"
+def workbuddy_guides(profile, plugin, managed, changes):
+    """A matching installation receipt is the only authority to replace different content."""
+    hashes = {}
+    require(isinstance(managed,dict),"CUSTOM_SKILL")
+    for name in ("references/workflow.md","SKILL.md"):
+        source = read(plugin/"skills"/NAME/name)
+        require(source,"MISSING_GUIDE")
+        dest = profile/"skills"/NAME/name
+        current = read(dest)
+        hashes[name] = hashlib.sha256(source).hexdigest()
+        if current != source:
+            require(current is None or managed.get(name)==hashlib.sha256(current).hexdigest(),"CUSTOM_SKILL")
+            changes.append((dest,current,source))
+    return hashes
 
 
 def run(spec, report):
@@ -311,34 +317,53 @@ def run(spec, report):
     server["env"]["I2P_PYTHON"] = sys.executable
     server["env"]["I2P_CONNECTOR"] = host
     check = spec["check"]
-    report["stage"] = "self_test"
-    report["mcp"], config = probe(server,spec["index"])
     report["stage"] = "host_profile"
     safe_dir(file.parent)
-    if host == "dsh":
-        status = deepseek(file.parent,plugin.parent/"dsh-image2project",check,spec.get("launcher"))
-    else:
+    if host != "dsh":
         raw = read(file)
         if host == "workbuddy":
             server.update(type="stdio")
         body = codex_config(raw,server) if host=="codex" else json_config(raw,host,server,plugin)
-        if host=="workbuddy":
-            workbuddy_guides(file.parent,plugin,check,report)
-        if raw==body:
-            status = "needs_setup" if report.get("skill")=="needs_setup" else "unchanged"
-        elif check:
-            status = "needs_setup"
-        else:
-            report.update(replace(file,raw,body))
-            status = "updated" if raw is not None else "installed"
+    # Exercise the effective settings, including operator pins preserved during upgrade.
+    report["stage"] = "self_test"
+    report["mcp"], config = probe(server,spec["index"])
+    receipt = config/(".setup-"+host+".json")
+    prior = read(receipt)
+    saved = parse(prior) if prior is not None else {}
+    require(isinstance(saved,dict),"INVALID_RECEIPT")
+    state = dict(build=spec["build"])
+    changes = []
+    if host == "dsh":
+        status = deepseek(file.parent,plugin.parent/"dsh-image2project",check,spec.get("launcher"))
+    else:
+        report["stage"] = "host_profile"
+        if host == "workbuddy":
+            state["guides"] = workbuddy_guides(file.parent,plugin,saved.get("guides",{}),changes)
+            report["skill"] = ("needs_setup" if check else "updated") if changes else "unchanged"
+        status = "unchanged"
+        if "backup" in saved:
+            state["backup"] = saved["backup"]
+        if raw!=body or changes:
+            status = "needs_setup" if check else "installed" if raw is None else "updated"
+        if not check and raw!=body:
+            if raw is not None:
+                backup = file.with_name(file.name+".i2p-previous.bak")
+                previous = read(backup)
+                require(previous is None or hashlib.sha256(previous).hexdigest()==saved.get("backup"),
+                        "CUSTOM_BACKUP")
+                changes.insert(0,(backup,previous,raw))
+                state["backup"] = hashlib.sha256(raw).hexdigest()
+                report["backup"] = str(backup)
+            changes.append((file,raw,body))
     if server.get("disabled") is True or server.get("enabled") is False:
         report["disabled"] = True
     report.update(profile=status, offline=server["env"].get("I2P_OFFLINE")=="1")
-    if not check:
-        report["stage"] = "local_receipt"
-        with tempfile.NamedTemporaryFile(dir=config,delete=False) as stream:
-            stream.write(json.dumps(dict(build=spec["build"],at=int(time.time()*1000))).encode())
-        os.replace(stream.name,config/(".setup-"+host+".json"))
+    if not check and (changes or status!="unchanged" or state!={k:v for k,v in saved.items() if k!="at"}):
+        state["at"] = int(time.time()*1000)
+        changes.append((receipt,prior,json.dumps(state,sort_keys=True).encode()))
+        publish(changes)
+    report["local_settings"] = {key:value for key,value in server["env"].items()
+                                if key in ("I2P_CORE_URL","I2P_CORE_SHA256","I2P_CORE_MODE","I2P_LOCAL_WEB")}
     report["stage"] = "complete"
 
 

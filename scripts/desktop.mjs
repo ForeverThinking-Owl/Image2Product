@@ -25,8 +25,24 @@ export async function desktopSource(dist) {
   const payload=JSON.stringify({version,files,blobs,client})
   const installer=await fs.readFile(new URL('./install-local.mjs',import.meta.url),'utf8')
   const hosts=await fs.readFile(new URL('./agent-install.mjs',import.meta.url),'utf8')
+  // Keep the host command stable. It still carries the exact release and digest for review.
+  const bridge = [
+    "import fs from 'node:fs/promises'",
+    "import path from 'node:path'",
+    "import {fileURLToPath,pathToFileURL} from 'node:url'",
+    "import {createHash} from 'node:crypto'",
+    clientDigest.toString(),
+    "const [release,pin,mode,...extra]=process.argv.slice(2)",
+    "if(!/^[0-9][a-z0-9.-]*-[a-f0-9]{12}$/.test(release)||!/^[a-f0-9]{64}$/.test(pin)||mode!=='project-mcp'||extra.length)throw Error('Invalid connector arguments')",
+    "const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'plugins',release,'image2project-plugin','skills','image2project','scripts')",
+    "if(await fs.realpath(root)!==root||await clientDigest(root)!==pin)throw Error('Check the installed Image2Project release')",
+    "const entry=path.join(root,'image2project.mjs')",
+    "process.argv.splice(1,4,entry,mode)",
+    "await import(pathToFileURL(entry).href)"
+  ].join('\n')+'\n'
   const connector=await fs.readFile(new URL('./connect.py',import.meta.url),'utf8')
   return installer.replace('/*INSTALLATION*/null',()=>installation.toString())
     .replace('/*HOSTS*/',()=>hosts.replace('/*CONNECT*/null',()=>JSON.stringify(connector)))
+    .replace('/*BRIDGE*/null',()=>JSON.stringify(bridge))
     .replace('/*BUNDLE*/null',()=>payload)
 }

@@ -34,6 +34,12 @@ node Image2Project-G44.mjs --check workbuddy
 
 Use --no-open with --connect when no browser is available. A normal install opens the workspace. --detect checks for profile directories. --check requires the same installed build, refreshes the local workspace and compares the host configuration without editing it. Both --connect and --check perform an isolated offline stdio handshake, tool discovery and workspace call. The Pi and DSH host integrations themselves use native tools. Leave trust, compatibility approvals and disabled connectors to the user.
 
+## Independent upgrade
+
+Keep the verified installer and its digest outside the source checkout. Verify the new installer and run the same connect command against the same installation home. The WorkBuddy command uses Runtime/workbuddy.mjs with a visible release directory name and the complete client digest as arguments. The launcher checks the installed scripts before starting MCP. A different release can require new host approval. The installer never grants trust or re-enables a disabled connector.
+
+Run the check command again. A repeated connection with unchanged settings reuses the same build and profile. An unavailable Core leaves calculation pending. Set I2P_CORE_URL and the approved I2P_CORE_SHA256 explicitly to change services. Existing values are retained when omitted. Keep workspace data separate. For recovery reconnect a verified compatible installer with the same launcher contract. For installations predating that contract restore the reviewed original profile and matching instructions before restarting the host.
+
 ## Live session acceptance
 
 Use WorkBuddy with DeepSeek for the first image-to-design acceptance run. Confirm that the host can see the attachment and record the actual model label. Test additional hosts separately with the same inputs. The installer configures the connector and its guidance. It never selects a model or authorizes a task.
@@ -46,12 +52,12 @@ Use WorkBuddy with DeepSeek for the first image-to-design acceptance run. Confir
 
 ## WorkBuddy version checks
 
-The WorkBuddy connector checks the shared SKILL.md and references/workflow.md alongside the MCP profile. Connect installs these instructions and backs up changed copies that match an installed package. Custom files are preserved. Check reports a mismatch without updating the host. Only the MCP connector loads the runtime. Do not execute scripts left under the host skill directory.
+The WorkBuddy connector checks the shared SKILL.md and references/workflow.md alongside the MCP profile. Connect records the hashes of the two managed instructions under Config. Upgrades compare the current files with this receipt without scanning prior installations. If a file differs and no receipt proves ownership, setup stops before changing the profile. Preserve any custom instructions and reconcile them with the new package. Check reports a mismatch without updating the host. Only the MCP connector loads the runtime. Do not execute scripts left under the host skill directory.
 
 Use `--check workbuddy` after the first tool call. Compare `expected_build` with the observed session. A `last_other_build` identifies an older observation, which can remain even after a successful profile update. Finish any active tasks, quit using the About menu, reopen the app and check Custom Connectors. If the app requests renewed trust, review the connector locally before continuing. Open a fresh task, call the workspace action and check the observation again. A local self-test alone does not establish a live host connection.
 
 ## Troubleshooting and privacy
 
-Existing custom entries and invalid files require review. The installer saves a private .bak beside any JSON or TOML file it replaces. Keep backups private, as they can contain other connectors' settings. DSH manages its own profile through its bundled command. For a nonstandard DSH installation set I2P_DSH_CLI to the absolute path of the Desktop resources/runtime/cli/bin/dsh command (dsh.cmd on Windows). Avoid installing a native plugin and MCP connector together in the same host.
+Existing custom entries and invalid files require review. The installer keeps one private .i2p-previous.bak beside each replaced JSON or TOML profile. It will not replace an unrecognized or edited backup. Keep backups private, as they can contain other connectors' settings. DSH manages its own profile through its bundled command. For a nonstandard DSH installation set I2P_DSH_CLI to the absolute path of the Desktop resources/runtime/cli/bin/dsh command (dsh.cmd on Windows). Avoid installing a native plugin and MCP connector together in the same host.
 
 Setup checks the selected host and preserves unrelated settings. It leaves unrecognized bindings untouched. Projects, reviews and measurements stay on this computer. Optional field sharing starts disabled. Set I2P_OFFLINE=1 to pause field submissions. Native hosts inherit their own environment.

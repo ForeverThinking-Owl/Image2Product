@@ -85,6 +85,7 @@ async function connect(host,locations,entry,python,env,check){
   }
   try{
     const server=cli(['mcp-config','--project']).mcpServers.image2project
+    if(host==='workbuddy')server.args=[locations.launcher,path.basename(path.dirname(locations.plugin)),bundle.client,'project-mcp']
     const index=path.join(server.env.I2P_WORKSPACE,'index.html')
     const build=bundle.client.slice(0,12)
     const spec={host,target,server,index,build,plugin:locations.plugin,check,launcher:host==='dsh'?launcher():undefined}
@@ -100,12 +101,15 @@ async function connect(host,locations,entry,python,env,check){
         DSH_ADD_FAILED:'Fully exit Desktop. Check plugin compatibility and the profile lock before retrying.',
         DSH_VERIFY_FAILED:'Check the desktop plugin list before retrying. The installation could not be confirmed.',
         CUSTOM_SKILL:'The existing Image2Project skill has local changes. Preserve it and reconcile SKILL.md and references/workflow.md before reconnecting.',
+        CUSTOM_BACKUP:'Preserve the edited .i2p-previous.bak separately before reconnecting.',
         CUSTOM_CONFIG:'Existing custom configuration preserved. Review only the Image2Project entry.',
         CODEX_NEEDS_PYTHON_311:'Select Python 3.11 or newer with I2P_PYTHON to validate TOML.',
         CONFIG_CHANGED:'The host changed its settings. Close its settings editor and retry.'
       }[report.error]||'Review the reported stage and error. Do not replace the host configuration.'
       return report
     }
+    Object.assign(env,report.local_settings)
+    delete report.local_settings
     if(report.offline)env.I2P_OFFLINE='1'
     const view=check?cli(['workspace']).workspace:cli(['local',...(options['no-open']?[]:['--open'])])
     report.index=view.index

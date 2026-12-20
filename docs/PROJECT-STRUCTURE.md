@@ -199,7 +199,7 @@ Use a clean checkout. For a verified export without Git metadata, supply I2P_CLI
 
 ~~~sh
 npm run release -- --out "$OUTPUT"
-npm run release:verify -- --out "$OUTPUT" --verify "$RECEIPT_SHA256"
+npm run release:verify -- "$RECEIPT_SHA256" --out "$OUTPUT"
 ~~~
 
 The output contains client/ and RELEASE.json. Retain the printed receipt SHA-256 independently. Verification checks that digest, the manifest, the calculation protocol, the installer and every package file without running transferred code. Check first launch, host registration, offline calculations, project isolation, measurements, review, export and tamper rejection before distributing. Release staging never publishes or deploys.

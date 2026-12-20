@@ -1,6 +1,6 @@
 # Image2Project
 
-Image2Project is an AI industrial design assistant delivered as a local plugin for a host agent. Its first goal is to turn one selected subject in a reference photo into an editable manufacturing proposal that a user can understand and a maker can assess, quote and refine. The host interprets a reference image, proposes a new design and reviews the result. The desktop supports panel furniture delivery and compares support structures for horizontal surfaces. A selected construction can become an editable solid model for a local 3D, drawing, BOM and CAD review. Full freeform furniture delivery remains an MVP target. Version `0.64.0-alpha.3` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
+Image2Project is an AI industrial design assistant delivered as a local plugin for a host agent. Its first goal is to turn one selected subject in a reference photo into an editable manufacturing proposal that a user can understand and a maker can assess, quote and refine. The host interprets a reference image, proposes a new design and reviews the result. The desktop supports panel furniture delivery and compares support structures for horizontal surfaces. A selected construction can become an editable solid model for a local 3D, drawing, BOM and CAD review. Full freeform furniture delivery remains an MVP target. Version `0.64.0-alpha.4` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
 
 ## What to commit
 

@@ -67,6 +67,23 @@ try{
 const plugin=path.join(root,'image2project-plugin')
 const entry=path.join(plugin,'skills/image2project/scripts/image2project.mjs')
 const locations={plugin,dsh:path.join(root,'dsh-image2project')}
+if(target==='workbuddy'){
+  const bridge=/*BRIDGE*/null
+  const file=path.join(runtime,'workbuddy.mjs')
+  if(!checking){
+    // Publish only if absent. Never overwrite a customized launcher.
+    const stage=await fs.mkdtemp(path.join(runtime,'.bridge-'))
+    try{
+      const source=path.join(stage,'entry')
+      await fs.writeFile(source,bridge,{flag:'wx',mode:0o600})
+      await fs.link(source,file).catch(error=>{if(error.code!=='EEXIST')throw error})
+    }finally{await fs.rm(stage,{force:true,recursive:true})}
+  }
+  const info=await fs.lstat(file)
+  if(!info.isFile()||info.nlink!==1||info.size!==Buffer.byteLength(bridge)||await fs.readFile(file,'utf8')!==bridge)
+    throw Error('Unexpected WorkBuddy launcher. Preserve local edits and inspect the installation.')
+  locations.launcher=file
+}
 if(!target){
   console.log(JSON.stringify(locations,null,2))
   const result=spawnSync(process.execPath,[entry,'local',...(options['no-open']?[]:['--open'])],{stdio:'inherit',env})
