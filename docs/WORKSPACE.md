@@ -9,7 +9,7 @@ node Image2Project-G44.mjs --setup
 
 Compare the installer SHA-256 with the trusted receipt first. Use --version or --verify without writing files or opening the browser. The installer verifies the desktop files and opens the local workspace. Run it again to reopen it. Use --no-open to print local paths. Install Node 20+ and Python 3.10+. The host supplies its own model.
 
-The desktop saves projects locally. Calculations use the registered local Core service on demand. I2P_CORE_URL overrides registration. Without either, use the external service on port 8765. On CHECK_CORE, check the environment before retrying. Never register a launcher from project data. STEP requires its CAD option. PDF and DXF require local drawing libraries. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
+The desktop saves projects locally. Use the independent calculation endpoint configured by the operator (I2P_CORE_URL or loopback port 8765). Workspace availability and calculation readiness are separate. On CHECK_CORE or calculation.status PENDING, keep draft work local, explain what is unavailable and recheck the environment before retrying. Never run a service launcher or claim an unchecked result. STEP requires the CAD capability. PDF and DXF require local drawing libraries. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
 
 Use --setup for a host selection menu, --detect for profile hints or --connect followed by one authorized application ID (workbuddy, pi, dsh, qwen, claude-desktop, codex). Run --check with the same ID to compare settings and repeat local self-tests. The installer saves backups next to edited settings. Keep them private. The desktop shows the most recent local registration or request, with a timestamp. A saved profile may still need trust or a host reload. The standalone local command does not edit agent profiles.
 
@@ -64,7 +64,7 @@ New Windows installations prefer an empty, writable `D:\Image2Project` and other
 | `Runtime/plugins` | Verified plugin versions. Node and Python are host prerequisites. |
 | `Workspace/index.html` | Local home page |
 | `Workspace/Projects` | Product revisions, deliveries and inspection evidence |
-| `Workspace/Knowledge` | Versioned catalog copies and the private field notebook |
+| `Workspace/Knowledge` | Private field notebook and project-specific engineering rules. Live math records are read through the calculation API |
 | `Workspace/Resources` | Local references |
 | `Config` | Installer-generated MCP settings and connection receipts |
 

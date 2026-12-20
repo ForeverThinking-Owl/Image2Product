@@ -27,7 +27,7 @@ Cloud is optional. A local project requires no project upload, remote review, mo
 
 ## Service boundaries
 
-The host calls Image2Project through MCP or a native adapter. Image2Project owns the editable Product IR, the revision journal and invalidation of dependent results. It calls an independent Core over loopback HTTP. Cloud is optional. Each repository builds without the other two checkouts.
+The host calls Image2Project through MCP or a native adapter. Image2Project owns the editable Product IR, the revision journal and invalidation of dependent results. It calls an independent Core over loopback HTTP. Cloud is optional. Each repository builds and starts without the other two checkouts. Cross-product traffic uses only published MCP or HTTP contracts. Each service owns its process and configuration. Consumers do not read peer registries, import code, spawn peers or exchange files through shared directories. The host and desktop can inspect local records during an outage. New calculation evidence requires a live, verified response.
 
 Core provides numerical kernels, quantitative checks and fixed geometry workers. It receives structured inputs and returns results with their units, method and engine identity. It never opens a project journal or invokes an agent.
 

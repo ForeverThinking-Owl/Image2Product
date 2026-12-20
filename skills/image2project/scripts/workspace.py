@@ -1,4 +1,4 @@
-"""Loopback-only workspace manager for a single local user's Core data."""
+"""Loopback-only workspace manager for a single local user's project data."""
 import csv
 import json
 import hashlib
@@ -13,9 +13,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import unquote
 
-ROOT, RUNS, CORE = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
+ROOT, RUNS, SCRIPTS = (Path(x).resolve(strict=True) for x in sys.argv[1:4])
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from library import packaged_scripts, Projects, project_parent, directory, read, atomic, review_file
+from core_client import CalculationError, knowledge_catalog
+from library import Projects, project_parent, directory, read, atomic, review_file
 import collaborative_review as joint
 import local_consent
 from design_target import apply_solid_goals
@@ -29,7 +30,6 @@ os.umask(0o077)
 CONFIG, DOCS, NOTEBOOK = (Path(x).resolve(strict=True) for x in sys.argv[6:9])
 if DOCS.name not in ("Resources","Documents") or directory(ROOT,DOCS.name)!=DOCS:
     raise ValueError("Invalid reference directory")
-KNOWLEDGE_DIR = directory(ROOT,"Knowledge")
 LABELS = ROOT/"catalog.json"
 INDEX = ROOT/"index.html"
 SESSION = ROOT/".workspace-session"
@@ -46,13 +46,6 @@ def workspace_template():
     return template
 
 
-CATALOG = packaged_scripts()/"catalog.json"
-# Publish a versioned reference copy without replacing user notes or trusting edits.
-catalog_bytes = CATALOG.read_bytes()
-KNOWLEDGE = json.loads(catalog_bytes)["entries"]
-reference = KNOWLEDGE_DIR/("catalog-"+hashlib.sha256(catalog_bytes).hexdigest()[:16]+".json")
-if not os.path.lexists(reference):
-    atomic(reference,catalog_bytes)
 TYPES = {"html":"text/html", "csv":"text/plain", "json":"application/json", "pdf":"application/pdf",
          "svg":"image/svg+xml", "glb":"model/gltf-binary", "step":"application/step", "dxf":"application/dxf",
          "png":"image/png", "jpg":"image/jpeg", "webp":"image/webp","jpeg":"image/jpeg","txt":"text/plain","md":"text/plain","stp":"application/step"}
@@ -339,7 +332,7 @@ def connections():
 
 def render(url, offline=False):
     projects, files, skipped = snapshot()
-    data = dict(language=LANGUAGE,projects=projects,knowledge=KNOWLEDGE,skipped=skipped,live=url,
+    data = dict(language=LANGUAGE,projects=projects,knowledge=[],skipped=skipped,live=url,
                 root=str(ROOT),storage=str(RUNS),offline=offline)
     data["connections"] = connections()
     data["documents"] = documents(files)
@@ -458,6 +451,13 @@ class Handler(BaseHTTPRequestHandler):
             if key in ("","index.html"):
                 body,s.assets = render(s.url)
                 mime = "text/html; charset=utf-8"
+            elif key=="knowledge":
+                try:
+                    catalog = knowledge_catalog()
+                except CalculationError:
+                    return self.respond(503, b'{"status":"PENDING"}', "application/json")
+                body = json.dumps(dict(version=catalog["catalog_version"], entries=catalog["entries"])).encode()
+                mime = "application/json"
             elif key=="connections":
                 body=json.dumps(connections()).encode()
                 mime="application/json"
@@ -501,7 +501,8 @@ class Local(HTTPServer):
 
 def background():
     # Reuse only a viewer with the same code and outbound policy.
-    policy=hashlib.sha256(json.dumps([str(CORE),os.environ.get("I2P_OFFLINE")]).encode()).hexdigest()
+    keys = ("I2P_OFFLINE", "I2P_CORE_URL", "I2P_CORE_SHA256", "I2P_CORE_MODE")
+    policy = hashlib.sha256(json.dumps([str(SCRIPTS), *map(os.getenv, keys)]).encode()).hexdigest()
     # An OS lock disappears automatically when a host kills the viewer.
     lock = (ROOT/".workspace.lock").open("a+b")
     try:

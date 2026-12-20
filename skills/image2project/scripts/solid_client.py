@@ -8,16 +8,19 @@ from core_client import configured, digest, valid_hash, require
 from library import sha
 
 EVIDENCE = "i2p-solid-evidence/1"
+PANEL = ("/api/v2/cad/solids", "i2p-panel-solids/2")
+PROFILE = ("/api/v2/cad/profiles", "i2p-profile-solids/2")
 WORKERS = {
-    "i2p-panel-solids/1": {"component_engine.py","fitting_engine.py","structure_engine.py"},
-    "i2p-profile-solids/1": {"profile_worker.py","structure_engine.py"},
+    PANEL[1]: {"component","fitting","structure"},
+    PROFILE[1]: {"profile","structure"},
 }
 
 
-def capabilities(endpoint,protocol):
+def capabilities(endpoint,protocol,client=None):
     require(os.environ.get("I2P_CAD_MODE","http")=="http","CORE_INVALID_CONFIGURATION")
-    client = configured()
-    client.connect()
+    if client is None:
+        client = configured()
+        client.connect()
     caps = client.request(endpoint)
     workers = caps.get("workers")
     require(caps.get("protocol")==protocol and isinstance(workers,dict) and set(workers)==WORKERS[protocol]

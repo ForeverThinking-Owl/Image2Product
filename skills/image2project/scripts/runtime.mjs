@@ -1,4 +1,4 @@
-// Extend a private copy of the pinned Core tool schemas with desktop-only project actions.
+// Extend the desktop project tool schemas with desktop-only project actions.
 import {fileURLToPath} from 'node:url'
 import {localPaths,refresh,workspaceAccess,fieldTool,capture,observer} from './local.mjs'
 import {tools,project} from './project.mjs'

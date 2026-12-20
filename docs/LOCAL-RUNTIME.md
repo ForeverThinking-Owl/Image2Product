@@ -1,6 +1,6 @@
 # Desktop execution
 
-Use Node 20+ and Python 3.10+ with SQLite. The plugin contains the desktop workflow, project storage, rendering adapters and offline viewer. Build from source with the pinned Three.js package. Register the separate Core installation once with `python -IB engine/domain/calculate.py --register` for on-demand startup. An explicit I2P_CORE_URL selects an external listener. Without either, the client uses port 8765. See [service lifecycle and recovery](PROJECT-STRUCTURE.md#local-core-calculations). The workspace and saved revisions remain local.
+Use Node 20+ and Python 3.10+ with SQLite. The plugin contains the desktop workflow, project storage, rendering adapters and offline viewer. Build from source with the pinned Three.js package. Run Core separately and select its HTTP listener with `I2P_CORE_URL` (default `http://127.0.0.1:8765`). See [service lifecycle and recovery](PROJECT-STRUCTURE.md#local-core-calculations). The workspace and saved revisions remain local.
 
 ## First connection
 
@@ -10,7 +10,7 @@ Use project_id recent with optional search to find a name, label or ID. Review t
 
 ## Optional CAD
 
-For STEP and GLB start Core with the extra option `--cad-python` followed by the absolute path of an approved CadQuery interpreter. To write PDF and DXF, set I2P_CAD_PYTHON for the client to an interpreter with ReportLab and ezdxf. The same interpreter can serve both roles. Confirm the displayed design before export. Verify the manifest, audit and EXPORTED state. No digital review releases production.
+For STEP and GLB use a service that advertises both CAD v2 protocols. To write PDF and DXF, set I2P_CAD_PYTHON for the client to an interpreter with ReportLab and ezdxf. The same interpreter can serve both roles. Confirm the displayed design before export. Verify the manifest, audit and EXPORTED state. No digital review releases production.
 
 ## Ownership and privacy
 

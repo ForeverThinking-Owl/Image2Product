@@ -103,15 +103,19 @@ def probe(server, index):
     require(not call.get("isError") and result.get("ok") and result.get("execution") == "local" and
             result["workspace"]["index"] == index and Path(index).is_file(), "MCP_WORKSPACE")
     status = probe_result.get("structuredContent", {})
-    require(status.get("ok") and status.get("execution")=="local" and status.get("workspace_writable")
-            and status.get("engineering")=="local" and status.get("storage")=="local","LOCAL_CORE_FAILED")
+    require(not probe_result.get("isError") and status.get("ok") and status.get("execution")=="local"
+            and status.get("workspace_writable") and status.get("engineering")=="local"
+            and status.get("storage")=="local", "MCP_ENVIRONMENT")
     calculation = status.get("calculation", {})
-    require(calculation.get("status") == "READY" and calculation.get("api") == "i2p-calculation/1"
-            and calculation.get("mode") == "http" and calculation.get("lifecycle") in ("managed", "external")
-            and re.fullmatch("[0-9a-f]{64}", calculation.get("engine_sha256", "")), "LOCAL_CORE_FAILED")
+    require(calculation.get("mode") == "http" and calculation.get("lifecycle") == "external", "MCP_ENVIRONMENT")
+    if calculation.get("status") == "READY":
+        require(calculation.get("api") == "i2p-calculation/1" and
+                re.fullmatch("[0-9a-f]{64}", calculation.get("engine_sha256", "")), "MCP_ENVIRONMENT")
+    else:
+        require(calculation.get("status") == "PENDING" and calculation.get("error")
+                and status.get("next") == "CHECK_CORE", "MCP_ENVIRONMENT")
     return dict(protocol=init["protocolVersion"], tools=sorted(TOOLS), workspace=index,
-                local_core=calculation["engine_sha256"], calculation=calculation,
-                cad=status["cad"]), Path(result["workspace"]["config"])
+                calculation=calculation, cad=status["cad"]), Path(result["workspace"]["config"])
 
 
 def update_binding(old, server):

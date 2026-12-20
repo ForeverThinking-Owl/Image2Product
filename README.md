@@ -46,7 +46,7 @@ npm run verify
 npm run build:installer
 ~~~
 
-The build includes client records, the reference catalog and the offline viewer. Core runs separately. It produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/PROJECT-STRUCTURE.md#release-verification) for version changes and artifact verification.
+The build includes client records and the offline viewer. The live knowledge tab queries the independent Core service. The desktop build produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/PROJECT-STRUCTURE.md#release-verification) for version changes and artifact verification.
 
 ## Documentation guide
 

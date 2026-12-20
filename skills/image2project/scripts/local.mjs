@@ -1,4 +1,4 @@
-// Stdio bootstrap and local-only navigation. Core owns project and delivery checks.
+// Stdio bootstrap and local-only navigation. The desktop owns project and delivery checks.
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -16,7 +16,7 @@ export function pythonCandidates(){
 
 export function configuration(runtime,script,project) {
   const env={I2P_HOME:runtime.home,I2P_RUNS_ROOT:runtime.runsRoot,I2P_WORKSPACE:runtime.workspaceRoot}
-  for (const key of ['I2P_PYTHON','I2P_CAD_PYTHON','I2P_LOCAL_WEB','I2P_OFFLINE','I2P_CORE_URL','I2P_CORE_MODE','I2P_CAD_MODE']) if(process.env[key]) env[key]=process.env[key]
+  for (const key of ['I2P_PYTHON','I2P_CAD_PYTHON','I2P_LOCAL_WEB','I2P_OFFLINE','I2P_CORE_URL','I2P_CORE_SHA256','I2P_CORE_MODE','I2P_CAD_MODE']) if(process.env[key]) env[key]=process.env[key]
   return {mcpServers:{image2project:{command:process.execPath,args:[script,...(project?['project-mcp']:['mcp','--full'])],env}}}
 }
 
@@ -164,7 +164,7 @@ export async function refresh(paths,root,python,web,open=false){
   const {home,dir,runs,runtime,config,resources,knowledge}=paths
   await prepareWorkspace(paths)
   const script=fileURLToPath(new URL('./workspace.py',import.meta.url))
-  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE','I2P_PYTHON','NODE_EXTRA_CA_CERTS'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
+  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE','I2P_PYTHON','I2P_CORE_URL','I2P_CORE_SHA256','I2P_CORE_MODE','NODE_EXTRA_CA_CERTS'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
   for(const exe of python?[python]:pythonCandidates()){
     try{
       const view=await new Promise((resolve,reject)=>{

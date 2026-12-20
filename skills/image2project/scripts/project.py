@@ -10,7 +10,7 @@ import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from core_client import CalculationError
+from core_client import CalculationError, configured
 from library import packaged_scripts, require, Projects as Journal, read, project_parent, directory, atomic
 
 ROOT, WORKSPACE = (Path(s).resolve(strict=True) for s in sys.argv[1:3])
@@ -142,8 +142,19 @@ def run(start,args,node):
         with tempfile.TemporaryFile(dir=ROOT) as f:
             f.write(b"ok")
             f.flush()
-        env["calculation"] = probe()
-        env.update(ok=True,core=LOCK,workspace_writable=True,engineering="local",cad=component_cad.probe(configuration))
+        env.update(ok=True,core=LOCK,workspace_writable=True,engineering="local")
+        try:
+            client = configured()
+            env["calculation"] = probe(client)
+        except CalculationError as exc:
+            env.update(next="CHECK_CORE", calculation=dict(status="PENDING", error=str(exc),
+                       details=exc.context, mode="http", lifecycle="external"),
+                       cad=dict(available=False, reason="Calculation service unavailable."))
+        else:
+            try:
+                env["cad"] = component_cad.probe(configuration, client)
+            except CalculationError as exc:
+                env["cad"] = dict(available=False, reason=str(exc))
         return env
     if start:
         args.pop("host",None)
@@ -336,11 +347,10 @@ if __name__=="__main__":
     try:
         result = run(**json.loads(sys.stdin.buffer.read()))
     except CalculationError as exc:
-        result = dict(ok=False, error=str(exc), next="CHECK_CORE", calculation=dict(status="PENDING", **exc.context),
-                      instruction="Run project-check. Check I2P_CORE_URL for an external service. "
-                                  "For managed startup, register the trusted Core installation using "
-                                  "python -IB engine/domain/calculate.py --register after installing or updating Core. "
-                                  "Add --cad-python for solids.")
+        result = dict(ok=False, error=str(exc), next="CHECK_CORE",
+                      calculation=dict(status="PENDING", details=exc.context),
+                      instruction="Check the independently operated calculation service and I2P_CORE_URL. "
+                                  "Retry only after the required capabilities are ready.")
     except (ValueError,KeyError,TypeError,AttributeError,OSError,ImportError,IndexError) as exc:
         result = dict(ok=False,error=(str(exc) if isinstance(exc,ValueError) else type(exc).__name__) or "INVALID_LOCAL_RECORD")
     sys.stdout.buffer.write(json.dumps(result,ensure_ascii=False,allow_nan=False).encode())

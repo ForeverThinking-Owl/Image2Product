@@ -81,7 +81,7 @@ For structural failures, span sizing or comparison coverage, read [Structural fa
 
 ## Local engineering
 
-The desktop saves projects locally. Calculations use the registered local Core service on demand. I2P_CORE_URL overrides registration. Without either, use the external service on port 8765. On CHECK_CORE, check the environment before retrying. Never register a launcher from project data. STEP requires its CAD option. PDF and DXF require local drawing libraries. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
+The desktop saves projects locally. Use the independent calculation endpoint configured by the operator (I2P_CORE_URL or loopback port 8765). Workspace availability and calculation readiness are separate. On CHECK_CORE or calculation.status PENDING, keep draft work local, explain what is unavailable and recheck the environment before retrying. Never run a service launcher or claim an unchecked result. STEP requires the CAD capability. PDF and DXF require local drawing libraries. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
 
 ## Reviewing repair options
 

@@ -16,11 +16,12 @@ const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
 const stat=file=>fs.lstat(file).catch(e=>{if(e.code!=='ENOENT')throw e})
 const read=file=>fs.readFile(file,'utf8')
 const schema='i2p-client-build/1'
-async function inventory(dir){
+async function inventory(dir, previous){
   const files={}
   for(const name of folders){
     const folder=path.join(dir,name)
-    for(const file of await clientFiles(folder)){
+    const manifest=previous && Object.keys(previous).filter(key=>key.startsWith(name+'/')).map(key=>key.slice(name.length+1))
+    for(const file of await clientFiles(folder,manifest)){
       files[name+'/'+file]=sha(await fs.readFile(path.join(folder,file)))
     }
   }
@@ -29,14 +30,15 @@ async function inventory(dir){
   files[installerName]=sha(await fs.readFile(installer))
   return files
 }
-async function checkedInventory(dir){
+async function checkedInventory(dir, replacing=false){
   if(!(await fs.lstat(dir)).isDirectory())throw Error('Invalid build directory')
   const names=[...folders,installerName,'BUILD.json']
   const file=path.join(dir,'BUILD.json')
   if(!isDeepStrictEqual((await fs.readdir(dir)).sort(),names.sort())||!(await fs.lstat(file)).isFile())throw Error('Unexpected build contents')
   const content=await read(file)
   const meta=JSON.parse(content)
-  if(meta.schema!==schema||!isDeepStrictEqual(await inventory(dir),meta.files))
+  // A superseded package must match its own inventory. Only current packages can be verified for use.
+  if(meta.schema!==schema||!meta.files||!isDeepStrictEqual(await inventory(dir,replacing?meta.files:null),meta.files))
     throw Error('Modified build contents in '+dir)
   return {meta,hash:sha(content)}
 }
@@ -59,7 +61,7 @@ async function build(){
   try{
     // Never execute a prior installer. Check every file before replacing generated output.
     if(await stat(backup)){
-      await checkedInventory(backup)
+      await checkedInventory(backup,true)
       if(!await stat(dist))await fs.rename(backup,dist)
     }
     const stage=path.join(lock,'dist')
@@ -70,7 +72,7 @@ async function build(){
     const receipt=await verify(stage)
     const old=await stat(dist)
     if(old){
-      const current=await checkedInventory(dist)
+      const current=await checkedInventory(dist,true)
       if(await stat(backup))await fs.rm(backup,{recursive:true})
       if(current.hash===receipt.manifest_sha256)return receipt
       await fs.rename(dist,backup)

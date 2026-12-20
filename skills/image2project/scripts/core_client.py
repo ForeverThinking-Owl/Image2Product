@@ -310,7 +310,8 @@ class CoreClient:
         self.port = int(match[1])
         self.mode = mode
         self.instance = None
-        self.managed = None
+        self.expected_engine = os.environ.get("I2P_CORE_SHA256")
+        require(self.expected_engine is None or valid_hash(self.expected_engine), "CORE_INVALID_CONFIGURATION")
         self.service = None
 
     def request(self, path, payload=None, *, timeout=4, limit=LIMIT, retry=True):
@@ -329,12 +330,13 @@ class CoreClient:
             response = conn.getresponse()
             require(response.status == 200, "CORE_HTTP_ERROR", status=response.status)
             require(response.headers.get_content_type() == "application/json" and
-                    response.length is not None and 0 < response.length <= limit)
+                    response.length is not None and 0 < response.length <= limit and
+                    "Content-Encoding" not in response.headers and "Transfer-Encoding" not in response.headers)
             data = response.read()
             require(monotonic() <= self.deadline, "CORE_UNAVAILABLE")
             value = decode(data)
             encode(value)  # Reject non-finite numbers and invalid Unicode.
-            require(value.get("api") == API, "CORE_PROTOCOL_MISMATCH")
+            require(isinstance(value,dict) and value.get("api") == API, "CORE_PROTOCOL_MISMATCH")
             return value
         except CalculationError:
             raise
@@ -342,9 +344,6 @@ class CoreClient:
             # Only stateless batches may be replayed once within the original deadline.
             if retry and path=="/api/v1/batch" and monotonic()<self.deadline:
                 conn.close()
-                if self.managed:
-                    from core_service import attach
-                    attach(self, self.managed, self.deadline)
                 return self.request(path,payload,timeout=timeout,limit=limit,retry=False)
             raise CalculationError("CORE_UNAVAILABLE") from exc
         except (OSError, HTTPException):
@@ -354,35 +353,27 @@ class CoreClient:
         finally:
             conn.close()
 
-    def ready(self, engine, idle_seconds=None, cad_enabled=None):
-        # Windows can take just over two seconds to report a refused loopback connection.
+    def connect(self):
+        # Pin the instance before reading any capability or submitting a job.
+        self.deadline = monotonic() + 15
         state = self.request("/api/v1/ready", timeout=4, limit=4096)
         instance = state.get("instance")
+        idle = state.get("idle_seconds")
         require(state.get("service") == SERVICE and state.get("status") == "READY"
                 and isinstance(instance, str) and re.fullmatch("[a-f0-9]{32}", instance)
                 and (self.instance is None or instance == self.instance)
-                and "idle_seconds" in state and state["idle_seconds"] == idle_seconds
-                and type(state.get("cad_enabled")) is bool
-                and (cad_enabled is None or state["cad_enabled"] == cad_enabled), "CORE_NOT_READY")
-        require(state.get("engine_sha256") == engine,
-                "CORE_REGISTRATION_CHANGED" if self.managed else "CORE_IDENTITY_MISMATCH")
+                and "idle_seconds" in state and (idle is None or type(idle) is int and 5 <= idle <= 86400)
+                and type(state.get("cad_enabled")) is bool, "CORE_NOT_READY")
+        self.engine = state.get("engine_sha256")
+        require(valid_hash(self.engine) and self.expected_engine in (None, self.engine), "CORE_IDENTITY_MISMATCH")
         self.instance = instance
-
-    def connect(self):
-        if self.managed:
-            from core_service import attach
-            attach(self, self.managed)
-        self.deadline = monotonic() + 15
         health = self.request("/health", limit=4096)
         require(health.get("status") == "OK", "CORE_NOT_READY")
         caps = self.request("/api/v1/capabilities")
         require(caps.get("service") == SERVICE, "CORE_PROTOCOL_MISMATCH")
+        require(caps.get("engine_sha256") == self.engine, "CORE_IDENTITY_MISMATCH")
         self.service = SERVICE
-        if self.managed:
-            require(caps.get("engine_sha256") == self.managed[1]["engine_sha256"], "CORE_IDENTITY_MISMATCH")
-        else:
-            self.ready(caps.get("engine_sha256"))
-        self.engine = caps.get("engine_sha256")
+        self.knowledge_sha256 = caps.get("knowledge_sha256")
         self.native_version = caps.get("native_version")
         self.max_bytes = caps.get("max_request_bytes")
         size = caps.get("max_batch")
@@ -467,12 +458,23 @@ class CoreClient:
 
 
 def configured():
-    url = os.environ.get("I2P_CORE_URL")
-    client = CoreClient(url or "http://127.0.0.1:8765", os.environ.get("I2P_CORE_MODE", "http"))
-    if not url:
-        from core_service import registration
-        client.managed = registration()
-    return client
+    return CoreClient(os.environ.get("I2P_CORE_URL", "http://127.0.0.1:8765"),
+                      os.environ.get("I2P_CORE_MODE", "http"))
+
+
+def knowledge_catalog():
+    client = configured()
+    client.connect()
+    require(valid_hash(client.knowledge_sha256), "CORE_KNOWLEDGE_UNAVAILABLE")
+    response = client.request("/api/v1/knowledge")
+    catalog = response.get("catalog")
+    require(isinstance(catalog, dict) and response.get("engine_sha256") == client.engine
+            and digest(catalog) == response.get("catalog_sha256") == client.knowledge_sha256
+            and isinstance(catalog.get("catalog_version"), str)
+            and isinstance(catalog.get("entries"), list)
+            and all(isinstance(row, dict) and isinstance(row.get("id"), str) for row in catalog["entries"]),
+            "CORE_KNOWLEDGE_MISMATCH")
+    return catalog
 
 
 def compute(name, inputs):

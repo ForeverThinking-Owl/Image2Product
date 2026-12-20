@@ -318,14 +318,6 @@
     "archived_product": "i2p-product/1.0",
     "provider_result": "i2p-provider-result/1.0"
   },
-  "math_knowledge": {
-    "catalog_version": "1.36.0",
-    "kinds": 9,
-    "entries": 70,
-    "including_historical": 82,
-    "empirical_formulas": 0,
-    "max_display_decimal_places": 8
-  },
   "native_dispatch": {
     "preferred": 12,
     "required": 2,

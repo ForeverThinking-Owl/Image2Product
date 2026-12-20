@@ -10,10 +10,9 @@ from cad_tools import candidates, regular, write_json
 from library import require, sha as digest
 from cad_checks import verify_files
 from core_client import CalculationError, digest as identity
-from solid_client import capabilities, generate, check_step, EVIDENCE
+from solid_client import PANEL, PROFILE, capabilities, generate, check_step, EVIDENCE
 
-PROTOCOL = "i2p-panel-solids/1"
-ENDPOINT = "/api/v1/cad/solids"
+ENDPOINT, PROTOCOL = PANEL
 PRODUCTS = ("assembly.step","model.glb","exploded.svg")
 FILES = ("geometry.json", "assembly.step", "report.json", "model.glb", "exploded.svg", "layers.csv", "materials.csv")
 
@@ -33,14 +32,15 @@ def payload(model):
                 features=list(map(cut,model["fabrication"]["features"])))
 
 
-def probe(configuration):
+def probe(configuration, client):
     try:
-        _,caps = capabilities(ENDPOINT,PROTOCOL)
+        _,caps = capabilities(*PANEL, client=client)
+        capabilities(*PROFILE, client=client)
     except CalculationError as exc:
         if str(exc)=="CORE_CAD_EVIDENCE_REQUIRED":
             return dict(available=False,reason="Update Core to support measured STEP evidence.")
         if exc.context.get("status")==404:
-            return dict(available=False,reason="Enable --cad-python on the Core service for solids.")
+            return dict(available=False,reason="Enable solid geometry in the calculation service.")
         raise
     return dict(available=True,scope="panel and profile solids",version=caps["cadquery_version"],
                 solid_mode="http",drawings=dict(interpreter_configured=bool(candidates(configuration)),
@@ -159,15 +159,15 @@ def process(recipe,directory,configuration,fabrication,calculations=None):
     report["unconfirmed_box_contacts"] = [r for r in report["contacts"] if not r["area_mm2"]]
     report["contacts"] = [r for r in report["contacts"] if r["area_mm2"]]
     schedules(root, recipe, model, report)
-    report.update(**LIMITS, checks=checks, worker_sha256=workers["component_engine.py"],
-                  geometry_worker_sha256=workers["structure_engine.py"], parent_receipt_sha256=None,
+    report.update(**LIMITS, checks=checks, worker_sha256=workers["component"],
+                  geometry_worker_sha256=workers["structure"], parent_receipt_sha256=None,
                   limitations=["Nominal layers only. No drape, compression, adhesive, load, fit or release.",
                                "Stripes are a viewer illustration. Separation does not establish assembly paths."])
     report["solid_service"] = dict(protocol=PROTOCOL,mode="http",input_sha256=identity(payload(model)),
                                    evidence=EVIDENCE,measurements=measured,
                                    files={name:digest(data) for name,data in assets.items()})
     report["checks"].extend(["SUBTRACTED_VOLUME","SOLID_INTERFERENCE","STEP_FEATURED_SOLIDS"])
-    report["fitting_worker_sha256"] = workers["fitting_engine.py"]
+    report["fitting_worker_sha256"] = workers["fitting"]
     report["limitations"] = fabrication["policy"]["assumptions"]
     write_json(root / "report.json", report)
     return dict(ok=True, files={name: digest(regular(root, name)) for name in FILES})

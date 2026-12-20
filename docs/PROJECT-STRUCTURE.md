@@ -29,20 +29,11 @@ The desktop uses a separate [HTTP calculation service](#local-core-calculations)
 
 ### Local Core calculations
 
-Install the [Core service](https://github.com/ForeverThinking-Owl/Image2Project-Core#run-the-calculation-api) separately. For automatic startup run `python -IB engine/domain/calculate.py --register` once from the trusted Core root. Repeat after a Core update. Add `--cad-python` and an absolute interpreter path for solids. The [installer](INSTALL.md) can also register Core during host setup.
+The [Core service](https://github.com/ForeverThinking-Owl/Image2Project-Core#run-the-calculation-api) owns its installation, interpreter, CAD environment and lifetime. The desktop consumes HTTP only. It does not search for executables, read a service registry or start or stop a peer.
 
-The client uses these sources in order:
+Use `I2P_CORE_URL` or the default `http://127.0.0.1:8765`. Only HTTP on 127.0.0.1 or localhost with an explicit port is accepted. An operator may pin the reviewed engine digest with `I2P_CORE_SHA256`. Invalid settings or a different engine block calculations. Set these values in the client environment before generating the MCP profile. Keep the trusted server local.
 
-1. An explicit `I2P_CORE_URL` selects an external loopback service and bypasses registration. An invalid or unreachable override fails closed.
-2. A per-user registration in `~/.image2project/core-service.json` allows startup on the first calculation or environment check. The client validates the launcher and serializes startup under an OS file lock. A private endpoint cache holds the assigned loopback port and instance ID. Only an instance matching the registration and ready response may receive a job. No launcher is taken from a project, tool input or working directory.
-3. Without either setting, the client probes the conventional external endpoint `http://127.0.0.1:8765`. For manual operation run one of these commands from the Core root. The second enables STEP, GLB and projection generation.
-
-~~~powershell
-python -IB engine/domain/calculate.py --serve --port 8765
-python -IB engine/domain/calculate.py --serve --port 8765 --cad-python $env:I2P_CAD_PYTHON
-~~~
-
-Managed Core instances release their ports after 300 idle seconds by default. A pending request prevents idle exit. The client can replace a stopped instance on demand. It never stops a manually started listener. Use `--unregister` from the same Core installation to disable future managed starts. For a custom manual port set `I2P_CORE_URL` before generating the host configuration. Remove obsolete `I2P_CORE_MODE` and `I2P_CAD_MODE` overrides or set both to `http`.
+The desktop can start and show stored projects while the service is offline. An environment check reports local workspace readiness via `ok` and independent calculation readiness via `calculation.status`. For `PENDING`, inspect `calculation.error`, repair the service or client configuration and repeat the check. A fresh call discovers the new instance. The knowledge tab queries the local Web proxy on demand. It validates the current catalog digest and never installs a second catalog in the desktop package.
 
 The client requires `i2p-calculation/1` and `i2p-service/1`. It checks `/health`, `/api/v1/capabilities`, `/api/v1/ready`, the engine digest and method versions before calculation. `X-I2P-Instance` prevents accidental cross-instance reuse. It does not authenticate a caller. Use trusted local installations only.
 
@@ -83,7 +74,7 @@ The sliding assembly uses storage_exterior.py for independent exterior members a
 
 ### Optional solid services
 
-Only use a trusted loopback listener. `/api/v1/cad/solids` receives panel geometry. `/api/v1/cad/profiles` receives local frames, profiles, machining, interface datums and motion cases. A GET advertises the protocol, fixed worker digests and `i2p-solid-evidence/1`. New CAD jobs require this evidence version. Earlier Core services remain usable for compatible numeric methods. Update Core, renew registration and use a fresh listener before generating new solids. The client binds POST responses to the same identities, input and file hashes. A CAD job has its own deadline and no automatic retry. Only the Core service needs CadQuery. PDF and DXF use a separate client document writer.
+Only use a trusted loopback listener. `/api/v2/cad/solids` receives panel geometry. `/api/v2/cad/profiles` receives local frames, profiles, machining, interface datums and motion cases. A GET advertises the protocol, role-based worker digests and `i2p-solid-evidence/1`. New CAD jobs require this evidence version. Earlier Core services remain usable for compatible numeric methods. Update the independently operated service and use a fresh listener before generating new solids. The client binds POST responses to the same identities, input and file hashes. A CAD job has its own deadline and no automatic retry. Only the Core service needs CadQuery. PDF and DXF use a separate client document writer.
 
 `panel_cad.py` prepares a geometry-only request with solid and instance IDs, colors, separation offsets, expected contacts and machining primitives. Source images, supplier records, prices, output paths and project documents stay local. `cad_checks.py` checks STEP framing, mesh placement, volume and SVG content. The existing approval, export lease and revision checks still apply.
 
@@ -211,7 +202,7 @@ npm run release -- --out "$OUTPUT"
 npm run release:verify -- --out "$OUTPUT" --verify "$RECEIPT_SHA256"
 ~~~
 
-The output contains client/ and RELEASE.json. Retain the printed receipt SHA-256 independently. Verification checks that digest, the manifest, the Core identity, the installer and every package file without running transferred code. Check first launch, host registration, offline calculations, project isolation, measurements, review, export and tamper rejection before distributing. Release staging never publishes or deploys.
+The output contains client/ and RELEASE.json. Retain the printed receipt SHA-256 independently. Verification checks that digest, the manifest, the calculation protocol, the installer and every package file without running transferred code. Check first launch, host registration, offline calculations, project isolation, measurements, review, export and tamper rejection before distributing. Release staging never publishes or deploys.
 
 ### Rollout and recovery
 

@@ -2,15 +2,14 @@
 from core_client import API, BEAM, CONTACT, FIT, MOTION, ROW, NEST, REPLAY, SWEEP, FLOOR, LAYERS, UNITS, CalculationError, configured, digest
 
 
-def probe():
-    client = configured()
+def probe(client):
     inputs = dict(span_mm=500, depth_mm=300, thickness_mm=18, total_load_N=20, elastic_modulus_MPa=3000)
     client.require_methods(UNITS)
     row, = client.calculate([(BEAM, inputs)])
     result = row["result"]
     info = dict(mode=client.mode, api=API, engine_sha256=client.engine, backend=row["backend"]["kind"],
                 available_methods=sorted(UNITS), status="READY", service=client.service,
-                lifecycle="managed" if client.managed else "external")
+                lifecycle="external")
     if result["max_deflection_mm"] <= 0:
         raise CalculationError("COMPUTE_PROBE_FAILED")
     return info

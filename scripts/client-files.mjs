@@ -8,9 +8,9 @@ import {createHash} from 'node:crypto'
 export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
 const local = [
   'assembly_fit.py','assembly_views.py','visual_raster.py','visual_review.py','brief.py','brief_constraints.py','cad_checks.py','cad_tools.py','calculation_view.py',
-  'candidate_geometry.py','candidates.py','catalog.json','client-digest.mjs',
+  'candidate_geometry.py','candidates.py','client-digest.mjs',
   'collaborative_review.py','concept_view.py','concepts.py','construction.py','construction_view.py',
-  'contribute.py','core_checks.py','core_client.py','core_service.py','decision.py','decision_view.py',
+  'contribute.py','core_checks.py','core_client.py','decision.py','decision_view.py',
   'delivery/__init__.py','delivery/appearance_glb.py','delivery/audit.py',
   'delivery/drawing_writer.py','delivery/fitting_schedules.py','delivery/project_documents.py',
   'delivery/project_instructions.py','delivery/project_materials.py','delivery/project_plot.py',
@@ -62,21 +62,27 @@ const layouts = new Map([
   ['image2project-doubao',{files:['plugin.json','com.doubao/cli.json',...under(skill,instructions)]}]
 ])
 
-export async function clientFiles(folder) {
+export async function clientFiles(folder,previous) {
   const layout = layouts.get(path.basename(folder))
   if (!layout || !(await fs.lstat(folder)).isDirectory()) throw Error('Unknown client package')
-  const expected = new Set(layout.files)
+  // For replacement only, enumerate real entries and match the recorded paths.
+  // Never resolve paths supplied by a prior manifest or execute a previous package.
+  const names = previous || layout.files
+  if(!names.length)throw Error('Empty client inventory')
+  const expected = new Set(names)
   const files = []
   async function visit(prefix) {
     for (const entry of await fs.readdir(path.join(folder,prefix),{withFileTypes:true})) {
       const name = prefix + entry.name
       if (entry.isDirectory()) {
-        if(!layout.files.some(file=>file.startsWith(name+'/')) && !(name==='docs' && path.basename(folder)==='image2project-plugin'))throw Error('Unexpected client directory: '+name)
+        if(!names.some(file=>file.startsWith(name+'/')) && !(!previous && name==='docs' && path.basename(folder)==='image2project-plugin'))throw Error('Unexpected client directory: '+name)
         await visit(name+'/')
         continue
       }
-      const guide = path.basename(folder)==='image2project-plugin' && name==='docs/LOCAL-RUNTIME.md'
+      const guide = !previous && path.basename(folder)==='image2project-plugin' && name==='docs/LOCAL-RUNTIME.md'
       if (!entry.isFile() || (!expected.delete(name) && !guide)) throw Error('Unexpected client file: '+name)
+      files.push(name)
+      if(previous)continue
       const extra=desktop.resources[name.split('scripts/')[1]]
       if (extra) {
         if (createHash('sha256').update(await fs.readFile(path.join(folder,name))).digest('hex')!==extra)
@@ -86,15 +92,14 @@ export async function clientFiles(folder) {
           throw Error('Unverified service contract: '+name)
       } else if (/\.(?:py|m?js)$/.test(name)) {
         const code = await fs.readFile(path.join(folder,name),'utf8')
-        if (['core_client.py','core_service.py','core_checks.py','panel_contract.py','panel_policy.py','library.py','journal.py','remnants.py','desktop_command.py','layout_policy.py'].includes(entry.name)
+        if (['core_client.py','core_checks.py','panel_contract.py','panel_policy.py','library.py','journal.py','remnants.py','desktop_command.py','layout_policy.py'].includes(entry.name)
             && /^\s*(?:from|import)\s+i2p_/m.test(code)) throw Error('Unexpected embedded dependency: '+name)
         const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bzipfile\b/
-        const coreImports=/\bcadquery\b|i2p_application|i2p_storage|i2p_connectors|i2p_math|image2project-core|legacy_checks|legacy_motion/i
+        const coreImports=/\bcadquery\b|i2p_application|i2p_storage|i2p_connectors|i2p_math|image2project-core|core-service\.json|calculate\.py|service_registration|legacy_checks|legacy_motion/i
         if (serverOnly.test(code) || coreImports.test(code)) {
           throw Error('Service code in client: '+name)
         }
       }
-      files.push(name)
     }
   }
   await visit('')
