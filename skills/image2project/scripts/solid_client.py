@@ -8,8 +8,8 @@ from core_client import configured, digest, valid_hash, require
 from library import sha
 
 EVIDENCE = "i2p-solid-evidence/1"
-PANEL = ("/api/v2/cad/solids", "i2p-panel-solids/2")
-PROFILE = ("/api/v2/cad/profiles", "i2p-profile-solids/2")
+PANEL = ("/api/v3/cad/solids", "i2p-panel-solids/3")
+PROFILE = ("/api/v3/cad/profiles", "i2p-profile-solids/3")
 WORKERS = {
     PANEL[1]: {"component","fitting","structure"},
     PROFILE[1]: {"profile","structure"},
@@ -37,7 +37,7 @@ def generate(endpoint,protocol,inputs,products):
     client.deadline = monotonic()+330
     reply = client.request(endpoint,request,timeout=325,limit=110*1024*1024,retry=False)
     require(reply.get("protocol")==protocol and reply.get("workers")==workers
-            and reply.get("input_sha256")==digest(inputs) and reply.get("production_release")=="NONE"
+            and reply.get("input_sha256")==digest(inputs)
             and reply.get("status")=="SUCCESS","CORE_CAD_IDENTITY_MISMATCH")
     report = reply.get("report")
     require(isinstance(report,dict) and report.get("ok") is True and reply.get("report_sha256")==digest(report)

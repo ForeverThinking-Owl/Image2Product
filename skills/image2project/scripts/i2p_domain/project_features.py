@@ -3,7 +3,7 @@ import math
 from collections import Counter, defaultdict
 from decimal import Decimal
 from library import require
-from core_client import FIT, MOTION, ROW
+from core_client import FIT, MOTION, PROJECTION, ROW
 from . import joinery
 from .design import fingerprint
 from .project_fittings import CATALOG, POLICY
@@ -298,12 +298,21 @@ def screen_motion(parts, request, calculations):
         sign = -1 if left else 1
         motion = dict(x_edge=sign,y_edge=1,direction=sign)
         method = "SAMPLED_REAR_EDGE_PIVOT_0_TO_90_DEG"
-    result, = calculations.run([(part,MOTION,dict(boxes=boxes,motion=motion))])
+    jobs = [(part,MOTION,dict(boxes=boxes,motion=motion))]
+    if kind != "SLIDE":
+        # From the rear hinge axis the leading corner projects width*sin(t)+depth*cos(t).
+        width, depth, _ = boxes[0]["size_mm"]
+        jobs.append((part, PROJECTION, dict(x_mm=width, y_mm=depth, radius_mm=0, end_deg=90)))
+    result, *extent = calculations.run(jobs)
     hits = [keys[i] for i in result["obstructions"]]
     transform = dict(kind=kind, **{k:v for k,v in result.items() if k not in ("poses","obstructions")})
-    return dict(target=part,transform=transform,metric=method,poses=result["poses"],obstructions=hits,
+    screen = dict(target=part,transform=transform,metric=method,poses=result["poses"],obstructions=hits,
                 status="FAIL" if hits else "WITHIN_ASSUMPTIONS",
                 scope="Individual motion against closed panel envelopes only. Check runner and hinge kinematics separately.")
+    if extent:
+        screen["front_clearance_from_pivot"] = extent[0]
+        screen["scope"] += " Peak projection measures space from the pivot, not continuous obstacle clearance."
+    return screen
 
 
 def link_operations(route,parts,plan,setup=None):

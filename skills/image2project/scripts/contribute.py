@@ -9,34 +9,62 @@ import sqlite3
 import ssl
 import sys
 import time
+import unicodedata
 
 if __name__=="__main__":
     os.umask(0o077)
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
-from library import packaged_scripts
-sys.path.insert(0, str(packaged_scripts()))
+from library import decode, encode, require, sha
 
-from i2p_domain.contribution import (VERSION, ROUTE, ORIGIN, LIMIT, decode, encode,
-                                     fingerprint, record, require, submission)
+# Outgoing text is minimized locally before consent. Cloud independently enforces admission.
+VERSION = "foreverthinking.experience/1"
+ORIGIN = "https://foreverthinking.cn"
+ROUTE = "/v1/contributions"
+LIMIT = 8192
+FIELDS = {"statement":480, "conditions":320, "expression":240, "units":240, "evidence":360}
+PRIVATE = re.compile(
+    r"(?i)(?:https?://|www\.|file:|(?:^|\s)(?:/[^\s/]+/|[a-z]:[\\/]|~/)|\\\\|"
+    r"[^\s@]+@[^\s@]+\.[^\s@]+|(?<![0-9])(?:\+?86[- ]?)?1[3-9][0-9]{9}(?![0-9])|"
+    r"(?<![0-9])(?:[0-9][ -]?){14,19}(?![0-9])|(?:[0-9]{1,3}\.){3}[0-9]{1,3}|"
+    r"api[_ -]?key|bearer\s|password|secret[_ -]?key|private key|sk-[\w-]{12,}|"
+    r"(?:user|assistant|system|用户|助手)\s*[:：]|[0-9a-f]{32}|"
+    r"身份证|客户姓名|联系电话|联系方式|保密|机密|勿传|不要上传|confidential|do not share|"
+    r"<\s*/?[a-zA-Z][^>]{0,100}>|\x60\x60\x60)"
+)
 
 
 REQUEST = "foreverthinking.request/1"
 
 
 def note(value, *, draft=False):
-    # Reuse the pinned plain-text limits and privacy checks for request fields.
-    if type(value) is dict and value.get("kind")=="request":
-        return dict(record(dict(value,kind="experience"),draft=draft),kind="request")
-    return record(value,draft=draft)
+    require(type(value) is dict and value.keys() <= FIELDS.keys() | {"kind"})
+    kind = value.get("kind")
+    require(kind in ("experience", "formula", "request"))
+    clean = {"kind": kind}
+    for field, raw in value.items():
+        if field == "kind":
+            continue
+        require(isinstance(raw, str) and len(raw) <= FIELDS[field])
+        text = unicodedata.normalize("NFC", raw).strip()
+        require(len(text) <= FIELDS[field] and all(c.isprintable() or c == "\n" for c in text))
+        require(not PRIVATE.search(unicodedata.normalize("NFKC", text)), "PRIVATE")
+        if text:
+            clean[field] = text
+    require(len(clean.get("statement", "")) >= 3)
+    if kind == "formula":
+        require("expression" in clean)
+        require(draft or {"conditions", "units"} <= clean.keys(), "INCOMPLETE")
+    else:
+        require(not {"expression", "units"} & clean.keys())
+    return clean
 
 
-def envelope(item):
-    if item["schema"]==REQUEST:
-        require(item["record"]["kind"]=="request")
-        projected=dict(item,schema=VERSION,record=dict(item["record"],kind="experience"))
-        return dict(submission(projected),schema=REQUEST,record=note(item["record"]))
-    return submission(item)
+def submission(key, channel, consent, approved):
+    require(channel in ("workspace", "agent") and re.fullmatch("[a-f0-9]{32}", key))
+    require(consent == "review" or (consent == "auto-review" and channel == "agent"))
+    schema = REQUEST if approved["kind"] == "request" else VERSION
+    return dict(schema=schema, id=key, channel=channel, consent=consent, record=approved)
 
 
 def remote(item=None):
@@ -49,7 +77,7 @@ def remote(item=None):
         if item is None:
             conn.request("GET",route+"/status")
         else:
-            raw=encode(envelope(item))
+            raw=encode(item)
             require(len(raw)<=LIMIT)
             conn.request("POST",route,raw,{"Content-Type":"application/json"})
         res=conn.getresponse()
@@ -61,6 +89,10 @@ def remote(item=None):
         require(isinstance(reply,dict) and reply.get("schema")==(item["schema"] if item else VERSION))
         if item is None:
             require(reply.get("service")=="ForeverThinking")
+            if "accepted_schemas" in reply:
+                schemas = reply["accepted_schemas"]
+                require(isinstance(schemas,list) and VERSION in schemas and REQUEST in schemas)
+                require(type(reply.get("max_bytes")) is int and reply["max_bytes"]>=LIMIT)
             return {"status":"CONNECTED"}
         require(reply.get("id")==item["id"] and reply.get("state")=="PENDING" and
                 re.fullmatch("[a-f0-9]{32}",reply.get("receipt","")))
@@ -103,7 +135,7 @@ class Notebook:
         # Read the policy while recording the note. A later enable never drains drafts.
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            existing=self.db.execute("SELECT id,receipt,attempted FROM notes WHERE digest=?",(fingerprint(entry),)).fetchone()
+            existing=self.db.execute("SELECT id,receipt,attempted FROM notes WHERE digest=?",(sha(encode(entry)),)).fetchone()
             if existing:
                 status="PENDING" if existing[1] else "UNCONFIRMED" if existing[2] else "DRAFT"
                 return dict(status=status,id=existing[0],receipt=existing[1])
@@ -111,7 +143,7 @@ class Notebook:
             permitted=agent and self.enabled(entry["kind"])
             key=secrets.token_hex(16)
             self.db.execute("INSERT INTO notes(id,content,digest,channel,created) VALUES(?,?,?,?,?)",
-                            (key,encode(entry).decode(),fingerprint(entry),"agent" if agent else "workspace",int(time.time())))
+                            (key,encode(entry).decode(),sha(encode(entry)),"agent" if agent else "workspace",int(time.time())))
         if (permitted and os.environ.get("I2P_OFFLINE")!="1"
                 and (entry["kind"]=="request" or (entry.get("conditions") and entry.get("evidence")))):
             try:
@@ -137,8 +169,7 @@ class Notebook:
                 require(count<6)
             consent=row[3] or ("auto-review" if auto else "review")
             self.db.execute("UPDATE notes SET attempted=?,consent=? WHERE id=?",(int(time.time()),consent,key))
-        schema=REQUEST if approved["kind"]=="request" else VERSION
-        outcome=remote(dict(schema=schema,id=key,channel=row[1],consent=consent,record=approved))
+        outcome=remote(submission(key, row[1], consent, approved))
         if outcome.get("receipt"):
             with self.db:
                 self.db.execute("UPDATE notes SET receipt=? WHERE id=?",(outcome["receipt"],key))
@@ -178,7 +209,9 @@ class Notebook:
 
 if __name__=="__main__":
     try:
-        candidate=decode(sys.stdin.buffer.read(LIMIT+1))
+        raw = sys.stdin.buffer.read(LIMIT+1)
+        require(0 < len(raw) <= LIMIT)
+        candidate = decode(raw)
         result=Notebook(Path(sys.argv[1])).add(candidate,True)
         print(json.dumps(dict(ok=True,**result)))
     except (ValueError,TypeError,OSError,sqlite3.Error,RecursionError) as error:

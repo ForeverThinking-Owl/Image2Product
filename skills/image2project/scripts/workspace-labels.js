@@ -1,16 +1,5 @@
 const cn={
- "model.open_cabinet": ["开放式矩形柜", "用外形尺寸和板件参数描述开放式矩形柜体。"],
- "algorithm.cabinet_preflight": ["柜体不完整参数预检", "在参数尚未补齐时，检查已知尺寸和约束。"],
- "heuristic.reference_fit": ["柜体参考照片验收规则", "判断照片是否适合作为柜体设计的参考。"],
- "model.rotating_corner_shelf": ["错层双翼转角架", "描述两片刚性翼板绕同一支点错层转动的结构。"],
  "formula.rounded_corner_sweep": ["圆角旋转的最大投影", "计算旋转圆角在指定方向上的最大投影。"],
- "model.rotating_shelf_pivot_fit": ["错层架臂同轴套筒极限尺寸", "在最不利尺寸组合下检查套筒配合。"],
- "model.rotating_shelf_pivot_stack": ["双翼架转轴就位与抬升限值", "分析转轴在就位和抬升状态下的尺寸界限。"],
- "model.rotating_shelf_joinery": ["错层架接头成对盲孔木榫", "说明错层接头中成对木榫与盲孔的布置。"],
- "model.rotating_shelf_sleeve_catalog": ["候选套筒的轴孔公称尺寸变化", "比较不同目录套筒所需的座孔及轴径变化。"],
- "model.rotating_shelf_materials": ["层架板材规格比较", "对比层架候选板材的公称规格。"],
- "model.rotating_shelf_stock": ["封边补偿与层架毛坯方向", "根据封边和纹理方向确定毛坯尺寸。"],
- "model.rotating_shelf_hub": ["架臂内嵌钢制轮毂与四颗平头螺钉", "评估采用内嵌钢制轮毂和四颗齐平螺钉的新架臂方案。"],
  "constant.pi": [
   "圆周率",
   "圆的周长与直径之比。"
@@ -235,7 +224,7 @@ const cn={
   "平面装夹与刀具可达性",
   "核对板件装夹条件与平面加工空间。"
  ],
- "model.parametric_structure": [
+ "model.member_layout": [
   "参数化构件布局与接触",
   "依据尺寸和位置检查矩形构件的布局与接触。"
  ],

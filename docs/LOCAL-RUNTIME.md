@@ -10,7 +10,7 @@ Use project_id recent with optional search to find a name, label or ID. Review t
 
 ## Optional CAD
 
-For STEP and GLB use a service that advertises both CAD v2 protocols. To write PDF and DXF, set I2P_CAD_PYTHON for the client to an interpreter with ReportLab and ezdxf. The same interpreter can serve both roles. Confirm the displayed design before export. Verify the manifest, audit and EXPORTED state. No digital review releases production.
+For STEP and GLB use a service that advertises both CAD v3 protocols. To write PDF and DXF, set I2P_CAD_PYTHON for the client to an interpreter with ReportLab and ezdxf. The same interpreter can serve both roles. Confirm the displayed design before export. Verify the manifest, audit and EXPORTED state. No digital review releases production.
 
 ## Ownership and privacy
 

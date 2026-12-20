@@ -25,13 +25,15 @@ SWEEP = "geometry.sweep_matrix"
 FLOOR = "engineering.floor_equilibrium"
 GRAPH = "geometry.contact_graph"
 LAYERS = "manufacturing.layered_assembly"
-STRUCTURE = "furniture.parametric_structure"
+STRUCTURE = "geometry.member_layout"
+PROJECTION = "geometry.rounded_sweep"
 VERSIONS = {NEST: "1.0.1"}
 UNITS = {
     "engineering.beam_sizing_ratios": {"thickness_factor": "1", "depth_factor": "1", "span_factor": "1"},
     "geometry.contact_graph": {"degree": "count", "cycle_rank": "count"},
     "manufacturing.layered_assembly": {"origin_mm": "mm", "envelope_mm": "mm", "solid_count": "count"},
-    "furniture.parametric_structure": {"parts": "mm", "clearances": "mm"},
+    PROJECTION: {"endpoint_mm":"mm", "maximum_mm":"mm", "peak_deg":"deg"},
+    STRUCTURE: {"parts": "mm", "clearances": "mm"},
     NEST: {"sheets": "mm", "areas": "mm²", "total_material_cost": "currency_code"},
     REPLAY: {"cut_sequence": "mm", "areas": "mm²", "total_material_cost": "currency_code"},
     SWEEP: {"hits": "index", "outside": "boolean"},
@@ -97,11 +99,9 @@ def numeric(value):
     return type(value) in (float, int) and abs(value) <= sys.float_info.max
 
 
-def check_contacts(inputs, result):
-    parts = {p["id"]: i for i, p in enumerate(inputs["parts"])}
-    rows = result.get("contacts")
-    require(set(result) == {"authority", "note", "contacts"} and result["authority"] == "CALCULATED"
-            and isinstance(result["note"], str) and isinstance(rows, list))
+def check_contacts(boxes, rows):
+    parts = {p["id"]: i for i, p in enumerate(boxes)}
+    require(isinstance(rows, list))
     previous = (-1, -1)
     for row in rows:
         require(isinstance(row, dict) and set(row) == {"from", "to", "normal_axis", *UNITS[CONTACT]})
@@ -109,7 +109,7 @@ def check_contacts(inputs, result):
         require(isinstance(a, str) and isinstance(b, str) and a in parts and b in parts
                 and parts[a] < parts[b] and previous < (parts[a], parts[b]) and axis in ("x", "y", "z"))
         previous = (parts[a], parts[b])
-        pair = [inputs["parts"][i] for i in previous]
+        pair = [boxes[i] for i in previous]
         plane = row["coordinate_mm"]
         require(numeric(plane) and all(min(abs(plane-p["origin_mm"][axis]),
                 abs(plane-p["origin_mm"][axis]-p["size_mm"][axis])) <= 1e-7 for p in pair))
@@ -218,6 +218,51 @@ def check_nesting(name, inputs, result):
             and report.get("cut_count")==len(result["cut_sequence"]))
 
 
+def check_layout(inputs, result):
+    if set(result) == {"geometry_error"}:
+        require(isinstance(result["geometry_error"], str) and result["geometry_error"])
+        return
+    if set(result) == {"missing_parameters"}:
+        missing = result["missing_parameters"]
+        require(isinstance(missing, list) and missing and all(isinstance(k, str) and k for k in missing))
+        return
+    require(set(result) == {"parts", "envelope_mm", "contacts", "components", "reachable_ids",
+                            "ground_ids", "clearances"})
+    definition = inputs["definition"]
+    expected = {m["id"] for m in definition["members"]}
+    parts = result["parts"]
+    require(isinstance(parts, list) and len(parts) == len(expected) and {p["id"] for p in parts} == expected)
+    compare(result["envelope_mm"], dict(zip("xyz", [inputs["values_mm"][key]
+            for key in ("width", "depth", "height")])), STRUCTURE, "envelope_mm")
+    for part in parts:
+        require(set(part) == {"id", "origin_mm", "size_mm"})
+        for field in ("origin_mm", "size_mm"):
+            vector = part[field]
+            require(set(vector) == set("xyz") and all(numeric(v) for v in vector.values()))
+        require(min(part["size_mm"].values()) > 0)
+        for axis, length in result["envelope_mm"].items():
+            start = part["origin_mm"][axis]
+            require(-1e-7 <= start and start + part["size_mm"][axis] <= length + 1e-7)
+    check_contacts(parts, result["contacts"])
+    groups = result["components"]
+    require(isinstance(groups, list) and all(isinstance(g, list) and g for g in groups)
+            and sorted(k for g in groups for k in g) == sorted(expected))
+    ground, reached = result["ground_ids"], result["reachable_ids"]
+    require(isinstance(ground, list) and isinstance(reached, list) and set(ground) <= set(reached) <= expected)
+    require(reached == sorted(set(reached)))
+    require(ground == [p["id"] for p in parts if abs(p["origin_mm"]["z"]) <= 1e-7])
+    gaps = result["clearances"]
+    require(isinstance(gaps, list) and len(gaps) == len(definition["clearances"]))
+    by_id = {p["id"]: p for p in parts}
+    for gap, request in zip(gaps, definition["clearances"]):
+        require(all(gap[k] == request[k] for k in ("from", "to", "axis"))
+                and numeric(gap["actual_mm"]) and numeric(gap["minimum_mm"]))
+        first, second = by_id[gap["from"]], by_id[gap["to"]]
+        axis = gap["axis"]
+        compare(gap["actual_mm"], math.fsum([second["origin_mm"][axis], -first["origin_mm"][axis],
+                                            -first["size_mm"][axis]]), STRUCTURE, "actual_mm")
+
+
 def check_result(name, inputs, result):
     if name == "engineering.beam_sizing_ratios":
         require(set(result)==set(UNITS[name]) and all(numeric(x) and x>0 for x in result.values()))
@@ -267,14 +312,13 @@ def check_result(name, inputs, result):
             end = max(p["origin_mm"][axis]+p["size_mm"][axis] for p in boxes)
             compare(result["origin_mm"][axis],start,name,"origin_mm")
             compare(result["envelope_mm"][axis],end-start,name,"envelope_mm")
-        check_contacts({"parts":boxes},{"authority":"CALCULATED","note":"","contacts":result["contacts"]})
+        check_contacts(boxes, result["contacts"])
+    elif name == PROJECTION:
+        require(set(result) == set(UNITS[name]) and all(numeric(v) for v in result.values()))
+        require(0 <= result["peak_deg"] <= inputs["end_deg"]
+                and result["maximum_mm"] >= result["endpoint_mm"] >= inputs["radius_mm"])
     elif name == STRUCTURE:
-        require(result.get("status") in ("READY_FOR_REVIEW","REVIEW_CONTACTS","NEED_PARAMETERS","REVISE")
-                and result.get("authority")=="CONCEPT_ONLY" and result.get("production_release")=="NONE"
-                and result.get("machine_execution")=="DISABLED")
-        if result["status"]=="READY_FOR_REVIEW":
-            require(isinstance(result.get("parts"),list) and result["parts"]
-                    and isinstance(result.get("connections"),list) and "clearances" in result)
+        check_layout(inputs, result)
     elif name in (NEST,REPLAY):
         check_nesting(name, inputs, result)
     elif name == SWEEP:
@@ -284,7 +328,9 @@ def check_result(name, inputs, result):
     elif name == MOTION:
         check_motion(inputs, result)
     elif name == CONTACT:
-        check_contacts(inputs, result)
+        require(set(result) == {"authority", "note", "contacts"} and result["authority"] == "CALCULATED"
+                and isinstance(result["note"], str))
+        check_contacts(inputs["parts"], result["contacts"])
     elif name == ROW:
         points = result.get("positions_mm")
         require(set(result) == {"positions_mm"} and isinstance(points, list) and len(points) == inputs["count"]

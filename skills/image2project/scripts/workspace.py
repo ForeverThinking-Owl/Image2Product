@@ -413,7 +413,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0<length<=8192:
                     return self.respond(413)
                 try:
-                    from i2p_domain.contribution import decode, encode
+                    from library import decode, encode
                     data=decode(self.rfile.read(length))
                     book=Notebook(NOTEBOOK)
                     try:

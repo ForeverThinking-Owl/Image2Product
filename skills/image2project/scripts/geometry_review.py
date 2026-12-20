@@ -380,9 +380,29 @@ def solid_inputs(geometry):
     def extract(row,keys):
         return {k:row[k] for k in keys if k in row}
     fields = ("id","axes","size_mm","origin_mm","profile","machining","recess","color")
-    return dict(schema_version=geometry["schema_version"],motions=geometry["motions"],
+    def section_y(part):
+        cuts = part.get("machining")
+        return cuts[0]["center_mm"][1] if cuts else part["size_mm"][1]/2
+    style = dict(marginLeft=35,marginTop=28,strokeColor=[20,60,58])
+    return dict(motions=geometry["motions"],default_rgb=[.79,.45,.19],
+                views={"Front":[0,-90],"Right":[-90,-90],"Top":[0,0]},
+                projection=dict(style,width=540,height=400),detail_projection=dict(style,width=460,height=260),
+                section_y_mm={k:section_y(p) for k,p in geometry["parts"].items()},
                 parts={k:extract(p,fields) for k,p in geometry["parts"].items()},
                 connections={k:extract(j,("id","parts","fit")) for k,j in geometry["connections"].items()})
+
+
+def classify_assembly(report):
+    """Interpret measured contact and motion evidence before product-specific review."""
+    status = "INTERFERENCE" if report["interference"] else "REVIEW_REQUIRED"
+    for joint in report["interfaces"]:
+        joint["status"] = "GAP" if joint["gap_mm"] > report["gap_threshold_mm"] else "CHECK_FIT"
+        if "fit" in joint:
+            require(type(joint["fit"]["met"]) is bool, "Invalid datum evidence")
+            joint["status"] = "DATUM_MET" if joint["fit"]["met"] else "DATUM_FAILED"
+            if not joint["fit"]["met"]:
+                status = "CONSTRAINT_FAILED"
+    report["status"] = "MOTION_COLLISION" if any(m["status"]=="COLLISION" for m in report["motions"]) else status
 
 
 def verify_extents(part, measured):
@@ -409,6 +429,7 @@ def build(doc,pin,*,trial=False,preview=False):
             "Wrong geometry inventory")
     report["geometry_contract"] = doc["geometry_contract"]
     require("motions" in report and "openings" in report, "Missing motion or opening review")
+    classify_assembly(report)
     motions = report["motions"]
     require(len(motions)==len(inputs["motions"]) and all(
         all(row.get(key)==value for key,value in move.items()) for row,move in zip(motions,inputs["motions"])),
@@ -452,6 +473,8 @@ def build(doc,pin,*,trial=False,preview=False):
     require(set(views)=={"Front","Right","Top"}, "Wrong projection inventory")
     svg = drawing(report,views)
     pages = projections(files["details.json"])
+    require(set(pages)==set(inputs["parts"]) and all(pages[k]["y_mm"]==v for k,v in inputs["section_y_mm"].items()),
+            "Incorrect detail section")
     require(set(pages)==set(inputs["parts"]), "Wrong detail inventory")
     for row in report["members"]:
         box = pages[row["id"]]["local_bounds_mm"]

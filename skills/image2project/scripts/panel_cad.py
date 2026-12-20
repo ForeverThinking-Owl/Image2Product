@@ -22,11 +22,16 @@ def payload(model):
         keys = ["id","instance","size_mm","origin_mm","color","explode_mm"]
         if p.get("role")=="FITTING":
             keys.extend(("axis","sign","start_mm","diameter_mm","head_mm"))
-        return dict({k:p[k] for k in keys},role=p.get("role","PANEL"))
+        primitive = {"PANEL":"cut_box", "EDGE":"box", "FITTING":"turned"}[p.get("role","PANEL")]
+        return dict({k:p[k] for k in keys},primitive=primitive)
     def cut(f):
-        return {k:f.get(k) for k in ("part_id","hole_id","kind","entry_mm","direction","depth_mm",
+        out = {k:f.get(k) for k in ("part_id","hole_id","kind","entry_mm","direction","depth_mm",
                                      "diameter_mm","head_mm","size_mm","radius_mm")}
-    return dict(members=list(map(member,model["members"])),
+        if out["kind"] in ("DOWEL_BORE","SUPPORT_BORE","HINGE_CUP"):
+            out["kind"] = "BORE"
+        return out
+    return dict(members=list(map(member,model["members"])),rotation_deg=[-30,-59],
+                projection=dict(width=1100,height=800,marginLeft=130,marginTop=85,strokeColor=[24,65,74]),
                 contacts=[{k:row[k] for k in ("from","to","normal_axis","coordinate_mm","area_mm2","optional")}
                           for row in model["contacts"]],
                 features=list(map(cut,model["fabrication"]["features"])))

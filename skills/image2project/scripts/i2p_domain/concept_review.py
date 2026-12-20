@@ -2,7 +2,7 @@
 from math import fsum, prod
 
 from panel_contract import exact, finite, integer, require
-from core_client import compute
+from core_client import STRUCTURE, compute
 
 
 BEAM_INPUTS = ("load_N", "elastic_modulus_MPa", "deflection_limit_mm")
@@ -134,12 +134,53 @@ def _bending(members, req, bays, axis):
     return cases, peak["deck"], peak["bearing"]
 
 
+def assess_layout(definition, values_mm):
+    """Map design connections to arcs and interpret measured geometry on the desktop."""
+    members = definition["members"]
+    labels = {m["id"]: (m["kind"], m["role"]) for m in members}
+    links = definition["connections"]
+    arcs = []
+    for link in links:
+        a, b = link["from"], link["to"]
+        require(link["relation"] in ("attached_to", "supported_by"), "Invalid connection relation")
+        arcs.append([b, a])
+        if link["relation"] == "attached_to":
+            arcs.append([a, b])
+    numeric = [{k: m[k] for k in ("id", "size", "relative_to", "align", "offset")} for m in members]
+    model = dict(members=numeric, arcs=arcs, clearances=definition["clearances"])
+    measured = compute(STRUCTURE, dict(definition=model, values_mm=values_mm))
+    if "missing_parameters" in measured:
+        return dict(status="NEED_PARAMETERS", missing=measured["missing_parameters"])
+    if "geometry_error" in measured:
+        return dict(status="REVISE", issue=measured["geometry_error"])
+    parts = {p["id"]: dict(p, kind=labels[p["id"]][0], role=labels[p["id"]][1]) for p in measured["parts"]}
+    faces = {frozenset((c["from"], c["to"])): c for c in measured["contacts"]}
+    for link in links:
+        a, b = link["from"], link["to"]
+        face = faces.pop(frozenset((a, b)), None)
+        if not face:
+            return dict(status="REVISE", issue=f"Missing face contact: {a} / {b}")
+        if link["relation"] == "supported_by" and (face["normal_axis"] != "z" or
+                parts[a]["origin_mm"]["z"] <= parts[b]["origin_mm"]["z"]):
+            return dict(status="REVISE", issue=f"Support must be directly below {a}: {b}")
+    if len(measured["components"]) != 1:
+        return dict(status="REVISE", issue="Disconnected assembly")
+    if set(measured["reachable_ids"]) != parts.keys():
+        return dict(status="REVISE", issue="No declared connection path to ground")
+    for gap in measured["clearances"]:
+        if gap["minimum_mm"] < 0 or gap["actual_mm"] + 1e-7 < gap["minimum_mm"]:
+            return dict(status="REVISE", issue="Invalid or insufficient gap: " + gap["from"] + " / " + gap["to"])
+    return dict(status="REVIEW_CONTACTS" if faces else "READY_FOR_REVIEW", parts=list(parts.values()),
+                connections=links, ground_ids=measured["ground_ids"], clearances=measured["clearances"],
+                undeclared_contacts=list(faces.values()))
+
+
 def evaluate(spec, requirements):
     """Check declared dimensions, face access and conditional surface deflection."""
     req = requirements
     bays = validate_surface(spec, req)
     parametric = _geometry(spec, req, bays)
-    geometry = compute("furniture.parametric_structure", parametric)
+    geometry = assess_layout(**parametric)
     checks = []
     metrics = dict(volume_mm3=None, part_count=None, openings_mm={}, opening_mm=None, clear_height_mm=None,
                    deflection_mm=None, deck_deflection_mm=None, rail_deflection_mm=None)
@@ -158,6 +199,10 @@ def evaluate(spec, requirements):
 
     fits = geometry["status"] == "READY_FOR_REVIEW"
     check("fit", int(fits), 1, "boolean")
+    if geometry["status"] == "NEED_PARAMETERS":
+        review["missing"].extend(geometry["missing"])
+        review["issue"] = "Missing geometry parameters"
+        return review
     if not fits:
         review["issue"] = geometry.get("issue", "Unexpected contact between adjacent supports")
         return review

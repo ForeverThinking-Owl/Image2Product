@@ -4,17 +4,28 @@ from .design import fingerprint
 from .project_appearance import appearance
 from . import project_drawings, project_stock, project_installation, project_quality
 from .project_features import generate, link_operations
-from .design_knowledge import guide
 from .project_structure import compose, layout, openings, XYZ
 from library import require
 from panel_policy import EVIDENCE, edges_and_faces, joint_options, material, missing_layout
 from core_checks import PanelCalculations
-from core_client import BEAM, FIT, METRICS
+from core_client import BEAM, FIT, METRICS, STRUCTURE, LAYERS, VERSION, VERSIONS
 
 MODEL = "i2p-product/2.0"
 LIMITATIONS = ["Nominal feature study. Fitting envelopes omit threads, driving details and moving mechanisms.",
                "Appearance colors are illustrative. Match physical samples separately.",
                "No load rating, joint qualification, stability proof or machine authorization."]
+
+
+def guidance(calculations):
+    """Design rules belong to the project. Only a receipt supplies method assumptions."""
+    receipts = {row["algorithm"]: row for row in calculations.results.values()}
+    stages = (
+        ("structure", STRUCTURE, "Keep user targets fixed. Review member contacts and all unassigned roles."),
+        ("component", LAYERS, "Use finished faces for mates. Recheck layer order, profile radii and interference."),
+    )
+    return [dict(stage=stage, tool="i2p_project_continue", rule=rule, algorithm=method,
+                 version=VERSIONS.get(method, VERSION), assumptions=receipts.get(method, {}).get("assumptions", []))
+            for stage, method, rule in stages]
 
 
 def manufacturing(parts, envelope, v, calculations):
@@ -228,7 +239,7 @@ def build(facts, previous_look=None, *, calculations=None):
                 catalog_sha256=catalog,connections=joints,tolerances=fits+unresolved,loads=loads,
                 operations=operations,sequence=sequence,criteria=criteria,fabrication=plan,
                 process_sha256=fingerprint([route["route_sha256"],operations,plan]),engineering_status="FAIL" if fails else "INCOMPLETE",
-                blockers=sorted(missing),failed=len(fails),guidance=guide(["structure","component"]),
+                blockers=sorted(missing),failed=len(fails),guidance=guidance(calculations),
                 derivation=dict(clear_height_mm="geometry.even_openings",core_mm="manufacturing.panel_blank",
                                 placement="manufacturing.layered_assembly",contact="geometry.face_contacts"),
                 scope="Conditional geometry and process study. All manufacturing remains on hold.")
