@@ -1,11 +1,10 @@
 """Immutable specimen history. Inspection records never alter design facts or approvals."""
 import csv
 from io import StringIO
-from .discovery import _fields
 from .design import fingerprint
 from .project_quality import evaluate, reading, decimal
 from .quality_control import validate_action, identifier, text, MAX_EVENTS
-from panel_contract import require
+from panel_contract import fields as _fields, require
 
 COLUMNS = "revision_sha256 id sheet mark face nominal unit value error_mm".split()
 

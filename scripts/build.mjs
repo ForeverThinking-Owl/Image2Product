@@ -88,4 +88,4 @@ async function build(){
 }
 if(process.argv.length>3||(process.argv[2]&&process.argv[2]!=='--verify'))throw Error('Use build or verify')
 execFileSync(process.execPath,['scripts/version.mjs'],{cwd:root})
-console.log(JSON.stringify(process.argv[2]?await verify(path.resolve(process.env.I2P_VERIFY_DIR||dist)):await build()))
+console.log(JSON.stringify(process.argv[2]?await verify(dist):await build()))

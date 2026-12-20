@@ -5,9 +5,9 @@ from core_checks import PanelCalculations
 from core_client import FLOOR
 
 import re
-from panel_contract import exact, finite, require
+from panel_contract import fields as _fields, exact, finite, require
 from panel_contract import millimetres
-from .discovery import _fields, _name
+from .contracts import _name
 from .design import fingerprint
 
 SCHEMA = "i2p-structural-study/1.0"

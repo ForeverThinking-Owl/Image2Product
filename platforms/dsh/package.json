@@ -1,6 +1,6 @@
 {
   "name": "dsh-image2project",
-  "version": "0.64.0-alpha.4",
+  "version": "0.64.0-alpha.5",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
   "type": "module",
   "main": "index.js",

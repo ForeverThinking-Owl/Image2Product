@@ -21,7 +21,7 @@ const local = [
   'i2p_domain/components.py','i2p_domain/concept_review.py','i2p_domain/contracts.py',
   'i2p_domain/design.py','i2p_domain/design_facts.py',
   'i2p_domain/design_optimization.py',
-  'i2p_domain/design_requirements.py','i2p_domain/design_scoring.py','i2p_domain/discovery.py',
+  'i2p_domain/design_requirements.py','i2p_domain/design_scoring.py',
   'i2p_domain/engineering_review.py','i2p_domain/experience_rules.py','i2p_domain/joinery.py',
   'i2p_domain/material_plan.py','i2p_domain/mesh_formats.py','i2p_domain/mesh_geometry.py',
   'i2p_domain/panel_axes.py','i2p_domain/process_catalog.json','i2p_domain/process_plan.py',
@@ -95,7 +95,7 @@ export async function clientFiles(folder,previous) {
         if (['core_client.py','core_checks.py','panel_contract.py','panel_policy.py','library.py','journal.py','remnants.py','desktop_command.py','layout_policy.py'].includes(entry.name)
             && /^\s*(?:from|import)\s+i2p_/m.test(code)) throw Error('Unexpected embedded dependency: '+name)
         const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bzipfile\b/
-        const coreImports=/\bcadquery\b|i2p_application|i2p_storage|i2p_connectors|i2p_math|image2project-core|core-service\.json|calculate\.py|service_registration|legacy_checks|legacy_motion/i
+        const coreImports=/\bcadquery\b|i2p_application|i2p_storage|i2p_connectors|i2p_math|i2p_interfaces|i2p_transport|image2project-(?:core|cloud)|core-service\.json|calculate\.py|service_registration|legacy_checks|legacy_motion/i
         if (serverOnly.test(code) || coreImports.test(code)) {
           throw Error('Service code in client: '+name)
         }

@@ -3,8 +3,8 @@ from collections import defaultdict
 from math import isclose
 import re
 
-from panel_contract import finite, require
-from .discovery import _fields, _name
+from panel_contract import fields as _fields, finite, require
+from .contracts import _name
 
 
 def validate(spec):

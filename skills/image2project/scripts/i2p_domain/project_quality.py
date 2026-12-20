@@ -2,8 +2,8 @@
 from collections import Counter
 from decimal import Decimal, localcontext
 from .design import fingerprint
-from .discovery import _fields, _name
-from panel_contract import finite, require
+from .contracts import _name
+from panel_contract import fields as _fields, finite, require
 from panel_contract import millimetres as mm
 
 

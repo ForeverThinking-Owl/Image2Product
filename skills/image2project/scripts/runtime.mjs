@@ -2,7 +2,7 @@
 import {fileURLToPath} from 'node:url'
 import {localPaths,refresh,workspaceAccess,fieldTool,capture,observer} from './local.mjs'
 import {tools,project} from './project.mjs'
-export const pluginVersion='0.64.0-alpha.4'
+export const pluginVersion='0.64.0-alpha.5'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
 function constructionInputs(list,resume,label){
   const id={type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'}

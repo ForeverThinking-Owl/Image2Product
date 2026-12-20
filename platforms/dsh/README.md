@@ -1,6 +1,6 @@
 # Image2Project for DeepSeek Harness
 
-The original DSH entry point for the shared Image2Project engine, version 0.64.0-alpha.4. For Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, use the repository-level portable package and the cross-platform guide.
+The original DSH entry point for the shared Image2Project engine, version 0.64.0-alpha.5. For Pi, Claude Code, Codex, WorkBuddy, QwenWork and Doubao, use the repository-level portable package and the cross-platform guide.
 
 This directory contains the DSH adapter source, not a standalone installation package. Build the self-contained package from the repository root, then install it:
 

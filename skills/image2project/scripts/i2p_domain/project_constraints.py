@@ -1,8 +1,7 @@
 """Explicit, persistent requirements for a panel study. No permissions inferred from text."""
 from decimal import Decimal
-from panel_contract import finite, require
+from panel_contract import fields as _fields, finite, require
 from . import project_cost
-from .discovery import _fields
 
 KEY = "design_constraints"
 LOCKS = {"width_mm","height_mm","depth_mm","material","thickness_mm","dividers","interior_supports","divider_mount"}

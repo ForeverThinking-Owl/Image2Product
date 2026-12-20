@@ -141,6 +141,7 @@ def rank(row, objective):
 
 def verify_grid(req,sizes,search):
     """Exhaust only the single-bay, access-compatible section grid, separate from the ranked search."""
+    study = concept_review.Study()
     original = {fingerprint(r["spec"]):r for r in search}
     visited,extra,excluded = [],[],[]
     for conflicts,seed in systems(sizes,req):
@@ -152,7 +153,7 @@ def verify_grid(req,sizes,search):
                 continue
             require(len(visited)<32,"Narrow the single-bay verification grid to 32 compatible combinations")
             found = original.get(fingerprint(spec))
-            report = concept_review.evaluate(spec,req)
+            report = concept_review.evaluate(spec, req, study)
             if found:
                 require(fingerprint(report)==found["report_sha256"],"Grid replay differs from the reviewed candidate")
                 row = found
@@ -168,7 +169,8 @@ def verify_grid(req,sizes,search):
 
 def solve_sections(req, sizes, objective, budget):
     """Order a finite domain without consulting the baseline, replay grid or previous projects."""
-    estimate, cache_info = concept_review.section_estimator(req)
+    study = concept_review.Study()
+    estimate = concept_review.section_estimator(req, study)
     pending, exclusions = [], []
     for conflicts, seed in systems(sizes, req):
         keys = [k for k in SECTIONS if k in seed]
@@ -194,12 +196,13 @@ def solve_sections(req, sizes, objective, budget):
             score = hint[SCORES[objective]]
             pending.append(((not fits, score if score is not None else 0, hint["volume_mm3"],
                              hint["part_count"], fingerprint(spec)), spec, hint))
+    stats = study.beam.cache_info()
     complete = len(pending) <= budget
     missing = [k for k in concept_review.BEAM_INPUTS if k not in req]
     method = "ENUMERATE" if complete else "GEOMETRY_ORDERED" if missing else "INVERSE_ORDERED"
     rows = []
     for _, spec, hint in sorted(pending, key=lambda item:item[0])[:budget]:
-        report = concept_review.evaluate(spec, req)
+        report = concept_review.evaluate(spec, req, study)
         failed = [c for c in report["checks"] if c["status"] == "FAIL"]
         rows.append(dict(report, id="D%02d" % (len(rows)+1), round=1, parent=None, method=method,
                          spec=spec, report_sha256=fingerprint(report), failed_checks=failed,
@@ -207,7 +210,6 @@ def solve_sections(req, sizes, objective, budget):
     passed = [r["id"] for r in rows if r["status"] == "WITHIN_ASSUMPTIONS"]
     stop = ("NEEDS_INPUT" if missing else "DOMAIN_CHECKED" if passed and complete else
             "NO_MATCH_IN_DOMAIN" if complete else "PARTIAL_MATCH" if passed else "BUDGET_LIMIT")
-    stats = cache_info()
     info = dict(scope="Continuous single bay, declared sections only", method=method, budget=budget,
                 authority="CONCEPT_ONLY", production_release="NONE",
                 excluded=exclusions, eliminated=sum(x["count"] for x in exclusions), compatible=len(pending),
@@ -262,6 +264,7 @@ def compare(doc, options):
 
 
 def functional(req,sizes,objective,options,rounds):
+    study = concept_review.Study()
     seeds = [spec for _, spec in sorted(systems(sizes, req), key=lambda pair: pair[0])]
     batch = [(spec, None, "COMPOSE_ENDS") for spec in seeds]
     rows, seen, history = [], set(), []
@@ -269,7 +272,7 @@ def functional(req,sizes,objective,options,rounds):
     for turn in range(1, rounds + 1):
         trials = []
         for spec, parent, method in batch:
-            report = concept_review.evaluate(spec, req)
+            report = concept_review.evaluate(spec, req, study)
             failed = [c for c in report["checks"] if c["status"] == "FAIL"]
             row = dict(report, id="S%02d" % (len(rows) + 1), round=turn, parent=parent, method=method,
                        spec=spec, report_sha256=fingerprint(report), failed_checks=failed,

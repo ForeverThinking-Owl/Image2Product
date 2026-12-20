@@ -1,8 +1,9 @@
 """Review one proposed service surface and its supports without selecting a design."""
+from functools import lru_cache
 from math import fsum, prod
 
 from panel_contract import exact, finite, integer, require
-from core_client import STRUCTURE, compute
+from core_client import BEAM, STRUCTURE, compute, configured
 
 
 BEAM_INPUTS = ("load_N", "elastic_modulus_MPa", "deflection_limit_mm")
@@ -109,7 +110,28 @@ def _geometry(spec, req, bays):
     return dict(definition=definition, values_mm=dims)
 
 
-def _bending(members, req, bays, axis):
+class Study:
+    """One pinned Core instance per search. Replays start with a fresh study."""
+
+    def __init__(self):
+        self.client = configured()
+        self.beam = lru_cache(maxsize=64, typed=True)(self._beam)
+        self.ratios = lru_cache(maxsize=128, typed=True)(self._ratios)
+
+    def measure(self, name, inputs):
+        row, = self.client.calculate([(name, inputs)])
+        return row["result"]
+
+    def _beam(self, span, depth, thickness, load, modulus):
+        args = dict(span_mm=span, depth_mm=depth, thickness_mm=thickness,
+                    total_load_N=load, elastic_modulus_MPa=modulus)
+        return args, self.measure(BEAM, args)["max_deflection_mm"]
+
+    def _ratios(self, deflection, limit):
+        return sizing(deflection, limit, self.measure)
+
+
+def _bending(members, req, bays, axis, study):
     if "load_N" not in req or "elastic_modulus_MPa" not in req:
         return [], None, None
     cases = []
@@ -125,16 +147,13 @@ def _bending(members, req, bays, axis):
         load = req["load_N"] / bays
         if not deck and p["id"] in ("rail0", f"rail{bays}"):
             load /= 2
-        args = dict(span_mm=span, depth_mm=depth, thickness_mm=thickness,
-                    total_load_N=load, elastic_modulus_MPa=req["elastic_modulus_MPa"])
-        result = compute("engineering.shelf_beam", args)
-        sag = result["max_deflection_mm"]
+        args, sag = study.beam(span, depth, thickness, load, req["elastic_modulus_MPa"])
         peak[p["role"]] = max(peak[p["role"]], sag)
-        cases.append(dict(target=p["id"], algorithm="engineering.shelf_beam", inputs=args, deflection_mm=sag))
+        cases.append(dict(target=p["id"], algorithm=BEAM, inputs=args.copy(), deflection_mm=sag))
     return cases, peak["deck"], peak["bearing"]
 
 
-def assess_layout(definition, values_mm):
+def assess_layout(definition, values_mm, study):
     """Map design connections to arcs and interpret measured geometry on the desktop."""
     members = definition["members"]
     labels = {m["id"]: (m["kind"], m["role"]) for m in members}
@@ -148,7 +167,7 @@ def assess_layout(definition, values_mm):
             arcs.append([a, b])
     numeric = [{k: m[k] for k in ("id", "size", "relative_to", "align", "offset")} for m in members]
     model = dict(members=numeric, arcs=arcs, clearances=definition["clearances"])
-    measured = compute(STRUCTURE, dict(definition=model, values_mm=values_mm))
+    measured = study.measure(STRUCTURE, dict(definition=model, values_mm=values_mm))
     if "missing_parameters" in measured:
         return dict(status="NEED_PARAMETERS", missing=measured["missing_parameters"])
     if "geometry_error" in measured:
@@ -175,12 +194,12 @@ def assess_layout(definition, values_mm):
                 undeclared_contacts=list(faces.values()))
 
 
-def evaluate(spec, requirements):
+def evaluate(spec, requirements, study):
     """Check declared dimensions, face access and conditional surface deflection."""
     req = requirements
     bays = validate_surface(spec, req)
     parametric = _geometry(spec, req, bays)
-    geometry = assess_layout(**parametric)
+    geometry = assess_layout(**parametric, study=study)
     checks = []
     metrics = dict(volume_mm3=None, part_count=None, openings_mm={}, opening_mm=None, clear_height_mm=None,
                    deflection_mm=None, deck_deflection_mm=None, rail_deflection_mm=None)
@@ -250,7 +269,7 @@ def evaluate(spec, requirements):
     if "max_parts" in req:
         check("part_count", len(members), req["max_parts"], "count", ceiling=True)
 
-    cases, deck, rail = _bending(members, req, bays, axis)
+    cases, deck, rail = _bending(members, req, bays, axis, study)
     review["beam_cases"] = cases
     if spec["support"] != "web":
         review["limitations"].append("Rail reactions are spread uniformly. Rail self-weight is excluded. "
@@ -263,31 +282,23 @@ def evaluate(spec, requirements):
     return review
 
 
-def sizing(deflection,limit):
-    return compute("engineering.beam_sizing_ratios",dict(deflection_mm=deflection,limit_mm=limit))
+def sizing(deflection, limit, measure=compute):
+    return measure("engineering.beam_sizing_ratios",dict(deflection_mm=deflection,limit_mm=limit))
 
 
-def beam_bounds(span, depth, thickness, deflection, limit):
+def beam_bounds(span, depth, thickness, deflection, limit, ratios=sizing):
     """Invert a reviewed shelf_beam case one variable at a time, holding total load and E fixed."""
     if limit <= 0 or deflection <= 0:
         return None
-    factors = sizing(deflection,limit)
+    factors = ratios(deflection, limit)
     factor = factors["thickness_factor"]
     ratio = factors["depth_factor"]
     return dict(min_thickness_mm=thickness * factor, max_span_mm=span / factor,
                 min_depth_mm=depth * ratio, allowance_mm=limit)
 
 
-def section_estimator(req):
-    """Return an isolated, single-bay ordering model. Never a substitute for evaluate()."""
-    from functools import lru_cache
-
-    @lru_cache(maxsize=64)
-    def peak(span, width, height, force):
-        args = dict(span_mm=span, depth_mm=width, thickness_mm=height, total_load_N=force,
-                    elastic_modulus_MPa=req["elastic_modulus_MPa"])
-        return compute("engineering.shelf_beam", args)["max_deflection_mm"]
-
+def section_estimator(req, study):
+    """Order single-bay sections. Every shortlisted layout still requires evaluate()."""
     def estimate(spec):
         require(validate_surface(spec, req) == 1, "Only single-bay section estimates are supported")
         width, depth, height = (req[k] for k in DIMENSIONS)
@@ -309,11 +320,12 @@ def section_estimator(req):
                       deck=None, bearing=None, deflection_mm=None)
         if all(key in req for key in BEAM_INPUTS):
             load, limit = req["load_N"], req["deflection_limit_mm"]
-            a = peak(span, cross, deck, load)
-            b = peak(cross, post, rail, load / 2) if frames else 0
-            result.update(deck=beam_bounds(span, cross, deck, a, limit - b),
-                          bearing=beam_bounds(cross, post, rail, b, limit - a) if frames else None,
+            modulus = req["elastic_modulus_MPa"]
+            a = study.beam(span, cross, deck, load, modulus)[1]
+            b = study.beam(cross, post, rail, load / 2, modulus)[1] if frames else 0
+            result.update(deck=beam_bounds(span, cross, deck, a, limit - b, study.ratios),
+                          bearing=beam_bounds(cross, post, rail, b, limit - a, study.ratios) if frames else None,
                           deck_deflection_mm=a, rail_deflection_mm=b, deflection_mm=a + b)
         return result
 
-    return estimate, peak.cache_info
+    return estimate

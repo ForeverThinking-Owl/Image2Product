@@ -2,9 +2,9 @@
 from collections import defaultdict
 from math import isclose
 
-from panel_contract import require, finite
+from panel_contract import fields as _fields, require, finite
 from .design import fingerprint
-from .discovery import _fields, _name
+from .contracts import _name
 from .project_features import substrate
 
 TOLERANCES = ("size_pm_mm","position_pm_mm","diameter_pm_mm","depth_pm_mm")

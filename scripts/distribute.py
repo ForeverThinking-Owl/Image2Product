@@ -40,11 +40,6 @@ def revision(directory, key):
     return sha
 
 
-def run(directory, *args, **env):
-    output = subprocess.check_output(args, cwd=directory, env=dict(os.environ, **env), text=True)
-    return json.loads(output)
-
-
 def verify_release(out, expected):
     require(out == out.resolve() and out.is_dir() and not any(p.is_symlink() for p in out.rglob("*")),
             "Release contains a link")
@@ -66,7 +61,8 @@ def verify_release(out, expected):
             continue
         require(file.is_file(),"Unexpected file type")
         actual[file.relative_to(target).as_posix()] = digest(file)
-    require(info["files"]==actual and actual[INSTALLER]==receipt["client"]["installer_sha256"],
+    require(len(actual)==receipt["client"]["files"] and info["files"]==actual and
+            actual[INSTALLER]==receipt["client"]["installer_sha256"],
             "Changed desktop release files")
     return dict(version=receipt["version"], sha256=expected, installer_sha256=receipt["client"]["installer_sha256"])
 
@@ -75,22 +71,19 @@ def release(out):
     require(not os.path.lexists(out) and out.resolve() == out and out.parent.is_dir() and
             CLIENT not in out.parents, "Use a new directory outside the source")
     app_sha = revision(CLIENT, "I2P_CLIENT_REVISION")
-    version = run(CLIENT,"node","scripts/version.mjs")["version"]
     core = data(CLIENT/LOCK)["core"]
     with tempfile.TemporaryDirectory(dir=out.parent) as folder:
         stage = Path(folder)/"set"
         stage.mkdir()
-        client = run(CLIENT, "node", "scripts/build.mjs")
+        client = json.loads(subprocess.check_output(["node", "scripts/build.mjs"], cwd=CLIENT))
+        version = client["version"]
         shutil.copytree(CLIENT/"dist", stage/"client", symlinks=True)
-        verified = run(CLIENT, "node", "scripts/build.mjs", "--verify", I2P_VERIFY_DIR=str(stage/"client"))
-        require(client == verified, "Client changed during build")
         cli = data(stage/"client/BUILD.json")["cli"]
         connector = data(stage/"client/image2project-doubao/com.doubao/cli.json")["connectors"]["image2project"]
         require(cli["version"] == version and set(connector) == {"versionCheck"} and
                 set(connector["versionCheck"]) == {"linux", "win32", "darwin", "default"} and
                 all(commands == ["image2project --verify-client "+version+" "+cli["sha256"]]
                     for commands in connector["versionCheck"].values()), "Wrong desktop CLI reference")
-        require(client["installer_sha256"] == digest(stage/"client"/INSTALLER), "Installer mismatch")
         require(app_sha==revision(CLIENT,"I2P_CLIENT_REVISION"),"Source changed during build")
         receipt = dict(schema="i2p-desktop-release/1",version=version,client_revision=app_sha,core=core,client=client)
         index = stage/"RELEASE.json"

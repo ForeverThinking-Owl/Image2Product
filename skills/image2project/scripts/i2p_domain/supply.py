@@ -3,10 +3,10 @@ from copy import deepcopy
 import json
 from pathlib import Path
 
-from panel_contract import finite, require
+from panel_contract import fields as _fields, finite, require
 from .components import KINDS
 from .design import fingerprint
-from .discovery import _fields, _items
+from .contracts import _items
 from .material_plan import code, known_text
 from .sources import source_date, source_url
 

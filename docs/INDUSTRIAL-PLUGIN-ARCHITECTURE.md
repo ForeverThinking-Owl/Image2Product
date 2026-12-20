@@ -84,9 +84,9 @@ For each revision, check protected properties before committing. Follow changed 
 
 ## Capability contracts
 
-1. Inspect the actual tool list, schemas, file access, permissions and software availability. Use the desktop environment query before offering CAD. Only an operator session that exposes `i2p_capabilities` can query that wider registry.
+1. Inspect the actual tool list, schemas, file access, permissions and software availability. Use the desktop environment query before offering CAD.
 2. **Choose a route.** Prefer an authorized, trusted host connection that meets the operation and evidence requirements. Prefer official APIs for AI services and trusted MCP, then APIs, SDKs or CLIs for engineering software. Use a fixed plugin adapter where an operation, consent check, transaction or verification step needs one. A host MCP tool can be available to the agent without being callable by the plugin.
-3. **Check readiness and consent.** Read `binding`, `execution_route`, `tool_names` and prerequisites together. An `existing_adapter` covers only its declared operations. A `host_managed` entry needs an actual host tool. A `planned` entry has no plugin execution route. Treat `not_probed` as unknown. In a matching standalone operator session use `i2p_connections_refresh` for supported connections and `i2p_provider_probe` for the selected software and profile. Verify scope, data transfer and cost permissions before sending data or incurring charges.
+3. **Check readiness and consent.** Check the actual adapter and its declared operations. A host-managed connection requires a tool in the current session. An untested route remains unverified. Verify scope, data transfer and cost permissions before sending data or incurring charges.
 4. **Check what came back.** Inspect actual artifacts and preserve their provenance, input revision, hashes, warnings and check results where applicable. A provider's success flag cannot establish geometric agreement. Keep missing or failed checks visible even when file generation succeeds.
 
 ## Source and trust boundaries
