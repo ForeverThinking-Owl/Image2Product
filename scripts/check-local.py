@@ -79,6 +79,37 @@ def open_projects():
                 len(assets) == 2 and all(path.name == "preview.html" for path, _ in assets.values()) and
                 (Path(saved["snapshot"])/"design"/source.name).read_bytes() != source.read_bytes(),
                 "Open preview, history or isolation changed")
+        def observe(operation, **values):
+            spec = dict(operation=operation, **values)
+            return run(root, False, dict(latest["guide"]["resume"], observation=spec))["observation"]
+
+        changes = observe("compare", base_revision=1)
+        require(changes["dimensions_delta_mm"] == (1, 0, 0) and changes["added_triangles"] == 1 and
+                changes["removed_triangles"] == 1, "Open revision comparison changed")
+        mesh = observe("summary")["meshes"][0]
+        require(mesh["surface_mm2"] == 315 and mesh["signed_volume_mm3"] is None, "Invalid open surface")
+        cut = observe("section", normal=[0, 2, 0], offset_mm=10)
+        require(cut["segment_count"] == 1 and cut["line_length_mm"] == 14, "Incorrect plane section")
+        hit = observe("ray", origin_mm=[2, 2, 6], direction=[0, 0, -1])["hits"][0]
+        picks = [dict(hit["pick"], weights=w) for w in ([0, 1, 0], [1, 0, 0], [0, 0, 1])]
+        measured = observe("measure", picks=picks)
+        require(measured["angle_deg"] == 90 and measured["distance_mm"] == 21 and
+                hit["distance_mm"] == 6, "Invalid surface measurement")
+        for operation, params in [("measure", dict(revision=1, picks=picks)),
+                                  ("section", dict(normal=[0, 0, 0], offset_mm=0)),
+                                  ("measure", dict(picks=[dict(hit["pick"], triangle=-1)]))]:
+            try:
+                observe(operation, **params)
+            except ValueError:
+                continue
+            raise ValueError("Invalid or stale observation accepted")
+        (Path(latest["snapshot"])/"outputs"/"part.stl").write_bytes(b"changed")
+        try:
+            observe("summary")
+        except ValueError:
+            pass
+        else:
+            raise ValueError("Modified mesh accepted")
         return len(assets)
 
 

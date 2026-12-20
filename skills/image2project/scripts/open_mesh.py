@@ -96,8 +96,7 @@ def thumbnail(meshes,box,count):
     return [[project(p) for p in face] for i,face in enumerate(faces) if i%step==0]
 
 
-def preview(model,raw,unit,info):
-    from review_view import I18N
+def parse(model,raw,unit):
     suffix = Path(model).suffix.lower()
     if suffix==".glb":
         require(unit=="m","GLB_USES_METRES")
@@ -121,7 +120,18 @@ def preview(model,raw,unit,info):
     require(max(b-a for a,b in zip(box,box[3:]))>=1e-6,"MESH_TOO_SMALL")
     observed = dict(bounds_mm=box,dimensions_mm=[b-a for a,b in zip(box,box[3:])],
                     triangle_count=count,mesh_count=len(rows))
+    return meshes,rows,observed
+
+
+def preview(model,raw,unit,info):
+    from review_view import I18N
+    from mesh_observation import properties
+    meshes,rows,observed = parse(model,raw,unit)
+    for row in rows:
+        row.update(properties(meshes[row["id"]]))
+    count,box = observed["triangle_count"],observed["bounds_mm"]
     data = scene(dict(info,members=rows,observed=observed),meshes)
     page = read(HERE/"open-view.html").replace(b"__LANGUAGE__",I18N)
+    page = page.replace(b"__OBSERVE__",read(HERE/"mesh-observe.js"))
     page = page.replace(b"__SCENE__",read(HERE/"mesh-scene.js"))
     return page.replace(b"__DATA__",encode(data).replace(b"<",b"\\u003c")),observed,thumbnail(meshes,box,count)

@@ -116,7 +116,7 @@ def run(start,args,node):
     if (start and args.get("project_mode")=="open") or (not start and open_design.is_open(ROOT,args.get("project_id"))):
         args.pop("project_mode",None)
         return open_design.run(ROOT,start,args)
-    require("project_mode" not in args and "design_result" not in args,"OPEN_PROJECT_REQUIRED")
+    require("project_mode" not in args and "design_result" not in args and "observation" not in args,"OPEN_PROJECT_REQUIRED")
     require(args.get("expected_revision",1)>0,"INVALID_REVISION")
     check = not start and args.get("project_id")=="environment"
     from session import Session

@@ -37,7 +37,7 @@ const local = [
   'i2p_domain/structural_reasoning.py','i2p_domain/structure_sheets.py','i2p_domain/studio_page.py',
   'i2p_domain/supply.py','i2p_domain/supply_catalog.json','i2p_domain/workshop.py','inspection.mjs',
   'inspection.py','journal.py','layout_policy.py','library.py','local.mjs','local_consent.py',
-  'mesh_scene.py','mesh-scene.js','open_design.py','open_mesh.py','open-view.html',
+  'mesh_observation.py','mesh-observe.js','mesh_scene.py','mesh-scene.js','open_design.py','open_mesh.py','open-view.html',
   'panel_cad.py','panel_contract.py','panel_policy.py','product_geometry.py',
   'production-assembly.js','production-detail.js','production-guide.html','production-scene.js',
   'production_guide.py','project.mjs','project.py','remnants.py','review_view.py','session.py',

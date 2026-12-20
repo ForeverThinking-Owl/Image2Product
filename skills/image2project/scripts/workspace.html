@@ -6,7 +6,7 @@
 <style>
 /*workspace.css*/
 </style></head><body>
-<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.66.0-alpha.1</small></div></aside>
+<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.67.0-alpha.1</small></div></aside>
 <main><header></header><div id="notice"></div><div id="view"></div></main>
 <dialog><div class="row"><h3 id="filename"></h3><button class="btn" id="close" aria-label="Close">×</button></div><div id="content" class="scroll"></div></dialog>
 <!--LANGUAGE-->
@@ -75,13 +75,58 @@ function anchor(v,name,cls,body){
  return '<a class="'+cls+'" href="'+esc(link(v,name))+'" target="_blank" rel="noopener noreferrer">'+body+'</a>'
 }
 /*workspace-review.js*/
+function compareControls(p,v){
+ const options=p.versions.filter(r=>r.number<v.number)
+ if(!options.length||data.offline)return ''
+ return '<div class="row"><label>'+t('Compare geometry with ','对比几何版本 ')+'<select id="baseline"><option value="">—</option>'+options.map(r=>'<option value="'+r.number+'">R'+r.number+' · '+esc(r.tool)+'</option>').join('')+'</select></label><output id="difference"></output></div>'
+}
+window.addEventListener('message',event=>{
+ if(event.origin!==location.origin||event.data?.type!=='i2p-camera')return
+ const views=Array.from(document.querySelectorAll('#pair iframe'),el=>el.contentWindow)
+ if(views.length===2&&views.includes(event.source)){
+  views.find(w=>w!==event.source)?.postMessage(event.data,location.origin)
+ }
+})
+function bindComparison(p,v){
+ const select=$('#baseline')
+ if(!select)return
+ select.onchange=async()=>{
+  const old=p.versions.find(r=>r.number===Number(select.value)),box=$('#difference'),pair=$('#pair')
+  const generation=select.dataset.generation=String(Number(select.dataset.generation||0)+1)
+  pair.querySelector('[data-base]')?.remove()
+  box.textContent=''
+  const current=pair.firstElementChild
+  if(!old){current.contentWindow.postMessage({type:'i2p-frame',box:null},location.origin);return}
+  const boxMM=v.observed.bounds_mm.map((x,i)=>(i<3?Math.min:Math.max)(x,old.observed.bounds_mm[i]))
+  const other=document.createElement('iframe')
+  other.onload=()=>{
+   if(!other.isConnected)return
+   for(const pane of [current,other])pane.contentWindow.postMessage({type:'i2p-frame',box:boxMM},location.origin)
+  }
+  other.src=link(old,'');other.title='R'+old.number;other.dataset.base='1';other.style.cssText=pair.firstElementChild.style.cssText
+  pair.prepend(other)
+  box.textContent=t('Comparing…','正在对比…')
+  try{
+   const response=await fetch('observe',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({project_id:p.id,expected_revision:p.versions[0].number,
+     observation:{operation:'compare',revision:v.number,base_revision:old.number}})})
+   if(!response.ok)throw Error()
+   const {observation:r}=await response.json()
+   if(generation!==select.dataset.generation)return
+   const xyz=a=>a.map(x=>Number(x.toFixed(4))).join(' / ')+' mm'
+   box.textContent=t('Shared scale · ','等比例联动 · ')+'R'+old.number+' → R'+v.number+' · ΔXYZ '+xyz(r.dimensions_delta_mm)+
+    t(' · Minimum corner shift ',' · 最小角点位移 ')+xyz(r.bounds_delta_mm.slice(0,3))+
+    (r.same_triangle_geometry?t(' · Same triangles',' · 三角面一致'):t(' · Triangles ',' · 三角面 ')+'+'+r.added_triangles+' / −'+r.removed_triangles+t(' (includes remeshing)','（含重新划分网格的差异）'))
+  }catch{if(generation===select.dataset.generation)box.textContent=t('Comparison failed. Refresh the workspace.','对比失败，请刷新工作区。')}
+ }
+}
 function openPage(p,v){
  let html=pathline(p.folder)+'<section><div class="row"><strong>'+t('Open design','开放设计')+' · '+esc(v.tool||statusLabel(v))+'</strong><span class="badge warm">'+t('Engineering unchecked','未作工程审核')+'</span></div><p>'+esc(p.brief)+'</p>'
  if(!v.number)return html+'<p>'+t('Create the source in design and export a model to outputs. Ask your agent to capture the result.','请让 Agent 在 design 中创建源文件，将模型导出至 outputs 并保存版本。')+'</p></section>'
  const size=v.observed.dimensions_mm.map(x=>+x.toFixed(3)).join(' × ')+' mm'
  html+='<div class="row"><strong>'+size+'</strong>'+anchor(v,'','btn primary',t('Open 3D preview','打开三维预览')+' ↗')+'</div>'
  if(v.note)html+='<p>'+esc(v.note)+'</p>'
- if(!data.offline&&page===0)html+='<iframe title="3D" style="border:0;width:100%;height:58vh;min-height:360px;margin-top:12px" src="'+esc(link(v,''))+'"></iframe>'
+ if(!data.offline&&page===0)html+=compareControls(p,v)+'<div id="pair" style="display:flex;gap:10px;flex-wrap:wrap"><iframe title="3D" style="border:0;width:100%;flex:1 1 380px;height:64vh;min-height:460px;margin-top:12px" src="'+esc(link(v,''))+'"></iframe></div>'
  else if(page===0)html+='<div class="canvas" style="height:260px">'+sketch(v)+'</div>'
  return html+'<h3>'+t('Saved source and outputs','已保存的源文件与模型')+'</h3>'+pathline(v.snapshot)+'<pre>'+v.inputs.map(esc).join('\n')+'</pre></section>'
 }
@@ -356,7 +401,7 @@ function render(){
  else if(page===7){$('#findDelivery').oninput=listDeliveries;listDeliveries()}
  else if(page===6)fieldInit()
  else if(page===5){$('input').oninput=listDocs;listDocs();importer()}
- else if(page===0&&p&&!p.open_design)bindMeasurements(p,v)
+ else if(page===0&&p){if(p.open_design)bindComparison(p,v);else bindMeasurements(p,v)}
  else if($('input')){$('input').oninput=search;search()}
  if($('#choose'))$('#choose').onchange=e=>{pid=+e.target.value;rev=0;render()}
  if($('#versions'))$('#versions').onchange=e=>{rev=+e.target.value;render()}

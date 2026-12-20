@@ -104,7 +104,7 @@ def capture(folder,meta,doc,args):
                 f.write(raw)
             record["files"][key] = sha(raw)
             if area=="outputs":
-                page,observed,thumb = preview(model,raw,unit,dict(model=model,tool=record["tool"],revision=number))
+                page,observed,thumb = preview(model,raw,unit,dict(model=model,tool=record["tool"],revision=number,project_id=doc["project_id"]))
                 record.update(observed=observed,thumbnail=thumb,preview_sha256=sha(page))
                 atomic(stage/"preview.html",page)
         manifest = encode(record)
@@ -127,7 +127,7 @@ def summary(doc):
 def describe(folder,meta,doc,history=False):
     result = dict(summary(doc),ok=True,folder=str(folder),brief=doc["brief"],
                   guide=dict(resume=dict(project_id=doc["project_id"],expected_revision=doc["revision"])),
-                  instruction="Author or edit in design with your own tools. Export a static GLB (metres), STL or triangulated OBJ (give unit) in outputs. Continue with guide.resume, a fresh request_id and design_result containing source and model relative to their folders. No code runs here.",
+                  instruction="Author or edit in design with your own tools. Export a static GLB (metres), STL or triangulated OBJ (give unit) in outputs. Continue with guide.resume, a fresh request_id and design_result containing source and model relative to their folders. Observe via guide.resume and observation {operation: summary, ray, measure, section, compare or selection}. After authorized changes regenerate, capture and remeasure. No code runs here.",
                   **{area:str(directory(folder,area)) for area in AREAS})
     for saved,row in versions(meta,doc):
         item = {key:row[key] for key in ("revision","tool","source","model","unit","observed","note","created")}
@@ -142,6 +142,59 @@ def describe(folder,meta,doc,history=False):
     if history:
         result.setdefault("history",[])
     return result
+
+
+def observe(meta,doc,args,share=False):
+    from mesh_observation import query, snapshot
+    require(set(args)=={"project_id","expected_revision","observation"} and
+            type(args["expected_revision"]) is int and args["expected_revision"]==doc["revision"],
+            "RESUME_FOR_CURRENT_REVISION")
+    spec = args["observation"]
+    require(type(spec) is dict,"INVALID_OBSERVATION")
+    revision = spec.get("revision",doc["revision"])
+    require(type(revision) is int and 1<=revision<=doc["revision"],"UNKNOWN_REVISION")
+    base_number = spec.get("base_revision")
+    if spec.get("operation")=="compare":
+        require(type(base_number) is int and 1<=base_number<revision,"SELECT_EARLIER_BASE_REVISION")
+    else:
+        require(base_number is None,"BASE_ONLY_FOR_COMPARE")
+    found = {}
+    for saved,row in versions(meta,doc):
+        if row["revision"] in (revision,base_number):
+            found[row["revision"]] = (saved,row)
+        if revision in found and (not base_number or base_number in found):
+            break
+    saved,row = found[revision]
+    shared = meta/"selection.json"
+    if spec.get("operation")=="selection":
+        require(not share and set(spec)=={"operation"} and shared.exists(),"NO_CURRENT_SELECTION")
+        selection = decode(read(shared,limit=8192))
+        require(selection["pin"]==saved.name,"NO_CURRENT_SELECTION")
+        spec = selection["observation"]
+        require(spec["operation"] in ("measure","section"),"INVALID_SELECTION")
+    if spec.get("operation")=="measure":
+        require(all(isinstance(pick,dict) and pick.get("revision_sha256",saved.name)==saved.name
+                    for pick in spec.get("picks",[])),"STALE_OR_INVALID_PICK")
+    current = snapshot(saved,row)
+    base = snapshot(*found[base_number]) if base_number else None
+    result = query(current,spec,base)
+    for hit in result.get("hits",[]):
+        hit["pick"]["revision_sha256"] = saved.name
+    if share:
+        require(revision==doc["revision"] and spec["operation"] in ("measure","section"),
+                "SHARE_CURRENT_MEASUREMENT_ONLY")
+        with project_lock(meta/"lock"):
+            require(decode(read(meta/"project.json",limit=65536))["head"]==saved.name,"STALE_REVISION")
+            body = encode(dict(pin=saved.name,observation=spec))
+            require(len(body)<=8192,"SELECTION_LIMIT")
+            atomic(shared,body)
+    if base_number:
+        result.update(base_revision=base_number,base_sha256=found[base_number][0].name)
+    return dict(ok=True,project_id=doc["project_id"],revision=doc["revision"],engineering_status="NOT_EVALUATED",
+                production_release="NONE",guide=dict(resume=dict(project_id=doc["project_id"],expected_revision=doc["revision"])),
+                observation=dict(revision=revision,revision_sha256=saved.name,model_sha256=row["files"]["outputs/"+row["model"]],
+                                 operation=spec["operation"],frame="exported XYZ mm",**result),
+                instruction="Use the current working source for authorized edits. Regenerate and capture with guide.resume and a new request_id. Compare against the original revision and repeat the measurement with new picks.")
 
 
 def run(root,start,args):
@@ -168,6 +221,8 @@ def run(root,start,args):
         return describe(folder,meta,doc)
     key = args["project_id"]
     folder,meta,doc = load(root,key)
+    if "observation" in args:
+        return observe(meta,doc,args)
     if "design_result" not in args:
         reply = args.get("reply","").strip().lower()
         require(set(args)<={"project_id","expected_revision","reply"} and reply in ("","resume","history"),
@@ -188,6 +243,19 @@ def run(root,start,args):
         except (OverflowError,RecursionError,UnicodeError,ZeroDivisionError):
             raise ValueError("INVALID_DESIGN_INPUT") from None
         return describe(folder,meta,doc)
+
+
+def live_preview(root,key):
+    from open_mesh import MAX_BYTES, preview
+    project,pin,_,_ = key.split("/")
+    _,meta,doc = load(root,project)
+    for saved,row in versions(meta,doc):
+        if saved.name==pin:
+            model = row["model"]
+            raw = read((saved/"outputs").joinpath(*relative(model)),row["files"]["outputs/"+model],limit=MAX_BYTES)
+            return preview(model,raw,row["unit"],dict(project_id=project,model=model,
+                           revision=row["revision"],tool=row["tool"]))[0]
+    raise ValueError("UNKNOWN_REVISION")
 
 
 def workspace(root,key,labels):

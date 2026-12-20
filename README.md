@@ -1,6 +1,6 @@
 # Image2Project
 
-Image2Project is a local industrial design plugin that lets a host agent develop, inspect and revise engineering designs over time. The host supplies the agent and chooses the modeling tools. Its first goal is to turn one selected subject in a reference photo into an editable manufacturing proposal that a user can understand and a maker can assess, quote and refine. The host interprets a reference image, proposes a new design and reviews the result. The desktop supports panel furniture delivery and compares support structures for horizontal surfaces. A selected construction can become an editable solid model for a local 3D, drawing, BOM and CAD review. Full freeform furniture delivery remains an MVP target. Version `0.66.0-alpha.1` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
+Image2Project is a local industrial design plugin that lets a host agent develop, inspect and revise engineering designs over time. The host supplies the agent and chooses the modeling tools. Its first goal is to turn one selected subject in a reference photo into an editable manufacturing proposal that a user can understand and a maker can assess, quote and refine. The host interprets a reference image, proposes a new design and reviews the result. The desktop supports panel furniture delivery and compares support structures for horizontal surfaces. A selected construction can become an editable solid model for a local 3D, drawing, BOM and CAD review. Full freeform furniture delivery remains an MVP target. Version `0.67.0-alpha.1` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
 
 ## What to commit
 
@@ -19,7 +19,7 @@ Respond to any trust prompt in the host. Start a new session if needed. Ask the 
 
 ## Start a design project
 
-For [open modeling](docs/WORKSPACE.md#open-designs), call i2p_project_start with {"brief":"Design a reading lamp","project_mode":"open"}. The host chooses the tool, authors the editable source and exports a mesh. Capture both with i2p_project_continue. The workspace can display different tools' outputs side by side in its project list and keep multiple revisions per design. No product schema or engineering review is required to preview a design.
+For [open modeling](docs/WORKSPACE.md#open-designs), call i2p_project_start with {"brief":"Design a reading lamp","project_mode":"open"}. The host chooses the tool, authors the editable source and exports a mesh. Capture both with i2p_project_continue. The workspace can display different tools' outputs side by side in its project list and keep multiple revisions per design. No product schema or engineering review is required to preview a design. [Observe open geometry](docs/WORKSPACE.md#observe-open-geometry) to measure surfaces, inspect sections, share a selection with the host and compare revisions.
 
 ### Structured engineering
 

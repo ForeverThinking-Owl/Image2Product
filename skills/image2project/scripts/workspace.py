@@ -388,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
         s = self.server
         importing = self.path==s.prefix+"documents"
         mime = "application/octet-stream" if importing else "application/json"
-        if (self.path not in (s.prefix+"authorize",s.prefix+"organize",s.prefix+"field",s.prefix+"documents",s.prefix+"inspection") or self.headers.get_all("Host")!=[s.authority] or
+        if (self.path not in (s.prefix+"authorize",s.prefix+"organize",s.prefix+"field",s.prefix+"documents",s.prefix+"inspection",s.prefix+"observe",s.prefix+"share-picks") or self.headers.get_all("Host")!=[s.authority] or
                 self.headers.get_all("Origin")!=["http://"+s.authority] or
                 self.headers.get_all("Content-Type")!=[mime] or
                 self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin" or
@@ -403,6 +403,18 @@ class Handler(BaseHTTPRequestHandler):
                 if len(names)!=1:
                     return self.respond(400)
                 import_reference(names[0],self.rfile,length)
+            elif self.path in (s.prefix+"observe",s.prefix+"share-picks"):
+                if not 0<length<=8192:
+                    return self.respond(413)
+                try:
+                    from library import decode, encode
+                    request = decode(self.rfile.read(length))
+                    _,meta,doc = open_design.load(RUNS,request["project_id"])
+                    result = open_design.observe(meta,doc,request,self.path==s.prefix+"share-picks")
+                except INVALID + (AttributeError,ArithmeticError):
+                    return self.respond(409)
+                s.last = time.monotonic()
+                return self.respond(200,encode(result),"application/json")
             elif self.path==s.prefix+"inspection":
                 if len(sys.argv)<6:
                     return self.respond(403)
@@ -481,6 +493,9 @@ class Handler(BaseHTTPRequestHandler):
             elif key in s.assets:
                 target,digest = s.assets[key]
                 body = read_asset(target,digest)
+                if target.name=="preview.html" and b'id="marks"' not in body and RUNS in target.parents:
+                    # Upgrade the live view from verified geometry without rewriting archived HTML.
+                    body = open_design.live_preview(RUNS,key)
                 mime = TYPES[target.suffix[1:].lower()]
                 if mime=="text/html" and RUNS in target.parents:
                     body = localized_view(body,LANGUAGE)

@@ -19,7 +19,7 @@ The optional field note action has no project authority. See [runtime dispatch](
 
 ## Local execution
 
-For open designs, project.py dispatches directly to open_design.py before entering the structured session. A per-project lock guards the expected revision. Each capture stages the declared files, generated viewer and manifest together, then advances .image2project/project.json atomically. open_mesh.py reads static geometry. mesh_scene.py and mesh-scene.js supply the shared mesh buffer and WebGL controls for open and engineering views.
+For open designs, project.py dispatches directly to open_design.py before entering the structured session. A per-project lock guards the expected revision. Each capture stages the declared files, generated viewer and manifest together, then advances .image2project/project.json atomically. open_mesh.py reads static geometry. mesh_scene.py and mesh-scene.js supply the shared mesh buffer and WebGL controls for open and engineering views. mesh-observe.js projects and selects visible surfaces. Open designs use the same mesh_observation.py routines for local Web and MCP measurements on hash-checked snapshots. The host owns source edits and regeneration.
 
 The structured workflow below uses [local engineering calculations](#local-calculations). See [service boundaries](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#service-boundaries).
 

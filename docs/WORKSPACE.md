@@ -42,6 +42,27 @@ Only source and model are required for GLB. For STL or OBJ specify mm, cm, m or 
 - Select a project and revision to view its model, mesh bounds in millimetres and saved file names. The offline index links to the standalone preview. Web access exposes the generated view and file names only. Keep the workspace private.
 - A capture records the submitted pair. It does not establish that the source generated the mesh or validate the design for engineering, delivery or production. The following engineering procedures apply to structured projects.
 
+### Observe open geometry
+
+Use the local server to compare a revision with an earlier snapshot. The earlier model appears on the left, the selected revision on the right. Both views use the combined bounds, synchronized orientation, pan and zoom. Compare extents, displacement of the minimum corner and triangle changes in the exported frame. The comparison ignores triangle order, winding and materials. New triangulation can change the counts. There is no automatic registration or proof of geometric equivalence.
+
+In the 3D viewer, click visible surfaces in face, two-point distance or three-point angle mode. Drag to orbit. Use Shift to pan. The last pick identifies a zero-based triangle inside a mesh group. Isolate or hide a group, switch projection, toggle transparency or select a cut plane. A custom direction uses the normalized XYZ vector and signed offset in millimetres. Flip changes which side is visible. Clear picks to inspect the cut lines. The standalone HTML supports local interaction. Use the live workspace for exact snapshot queries, sharing and comparison. Older saved HTML stays unchanged and gains current controls through the server.
+
+Use **Share with agent** on the current revision to replace the local shared selection. This saves only the selected surface references or section query under the project metadata. A new capture invalidates that selection. The local server accepts only same-origin requests. A selection cannot change the design.
+
+Send i2p_project_continue with project_id, expected_revision equal to the current head and one observation object. Set observation.revision to inspect an earlier snapshot. Use the returned revision and model digests when reporting results.
+
+| Operation | Input and interpretation |
+| --- | --- |
+| summary | Per-mesh bounds, triangles and surface area. Signed volume requires paired oriented edges. Overlap, cavities and self-intersection remain unverified. |
+| ray | origin_mm and direction, optional mesh. Up to 32 forward hits with revision-bound picks. Parallel faces are skipped. |
+| measure | One to three picks with mesh and triangle, optionally barycentric weights in vertex order. Defaults to triangle centroid. Returns coordinates, distance AB and angle ABC in degrees. |
+| section | normal and offset_mm, optional mesh. Returns the intersecting segment bounds, total length and up to 24 example segments. Coplanar faces are excluded and counted separately. |
+| compare | base_revision earlier than the inspected revision. Dimensions and triangle differences include interior changes and changed-region bounds. |
+| selection | Recomputes the shared picks or section against the current verified snapshot. |
+
+These measurements describe the exported triangles. Local WebGL uses single precision. The server rechecks picks on the saved model. Assess accuracy against the export tolerance before making a design decision. After an authorized edit, capture the new export, compare with the previous revision and take new measurements.
+
 ## Review a project
 
 Start in Overview and select the revision. Use the stage view to inspect the host assessment, the plugin's project checks and the local engine's quantitative findings together. A stage selects the review question. Only an explicit user decision can approve the displayed revision. A host review cannot change a recorded calculation. Use the full engineering report for check targets, assumptions, limits and missing inputs. The count of triggered workspace rules covers only those local advisories.
