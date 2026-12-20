@@ -19,7 +19,7 @@ Select **中文** or **English** at the top of the workspace or a project page. 
 
 ## Open designs
 
-Start with i2p_project_start and {"brief":"Design a reading lamp","project_mode":"open","request_id":"lamp-01"}. The response includes project_id, revision 0 and the local design, assets and outputs directories. The host may use any authorized modeling tool or write its own program. Keep editable sources under design, supporting references under assets and the display model under outputs. Image2Project never runs those files.
+Start with i2p_project_start and {"brief":"Design a reading lamp","request_id":"lamp-01"}. The response includes project_id, revision 0 and the local design, assets and outputs directories. The host may use any authorized modeling tool or write its own program. Keep editable sources under design, supporting references under assets and the display model under outputs. Image2Project never runs those files.
 
 Call i2p_project_continue with the fields returned in guide.resume and a fresh request_id. Add design_result as in this example.
 
@@ -38,9 +38,9 @@ Call i2p_project_continue with the fields returned in guide.resume and a fresh r
 Only source and model are required for GLB. For STL or OBJ specify mm, cm, m or in. Use relative filenames with forward slashes. Include and assets list additional files to preserve. Only the named files are copied. Save changes with the latest expected_revision and a new request_id. Repeating a request ID returns the current state and the original replayed_revision. Use reply "resume" or "history" with the project ID to recover after a restart. An edit to the working files leaves saved snapshots unchanged.
 
 - Export a static indexed GLB 2.0 in metres with a single scene, positions and optional normals, binary or ASCII STL, or triangulated UTF-8 OBJ. The viewer ignores textures, external resources and source materials. Export simpler geometry if a rich native format is unsupported.
-- Each model is limited to 24 MiB, 150,000 triangles and 512 groups. Each additional file is limited to 64 MiB and the entire capture to 96 MiB. A project holds up to 1,000 captures.
+- Each model is limited to 24 MiB, 150,000 STL or OBJ triangles or 400,000 indexed GLB triangles and 512 groups. Each additional file is limited to 64 MiB and the entire capture to 96 MiB. A project holds up to 1,000 captures.
 - Select a project and revision to view its model, mesh bounds in millimetres and saved file names. The offline index links to the standalone preview. Web access exposes the generated view and file names only. Keep the workspace private.
-- A capture records the submitted pair. It does not establish that the source generated the mesh or validate the design for engineering, delivery or production. The following engineering procedures apply to structured projects.
+- A capture records the submitted pair. It does not establish that the source generated the mesh or validate the design for engineering, delivery or production. Use separate scoped calculations to establish engineering evidence.
 
 ### Observe open geometry
 
@@ -50,7 +50,7 @@ In the 3D viewer, click visible surfaces in face, two-point distance or three-po
 
 Use **Share with agent** on the current revision to replace the local shared selection. This saves only the selected surface references or section query under the project metadata. A new capture invalidates that selection. The local server accepts only same-origin requests. A selection cannot change the design.
 
-Send i2p_project_continue with project_id, expected_revision equal to the current head and one observation object. Set observation.revision to inspect an earlier snapshot. Use the returned revision and model digests when reporting results.
+Send i2p_observe with project_id, expected_revision equal to the current head and one observation object. Set observation.revision to inspect an earlier snapshot. Use the returned revision and model digests when reporting results.
 
 | Operation | Input and interpretation |
 | --- | --- |
@@ -63,7 +63,38 @@ Send i2p_project_continue with project_id, expected_revision equal to the curren
 
 These measurements describe the exported triangles. Local WebGL uses single precision. The server rechecks picks on the saved model. Assess accuracy against the export tolerance before making a design decision. After an authorized edit, capture the new export, compare with the previous revision and take new measurements.
 
+### Revision evidence
+
+Use i2p_discover with method, then i2p_compute for a conditional result. To bind a new calculation to a model, pass the current guide.resume fields to i2p_record together with the following fields. This example assumes a horizontal mesh spanning the entire distance between supports.
+
+~~~json
+{
+  "action":"save", "slot":"shelf-service", "targets":["M001"],
+  "method":"engineering.shelf_beam",
+  "inputs":{"total_load_N":100,"elastic_modulus_MPa":3000},
+  "inputs_origin":{"total_load_N":"assumption","elastic_modulus_MPa":"assumption"},
+  "geometry_inputs":{
+    "span_mm":{"mesh":"M001","axis":"x"},
+    "depth_mm":{"mesh":"M001","axis":"y"},
+    "thickness_mm":{"mesh":"M001","axis":"z"}
+  }
+}
+~~~
+
+Axis extents are world bounds. For point distances use a picks array of two revision-bound ray hits. Verify orientation, actual supports and load basis. Host-supplied origins are declarations. The plugin derives measured values from the saved mesh. Use action list or get and a slot to inspect results, previous_id to update an existing slot and revision to inspect earlier records. Remeasure and recalculate after changes. Keep custom analysis programs, inputs and outputs in the captured source and include files with their assumptions.
+
+## Production design files
+
+Use panel.analyze for a complete panel review or panel.parts, panel.connections, panel.structure, panel.materials, panel.assembly and panel.quality for focused results. Use the example from i2p_discover or provide band_mm and up to 16 explicit members with id, origin_mm, size_mm and normal. For physical nesting specify stock.source and stock.options, including material, thickness, dimensions, grain and available count. The default YIELD policy ignores supplied prices and rates. Trial formats remain provisional. Only use panel.cost, cutting.estimate, a budget or a cost objective when requested. Set cutting.objective to COST for price-based layout selection.
+
+With a local CAD and drawing environment, call i2p_artifact with project_id, expected_revision, method panel.analyze and the same inputs. Open the returned index locally. The package includes the editable input, optional Product IR, calculation record, STEP, GLB, PDF, applicable DXF, BOM, stock plan, fabrication operations, assembly sequence and inspection plan. Check remaining issues in engineering.json and status.json. A design package describes the explicit panel model, including proposed stock and hardware. The plugin cannot infer a fabrication plan for arbitrary imported meshes.
+
+To save this generated design as a new revision, copy inputs.json unchanged to design and capture it as source with the outputs-relative cad-…/model.glb. The current project, parent revision, original inputs and GLB must match before the package is attached. A verified copy lives under the snapshot's documents directory. Later revisions do not inherit it. A complete file inventory does not imply completed engineering, specimen acceptance or machine authorization.
+
 ## Review a project
+
+The following procedures apply to existing panel journals. To fork a verified current panel revision send i2p_project_continue with project_id, expected_revision and reply migrate. The new project retains the Product IR and origin record. An available verified GLB becomes its initial capture. Otherwise export a supported mesh first. Approvals, inspection history and historical delivery remain with the original journal.
+
 
 Start in Overview and select the revision. Use the stage view to inspect the host assessment, the plugin's project checks and the local engine's quantitative findings together. A stage selects the review question. Only an explicit user decision can approve the displayed revision. A host review cannot change a recorded calculation. Use the full engineering report for check targets, assumptions, limits and missing inputs. The count of triggered workspace rules covers only those local advisories.
 
@@ -129,7 +160,7 @@ Use I2P_OFFLINE=1 to pause voluntary field submissions. Local design, review and
 
 ## One product per project
 
-The host recognizes the selected objects. For each target call i2p_project_start with its own brief and selection containing source_id, target_id and an optional label. Assign stable IDs once per scene and object. Use separate targets even for identical labels. Reselecting the pair returns its current project. One design change belongs to the same target and creates a revision. Use the returned guide.resume including its binding for each edit, approval or inspection. A different image needs a different source ID. A label or workspace rename never changes identity. Unbound single-project calls still work.
+Use one project per target. Record local source identity, selected scope and design features in the source files. Include reference assets in design_result when authorized. Preserve the project ID for subsequent edits. Existing panel selections retain their historical source and target IDs.
 
 ## Finding work
 

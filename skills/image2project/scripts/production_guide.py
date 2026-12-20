@@ -452,7 +452,7 @@ def render(doc,pin,summary):
             '</p><small>SHA256　'+e(pin)+'</small><p class="warn">'+status+' · '+e(missing)+
             tr(" without limits"," 项缺限值")+'<br>'+tr("Calculation checks failed","计算未通过项")+' '+e(len(summary["failed_checks"]))+' · '+
             e(summary["quality"])+'</p></div><figure>'+assembly(parts)+'</figure></div><nav>'+nav+'</nav>',
-            '<p>'+tr("Frozen plan. Confirm currency, released drawings and shop instructions. No work or inspection has been logged here.",
+            '<p>'+tr("Frozen plan. Confirm the current revision, released drawings and shop instructions. No work or inspection has been logged here.",
                       "本页是版本快照。先核对现行版次、签发图纸和工艺规程。本页不记录完工、实测或签字。")+'</p>']
     evidence = (tr("Manifest only, no audit here","仅核对交付清单及文件，未执行完整审计")
                 if summary["delivery"]=="MANIFEST_ONLY" else tr("Plan only, delivery unavailable","仅有计划，未见交付包"))
@@ -651,7 +651,7 @@ def render(doc,pin,summary):
     body.append('<p>'+tr("Failed calculation checks","计算未通过项")+' · '+
                 e(", ".join(summary["failed_checks"]) or "—")+'　'+tr("Agent process review","Agent 工艺审阅")+
                 ' · '+e(summary["process_review"])+'</p>')
-    owners = {"Inspector":"质检","Hardware supplier":"五金供应方","Material supplier":"材料供应方",
+    owners = {"Design":"设计","Inspector":"质检","Hardware supplier":"五金供应方","Material supplier":"材料供应方",
               "Process planner":"工艺员","Workshop":"生产班组","Assembly planner":"装配工艺员","Engineer":"工程师"}
     tasks = {"assembly_path":"复核工装和装配空间","deflection_limit_mm":"明确允许挠度",
              "density_for_mass":"核实板材密度","fit_limits":"补齐配合限值","fitting_qualification":"核对五金规格及适用性",

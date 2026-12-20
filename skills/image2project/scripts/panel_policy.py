@@ -54,22 +54,19 @@ def joint_options(a, b, axis, parts):
 
 
 EVIDENCE = {
-    "fixture_restraint": ("Engineer","Confirm temporary restraints. Do not remove the fixture."),
-    "workshop_validation": ("Process planner","Verify setup, sequence and datum. Study only."),
-    "mechanism": ("Hardware supplier","Verify mounting details, travel, clearances and actual linkage geometry."),
+    "fixture_restraint": ("Design","Specify a restraint and verify the setup. Do not remove the fixture."),
+    "workshop_validation": ("Design","Check setup geometry, datum and operation order against the chosen process. Keep this study separate from machine instructions."),
+    "mechanism": ("Design","Select a mechanism and sweep its travel against nearby parts. Adjust motion or mounting if clearance is unverified."),
     "fitting_qualification": ("Engineer","Verify engagement, capacity, substrate compatibility and retention."),
     "connection_selection": ("Joinery designer","Select a method, hardware specification and installation detail per interface."),
     "assembly_path": ("Assembly planner","Check insertion clearance and tool access before assembly."),
     "stability": ("Engineer","Check support and anchorage under relevant loading."),
-    "fit_limits": ("Hardware supplier","Provide mating dimensions, deviations and permitted fit."),
-    "stock_specification": ("Material supplier","Identify matching stock for unmatched gauges."),
-    "material_confirmation": ("Material supplier","Verify grade, lot, orientation and physical finish samples."),
-    "process_capability": ("Workshop","Verify stock allowances, tooling and achievable tolerances."),
-    "physical_inspection": ("Inspector","Record measured properties and acceptance evidence."),
-    "density_for_mass": ("Material supplier","Provide density by stock variant before totaling mass."),
+    "fit_limits": ("Design","Derive mating tolerances from the joint specification and check the fit interval. Change the joint if the fit is unresolved."),
+    "stock_specification": ("Design","Specify substrate, grade, grain and gauge. Match a technical record or revise the gauge before relying on material properties."),
+    "density_for_mass": ("Design","Use a cited bulk density or screen a declared range. Leave mass and dead load conditional until supported."),
     "paired_supports": ("Engineer","Establish the support conditions before screening bending."),
     "total_load_N": ("Engineer","Establish distributed total load including self weight."),
-    "modulus_MPa": ("Material supplier","Provide the effective modulus along the span."),
+    "modulus_MPa": ("Design","Use a cited modulus along the span, screen a conservative range or shorten the span. Deflection remains conditional."),
     "deflection_limit_mm": ("Engineer","Establish the service deflection criterion for this use."),
     "service_model": ("Engineer","Select a service model applicable to this structure.")
 }

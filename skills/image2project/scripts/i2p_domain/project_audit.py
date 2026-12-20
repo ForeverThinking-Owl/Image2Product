@@ -116,7 +116,7 @@ def conflicts(ir, rows):
     cost = materials["cost"]
     amounts = [Decimal(l["amount"]) for l in cost["lines"] if l["amount"] is not None]
     subtotal = Decimal(cost["known_subtotal"]) if cost["known_subtotal"] is not None else None
-    if ((sum(amounts) if amounts else None)!=subtotal or
+    if cost["status"]!="NOT_REQUESTED" and ((sum(amounts) if amounts else None)!=subtotal or
             (cost["total"] is None)!=bool(cost["missing"]) or
             cost["total"] is not None and Decimal(cost["total"])!=subtotal):
         errors.add("cost/total")
@@ -163,6 +163,8 @@ def review(ir, delivery, errors=(), cases=(), damaged=()):
     rank = {"BLOCK":0,"REVIEW":1,"VERIFY":2}
     risks = sorted(groups.values(),key=lambda r:(rank[r["level"]],r["code"]))
     gates = {s:next((r["level"] for r in risks if s in r["stages"]),"CLEAR") for s in STAGES}
+    if ir.get("materials",{}).get("cost",{}).get("status","NOT_REQUESTED")=="NOT_REQUESTED":
+        gates["cost"] = "NOT_REQUESTED"
     if gates["delivery"]=="CLEAR":
         gates["delivery"] = delivery
     return dict(stages=gates,risks=risks,counts={k:sum(r["level"]==k for r in risks) for k in rank},
@@ -191,15 +193,15 @@ def engineering(ir,add):
         add("REVIEW","open_interfaces","assembly",install["open_interfaces"],"Assembly planner",
             "Verify the unspecified interface or moving hardware separately.")
     if stock["status"]!="PLANNED":
-        add("BLOCK","stock_layout","cutting cost",[x for r in stock["issues"] for x in r.get("parts",[r["reason"]])],
-            "Planner","Resolve stock compatibility and availability before cutting or estimating sheet cost.")
+        add("BLOCK","stock_layout","cutting",[x for r in stock["issues"] for x in r.get("parts",[r["reason"]])],
+            "Planner","Resolve stock compatibility and availability before cutting.")
     elif stock["basis"]=="TRIAL":
-        add("REVIEW","trial_stock","cutting cost",[s["id"] for s in stock["stock"] if s["used"]],"Buyer","Confirm stock dimensions, grain and quantities.")
+        add("REVIEW","trial_stock","cutting",[s["id"] for s in stock["stock"] if s["used"]],"Design","Specify stock dimensions, grain and quantities for this design.")
     missing = [m for m in stock["cost"]["missing"] if m!="verified_layout"]
     if missing:
         add("BLOCK","missing_prices","cost",missing,"Estimator","Obtain the missing rates before quoting a total.")
     if plan["missing_limits"]:
-        add("BLOCK","inspection_limits","inspection",plan["missing_limits"],"Inspector","Supply cited limits for the missing inspection rules.")
+        add("BLOCK","inspection_limits","inspection",plan["missing_limits"],"Design","Derive inspection limits from the fit and drawing requirements.")
     for e in ir["evidence_needed"]:
         k = e["item"]
         if k=="connection_selection" and unresolved:

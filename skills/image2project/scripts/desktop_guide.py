@@ -22,7 +22,7 @@ STEPS = {
     "CHECK_DELIVERY":("HOST","Request a fresh audit before relying on the package."),
 }
 FILES = {"review":"Design review","report":"3D review","pdf":"Drawings","step":"STEP",
-         "drawings":"Drawing index","bom":"Bill of materials","materials":"Stock and costs",
+         "drawings":"Drawing index","bom":"Bill of materials","materials":"Stock and layouts",
          "assembly":"Installation","quality":"Inspection plan","measurements":"Measurement form",
          "inspection_report":"Specimen record","audit_report":"Project audit","risks":"Risk register",
          "traceability":"Part trace"}
@@ -41,7 +41,7 @@ def public_environment(env):
 
 def compact(result):
     r = pick(result,"ok project_id selection revision state next notice last_error error retry_after envelope_mm "
-                    "counts production_release machine_execution engineering_status environment intent openings_mm coverage authorization")
+                    "counts completion production_release machine_execution engineering_status environment intent openings_mm coverage authorization")
     if not r["ok"] and "error" not in r:
         r["error"] = r.get("notice","Review the current project before retrying.")
     audit = result.get("audit",{})

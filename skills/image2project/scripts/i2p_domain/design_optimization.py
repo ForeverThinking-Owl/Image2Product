@@ -104,7 +104,7 @@ def metrics(ir,report):
                 open_fit_count=sum(r.get("metric")=="interface_variation" for r in ir["criteria"]),
                 deflection=max((r["result_mm"] for r in loads if "result_mm" in r),default=None),margin_mm=worst.get("margin_mm"),
                 critical_target=worst.get("target"),limit_mm=worst.get("limit"),net_yield=(stock["metrics"] or {}).get("net_yield"),
-                stock_basis=stock["basis"],cost=None if cost["missing"] else cost["total"],currency=cost["currency"],
+                stock_basis=stock["basis"],cost=cost["total"],currency=cost["currency"],
                 failed=ir["failed"],blocking=sorted({k for k,_ in blocks(report)}),status=report["status"],triggered=report["experience"]["triggered"],
                 report_sha256=report["report_sha256"])
 

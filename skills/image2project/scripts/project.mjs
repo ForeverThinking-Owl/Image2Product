@@ -37,12 +37,13 @@ function validInput(tool,args,extra=[]){
   return clean(args)
 }
 
-async function desktop(env,paths,input,signal){
+async function desktop(env,paths,input,signal,engineering=false){
   const childEnv=Object.fromEntries(['PATH','HOME','USERPROFILE','SystemRoot','SYSTEMROOT','TMPDIR','TEMP','TMP','LANG','LC_ALL','WINDIR','PATHEXT','I2P_CAD_PYTHON'].filter(k=>env[k]).map(k=>[k,env[k]]))
   for(const python of env.I2P_PYTHON?[env.I2P_PYTHON]:pythonCandidates()){
     try{
       const body=await new Promise((resolve,reject)=>{
-        const child=execFile(python,['-ISB',script,paths.runs,paths.dir],{
+        const argv=engineering?[fileURLToPath(new URL('./engineering_tools.py',import.meta.url)),...(paths?[paths.runs]:[])]:[script,paths.runs,paths.dir]
+        const child=execFile(python,['-ISB',...argv],{
           env:childEnv,encoding:'utf8',windowsHide:true,signal,timeout:510000,maxBuffer:16*MiB
         },(error,stdout)=>error?reject(error):resolve(stdout))
         child.stdin.on('error',()=>{}) // execFile reports startup and exit failures
@@ -54,6 +55,14 @@ async function desktop(env,paths,input,signal){
     }
   }
   return failure('PYTHON_REQUIRED')
+}
+
+export async function engineeringCall(env,paths,tool,args,signal){
+  try{
+    const input=JSON.stringify({tool,args})
+    if(Buffer.byteLength(input)>MiB)return failure('INPUT_LIMIT')
+    return await desktop(env,paths,input,signal,true)
+  }catch{return failure(signal?.aborted?'CANCELLED':'ENGINEERING_EXECUTION_FAILED')}
 }
 
 export async function project(env,paths,name,args,signal){
@@ -70,7 +79,7 @@ export async function project(env,paths,name,args,signal){
     if(optimization!==undefined&&(start||args.inspection!==undefined))return failure('INVALID_STUDY_REQUEST')
     if(search!==undefined&&(start||args.project_id!=='recent'||typeof search!=='string'||search.length>120))return failure('SEARCH_REQUIRES_RECENT')
     if(Buffer.byteLength(JSON.stringify(args))>MiB)return failure('INPUT_LIMIT')
-    if(!validInput(tool,wire,start?["source_type","proposal_mode","correction_scope","design_target","concepts","construction"]:["source_sha256","visual_check","observation_id","recheck_notes","review_stage","host_review","correction_scope","concepts","concept_draft","construction","construction_edit"]))return failure('ENGINEERING_ARGUMENTS_REQUIRED')
+    if(!validInput(tool,wire,start?[]:["source_sha256","visual_check","observation_id","recheck_notes","review_stage","host_review","correction_scope","concepts","concept_draft","construction","construction_edit"]))return failure('ENGINEERING_ARGUMENTS_REQUIRED')
     const response=await desktop(env,paths,JSON.stringify({start,args,node:process.version}),signal)
     return {execution:'local',...response}
   }catch(error){

@@ -1,6 +1,6 @@
 # Image2Project
 
-Image2Project is a local industrial design plugin that lets a host agent develop, inspect and revise engineering designs over time. The host supplies the agent and chooses the modeling tools. Its first goal is to turn one selected subject in a reference photo into an editable manufacturing proposal that a user can understand and a maker can assess, quote and refine. The host interprets a reference image, proposes a new design and reviews the result. The desktop supports panel furniture delivery and compares support structures for horizontal surfaces. A selected construction can become an editable solid model for a local 3D, drawing, BOM and CAD review. Full freeform furniture delivery remains an MVP target. Version `0.67.0-alpha.1` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
+Image2Project helps a host agent turn a selected subject in a reference photo into an editable design with production design documents. The host chooses modeling tools, proposes the hidden construction and checks the result against the image. The first detailed workflow covers rigid panels and assemblies. Arbitrary freeform manufacturing documentation remains an MVP goal. Cost, sourcing and actual production are separate from the default design task. Version `0.68.0-alpha.1` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
 
 ## What to commit
 
@@ -19,21 +19,33 @@ Respond to any trust prompt in the host. Start a new session if needed. Ask the 
 
 ## Start a design project
 
-For [open modeling](docs/WORKSPACE.md#open-designs), call i2p_project_start with {"brief":"Design a reading lamp","project_mode":"open"}. The host chooses the tool, authors the editable source and exports a mesh. Capture both with i2p_project_continue. The workspace can display different tools' outputs side by side in its project list and keep multiple revisions per design. No product schema or engineering review is required to preview a design. [Observe open geometry](docs/WORKSPACE.md#observe-open-geometry) to measure surfaces, inspect sections, share a selection with the host and compare revisions.
+1. Use host vision to select the subject, preserve its source and define the features, use and constraints that matter. Propose the construction and only ask for decisive missing requirements.
+2. Call i2p_project_start with {"brief":"Design a reading lamp","request_id":"lamp-01"}. All new projects use the same [workspace](docs/WORKSPACE.md#open-designs). No layout or Product IR is required. Choose a modeling tool, save editable source and capture a mesh via i2p_project_continue.
+3. Use i2p_observe to inspect geometry and i2p_record to bind conditional calculations to a revision. Modify the source, regenerate, compare and recalculate. A mesh alone cannot identify a load path or machining intent.
+4. For supported panels use i2p_artifact with panel.analyze for [production design documents](docs/WORKSPACE.md#production-design-files). Report the actual files, remaining engineering gaps and inspection requirements separately. No approval, procurement, machine operation or physical verification follows from generating drawings.
 
-### Structured engineering
+### Standalone engineering
 
-Omit project_mode to use the existing panel and solid design tools. The following procedure applies to this route.
+Use i2p_discover and i2p_compute without creating a project. The same catalog is available from a trusted installed skills/image2project/scripts directory via the CLI and Python SDK.
 
-When the brief calls for a horizontal service surface, first identify which sides need access, whether an end must be solid and whether seams are acceptable. With the envelope and candidate stock sizes, the host can [compare support systems](skills/image2project/references/workflow.md#function-led-structure-search) before committing to a panel layout. The local comparison includes isometric views, load paths, failed checks and the history of revisions to the candidates. A concept cannot authorize manufacture.
+~~~sh
+node image2project.mjs tools list
+node image2project.mjs tools describe engineering.shelf_beam
+node image2project.mjs compute engineering.shelf_beam --input beam.json
+~~~
 
-1. The host interprets the brief or image, separates observations from proposals and asks for decisions that affect the design. Use `i2p_project_start` for each selected subject. Supply tentative layout choices in `observations`. Use `source_type` to identify text, image or mixed input. Image and mixed projects require a design target at creation. The host alone interprets the image and proposes hidden construction. Keep the source with the host. A local comparison view requires authorized read-only access to the selected reference. An attachment ID alone cannot display it.
-2. Image2Project binds the request to a local project, runs calculations locally, reviews the resulting evidence and saves a draft. Track input sources, assumptions and the revision. Inspect the [interactive view](docs/WORKSPACE.md#review-a-project) and [part details](docs/COLLABORATIVE-REVIEW.md#scoped-edits).
-3. Read `collaborative_review` alongside the design and engineering evidence. The agent checks intent and applicability, Image2Project checks completeness and consistency, and the local calculation layer supplies the quantitative findings. Resolve missing inputs relevant to the current stage. A host assessment cannot change a calculation or approve the design.
-4. Continue with `i2p_project_continue` and the current `guide.resume`. Use a new request ID for a new change. Recalculate and recheck the affected parts after edits. Reconcile a stale revision before retrying.
-5. Ask for explicit approval of the displayed revision. Export only on request with a ready local CAD environment. Verify the [delivery audit](docs/WORKSPACE.md#delivery-audit) before handing over drawings, models and schedules. Record [specimen measurements](docs/WORKSPACE.md#inspection-history) separately.
+~~~python
+from image2project import engineering
 
-The third desktop action, `i2p_experience_capture`, handles voluntary field notes and explicit product feedback. New workspaces keep both sharing categories off. Review existing preferences in [Contribute](docs/WORKSPACE.md#field-experience). Host model traffic follows the host's own policy. See [privacy](docs/WORKSPACE.md#privacy-and-recovery).
+beam = engineering.compute("engineering.shelf_beam", span_mm=1000, depth_mm=300,
+                           thickness_mm=18, total_load_N=100, elastic_modulus_MPa=3000)
+print(beam["max_deflection_mm"])
+example = engineering.example("panel.analyze")
+study = engineering.analyze_panel(example)
+print(study["report"]["status"])
+~~~
+
+These inputs are synthetic. The 35 catalog entries comprise 17 registered calculations, eight additional mechanics, assembly and tolerance operations, eight views of the shared panel solver and two CAD jobs. The SDK exposes optional Product IR via analyze_panel. Panel estimates require an explicit request. The host owns all decisions about the relevance of the calculation and its assumptions.
 
 ## Who does what
 

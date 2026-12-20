@@ -151,8 +151,8 @@ class Session:
             raise ValueError("Invalid Knowledge/engineering-rules.json") from exc
 
     def commit(self,store,cmd,old,proposal):
-        env = app.project_guide.public_environment(self.env) if cmd.start else old["initial_environment"]
-        doc = proposal.record(delivery.now(),None if cmd.start else old["image"],env)
+        env = old["initial_environment"]
+        doc = proposal.record(delivery.now(),old["image"],env)
         report = proposal.report
         # Keep private rule details out of exported project.json. Write the immutable
         # evidence first. An interruption can leave an unreferenced report, never a
@@ -192,13 +192,11 @@ class Session:
         result = self.show(store,pin,doc)
         if cmd.action in command.APPROVE and doc["state"]!="REVIEWED":
             result["notice"] = "Engineering inputs changed. Review the refreshed design."
-        if cmd.start:
-            result["environment"] = self.env
         return result,pin,doc
 
-    def plan(self,store,pin,doc,cmd,*,trial=False,reference_start=False):
+    def plan(self,store,pin,doc,cmd,*,trial=False):
         return app.plan_locked(self.repository,self.root,store,pin,doc,cmd,self.show,
-                               self.guided,policy=self.rules,trial=trial,reference_start=reference_start)
+                               self.guided,policy=self.rules,trial=trial)
 
     def study(self,store,ir,report,rules,revision,options,prior=()):
         ir = design_target.panel_inputs(ir)
@@ -369,41 +367,27 @@ class Session:
             require(set(request)<={"project_id","selection","expected_revision","reply"},"Read the design plan separately")
             request = {k:v for k,v in request.items() if k!="reply"}
         publish = operation=="project_publish"
-        starting = operation == "project_start"
         scoped = "correction_scope" in request
-        target = None
-        if starting or scoped or concept_action:
-            if starting:
-                require(request.get("proposal_mode","host")=="host","Invalid proposal mode")
-                if "design_target" in request:
-                    target = design_target.validate(request["design_target"])
-                source = design_target.source_type(request, target)
+        if scoped or concept_action:
             if scoped:
-                require(starting or (operation=="project_continue" and request.get("changes")
+                require((operation=="project_continue" and request.get("changes")
                         and request.get("request_id") and type(request.get("expected_revision")) is int
                         and set(request) <= {"project_id","selection","request_id","expected_revision","changes","correction_scope"}),
-                        "Bind correction scope to a host start or a separate versioned parameter update")
+                        "Bind correction scope to a separate versioned parameter update")
                 correction_scope(request["correction_scope"])
             desktop_fields = {"correction_scope"}
             if concept_action:
                 desktop_fields.add(candidate)
-            if starting:
-                desktop_fields.update(("source_type","proposal_mode","design_target"))
             cmd,options = prepare(operation,{k:v for k,v in request.items() if k not in desktop_fields})
             cmd = replace(cmd,digest=command.request_digest(request))
         else:
             cmd,options = (None,None) if publish else prepare(operation,request)
         study = None
         key = request["project_id"] if publish else cmd.project_id
-        store = self.repository(self.root,key,bool(cmd and cmd.start))
+        store = self.repository(self.root,key)
         with store.locked():
             pin,doc = store.load()
-            if starting and not doc and target:
-                from design_lineage import retain_intake
-                retain_intake(store,target,request["brief"])
-            if starting and doc:
-                require(doc["source_type"] == source and doc.get("design_target") == target,
-                        "Selected product already has a different source or reference. Resume it or choose another target.")
+            require(doc,"PROJECT_NOT_FOUND")
             prior_scope = doc.get("desktop_correction_scope") if doc else None
             scope = self.correction_scope = request.get("correction_scope",prior_scope)
             if prior_scope and scoped:
@@ -431,17 +415,17 @@ class Session:
             if publish:
                 result = delivery.publish(store,pin,doc,request,self.viewer,self.configuration,self.show)
             else:
-                result = self.plan(store,pin,doc,cmd,reference_start=bool(starting and target))
+                result = self.plan(store,pin,doc,cmd)
                 if concept_action and not isinstance(result,app.Proposal) and result["ok"] and not result.get("notice"):
                     if selection is not None:
                         result = self.concept_draft(store,pin,doc,cmd,selection)
-                    elif not starting:
+                    else:
                         exploration = concepts.compare(doc,search)
                 if options is not None:
                     result,study = self.optimize(store,pin,doc,cmd,options,result,report)
                 if isinstance(result,app.Proposal):
-                    result.design["source_type"] = source if starting else doc["source_type"]
-                    design_target.record(result.design,doc,target,request)
+                    result.design["source_type"] = doc["source_type"]
+                    design_target.record(result.design,doc,None,request)
                     construction.record(result.design,doc,request,store,pin,workspace=self.workspace)
                     if doc and doc.get("design_target") and result.design["state"]!="REVIEWED":
                         result.design["feature_changes"] = design_target.feature_changes(
@@ -464,9 +448,6 @@ class Session:
                         result.design["desktop_correction_scope"] = scope
                     if scoped:
                         result.design["turn"] = dict(result.design["turn"],correction_scope=scope)
-                    if starting and search is not None:
-                        result.design["turn"]["concepts"] = search
-                        exploration = concepts.compare(result.design,search)
                     if options is None and result.design["state"]!="REVIEWED":
                         study = self.study(store,result.design["product_ir"],result.report,
                                            result.rules,result.design["revision"]+1,{})
@@ -503,7 +484,7 @@ class Session:
                         step = "COMPARE" if saved.get("winner") else saved["next"]
                         response["guide"].update(actor="HOST",optimization_step=step,strategy=saved["strategy"],
                             instruction="Use decision.next_task from this revision. Recheck any archived suggestion against current rules.")
-                elif ("guide" in response and response["ok"] and not options and cmd and not cmd.start
+                elif ("guide" in response and response["ok"] and not options and cmd
                       and cmd.action in command.RESUME and doc["state"]=="DRAFT"
                       and reasoning and (ir.get("failed") or reasoning["strategy"]=="COMPLETE_SERVICE_INPUTS")):
                     response["guide"].update(actor="HOST",optimization_step="COMPARE",strategy=reasoning["strategy"],
@@ -544,7 +525,7 @@ class Session:
                 if "concept_origin" in doc:
                     response["concept_origin"] = doc["concept_origin"]
                 binding = self.engine
-                if (response["ok"] and not candidate and cmd and not cmd.start and cmd.action in command.RESUME
+                if (response["ok"] and not candidate and cmd and cmd.action in command.RESUME
                         and not stage and not detail and options is None and "concepts" in doc["turn"]
                         and not response.get("notice")):
                     # Resuming a saved revision must not depend on a new live calculation.

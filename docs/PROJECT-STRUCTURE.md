@@ -9,8 +9,8 @@ Identify the record first. Preserve each identifier and digest in its original s
 | Desktop starting point | Operation | Verify |
 | --- | --- | --- |
 | Host connection | `i2p_project_continue` with only `{"project_id":"workspace"}` | Current session access, `workspace.access` and the offline index |
-| [Open design](WORKSPACE.md#open-designs) | Start with project_mode "open" or resume with the project ID | Editable source, display export, declared units and current revision |
-| Selected panel project | `i2p_project_start` with a brief, stable selection if needed and request ID | Current source and target, scoped facts, assumptions and revision |
+| [Open design](WORKSPACE.md#open-designs) | Start with a brief or resume with the project ID | Editable source, display export, declared units and current revision |
+| Historical panel project | Resume by ID and preserve the existing selection | Current source and target, scoped facts, assumptions and revision |
 | Existing project | `i2p_project_continue` with the project ID | Read the latest `guide.resume` before a separate edit |
 | Review or unresolved finding | Continue with a separate `review_stage` query, or use the engineering report and design plan | [Review protocol](COLLABORATIVE-REVIEW.md), input sources and bound checks |
 | Exported package or inspection event | Continue with `reply` set to `audit` or the appropriate inspection query | Revision identity, package hashes and individual specimen history |
@@ -19,9 +19,12 @@ The optional field note action has no project authority. See [runtime dispatch](
 
 ## Local execution
 
+All new project starts use open_design.py. toolbox.py shares local calculations with the Python SDK, CLI and MCP. engineering_tools.py handles projection of saved measurements, evidence and explicit artifact requests. production_design.py reuses panel placement, CAD verification, drawings and process schedules. A record links model identity and assumptions. Authority for an actual delivery or production remains separate.
+
+
 For open designs, project.py dispatches directly to open_design.py before entering the structured session. A per-project lock guards the expected revision. Each capture stages the declared files, generated viewer and manifest together, then advances .image2project/project.json atomically. open_mesh.py reads static geometry. mesh_scene.py and mesh-scene.js supply the shared mesh buffer and WebGL controls for open and engineering views. mesh-observe.js projects and selects visible surfaces. Open designs use the same mesh_observation.py routines for local Web and MCP measurements on hash-checked snapshots. The host owns source edits and regeneration.
 
-The structured workflow below uses [local engineering calculations](#local-calculations). See [service boundaries](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#service-boundaries).
+The historical panel journal below uses [local engineering calculations](#local-calculations). See [service boundaries](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#service-boundaries).
 
 1. A native adapter, MCP stdio or CLI sends the request to the shared desktop scripts in `skills/image2project/scripts/`. `runtime.mjs` describes the host tools. `mcp.mjs` handles discovery, calls and cancellation over stdio. The loopback Web viewer has a separate process and purpose.
 2. `project.mjs` invokes the Python project entry point. `project.py` checks the offline viewer digest. `session.py` loads the selected project, verifies the revision under the local lock and coordinates the operation. `library.py` reads the journal and the engineering report bound to it.

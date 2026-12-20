@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises'
+import {engineeringCall} from './project.mjs'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {pluginVersion,createRuntime,pluginEnv} from './runtime.mjs'
@@ -15,10 +16,27 @@ async function main() {
     return
   }
   if (command === '--help' || command === 'help') {
-    process.stdout.write('Image2Project\n  image2project --version\n  image2project doctor\n  image2project tools\n  image2project call <i2p_tool> [--input <json-file|-> | --json <object>]\n  image2project workspace\n  image2project local [--open]\n  image2project project-check\n  image2project project --input <json-file|->\n  image2project project-mcp\n  image2project mcp-config [--project | --full]\n  image2project mcp [--full]\n')
+    process.stdout.write('Image2Project\n  image2project --version\n  image2project doctor\n  image2project tools [list | describe METHOD]\n  image2project compute METHOD --input FILE\n  image2project call <i2p_tool> [--input <json-file|-> | --json <object>]\n  image2project workspace\n  image2project local [--open]\n  image2project project-check\n  image2project project --input <json-file|->\n  image2project project-mcp\n  image2project mcp-config [--project | --full]\n  image2project mcp [--full]\n')
     return
   }
   if (command === '--version') { process.stdout.write(pluginVersion + '\n'); return }
+  if((command==='tools'&&rest.length)||command==='compute'||(command==='call'&&['i2p_compute','i2p_discover'].includes(rest[0]))){
+    const method=command==='compute'?rest.shift():null
+    const name=command==='tools'?'i2p_discover':command==='compute'?'i2p_compute':rest.shift()
+    let args={}
+    if(command==='tools'){
+      if(rest[0]==='describe'&&rest.length===2)args={method:rest[1]}
+      else if(rest.length!==1||rest[0]!=='list')throw Error('Use tools list or tools describe METHOD')
+    }else if(rest.length){
+      const [flag,value]=rest
+      if(rest.length!==2||!['--input','--json'].includes(flag))throw Error('Use --input FILE or --json OBJECT')
+      args=JSON.parse(flag==='--json'?value:readFileSync(value==='-'?0:value,'utf8'))
+    }
+    const response=await engineeringCall(process.env,null,name,command==='compute'?{method,inputs:args}:args)
+    print(response)
+    if(!response.ok)process.exitCode=1
+    return
+  }
   const mcp=['mcp','mcp-config'].includes(command)
   if(mcp && (rest.length>1 || (rest.length && !['--project','--full'].includes(rest[0])))) throw Error('Invalid MCP option')
   const projectMode=['local','project','project-mcp','project-check'].includes(command) ||

@@ -1,18 +1,19 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.67.0-alpha.1",
+  "version": "0.68.0-alpha.1",
   "channel": "alpha",
   "default_access": {"mode": "local", "workspace": "local", "engineering_parameters": "local", "project_upload": false, "paid_services": false},
   "calculations": {
     "format": "i2p-local-evidence/1",
     "lock": "skills/image2project/scripts/desktop.lock.json"
   },
-  "tools": 3,
-  "software_tools": 2,
+  "tools": 8,
+  "software_tools": 7,
   "contribution_tool": "i2p_experience_capture",
   "projects": {
-    "schema_version": "i2p-project/1.0",
-    "tools": ["i2p_project_start", "i2p_project_continue"],
+    "schema_version": "i2p-open/1",
+    "historical_schema": "i2p-project/1.0",
+    "tools": ["i2p_project_start", "i2p_project_continue", "i2p_discover", "i2p_compute", "i2p_observe", "i2p_record", "i2p_artifact"],
     "model": "i2p-product/2.0",
     "guide": "i2p-project-guide/1.0",
     "intent": "i2p-project-intent/1.0",

@@ -22,7 +22,9 @@ def numerical():
 
     cases = json.loads(Path(__file__).with_name("local-cases.json").read_bytes())
     require(set(cases["desktop"]) == set(calculations.METHODS), "Unexpected desktop method inventory")
-    for method, (inputs, expected) in cases["desktop"].items():
+    import toolbox
+    for method, expected in cases["desktop"].items():
+        inputs = toolbox.example(method)
         row = calculations.receipt(method, inputs)
         require(row["result_sha256"] == expected, "Desktop result changed for " + method)
         try:
@@ -44,6 +46,46 @@ def numerical():
     return dict(methods=len(cases["desktop"]), mechanical_cases=len(checked), engine=status["engine_sha256"])
 
 
+def engineering_tools():
+    from image2project import engineering as sdk
+    methods = sdk.discover()["methods"]
+    require(len(methods)==35 and len(set(sdk.NAMES))==35, "Unexpected engineering registry")
+    for row in methods:
+        name = row["method"]
+        spec = sdk.describe(name)
+        require(spec["example"].keys() <= spec["input_schema"]["properties"].keys(), "Missing inputs")
+        if name not in sdk.CAD:
+            sdk.receipt(name,spec["example"])
+    base = sdk.example("panel.analyze")
+    for width,operations,links in ((1200,134,127),(1300,146,134)):
+        result = sdk.compute("panel.analyze",**dict(base,width_mm=width))
+        require(result["counts"]["operations"]==operations and result["applications"]==links
+                and result["checks"]==35 and result["status"]=="INCOMPLETE" and "cost" not in result["areas"]
+                and not {"physical_inspection","material_confirmation","process_capability"} & set(result["blockers"]),
+                "Panel review scope changed")
+    row = dict(id="Board",material="EGGER_MDF_18",thickness_mm=18,u_mm=2440,v_mm=1220,available=6,grain_axis="U")
+    stock = dict(source="Design specification",options=[row])
+    common = dict(base,back_mm=0,stock=stock)
+    priced = dict(common,stock=dict(stock,currency="CNY",options=[dict(row,unit_cost="120")]),
+                  rates=dict(currency="CNY",source="Synthetic rates",cut_per_m="8"))
+    plan = sdk.compute("panel.materials",**common)["materials"]
+    require(plan==sdk.compute("panel.materials",**priced)["materials"] and plan["metrics"]["cuts"]==9
+            and plan["metrics"]["sheets"]==1 and plan["cost"]["status"]=="NOT_REQUESTED",
+            "Rates changed a physical layout")
+    require(sdk.compute("panel.cost",**priced)["cost"]["status"]=="PARTIAL","Optional pricing changed")
+    loaded = sdk.compute("panel.analyze",**dict(common,load_N=100,deflection_limit_mm=10))
+    require(loaded["completion"]["load_checks"]=="VERIFIED_WITHIN_SCOPE"
+            and loaded["completion"]["interface_checks"]=="INCOMPLETE"
+            and loaded["status"]=="INCOMPLETE","A local check qualified unrelated interfaces")
+    unpriced = sdk.example("manufacturing.nesting_optimize")
+    del unpriced["currency_code"]
+    for item in unpriced["stock_options"]:
+        del item["cost_per_sheet"]
+    layout = sdk.compute("manufacturing.nesting_optimize",**unpriced)
+    require(layout["status"]=="PASS" and "currency_code" not in layout["report"],"Physical nesting needs rates")
+    return len(methods)
+
+
 def open_projects():
     from open_design import run, workspace
 
@@ -59,6 +101,14 @@ def open_projects():
         first = dict(project["guide"]["resume"], request_id="draft", design_result=obj)
         saved = run(root, False, first)
         require(saved["observed"]["dimensions_mm"] == [20, 30, 0], "OBJ scale changed")
+        from engineering_tools import record
+        args = dict(saved["guide"]["resume"],action="save",slot="Span",method="geometry.even_openings",
+                    inputs=dict(divider_count=1,thickness_mm=2),targets=["M001"],
+                    inputs_origin=dict(divider_count="host_proposal",thickness_mm="assumption"),
+                    geometry_inputs=dict(span_mm=dict(mesh="M001",axis="x")))
+        receipt = record(root,args)
+        require(receipt["receipt"]["result"]["value_mm"]==9 and record(root,args)["id"]==receipt["id"],
+                "Wrong geometry measurement or slot replay")
         source.write_bytes(b"# Revised source")
         require(run(root, False, first)["replayed_revision"] == 1, "Repeated capture advanced revision")
         for bad in (dict(first, request_id="stale"),
@@ -72,6 +122,15 @@ def open_projects():
                                          b"vertex 21 0 0\nvertex 0 30 0\nendloop\nendfacet\nendsolid a\n")
         second = dict(saved["guide"]["resume"], design_result=dict(obj, model="part.stl", unit="mm"))
         latest = run(root, False, second)
+        scope = latest["guide"]["resume"]
+        require(record(root,dict(scope,action="get",slot="Span",revision=1))["applicability"]=="HISTORICAL"
+                and not record(root,dict(scope,action="list"))["records"],"Historical evidence reused")
+        try:
+            record(root,args)
+        except ValueError:
+            pass
+        else:
+            raise ValueError("Stale evidence accepted")
         gallery, assets = workspace(root, project["project_id"], {})
         require(latest["observed"]["dimensions_mm"] == [21, 30, 0] and
                 latest["engineering_status"] == "NOT_EVALUATED" and
@@ -139,6 +198,18 @@ def solids():
     classify_assembly(report)
     require(report["status"] == "MOTION_COLLISION" and len(evidence["measurements"]) == 2,
             "Expected slide collision")
+    if status.get("drawings",{}).get("ezdxf") and status["drawings"].get("reportlab"):
+        from production_design import documents
+        from toolbox import example
+        from open_mesh import parse
+        review,files,_ = documents(example("panel.analyze"),"a"*32,1,"b"*64)
+        require(review["operations"]==134 and review["status"]["production_release"]=="NONE"
+                and "cost.csv" not in files and b"cost.csv" not in files["materials.html"]
+                and {"bom.csv","assembly.step","drawings.pdf","inspection-plan.csv","assembly.html"}<=files.keys()
+                and any(name.endswith(".dxf") for name in files),"Incomplete panel documents")
+        _,_,geometry = parse("model.glb",files["model.glb"],"m")
+        require(all(abs(a-b)<0.001 for a,b in zip(geometry["dimensions_mm"],[1200,400,800])),
+                "Panel document preview changed scale")
     return status["version"]
 
 
@@ -151,61 +222,18 @@ def mechanical_cases():
         return list(map(str, values))
 
     zero = xyz(0, 0, 0)
-    parts = [dict(id=k, origin_mm=xyz(0, 0, z), size_mm=xyz(100, 100, 30))
-             for k, z in (("A", 0), ("B", 30))]
-    limits = dict(min_embed_mm="5", min_axial_clearance_mm="1", min_bottom_web_mm="4",
-                  min_edge_web_mm="3", min_between_holes_mm="2")
-    pin = dict(id="J", part_ids=["A", "B"], from_entry_mm=xyz(50, 50, 30), to_entry_mm=xyz(50, 50, 30),
-               from_direction=xyz(0, 0, -1), to_direction=xyz(0, 0, 1),
-               pin_diameter_mm="6", pin_length_mm="20", from_embed_mm="10",
-               from_bore_diameter_mm="6.2", to_bore_diameter_mm="6.2", from_depth_mm="12", to_depth_mm="12",
-               gap_limits_mm=["0", "0.1"], from_clearance_limits_mm=["0", "1"], to_clearance_limits_mm=["0", "1"],
-               max_entry_offset_mm="0.3", max_axis_sine_squared="0.001", **limits)
-    pair = dict(parts=parts, joints=[pin], anchor_part_id="A")
-    pose = dict(quaternion_wxyz=xyz(1, 0, 0, 0), translation_mm=zero)
-    aligned = dict(pair, candidates=[dict(id="P", poses=dict(A=pose, B=pose))])
-    motion = dict(pair, initial_translations_mm=dict(A=zero, B=xyz(0, 0, 40)),
-                  steps=[dict(id="S", part_id="B", end_translation_mm=zero)],
-                  tool_access=[dict(id="Drill", checkpoint="S", part_id="B", face_axis="z", face_side="max",
-                                    target_mm=xyz(50, 50, 60), envelope_size_mm=xyz(4, 4, 20), approach_mm="30")])
-    beam = dict(span_mm="600", width_mm="300", thickness_mm="18", total_load_N="10",
-                elastic_modulus_MPa="4000", shear_modulus_MPa="500", shear_correction_factor="0.8",
-                allowable_bending_MPa="8", allowable_shear_MPa="2", max_deflection_mm="3",
-                min_span_to_thickness="12", max_deflection_to_span="0.01")
-    column = dict(origin_mm=zero, size_mm=xyz(30, 40, 600), uniform_self_weight_N="10",
-                  point_forces=[dict(point_mm=xyz(15, 20, 600), force_N=xyz(0, 0, -50))],
-                  properties=dict(elastic_modulus_MPa="4000", allowable_compression_MPa="5",
-                                  allowable_tension_MPa="5", elastic_compression_limit_MPa="10",
-                                  elastic_tension_limit_MPa="10", effective_length_x_mm="600",
-                                  effective_length_y_mm="600", buckling_safety_factor="2", max_abs_axial_change_mm="1"))
-    blocks = [dict(p, density_kg_m3="500", mass_kg="0.15", center_of_mass_mm=xyz(50, 50, z),
-                   beam_required=False, beam_mass_uniform=False, beam_properties=None)
-              for p, z in zip(parts, (15, 45))]
-    points = [(10, 10), (90, 10), (10, 90), (90, 90)]
-    links = [dict(id="J"+str(i), part_ids=["A", "B"], center_mm=xyz(x, y, 30), from_to_direction=xyz(0, 0, 1),
-                  capacity=dict(tension_allowable_N="10", compression_allowable_N="10", shear_allowable_N="10"))
-             for i, (x, y) in enumerate(points)]
-    feet = [dict(id="F"+str(i), point_mm=xyz(x, y, 0), part_id="A") for i, (x, y) in enumerate(points)]
-    case = dict(id="Gravity", uniform_vertical_load_N=dict(A="0", B="0"), point_loads=[],
-                joint_forces_on_from_N={j["id"]: xyz(0, 0, -0.375) for j in links},
-                support_reactions_N={f["id"]: xyz(0, 0, 0.75) for f in feet})
-    load = dict(parts=blocks, joints=links, gravity_m_s2="10", min_tipping_margin_mm="5",
-                supports=[dict(f, friction_coefficient="0.3", normal_allowable_N="50") for f in feet], load_cases=[case])
-    elastic = dict(load, load_cases=[dict(case, joint_forces_on_from_N={j["id"]: zero for j in links},
-                                         support_reactions_N={f["id"]: zero for f in feet})],
-                   panel_compliance={p["id"]: dict(model="RIGID_PANEL") for p in parts},
-                   joint_stiffness={j["id"]: dict(axial_stiffness_N_per_mm="100", radial_stiffness_N_per_mm="100",
-                                                  max_slip_mm="1") for j in links},
-                   support_stiffness={f["id"]: dict(stiffness_xyz_N_per_mm=xyz(100, 100, 100),
-                                                    max_displacement_mm="1") for f in feet},
-                   limits=dict(max_corner_displacement_mm="1", max_rotation_rad="0.01"),
-                   gauges=[dict(id="G", kind="VERTICAL_DRIFT", from_part_id="A", to_part_id="B",
-                                from_point_mm=zero, to_point_mm=xyz(0, 0, 60), limit_mm="1")])
-    stable = dict(bodies=[dict(id="A", center_of_mass_mm=xyz(50, 50, 30), mass_kg="1")],
-                  gravity_m_s2="10", min_tipping_margin_mm="5", supports=feet,
-                  load_cases=[dict(id="Push", point_loads=[])])
-    chain = dict(terms=[dict(lower_mm="18", upper_mm="18.2", coefficient=-2),
-                        dict(lower_mm="500", upper_mm="501", coefficient=1)])
+    from toolbox import example
+    beam = example("mechanics.beam")
+    column = example("mechanics.vertical_strength")
+    column["point_forces"].pop()
+    load = example("mechanics.structural_load")
+    case = load["load_cases"][0]
+    elastic = example("mechanics.structural_stiffness")
+    aligned = example("assembly.pose")
+    motion = example("assembly.motion")
+    stable = example("mechanics.rigid_stability")
+    chain = example("tolerance.linear_chain")
+
     yield "beam", structural_load.beam, beam
     yield "beam_limit", structural_load.beam, dict(beam, max_deflection_mm="0.001")
     yield "short_span", structural_load.beam, dict(beam, span_mm="50")
@@ -236,6 +264,7 @@ if __name__ == "__main__":
     sys.addaudithook(offline)
     result = numerical()
     result["open_previews"] = open_projects()
+    result["engineering_tools"] = engineering_tools()
     if args.cad:
         result["cad"] = solids()
     print(json.dumps(result))

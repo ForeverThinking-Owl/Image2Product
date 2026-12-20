@@ -35,7 +35,7 @@ def page(d):
         out.append('<article>'+text(k.title())+'<strong class="'+text(v)+'">'+text(v)+'</strong></article>')
     out.append('</main><nav><a href="risks.csv">Risk register</a><a href="traceability.csv">Part trace</a><a href="audit.json">Full record</a>')
     if snapshot:
-        out.append('<a href="index.html">Project</a><a href="drawings.html">Drawings</a><a href="materials.html">Cost</a>'
+        out.append('<a href="index.html">Project</a><a href="drawings.html">Drawings</a><a href="materials.html">Materials</a>'
                    '<a href="assembly.html">Assembly</a><a href="quality.html">Inspection plan</a>')
     out.append('</nav><p>Block applies only to the named stage. Review missing inputs and verify outstanding evidence. '
                'Clear means no flagged issue within this scope. No production authorization.</p>')

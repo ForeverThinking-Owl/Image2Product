@@ -197,7 +197,7 @@ def build(facts, previous_look=None, *, calculations=None):
     loads = beams(parts,joints,v,records,calculations)
     missing = {x for r in loads for x in r["missing"]}
     if joints:
-        missing.update(("assembly_path","stability"))
+        missing.add("stability")
         if any(j["status"] in ("UNRESOLVED","PROPOSED") for j in joints.values()):
             missing.add("connection_selection")
         if len(fits)<len(joints):
@@ -206,7 +206,6 @@ def build(facts, previous_look=None, *, calculations=None):
         missing.add("stock_specification")
     if not loads:
         missing.add("service_model")
-    missing.update(("material_confirmation","process_capability","physical_inspection"))
     if any(p["material"].get("density_kg_m3") is None for p in parts.values()):
         missing.add("density_for_mass")
     if setup:
@@ -233,16 +232,15 @@ def build(facts, previous_look=None, *, calculations=None):
                       "diametral_clearance":"Check the specified hole and pin intervals against the cited mating limits."}
             actions.append(dict(target=row.get("target",row.get("id")),reason=metric,
                                 recommendation=remedy.get(metric,row.get("action","Review the operation."))))
-    evidence = [dict(item=k,owner=EVIDENCE[k][0],action=EVIDENCE[k][1]) for k in sorted(missing)]
     drawings = project_drawings.register(parts,plan,operations,v,look)
-    ir = dict(base,drawings=drawings,appearance=look,parts=parts,actions=actions,evidence_needed=evidence,recipe=recipe,origin_mm=origin,envelope_mm=envelope,clear_height_mm=clear,
+    ir = dict(base,drawings=drawings,appearance=look,parts=parts,actions=actions,evidence_needed=[],recipe=recipe,origin_mm=origin,envelope_mm=envelope,clear_height_mm=clear,
                 catalog_sha256=catalog,connections=joints,tolerances=fits+unresolved,loads=loads,
                 operations=operations,sequence=sequence,criteria=criteria,fabrication=plan,
-                process_sha256=fingerprint([route["route_sha256"],operations,plan]),engineering_status="FAIL" if fails else "INCOMPLETE",
+                process_sha256=fingerprint([route["route_sha256"],operations,plan]),engineering_status="PENDING",
                 blockers=sorted(missing),failed=len(fails),guidance=guidance(calculations),
                 derivation=dict(clear_height_mm="geometry.even_openings",core_mm="manufacturing.panel_blank",
                                 placement="manufacturing.layered_assembly",contact="geometry.face_contacts"),
-                scope="Conditional geometry and process study. All manufacturing remains on hold.")
+                scope="Design calculations only. No physical inspection or production authority.")
     if "part_sizes" in v and "members" not in v and v["sides"]:
         ir["openings_mm"] = openings(parts,v["height_mm"])
         ir["derivation"]["clear_height_mm"] = "Fixed span origins with local finished sizes"
@@ -257,12 +255,9 @@ def build(facts, previous_look=None, *, calculations=None):
         ir["actions"].append(dict(target="workshop",reason="PREVIEW_ONLY",
                 recommendation="Confirm the machining datum, temporary restraints and hardware. No fixture removal or export."))
     if assembly["status"]!="ROUTE_FOUND":
+        missing.add("assembly_path")
         ir["actions"].append(dict(target="installation",reason=assembly["status"],
                                   recommendation="Review pending panels, approach constraints and fixture clearances."))
-    else:
-        for item in ir["evidence_needed"]:
-            if item["item"]=="assembly_path":
-                item["action"]="Verify real tooling, staging, support and fit beyond the nominal panel path."
     if "design_constraints" in facts:
         from .project_constraints import checks
         for row in checks(ir):
@@ -274,6 +269,8 @@ def build(facts, previous_look=None, *, calculations=None):
     if "stability" in facts or "joint_service" in facts:
         from .structural_reasoning import assess
         study = assess(ir,calculations)
+        if study["stability"]["status"] in ("PASS","WITHIN_ASSUMPTIONS"):
+            missing.discard("stability")
         failures = [(b["joint"],"distributed_joint_force","Review rated fittings under the calculated reaction.")
                     for path in study["paths"] for b in path["branches"] if b["status"]=="FAIL"]
         for key,case in study["stability"].get("load_cases",{}).items():
@@ -284,6 +281,11 @@ def build(facts, previous_look=None, *, calculations=None):
             ir["failed"] += 1
             ir["engineering_status"] = "FAIL"
             ir["actions"].append(dict(target=target,reason=reason,recommendation=action))
+    ir["blockers"] = sorted(missing)
+    ir["evidence_needed"] = [dict(item=k,owner=EVIDENCE[k][0],action=EVIDENCE[k][1]) for k in sorted(missing)]
+    gap = (missing or not plan["exportable"] or ir["materials"]["status"]!="PLANNED"
+           or any(r["status"] in ("INCOMPLETE","REVIEW") for r in ir["criteria"]))
+    ir["engineering_status"] = "FAIL" if ir["failed"] else "INCOMPLETE" if gap else "VERIFIED_WITHIN_SCOPE"
     return ir
 
 

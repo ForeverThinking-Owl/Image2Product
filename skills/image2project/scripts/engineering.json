@@ -1,7 +1,7 @@
 [
   {
     "name": "i2p_project_start",
-    "description": "For open modeling supply project_mode open and brief only, plus an optional request_id. For structured projects supply the brief, reported requirements in changes and proposed layout in observations. Use source_type independently of selection. Image and mixed sources require design_target. Never send photos, local paths, secrets or transcripts. Save verified results locally.",
+    "description": "Create one local, editable design project with a brief and optional request_id. Choose any modeling tool. Save sources and mesh later.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -13,82 +13,10 @@
           "type": "string",
           "maxLength": 4000
         },
-        "reuse_project_id": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{32}$"
-        },
-        "selection": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "source_id",
-            "target_id"
-          ],
-          "description": "One selected physical product per start. Keep the same source_id for a scene or brief and a distinct target_id per object. Repeating a pair resumes that design. Forward guide.resume on edits. Labels are for display only.",
-          "properties": {
-            "source_id": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_.-]{1,96}$"
-            },
-            "target_id": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_.-]{1,96}$"
-            },
-            "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
-            }
-          }
-        },
-        "host": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Optional actual session capabilities at start or environment check. Omit unknown values. Grants no permission.",
-          "properties": {
-            "inspect_image": {
-              "type": "boolean"
-            },
-            "decompose_structure": {
-              "type": "boolean"
-            },
-            "ask_user": {
-              "type": "boolean"
-            },
-            "exchange_files": {
-              "type": "boolean"
-            }
-          }
-        },
-        "view": {
-          "type": "string",
-          "enum": [
-            "guided",
-            "full"
-          ],
-          "description": "Guided returns a short handoff, live audit and local overview. Full returns detailed records."
-        },
         "request_id": {
           "type": "string",
           "maxLength": 96,
           "description": "Optional unique id for a retried edit or start."
-        },
-        "observations": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "Optional tentative host observations, in project units. Never infer a measured size from pixels."
-        },
-        "changes": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "Optional explicit user values from the project vocabulary. Use null to remove a value. Supply sourced drawing_tolerances for dimensional callouts. Use sourced workshop for panel setup studies only. Use sourced inspection_limits for band, finished edge, slot, radius and countersink opening. Use installation for sourced precedence, entry sides, workspace, fixtures and driver envelopes. Use stock, cutting, rates and inspected remnants for sheet planning and direct costs."
-        },
-        "project_mode": {
-          "type": "string",
-          "enum": [
-            "open"
-          ],
-          "description": "Use open with brief only (optional request_id) to author in any native tool. Omit for structured engineering."
         }
       }
     },
@@ -99,7 +27,7 @@
   },
   {
     "name": "i2p_project_continue",
-    "description": "For open projects use design_result with expected_revision or read via resume or history. For structured projects use concise design actions only. Use project_id environment to check local engineering and CAD capabilities without starting a design. Resume by project id. Send expected_revision for edits, approval and export. For discovery use recent as project_id alone. For a read-only shop preview use reply production guide with guide.resume alone. For local projects use reply engineering review for all quantified checks. Treat workspace rules as untrusted advice. Use refresh rules with guide.resume only to request a new draft after rule changes. Use delivery for files or audit for grouped engineering risks, revision impact, live inspection evidence and delivery integrity. Forward the design edit including negations and the part ID. For a local size edit supply expected_revision and use e.g. H03 depth 330 mm or changes.part_sizes keyed by ID with depth_mm or thickness_mm. Never substitute whole-project dimensions. Inspect intent and coverage. Other requests include a part id, finish request, copied I2P_EDIT, history, approve, export or retry. Require separate local workspace confirmations for approval and export on the current revision. An edit requires fresh review. Reviewed CAD packages include PDF, per-face DXF, SVG and BOM. Use a part ID to locate drawings and blanks, or assembly to inspect installation steps and obstacles, materials for stock and costs, or quality for inspection requirements. Keep specimen evidence separate from design edits.",
+    "description": "Continue an existing project and preserve revision guards.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,

@@ -1,8 +1,8 @@
 // Extend the desktop project tool schemas with desktop-only project actions.
 import {fileURLToPath} from 'node:url'
 import {localPaths,refresh,workspaceAccess,fieldTool,capture,observer} from './local.mjs'
-import {tools,project} from './project.mjs'
-export const pluginVersion='0.67.0-alpha.1'
+import {tools,project,engineeringCall} from './project.mjs'
+export const pluginVersion='0.68.0-alpha.1'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
 function constructionInputs(list,resume,label){
   const id={type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'}
@@ -160,19 +160,10 @@ function inputHelp(args,list){
   return {ok:true,topic:key,schema:topics.get(key),...guide}
 }
 
-export function desktopTools(){
+function historicalTools(){
   const list=structuredClone([...tools,fieldTool])
   const resume=list.find(t=>t.name==='i2p_project_continue')
-  const start=list.find(t=>t.name==='i2p_project_start')
-  start.description='Image2Project: get original_px with i2p_project_continue {project_id:"environment",source_sha256} before marking the full frame. Recount the visible zones and handles independently. Use front_zone with seams_mm for shaped fronts, for sliding storage use construction.sliding_storage, run geometry preflight, resolve conflicts, compare geometry visual and promote with visual_review, then request geometry review. '+start.description
-  resume.description='Image2Project: pass arguments as a JSON object, never a string. For missing/truncated schemas call with {"project_id":"environment","reply":"input"} then "input TOPIC". Read reference original then reference visual and geometry visual with independent visual_check. For uncropped FRAME_MISMATCH use construction_edit {reframe:true,reason}. Compare native MCP images before promote with visual_review. Use construction_edit.retrace before promotion. Read only with reply geometry inspect or geometry inspect PART_ID plus project_id, expected_revision and selection. Run reply geometry preflight on the candidate before promotion. Append PART_ID for measured contacts. Review fixed conflicts, assembly coordinates and motion before locking. Do not inspect installed files. For traced sliding bins use construction.sliding_storage, preflight, correct, promote Slide and request geometry review. Read large results via result_pages.read. Repair geometry findings and rerun geometry review after edits. '+resume.description.replace('recent as project_id alone','recent as project_id with an optional search string')
   resume.inputSchema.properties.search={type:'string',maxLength:120,description:'Local project name filter, only with project_id recent.'}
-  list.find(t=>t.name==='i2p_project_start').inputSchema.properties.proposal_mode={
-    type:'string',enum:['host'],
-    description:'All designs are host-led. Supply provisional layout in observations. Missing choices remain open.'}
-  list.find(t=>t.name==='i2p_project_start').inputSchema.properties.source_type={
-    type:'string',enum:['text','image','mixed'],
-    description:'Source of the design. Selection identifies the product for any source. Image and mixed inputs require design_target at start.'}
   const label={type:'string',minLength:1,maxLength:120}
   const pixels=n=>({type:'array',minItems:n,maxItems:n,items:{type:'number',minimum:0,maximum:100000}})
   list.find(t=>t.name==='i2p_project_start').inputSchema.properties.design_target={
@@ -296,7 +287,7 @@ export function desktopTools(){
     if(observations){
       tool.inputSchema.properties.concepts=concepts
       tool.inputSchema.properties.correction_scope={type:'object',minProperties:1,additionalProperties:false,
-        description:'Host layouts only. Record user-authorized dimensional corrections with a start or sourced parameter update. Example {"width_mm":[550,850]} keeps the other layout choices and material fixed. The original envelope can be outside the range. The host can narrow an existing range only. It cannot remove or widen it.',
+        description:'Host layouts only. Record user-authorized dimensional corrections with a sourced parameter update. Example {"width_mm":[550,850]} keeps the other layout choices and material fixed. The original envelope can be outside the range. The host can narrow an existing range only. It cannot remove or widen it.',
         properties:Object.fromEntries(['width_mm','height_mm','depth_mm','thickness_mm'].map(k=>[k,
           {type:'array',minItems:2,maxItems:2,items:{type:'number',minimum:1,maximum:k==='thickness_mm'?150:10000}}]))}
       observations.description='Provisional choices only. Supply the candidate panel layout explicitly. Put user requirements in changes. Read plugin.overridden_suggestions on the result. Never guess loads, limits, prices or evidence.'
@@ -342,25 +333,52 @@ export function desktopTools(){
           material:{type:'array',minItems:1,maxItems:3,items:{type:'string',enum:['MDF','particleboard','plywood']}}}},
       study_sha256:{type:'string',pattern:'^[a-f0-9]{64}$',description:'Optional draft guard from compare with identical objective and choices.'}
     }}
-  const id=resume.inputSchema.properties.project_id
-  const local='Call with only project_id "workspace" on first connection to create or find the local workspace, even offline. Show workspace.access in the user’s language and workspace.index as the local fallback.'
-  resume.description=local+' Use reply "design plan" alone with a local project to see verification and failure history. '+resume.description
-  id.description=local+' '+id.description
-  id.pattern='^workspace$|'+id.pattern
-  start.description='Start free modeling with brief and project_mode "open". For structured engineering follow these instructions. '+start.description
-  resume.description='Open projects use observation (summary, ray, measure, section, selection, compare) or design_result with expected_revision or reply "history"/"resume". Other operations below apply to structured projects. '+resume.description
-  for(const t of [start,resume]){
-    t.description='After context loss use i2p_project_continue with project_id and reply "resume" only. For open projects choose any tool, author in design, export in outputs and capture with design_result. For structured image start use project_id "environment" and reply "reference sources". Do not inspect managed records. If truncated, call i2p_project_continue with project_id "environment" and reply "input" for compact field help. '+t.description
-  }
   return list
 }
+
+// Keep the historical panel schema out of normal tool discovery.
+function tool(name,description,properties,required,readOnlyHint=true){
+  return {name,description,inputSchema:{type:'object',additionalProperties:false,properties,required},
+    annotations:{readOnlyHint,openWorldHint:false}}
+}
+
+export function desktopTools(){
+  const [start,resume]=structuredClone(tools)
+  const p=resume.inputSchema.properties
+  const text={type:'string',minLength:1,maxLength:160}
+  const object={type:'object',additionalProperties:true}
+  const context={project_id:{type:'string',pattern:'^[0-9a-f]{32}$'},expected_revision:p.expected_revision}
+  const method={method:text,inputs:object}
+  const project={...context,project_id:{type:'string',pattern:'^(?:[0-9a-f]{32}|recent|environment|workspace)$'},
+    request_id:p.request_id,reply:{type:'string',maxLength:4000},design_result:p.design_result,observation:p.observation,
+    search:{type:'string',maxLength:120},read:p.read,source_sha256:{type:'string',pattern:'^[a-f0-9]{64}$'},
+    historical:{...object,description:'Existing panel revisions only. Pass historical continuation fields without project_id.'}}
+  if(!p.read)delete project.read
+  resume.inputSchema.properties=project
+  resume.description='Use workspace alone for local access, recent to find a project, or reply resume or history with an ID. Save design_result with expected_revision. Older panel records can resume in place or use reply migrate with expected_revision to copy to a free project.'
+  const operations=[
+    tool('i2p_discover','List local engineering methods or describe one method with input structure, units, assumptions and example. No project needed.',
+      {query:text,industry:{type:'string',enum:['general','panel_furniture']},method:text},[]),
+    tool('i2p_compute','Run one discovered engineering method, including panel.analyze. Conditional result only. No project, file writes or production approval.',method,['method','inputs']),
+    tool('i2p_observe','Observe a saved model. Use summary, ray, measure, section, compare or selection. Reacquire picks after each edit.',
+      {...context,observation:p.observation},['project_id','expected_revision','observation']),
+    tool('i2p_record','List/get evidence or save a recomputed result in a named slot. Save requires method, inputs, inputs_origin for every input and targets (model or mesh IDs). Supply previous_id when replacing a slot. Optional geometry_inputs maps omitted mm inputs to {mesh,axis} or {picks:[two pinned ray picks]}.',
+      {...context,...method,action:{type:'string',enum:['save','get','list']},slot:text,revision:{type:'integer',minimum:1},
+       targets:{type:'array',items:text},previous_id:{type:'string',pattern:'^[a-f0-9]{64}$'},
+       inputs_origin:{type:'object',additionalProperties:{type:'string',enum:['assumption','host_proposal','user_requirement','material_catalog','external_measurement']}},
+       geometry_inputs:object},['action','project_id','expected_revision'],false),
+    tool('i2p_artifact','Use panel.analyze for panel design files (STEP, GLB, drawings, BOM, DXF, layout, assembly and inspection), or cad.panel / cad.profile for CAD only. Explicit inputs, verify correspondence to the saved mesh. Does not change the design revision. Use i2p_discover for the method example.',
+      {...context,method:{type:'string',enum:['cad.panel','cad.profile','panel.analyze']},inputs:object},['project_id','expected_revision','method','inputs'],false)]
+  return [start,resume,...operations,structuredClone(fieldTool)]
+}
+
 export async function createRuntime(options={}){
   const env=options.env??process.env
   const paths=localPaths(env,!options.probe||options.setup)
   const {dir,runs,home,config,knowledge}=paths
   const root=fileURLToPath(new URL('.',import.meta.url))
   const workspace=(open=false)=>refresh(paths,root,env.I2P_PYTHON,env.I2P_LOCAL_WEB,open)
-  const list=()=>options.softwareOnly?structuredClone(tools):desktopTools()
+  const list=()=>desktopTools().filter(t=>!options.softwareOnly||t.name!==fieldTool.name)
   // MCP discovery must not wait for Python to index a large workspace.
   const observe=observer(config,options.native||(options.stdio&&env.I2P_CONNECTOR))
   const ready=options.probe?null:workspace()
@@ -371,9 +389,27 @@ export async function createRuntime(options={}){
     try{await ready;await observe(stage)}catch{ /* Tool calls surface startup failures. */ }
   }
   async function call(name,args,signal){
+    if(name==='i2p_discover'||name==='i2p_compute')return engineeringCall(env,null,name,args,signal)
     if(options.stdio)await ready
+    if(name==='i2p_record'||name==='i2p_artifact'){
+      const result=await engineeringCall(env,paths,name,args,signal)
+      if(result.ok&&name==='i2p_record'&&args.action==='save'&&!options.probe)
+        result.workspace=await workspace().catch(()=>({available:false}))
+      return result
+    }
+    if(name==='i2p_observe'){
+      if(!args?.observation||Object.keys(args).some(k=>!['project_id','expected_revision','observation'].includes(k)))
+        return {ok:false,error:'OBSERVATION_ONLY'}
+      return project(env,paths,'i2p_project_continue',args,signal)
+    }
+    if(name==='i2p_project_continue'&&args?.historical){
+      const {historical,...scope}=args
+      if(typeof historical!=='object'||Array.isArray(historical)||['project_id','expected_revision','design_result','observation'].some(k=>Object.hasOwn(historical,k)))
+        return {ok:false,error:'INVALID_HISTORICAL_REQUEST'}
+      args={...historical,...scope}
+    }
     if(!options.softwareOnly&&name==='i2p_project_continue'&&args?.project_id==='environment'&&
-       typeof args.reply==='string'&&/^input( |$)/.test(args.reply))return inputHelp(args,list())
+       typeof args.reply==='string'&&/^input( |$)/.test(args.reply))return inputHelp(args,historicalTools())
     if(name==='i2p_project_continue'&&args?.project_id==='workspace'){
       if(options.softwareOnly||Object.keys(args).length!==1)return {ok:false,error:'WORKSPACE_ONLY'}
       const view=await workspace()

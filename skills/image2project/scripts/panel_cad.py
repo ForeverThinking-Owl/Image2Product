@@ -24,7 +24,9 @@ def payload(model):
     def cut(f):
         out = {k:f.get(k) for k in ("part_id","hole_id","kind","entry_mm","direction","depth_mm",
                                      "diameter_mm","head_mm","size_mm","radius_mm")}
-        if out["kind"] in ("DOWEL_BORE","SUPPORT_BORE","HINGE_CUP"):
+        # The solid worker subtracts cylindrical fitting envelopes. The drawing register
+        # retains THREAD_ENVELOPE as clearance geometry only, never a drilling instruction.
+        if out["kind"] in ("DOWEL_BORE","SUPPORT_BORE","HINGE_CUP","THREAD_ENVELOPE"):
             out["kind"] = "BORE"
         return out
     return dict(members=list(map(member,model["members"])),rotation_deg=[-30,-59],

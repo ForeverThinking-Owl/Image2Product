@@ -200,11 +200,11 @@ def global_values(text, parts):
     return data
 
 
-def interpret(previous, text, changes, observations, parts, *, reference_start=False):
+def interpret(previous, text, changes, observations, parts):
     """Resolve language and edit permissions before handing structured inputs to the local engine."""
     supplied = set(changes) if isinstance(changes,dict) else set()
     text,changes = brief_constraints.extract(expand_size(text),changes,previous,parts)
-    text,changes,protected = edit_scope.prepare(text,changes,observations,parts,previous,reference_start=reference_start)
+    text,changes,protected = edit_scope.prepare(text,changes,observations,parts,previous)
     facts = previous
     pattern = r"(增加|新增|添加|加上|多加|加|减少|减去|去掉|移除|删掉|删除|拿掉|减)\s*"+COUNT+r"\s*(?:块|个|片)?\s*(?:固定|活动|可调)?(?:层板|隔板|搁板)"
     matches = list(re.finditer(pattern,text))
@@ -247,8 +247,8 @@ def interpret(previous, text, changes, observations, parts, *, reference_start=F
     return parsed,changes,scope
 
 
-def merge(previous, text, changes, observations, revision, experience=None, *, parts=None, intent=None, reference_start=False):
-    parsed,changes,scope = interpret(previous,text,changes,observations,parts or {},reference_start=reference_start)
+def merge(previous, text, changes, observations, revision, experience=None, *, parts=None, intent=None):
+    parsed,changes,scope = interpret(previous,text,changes,observations,parts or {})
     facts = apply_facts(previous,parsed,changes,observations,revision,experience,parts=parts)
     if intent is not None:
         intent.update(scope)

@@ -12,7 +12,7 @@ Read `collaborative_review.agent_step` with the current revision. Its optional `
 
 ## Design inputs
 
-Use `i2p_project_start` with a brief. All layouts are host-led. The optional declaration `"proposal_mode":"host"` has the same semantics as omission. Supply reported inputs in changes and proposed values in observations. For spans supply sides, top, bottom, dividers, thickness_mm, back_mm, band_mm and all three exterior dimensions. Supply band_mm for explicit members. Use an explicit zero for no banding.
+This protocol covers existing panel journals. Resume by ID. New designs use the [free workspace](WORKSPACE.md#open-designs) and optional panel analysis. Supply reported inputs in changes and proposed values in observations. For spans supply sides, top, bottom, dividers, thickness_mm, back_mm, band_mm and all three exterior dimensions. Supply band_mm for explicit members. Use an explicit zero for no banding.
 
 Use `i2p_project_continue` with the project's ID and displayed revision. Edits create a revision. A host assessment is a separate local annotation. It never edits geometry, supplies engineering facts, marks evidence verified, authorizes export or approves a design.
 

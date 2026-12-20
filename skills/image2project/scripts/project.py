@@ -113,12 +113,11 @@ def run(start,args,node):
     require(guided in ("guided","full"),"INVALID_VIEW")
     if not start and args.get("project_id")=="recent":
         return recent(args)
-    if (start and args.get("project_mode")=="open") or (not start and open_design.is_open(ROOT,args.get("project_id"))):
-        args.pop("project_mode",None)
+    if start or open_design.is_open(ROOT,args.get("project_id")):
         return open_design.run(ROOT,start,args)
-    require("project_mode" not in args and "design_result" not in args and "observation" not in args,"OPEN_PROJECT_REQUIRED")
+    require("design_result" not in args and "observation" not in args,"DESIGN_PROJECT_REQUIRED")
     require(args.get("expected_revision",1)>0,"INVALID_REVISION")
-    check = not start and args.get("project_id")=="environment"
+    check = args.get("project_id")=="environment"
     from session import Session
     from journal import Desktop
     import panel_cad as component_cad
@@ -131,7 +130,14 @@ def run(start,args,node):
         from visual_review import sources
         require(set(args)=={"project_id","reply"},"Query registered sources separately")
         return sources(WORKSPACE,int(query[1] or 0))
-    if not start and not check and reply=="resume":
+    if not check and reply=="migrate":
+        require(set(args)=={"project_id","expected_revision","reply"},"MIGRATE_ONE_REVISION")
+        store = Desktop(ROOT,args["project_id"])
+        with store.locked():
+            pin,doc = store.load()
+            require(doc and doc["revision"]==args["expected_revision"],"STALE_REVISION")
+            return open_design.migrate(ROOT,store,pin,doc)
+    if not check and reply=="resume":
         from visual_review import recovery
         require(set(args)=={"project_id","reply"},"Resume using project_id and reply resume only")
         store = Desktop(ROOT,args["project_id"])
@@ -157,21 +163,7 @@ def run(start,args,node):
         env.update(ok=True, workspace_writable=True, engineering="local", calculation=probe())
         env["cad"] = component_cad.probe(configuration)
         return env
-    if start:
-        args.pop("host",None)
-        if args.get("design_target"):
-            from design_target import validate
-            from visual_review import source_info, size_of
-            target = validate(args["design_target"])
-            size = size_of(target)
-            if size and target.get("source_sha256"):
-                frame = source_info(WORKSPACE,target["source_sha256"],size)["frame"]
-                if frame.get("original_px") and frame["original_px"]!=size:
-                    frame["status"]="FRAME_MISMATCH"
-                if frame["status"] in ("FRAME_MISMATCH","INVALID_REFERENCE"):
-                    return dict(ok=False,error=frame["status"],frame=frame,
-                                instruction="No project saved. Reobserve the uncropped original at original_px before starting.")
-    elif "source_sha256" in args:
+    if "source_sha256" in args:
         raise ValueError("Use project_id environment for source_sha256")
     elif "inspection" in args:
         require("expected_revision" in args,"REVISION_REQUIRED")
@@ -183,7 +175,7 @@ def run(start,args,node):
                        env,runtime,configuration,guided=="guided").dispatch
     import geometry_review as geometry
     action = geometry.ACTIONS.get(str(args.get("reply","")).strip().lower())
-    if not start and str(args.get("reply","")).strip().lower() in ("reference original","reference visual","geometry visual"):
+    if str(args.get("reply","")).strip().lower() in ("reference original","reference visual","geometry visual"):
         from visual_review import view, observation_id
         require("recheck_notes" not in args or args.get("visual_check"),"Include the independent marks with recheck_notes")
         require("observation_id" not in args or args.get("visual_check"),"Use observation_id with visual_check")
@@ -209,7 +201,7 @@ def run(start,args,node):
     query = re.fullmatch(r"geometry (inspect|preflight)(?: ([A-Za-z][A-Za-z0-9_-]{0,31}))?",
                          str(args.get("reply","")).strip(),re.I)
     if query:
-        require(not start and set(args)=={"project_id","expected_revision","selection","reply"} and
+        require(set(args)=={"project_id","expected_revision","selection","reply"} and
                 type(args["expected_revision"]) is int,"Use guide.resume with only reply geometry inspect or geometry preflight")
         store = Desktop(ROOT,args["project_id"])
         with store.locked():
@@ -218,11 +210,11 @@ def run(start,args,node):
                     and doc["revision"]==args["expected_revision"],"Refresh the selected revision")
             return geometry.inspect_design(store,pin,doc,query[2],preflight=query[1].lower()=="preflight")
     if action:
-        require(not start and set(args)=={"project_id","selection","expected_revision","reply"}
+        require(set(args)=={"project_id","selection","expected_revision","reply"}
                 and type(args["expected_revision"]) is int and args["selection"],
                 "Use the current guide.resume and a separate geometry action")
         args = {k:v for k,v in args.items() if k!="reply"}
-    result = dispatch("project_start" if start else "project_continue",args)
+    result = dispatch("project_continue",args)
     if result.get("ok") and "geometry_model" in result:
         store = Desktop(ROOT,result["project_id"])
         pin,doc = store.load()
@@ -230,7 +222,7 @@ def run(start,args,node):
         current = None
         primary = doc["product_ir"]["geometry"]
         # The panel calculation remains available as a submodel, never as the promoted product.
-        panel_fields = ("known","assumptions","loads","load_scope","installation","materials","appearance","estimate",
+        panel_fields = ("completion","known","assumptions","loads","load_scope","installation","materials","appearance","estimate",
                         "machining","motion","drawings","coverage","openings_mm","clear_height_mm","evaluated",
                         "quality","open_items","priority_actions","failed","arrangement","steps","assembly_steps",
                         "assembly_diagnostics","inventory","remnants","characteristics","inspection_plan","part_coverage")
@@ -327,9 +319,6 @@ def run(start,args,node):
         raise ValueError("Promote the selected construction first")
     elif result.get("ok") and guided=="guided" and not args.get("review_stage") and not args.get("host_review"):
         geometry.guide_candidate(result)
-        if start and args.get("design_target") and size and not target.get("source_sha256"):
-            result["reference_binding"] = dict(status="UNBOUND_DRAFT",read=dict(project_id="environment",reply="reference sources"),
-                instruction="Confirm a registered image and bind the full-frame draft with construction_edit {reframe:true,source_sha256,reason} before promotion.")
     task = result.pop("export_task",None)
     if task:
         store = Desktop(ROOT,result["project_id"])

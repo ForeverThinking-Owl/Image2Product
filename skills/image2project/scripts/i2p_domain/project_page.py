@@ -115,7 +115,7 @@ def page(doc, exported=False, studio=None):
     if "materials" in ir:
         from . import project_stock_page
         mat = ir["materials"]
-        status = mat["basis"]+" / "+mat["status"]+" / "+mat["cost"]["status"]
+        status = mat["basis"]+" / "+mat["status"]+(" / "+mat["cost"]["status"] if mat["cost"]["status"]!="NOT_REQUESTED" else "")
         info = project_stock_page.body(mat,doc["delta"].get("material_plan"))
         lines.insert(-1,'<style>'+project_stock_page.STYLE+'</style><div class="stock31"><details><summary>Sheet plan and costs &nbsp; '+status+'</summary>'+info+'</details></div>')
     if ir["parts"]:

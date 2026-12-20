@@ -155,6 +155,8 @@ def page(r,links,arrangement,target=None,construction=None):
         for name,v,info in (("Direct cost",price,str(m["missing_rates"])+" missing rates"),("Layout",m["status"],m["basis"]),
                             ("Assembly",r["assembly"]["status"],"Nominal path"),("Inspection",r["quality"]["status"],
                              str(r["quality"]["checks"])+" checks")):
+            if name=="Direct cost" and cost["status"]=="NOT_REQUESTED":
+                continue
             out.append('<article><small>'+text(name)+'</small><h2>'+text(v)+'</h2>'+text(info)+'</article>')
         out.append('</div>')
     if r.get("motion"):

@@ -58,6 +58,49 @@ def relative(name):
     return parts
 
 
+def capture_package(folder,meta,stage,row,budget):
+    """Only attach a locally generated panel package to its exact inputs and display mesh."""
+    model = row["model"]
+    if not re.fullmatch(r"cad-[0-9a-f]{24}/model[.]glb",model):
+        return
+    key = model.split("/")[0]
+    if not (meta/"packages"/key).exists():
+        return
+    receipt = read(directory(meta,"packages")/key,limit=512*1024)
+    require(sha(receipt)[:24]==key[4:],"INVALID_PACKAGE_ID")
+    manifest = decode(receipt)
+    hashes = manifest["artifacts"]
+    if (manifest["revision_sha256"]!=row["previous"] or manifest["project_id"]!=row["project_id"]
+            or hashes["inputs.json"]!=row["files"]["design/"+row["source"]]
+            or hashes["model.glb"]!=row["files"]["outputs/"+model]):
+        return
+    source = directory(directory(folder,"outputs"),key)
+    dest = directory(stage,"documents",True)
+    for name,pin in hashes.items():
+        require(len(relative(name))==1 and is_digest(pin),"INVALID_PACKAGE_FILENAME")
+        data = read(source/name,pin,limit=budget)
+        budget -= len(data)
+        atomic(dest/name,data)
+    atomic(dest/"receipt.json",receipt)
+    row["package_sha256"] = sha(receipt)
+
+
+def package_summary(saved,row):
+    if not row.get("package_sha256"):
+        return None
+    try:
+        folder = directory(saved,"documents")
+        manifest = decode(read(folder/"receipt.json",row["package_sha256"],limit=512*1024))
+        checks = manifest["artifacts"]
+        for name,pin in checks.items():
+            require(len(relative(name))==1)
+            read(folder/name,pin)
+        return dict(status=decode(read(folder/"status.json",checks["status.json"]))["status"],
+                    index=str(folder/"index.html"),files=len(checks),scope=manifest["scope"])
+    except (ValueError,KeyError,TypeError,OSError):
+        return dict(error="INVALID_DOCUMENT_PACKAGE")
+
+
 def capture(folder,meta,doc,args):
     from open_mesh import preview, MAX_BYTES
     spec = args["design_result"]
@@ -107,6 +150,7 @@ def capture(folder,meta,doc,args):
                 page,observed,thumb = preview(model,raw,unit,dict(model=model,tool=record["tool"],revision=number,project_id=doc["project_id"]))
                 record.update(observed=observed,thumbnail=thumb,preview_sha256=sha(page))
                 atomic(stage/"preview.html",page)
+        capture_package(folder,meta,stage,record,budget)
         manifest = encode(record)
         require(len(manifest)<=512*1024,"MANIFEST_LIMIT")
         atomic(stage/"manifest.json",manifest)
@@ -118,7 +162,7 @@ def capture(folder,meta,doc,args):
 
 
 def summary(doc):
-    return dict(project_id=doc["project_id"],project_mode="open",revision=doc["revision"],
+    return dict(project_id=doc["project_id"],revision=doc["revision"],
                 revision_sha256=doc["head"],created=doc["created"],selection=dict(label=doc["brief"][:80]),
                 design_state="PREVIEW" if doc["head"] else "AWAITING_MODEL",
                 engineering_status="NOT_EVALUATED",production_release="NONE")
@@ -134,11 +178,18 @@ def describe(folder,meta,doc,history=False):
         item.update(revision_sha256=saved.name,preview=str(saved/"preview.html"),
                     source_sha256=row["files"]["design/"+row["source"]],
                     model_sha256=row["files"]["outputs/"+row["model"]],snapshot=str(saved))
+        if row.get("package_sha256"):
+            item["documents"] = package_summary(saved,row)
+            if saved.name==doc["head"] and "status" in item["documents"]:
+                result["completion"] = item["documents"]["status"]
+                result["engineering_status"] = result["completion"]["engineering"]
         if saved.name==doc["head"]:
             result.update(item,inputs=list(row["files"]))
         if not history:
             break
         result.setdefault("history",[]).append(item)
+    if doc.get("imported_from"):
+        result["imported_from"] = doc["imported_from"]
     if history:
         result.setdefault("history",[])
     return result
@@ -197,12 +248,31 @@ def observe(meta,doc,args,share=False):
                 instruction="Use the current working source for authorized edits. Regenerate and capture with guide.resume and a new request_id. Compare against the original revision and repeat the measurement with new picks.")
 
 
-def run(root,start,args):
+def migrate(root,store,pin,doc):
+    """Fork a verified panel snapshot without copying approvals or touching its history."""
+    source = dict(project_id=doc["project_id"],revision=doc["revision"],revision_sha256=pin)
+    files = {"design/panel.json":encode(doc["product_ir"]),"assets/origin.json":encode(source)}
+    if doc["product_ir"].get("geometry"):
+        from local_consent import geometry_report
+        try:
+            _,assets = geometry_report(store.folder,pin,doc,"files")
+            files["outputs/model.glb"] = read(*assets["model.glb"])
+        except FileNotFoundError:
+            pass
+    elif (store.folder/("delivery-"+pin)).exists():
+        delivery = store.delivery(pin)
+        inventory = decode(read(delivery/"manifest.json"))["files"]
+        if "model.glb" in inventory:
+            files["outputs/model.glb"] = read(delivery/"model.glb",inventory["model.glb"])
+    return run(root,True,dict(brief=doc["brief"],request_id="import-"+pin),migration=(source,files))
+
+
+def run(root,start,args,migration=None):
     token = args.get("request_id")
     require(token is None or (isinstance(token,str) and 0<len(token.strip())<=96),"INVALID_REQUEST_ID")
     if start:
-        require(set(args)<={"brief","request_id"} and args["brief"].strip(),"OPEN_START_REQUIRES_BRIEF_ONLY")
-        key = sha(encode([FORMAT,token]))[:32] if token else uuid.uuid4().hex
+        require(set(args)<={"brief","request_id"} and args["brief"].strip(),"START_REQUIRES_BRIEF_ONLY")
+        key = sha(encode([FORMAT,"migration",token] if migration else [FORMAT,token]))[:32] if token else uuid.uuid4().hex
         parent = project_parent(root)
         if not os.path.lexists(parent/key):
             with tempfile.TemporaryDirectory(dir=parent) as tmp:
@@ -214,6 +284,14 @@ def run(root,start,args):
                 directory(meta,"history",True)
                 doc = dict(schema=FORMAT,project_id=key,brief=args["brief"],created=now(),
                            start_sha256=sha(encode(args)),revision=0,head=None)
+                if migration:
+                    source,files = migration
+                    doc["imported_from"] = source
+                    for name,body in files.items():
+                        atomic(stage/name,body)
+                    if "outputs/model.glb" in files:
+                        capture(stage,meta,doc,dict(request_id=token,design_result=dict(
+                            source="panel.json",model="model.glb",assets=["origin.json"],tool="Panel import")))
                 atomic(meta/"project.json",encode(doc))
                 stage.rename(parent/key)
         folder,meta,doc = load(root,key)
@@ -266,7 +344,12 @@ def workspace(root,key,labels):
     for saved,row in versions(meta,doc):
         prefix = key+"/"+saved.name+"/"
         files[prefix+"review/index.html"] = (saved/"preview.html",row["preview_sha256"])
-        project["versions"].append(dict(number=row["revision"],key=prefix,created=row["created"],
+        from engineering_tools import records
+        try:
+            evidence = records(meta,saved.name)
+        except (ValueError,OSError):
+            evidence = None
+        project["versions"].append(dict(evidence=evidence,documents=package_summary(saved,row),number=row["revision"],key=prefix,created=row["created"],
             open_design=True,tool=row["tool"],model=row["model"],source=row["source"],note=row["note"],
             observed=row["observed"],thumbnail=row["thumbnail"],snapshot=str(saved),inputs=list(row["files"]),
             counts=dict(parts=0),files=[]))

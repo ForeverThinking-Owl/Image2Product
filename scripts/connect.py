@@ -12,7 +12,7 @@ import time
 
 NAME = "image2project"
 HOSTS = ("workbuddy", "pi", "dsh", "qwen", "claude-desktop", "codex")
-TOOLS = {"i2p_project_start", "i2p_project_continue", "i2p_experience_capture"}
+TOOLS = {"i2p_project_start", "i2p_project_continue", "i2p_discover", "i2p_compute", "i2p_observe", "i2p_record", "i2p_artifact", "i2p_experience_capture"}
 
 
 class Problem(Exception):
@@ -108,7 +108,7 @@ def probe(server, index):
     require([f.get("id") for f in frames] == [1,2,3,4] and all("result" in f for f in frames), "MCP_PROTOCOL")
     init, listing, call, probe_result = [f["result"] for f in frames]
     require(init["serverInfo"]["name"] == NAME and init["protocolVersion"] == hello["protocolVersion"], "MCP_PROTOCOL")
-    require(len(listing["tools"]) == 3 and {t["name"] for t in listing["tools"]} == TOOLS, "MCP_TOOLS")
+    require(len(listing["tools"]) == len(TOOLS) and {t["name"] for t in listing["tools"]} == TOOLS, "MCP_TOOLS")
     result = call.get("structuredContent", {})
     require(not call.get("isError") and result.get("ok") and result.get("execution") == "local" and
             result["workspace"]["index"] == index and Path(index).is_file(), "MCP_WORKSPACE")

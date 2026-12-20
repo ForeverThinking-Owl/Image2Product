@@ -39,7 +39,7 @@ def now():
 def inventory(doc):
     ir = doc["product_ir"]
     return (DELIVERY | SCHEDULES | ARTIFACTS | project_documents.names(ir["drawings"]) |
-            project_materials.FILES | project_instructions.FILES | project_quality.FILES | project_audit.FILES)
+            set(project_materials.paths(ir).values()) | project_instructions.FILES | project_quality.FILES | project_audit.FILES)
 
 
 def schedule(store, pin, ir, plan, result, failure, execute):

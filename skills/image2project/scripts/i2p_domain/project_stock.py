@@ -11,7 +11,7 @@ from .material_plan import code
 from .design import fingerprint
 from . import project_cost as cost
 
-DEFAULT = dict(kerf_mm=3.2,trim_mm=5,allowance_mm=0,minimum_mm=[200,100],objective="COST",
+DEFAULT = dict(kerf_mm=3.2,trim_mm=5,allowance_mm=0,minimum_mm=[200,100],objective="YIELD",estimate=False,
                grain={},lock_rotation=[],materials={})
 QUERIES = {"stock","materials","cost","排料","物料","成本","余料"}
 FIELDS = ("stock","cutting","rates","remnants")
@@ -21,8 +21,9 @@ def validate(key,v):
     if key=="rates":
         return cost.validate(v)
     if key=="stock":
-        _fields(v,("currency","source","options"),(),"sheet inventory")
-        cost.currency(v["currency"])
+        _fields(v,("source","options"),("currency",),"sheet inventory")
+        if "currency" in v:
+            cost.currency(v["currency"])
         name_text(v["source"],"stock source",240)
         rows = v["options"]
         require(isinstance(rows,list) and len(rows)<=12,"Expected at most 12 sheet formats")
@@ -37,6 +38,7 @@ def validate(key,v):
             integer(r["available"],"availability",0,1000)
             require(r["grain_axis"] in ("U","V","NONE"),"Invalid stock grain")
             if r.get("unit_cost") is not None:
+                require("currency" in v,"Priced stock requires a currency")
                 require(cost.price(r["unit_cost"])>0,"New sheet prices must be positive")
             for k in ("thickness_mm","u_mm","v_mm"):
                 finite(r[k],k,.1,100000)
@@ -53,7 +55,8 @@ def validate(key,v):
             require(isinstance(minimum,list) and len(minimum)==2,"Expected minimum U,V")
             for x in minimum:
                 finite(x,"minimum",.1,100000)
-        require(v.get("objective","COST") in ("COST","YIELD"),"Choose COST or YIELD")
+        require(type(v.get("estimate",False)) is bool,"Invalid estimate flag")
+        require(v.get("objective","YIELD") in ("COST","YIELD"),"Choose COST or YIELD")
         for name in ("grain","materials"):
             data = v.get(name,{})
             require(isinstance(data,dict) and len(data)<=16,"Expected part overrides")
@@ -251,7 +254,7 @@ def trials(rows,stock,policy,priced,currency,pieces,calculations):
 
 def solve(pieces,rows,policy,rates,currency,calculations):
     stock = {r["id"]:r for r in rows}
-    priced = all(r.get("unit_cost") is not None for r in rows)
+    priced = policy["objective"]=="COST" and all(r.get("unit_cost") is not None for r in rows)
     objective = policy["objective"] if priced else "YIELD"
     candidates = []
     best = score = None
@@ -260,11 +263,11 @@ def solve(pieces,rows,policy,rates,currency,calculations):
             candidates.append(dict(options=list(ids),primary_axis=direction,blocked=plan["blocking"]))
             continue
         report = plan["report"]
-        variable = cost.variable(plan,stock,rates)
+        variable = cost.variable(plan,stock,rates) if priced else None
         area = report["raw_stock_area_mm2"]
         scrap = area-report["candidate_remnant_area_mm2"]-report["part_area_mm2"]
-        tie = (report["new_stock_sheets"],scrap,report["cut_count"],ids)
-        rank = (variable,area,*tie) if objective=="COST" else (area,variable if priced else 0,*tie)
+        physical = (report["new_stock_sheets"],area,report["cut_count"],cost.cut_length(plan,stock),scrap,ids,direction)
+        rank = (variable,*physical) if priced else physical
         row = dict(options=list(ids),primary_axis=direction,strategy=plan["strategy"],sheets=report["sheets"],raw_area_mm2=area,
                    variable_cost=cost.money(variable) if variable is not None else None,selected=False)
         candidates.append(row)
@@ -326,15 +329,22 @@ def plan_for(ir,calculations=None):
     calculations = calculations or PanelCalculations()
     values = {k:v["value"] for k,v in ir["facts"].items()}
     policy = dict(DEFAULT,**values.get("cutting",{}))
-    rates = values.get("rates",{})
+    constraints = values.get("design_constraints",{})
+    estimate = (policy["estimate"] or policy["objective"]=="COST" or "budget" in constraints
+                or constraints.get("objective")=="cost")
+    rates = values.get("rates",{}) if estimate else {}
     stock = values.get("stock",{})
-    currency = rates.get("currency",stock.get("currency"))
-    require(stock.get("currency",currency)==currency,"Stock and rate currencies differ")
+    currency = rates.get("currency",stock.get("currency")) if estimate else None
+    if estimate:
+        require(stock.get("currency",currency)==currency,"Stock and rate currencies differ")
     blanks,issues = demand(ir,policy)
     intake = ir["facts"].get("remnants",{})
     verified = intake.get("verified",[])
     require(len(verified)==len(intake.get("value",[])),"Unverified offcut intake")
     rows = stocks(blanks,values,policy,[dict(o) for o in verified])
+    if not estimate:
+        for row in rows:
+            row.pop("unit_cost",None)
     if not ir["fabrication"]["exportable"]:
         issues.append(dict(reason="REVIEW_FEATURES"))
     groups = defaultdict(list)
@@ -370,7 +380,8 @@ def plan_for(ir,calculations=None):
     for row in rows:
         row["remaining"] = row["available"]-row["used"]
     plan["status"] = "BLOCKED" if issues else "PLANNED"
-    plan["cost"] = cost.estimate(ir,plan,rates)
+    plan["cost"] = cost.estimate(ir,plan,rates) if estimate else dict(
+        status="NOT_REQUESTED",currency=None,missing=[],known_subtotal=None,total=None,lines=[])
     return dict(plan,plan_sha256=fingerprint(plan))
 
 

@@ -94,9 +94,9 @@ def decisions(ir):
     for name,part in sorted(ir["parts"].items()):
         material = part["material"]
         missing = material["basis"]=="MISSING"
-        yield check("material",name,"stock_match","INCOMPLETE" if missing else "REVIEW",
+        yield check("material",name,"stock_match","INCOMPLETE" if missing else "WITHIN_ASSUMPTIONS",
                     value=material["id"],source=material["locator"],algorithm="project_engineering.material",
-                    missing=["stock_specification"] if missing else ["material_confirmation"])
+                    missing=["stock_specification"] if missing else [],assumptions=["Design stock specification only"])
     fab = ir["fabrication"]
     yield check("manufacturing","project","features_exportable",
                 "WITHIN_ASSUMPTIONS" if fab["exportable"] else "FAIL",value=fab["exportable"],
@@ -112,11 +112,12 @@ def decisions(ir):
                 else "WITHIN_ASSUMPTIONS",value=(stock["metrics"] or {}).get("net_yield"),unit="ratio",
                 algorithm="project_stock.plan_for",source=stock["basis"])
     cost = stock["cost"]
-    yield check("cost","project","estimate","INCOMPLETE" if cost["missing"] or cost["total"] is None
+    if cost["status"]!="NOT_REQUESTED":
+        yield check("cost","project","estimate","INCOMPLETE" if cost["missing"] or cost["total"] is None
                 else "WITHIN_ASSUMPTIONS",value=cost["total"],unit=cost["currency"],
                 missing=cost["missing"],algorithm="project_cost.estimate")
     quality = ir["quality"]
-    yield check("inspection","project","inspection_plan","INCOMPLETE" if quality["missing_limits"] else "REVIEW",
+    yield check("inspection","project","inspection_plan","INCOMPLETE" if quality["missing_limits"] else "WITHIN_ASSUMPTIONS",
                 value=quality["status"],missing=quality["missing_limits"],algorithm="project_quality.plan_for",
                 assumptions=["Plan only. Specimen evidence is reviewed separately."])
     for item in ir["evidence_needed"]:
@@ -149,6 +150,8 @@ def review(ir,rules=None,*,calculations=None):
     audit = project_audit.review(ir,"PENDING",project_audit.conflicts(ir,project_audit.trace(ir)))
     groups = {}
     for area in AREAS:
+        if area=="cost" and not any(r["area"]==area for r in rows):
+            continue
         counts = Counter(row["status"] for row in rows if row["area"]==area)
         state = next((s for s in STATES if counts[s]),"INCOMPLETE" if ir["required"] else "NOT_APPLICABLE")
         if area=="structure" and "service_model" in ir["blockers"] and not counts:

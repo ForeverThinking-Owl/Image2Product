@@ -8,7 +8,10 @@ from .fitting_schedules import table
 
 PATHS = dict(materials="materials.html",material_plan="materials.json",stock="stock.csv",blanks="blanks.csv",
              cuts="cuts.csv",remnants="remnants.csv",cost="cost.csv")
-FILES = set(PATHS.values())
+def paths(ir):
+    if ir["materials"]["cost"]["status"]=="NOT_REQUESTED":
+        return {k:v for k,v in PATHS.items() if k!="cost"}
+    return PATHS
 
 
 def safe(value):
@@ -40,12 +43,14 @@ def package(doc,pin,assets,encode):
                                   "allow_rotate stock sheet u_start_mm v_start_mm rotated drawings revision_sha256",rows)}
     def schedule(name,columns,records):
         outputs[name+".csv"] = table(columns+" revision_sha256",([*(safe(r.get(k)) for k in columns.split()),pin] for r in records))
-    schedule("stock","id material kind thickness_mm u_mm v_mm grain_axis available used remaining unit_cost currency trim_mm kerf_mm "
+    prices = "unit_cost currency " if "cost" in paths(ir) else ""
+    schedule("stock","id material kind thickness_mm u_mm v_mm grain_axis available used remaining "+prices+"trim_mm kerf_mm "
              "source origin_project origin_revision origin_remnant",(dict(r,currency=plan["currency"]) for r in plan["stock"]))
     schedule("cuts","sequence_no stock_id sheet_id axis kerf_start_mm kerf_end_mm span_start_mm span_end_mm",plan["cuts"])
     schedule("remnants","remnant_id stock_id sheet_id material_id thickness_mm x_mm y_mm u_mm v_mm grain_axis candidate_status "
              "reusable project_id revision",(dict(r,project_id=doc["project_id"],revision=doc["revision"]) for r in plan["remnants"]))
-    schedule("cost","category item quantity unit unit_cost amount currency source",
+    if "cost" in paths(ir):
+        schedule("cost","category item quantity unit unit_cost amount currency source",
              (dict(r,currency=plan["currency"]) for r in plan["cost"]["lines"]))
     outputs["materials.html"] = page(doc)
     outputs["materials.json"] = encode(dict(revision_sha256=pin,revision=doc["revision"],project_id=doc["project_id"],plan=plan,

@@ -101,7 +101,7 @@ def normalize_edits(text, previous):
     return text
 
 
-def prepare(text, changes, observations, parts, previous=None, *, reference_start=False):
+def prepare(text, changes, observations, parts, previous=None):
     require(isinstance(changes,dict) and isinstance(observations,dict),"Expected project changes and observations")
     # Some hosts use the exact schema field names as labels in prose.
     text = re.sub(r"\b(width|depth|height)_mm\b",r"\1",text,flags=re.I)
@@ -134,13 +134,6 @@ def prepare(text, changes, observations, parts, previous=None, *, reference_star
             else:
                 protected.add("other_parts")
             continue
-        # Preserving the reference on initial intake does not freeze a prior panel model.
-        if reference_start and not previous and KEEP.search(clause) and not NEGATIVE.search(clause) and not EDIT.search(clause):
-            # A first brief may give an explicit design dimension alongside retained styling.
-            initial = KEEP.sub(" ",clause)
-            if not MEASURE.search(initial):
-                continue
-            clause = initial
         negative = NEGATIVE.search(clause)
         if (negative and not REMOVE.fullmatch(clause)) or KEEP.search(clause):
             # Ignore a pure instruction to retain a value. Do not apply part of a mixed edit.

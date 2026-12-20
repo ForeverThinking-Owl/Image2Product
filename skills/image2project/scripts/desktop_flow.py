@@ -74,6 +74,8 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
                   known={},
                   assumptions={k:f["value"] if k!="members" else len(f["value"]) for k,f in facts.items()},
                   changes={k:v for k,v in doc["delta"].items() if k!="design_sha256"},questions=[])
+    from production_design import progress
+    result["completion"] = progress(ir,bool(delivery))
     if "payload_N" in facts or "load_N" in facts:
         result["load_scope"] = dict(targets=[row["target"] for row in ir.get("loads",[])],
                                     basis="EACH",includes_self_weight="load_N" in facts)
@@ -86,11 +88,12 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
         materials = ir["materials"]
         result["materials"] = project_stock.summary(materials)
         if delivery:
-            files.update({k:str(delivery/v) for k,v in project_materials.PATHS.items()})
+            files.update({k:str(delivery/v) for k,v in project_materials.paths(ir).items()})
         if action in project_stock.QUERIES:
             result["inventory"] = materials["stock"]
             result["remnants"] = materials["remnants"]
-            result["estimate"] = materials["cost"]
+            if materials["cost"]["status"]!="NOT_REQUESTED":
+                result["estimate"] = materials["cost"]
     installation = ir.get("installation")
     if installation:
         result["installation"] = project_installation.summary(installation)
@@ -226,9 +229,9 @@ class Proposal:
         return dict(self.design,created=created,image=image,initial_environment=environment)
 
 
-def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=False,reference_start=False):
+def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=False):
     """Validate a command against one locked desktop revision and stage its effects."""
-    request,project_id,start = cmd.request,cmd.project_id,cmd.start
+    request,project_id = cmd.request,cmd.project_id
     action,text,command = cmd.action,cmd.text,cmd.digest
     selection,key = request.get("selection"),request.get("request_id")
     edits,observations = request.get("changes",{}),request.get("observations",{})
@@ -262,10 +265,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
                 require(command==d["command"],"Request id already used with different inputs")
                 return show(store,pin,old,notice="Already recorded at revision "+str(d["revision"]),
                               execute=prev==pin and action in EXPORT)
-    if start and old and selection:
-        require(not old.get("image"),"Source changed. Use a new source identifier.")
-        return show(store,pin,old,notice="Existing product. Review before editing.")
-    require(start==(old is None),"Project already exists or unavailable")
+    require(old,"PROJECT_NOT_FOUND")
     if "expected_revision" in request:
         if integer(request["expected_revision"],"revision",1,10**9)!=old["revision"]:
             if guided:
@@ -274,23 +274,23 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
     if old and not key and action not in EXPORT and old["command"]==command:
         return show(store,pin,old,notice="This change is already recorded. Use a new request id to repeat it.")
     previous = panel_inputs(old["product_ir"]) if old else {}
-    review = not start and action in APPROVE
-    if not start and (review or action in EXPORT or edits or observations) and "expected_revision" not in request:
+    review = action in APPROVE
+    if (review or action in EXPORT or edits or observations) and "expected_revision" not in request:
         return dict(show(store,pin,old),ok=False,error="Use the displayed expected_revision for changes or approval.",next="REFRESH")
-    if not start and (review or action in EXPORT):
+    if (review or action in EXPORT):
         require(not edits and not observations,"Apply edits before approving or exporting")
         if not previous.get("fabrication",{}).get("exportable",True):
             return dict(show(store,pin,old),ok=False,error="Resolve feature conflicts before approval")
         if old["state"]=="REVIEWED" or not review or previous["required"]:
             notice = None if old["state"]=="REVIEWED" else "Complete and review this design before exporting."
             return show(store,pin,old,notice=notice,execute=action in EXPORT)
-    construction_change = not start and bool({"construction","construction_edit"} & request.keys())
-    if not start and not construction_change and not edits and not observations and (action in QUERIES or
+    construction_change = bool({"construction","construction_edit"} & request.keys())
+    if not construction_change and not edits and not observations and (action in QUERIES or
             any(action in (k.lower(),"查看"+k.lower()) for k in previous["parts"])):
         return show(store,pin,old,action)
-    if not start and "expected_revision" not in request:
+    if "expected_revision" not in request:
         return dict(show(store,pin,old),ok=False,error="Resume before editing and send expected_revision.",next="REFRESH")
-    refresh = not start and action in REFRESH_RULES
+    refresh = action in REFRESH_RULES
     if refresh:
         require("expected_revision" in request,"Rule refresh needs a desktop revision")
         require(not construction_change,"Refresh workspace rules separately from construction edits")
@@ -330,7 +330,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
     else:
         try:
             facts = merge(previous.get("facts",{}),text,edits,observations,revision,experience,
-                          parts=previous.get("parts",{}),intent=intent,reference_start=reference_start)
+                          parts=previous.get("parts",{}),intent=intent)
             if "part_sizes" in intent["requested"] and "expected_revision" not in request:
                 return dict(show(store,pin,old),ok=False,next="REFRESH",
                             error="Resume before changing part sizes. Supply expected_revision.")
@@ -351,12 +351,12 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
                         intent=dict(checked,status="UNCHANGED"))
     state = "REVIEWED" if review else "NEEDS_INPUT" if ir["required"] else "DRAFT"
     doc = dict(schema_version="i2p-project/1.0",project_id=project_id,revision=revision,parent=pin,
-               state=state,intent=checked,brief=text if start else old["brief"],turn=request,command=command,
+               state=state,intent=checked,brief=old["brief"],turn=request,command=command,
                request_id=key,product_ir=ir,delta=differences(previous,ir),reviewed_revision=pin if review else None)
     if "text_fields" in intent:
         doc["text_fields"] = intent["text_fields"]
     if selection:
-        doc["selection"] = selection if start else old["selection"]
+        doc["selection"] = old["selection"]
     if not review and checked.get("scope")=="PART":
         targets = {key.split(".")[0] for key in checked["direct_mm"]}
         checked.update(linked_parts=sorted(set(doc["delta"]["parts"])-targets),

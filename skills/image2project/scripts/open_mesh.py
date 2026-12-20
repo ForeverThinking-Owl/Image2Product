@@ -11,6 +11,8 @@ from mesh_scene import scene
 HERE = Path(__file__).resolve().parent
 MAX_BYTES = 24*1024*1024
 LIMIT = 150000
+# Match the validated panel worker output budget for indexed GLB assemblies.
+GLB_LIMIT = 400000
 SCALE = {"mm":1,"cm":10,"m":1000,"in":25.4}
 
 
@@ -100,7 +102,7 @@ def parse(model,raw,unit):
     suffix = Path(model).suffix.lower()
     if suffix==".glb":
         require(unit=="m","GLB_USES_METRES")
-        groups = glb_panels(raw,max_meshes=512,max_bytes=MAX_BYTES,max_triangles=LIMIT)
+        groups = glb_panels(raw,max_meshes=512,max_bytes=MAX_BYTES,max_triangles=GLB_LIMIT)
     else:
         require(suffix in (".stl",".obj"),"EXPORT_STL_OBJ_OR_STATIC_GLB")
         require(unit in SCALE,"SPECIFY_UNIT_MM_CM_M_OR_IN")
@@ -115,7 +117,7 @@ def parse(model,raw,unit):
         meshes[key] = group
         rows.append(dict(id=key,bounds=box,triangles=len(group)))
         count += len(group)
-    require(0<count<=LIMIT,"EMPTY_OR_OVERSIZED_MESH")
+    require(0<count<=(GLB_LIMIT if suffix==".glb" else LIMIT),"EMPTY_OR_OVERSIZED_MESH")
     box = bounds(row["bounds"][i:i+3] for row in rows for i in (0,3))
     require(max(b-a for a,b in zip(box,box[3:]))>=1e-6,"MESH_TOO_SMALL")
     observed = dict(bounds_mm=box,dimensions_mm=[b-a for a,b in zip(box,box[3:])],

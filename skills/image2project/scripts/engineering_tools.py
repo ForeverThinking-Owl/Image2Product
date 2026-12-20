@@ -1,0 +1,192 @@
+"""Local engineering boundary. The only executable operations come from the registry."""
+from pathlib import Path
+import sys
+import tempfile
+
+if __name__=="__main__":
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+
+import calculations
+import toolbox
+from journal import is_digest, project_lock
+from library import atomic, decode, directory, encode, read, require, sha
+from open_design import load, versions
+
+
+def current(root,args):
+    folder,meta,doc = load(root,args["project_id"])
+    require(type(args.get("expected_revision")) is int and doc["revision"]==args["expected_revision"],
+            "RESUME_FOR_CURRENT_REVISION")
+    return folder,meta,doc
+
+
+def measured(meshes,observed,binding,targets):
+    from mesh_observation import measure
+    require(type(binding) is dict,"INVALID_GEOMETRY_BINDING")
+    if set(binding)=={"picks"}:
+        points = binding["picks"]
+        require(len(points)==2 and all(p["mesh"] in targets for p in points),"EXPECTED_TWO_TARGET_PICKS")
+        return measure(meshes,points)["distance_mm"]
+    require(set(binding)=={"mesh","axis"} and binding["mesh"] in targets and
+            binding["axis"] in ("x","y","z"),"INVALID_EXTENT_BINDING")
+    key = binding["mesh"]
+    i = "xyz".index(binding["axis"])
+    if key=="model":
+        return observed["dimensions_mm"][i]
+    from open_mesh import bounds
+    box = bounds(p for triangle in meshes[key] for p in triangle)
+    return box[i+3]-box[i]
+
+
+def records(meta,pin):
+    """Only summaries are visible in the workspace. A slot identifies one calculation purpose."""
+    if not (meta/"evidence").exists():
+        return {}
+    parent = directory(meta,"evidence")
+    if not (parent/pin).exists():
+        return {}
+    return decode(read(directory(parent,pin)/"index.json",limit=1024*1024)) if (parent/pin/"index.json").exists() else {}
+
+
+def record(root,args):
+    from mesh_observation import snapshot
+    _,meta,doc = current(root,args)
+    action = args.get("action")
+    common = {"action","project_id","expected_revision"}
+    revision = args.get("revision",doc["revision"])
+    require(type(revision) is int and 1<=revision<=doc["revision"],"CAPTURE_A_MODEL_FIRST")
+    saved,row = next(pair for pair in versions(meta,doc) if pair[1]["revision"]==revision)
+    pin = saved.name
+    meshes,_,observed = snapshot(saved,row)
+    status = "HISTORICAL" if pin!=doc["head"] else "REVISION_BOUND"
+    result = dict(project_id=doc["project_id"],revision=revision,revision_sha256=pin,
+                  applicability=status,engineering_status="NOT_EVALUATED")
+    if action in ("list","get"):
+        require(set(args)<=common|{"revision","slot"},"INVALID_EVIDENCE_READ")
+        index = records(meta,pin)
+        if action=="list":
+            return dict(result,records=index)
+        ref = index.get(args.get("slot"))
+        require(ref and is_digest(ref["id"]),"UNKNOWN_EVIDENCE_SLOT")
+        body = decode(read(meta/"evidence"/pin/(ref["id"]+".json"),ref["id"],limit=12*1024*1024))
+        require(body["revision_sha256"]==pin and body["slot"]==args["slot"]
+                and body["project_id"]==doc["project_id"] and body["revision"]==revision
+                and body["model_sha256"]==row["files"]["outputs/"+row["model"]]
+                and body["receipt"]["algorithm"]==ref["method"]
+                and body["receipt"]["result_sha256"]==ref["result_sha256"],"WRONG_EVIDENCE")
+        if pin==doc["head"]:
+            try:
+                fresh = toolbox.receipt(ref["method"],body["inputs"])
+            except (calculations.CalculationError,ValueError,KeyError,TypeError):
+                fresh = None
+            if fresh!=body["receipt"] or body["engine_sha256"]!=calculations.implementation_id():
+                result["applicability"] = "RECALCULATION_REQUIRED"
+        return dict(result,id=ref["id"],record=body)
+    require(action=="save" and set(args)<=common|{"slot","method","targets","inputs","inputs_origin",
+            "geometry_inputs","previous_id"},"INVALID_EVIDENCE_WRITE")
+    slot,targets,method = args["slot"],args["targets"],args["method"]
+    require(isinstance(slot,str) and slot.isprintable() and 1<=len(slot)<=160,"INVALID_EVIDENCE_SLOT")
+    require(isinstance(targets,list) and 1<=len(targets)<=512 and len(set(targets))==len(targets)
+            and all(t=="model" or t in meshes for t in targets),"UNKNOWN_TARGET")
+    inputs,origins = args["inputs"].copy(),args.get("inputs_origin",{}).copy()
+    require(isinstance(inputs,dict) and isinstance(origins,dict) and set(origins)==set(inputs)
+            and all(v in ("assumption","user_requirement","material_catalog","host_proposal","external_measurement")
+                    for v in origins.values()),"DECLARE_EACH_INPUT_ORIGIN")
+    geometry = args.get("geometry_inputs",{})
+    require(isinstance(geometry,dict) and not set(geometry)&set(inputs),"CONFLICTING_INPUT_SOURCES")
+    for name,binding in geometry.items():
+        require(isinstance(binding,dict),"INVALID_GEOMETRY_BINDING")
+        require(name.endswith("_mm") and (method in calculations.METHODS or method in toolbox.PANEL) and
+                all(p.get("revision_sha256")==pin for p in binding.get("picks",[])),"INVALID_OR_STALE_MEASUREMENT")
+        inputs[name] = measured(meshes,observed,binding,targets)
+        origins[name] = "measured_geometry"
+    require(method not in toolbox.CAD,"USE_ARTIFACT_FOR_CAD")
+    receipt = toolbox.receipt(method,inputs)
+    evidence = dict(result,slot=slot,targets=targets,inputs=inputs,inputs_origin=origins,geometry_inputs=geometry,
+                    model_sha256=row["files"]["outputs/"+row["model"]],receipt=receipt,
+                    engine_sha256=calculations.implementation_id(),production_release="NONE",
+                    scope="DESIGN_CALCULATION",previous_id=args.get("previous_id"))
+    # The current head determines applicability on each read.
+    evidence.pop("applicability")
+    body = encode(evidence)
+    require(len(body)<=12*1024*1024,"EVIDENCE_TOO_LARGE")
+    key = sha(body)
+    with project_lock(meta/"lock"):
+        current(root,args)
+        index = records(meta,pin)
+        prior = index.get(slot,{}).get("id")
+        if prior!=key:
+            require(prior==args.get("previous_id"),"READ_SLOT_AND_SUPPLY_PREVIOUS_ID")
+            require(prior or len(index)<256,"EVIDENCE_LIMIT")
+            dest = directory(directory(meta,"evidence",True),pin,True)
+            atomic(dest/(key+".json"),body)
+            index[slot] = dict(id=key,method=method,result_sha256=receipt["result_sha256"])
+            atomic(dest/"index.json",encode(index))
+    return dict(result,id=key,slot=slot,inputs_origin=origins,receipt=receipt,scope="DESIGN_CALCULATION")
+
+
+def artifact(root,args):
+    """Publish only known CAD worker outputs in a new, project-local export folder."""
+    require(set(args)=={"project_id","expected_revision","method","inputs"},"INVALID_ARTIFACT_REQUEST")
+    folder,meta,doc = current(root,args)
+    scope = "CAD_INPUT_ONLY"
+    if args["method"]=="panel.analyze":
+        from production_design import documents
+        report,files,proof = documents(args["inputs"],doc["project_id"],doc["revision"],doc["head"])
+        scope = "PANEL_DESIGN_ONLY"
+    else:
+        report,files,proof = toolbox.cad(args["method"],args["inputs"])
+    index = {name:sha(raw) for name,raw in files.items()}
+    receipt = dict(method=args["method"],input_sha256=sha(encode(args["inputs"])),artifacts=index,
+                   project_id=doc["project_id"],revision=doc["revision"],revision_sha256=doc["head"],
+                   scope=scope,production_release="NONE",machine_execution="DISABLED")
+    with project_lock(meta/"lock"):
+        current(root,args)
+        outputs = directory(folder,"outputs")
+        with tempfile.TemporaryDirectory(dir=outputs) as tmp:
+            stage = directory(Path(tmp),"artifacts",True)
+            for name,raw in files.items():
+                require(Path(name).name==name,"INVALID_ARTIFACT_NAME")
+                atomic(stage/name,raw)
+            atomic(stage/"receipt.json",encode(receipt))
+            dest = outputs/("cad-"+sha(encode(receipt))[:24])
+            if dest.exists():
+                directory(outputs,dest.name)
+                for name,pin in index.items():
+                    read(dest/name,pin)
+                read(dest/"receipt.json",sha(encode(receipt)))
+            else:
+                stage.rename(dest)
+            if scope=="PANEL_DESIGN_ONLY":
+                atomic(directory(meta,"packages",True)/dest.name,encode(receipt))
+    return dict(receipt,folder=str(dest),measurements=proof["measurements"],report=report,
+                index=str(dest/"index.html") if "index.html" in files else None)
+
+
+def dispatch(root,tool,args):
+    require(isinstance(args,dict),"EXPECTED_OBJECT")
+    if tool=="i2p_discover":
+        require(set(args)<={"method","query","industry"},"INVALID_DISCOVERY")
+        return toolbox.discover(**args)
+    if tool=="i2p_compute":
+        require(set(args)=={"method","inputs"},"EXPECTED_METHOD_AND_INPUTS")
+        return dict(scope="CONDITIONAL_CALCULATION",receipt=toolbox.receipt(args["method"],args["inputs"]))
+    if tool=="i2p_record":
+        return record(root,args)
+    if tool=="i2p_artifact":
+        return artifact(root,args)
+    raise ValueError("UNKNOWN_TOOL")
+
+
+if __name__=="__main__":
+    try:
+        request = decode(sys.stdin.buffer.read())
+        root = Path(sys.argv[1]).resolve(strict=True) if len(sys.argv)>1 else None
+        data = dispatch(root,request["tool"],request["args"])
+        output = encode(dict(data,ok=True,execution="local",production_release="NONE"))
+        require(len(output)<=15*1024*1024,"RESULT_TOO_LARGE_USE_SDK")
+    except calculations.CalculationError as error:
+        output = encode(dict(ok=False,error=str(error),detail=str(error.context.get("detail",""))[:160]))
+    except (OSError,TypeError,KeyError,ValueError,IndexError,AttributeError,ArithmeticError,RecursionError,StopIteration) as error:
+        output = encode(dict(ok=False,error=(str(error)[:180] if isinstance(error,ValueError) else "INVALID_TOOL_REQUEST")))
+    sys.stdout.buffer.write(output)

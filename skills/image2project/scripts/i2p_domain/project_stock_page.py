@@ -66,14 +66,17 @@ def body(plan,delta):
     metrics = plan["metrics"]
     cost = plan["cost"]
     unit = cost["currency"] or ""
-    result = ['<div class="stock31"><section><h2>Sheet plan and direct cost</h2>']
+    priced = cost["status"]!="NOT_REQUESTED"
+    result = ['<div class="stock31"><section><h2>Sheet plan</h2>']
     if plan["basis"]=="TRIAL":
-        result.append('<p class="warn">Trial formats only. Confirm the sheet size, substrate, grain and stock before purchasing.</p>')
+        result.append('<p class="warn">Trial formats only. Specify sheet size, substrate and grain for the final layout.</p>')
     if metrics:
         result.append('<div class="kpis">')
-        for label,value in [("New sheets",metrics["new_sheets"]),("Net core yield",percent(metrics["net_yield"])),
-                            ("Blank yield",percent(metrics["blank_yield"])),("Saw length",fmt(float(metrics["saw_m"]),3)+" m"),
-                            ("Direct cost" if cost["total"] else "Known subtotal",unit+" "+(cost["known_subtotal"] or "Unpriced"))]:
+        kpis = [("New sheets",metrics["new_sheets"]),("Net core yield",percent(metrics["net_yield"])),
+                            ("Blank yield",percent(metrics["blank_yield"])),("Saw length",fmt(float(metrics["saw_m"]),3)+" m")]
+        if priced:
+            kpis.append(("Direct cost" if cost["total"] else "Known subtotal",unit+" "+(cost["known_subtotal"] or "Unpriced")))
+        for label,value in kpis:
             result.append(f'<div>{label}<b>{value}</b></div>')
         if delta and delta.get("direct_cost_delta") is not None:
             result.append(f'<p>Direct cost change &nbsp; {unit} {delta["direct_cost_delta"]}</p>')
@@ -86,9 +89,9 @@ def body(plan,delta):
         for issue in plan["issues"]:
             result.append('<p class="warn">'+escape(" / ".join(str(v) for v in issue.values()))+'</p>')
     result.append('<h3>Stock and availability</h3>')
-    result.append(table("ID|Material|U x V x T (mm)|Grain|Available|Used|Balance|Unit price",
+    result.append(table("ID|Material|U x V x T (mm)|Grain|Available|Used|Balance"+("|Unit price" if priced else ""),
         ([r["id"],r["material"]," x ".join(fmt(r[k]) for k in ("u_mm","v_mm","thickness_mm")),r["grain_axis"],
-          r["available"],r["used"],r["remaining"],r.get("unit_cost") or "Unpriced"] for r in plan["stock"])))
+          r["available"],r["used"],r["remaining"]]+([r.get("unit_cost") or "Unpriced"] if priced else []) for r in plan["stock"])))
     p = plan["policy"]
     result.append(f'<p>Per-side sizing allowance {fmt(p["allowance_mm"])} mm. U and V refer to the sheet. '
                   'See the drawing register for the separate machining datums.</p></section>')
@@ -99,14 +102,15 @@ def body(plan,delta):
         result.append(layout(plan,s,options[s["stock_id"]]))
     if not metrics:
         result.append('<p>No complete, verified layout for this revision.</p>')
-    result.append('</section><section><h3>Format comparison</h3><p>Variable cost covers sheets and known setup and sawing rates. '
-                  'Unpriced groups use yield. These bounded trials do not prove optimality.</p>')
+    result.append('</section><section><h3>Format comparison</h3><p>Bounded trials. Global optimality is unproven.</p>')
     for g in plan["groups"]:
         result.append(f'<h4>{escape(g["material"])} / {fmt(g["thickness_mm"])} mm / {g["objective"]}</h4>')
-        result.append(table("Formats allowed|First axis|Strategy|Sheets|Gross m2|Variable cost|Selection",
+        result.append(table("Formats allowed|First axis|Strategy|Sheets|Gross m2|Selection",
             ([", ".join(r["options"]),r["primary_axis"],r.get("strategy","No layout"),r.get("sheets","-"),
-              fmt(r["raw_area_mm2"]/1e6,5) if "raw_area_mm2" in r else "-",r.get("variable_cost") or "-",
+              fmt(r["raw_area_mm2"]/1e6,5) if "raw_area_mm2" in r else "-",
               "Selected" if r.get("selected") else ""] for r in g["alternatives"])))
+    if not priced:
+        return "".join(result)+"</section></div>"
     result.append('</section><section><h3>Cost details &nbsp; '+unit+'</h3>')
     if cost["missing"]:
         result.append('<p class="warn">Partial estimate. Open items &middot; '+escape(", ".join(cost["missing"]))+'</p>')
@@ -123,6 +127,8 @@ def page(doc):
 nav{display:flex;flex-wrap:wrap;gap:18px}a{color:#066b5b}"""+STYLE+'</style><body>'
     links = [("index.html","Project"),("drawings.html","Drawings"),("bom.csv","BOM"),("stock.csv","Stock"),
              ("blanks.csv","Blanks"),("cuts.csv","Cuts"),("remnants.csv","Remnants"),("cost.csv","Costs"),("materials.json","Evidence")]
+    if plan["cost"]["status"]=="NOT_REQUESTED":
+        links = [link for link in links if link[0]!="cost.csv"]
     nav = "".join(f'<a href="{name}">{label}</a>' for name,label in links)
     return (head+f'<h1>Materials &nbsp; / &nbsp; R{doc["revision"]}</h1><nav>'+nav+'</nav>'+
             body(plan,doc["delta"].get("material_plan"))+'</body></html>').encode()
