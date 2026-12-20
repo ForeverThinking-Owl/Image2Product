@@ -4,7 +4,7 @@ from html import escape
 from xml.etree import ElementTree
 from i2p_domain.project_drawings import near
 from i2p_domain.project_features import substrate
-from i2p_domain.project_sheets import cut_label, dims, num, plot, svg
+from i2p_domain.project_sheets import cut_label, num, plot, svg
 from library import require, sha
 from .fitting_schedules import table
 

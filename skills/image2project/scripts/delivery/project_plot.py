@@ -1,7 +1,8 @@
 """Run the installed CAD environment with one fixed drawing worker and bounded outputs."""
 import tempfile
 from pathlib import Path
-from cad_tools import candidates, digest, parse_report, regular, require, run_process, write_json
+from cad_tools import candidates, parse_report, regular, run_process, write_json
+from library import require, sha as digest
 
 WORKER = Path(__file__).with_name("drawing_writer.py")
 

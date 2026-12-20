@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 from library import require
-from panel_contract import DIMS, LIMITS, OBSERVATIONS, UNITS, fields, scalar_or_feature
+from panel_contract import DIMS, OBSERVATIONS, UNITS, fields, scalar_or_feature
 from . import panel_axes, project_constraints, project_stock
 from . import project_appearance as appearance
 

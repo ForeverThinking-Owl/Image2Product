@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 import zipfile
 
 root = Path(__file__).resolve().parents[1]
@@ -37,16 +38,24 @@ exec node ./Image2Project-G44.mjs --setup
 """
 archive = root/"build"/"Image2Project-G44.zip"
 archive.parent.mkdir(exist_ok=True)
-with zipfile.ZipFile(archive,"w",compression=zipfile.ZIP_DEFLATED) as z:
-    z.writestr(installer.name,payload)
-    z.writestr("Install.cmd",windows.replace("\n","\r\n"))
-    script = zipfile.ZipInfo("Install.command")
-    script.create_system = 3
-    script.external_attr = 0o100755 << 16
-    z.writestr(script,unix)
-    z.write(root/"docs/INSTALL.md","INSTALL.md")
-    z.write(root/"docs/LOCAL-RUNTIME.md","LOCAL-RUNTIME.md")
-with zipfile.ZipFile(archive) as z:
-    if z.testzip() or z.read(installer.name)!=payload:
-        raise ValueError("Archive verification failed")
-print(json.dumps(dict(file=str(archive),sha256=hashlib.sha256(archive.read_bytes()).hexdigest())))
+# A fixed timestamp and file modes keep the same input byte-for-byte reproducible.
+entries = {installer.name:payload, "Install.cmd":windows.replace("\n","\r\n").encode(),
+           "Install.command":unix.encode(), "INSTALL.md":(root/"docs/INSTALL.md").read_bytes(),
+           "LOCAL-RUNTIME.md":(root/"docs/LOCAL-RUNTIME.md").read_bytes()}
+with TemporaryDirectory(dir=archive.parent) as temp:
+    stage = Path(temp)/archive.name
+    with zipfile.ZipFile(stage,"w") as z:
+        for name,data in entries.items():
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = (0o100755 if name=="Install.command" else 0o100644) << 16
+            z.writestr(entry,data,compress_type=zipfile.ZIP_DEFLATED)
+    with zipfile.ZipFile(stage) as z:
+        if z.namelist()!=list(entries) or any(z.read(name)!=data for name,data in entries.items()):
+            raise ValueError("Archive verification failed")
+    if installer.read_bytes()!=payload:
+        raise ValueError("Installer changed during packaging")
+    digest = hashlib.sha256(stage.read_bytes()).hexdigest()
+    if not archive.exists() or hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:
+        stage.replace(archive)
+print(json.dumps(dict(file=str(archive),sha256=digest)))

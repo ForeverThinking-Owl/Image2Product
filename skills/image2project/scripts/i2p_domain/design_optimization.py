@@ -2,14 +2,14 @@
 from collections import Counter
 from itertools import product
 from decimal import Decimal
-from panel_contract import finite
+from panel_contract import LIMITS, finite
+from panel_policy import KINDS
 from math import ceil, floor, prod
 
 from . import design_scoring, engineering_review, design_facts, panel_axes
 from .contracts import require
 from .concept_review import sizing
 from .design import fingerprint
-from .project_engineering import KINDS
 from .project_fittings import CATALOG
 
 SCHEMA = "i2p-design-study/1.0"
@@ -307,7 +307,7 @@ def repair_dimensions(values,failures):
         n = values.get("interior_supports",0)
         changes["width_mm"] = ((n+1)*values["design_constraints"]["min_clear_width_mm"]
                                +(n+values["sides"])*t)
-    return {k:v for k,v in changes.items() if values[k]<v<=design_facts.LIMITS[k][1]}
+    return {k:v for k,v in changes.items() if values[k]<v<=LIMITS[k][1]}
 
 
 def validate_batch(proposals,defaults):

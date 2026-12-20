@@ -2,7 +2,7 @@
 from html import escape
 from math import cos, sin, pi, hypot
 from display import format_number
-from .project_drawings import TOLERANCES, UVN
+from .project_drawings import TOLERANCES
 
 INK = "#17363d"
 TEAL = "#007465"
@@ -11,7 +11,6 @@ LINE = "#c5d4d6"
 PALE = "#eef4f4"
 WHITE = "#ffffff"
 ORANGE = "#b45321"
-PAPER = (420,297)
 
 
 def num(x):

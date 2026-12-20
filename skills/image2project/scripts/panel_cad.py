@@ -6,7 +6,8 @@ from pathlib import Path
 import re
 from i2p_domain.components import assemble, LIMITS
 from display import format_number
-from cad_tools import candidates, digest, regular, require, write_json
+from cad_tools import candidates, regular, write_json
+from library import require, sha as digest
 from cad_checks import verify_files
 from core_client import CalculationError, digest as identity
 from solid_client import capabilities, generate, check_step, EVIDENCE

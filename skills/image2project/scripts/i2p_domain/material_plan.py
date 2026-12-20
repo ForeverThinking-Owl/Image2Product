@@ -1,13 +1,9 @@
 """Reviewed, declared cabinet material inventory; never infer unknown components."""
 import re
-from decimal import Decimal
 
 from .contracts import require
 
-CATEGORIES = ('hardware', 'edge_band', 'finish', 'consumable', 'other')
-UNITS = ('count', 'm', 'm2', 'm3', 'kg', 'L')
 CODE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,59}')
-DECIMAL = re.compile(r'[0-9]{1,10}(?:\.[0-9]{1,8})?')
 
 
 def exact(value, keys, label):
@@ -30,13 +26,6 @@ def known_text(value):
     require(value.upper() not in ('UNKNOWN', 'UNSPECIFIED', 'TBD', 'N/A', 'NONE', 'NOT_CHECKED'),
             'use an unresolved declaration instead of a placeholder')
     return value
-
-
-def decimal(value):
-    require(isinstance(value, str) and DECIMAL.fullmatch(value), 'positive decimal string required')
-    result = Decimal(value)
-    require(0 < result <= Decimal('1000000000'), 'inventory decimal outside range')
-    return result
 
 
 def canonical_decimal(value):

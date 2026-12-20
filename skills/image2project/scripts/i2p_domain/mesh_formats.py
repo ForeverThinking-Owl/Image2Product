@@ -1,4 +1,4 @@
-"""Bounded static GLB and binary STL subsets for nominal cabinet verification.
+"""Bounded static GLB subset for nominal cabinet verification.
 
 No external resources, decompression, arbitrary extensions or executable content.
 """
@@ -7,25 +7,9 @@ import math
 import struct
 
 from .contracts import require
-from .mesh_geometry import MAX_TRIANGLES, cross, sub, dot
+from .mesh_geometry import MAX_TRIANGLES, cross, dot
 
 MAX_BYTES=2*1024*1024
-
-
-def stl_triangles(raw):
-    require(84<=len(raw)<=MAX_BYTES,"invalid binary STL size")
-    count=struct.unpack_from('<I',raw,80)[0]
-    require(0<count<=MAX_TRIANGLES and len(raw)==84+50*count,"invalid STL framing or triangle count")
-    out=[]
-    for i in range(count):
-        row=struct.unpack_from('<12fH',raw,84+50*i)
-        require(all(math.isfinite(x) for x in row[:12]) and row[12]==0,"invalid STL facet or attribute")
-        triangle=tuple(tuple(row[j:j+3]) for j in (3,6,9))
-        # A zero STL normal is permitted; otherwise the declared normal must agree with winding.
-        geometric=cross(sub(triangle[1],triangle[0]),sub(triangle[2],triangle[0]))
-        require(not any(row[:3]) or dot(row[:3],geometric)>0,"STL facet normal contradicts winding")
-        out.append(triangle)
-    return out
 
 
 def fields(obj, allowed, required=()):

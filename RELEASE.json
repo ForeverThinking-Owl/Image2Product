@@ -256,8 +256,7 @@
   },
   "supply": {
     "schema_version": "i2p-supply/1.0",
-    "tools": ["i2p_supply_catalog", "i2p_supply_select", "i2p_supply_bom"],
-    "provider": "supply.local",
+    "catalog": "skills/image2project/scripts/i2p_domain/supply_catalog.json",
     "read_only": true,
     "authority": "CONCEPT_ONLY",
     "manufacturing_status": "HOLD",
@@ -458,12 +457,8 @@
     "production_release": false
   },
   "manufacturing_quality_control": {
-    "schema_version": "i2p-quality-event/1.0",
-    "tool": "i2p_quality_control",
+    "schema_version": "i2p-inspection/1.0",
     "max_events_per_case": 24,
-    "max_case_record_bytes": 1048576,
-    "max_case_history_bytes": 5242880,
-    "reinspection_type": "cabinet_integrated_quality_inspection_json",
     "specimen_policy": "SAME_PREVIOUSLY_IDENTIFIED_SPECIMENS",
     "authority": "ENGINEERING_DRAFT",
     "production_release": false

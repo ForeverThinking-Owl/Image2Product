@@ -29,21 +29,26 @@ async function inventory(dir){
   files[installerName]=sha(await fs.readFile(installer))
   return files
 }
-async function verify(dir){
+async function checkedInventory(dir){
   if(!(await fs.lstat(dir)).isDirectory())throw Error('Invalid build directory')
   const names=[...folders,installerName,'BUILD.json']
   const file=path.join(dir,'BUILD.json')
   if(!isDeepStrictEqual((await fs.readdir(dir)).sort(),names.sort())||!(await fs.lstat(file)).isFile())throw Error('Unexpected build contents')
   const content=await read(file)
   const meta=JSON.parse(content)
+  if(meta.schema!==schema||!isDeepStrictEqual(await inventory(dir),meta.files))
+    throw Error('Modified build contents in '+dir)
+  return {meta,hash:sha(content)}
+}
+async function verify(dir){
+  const {meta,hash}=await checkedInventory(dir)
   const version=(await read(path.join(root,'VERSION'))).trim()
   const installer=path.join(dir,installerName)
-  if(meta.schema!==schema||meta.version!==version||!isDeepStrictEqual(meta.core,desktop.core)||
-     !isDeepStrictEqual(await inventory(dir),meta.files)||
+  if(meta.version!==version||!isDeepStrictEqual(meta.core,desktop.core)||
      await read(installer)!==await desktopSource(dir))throw Error('Build inventory mismatch')
   const result=JSON.parse(execFileSync(process.execPath,[installer,'--verify'],{encoding:'utf8'}))
   if(!result.verified||result.version!==version)throw Error('Installer verification failed')
-  return {version,manifest_sha256:sha(content),installer_sha256:meta.files[installerName],files:Object.keys(meta.files).length}
+  return {version,manifest_sha256:hash,installer_sha256:meta.files[installerName],files:Object.keys(meta.files).length}
 }
 async function build(){
   await fs.mkdir(work,{recursive:true})
@@ -52,7 +57,11 @@ async function build(){
   await fs.mkdir(lock)
   const backup=path.join(work,'previous')
   try{
-    if(!await stat(dist)&&await stat(backup))await fs.rename(backup,dist)
+    // Never execute a prior installer. Check every file before replacing generated output.
+    if(await stat(backup)){
+      await checkedInventory(backup)
+      if(!await stat(dist))await fs.rename(backup,dist)
+    }
     const stage=path.join(lock,'dist')
     const metadata=await buildPackages(stage)
     await fs.writeFile(path.join(stage,installerName),await desktopSource(stage))
@@ -61,10 +70,9 @@ async function build(){
     const receipt=await verify(stage)
     const old=await stat(dist)
     if(old){
-      if(!old.isDirectory()||(await fs.readdir(dist)).some(name=>![...folders,installerName,'BUILD.json'].includes(name)))throw Error('Move unrelated files out of dist first')
-      const previous=await stat(backup)
-      if(previous&&(!previous.isDirectory()||(await fs.readdir(backup)).some(name=>![...folders,installerName,'BUILD.json'].includes(name))))throw Error('Move unrelated files out of build/previous first')
-      await fs.rm(backup,{recursive:true,force:true})
+      const current=await checkedInventory(dist)
+      if(await stat(backup))await fs.rm(backup,{recursive:true})
+      if(current.hash===receipt.manifest_sha256)return receipt
       await fs.rename(dist,backup)
     }
     try{await fs.rename(stage,dist)}
@@ -72,6 +80,7 @@ async function build(){
       if(old)await fs.rename(backup,dist)
       throw error
     }
+    if(old)await fs.rm(backup,{recursive:true})
     return receipt
   }finally{await fs.rm(lock,{recursive:true,force:true})}
 }

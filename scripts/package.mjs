@@ -1,10 +1,10 @@
 // Build local installable folders, never publish or upload them.
 import {viewerResource} from './viewer.mjs'
-import { clientFiles, desktop } from './client-files.mjs'
+import { desktop } from './client-files.mjs'
 import { verifyRelease, sourceFilter } from './release.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import {clientDigest} from '../skills/image2project/scripts/client-digest.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export async function buildPackages(dist) {
@@ -25,9 +25,9 @@ export async function buildPackages(dist) {
     await fs.mkdir(folder)
     return folder
   }
-  async function copySkill(target, standalone = true) {
+  async function copySkill(target) {
     await copy(skill, target)
-    if (standalone) await writeViewer(path.join(target,'scripts'))
+    await writeViewer(path.join(target,'scripts'))
   }
   const portable = await fresh('image2project-plugin')
   for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','LICENSE','mcp/software.json','VERSION']) {
@@ -88,13 +88,10 @@ export async function buildPackages(dist) {
   await writeJSON(path.join(doubao,'com.doubao','cli.json'), JSON.parse(cliTemplate.replaceAll('__VERSION__',version).replaceAll('__SHA256__',cli.sha256)))
   // Doubao's connector launches the installed CLI, so no stdio MCP config is
   // included and no private runtime source is uploaded in its plugin folder.
-  await copySkill(path.join(doubao,'skills','image2project'), false)
-  await fs.rm(path.join(doubao,'skills','image2project','scripts'), { force:true, recursive:true })
-  await fs.writeFile(path.join(doubao,'skills','image2project','SKILL.md'),
-    (await fs.readFile(path.join(skill,'SKILL.md'),'utf8')).replace(
-      '- If the command is not on PATH, find this SKILL.md\'s directory and invoke its own scripts/image2project.mjs with Node 20+ using the absolute script path. The generated skill bundle includes its runtime. Do not guess file paths or execute commands in a different environment.',
-      '- Use the installed Image2Project CLI connector on the desktop. If image2project is not available, stop and ask the user to install the CLI. This package does not support mobile/cloud execution.'))
-  const outputs = [portable, standalone, doubao, dsh]
-  for (const folder of outputs) await clientFiles(folder)
+  const guide = path.join(doubao,'skills','image2project')
+  await fs.mkdir(path.join(guide,'references'),{recursive:true})
+  for (const file of ['SKILL.md','references/workflow.md']) {
+    await copy(path.join(skill,file),path.join(guide,file))
+  }
   return {version,core:local,cli}
 }

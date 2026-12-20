@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from library import read, require, sha as digest
+from library import read, require
 
 MAX_PROCESS_OUTPUT = 8 * 1024 * 1024
 

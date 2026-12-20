@@ -7,7 +7,7 @@ from .project_features import generate, link_operations
 from .design_knowledge import guide
 from .project_structure import compose, layout, openings, XYZ
 from library import require
-from panel_policy import KINDS, EVIDENCE, edges_and_faces, joint_options, material, missing_layout
+from panel_policy import EVIDENCE, edges_and_faces, joint_options, material, missing_layout
 from core_checks import PanelCalculations
 from core_client import BEAM, FIT, METRICS
 
@@ -147,7 +147,7 @@ def build(facts, previous_look=None, *, calculations=None):
         require("part_sizes" not in v,"Reset local sizes before removing geometry inputs.")
         return dict(base,parts={},engineering_status="INCOMPLETE",blockers=["geometry"])
     parts, clear = compose(v, calculations)
-    records,_,catalog = supply.snapshot({})
+    records,catalog = supply.snapshot()
     for p in parts.values():
         p["material"] = material(p,v.get("material"),records)
     recipe,envelope,origin,contacts = layout(parts,v,calculations)

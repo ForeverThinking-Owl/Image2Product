@@ -1,4 +1,3 @@
-from decimal import Decimal
 import math
 from library import require
 from .material_plan import canonical_decimal
@@ -9,7 +8,6 @@ AXES = ('x', 'y', 'z')
 LOCAL = ('u', 'v', 'n')
 
 
-EPS = 1e-7
 
 
 def number(value):

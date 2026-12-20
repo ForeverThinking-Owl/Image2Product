@@ -9,7 +9,6 @@ from core_client import LAYERS as ALGORITHM
 from .material_plan import code, known_text
 
 AXES = tuple("xyz")
-FACES = [a+suffix for a in AXES for suffix in ("_min","_max")]
 
 LIMITS = dict(schema_version="i2p-component-assembly/1.0", authority="CONCEPT_ONLY",
               manufacturing_status="HOLD", production_release="NONE", machine_execution="DISABLED")

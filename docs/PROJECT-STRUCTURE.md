@@ -185,6 +185,8 @@ Use the build manifest and installer digest to identify a desktop build. A sourc
 
 ## Desktop build
 
+Keep one current `dist/`. The build validates a staged package and checks the previous inventory before replacement. Identical builds keep the existing files. The swap uses `build/previous` only for rollback and removes it after success. If an inventory differs, inspect local edits before rebuilding. Run `npm run build:installer` after a changed build to refresh the single verified desktop ZIP. Installed host runtimes and project data live outside the checkout.
+
 Use Node 20+ and Python 3.10+. Install the pinned Three.js development package in the client checkout. No Core checkout, npm package, prior plugin or development service is needed for the build.
 
 ~~~sh
