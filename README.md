@@ -1,6 +1,6 @@
 # Image2Project
 
-Image2Project helps a host agent turn a selected subject in a reference photo into an editable design with production design documents. The host chooses modeling tools, proposes the hidden construction and checks the result against the image. The first detailed workflow covers rigid panels and assemblies. Arbitrary freeform manufacturing documentation remains an MVP goal. Cost, sourcing and actual production are separate from the default design task. Version `0.69.0-alpha.1` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
+Image2Project helps a host agent turn a selected subject in a reference photo into an editable design with production design documents. The host chooses modeling tools, proposes the hidden construction and checks the result against the image. The first detailed workflow covers rigid panels and assemblies. Arbitrary freeform manufacturing documentation remains an MVP goal. Cost, sourcing and actual production are separate from the default design task. Version `0.70.0-alpha.1` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
 
 ## What to commit
 

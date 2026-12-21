@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto'
 
 export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
 const local = [
-  'image2project.py','toolbox.py','tool_examples.json','engineering_tools.py','production_design.py','profile_design.py','profile_documents.py','design_rebuild.py',
+  'image2project.py','toolbox.py','tool_examples.json','engineering_tools.py','production_design.py','profile_design.py','profile_documents.py','design_rebuild.py','design_checks.py','handoff.py','project_archive.py','process_checks.py',
   'assembly_fit.py','assembly_views.py','visual_raster.py','visual_review.py','brief.py','brief_constraints.py','cad_checks.py','cad_tools.py','calculation_view.py',
   'candidate_geometry.py','candidates.py','client-digest.mjs',
   'collaborative_review.py','concept_view.py','concepts.py','construction.py','construction_view.py',
@@ -115,11 +115,13 @@ export async function clientFiles(folder,previous) {
         const code = await fs.readFile(path.join(folder,name),'utf8')
         if (['calculations.py','model_calculations.py','panel_contract.py','panel_policy.py','library.py','journal.py','remnants.py','desktop_command.py','layout_policy.py'].includes(entry.name)
             && /^\s*(?:from|import)\s+i2p_/m.test(code)) throw Error('Unexpected embedded dependency: '+name)
-        const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs|\bzipfile\b/
+        const serverOnly=/I2P_CLOUD_|foreverthinking-inbox|\.cloud-jobs/
         const coreImports=/I2P_CORE_|I2P_CAD_MODE|\/api\/v[0-9]+\/cad\/|i2p_application|i2p_storage|i2p_connectors|i2p_math|i2p_interfaces|i2p_transport|image2project-(?:core|cloud)|core-service\.json|calculate\.py|service_registration|legacy_checks|legacy_motion/im
         const kernel=/^\s*(?:from\s+cadquery\b|import\s+cadquery\b)/m
         const worker=extra && /\/cad\/(?:component_engine|profile_worker)\.py$/.test(name)
-        if (serverOnly.test(code) || coreImports.test(code) || (!worker && kernel.test(code))) {
+        // Only the two local, bounded project packagers read and write ZIP archives.
+        const archive=/\bzipfile\b/.test(code)&&!['handoff.py','project_archive.py'].includes(entry.name)
+        if (archive || serverOnly.test(code) || coreImports.test(code) || (!worker && kernel.test(code))) {
           throw Error('Service code in client: '+name)
         }
       }

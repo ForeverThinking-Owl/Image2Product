@@ -39,7 +39,7 @@ def generate(method,inputs,doc,revision):
 def prepare(folder,meta,doc,args):
     from open_design import relative, versions
     request = args["rebuild"]
-    require(isinstance(request,dict) and set(request)<={"method","inputs","changes","source","assets"}
+    require(isinstance(request,dict) and set(request)<={"method","inputs","changes","source","assets","include"}
             and len(set(request)&{"inputs","changes","source"})==1,"SUPPLY_ONE_REBUILD_SOURCE")
     saved,row = next(versions(meta,doc)) if doc["head"] else (None,{})
     method = request.get("method",row.get("method"))
@@ -62,7 +62,8 @@ def prepare(folder,meta,doc,args):
         inputs = request["inputs"]
     require(len(encode(inputs))<=1024*1024,"DESIGN_INPUT_LIMIT")
 
-    refs = {key:read(saved/key,pin) for key,pin in row.get("files",{}).items() if key.startswith("assets/")}
+    refs = {key:read(saved/key,pin) for key,pin in row.get("files",{}).items()
+            if key.startswith("assets/") and (saved/key).exists()}
     assets = request.get("assets",[])
     require(type(assets) is list and len(assets)<=64,"INVALID_FILE_LIST")
     for asset in assets:
@@ -73,10 +74,48 @@ def prepare(folder,meta,doc,args):
         for component in dirs:
             path = directory(path,component)
         refs[key] = read(path/name,limit=64*1024*1024-sum(map(len,refs.values())))
+    if "include" in request:
+        names = request["include"]
+        require(type(names) is list and len(names)<=64,"INVALID_DEPENDENCIES")
+        for name in names:
+            refs["design/"+name] = read((folder/"design").joinpath(*relative(name)),
+                                         limit=96*1024*1024-sum(map(len,refs.values())))
+        require(len(names)==sum(k.startswith("design/") for k in refs),"DUPLICATE_FILE")
+    elif "changes" in request:
+        refs.update({k:read(saved/k,v) for k,v in row["files"].items()
+                     if k.startswith("design/") and k!="design/"+row["source"]})
+    if "source" in request and request["source"]!="inputs.json":
+        refs["design/"+request["source"]] = read((folder/"design").joinpath(*relative(request["source"])))
+        require(decode(refs["design/"+request["source"]])==inputs,"SOURCE_CHANGED")
+    return render(method,inputs,doc,refs)
+
+
+def restore(meta,doc,revision):
+    from open_design import versions
+    require(type(revision) is int and 1<=revision<doc["revision"],"SELECT_PRIOR_REVISION")
+    saved,row = next(pair for pair in versions(meta,doc) if pair[1]["revision"]==revision)
+    refs = {key:read(saved/key,pin) for key,pin in row["files"].items()
+            if not key.startswith("assets/") or (saved/key).exists()}
+    source = row["source"]
+    if row.get("method") in METHODS:
+        inputs = decode(refs.pop("design/"+source))
+        refs.pop("outputs/"+row["model"])
+        return render(row["method"],inputs,doc,refs)
+    spec = dict(source=source,model=row["model"],unit=row["unit"],tool=row["tool"],
+                assets=[k[7:] for k in refs if k.startswith("assets/")],
+                include=[k[7:] for k in refs if k.startswith("design/") and k!="design/"+source],
+                parts={k:{f:v for f,v in p.items() if f in ("meshes","role","material","process","features")}
+                       for k,p in row.get("parts",{}).items()})
+    return spec,refs,None,None
+
+
+def render(method,inputs,doc,refs):
+    require("design/inputs.json" not in refs,"RESERVED_DESIGN_INPUT")
     _,files,_,receipt = generate(method,inputs,doc,doc["revision"]+1)
     receipt["parent_revision_sha256"] = receipt.pop("revision_sha256")
     spec = dict(source="inputs.json",model="model.glb",tool=method,unit="m",
-                assets=[k[7:] for k in refs],parts=decode(files["parts.json"]))
+                assets=[k[7:] for k in refs if k.startswith("assets/")],parts=decode(files["parts.json"]),
+                include=[k[7:] for k in refs if k.startswith("design/")])
     refs.update({"design/inputs.json":files["inputs.json"],"outputs/model.glb":files["model.glb"]})
     return spec,refs,files,receipt
 

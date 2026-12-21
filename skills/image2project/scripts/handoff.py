@@ -1,0 +1,287 @@
+"""Revision-bound design handoffs. Only registered files enter the external package."""
+import csv
+from pathlib import Path
+import tempfile
+import zipfile
+from library import atomic, decode, directory, encode, read, require, sha
+from journal import is_digest
+from design_checks import intent_at, resume
+from open_design import acceptance, relative, versions
+from engineering_tools import records, record, pending
+
+LIMIT = 128*1024*1024
+INVALID = (OSError,ValueError,KeyError,TypeError,IndexError)
+PURPOSES = {"scope","source","model","assembly","sections","drawing","machining","bom","hardware",
+            "layout","operations","tolerances","connections","sequence","inspection","engineering"}
+ROLES = {"assembly.step":"assembly","views.svg":"assembly","sections.svg":"sections","drawings.pdf":"drawing",
+         "bom.csv":"bom","operations.csv":"operations","connections.csv":"connections","engineering.json":"engineering",
+         "inspection-plan.csv":"inspection","materials.html":"layout","assembly.html":"sequence","hardware.csv":"hardware"}
+
+
+def integrity(saved,row):
+    issues,optional,working = [],[],[]
+    def verify(name,pin,errors):
+        try:
+            read(saved.joinpath(*relative(name)),pin)
+        except INVALID:
+            errors.append(name)
+    for name,pin in row["files"].items():
+        verify(name,pin,optional if name.startswith("assets/") else issues)
+        if name.startswith("design/"):
+            path = saved.parents[2]/name
+            if path.exists():
+                try:
+                    read(path,pin)
+                except INVALID:
+                    working.append(name)
+    verify("preview.html",row["preview_sha256"],issues)
+    if row.get("package_sha256"):
+        try:
+            data = decode(read(saved/"documents/receipt.json",row["package_sha256"]))
+            for name,pin in data["artifacts"].items():
+                verify("documents/"+name,pin,issues)
+        except INVALID:
+            issues.append("documents/receipt.json")
+    return dict(damaged=issues,missing_references=optional,working_changes=working)
+
+
+def audit(root,meta,doc,saved,row):
+    issues = integrity(saved,row)
+    try:
+        index = records(meta,saved.name)
+    except INVALID:
+        issues["damaged"].append("evidence/index.json")
+        index = {}
+    summary = {}
+    files = {}
+    intent = intent_at(meta,saved,row)
+    checks = acceptance(saved,row,intent)
+    for slot,entry in index.items():
+        try:
+            item = record(root,dict(resume(doc),action="get",slot=slot))
+            body = item["record"]
+            require(item["applicability"]=="REVISION_BOUND","RECALCULATION_REQUIRED")
+            result = body["receipt"]["result"]
+            flags = []
+            def risks(obj,path=""):
+                if isinstance(obj,dict):
+                    for k,v in obj.items():
+                        risks(v,path+"/"+k)
+                elif isinstance(obj,list):
+                    for i,v in enumerate(obj):
+                        risks(v,path+"/"+str(i))
+                elif (isinstance(obj,str) and obj.upper() in ("FAIL","FAILED","INCOMPLETE","BLOCKED","UNVERIFIED","UNSTABLE")) or (
+                    any(k in path.lower() for k in ("margin","minimum_edge_distance","reserve_n")) and type(obj) in (int,float,str) and str(obj).startswith("-")):
+                    flags.append([path,obj])
+            risks(result)
+            summary[slot] = dict(id=item["id"],method=entry["method"],targets=body["targets"],
+                geometry_inputs=body.get("geometry_inputs",{}),
+                inputs_origin=body["inputs_origin"],dependencies=body.get("dependencies",[]),flags=flags[:100],
+                scope=body["receipt"].get("assumptions",[]))
+            files["evidence/"+item["id"]+".json"] = encode(body)
+        except INVALID:
+            issues["damaged"].append("evidence/"+slot)
+    report = dict(issues,checks=checks,calculations=summary,recheck=pending(meta,doc),
+                  revision=row["revision"],revision_sha256=saved.name,project_id=doc["project_id"],
+                  physical_inspection="NOT_ASSESSED",production_release="NONE",machine_execution="DISABLED")
+    return report,files
+
+
+def index(meta,pin):
+    path = meta/"handoffs"/pin/"index.json"
+    return decode(read(path,limit=1024*1024)) if path.exists() else dict(entries=[],requests={})
+
+
+def inspect(meta,saved,row,entry):
+    pin = entry["handoff_sha256"]
+    require(is_digest(pin),"INVALID_HANDOFF")
+    base = directory(directory(directory(meta,"handoffs"),saved.name),pin)
+    raw = read(base/"manifest.json",pin)
+    data = decode(raw)
+    require(data["revision_sha256"]==saved.name and data["project_id"]==row["project_id"],"MIXED_HANDOFF")
+    bundle = read(base/"design.zip",entry["zip_sha256"],limit=LIMIT)
+    from io import BytesIO
+    with zipfile.ZipFile(BytesIO(bundle)) as archive:
+        require(len(archive.namelist())==len(data["items"])+1 and archive.read("manifest.json")==raw,"BAD_BUNDLE")
+        for key,item in data["items"].items():
+            require(sha(archive.read(key))==item["sha256"],"DAMAGED "+key)
+    return data,base
+
+
+def state(meta,saved,row):
+    idx = index(meta,saved.name)
+    if not idx["entries"]:
+        return None
+    entry = idx["entries"][-1]
+    data,base = inspect(meta,saved,row,entry)
+    stale = (data["checks"]["intent_sha256"]!=sha(encode(intent_at(meta,saved,row))) or
+             data["evidence_sha256"]!=sha(encode(records(meta,saved.name))))
+    status = "STALE" if stale else "CONFIRMED" if entry.get("confirmation") else "DRAFT"
+    return dict(status=status,handoff_sha256=entry["handoff_sha256"],zip_sha256=entry["zip_sha256"],
+                folder=str(base),completeness=data["completeness"],gaps=data["gaps"],host_files=data["host_files"],
+                recheck=list(data["recheck"]),risks={k:v["flags"] for k,v in data["calculations"].items() if v["flags"]},
+                history=[dict(handoff_sha256=e["handoff_sha256"],confirmed=bool(e.get("confirmation"))) for e in idx["entries"]])
+
+
+def build(root,folder,meta,doc,saved,row,request,base):
+    from process_checks import check
+    result,evidence = audit(root,meta,doc,saved,row)
+    require(not result["damaged"],"DAMAGED "+str(result["damaged"])[:500])
+    scope = request.get("scope","")
+    require(isinstance(scope,str) and scope.strip(),"DECLARE_DESIGN_SCOPE")
+    items,contents,used = {},{},set()
+    names = {p["drawing"]:k for k,p in row.get("parts",{}).items() if p.get("drawing")}
+    model = row["files"]["outputs/"+row["model"]]
+    def add(key,raw,origin,purpose,targets=(),dependencies=None):
+        relative(key)
+        require(key.casefold() not in used and raw and len(raw)+sum(map(len,contents.values()))<LIMIT-1024*1024,
+                "DUPLICATE_OR_OVERSIZE "+key)
+        used.add(key.casefold())
+        contents[key] = raw
+        items[key] = dict(sha256=sha(raw),origin=origin,purpose=purpose,parts=list(targets),
+                          dependencies=dependencies or {"model":model},verification="BYTES_ONLY" if origin=="HOST" else "HASH_CHECKED")
+    for name,pin in row["files"].items():
+        if name.startswith(("design/","outputs/")):
+            add(name,read(saved/name,pin),"SNAPSHOT","source" if name.startswith("design/") else "model")
+    for name,raw in evidence.items():
+        add(name,raw,"CALCULATION","engineering")
+    geo,cad = {},{}
+    if row.get("package_sha256"):
+        native = saved/"documents"
+        manifest = decode(read(native/"receipt.json",row["package_sha256"]))
+        for name,digest in manifest["artifacts"].items():
+            raw = read(native/name,digest)
+            add("documents/"+name,raw,"NATIVE","machining" if name.endswith(".dxf") else ROLES.get(name,"support"))
+            if Path(name).stem in names and name.endswith((".dxf",".svg")):
+                key = names[Path(name).stem]
+                alias = f"parts/{key}-R{row['revision']}-{saved.name[:12]}{Path(name).suffix}"
+                add(alias,raw,"NATIVE","machining" if name.endswith(".dxf") else "drawing",[key])
+        if row.get("method")=="profile.design":
+            geo = decode(contents["documents/geometry.json"])
+            cad = decode(contents["documents/engineering.json"])["cad"]
+    plan = request.get("process",{})
+    result["process"] = check(plan,row.get("parts",{}),geo,cad)
+    if plan:
+        add("process.json",encode(plan),"HOST","process")
+    old = set()
+    for older,prior in list(versions(meta,doc))[1:]:
+        if prior.get("package_sha256"):
+            pins = decode(read(older/"documents/receipt.json",prior["package_sha256"]))["artifacts"]
+            old.update(pin for name,pin in pins.items() if name.endswith((".dxf",".csv",".pdf")))
+        for entry in index(meta,older.name)["entries"]:
+            data,_ = inspect(meta,older,prior,entry)
+            old.update(it["sha256"] for it in data["items"].values() if it["origin"]=="HOST")
+    attachments = request.get("attachments",[])
+    require(type(attachments) is list and len(attachments)<=128,"INVALID_ATTACHMENTS")
+    for item in attachments:
+        name = item["name"]
+        path = (folder/"outputs").joinpath(*relative(name))
+        targets = item["parts"]
+        require(type(targets) is list and set(targets)<=row.get("parts",{}).keys() and
+                item["purpose"] in PURPOSES|{"note","process"} and item["revision_sha256"]==saved.name
+                and is_digest(item["sha256"]),"WRONG_ATTACHMENT "+name)
+        raw = read(path,item["sha256"])
+        require(item["sha256"] not in old,"PRIOR_ATTACHMENT_REQUIRES_NEW_EVIDENCE "+name)
+        deps = item.get("dependencies",{})
+        require(type(deps) is dict and all(row["files"].get(k)==v and is_digest(v) for k,v in deps.items()),"STALE_DEPENDENCY")
+        if name.lower().endswith(".csv"):
+            table = csv.DictReader(raw.decode("utf-8-sig").splitlines())
+            require(table.fieldnames and len(set(table.fieldnames))==len(table.fieldnames),"INVALID_TABLE")
+            for line in table:
+                require(None not in line and None not in line.values(),"INVALID_TABLE_ROW")
+                part = line.get("part",line.get("part_id"))
+                if part:
+                    require(part in targets and part in row.get("parts",{}),"TABLE_PART_MISMATCH "+part)
+                    if line.get("drawing") and row["parts"][part].get("drawing"):
+                        require(line["drawing"]==row["parts"][part]["drawing"],"TABLE_DRAWING_MISMATCH "+part)
+                require(line.get("revision",str(row["revision"]))==str(row["revision"]) and
+                        line.get("revision_sha256",saved.name)==saved.name and
+                        line.get("model_sha256",model)==model,"STALE_TABLE "+name)
+                if "design_sha256" in line and "documents/status.json" in contents:
+                    require(line["design_sha256"]==decode(contents["documents/status.json"])["design_sha256"],
+                            "STALE_DESIGN_TABLE "+name)
+        if name.lower().endswith(".dxf") and names:
+            require(len(targets)==1,"IDENTIFY_DRAWING_PART")
+            part = targets[0]
+            code = row["parts"][part]["drawing"]
+            require(sha(raw)==items["documents/"+code+".dxf"]["sha256"],"DRAWING_VERSION_MISMATCH "+part)
+        add("host/"+name,raw,"HOST",item["purpose"],targets,dict(deps,model=model))
+    coverage = {x["purpose"] for x in items.values()}|{"scope"}
+    if result["calculations"]:
+        coverage.add("engineering")
+    exclusions = request.get("not_applicable",{})
+    require(type(exclusions) is dict and exclusions.keys()<=PURPOSES-coverage-{"model","source","engineering","bom","drawing"}
+            and all(type(v) is str and v.strip() for v in exclusions.values()),"EXPLAIN_EACH_EXCLUSION")
+    result["not_applicable"] = exclusions
+    gaps = ["MISSING "+k for k in sorted(PURPOSES-coverage-exclusions.keys())]
+    gaps.extend("REVIEW_EXCLUSION "+k for k in exclusions)
+    gaps.extend("REVIEW "+k for k,v in items.items() if v["origin"]=="HOST")
+    gaps.extend("RECHECK "+k for k in result["recheck"])
+    gaps.extend(result["process"]["issues"])
+    if any(check.get("basis")=="DECLARED_TAG" for check in result["checks"]["checks"].values()):
+        gaps.append("REVIEW_DECLARED_FEATURES")
+    if result["checks"]["status"] in ("FAIL","REVIEW"):
+        gaps.append("CHECK_REQUIREMENTS")
+    result.update(scope=scope,unit=row["unit"],model_sha256=model,items=items,host_files=len(attachments),
+                  part_map=row.get("parts",{}),part_basis=row.get("part_basis","UNASSIGNED"),
+                  engineering="REVIEW_REQUIRED",completeness="DISCUSSION_ONLY" if gaps else "FILES_VERIFIED",
+                  evidence_sha256=sha(encode(records(meta,saved.name))),gaps=gaps)
+    raw = encode(result)
+    pin = sha(raw)
+    with tempfile.TemporaryDirectory(dir=base) as tmp:
+        stage = directory(Path(tmp),"stage",True)
+        atomic(stage/"manifest.json",raw)
+        with zipfile.ZipFile(stage/"design.zip","w",zipfile.ZIP_DEFLATED) as bundle:
+            for key,data in dict(contents,**{"manifest.json":raw}).items():
+                bundle.writestr(zipfile.ZipInfo(key),data,compress_type=zipfile.ZIP_DEFLATED)
+        digest = sha(read(stage/"design.zip",limit=LIMIT))
+        if not (base/pin).exists():
+            stage.rename(base/pin)
+    entry = dict(handoff_sha256=pin,zip_sha256=digest)
+    inspect(meta,saved,row,entry)
+    return entry
+
+
+def execute(root,folder,meta,doc,args):
+    request = args["handoff"]
+    action = request["action"]
+    require(doc["head"],"CAPTURE_A_MODEL_FIRST")
+    saved,row = next(versions(meta,doc))
+    result = dict(ok=True,guide=dict(resume=resume(doc)),production_release="NONE")
+    if action=="verify":
+        result["verification"] = audit(root,meta,doc,saved,row)[0]
+        try:
+            result["handoff"] = state(meta,saved,row)
+        except INVALID:
+            result["verification"]["damaged"].append("handoff")
+        return result
+    if action=="backup":
+        from project_archive import backup
+        return dict(result,**backup(root,folder,meta,doc,request))
+    token = args.get("request_id")
+    require(token and action in ("prepare","confirm"),"USE_HANDOFF_ACTION_AND_REQUEST_ID")
+    idx = index(meta,saved.name)
+    key = sha(encode(args))
+    if token in idx["requests"]:
+        require(idx["requests"][token]["request"]==key,"REQUEST_ID_CONFLICT")
+        return dict(result,replayed=idx["requests"][token]["handoff_sha256"],handoff=state(meta,saved,row))
+    base = directory(directory(meta,"handoffs",True),saved.name,True)
+    if action=="prepare":
+        require(set(request)<={"action","scope","process","attachments","not_applicable"},"INVALID_HANDOFF_FIELDS")
+        entry = build(root,folder,meta,doc,saved,row,request,base)
+        require(not any(e["handoff_sha256"]==entry["handoff_sha256"] for e in idx["entries"]),"UNCHANGED_HANDOFF")
+        idx["entries"].append(entry)
+    else:
+        require(idx["entries"] and request.get("user_confirmed") is True,"CONFIRM_REVIEWED_DESIGN_ONLY")
+        entry = idx["entries"][-1]
+        require(request["handoff_sha256"]==entry["handoff_sha256"] and state(meta,saved,row)["status"]=="DRAFT",
+                "STALE_OR_ALREADY_CONFIRMED")
+        report = audit(root,meta,doc,saved,row)[0]
+        require(not report["damaged"] and report["checks"]["status"] not in ("FAIL","REVIEW")
+                and not report["recheck"],"RESOLVE_REQUIREMENTS_OR_DAMAGED_EVIDENCE")
+        require(not inspect(meta,saved,row,entry)[0]["process"]["issues"],"RESOLVE_PROCESS_DISCREPANCIES")
+        entry["confirmation"] = dict(request=key,scope="DESIGN_REVIEW_ONLY",revision_sha256=saved.name)
+    idx["requests"][token] = dict(request=key,handoff_sha256=entry["handoff_sha256"])
+    require(len(encode(idx))<=1024*1024,"HANDOFF_LIMIT")
+    atomic(base/"index.json",encode(idx))
+    return dict(result,handoff=state(meta,saved,row))

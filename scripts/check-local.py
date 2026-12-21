@@ -178,6 +178,100 @@ def open_projects():
         return len(assets)
 
 
+def revision_checks():
+    import shutil
+    import zipfile
+    from open_design import run, workspace
+    from project_archive import restore
+    from engineering_tools import record
+    from toolbox import compute
+
+    def reject(operation,reason):
+        try:
+            operation()
+        except ValueError as error:
+            require(reason in str(error),str(error))
+            return
+        raise ValueError("Accepted "+reason)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp).resolve()
+        root = base/"store"
+        root.mkdir()
+        marker = b"Image2Project/1\n"
+        (root/".image2project-journal").write_bytes(marker)
+        start = run(root,True,dict(brief="Free assembly"))
+        source = Path(start["design"])/"source.py"
+        source.write_bytes(b"raise AssertionError()")
+        (Path(start["assets"])/"private.txt").write_bytes(b"local only")
+        mesh = Path(start["outputs"])/"pair.obj"
+        parts = {key:dict(role="Side",material="Oak",process="Profile",meshes=[group])
+                 for key,group in (("Lower","M001"),("Upper","M002"))}
+        spec = dict(source=source.name,model=mesh.name,parts=parts,unit="mm",assets=["private.txt"])
+        def capture(scope,token,h,**extra):
+            lines = []
+            for i,z in enumerate((0,h)):
+                lines += ["g board"+str(i),f"v 0 0 {z}",f"v 24 0 {z}",f"v 0 30 {z}",
+                          f"f {3*i+1} {3*i+2} {3*i+3}"]
+            mesh.write_text("\n".join(lines),encoding="utf8")
+            return run(root,False,dict(scope,request_id=token,design_result=spec,**extra))
+        gap = dict(kind="gap",parts=["Lower","Upper"],origin_mm=[3,4,5],direction=[0,0,1],target=10,tolerance_mm=.01)
+        first = capture(start["guide"]["resume"],"one",10,intent=dict(checks=dict(gap=gap)))
+        args = first["guide"]["resume"]
+        require(first["acceptance"]["status"]=="PASS" and args["expected_revision_sha256"]==first["revision_sha256"],
+                "Wrong initial measurement")
+        reject(lambda:capture(dict(args,expected_revision_sha256="a"*64),"fork",10),"REVISION_MISMATCH")
+        reject(lambda:run(root,False,dict(args,request_id="scale",design_result=dict(spec,unit="m"))),"CHECK_UNITS")
+        reject(lambda:run(root,False,dict(args,observation=dict(operation="measure",
+                picks=[dict(mesh="M001",triangle=0)]))),"MISSING_PICK")
+        two = capture(args,"two",20)
+        require(two["acceptance"]["status"]=="FAIL","Changed gap not detected")
+        latest = run(root,False,dict(two["guide"]["resume"],request_id="restore",restore_revision=1))
+        scope = latest["guide"]["resume"]
+        require(latest["acceptance"]["status"]=="PASS" and latest["revision"]==3,"Restore failed")
+        for span,expected in ((360,.288),(720,2.304),(1440,18.432)):
+            beam = dict(span_mm=span,depth_mm=150,thickness_mm=15,total_load_N=100,elastic_modulus_MPa=5000)
+            require(abs(compute("engineering.shelf_beam",**beam)["max_deflection_mm"]-expected)<.001,"Beam drift")
+        saved = record(root,dict(scope,action="save",method="engineering.shelf_beam",slot="Beam",inputs=beam,
+                        targets=["Upper"],inputs_origin={k:"assumption" for k in beam},dependencies=["bearing span"]))
+        def handoff(token,action,**params):
+            return run(root,False,dict(scope,request_id=token,handoff=dict(action=action,**params)))
+        item = handoff("offer","prepare",scope="Nominal pair")["handoff"]
+        require(item["status"]=="DRAFT","Unconfirmed handoff")
+        with zipfile.ZipFile(Path(item["folder"])/"design.zip") as z:
+            require(not any("private.txt" in name for name in z.namelist()),"Reference exposed")
+        handoff("confirm","confirm",handoff_sha256=item["handoff_sha256"],user_confirmed=True)
+        require(workspace(root,scope["project_id"],{})[0]["versions"][0]["delivery"]["status"]=="CONFIRMED",
+                "Confirmation absent from workspace")
+        package = handoff("archive","backup")
+        clean = base/"clean"
+        (clean/".transfers").mkdir(parents=True)
+        (clean/".image2project-journal").write_bytes(marker)
+        shutil.copyfile(package["archive"],clean/".transfers"/Path(package["archive"]).name)
+        request = dict(project_id=scope["project_id"],handoff=dict(action="import",trusted_archive=True,
+                       archive_sha256=package["archive_sha256"]))
+        restored = restore(clean,request)
+        require(restored["revision_sha256"]==latest["revision_sha256"] and restored["integrity"]["missing_references"]
+                and record(clean,dict(scope,action="get",slot="Beam"))["id"]==saved["id"],"Broken archive")
+        reject(lambda:restore(clean,request),"PROJECT_ID_EXISTS")
+        (Path(latest["folder"])/".image2project"/"evidence"/latest["revision_sha256"]/(saved["id"]+".json")).write_bytes(b"changed")
+        require("evidence/Beam" in handoff("audit","verify")["verification"]["damaged"],"Damaged evidence counted")
+        reject(lambda:handoff("another","prepare",scope="Second review"),"DAMAGED")
+
+
+def process_checks():
+    from process_checks import check
+    parts = dict(P=dict(drawing="P001"))
+    op = dict(kind="hole",face="z_min",center_mm=[4,6],diameter_mm=3)
+    geometry = dict(parts=dict(P=dict(machining=[op],size_mm=[24,12,6])))
+    plan = dict(sheets=[dict(id="Stock",size_mm=[60,60])],
+        placements=[dict(id="P",sheet="Stock",origin_mm=[2,2],rotation_deg=90,drawing="P001")],
+        holes=[dict(id="Hole",part="P",operation=1,sheet_xy_mm=[8,6],face="z_min",diameter_mm=3)])
+    require(not check(plan,parts,geometry,{})["issues"],"Rotated hole")
+    plan["holes"][0]["sheet_xy_mm"] = [4,6]
+    require(check(plan,parts,geometry,{})["issues"]==["HOLE_MISMATCH P Hole"],"Hole mismatch missed")
+
+
 def profile_revisions():
     from library import decode, encode, read, sha
     from open_design import run
@@ -316,6 +410,8 @@ if __name__ == "__main__":
     sys.path.insert(0, str(scripts))
     sys.addaudithook(offline)
     result = numerical()
+    revision_checks()
+    process_checks()
     result["open_previews"] = open_projects()
     result["engineering_tools"] = engineering_tools()
     if args.cad:

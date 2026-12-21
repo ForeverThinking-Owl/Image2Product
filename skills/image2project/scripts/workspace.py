@@ -47,7 +47,7 @@ def workspace_template():
     return template
 
 
-TYPES = {"html":"text/html", "csv":"text/plain", "json":"application/json", "pdf":"application/pdf",
+TYPES = {"zip":"application/zip","html":"text/html", "csv":"text/plain", "json":"application/json", "pdf":"application/pdf",
          "svg":"image/svg+xml", "glb":"model/gltf-binary", "step":"application/step", "dxf":"application/dxf",
          "png":"image/png", "jpg":"image/jpeg", "webp":"image/webp","jpeg":"image/jpeg","txt":"text/plain","md":"text/plain","stp":"application/step"}
 INVALID = (ValueError, OSError, KeyError, TypeError, RuntimeError, IndexError)
@@ -360,7 +360,7 @@ def read_asset(target,digest):
     # Recheck every ancestor and the content pin on each read, including after an edit.
     if target.resolve(strict=True)!=target or not (RUNS in target.parents or DOCS in target.parents):
         raise ValueError("Invalid asset")
-    return read(target,digest)
+    return read(target,digest,limit=128*1024*1024 if target.suffix==".zip" else 64*1024*1024)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -492,8 +492,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,json.dumps(cue).encode(),"application/json")
             elif key in s.assets:
                 target,digest = s.assets[key]
+                if key.endswith("/files/design.zip"):
+                    project = key.split("/")[0]
+                    _,current = open_design.workspace(RUNS,project,{})
+                    if current.get(key)!=(target,digest):
+                        return self.respond(409)
                 body = read_asset(target,digest)
-                if target.name=="preview.html" and b'id="marks"' not in body and RUNS in target.parents:
+                if target.name=="preview.html" and RUNS in target.parents and (target.parent/"manifest.json").exists() and target.parent.parent.name=="history":
                     # Upgrade the live view from verified geometry without rewriting archived HTML.
                     body = open_design.live_preview(RUNS,key)
                 mime = TYPES[target.suffix[1:].lower()]

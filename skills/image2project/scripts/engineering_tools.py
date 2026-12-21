@@ -11,12 +11,12 @@ import toolbox
 from journal import is_digest, project_lock
 from library import atomic, decode, directory, encode, read, require, sha
 from open_design import load, versions
+from design_checks import guard
 
 
 def current(root,args):
     folder,meta,doc = load(root,args["project_id"])
-    require(type(args.get("expected_revision")) is int and doc["revision"]==args["expected_revision"],
-            "RESUME_FOR_CURRENT_REVISION")
+    guard(doc,args,args.get("action") not in ("list","get"))
     return folder,meta,doc
 
 
@@ -49,11 +49,43 @@ def records(meta,pin):
     return decode(read(directory(parent,pin)/"index.json",limit=1024*1024)) if (parent/pin/"index.json").exists() else {}
 
 
+def pending(meta,doc):
+    """No prior slot certifies the new design, even if its model envelope did not change."""
+    tasks = {}
+    seen = set()
+    if not (meta/"evidence").exists():
+        return tasks
+    for saved,row in versions(meta,doc):
+        try:
+            index = records(meta,saved.name)
+        except (OSError,ValueError):
+            tasks["index:"+saved.name[:12]] = dict(reason="UNREADABLE_INDEX")
+            continue
+        for slot,ref in index.items():
+            if slot in seen:
+                continue
+            seen.add(slot)
+            try:
+                require(is_digest(ref["id"]))
+                path = meta/"evidence"/saved.name/(ref["id"]+".json")
+                body = decode(read(path,ref["id"],limit=12*1024*1024))
+                require(body["slot"]==slot and body["revision_sha256"]==saved.name)
+                if saved.name==doc["head"] and body["engine_sha256"]==calculations.implementation_id():
+                    continue
+                tasks[slot] = dict(reason="REVISION_CHANGED" if saved.name!=doc["head"] else "ENGINE_CHANGED",
+                    revision=row["revision"],method=ref["method"],targets=body["targets"],
+                    origins=body["inputs_origin"],geometry_inputs=body["geometry_inputs"],
+                    dependencies=body.get("dependencies",[]))
+            except (OSError,ValueError,KeyError,TypeError):
+                tasks[slot] = dict(reason="MISSING_OR_DAMAGED_EVIDENCE",revision=row["revision"])
+    return tasks
+
+
 def record(root,args):
     from mesh_observation import snapshot
     _,meta,doc = current(root,args)
     action = args.get("action")
-    common = {"action","project_id","expected_revision"}
+    common = {"action","project_id","expected_revision","expected_revision_sha256"}
     revision = args.get("revision",doc["revision"])
     require(type(revision) is int and 1<=revision<=doc["revision"],"CAPTURE_A_MODEL_FIRST")
     saved,row = next(pair for pair in versions(meta,doc) if pair[1]["revision"]==revision)
@@ -66,7 +98,7 @@ def record(root,args):
         require(set(args)<=common|{"revision","slot"},"INVALID_EVIDENCE_READ")
         index = records(meta,pin)
         if action=="list":
-            return dict(result,records=index)
+            return dict(result,records=index,verification="INDEX_ONLY",recheck=pending(meta,doc))
         ref = index.get(args.get("slot"))
         require(ref and is_digest(ref["id"]),"UNKNOWN_EVIDENCE_SLOT")
         body = decode(read(meta/"evidence"/pin/(ref["id"]+".json"),ref["id"],limit=12*1024*1024))
@@ -84,7 +116,7 @@ def record(root,args):
                 result["applicability"] = "RECALCULATION_REQUIRED"
         return dict(result,id=ref["id"],record=body)
     require(action=="save" and set(args)<=common|{"slot","method","targets","inputs","inputs_origin",
-            "geometry_inputs","previous_id"},"INVALID_EVIDENCE_WRITE")
+            "geometry_inputs","previous_id","dependencies"},"INVALID_EVIDENCE_WRITE")
     parts = row.get("parts",{})
     slot,targets,method = args["slot"],args["targets"],args["method"]
     require(isinstance(slot,str) and slot.isprintable() and 1<=len(slot)<=160,"INVALID_EVIDENCE_SLOT")
@@ -104,7 +136,10 @@ def record(root,args):
         origins[name] = "measured_geometry"
     require(method!="profile.design" and method not in toolbox.CAD,"USE_ARTIFACT_FOR_CAD")
     receipt = toolbox.receipt(method,inputs)
-    evidence = dict(result,slot=slot,targets=targets,inputs=inputs,inputs_origin=origins,geometry_inputs=geometry,
+    dependencies = args.get("dependencies",[])
+    require(type(dependencies) is list and len(dependencies)<=64 and all(type(x) is str and len(x)<=256 for x in dependencies),
+            "INVALID_DEPENDENCIES")
+    evidence = dict(result,dependencies=dependencies,slot=slot,targets=targets,inputs=inputs,inputs_origin=origins,geometry_inputs=geometry,
                     model_sha256=row["files"]["outputs/"+row["model"]],receipt=receipt,
                     engine_sha256=calculations.implementation_id(),production_release="NONE",
                     scope="DESIGN_CALCULATION",previous_id=args.get("previous_id"))
@@ -129,7 +164,7 @@ def record(root,args):
 
 def artifact(root,args):
     """Publish only known CAD worker outputs in a new, project-local export folder."""
-    require(set(args)=={"project_id","expected_revision","method","inputs"},"INVALID_ARTIFACT_REQUEST")
+    require(set(args)-{"expected_revision_sha256"}=={"project_id","expected_revision","method","inputs"},"INVALID_ARTIFACT_REQUEST")
     folder,meta,doc = current(root,args)
     from design_rebuild import generate, METHODS
     if args["method"] in METHODS:

@@ -1,5 +1,6 @@
 """Dimensioned part sheets, local setup DXFs and assembly evidence for free profile designs."""
 import math
+from collections import Counter
 from delivery.fitting_schedules import table
 from delivery.project_materials import safe
 from delivery.project_plot import export
@@ -118,6 +119,7 @@ def documents(inputs,project_id,revision,head):
         semantics[key] = dict(part_spec(p),meshes=[mesh],drawing=code,
                               connections=sorted(k for k,j in geo["connections"].items()
                                                  if key in j["parts"] or key==j.get("design",{}).get("hardware")))
+        semantics[key]["machining_counts"] = dict(Counter(op["kind"] for op in row["machining"]))
         links = [geo["connections"][k] for k in semantics[key]["connections"]]
         semantics[key]["definition_sha256"] = sha(encode([p,links]))
         bom.append([key,mesh,code,1,safe(p["role"]),safe(p["material"]),safe(p["process"]),

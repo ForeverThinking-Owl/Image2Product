@@ -6,6 +6,7 @@ import re
 import tempfile
 import uuid
 
+from design_checks import resume, guard, intent_at, amend, assess, scale_guard
 from journal import identity, is_digest, project_lock
 from library import atomic, decode, directory, encode, project_parent, read, require, sha
 
@@ -110,7 +111,12 @@ def package_summary(saved,row,*,assets=None,prefix=""):
 def capture(folder,meta,doc,args):
     from open_mesh import preview, MAX_BYTES
     generated = None
-    if "rebuild" in args:
+    previous,prior = next(versions(meta,doc)) if doc["head"] else (None,{})
+    intent = amend(intent_at(meta,previous,prior),args.get("intent",{}))
+    if "restore_revision" in args:
+        from design_rebuild import restore
+        spec,generated,package,receipt = restore(meta,doc,args["restore_revision"])
+    elif "rebuild" in args:
         from design_rebuild import prepare
         spec,generated,package,receipt = prepare(folder,meta,doc,args)
     else:
@@ -164,20 +170,29 @@ def capture(folder,meta,doc,args):
             record["files"][key] = sha(raw)
             if area=="outputs":
                 mesh_data = raw
-        if generated is not None:
+        if generated is not None and package is not None:
             from design_rebuild import attach
             attach(stage,record,package,receipt,budget)
             linked = spec["parts"]
+        elif generated is not None:
+            linked = None
         else:
             linked = capture_package(folder,meta,stage,record,budget)
             require(linked is None or "parts" not in spec,"USE_GENERATED_PART_MAP")
         meta_parts = decode(encode(spec.get("parts",{}) if linked is None else linked))
         require(type(meta_parts) is dict,"INVALID_PART_MAP")
         page,observed,thumb = preview(model,mesh_data,unit,dict(model=model,tool=record["tool"],revision=number,
-            project_id=doc["project_id"]),meta_parts,linked is not None)
+            project_id=doc["project_id"],engineering_status=(package_summary(stage,record) or {})
+                .get("status",{}).get("engineering")),meta_parts,linked is not None)
         if meta_parts:
             record.update(parts=meta_parts,part_basis="CHECKED_CAD" if linked is not None else "HOST_DECLARED")
         record.update(observed=observed,thumbnail=thumb,preview_sha256=sha(page))
+        scale_guard(record,prior,args,intent)
+        if "restore_revision" in args:
+            record["restored_from"] = args["restore_revision"]
+        if intent:
+            from mesh_observation import snapshot
+            record.update(intent=intent,acceptance=assess(intent,record,snapshot(stage,record)[0]))
         atomic(stage/"preview.html",page)
         manifest = encode(record)
         require(len(manifest)<=512*1024,"MANIFEST_LIMIT")
@@ -198,7 +213,7 @@ def summary(doc):
 
 def describe(folder,meta,doc,history=False):
     result = dict(summary(doc),ok=True,folder=str(folder),brief=doc["brief"],
-                  guide=dict(resume=dict(project_id=doc["project_id"],expected_revision=doc["revision"])),
+                  guide=dict(resume=resume(doc)),
                   instruction="Author or edit in design with your own tools. Export a static GLB (metres), STL or triangulated OBJ (give unit) in outputs. Continue with guide.resume, a fresh request_id and design_result containing source and model relative to their folders. For a production design send rebuild with method and inputs or changes to the previous recipe. Observe via guide.resume and observation {operation: summary, ray, measure, section, compare or selection}. After authorized changes regenerate, capture and remeasure. No code runs here.",
                   **{area:str(directory(folder,area)) for area in AREAS})
     for saved,row in versions(meta,doc):
@@ -206,6 +221,8 @@ def describe(folder,meta,doc,history=False):
         item.update(revision_sha256=saved.name,preview=str(saved/"preview.html"),
                     source_sha256=row["files"]["design/"+row["source"]],
                     model_sha256=row["files"]["outputs/"+row["model"]],snapshot=str(saved))
+        if row.get("restored_from"):
+            item["restored_from"] = row["restored_from"]
         if row.get("parts"):
             item.update(parts=row["parts"],part_basis=row["part_basis"])
         if row.get("method"):
@@ -215,8 +232,25 @@ def describe(folder,meta,doc,history=False):
             if saved.name==doc["head"] and "status" in item["documents"]:
                 result["completion"] = item["documents"]["status"]
                 result["engineering_status"] = result["completion"]["engineering"]
+        intent = intent_at(meta,saved,row)
+        if intent:
+            item.update(intent=intent,acceptance=acceptance(saved,row,intent))
         if saved.name==doc["head"]:
-            result.update(item,inputs=list(row["files"]))
+            from handoff import state, integrity
+            from engineering_tools import pending
+            result["integrity"] = integrity(saved,row)
+            if result["integrity"]["damaged"]:
+                result.pop("completion",None)
+                result["engineering_status"] = "NOT_EVALUATED"
+            try:
+                result["handoff"] = state(meta,saved,row)
+                if result["handoff"] and result["integrity"]["damaged"]:
+                    result["handoff"]["status"] = "DAMAGED"
+            except (OSError,ValueError,KeyError,TypeError):
+                result["handoff"] = dict(status="DAMAGED")
+            result.update(item,inputs=list(row["files"]),recheck=pending(meta,doc))
+            if result["handoff"] and any(t["reason"].startswith(("MISSING","UNREADABLE")) for t in result["recheck"].values()):
+                result["handoff"]["status"] = "DAMAGED"
         if not history:
             break
         result.setdefault("history",[]).append(item)
@@ -225,6 +259,14 @@ def describe(folder,meta,doc,history=False):
     if history:
         result.setdefault("history",[])
     return result
+
+
+def acceptance(saved,row,intent):
+    from mesh_observation import snapshot
+    try:
+        return assess(intent,row,snapshot(saved,row)[0],saved.name)
+    except (OSError,ValueError,KeyError,TypeError):
+        return dict(status="REVIEW",reason="UNREADABLE_MODEL_OR_CHECK")
 
 
 def part_changes(old,new):
@@ -238,7 +280,8 @@ def part_changes(old,new):
 
 def observe(meta,doc,args,share=False):
     from mesh_observation import query, snapshot
-    require(set(args)=={"project_id","expected_revision","observation"} and
+    guard(doc,args,share)
+    require(set(args)-{"expected_revision_sha256"}=={"project_id","expected_revision","observation"} and
             type(args["expected_revision"]) is int and args["expected_revision"]==doc["revision"],
             "RESUME_FOR_CURRENT_REVISION")
     spec = args["observation"]
@@ -265,11 +308,14 @@ def observe(meta,doc,args,share=False):
         spec = selection["observation"]
         require(spec["operation"] in ("measure","section"),"INVALID_SELECTION")
     if spec.get("operation")=="measure":
-        require(all(isinstance(pick,dict) and pick.get("revision_sha256",saved.name)==saved.name
+        require(all(type(p) is dict and p.get("revision_sha256") for p in spec.get("picks",[])),"MISSING_PICK_REVISION_SHA256")
+        require(all(isinstance(pick,dict) and pick.get("revision_sha256")==saved.name
                     for pick in spec.get("picks",[])),"STALE_OR_INVALID_PICK")
     current = snapshot(saved,row)
     base = snapshot(*found[base_number]) if base_number else None
     result = query(current,spec,base)
+    if spec["operation"] in ("summary","compare"):
+        result["acceptance"] = assess(intent_at(meta,saved,row),row,current[0],saved.name)
     parts = row.get("parts",{})
     owners = {m:k for k,p in parts.items() for m in p["meshes"]}
     if parts and spec["operation"]=="summary":
@@ -284,6 +330,8 @@ def observe(meta,doc,args,share=False):
     if base_number:
         previous = found[base_number][1].get("parts",{})
         result["part_changes"] = part_changes(previous,parts)
+        result["drawing_changes"] = {k:dict(before=previous[k].get("drawing"),after=parts[k].get("drawing"))
+            for k in sorted(parts.keys() & previous.keys()) if previous[k].get("drawing")!=parts[k].get("drawing")}
     for hit in result.get("hits",[]):
         hit["pick"]["revision_sha256"] = saved.name
     if share:
@@ -299,7 +347,7 @@ def observe(meta,doc,args,share=False):
     package = package_summary(saved,row) or {}
     return dict(ok=True,project_id=doc["project_id"],revision=doc["revision"],
                 engineering_status=package.get("status",{}).get("engineering","NOT_EVALUATED"),
-                production_release="NONE",guide=dict(resume=dict(project_id=doc["project_id"],expected_revision=doc["revision"])),
+                production_release="NONE",guide=dict(resume=resume(doc)),
                 observation=dict(revision=revision,revision_sha256=saved.name,model_sha256=row["files"]["outputs/"+row["model"]],
                                  operation=spec["operation"],frame="exported XYZ mm",**result),
                 instruction="Use the current working source for authorized edits. Regenerate and capture with guide.resume and a new request_id. Compare against the original revision and repeat the measurement with new picks.")
@@ -358,14 +406,34 @@ def run(root,start,args,migration=None):
     folder,meta,doc = load(root,key)
     if "observation" in args:
         return observe(meta,doc,args)
-    if not {"design_result","rebuild"} & args.keys():
+    edits = {"design_result","rebuild","restore_revision"} & args.keys()
+    scope = {"project_id","expected_revision","expected_revision_sha256","request_id"}
+    if "handoff" in args:
+        from handoff import execute
+        require(set(args)<=scope|{"handoff"},"HANDOFF_ONLY")
+        with project_lock(meta/"lock"):
+            folder,meta,doc = load(root,key)
+            guard(doc,args)
+            return execute(root,folder,meta,doc,args)
+    if not edits and "intent" in args:
+        from design_checks import revised
+        require(token and set(args)<=scope|{"intent"},"REQUEST_ID_AND_INTENT_REQUIRED")
+        with project_lock(meta/"lock"):
+            folder,meta,doc = load(root,key)
+            guard(doc,args)
+            require(doc["head"],"CAPTURE_A_MODEL_FIRST")
+            revised(meta,*next(versions(meta,doc)),args["intent"],token)
+            return describe(folder,meta,doc)
+    if not edits:
         reply = args.get("reply","").strip().lower()
-        require(set(args)<={"project_id","expected_revision","reply"} and reply in ("","resume","history"),
+        require(set(args)<=scope|{"reply"} and reply in ("","resume","history"),
                 "OPEN_PROJECT_USE_DESIGN_RESULT_RESUME_OR_HISTORY")
         require(args.get("expected_revision",doc["revision"])==doc["revision"],"STALE_REVISION")
+        if "expected_revision_sha256" in args:
+            guard(doc,args,False)
         return describe(folder,meta,doc,reply=="history")
-    require(set(args)<={"project_id","expected_revision","request_id","design_result","rebuild"}
-            and ("rebuild" not in args or token and "design_result" not in args),"INVALID_OPEN_EDIT")
+    require(len(edits)==1 and set(args)<=scope|edits|{"intent","confirm_scale_sha256"}
+            and ("design_result" in args or token),"INVALID_OPEN_EDIT")
     with project_lock(meta/"lock"):
         folder,meta,doc = load(root,key)
         if token:
@@ -373,7 +441,7 @@ def run(root,start,args,migration=None):
                 if row["request_id"]==token:
                     require(row["request_sha256"]==sha(encode(args)),"REQUEST_ID_CONFLICT")
                     return dict(describe(folder,meta,doc),replayed_revision=row["revision"])
-        require(args.get("expected_revision")==doc["revision"],"STALE_REVISION")
+        guard(doc,args)
         try:
             capture(folder,meta,doc,args)
         except (OverflowError,RecursionError,UnicodeError,ZeroDivisionError):
@@ -389,8 +457,11 @@ def live_preview(root,key):
         if saved.name==pin:
             model = row["model"]
             raw = read((saved/"outputs").joinpath(*relative(model)),row["files"]["outputs/"+model],limit=MAX_BYTES)
+            package = package_summary(saved,row) or {}
+            status = package.get("status",{}).get("engineering")
             return preview(model,raw,row["unit"],dict(project_id=project,model=model,
-                           revision=row["revision"],tool=row["tool"]),row.get("parts"),True,live=True)[0]
+                           engineering_status="DAMAGED" if package.get("error") else status,
+                           revision=row["revision"],revision_sha256=pin,tool=row["tool"]),row.get("parts"),True,live=True)[0]
     raise ValueError("UNKNOWN_REVISION")
 
 
@@ -407,11 +478,44 @@ def workspace(root,key,labels):
             evidence = records(meta,saved.name)
         except (ValueError,OSError):
             evidence = None
-        package = package_summary(saved,row,assets=files,prefix=prefix)
+        from handoff import state, integrity
+        issues = integrity(saved,row)
+        damaged = issues["damaged"]
+        try:
+            delivery = state(meta,saved,row)
+            if delivery:
+                from engineering_tools import pending
+                if saved.name==doc["head"] and any(t["reason"].startswith(("MISSING","UNREADABLE"))
+                        for t in pending(meta,doc).values()):
+                    damaged.append("evidence")
+        except (ValueError,KeyError,OSError,TypeError):
+            delivery = None
+            damaged.append("handoff")
+        intent = intent_at(meta,saved,row)
+        ref = intent.get("reference")
+        image = None
+        if ref and "assets/"+ref in row["files"] and "assets/"+ref not in issues["missing_references"]:
+            ext = Path(ref).suffix.lower()
+            if ext in (".png",".jpg",".jpeg",".webp"):
+                image = "reference"+ext
+                files[prefix+"files/"+image] = (saved/"assets"/ref,row["files"]["assets/"+ref])
+        available = {}
+        package = package_summary(saved,row,assets=available,prefix=prefix)
+        if package and package.get("error"):
+            damaged.append("documents")
+        if damaged:
+            package = dict(error="INVALID_DOCUMENT_PACKAGE")
+        else:
+            files.update(available)
+            if delivery and delivery["status"]=="CONFIRMED":
+                files[prefix+"files/design.zip"] = (Path(delivery["folder"])/"design.zip",delivery["zip_sha256"])
         project["versions"].append(dict(evidence=evidence,documents=package,number=row["revision"],key=prefix,created=row["created"],
             open_design=True,parts=row.get("parts",{}),tool=row["tool"],model=row["model"],source=row["source"],note=row["note"],
             observed=row["observed"],thumbnail=row["thumbnail"],snapshot=str(saved),inputs=list(row["files"]),
-            counts=dict(parts=len(row.get("parts",{}))),files=[]))
+            counts=dict(parts=len(row.get("parts",{}))),files=[] if damaged else
+            [k[len(prefix+"files/"):] for k in available],damaged=bool(damaged),issues=issues,delivery=delivery,
+            reference=image,subject=intent.get("subject"),folder=str(saved),revision_sha256=saved.name,
+            acceptance=acceptance(saved,row,intent) if intent else None))
     if not project["versions"]:
         project["versions"].append(dict(number=0,created=doc["created"],open_design=True,
                                         inputs=[],counts=dict(parts=0),files=[]))

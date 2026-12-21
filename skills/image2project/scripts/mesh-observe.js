@@ -3,7 +3,7 @@ function createInspector(buffer,draw,view){
  const picks=[],hidden=new Set(),marks=$('marks'),ctx=marks.getContext('2d')
  const dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0), sub=(a,b)=>a.map((x,i)=>x-b[i])
  const fmt=x=>Number(x.toFixed(4)), axis=['x','y','z']
- const live=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&/^\/.*\/[a-f0-9]{32}\/[a-f0-9]{64}\/review\/index.html$/.test(location.pathname)
+ const live=!!data.revision_sha256&&location.protocol==='http:'&&location.hostname==='127.0.0.1'&&/^\/.*\/[a-f0-9]{32}\/[a-f0-9]{64}\/review\/index.html$/.test(location.pathname)
  let frame,start,normal=null,reverse=1,serial=0,notice='',pending
  function plane(){return normal?[...normal.map(x=>reverse*x),reverse*Number($('offset').value)]:[0,0,0,0]}
  function projectPoint(p){
@@ -52,7 +52,7 @@ function createInspector(buffer,draw,view){
   picks.push(best);changed()
  }
  function measurement(){
-  if(picks.length)return {operation:'measure',picks:picks.map(({mesh,triangle,weights})=>({mesh,triangle,weights}))}
+  if(picks.length)return {operation:'measure',picks:picks.map(({mesh,triangle,weights})=>({mesh,triangle,weights,revision_sha256:data.revision_sha256}))}
   if(normal)return {operation:'section',normal,offset_mm:Number($('offset').value),...($('focus').value?{mesh:$('focus').value}:{})}
  }
  function update(){
@@ -88,7 +88,7 @@ function createInspector(buffer,draw,view){
   try{
    const url=new URL('../../../'+(share?'share-picks':'observe'),location.href)
    const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({project_id:data.project_id,expected_revision:data.revision,observation})})
+    body:JSON.stringify({project_id:data.project_id,expected_revision:data.revision,expected_revision_sha256:data.revision_sha256,observation})})
    if(!response.ok)throw Error()
    const {observation:r}=await response.json()
    if(token!==serial)return

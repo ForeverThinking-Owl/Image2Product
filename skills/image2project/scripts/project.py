@@ -117,9 +117,12 @@ def run(start,args,node):
     require(guided in ("guided","full"),"INVALID_VIEW")
     if not start and args.get("project_id")=="recent":
         return recent(args)
+    if not start and isinstance(args.get("handoff"),dict) and args["handoff"].get("action")=="import":
+        from project_archive import restore
+        return restore(ROOT,args)
     if start or open_design.is_open(ROOT,args.get("project_id")):
         return open_design.run(ROOT,start,args)
-    require("design_result" not in args and "observation" not in args and "rebuild" not in args,"DESIGN_PROJECT_REQUIRED")
+    require(not set(args)&{"intent","handoff","restore_revision","confirm_scale_sha256","expected_revision_sha256"} and "design_result" not in args and "observation" not in args and "rebuild" not in args,"DESIGN_PROJECT_REQUIRED")
     require(args.get("expected_revision",1)>0,"INVALID_REVISION")
     check = args.get("project_id")=="environment"
     from session import Session

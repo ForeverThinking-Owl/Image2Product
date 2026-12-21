@@ -113,6 +113,38 @@ With a local CAD and drawing environment, call i2p_artifact with project_id, exp
 
 To save this generated design as a new revision, copy inputs.json unchanged to design and capture it as source with the outputs-relative cad-…/model.glb. The current project, parent revision, original inputs and GLB must match before the package is attached. A verified copy lives under the snapshot's documents directory. Later revisions do not inherit it. A complete file inventory does not imply completed engineering, specimen acceptance or machine authorization.
 
+### Check the revision and the design
+
+Copy guide.resume intact, including expected_revision_sha256. Revision zero uses an empty string. Read old projects by ID to acquire a fresh guard. Never supply an old pick without its revision_sha256. Reacquire picks after edits. Live selections are verified against the selected snapshot. Offline measurements remain local. A suspected unit change by 1000 or 0.001 on at least two axes returns CHECK_UNITS. Check the exporter first. Only after deliberate user confirmation retry with confirm_scale_sha256 equal to the reported candidate digest.
+
+Send optional intent with a design or as a separate edit on the saved snapshot. Use a new request_id. Keep source, subject, lists of include, exclude, observed, proposals, corrections and substitutions separate. Provide dimensions_mm for a declared first scale. Set reference only to an asset name approved for local viewing. A captured reference alone leaves original-image comparison unverified.
+
+Named checks persist until explicitly changed. A replacement or null removal needs a reason. Keep the old measurement definition when changing unrelated parts. For a split, specify the correct successor independently for each affected check. Use exported world XYZ in mm, converting any local direction to a world vector first. A gap uses the first surfaces on the negative and positive rays, in that order. A position uses the minimum or maximum projection on the specified direction. A feature checks a declared tag or an explicit CAD operation count.
+
+~~~json
+{"intent":{"subject":"Shelf","checks":{
+  "width":{"kind":"extent","part":"Top","direction":[1,0,0],"target":340,"tolerance_mm":0.1},
+  "edge":{"kind":"position","part":"Top","side":"min","direction":[1,0,0],"target":0,"tolerance_mm":0.1},
+  "clear":{"kind":"gap","parts":["Lower","Top"],"origin_mm":[100,90,120],"direction":[0,0,1],"target":335,"tolerance_mm":1},
+  "holes":{"kind":"feature","part":"Top","basis":"machining","feature":"hole","target":4}
+}}}
+~~~
+
+Inspect acceptance on summary and compare alongside drawing_changes and part_changes. A changed triangle list can reflect tessellation. Check critical dimensions independently. A failed or ambiguous design stays a draft. Use restore_revision with a fresh request_id to capture historical inputs again under current checks without overwriting working files. For rebuild, include names editable generator dependencies under design. Changes reuse their pinned versions unless replaced explicitly. Review integrity.working_changes before saving.
+
+### Prepare a design handoff
+
+Use i2p_project_continue with guide.resume and one handoff action. Verify after every revision. The evidence list is an index. Use get for individual records. Declare optional dependencies on i2p_record save. Review prior slots in recheck and recompute affected scenarios. Never discard adverse load cases. The plugin rechecks the model, sources, attachments and calculation bodies before confirmation.
+
+- Use handoff.action verify for a read-only report. Distinguish missing references, damaged documents, evidence, incomplete requirements and unresolved engineering. A missing reference prevents visual comparison.
+- Use prepare with request_id, scope and optional attachments and process. List each attachment under outputs by name, sha256, revision_sha256, purpose and parts. Use dependencies keyed by snapshot-relative names and their SHA-256. A new list is a complete replacement. Use not_applicable to map excluded purposes to reasons for review. New notes generate a new immutable handoff without changing the model. Reuse the identical request ID only for identical retries. After an edit generate fresh files. Host documents are registered and require review. Keep private information out of selected design sources.
+- Review the handoff manifest before sharing. Check the named gaps including drawings, setup and tolerances, layout, connections, inspection and assembly order. Only after the user confirms the specific design use confirm with a new request_id, handoff_sha256 and user_confirmed true. A confirmed discussion package still has gaps. It grants no production or machine permission. Open the confirmed ZIP from the project or delivery center. Original reference assets stay private.
+- To continue privately use backup. This exports only committed snapshots, dependencies, evidence and handoffs. Include captured assets only with explicit permission via include_assets true. Save working edits first. In a clean initialized store place the trusted file as Projects/.transfers/<archive_sha256>.zip and send project_id with handoff containing action import, trusted_archive true and the independently verified archive_sha256. Reject untrusted archives. Import refuses any occupied project ID. Use another dedicated store to keep divergent copies. Never execute imported scripts.
+
+Optional process records cross-check declarations, without treating them as physical observations. All lists use unique id values. expected maps inventory names to required counts. Use sheets with size_mm and placements keyed by part ID with sheet, drawing, origin_mm and rotation_deg (counterclockwise quarter turns about local XY, origin at placed lower left). Register holes by part, 1-based operation, face, diameter_mm and sheet_xy_mm. For slots already cut into polygons supply part, zero-based edge across the slot, direction (+1 or -1), included_in_contour true, width_mm, tolerance_mm and thickness_tolerance_mm. Each pair in pairs names two slots and seat (seated or root_gap). Never schedule another cut at that edge.
+
+Declare countersinks with part, face, setup_face, center_mm, angle_deg, bore_mm, diameter_mm and depth_mm. Verify actual finished solids separately. Each lock in locks references hardware and parts. Each hardware entry can supply a fasteners count map. Use steps with explicit after IDs in execution order, clearances keyed by joint ID with min_mm and max_mm, and densities keyed by part in kg/m³. Report omitted masses, stock envelope, finished model mass and assembly scope separately. Host declarations do not verify joint strength, tooling, fit under load or a physical test.
+
 ## Review a project
 
 The following procedures apply to existing panel journals. To fork a verified current panel revision send i2p_project_continue with project_id, expected_revision and reply migrate. The new project retains the Product IR and origin record. An available verified GLB becomes its initial capture. Otherwise export a supported mesh first. Approvals, inspection history and historical delivery remain with the original journal.
