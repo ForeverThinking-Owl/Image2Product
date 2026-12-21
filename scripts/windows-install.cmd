@@ -53,12 +53,17 @@ set "I2P_FILE=%I2P_STAGE%\runtime.tar.gz"
 :verify
 powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; if((Get-FileHash -LiteralPath $env:I2P_FILE).Hash -ne $env:I2P_HASH){throw 'Python archive verification failed'}" || goto fail
 if exist "%I2P_STAGE%\runtime.tar.gz" copy /b "%I2P_FILE%" "%I2P_CACHE%\%I2P_ARCHIVE%" >nul
-tar.exe -xzf "%I2P_FILE%" -C "%I2P_STAGE%" || goto fail
-"%I2P_STAGE%\python\python.exe" -IB "%I2P_SOURCE%windows-runtime.py" %I2P_MODE% || goto fail
+rem Older Windows tar builds cannot read non-ASCII command-line paths.
+if not exist "%I2P_STAGE%\runtime.tar.gz" copy /b "%I2P_FILE%" "%I2P_STAGE%\runtime.tar.gz" >nul || goto fail
+cd /d "%I2P_STAGE%" || goto fail
+"%SystemRoot%\System32\tar.exe" -xzf runtime.tar.gz || goto fail
+cd /d "%SystemRoot%\System32" || goto fail
+"%I2P_STAGE%\python\python.exe" -X utf8 -IB "%I2P_SOURCE%windows-runtime.py" %I2P_MODE% || goto fail
 rmdir /s /q "%I2P_STAGE%"
 if not defined I2P_MODE pause
 exit /b 0
 :fail
+cd /d "%SystemRoot%\System32"
 if defined I2P_STAGE rmdir /s /q "%I2P_STAGE%"
 echo Setup incomplete. Check the message above, Windows x64, disk space and download access.
 echo Keep any existing projects. See INSTALL.md for offline files and recovery.

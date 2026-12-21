@@ -128,7 +128,7 @@ def prepare(root, source, packages, locked, env):
     requirements = root/"cad-requirements.txt"
     requirements.write_text("".join(f"{key}=={name.split('-')[1]} --hash=sha256:{digest}\n"
                                     for key,(name,digest) in locked.items() if key!="pip"),encoding="ascii")
-    cmd = [python,"-IB","-c","import runpy,sys;sys.path.insert(0,sys.argv.pop(1));"
+    cmd = [python,"-X","utf8","-IB","-c","import runpy,sys;sys.path.insert(0,sys.argv.pop(1));"
            "runpy.run_module('pip',run_name='__main__')",pip,"--isolated","--disable-pip-version-check",
            "--no-cache-dir","install","--no-index","--find-links",packages,"--only-binary=:all:",
            "--no-compile","--ignore-installed","--no-warn-script-location","--require-hashes","-r",requirements]
