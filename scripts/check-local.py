@@ -184,7 +184,8 @@ def revision_checks():
     from open_design import run, workspace
     from project_archive import restore
     from engineering_tools import record
-    from toolbox import compute
+    from toolbox import compute, example
+    from library import decode, read, sha
 
     def reject(operation,reason):
         try:
@@ -236,8 +237,49 @@ def revision_checks():
                         targets=["Upper"],inputs_origin={k:"assumption" for k in beam},dependencies=["bearing span"]))
         def handoff(token,action,**params):
             return run(root,False,dict(scope,request_id=token,handoff=dict(action=action,**params)))
-        item = handoff("offer","prepare",scope="Nominal pair")["handoff"]
-        require(item["status"]=="DRAFT","Unconfirmed handoff")
+        for slot,method in (("Floor","engineering.floor_equilibrium"),("Fit","engineering.interface_envelope")):
+            inputs = example(method)
+            if slot=="Fit":
+                inputs["capacity_N"] = None
+            record(root,dict(scope,action="save",method=method,slot=slot,inputs=inputs,targets=["model"],
+                             inputs_origin={k:"assumption" for k in inputs}))
+
+        def offer(token,status,**params):
+            item = handoff(token,"prepare",scope="Nominal pair",**params)["handoff"]
+            manifest = decode(read(Path(item["folder"])/"manifest.json",item["handoff_sha256"]))
+            page,files = workspace(root,scope["project_id"],{})
+            require(item["status"]=="DRAFT" and not any(k.endswith("/design.zip") for k in files)
+                    and manifest["process"]["status"]==status and manifest["gaps"]==item["gaps"]
+                    and manifest["production_release"]=="NONE" and manifest["machine_execution"]=="DISABLED"
+                    and page["versions"][0]["delivery"]==item==handoff("read","verify")["handoff"]
+                    and item==run(root,False,dict(scope,reply="resume"))["handoff"],"Draft or review drift")
+            require(["/load","INCOMPLETE"] in item["risks"]["Fit"] and ["/status","FAIL"] in item["risks"]["Floor"]
+                    and any("minimum_edge_distance" in k and v<0 for k,v in item["risks"]["Floor"]),"Risk lost")
+            return item
+
+        offer("plain","NOT_PROVIDED")
+        sink = dict(id="Head",part="Lower",face="z_max",setup_face="z_min",center_mm=[7,7],
+                    angle_deg=90,bore_mm=3,depth_mm=1,diameter_mm=5)
+        bad = offer("bad","DISCREPANCY",process=dict(countersinks=[sink]))
+        reject(lambda:handoff("blocked","confirm",handoff_sha256=bad["handoff_sha256"],user_confirmed=True),
+               "RESOLVE_PROCESS_DISCREPANCIES")
+        table = mesh.parent/"summary.csv"
+        def attachment(text):
+            raw = text.encode("utf-8-sig")
+            table.write_bytes(raw)
+            return dict(name=table.name,sha256=sha(raw),purpose="bom",revision_sha256=latest["revision_sha256"],
+                        parts=["Lower"])
+        for text,reason in (("版本,编号\n2,K01","STALE_TABLE"),("part\nUpper","TABLE_PART_MISMATCH"),
+                            ("零件,part\nLower,Lower","INVALID_TABLE"),("零件,图号\nLower,","INVALID_TABLE_ROW"),
+                            ("编号,板A\nK01","INVALID_TABLE_ROW"),("model_sha256\n"+"a"*64,"STALE_TABLE"),
+                            ("revision_sha256\n"+"a"*64,"STALE_TABLE")):
+            reject(lambda:handoff("offer","prepare",scope="Table",attachments=[attachment(text)]),reason)
+            require(handoff("read","verify")["handoff"]==bad,"Rejected table changed draft")
+        item = offer("offer","REVIEW",process=dict(countersinks=[dict(sink,setup_face="z_max")]),
+                     attachments=[attachment("零件,图号,版本\nLower,P001,3")])
+        require(item["completeness"]=="DISCUSSION_ONLY" and {"REVIEW COUNTERSINK_LOCAL_CENTER Head",
+                "REVIEW COUNTERSINK_FACE Head","REVIEW NO_NATIVE_DRAWING Lower host/summary.csv"}<=set(item["gaps"]),
+                "Missing targeted review")
         with zipfile.ZipFile(Path(item["folder"])/"design.zip") as z:
             require(not any("private.txt" in name for name in z.namelist()),"Reference exposed")
         handoff("confirm","confirm",handoff_sha256=item["handoff_sha256"],user_confirmed=True)
@@ -270,6 +312,71 @@ def process_checks():
     require(not check(plan,parts,geometry,{})["issues"],"Rotated hole")
     plan["holes"][0]["sheet_xy_mm"] = [4,6]
     require(check(plan,parts,geometry,{})["issues"]==["HOLE_MISMATCH P Hole"],"Hole mismatch missed")
+
+    sink = dict(id="P1-5",part="P",face="z_max",setup_face="z_max",center_mm=[700,700],
+                angle_deg=90,bore_mm=3,depth_mm=1,diameter_mm=5)
+    for face in ("z_min","z_max"):
+        plan = dict(countersinks=[dict(sink,face=face,setup_face=face)])
+        free = check(plan,parts,{}, {})
+        require(free["status"]=="REVIEW" and free["review"]=={"COUNTERSINK_LOCAL_CENTER":["P1-5"],
+                "COUNTERSINK_FACE":["P1-5"]},"Unverified countersink")
+    local = dict(size_mm=[360,720,18],origin_mm=[100,200,0],axes=[[0,1,0],[-1,0,0],[0,0,1]],
+                 profile=dict(type="box"),machining=[op])
+    controlled = check(plan,parts,dict(parts=dict(P=local)),{})
+    require(controlled["issues"]==["COUNTERSINK_OUT_OF_BOUNDS P1-5 P"] and
+            controlled["review"]=={"COUNTERSINK_FACE":["P1-5"]},"Local envelope")
+    require(check(dict(countersinks=[dict(sink,center_mm=[4,6])]),parts,dict(parts=dict(P=local)),{})["status"]=="REVIEW",
+            "Bore face used as countersink evidence")
+    require("COUNT_MISMATCH countersinks" in check(dict(expected=dict(countersinks=1)),parts,{}, {})["issues"],
+            "Missing countersink")
+
+    parts = {k:dict(features=["K"] if k in ("A","B") else []) for k in "ABCD"}
+    plate = dict(size_mm=[24,12,6],profile=dict(points_mm=[[0,0],[6.4,0],[6.4,12],[0,12]]))
+    geo = dict(parts=dict.fromkeys(parts,plate),connections=dict(X=dict(parts=["A","B"]),Y=dict(parts=["C","D"])))
+    slots = [dict(id=k,part=k,direction=1 if k in "AC" else -1,edge=0,width_mm=6.4,
+                  tolerance_mm=.1,thickness_tolerance_mm=.1,included_in_contour=True) for k in parts]
+    pairs = [dict(id="X",slots=["B","A"],seat="seated"),dict(id="Y",slots=["C","D"],seat="root_gap")]
+    lock = dict(id="L",hardware="K",parts=["B","A"])
+    plan = dict(slots=slots,pairs=pairs,hardware=[dict(id="K")],locks=[lock])
+    def inspect(**changes):
+        return check(dict(plan,**changes),parts,geo,dict(interfaces=[dict(id="X",gap_mm=0,contact_mm2=10)]))
+    require(inspect()["review"]=={"SLOT_ROOT_SEATING":["X","Y"]} and not inspect()["issues"],"Registration drift")
+    swapped = inspect(pairs=[dict(pairs[0],slots=["A","D"]),dict(pairs[1],slots=["C","B"])],
+                      locks=[dict(lock,parts=["C","D"])])
+    require(len(swapped["issues"])==3 and all(any(msg.startswith(code) and "expected=" in msg and "actual=" in msg
+            for msg in swapped["issues"]) for code in ("PAIR_PART_MISMATCH X","PAIR_PART_MISMATCH Y",
+            "LOCK_PART_MISMATCH K")),"Swapped bindings missed")
+    parts["C"]["features"] = ["K"]
+    del geo["connections"]["X"]
+    require(inspect()["review"]["LOCK_BINDING"]==["K"] and inspect()["review"]["PAIR_BINDING"]==["X"]
+            and not inspect()["issues"],"Ambiguity treated as conflict")
+    require({"CHECK_DUPLICATE_CUT A","INSERTION_DIRECTION X","CHECK_PREDECESSOR Step"}<=set(inspect(
+            slots=[dict(slots[0],direction=-1,operation=1),*slots[1:]],steps=[dict(id="Step",after=["Missing"])])["issues"]),
+            "Existing process checks lost")
+
+
+def table_checks():
+    from handoff import check_table
+    parts = dict(SP=dict(drawing="P017"),R3=dict(drawing="P013"))
+    expected = dict(revision="4",revision_sha256="a"*64,model_sha256="b"*64,design_sha256="c"*64)
+    def verify(text,problem=None):
+        try:
+            review = check_table(text.encode("utf-8-sig"),"sample.csv",list(parts),parts,expected)
+        except ValueError as exc:
+            require(problem and str(exc).startswith(problem) and "sample.csv line=2" in str(exc)
+                    and "expected=" in str(exc) and "actual=" in str(exc),str(exc))
+            return
+        require(not problem,"Accepted "+str(problem))
+        return review
+    for header in ("part,drawing,revision","零件,图号,版本","编号,原生图号,版本","板号,原生图号,版本",
+                   " Part_ID , 图号 ,ReVision"):
+        for values,error in (("SP,P013,4","TABLE_DRAWING_MISMATCH"),("SP,P017,3","STALE_TABLE"),
+                             ("SP,P013,3","TABLE_DRAWING_MISMATCH"),("sp,P017,4","TABLE_PART_MISMATCH")):
+            verify(header+"\n"+values,error)
+        require(not verify(header+"\nSP,P017,4"),"Unexpected binding review")
+    require(not verify("板号,零件,图号\n01,SP,P017") and verify("编号,板A,板B\nK01,SP,R3")==["UNBOUND_PART_TABLE"]
+            and verify("零件,数量\nS4,4")==["UNBOUND_PART_TABLE"],"Ambiguous column mapping")
+    verify("design_sha256\n"+"d"*64,"STALE_DESIGN_TABLE")
 
 
 def profile_revisions():
@@ -344,7 +451,8 @@ def solids():
     classify_assembly(report)
     require(report["status"] == "MOTION_COLLISION" and len(evidence["measurements"]) == 2,
             "Expected slide collision")
-    if status.get("drawings",{}).get("ezdxf") and status["drawings"].get("reportlab"):
+    drawings = status.get("drawings",{})
+    if drawings.get("ezdxf") and drawings.get("reportlab"):
         profile_revisions()
         from production_design import documents
         from toolbox import example
@@ -357,7 +465,8 @@ def solids():
         _,_,geometry = parse("model.glb",files["model.glb"],"m")
         require(all(abs(a-b)<0.001 for a,b in zip(geometry["dimensions_mm"],[1200,400,800])),
                 "Panel document preview changed scale")
-    return status["version"]
+        return status["version"],"PROFILE_AND_PANEL_PDF_DXF"
+    return status["version"],"SKIPPED_REQUIRES_EZDXF_AND_REPORTLAB"
 
 
 def mechanical_cases():
@@ -412,8 +521,9 @@ if __name__ == "__main__":
     result = numerical()
     revision_checks()
     process_checks()
+    table_checks()
     result["open_previews"] = open_projects()
     result["engineering_tools"] = engineering_tools()
     if args.cad:
-        result["cad"] = solids()
+        result["cad"],result["drawing_checks"] = solids()
     print(json.dumps(result))

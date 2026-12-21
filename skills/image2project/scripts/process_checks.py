@@ -23,6 +23,14 @@ def check(plan,parts,geo,cad):
     require(type(plan) is dict and set(plan)<={"sheets","placements","holes","pairs","slots","locks","hardware",
             "expected","countersinks","densities","steps","clearances"},"INVALID_PROCESS_PLAN")
     errors = []
+    review = {}
+    def pending(reason,key):
+        review.setdefault(reason,set()).add(key)
+    def binding(kind,key,registered,declared):
+        if len(registered)!=2:
+            pending(kind+"_BINDING",key)
+        elif sorted(registered)!=sorted(declared):
+            errors.append(f"{kind}_PART_MISMATCH {key} expected={sorted(registered)} actual={sorted(declared)}")
     def test(ok,msg):
         if not ok:
             errors.append(msg)
@@ -84,6 +92,10 @@ def check(plan,parts,geo,cad):
         x,y = slots[a],slots[b]
         test(x["part"]!=y["part"] and x["direction"]==-y["direction"],"INSERTION_DIRECTION "+name)
         require(pair["seat"] in ("seated","root_gap"),"DECLARE_SEATING")
+        link = geo.get("connections",{}).get(name,{})
+        binding("PAIR",name,set(link.get("parts",[])),[x["part"],y["part"]])
+        # Whole-part contact cannot establish the location of the slot root.
+        pending("SLOT_ROOT_SEATING",name)
         for s,other in ((x,y),(y,x)):
             gap = s["width_mm"]-inventory[other["part"]]["size_mm"][2]
             tol = number(s["tolerance_mm"])+number(other["thickness_tolerance_mm"])
@@ -98,11 +110,17 @@ def check(plan,parts,geo,cad):
             require(type(count) is int and count>=0,"INVALID_FASTENER_COUNT")
             fasteners[spec] = fasteners.get(spec,0)+count
     locks = unique(plan.get("locks",[]))
+    tagged = {}
+    for key,part in parts.items():
+        for feature in part.get("features",inventory.get(key,{}).get("features",[])):
+            tagged.setdefault(feature,set()).add(key)
     mounted = set()
     for name,lock in locks.items():
         item = lock["hardware"]
         require(item in hardware and item not in mounted and item not in parts,"UNKNOWN_OR_REUSED_HARDWARE "+name)
         mounted.add(item)
+        require(type(lock["parts"]) is list and all(type(k) is str for k in lock["parts"]),"INVALID_LOCK "+name)
+        binding("LOCK",item,tagged.get(item,set()),lock["parts"])
         test(bool(lock["parts"]) and set(lock["parts"])<=parts.keys(),"LOCK_TARGET "+name)
     errors.extend("UNASSIGNED_HARDWARE "+k for k in sorted(hardware.keys()-mounted))
     sinks = unique(plan.get("countersinks",[]))
@@ -112,6 +130,22 @@ def check(plan,parts,geo,cad):
         loc = (op["part"],op["face"],xy(op["center_mm"]))
         require(loc not in locations,"DUPLICATE_COUNTERSINK "+name)
         locations.add(loc)
+        # Only the validated profile geometry supplies a local millimetre frame.
+        # Host mesh bounds and arbitrary source files are not machining datums.
+        part = inventory.get(op["part"],{})
+        profile = part.get("profile",{})
+        if {"axes","origin_mm","size_mm"}<=part.keys() and profile.get("type") in ("box","cylinder","bezier","polygon"):
+            x,y = loc[2]
+            w,h,_ = part["size_mm"]
+            left,bottom = 0,0
+            if profile["type"]=="polygon":
+                xs,ys = zip(*profile["points_mm"])
+                left,bottom,w,h = min(xs),min(ys),max(xs),max(ys)
+            test(left<=x<=w and bottom<=y<=h,"COUNTERSINK_OUT_OF_BOUNDS "+name+" "+op["part"])
+        else:
+            pending("COUNTERSINK_LOCAL_CENTER",name)
+        # Native profile operations currently identify bores, never countersink faces.
+        pending("COUNTERSINK_FACE",name)
         angle = number(op["angle_deg"])
         require(0<angle<180 and number(op["bore_mm"])>0 and number(op["depth_mm"])>0,"INVALID_SINK_GEOMETRY")
         d = op["bore_mm"]+2*op["depth_mm"]*math.tan(math.radians(angle/2))
@@ -141,8 +175,9 @@ def check(plan,parts,geo,cad):
     for item in plan.get("clearances",[]):
         gap = next((r["gap_mm"] for r in cad.get("interfaces",[]) if r["id"]==item["id"]),None)
         test(gap is not None and number(item["min_mm"])<=gap<=number(item["max_mm"]),"CHECK_GAP "+item["id"])
-    return dict(status="DISCREPANCY" if errors else "DECLARATIONS_CHECKED" if plan else "NOT_PROVIDED",
+    status = "DISCREPANCY" if errors else "REVIEW" if review else "DECLARATIONS_CHECKED" if plan else "NOT_PROVIDED"
+    return dict(status=status,review={reason:sorted(ids) for reason,ids in review.items()},
                 issues=errors,counts=counts,fit_intervals_mm=fits,mass=mass,
                 declared_model_net_kg=sum(v["model_net_kg"] for v in mass.values()),
                 omitted_mass=sorted((parts.keys()|hardware.keys())-mass.keys()),load="NOT_VERIFIED",
-                scope="Registration, nominal coordinates and envelopes only. Review actual cuts, hardware solids, assembly and loads.")
+                scope="Registration, nominal coordinates and envelopes only. Feature tags do not prove installation. Review actual cuts, hardware solids, assembly and loads.")

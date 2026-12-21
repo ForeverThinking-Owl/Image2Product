@@ -1,5 +1,6 @@
 """Revision-bound design handoffs. Only registered files enter the external package."""
 import csv
+from io import BytesIO, StringIO
 from pathlib import Path
 import tempfile
 import zipfile
@@ -100,7 +101,6 @@ def inspect(meta,saved,row,entry):
     data = decode(raw)
     require(data["revision_sha256"]==saved.name and data["project_id"]==row["project_id"],"MIXED_HANDOFF")
     bundle = read(base/"design.zip",entry["zip_sha256"],limit=LIMIT)
-    from io import BytesIO
     with zipfile.ZipFile(BytesIO(bundle)) as archive:
         require(len(archive.namelist())==len(data["items"])+1 and archive.read("manifest.json")==raw,"BAD_BUNDLE")
         for key,item in data["items"].items():
@@ -121,6 +121,66 @@ def state(meta,saved,row):
                 folder=str(base),completeness=data["completeness"],gaps=data["gaps"],host_files=data["host_files"],
                 recheck=list(data["recheck"]),risks={k:v["flags"] for k,v in data["calculations"].items() if v["flags"]},
                 history=[dict(handoff_sha256=e["handoff_sha256"],confirmed=bool(e.get("confirmation"))) for e in idx["entries"]])
+
+
+def check_table(raw,name,targets,parts,expected):
+    """Bind supported HOST columns without changing their data or the attachment."""
+    reader = csv.reader(StringIO(raw.decode("utf-8-sig"),newline=""),strict=True)
+    reasons = set()
+    try:
+        header = [s.strip().lower() for s in next(reader,[])]
+        aliases = {"part_id":"part","零件":"part","图号":"drawing","原生图号":"drawing","版本":"revision"}
+        if "原生图号" in header and not {"part","part_id","零件"}.intersection(header):
+            aliases.update({"编号":"part","板号":"part"})
+        fields = [aliases.get(key,key) for key in header]
+        require(fields and all(fields) and len(set(fields))==len(fields),
+                f"INVALID_TABLE {name} line=1 expected=unique_columns actual={header!r}")
+        # Chinese BOM labels alone may name a group, consumable or page.
+        bind = "part" in fields and ("零件" not in header or "drawing" in fields)
+        if not bind:
+            reasons.add("UNBOUND_PART_TABLE")
+        elif "drawing" not in fields:
+            reasons.add("NO_DRAWING_COLUMN")
+        required = set(fields).intersection({"drawing",*expected})
+        if bind:
+            required.add("part")
+        if "design_sha256" in fields and expected["design_sha256"] is None:
+            reasons.add("NO_DESIGN_DIGEST")
+        any_rows = False
+        allowed = set(targets)
+        while True:
+            line = reader.line_num+1
+            values = next(reader,None)
+            if values is None:
+                break
+            if not values:
+                continue
+            any_rows = True
+            cells = dict(zip(fields,values))
+            part = cells.get("part","") if bind else ""
+            where = f"{name} line={line} part={part!r}"
+            require(len(values)==len(fields),
+                    f"INVALID_TABLE_ROW {where} expected={len(fields)} actual={len(values)}")
+            for key in required:
+                require(cells[key].strip(),f"INVALID_TABLE_ROW {where} expected={key} actual={cells[key]!r}")
+            if bind:
+                if part not in allowed or part not in parts:
+                    raise ValueError(f"TABLE_PART_MISMATCH {where} expected={targets!r} actual={part!r}")
+                if "drawing" in cells:
+                    drawing = parts[part].get("drawing")
+                    if drawing:
+                        require(cells["drawing"]==drawing,
+                                f"TABLE_DRAWING_MISMATCH {where} expected={drawing!r} actual={cells['drawing']!r}")
+                    else:
+                        reasons.add("NO_NATIVE_DRAWING "+part)
+            for key,value in expected.items():
+                if key in cells and value is not None:
+                    code = "STALE_DESIGN_TABLE" if key=="design_sha256" else "STALE_TABLE"
+                    require(cells[key]==value,f"{code} {where} {key} expected={value!r} actual={cells[key]!r}")
+        require(any_rows,f"INVALID_TABLE_ROW {name} line=2 expected=data actual=empty")
+    except csv.Error as exc:
+        raise ValueError(f"INVALID_TABLE_ROW {name} line={reader.line_num} {exc}") from exc
+    return sorted(reasons)
 
 
 def build(root,folder,meta,doc,saved,row,request,base):
@@ -173,6 +233,9 @@ def build(root,folder,meta,doc,saved,row,request,base):
             old.update(it["sha256"] for it in data["items"].values() if it["origin"]=="HOST")
     attachments = request.get("attachments",[])
     require(type(attachments) is list and len(attachments)<=128,"INVALID_ATTACHMENTS")
+    expected = dict(revision=str(row["revision"]),revision_sha256=saved.name,model_sha256=model,
+                    design_sha256=decode(contents["documents/status.json"])["design_sha256"]
+                    if "documents/status.json" in contents else None)
     for item in attachments:
         name = item["name"]
         path = (folder/"outputs").joinpath(*relative(name))
@@ -184,28 +247,15 @@ def build(root,folder,meta,doc,saved,row,request,base):
         require(item["sha256"] not in old,"PRIOR_ATTACHMENT_REQUIRES_NEW_EVIDENCE "+name)
         deps = item.get("dependencies",{})
         require(type(deps) is dict and all(row["files"].get(k)==v and is_digest(v) for k,v in deps.items()),"STALE_DEPENDENCY")
-        if name.lower().endswith(".csv"):
-            table = csv.DictReader(raw.decode("utf-8-sig").splitlines())
-            require(table.fieldnames and len(set(table.fieldnames))==len(table.fieldnames),"INVALID_TABLE")
-            for line in table:
-                require(None not in line and None not in line.values(),"INVALID_TABLE_ROW")
-                part = line.get("part",line.get("part_id"))
-                if part:
-                    require(part in targets and part in row.get("parts",{}),"TABLE_PART_MISMATCH "+part)
-                    if line.get("drawing") and row["parts"][part].get("drawing"):
-                        require(line["drawing"]==row["parts"][part]["drawing"],"TABLE_DRAWING_MISMATCH "+part)
-                require(line.get("revision",str(row["revision"]))==str(row["revision"]) and
-                        line.get("revision_sha256",saved.name)==saved.name and
-                        line.get("model_sha256",model)==model,"STALE_TABLE "+name)
-                if "design_sha256" in line and "documents/status.json" in contents:
-                    require(line["design_sha256"]==decode(contents["documents/status.json"])["design_sha256"],
-                            "STALE_DESIGN_TABLE "+name)
+        review = check_table(raw,name,targets,row.get("parts",{}),expected) if name.lower().endswith(".csv") else []
         if name.lower().endswith(".dxf") and names:
             require(len(targets)==1,"IDENTIFY_DRAWING_PART")
             part = targets[0]
             code = row["parts"][part]["drawing"]
             require(sha(raw)==items["documents/"+code+".dxf"]["sha256"],"DRAWING_VERSION_MISMATCH "+part)
         add("host/"+name,raw,"HOST",item["purpose"],targets,dict(deps,model=model))
+        if review:
+            items["host/"+name]["review"] = review
     coverage = {x["purpose"] for x in items.values()}|{"scope"}
     if result["calculations"]:
         coverage.add("engineering")
@@ -218,6 +268,10 @@ def build(root,folder,meta,doc,saved,row,request,base):
     gaps.extend("REVIEW "+k for k,v in items.items() if v["origin"]=="HOST")
     gaps.extend("RECHECK "+k for k in result["recheck"])
     gaps.extend(result["process"]["issues"])
+    for reason,ids in result["process"]["review"].items():
+        gaps.append("REVIEW "+reason+" "+", ".join(ids))
+    for key,item in items.items():
+        gaps.extend("REVIEW "+reason+" "+key for reason in item.get("review",[]))
     if any(check.get("basis")=="DECLARED_TAG" for check in result["checks"]["checks"].values()):
         gaps.append("REVIEW_DECLARED_FEATURES")
     if result["checks"]["status"] in ("FAIL","REVIEW"):
