@@ -8,7 +8,7 @@ import {spawn,execFile} from 'node:child_process'
 import {clientDigest} from './client-digest.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 
-export const windowsEngine='win64-py31216-node24240-pil1300-r1'
+export const windowsEngine='win64-cq270-r1'
 
 export function pythonCandidates(){
   const base=process.env.DSH_HOME||path.join(homedir(),'.dsh')
@@ -42,9 +42,12 @@ export function nativeEnv(){
   }
   // Native extensions are loaded by the host, outside the installer's environment.
   const appData=process.env.LOCALAPPDATA
-  if(!env.I2P_PYTHON&&process.platform==='win32'&&appData&&path.isAbsolute(appData)){
+  if(process.platform==='win32'&&appData&&path.isAbsolute(appData)){
     const managed=path.join(appData,'Image2Project','Engines',windowsEngine,'python','python.exe')
-    if(disk.existsSync(managed))env.I2P_PYTHON=managed
+    if(disk.existsSync(managed)){
+      env.I2P_PYTHON ||= managed
+      env.I2P_CAD_PYTHON ||= managed
+    }
   }
   return env
 }

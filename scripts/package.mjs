@@ -64,6 +64,7 @@ export async function buildPackages(dist) {
       'set "engine=%LOCALAPPDATA%\\Image2Project\\Engines\\'+windowsEngine+'"\r\n'+
       'if exist "%engine%\\node\\node.exe" set "PATH=%engine%\\node;%PATH%"\r\n'+
       'if not defined I2P_PYTHON if exist "%engine%\\python\\python.exe" set "I2P_PYTHON=%engine%\\python\\python.exe"\r\n'+
+      'if not defined I2P_CAD_PYTHON if exist "%engine%\\python\\python.exe" set "I2P_CAD_PYTHON=%engine%\\python\\python.exe"\r\n'+
       'node "%~dp0skills\\image2project\\scripts\\image2project.mjs" local --open\r\nif errorlevel 1 pause\r\n')
   }
   const standalone = await fresh('image2project-skill')

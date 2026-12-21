@@ -1,6 +1,6 @@
 # Image2Project
 
-Image2Project helps a host agent turn a selected subject in a reference photo into an editable design with production design documents. The host chooses modeling tools, proposes the hidden construction and checks the result against the image. The first detailed workflow covers rigid panels and assemblies. Arbitrary freeform manufacturing documentation remains an MVP goal. Cost, sourcing and actual production are separate from the default design task. Version `0.71.0-alpha.2` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
+Image2Project helps a host agent turn a selected subject in a reference photo into an editable design with production design documents. The host chooses modeling tools, proposes the hidden construction and checks the result against the image. The first detailed workflow covers rigid panels and assemblies. Arbitrary freeform manufacturing documentation remains an MVP goal. Cost, sourcing and actual production are separate from the default design task. Version `0.71.0-alpha.3` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
 
 ## What to commit
 
@@ -8,7 +8,7 @@ Keep only files needed to build, run, maintain or explain the product. Keep pers
 
 ## Connect a desktop agent
 
-On Windows x64, the [preview installer](docs/INSTALL.md#windows-x64-preview) provisions a private runtime after consent. For manual setup use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). For image markup and candidate review, install Pillow 9.1+ in the selected Python environment. Verify the supplied installer against its trusted receipt. After authorization, connect one host. Use the host’s own model selection. The first image-to-design acceptance run targets WorkBuddy with DeepSeek. The example below connects WorkBuddy.
+On Windows x64, the [preview installer](docs/INSTALL.md#windows-x64-preview) provisions a private runtime with CAD, PDF and DXF support after consent. The Windows x64 full ZIP includes the dependencies for offline setup. For manual setup use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). For image markup and candidate review, install Pillow 9.1+ in the selected Python environment. Verify the supplied installer against its trusted receipt. After authorization, connect one host. Use the host’s own model selection. The first image-to-design acceptance run targets WorkBuddy with DeepSeek. The example below connects WorkBuddy.
 
 ~~~sh
 node Image2Project-G44.mjs --verify
@@ -49,7 +49,7 @@ These inputs are synthetic. The 36 catalog entries comprise 17 registered calcul
 
 ## Who does what
 
-The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. The plugin includes [17 local engineering methods](docs/PROJECT-STRUCTURE.md#local-calculations) and their knowledge entries. All layouts come from explicit inputs. For [solid CAD operations](docs/PROJECT-STRUCTURE.md#local-solid-workers) configure a local Python environment with CadQuery. The desktop owns the journal, review orchestration and delivery packaging.
+The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. The plugin includes [17 local engineering methods](docs/PROJECT-STRUCTURE.md#local-calculations) and their knowledge entries. All layouts come from explicit inputs. The Windows x64 kit includes CadQuery for [solid CAD operations](docs/PROJECT-STRUCTURE.md#local-solid-workers). Manual installations need a compatible Python environment. The desktop owns the journal, review orchestration and delivery packaging.
 
 ## Project organization and packaging
 
@@ -61,6 +61,8 @@ npm run build
 npm run verify
 npm run build:installer
 ~~~
+
+For an offline Windows kit, run `python scripts/windows-bundle.py` with Python 3.12 after building. On Windows x64 add `--verify` for a clean installation and CAD check.
 
 The build includes client records and the offline viewer. The live knowledge tab reads the bundled catalog. The desktop build produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/PROJECT-STRUCTURE.md#release-verification) for version changes and artifact verification.
 

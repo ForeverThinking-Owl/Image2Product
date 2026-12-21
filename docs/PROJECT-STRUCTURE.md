@@ -86,7 +86,7 @@ The sliding assembly uses storage_exterior.py for independent exterior members a
 
 ### Local solid workers
 
-Set `I2P_CAD_PYTHON` before connecting the host. The local acceptance environment uses CadQuery 2.8.0, ReportLab 4.4.9 and ezdxf 1.4.5. The installer does not download or execute a service launcher. A missing CAD environment leaves project history and numerical calculations available. On `CHECK_CAD`, inspect the reported failure, interpreter and package integrity.
+The Windows x64 full kit selects a managed Python with CadQuery 2.7.0, ReportLab 4.4.10 and ezdxf 1.4.5. For manual setups set `I2P_CAD_PYTHON` before connecting the host. The installer does not download or execute a service launcher. A missing CAD environment leaves project history and numerical calculations available. On `CHECK_CAD`, inspect the reported failure, interpreter and package integrity.
 
 `solid_cad.py` validates the geometry contract, checks the packaged worker hashes, runs a fixed script with isolated Python in a private temporary directory and reads only the expected bounded files. The 300-second limit applies to each build. Only geometry and view settings enter the worker. CAD never reads the project journal or calls an agent. The worker reimports STEP and checks geometry, volumes and contacts. The desktop checks the measured inventory against the requested parts and the GLB. Review and delivery compare the same measured evidence for profiles. Export timestamps and STEP style identifiers may vary. The delivery manifest binds the actual file bytes. Existing HTTP evidence stays readable without a service.
 

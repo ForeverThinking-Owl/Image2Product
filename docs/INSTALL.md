@@ -2,25 +2,22 @@
 
 Verify the archive SHA-256 against the delivery receipt and extract the complete ZIP. Windows x64 users can start with Install.cmd below. For manual installation on any platform, use Node.js 20+ and Python 3.10+ with SQLite. Automated Codex configuration uses Python 3.11+ for TOML validation.
 
-Install the desktop independently. The numerical methods and knowledge catalog work offline. For STEP, GLB and solid checks set `I2P_CAD_PYTHON` to the absolute interpreter path of a trusted local environment with CadQuery. For PDF and DXF include ReportLab and ezdxf in the same environment. Set it before connecting the host. See [local solid workers](PROJECT-STRUCTURE.md#local-solid-workers).
-
-The connector verifies MCP, storage and numerical readiness. Check `mcp.cad.available` and `mcp.cad.drawings` separately. Missing CAD dependencies leave numerical calculations available. A successful environment check cannot establish that a design has been evaluated.
+The Windows x64 full kit includes CAD and drawing dependencies. For other systems and manual installs, set I2P_CAD_PYTHON to a trusted interpreter with CadQuery, ReportLab and ezdxf before connecting the host. The connector reports solids and drawings separately. Check both in a fresh session.
 
 ## Windows x64 preview
 
-Extract the entire verified desktop ZIP to a new folder. Start Install.cmd as a regular user. Review the network notice, then choose Y to prepare the dependencies. Choose 0 to open the workspace without changing any AI client. To connect an application, run setup again and select only that application. After approval in the host, start a new chat and ask it to open Image2Project. A successful setup check does not establish that the host has loaded the tools.
+1. Download the Windows x64 ZIP. Select Extract All to a short local folder, then open Install.cmd. Keep the offline folder alongside the launcher. The full kit requires no development tools, downloads or administrator installation. Reserve at least 3 GiB of free system disk space in addition to the download.
+2. Press Y to prepare the workspace and CAD components. Wait for the solid-volume check. Choose 0 for a local workspace or choose one application to authorize a connection. Keep the client's own approval prompts enabled.
+3. Reopen the client and ask it to open Image2Project. Ask it to check solids and drawing support and generate a small review design. The model provider may require a network connection even when the engineering tools run offline. No automatic production release is granted.
+4. To add a second client, repeat setup and choose that client. Keep your project folder. Repeating setup verifies and reuses the installed runtime. Existing alpha.2 users should connect each host to the new build. Close applications before switching builds.
 
-The preview uses Windows PowerShell, curl and tar on x64 Windows. It downloads and checks a standalone CPython 3.12.16 distribution from astral-sh/python-build-standalone, the Node 24.24.0 Windows ZIP from nodejs.org and the Pillow 13.0.0 wheel from PyPI. No global PATH edits, developer tools or administrator rights are required by the installer. The download cache and side-by-side runtime live under %LOCALAPPDATA%/Image2Project/Engines. Pi and DeepSeek Harness can discover this interpreter on restart. An explicit Python override in the native host still takes precedence. CAD and PDF/DXF workers remain separate optional dependencies. This preview does not automatically install them.
+For a full offline kit, double-click Check-CAD.cmd after installation. It checks the installed engine and this kit in a temporary workspace. Look for PASS and the latest successful receipt in %LOCALAPPDATA%/Image2Project/CAD-check.json. An older receipt remains on failure. No host configuration or project data is required.
 
-For offline setup, place these exact files in an offline directory alongside Install.cmd on the destination computer. The installer verifies each digest before use. Keep the software licenses with any redistributed components.
+The smaller G44 ZIP is an online bootstrapper. It uses the built-in Windows tar, curl and PowerShell, then downloads CPython 3.12.16, Node 24.24.0 and locked binary wheels from GitHub, nodejs.org and PyPI. It caches verified downloads and resumes on retry. The full ZIP supplies the same inputs locally. A missing or modified offline file stops setup without falling back to a network download. Keep the licenses with the files.
 
-| File | SHA-256 |
-| --- | --- |
-| [CPython](https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz) | 51ce1061f62891598a63d3adefd55d4e6381ac82f2d2dbc7fe352511789831da |
-| [Node](https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip) | 97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc |
-| [Pillow](https://files.pythonhosted.org/packages/ff/cd/73a79ecdc822076002eb24b5e1e4a530b0bb5310fcb6d239abbec877110b/pillow-13.0.0-cp312-cp312-win_amd64.whl) | ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b |
+The runtime lives under %LOCALAPPDATA%/Image2Project/Engines/win64-cq270-r1. Installer-managed hosts use the private Python for both general and CAD work. Explicit native interpreter overrides take precedence. On a digest error check the ZIP and extract it again to a new directory. Preserve any unrecognized installed runtime for review. Do not delete the workspace. Disconnect only the relevant Image2Project entry in the host settings. Keep earlier release directories until all clients have moved.
 
-On a digest error, stop and verify the original ZIP. Move only the affected cache file aside, then retry with a trusted download. If an installed runtime differs, close the clients and preserve that version folder before a fresh install. Do not delete the project workspace. To disconnect, remove only Image2Project from the host's connector or package settings. Review the WorkBuddy skill separately. Keep the runtime until all linked clients have been disconnected. Retain old ZIPs and version directories for recovery.
+For maintainers, run npm run build then python scripts/windows-bundle.py --verify on x64 Windows with Python 3.12. The builder obtains the exact archives in scripts/windows-wheels.sha256 and checks all file digests. It installs the extracted full kit twice in a temporary profile without a user or developer PATH, checks CAD and drawings against the installed plugin and emits a JSON receipt on success. A hosted runner cannot establish physical PC or AI client acceptance. Require a real interactive first-use check before public release.
 
 ## One-click setup
 

@@ -1,6 +1,6 @@
 {
   "name": "image2project",
-  "version": "0.71.0-alpha.2",
+  "version": "0.71.0-alpha.3",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
   "mcpServers": "./mcp.json",
   "skills": "./skills/",
