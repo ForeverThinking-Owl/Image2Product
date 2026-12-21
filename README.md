@@ -1,6 +1,6 @@
 # Image2Project
 
-Image2Project helps a host agent turn a selected subject in a reference photo into an editable design with production design documents. The host chooses modeling tools, proposes the hidden construction and checks the result against the image. The first detailed workflow covers rigid panels and assemblies. Arbitrary freeform manufacturing documentation remains an MVP goal. Cost, sourcing and actual production are separate from the default design task. Version `0.68.0-alpha.1` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
+Image2Project helps a host agent turn a selected subject in a reference photo into an editable design with production design documents. The host chooses modeling tools, proposes the hidden construction and checks the result against the image. The first detailed workflow covers rigid panels and assemblies. Arbitrary freeform manufacturing documentation remains an MVP goal. Cost, sourcing and actual production are separate from the default design task. Version `0.69.0-alpha.1` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
 
 ## What to commit
 
@@ -22,7 +22,7 @@ Respond to any trust prompt in the host. Start a new session if needed. Ask the 
 1. Use host vision to select the subject, preserve its source and define the features, use and constraints that matter. Propose the construction and only ask for decisive missing requirements.
 2. Call i2p_project_start with {"brief":"Design a reading lamp","request_id":"lamp-01"}. All new projects use the same [workspace](docs/WORKSPACE.md#open-designs). No layout or Product IR is required. Choose a modeling tool, save editable source and capture a mesh via i2p_project_continue.
 3. Use i2p_observe to inspect geometry and i2p_record to bind conditional calculations to a revision. Modify the source, regenerate, compare and recalculate. A mesh alone cannot identify a load path or machining intent.
-4. For supported panels use i2p_artifact with panel.analyze for [production design documents](docs/WORKSPACE.md#production-design-files). Report the actual files, remaining engineering gaps and inspection requirements separately. No approval, procurement, machine operation or physical verification follows from generating drawings.
+4. Use i2p_project_continue with rebuild and panel.analyze or profile.design to regenerate [production design documents](docs/WORKSPACE.md#production-design-files). Report the actual files, remaining engineering gaps and inspection requirements separately. No approval, procurement, machine operation or physical verification follows from generating drawings.
 
 ### Standalone engineering
 
@@ -45,7 +45,7 @@ study = engineering.analyze_panel(example)
 print(study["report"]["status"])
 ~~~
 
-These inputs are synthetic. The 35 catalog entries comprise 17 registered calculations, eight additional mechanics, assembly and tolerance operations, eight views of the shared panel solver and two CAD jobs. The SDK exposes optional Product IR via analyze_panel. Panel estimates require an explicit request. The host owns all decisions about the relevance of the calculation and its assumptions.
+These inputs are synthetic. The 36 catalog entries comprise 17 registered calculations, eight additional mechanics, assembly and tolerance operations, eight views of the shared panel solver, profile design and two CAD jobs. The SDK exposes optional Product IR via analyze_panel. Panel estimates require an explicit request. The host owns all decisions about the relevance of the calculation and its assumptions.
 
 ## Who does what
 

@@ -30,7 +30,7 @@ PANEL = {
     "panel.quality": ("quality", "criteria"),
 }
 CAD = ("cad.panel", "cad.profile")
-NAMES = sorted([*calculations.METHODS, *MECHANICS, *PANEL, *CAD])
+NAMES = sorted([*calculations.METHODS, *MECHANICS, *PANEL, *CAD, "profile.design"])
 LIMITS = {
     "geometry.face_contacts": {"parts": (1,16)},
     "geometry.box_motion": {"boxes": (2,16)},
@@ -57,6 +57,7 @@ TAGS = {
     "mechanics.beam":"梁挠度 剪切","mechanics.structural_stiffness":"刚度",
     "mechanics.structural_load":"受力 载荷","mechanics.vertical_strength":"立柱强度",
     "mechanics.rigid_stability":"稳定性","assembly.pose":"装配姿态","assembly.motion":"装配运动",
+    "profile.design":"异形零件加工图 榫卯 圆榫 连接 mortise tenon dowel joint machining profile drawings DXF STEP GLB",
     "tolerance.linear_chain":"公差链","cad.panel":"板件 STEP GLB","cad.profile":"轮廓 STEP GLB",
 }
 HERE = Path(__file__).resolve().parent
@@ -135,7 +136,15 @@ def describe(name):
         schema["required"] = ["band_mm"]
         schema["anyOf"] = [dict(required=["members"]),dict(required=[
             "width_mm","depth_mm","height_mm","thickness_mm","top","bottom","sides","back_mm","dividers"])]
-        scope = "Use a complete layout or explicit members. Shared panel solver. Trial sheets are provisional. Pricing only for panel.cost, cutting.estimate, an explicit cost objective or a budget. Use i2p_artifact with panel.analyze for design files."
+        scope = "Use a complete layout or explicit members. Shared panel solver. Trial sheets are provisional. Pricing only for panel.cost, cutting.estimate, an explicit cost objective or a budget. Use rebuild with panel.analyze for design files."
+    elif name=="profile.design":
+        schema["required"] = ["parts","connections"]
+        props["parts"] = dict(type="object",minProperties=1,maxProperties=64,additionalProperties=dict(
+            type="object",required=["id","axes","size_mm","origin_mm","profile","material","process","role"],
+            description="Right-handed local axes in world XYZ. Profile type box, cylinder, polygon, bezier or shell. Optional features (IDs) and machining (hole, slot, mortise, tenon)."))
+        props["connections"] = dict(type="object",maxProperties=128,additionalProperties=dict(
+            type="object",required=["id","method","parts"],description="contact, datum with fit, mortise_tenon or dowel. Anchor XY on first local Z face. See example for joint tolerances."))
+        scope = "Local CAD required. Check nominal fit and declared motion. Use rebuild with profile.design to capture sources and generate part drawings."
     elif name in MECHANICS:
         scope = "Bounded mechanical model. Keep exact decimal inputs as strings where shown. Preserve all applicability and missing-input decisions."
     elif name in CAD:
@@ -274,7 +283,10 @@ def receipt(name,inputs):
     if name in calculations.METHODS:
         return calculations.receipt(name,inputs)
     data = decode(encode(inputs))
-    if name in MECHANICS:
+    if name=="profile.design":
+        from profile_design import evaluate
+        result = evaluate(data)[3]
+    elif name in MECHANICS:
         result = MECHANICS[name](data)
     elif name in PANEL:
         result = _panel(name,data)

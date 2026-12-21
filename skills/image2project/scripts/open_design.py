@@ -59,7 +59,7 @@ def relative(name):
 
 
 def capture_package(folder,meta,stage,row,budget):
-    """Only attach a locally generated panel package to its exact inputs and display mesh."""
+    """Only attach a locally generated document package to its exact inputs and display mesh."""
     model = row["model"]
     if not re.fullmatch(r"cad-[0-9a-f]{24}/model[.]glb",model):
         return
@@ -78,14 +78,17 @@ def capture_package(folder,meta,stage,row,budget):
     dest = directory(stage,"documents",True)
     for name,pin in hashes.items():
         require(len(relative(name))==1 and is_digest(pin),"INVALID_PACKAGE_FILENAME")
-        data = read(source/name,pin,limit=budget)
+        data = read(source/name,pin,limit=min(budget,64*1024*1024))
         budget -= len(data)
         atomic(dest/name,data)
     atomic(dest/"receipt.json",receipt)
     row["package_sha256"] = sha(receipt)
+    if "parts.json" in hashes:
+        row["method"] = manifest["method"]
+        return decode(read(dest/"parts.json",hashes["parts.json"]))
 
 
-def package_summary(saved,row):
+def package_summary(saved,row,*,assets=None,prefix=""):
     if not row.get("package_sha256"):
         return None
     try:
@@ -95,16 +98,24 @@ def package_summary(saved,row):
         for name,pin in checks.items():
             require(len(relative(name))==1)
             read(folder/name,pin)
-        return dict(status=decode(read(folder/"status.json",checks["status.json"]))["status"],
-                    index=str(folder/"index.html"),files=len(checks),scope=manifest["scope"])
+        status = decode(read(folder/"status.json",checks["status.json"]))["status"]
+        require("index.html" in checks and status["production_release"]=="NONE","INVALID_DOCUMENT_PACKAGE")
+        if assets is not None:
+            assets.update({prefix+"files/"+k:(folder/k,pin) for k,pin in checks.items()})
+        return dict(status=status,index=str(folder/"index.html"),files=len(checks),scope=manifest["scope"])
     except (ValueError,KeyError,TypeError,OSError):
         return dict(error="INVALID_DOCUMENT_PACKAGE")
 
 
 def capture(folder,meta,doc,args):
     from open_mesh import preview, MAX_BYTES
-    spec = args["design_result"]
-    require(set(spec)<={"source","model","tool","unit","include","assets","note"} and
+    generated = None
+    if "rebuild" in args:
+        from design_rebuild import prepare
+        spec,generated,package,receipt = prepare(folder,meta,doc,args)
+    else:
+        spec = args["design_result"]
+    require(set(spec)<={"source","model","tool","unit","include","assets","note","parts"} and
             {"source","model"}<=spec.keys(),"SOURCE_AND_MODEL_REQUIRED")
     for field,limit in (("tool",80),("note",500)):
         value = spec.get(field,"")
@@ -135,10 +146,15 @@ def capture(folder,meta,doc,args):
             key = area+"/"+name
             require(key.casefold() not in seen,"DUPLICATE_FILE")
             seen.add(key.casefold())
-            parent = directory(folder,area)
-            for part in parts[:-1]:
-                parent = directory(parent,part)
-            raw = read(parent/parts[-1],limit=min(budget,MAX_BYTES if area=="outputs" else 64*1024*1024))
+            limit = min(budget,MAX_BYTES if area=="outputs" else 64*1024*1024)
+            if generated is None:
+                parent = directory(folder,area)
+                for part in parts[:-1]:
+                    parent = directory(parent,part)
+                raw = read(parent/parts[-1],limit=limit)
+            else:
+                raw = generated[key]
+                require(len(raw)<=limit,"GENERATED_FILE_LIMIT")
             require(raw,"EMPTY_INPUT")
             budget -= len(raw)
             target = stage/key
@@ -147,10 +163,22 @@ def capture(folder,meta,doc,args):
                 f.write(raw)
             record["files"][key] = sha(raw)
             if area=="outputs":
-                page,observed,thumb = preview(model,raw,unit,dict(model=model,tool=record["tool"],revision=number,project_id=doc["project_id"]))
-                record.update(observed=observed,thumbnail=thumb,preview_sha256=sha(page))
-                atomic(stage/"preview.html",page)
-        capture_package(folder,meta,stage,record,budget)
+                mesh_data = raw
+        if generated is not None:
+            from design_rebuild import attach
+            attach(stage,record,package,receipt,budget)
+            linked = spec["parts"]
+        else:
+            linked = capture_package(folder,meta,stage,record,budget)
+            require(linked is None or "parts" not in spec,"USE_GENERATED_PART_MAP")
+        meta_parts = decode(encode(spec.get("parts",{}) if linked is None else linked))
+        require(type(meta_parts) is dict,"INVALID_PART_MAP")
+        page,observed,thumb = preview(model,mesh_data,unit,dict(model=model,tool=record["tool"],revision=number,
+            project_id=doc["project_id"]),meta_parts,linked is not None)
+        if meta_parts:
+            record.update(parts=meta_parts,part_basis="CHECKED_CAD" if linked is not None else "HOST_DECLARED")
+        record.update(observed=observed,thumbnail=thumb,preview_sha256=sha(page))
+        atomic(stage/"preview.html",page)
         manifest = encode(record)
         require(len(manifest)<=512*1024,"MANIFEST_LIMIT")
         atomic(stage/"manifest.json",manifest)
@@ -171,13 +199,17 @@ def summary(doc):
 def describe(folder,meta,doc,history=False):
     result = dict(summary(doc),ok=True,folder=str(folder),brief=doc["brief"],
                   guide=dict(resume=dict(project_id=doc["project_id"],expected_revision=doc["revision"])),
-                  instruction="Author or edit in design with your own tools. Export a static GLB (metres), STL or triangulated OBJ (give unit) in outputs. Continue with guide.resume, a fresh request_id and design_result containing source and model relative to their folders. Observe via guide.resume and observation {operation: summary, ray, measure, section, compare or selection}. After authorized changes regenerate, capture and remeasure. No code runs here.",
+                  instruction="Author or edit in design with your own tools. Export a static GLB (metres), STL or triangulated OBJ (give unit) in outputs. Continue with guide.resume, a fresh request_id and design_result containing source and model relative to their folders. For a production design send rebuild with method and inputs or changes to the previous recipe. Observe via guide.resume and observation {operation: summary, ray, measure, section, compare or selection}. After authorized changes regenerate, capture and remeasure. No code runs here.",
                   **{area:str(directory(folder,area)) for area in AREAS})
     for saved,row in versions(meta,doc):
         item = {key:row[key] for key in ("revision","tool","source","model","unit","observed","note","created")}
         item.update(revision_sha256=saved.name,preview=str(saved/"preview.html"),
                     source_sha256=row["files"]["design/"+row["source"]],
                     model_sha256=row["files"]["outputs/"+row["model"]],snapshot=str(saved))
+        if row.get("parts"):
+            item.update(parts=row["parts"],part_basis=row["part_basis"])
+        if row.get("method"):
+            item["method"] = row["method"]
         if row.get("package_sha256"):
             item["documents"] = package_summary(saved,row)
             if saved.name==doc["head"] and "status" in item["documents"]:
@@ -193,6 +225,15 @@ def describe(folder,meta,doc,history=False):
     if history:
         result.setdefault("history",[])
     return result
+
+
+def part_changes(old,new):
+    shared = sorted(old.keys() & new.keys())
+    return dict(added=sorted(new.keys()-old.keys()),removed=sorted(old.keys()-new.keys()),
+                geometry=[k for k in shared if old[k]["mesh_sha256"]!=new[k]["mesh_sha256"]],
+                reassigned=[k for k in shared if sorted(old[k]["meshes"])!=sorted(new[k]["meshes"])],
+                metadata=[k for k in shared if any(old[k].get(f)!=new[k].get(f)
+                          for f in ("material","process","role","features","connections","definition_sha256"))])
 
 
 def observe(meta,doc,args,share=False):
@@ -229,6 +270,20 @@ def observe(meta,doc,args,share=False):
     current = snapshot(saved,row)
     base = snapshot(*found[base_number]) if base_number else None
     result = query(current,spec,base)
+    parts = row.get("parts",{})
+    owners = {m:k for k,p in parts.items() for m in p["meshes"]}
+    if parts and spec["operation"]=="summary":
+        result.update(parts=parts,part_basis=row["part_basis"])
+        for mesh in result["meshes"]:
+            mesh["part"] = owners.get(mesh["id"])
+    if parts:
+        for hit in result.get("hits",[]):
+            hit["part"] = owners.get(hit["pick"]["mesh"])
+        for point in result.get("points",[]):
+            point["part"] = owners.get(point["mesh"])
+    if base_number:
+        previous = found[base_number][1].get("parts",{})
+        result["part_changes"] = part_changes(previous,parts)
     for hit in result.get("hits",[]):
         hit["pick"]["revision_sha256"] = saved.name
     if share:
@@ -241,7 +296,9 @@ def observe(meta,doc,args,share=False):
             atomic(shared,body)
     if base_number:
         result.update(base_revision=base_number,base_sha256=found[base_number][0].name)
-    return dict(ok=True,project_id=doc["project_id"],revision=doc["revision"],engineering_status="NOT_EVALUATED",
+    package = package_summary(saved,row) or {}
+    return dict(ok=True,project_id=doc["project_id"],revision=doc["revision"],
+                engineering_status=package.get("status",{}).get("engineering","NOT_EVALUATED"),
                 production_release="NONE",guide=dict(resume=dict(project_id=doc["project_id"],expected_revision=doc["revision"])),
                 observation=dict(revision=revision,revision_sha256=saved.name,model_sha256=row["files"]["outputs/"+row["model"]],
                                  operation=spec["operation"],frame="exported XYZ mm",**result),
@@ -301,13 +358,14 @@ def run(root,start,args,migration=None):
     folder,meta,doc = load(root,key)
     if "observation" in args:
         return observe(meta,doc,args)
-    if "design_result" not in args:
+    if not {"design_result","rebuild"} & args.keys():
         reply = args.get("reply","").strip().lower()
         require(set(args)<={"project_id","expected_revision","reply"} and reply in ("","resume","history"),
                 "OPEN_PROJECT_USE_DESIGN_RESULT_RESUME_OR_HISTORY")
         require(args.get("expected_revision",doc["revision"])==doc["revision"],"STALE_REVISION")
         return describe(folder,meta,doc,reply=="history")
-    require(set(args)<={"project_id","expected_revision","request_id","design_result"},"INVALID_OPEN_EDIT")
+    require(set(args)<={"project_id","expected_revision","request_id","design_result","rebuild"}
+            and ("rebuild" not in args or token and "design_result" not in args),"INVALID_OPEN_EDIT")
     with project_lock(meta/"lock"):
         folder,meta,doc = load(root,key)
         if token:
@@ -332,7 +390,7 @@ def live_preview(root,key):
             model = row["model"]
             raw = read((saved/"outputs").joinpath(*relative(model)),row["files"]["outputs/"+model],limit=MAX_BYTES)
             return preview(model,raw,row["unit"],dict(project_id=project,model=model,
-                           revision=row["revision"],tool=row["tool"]))[0]
+                           revision=row["revision"],tool=row["tool"]),row.get("parts"),True,live=True)[0]
     raise ValueError("UNKNOWN_REVISION")
 
 
@@ -349,10 +407,11 @@ def workspace(root,key,labels):
             evidence = records(meta,saved.name)
         except (ValueError,OSError):
             evidence = None
-        project["versions"].append(dict(evidence=evidence,documents=package_summary(saved,row),number=row["revision"],key=prefix,created=row["created"],
-            open_design=True,tool=row["tool"],model=row["model"],source=row["source"],note=row["note"],
+        package = package_summary(saved,row,assets=files,prefix=prefix)
+        project["versions"].append(dict(evidence=evidence,documents=package,number=row["revision"],key=prefix,created=row["created"],
+            open_design=True,parts=row.get("parts",{}),tool=row["tool"],model=row["model"],source=row["source"],note=row["note"],
             observed=row["observed"],thumbnail=row["thumbnail"],snapshot=str(saved),inputs=list(row["files"]),
-            counts=dict(parts=0),files=[]))
+            counts=dict(parts=len(row.get("parts",{}))),files=[]))
     if not project["versions"]:
         project["versions"].append(dict(number=0,created=doc["created"],open_design=True,
                                         inputs=[],counts=dict(parts=0),files=[]))

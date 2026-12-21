@@ -87,6 +87,28 @@ Axis extents are world bounds. For point distances use a picks array of two revi
 
 Use panel.analyze for a complete panel review or panel.parts, panel.connections, panel.structure, panel.materials, panel.assembly and panel.quality for focused results. Use the example from i2p_discover or provide band_mm and up to 16 explicit members with id, origin_mm, size_mm and normal. For physical nesting specify stock.source and stock.options, including material, thickness, dimensions, grain and available count. The default YIELD policy ignores supplied prices and rates. Trial formats remain provisional. Only use panel.cost, cutting.estimate, a budget or a cost objective when requested. Set cutting.objective to COST for price-based layout selection.
 
+### Parts and connections
+
+For an external model, capture the source and mesh, then inspect the mesh IDs in i2p_observe summary. On capture use design_result.parts to assign one or more meshes per stable part. For example, `{"Leaf":{"meshes":["M001"],"role":"Door","material":"Oak","process":"Mill","features":["arched_top"]}}`. Supply the mapping again after each export. Unassigned meshes remain unclassified. Summary, ray hits and measurements expose the mapping. Use a part ID as an i2p_record target and geometry_inputs mesh to measure its combined world extent. Compare separates changes in geometry, mesh assignment and part metadata. An external assignment is a host declaration and supplies no machining geometry.
+
+For extruded profiles use i2p_discover with method profile.design, then i2p_compute with the complete inputs for a CAD preflight. Each part has a stable ID, local right-handed unit axes, world origin, size in mm, role, material, process and profile. Use box, cylinder, polygon (points_mm), bezier (closed normalized cubic path, 3n+1 points) or shell (center_mm, outer_radius_mm, wall_mm and sweep_deg). List manual holes, slots, mortises and retained tenons under machining. Place cuts in local XY on z_min or z_max. Use the same XY axes for both sides.
+
+Use contact for physical contact and datum for explicit fit points and optional frames. For mortise_tenon or dowel name two parts and their coplanar, opposed local Z faces. Specify one anchor_mm on the first face. Rectangular size_mm follows the first part, with parallel or swapped mating axes. A dowel has diameter_mm, material and two engagement depths. Side and bottom gaps allow twice the stated bilateral tolerance for opposed surfaces. The preflight checks nominal solids and declared motion samples. Review material strength, fastener retention, corner radii, tool access and assembly separately.
+
+### Rebuild a revision
+
+Use i2p_project_continue with guide.resume, a fresh request_id and rebuild. On the first call provide method (profile.design or panel.analyze) and inputs, or source naming a JSON file under design. Optional assets names additional files in assets. Existing captured references remain pinned. An edited working file takes effect only on an explicit source request.
+
+For example, after building the profile.design example, send the following rebuild value to move and resize the joint. Objects merge by key, arrays replace whole lists and null removes a field.
+
+~~~json
+{"changes":{"connections":{"Tab":{"anchor_mm":[55,72],"size_mm":[30,10]}}}}
+~~~
+
+A patch uses the verified previous inputs. A failed build preserves the previous revision. A successful build binds the new editable inputs, STEP, GLB, part map and documents by hash. Compare the two revisions, inspect completion and remeasure affected checks. Old evidence remains historical. Profile packages include part PDF/SVG, local 1:1 DXF by face and operation, sections, BOM, operations, connection clearances and an inspection plan. Tenons represent retained material. Check the minimum blank thickness before allowing for processing. Verify tolerances before fabrication. No output authorizes machine execution.
+
+### Separate trial packages
+
 With a local CAD and drawing environment, call i2p_artifact with project_id, expected_revision, method panel.analyze and the same inputs. Open the returned index locally. The package includes the editable input, optional Product IR, calculation record, STEP, GLB, PDF, applicable DXF, BOM, stock plan, fabrication operations, assembly sequence and inspection plan. Check remaining issues in engineering.json and status.json. A design package describes the explicit panel model, including proposed stock and hardware. The plugin cannot infer a fabrication plan for arbitrary imported meshes.
 
 To save this generated design as a new revision, copy inputs.json unchanged to design and capture it as source with the outputs-relative cad-…/model.glb. The current project, parent revision, original inputs and GLB must match before the package is attached. A verified copy lives under the snapshot's documents directory. Later revisions do not inherit it. A complete file inventory does not imply completed engineering, specimen acceptance or machine authorization.

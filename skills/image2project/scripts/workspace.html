@@ -6,7 +6,7 @@
 <style>
 /*workspace.css*/
 </style></head><body>
-<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.68.0-alpha.1</small></div></aside>
+<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.69.0-alpha.1</small></div></aside>
 <main><header></header><div id="notice"></div><div id="view"></div></main>
 <dialog><div class="row"><h3 id="filename"></h3><button class="btn" id="close" aria-label="Close">×</button></div><div id="content" class="scroll"></div></dialog>
 <!--LANGUAGE-->
@@ -129,9 +129,16 @@ function openPage(p,v){
  if(v.documents?.error)html+='<p class="danger">'+t('Design files failed verification','设计资料完整性检查失败')+'</p>'
  if(v.documents?.status){
    const s=v.documents.status
-   html+='<h3>'+t('Panel design files','板式设计资料')+' · '+v.documents.files+'</h3>'+pathline(v.documents.index)
-   html+='<p>'+t('Drawings and production files','图纸与生产资料')+' · '+esc(s.manufacturing_documents)+' · '+t('Assembly','装配')+' · '+esc(s.assembly)+' · '+t('Inspection plan','检验计划')+' · '+esc(s.inspection_plan)+'</p><p>'+t('Design only. Production is unauthorized.','仅供设计评估，未授权生产。')+'</p>'
+   html+='<h3>'+(v.documents.scope==='PROFILE_DESIGN_ONLY'?t('Profile drawings','异形零件加工图'):t('Panel design files','板式设计资料'))+' · '+v.documents.files+'</h3>'
+   html+='<div class="row">'+anchor(v,'index.html','btn primary',t('Design files','设计资料')+' ↗')+
+     anchor(v,'drawings.pdf','btn',t('Drawings','加工图')+' PDF')+anchor(v,'bom.csv','btn',t('Parts list','零件清单'))+'</div>'+pathline(v.documents.index)
+   html+='<p>'+t('Drawings and production files','图纸与生产资料')+' · '+esc(s.manufacturing_documents)+' · '+t('Assembly','装配')+' · '+esc(s.assembly||s.assembly_documents)+' · '+t('Inspection plan','检验计划')+' · '+esc(s.inspection_plan)+'</p><p>'+t('Design only. Production is unauthorized.','仅供设计评估，未授权生产。')+'</p>'
  }
+ const parts=Object.entries(v.parts||{})
+ if(parts.length)html+='<details><summary>'+t('Parts','关联零件')+' · '+parts.length+'</summary>'+parts.map(([key,r])=>
+   '<p><strong>'+esc(key)+' · '+esc(r.role)+'</strong> '+
+   (v.documents?.status&&r.drawing?anchor(v,r.drawing+'.svg','btn',esc(r.drawing)+' ↗')+anchor(v,r.drawing+'.dxf','btn','DXF'):'')+
+   '<br>'+[r.material,r.process,...(r.features||[]),...(r.connections||[]),...r.meshes].filter(Boolean).map(x=>esc(x)).join(' · ')+'</p>').join('')+'</details>'
  if(v.evidence===null)html+='<p class="danger">'+t('Cannot read calculation index','无法读取计算索引')+'</p>'
  else if(Object.keys(v.evidence||{}).length)html+='<details><summary>'+t('Calculations · ','关联计算 · ')+Object.keys(v.evidence).length+
    (rev?t(' · Historical',' · 历史版本'):'')+'</summary>'+Object.entries(v.evidence).map(([key,r])=>'<p>'+esc(key)+' · '+esc(r.method)+' · '+esc(r.id.slice(0,12))+'</p>').join('')+'</details>'

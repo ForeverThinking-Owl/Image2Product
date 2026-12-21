@@ -125,10 +125,47 @@ def parse(model,raw,unit):
     return meshes,rows,observed
 
 
-def preview(model,raw,unit,info):
+def bind_parts(parts,meshes,rows,generated):
+    from mesh_observation import triangles
+    from profile_design import identifier, part_spec
+    from hashlib import sha256
+    require(isinstance(parts,dict) and len(parts)<=512,"INVALID_PART_MAP")
+    by_id = {row["id"]:row for row in rows}
+    claimed = set()
+    for key,part in parts.items():
+        identifier(key)
+        require(type(part) is dict and (generated or set(part)<={"meshes","material","role","process","features"}),
+                "INVALID_PART_METADATA")
+        part_spec(part)
+        group = part["meshes"]
+        require(type(group) is list and 1<=len(group)<=512,"INVALID_PART_MESHES")
+        for mesh in group:
+            require(mesh in meshes and mesh not in claimed,"UNKNOWN_OR_DUPLICATE_MESH")
+            claimed.add(mesh)
+            by_id[mesh].update(part=key,role=part["role"],material=part["material"])
+        # Stable under reordering of exporter groups and triangles.
+        faces = triangles({m:meshes[m] for m in group})
+        digest = sha256()
+        for face in sorted(faces):
+            digest.update(face)
+            digest.update(struct.pack("<I",faces[face]))
+        part["mesh_sha256"] = digest.hexdigest()
+    if generated:
+        require(claimed==meshes.keys(),"INCOMPLETE_GENERATED_PART_MAP")
+
+
+def preview(model,raw,unit,info,parts=None,generated=False,*,live=False):
     from review_view import I18N
     from mesh_observation import properties
     meshes,rows,observed = parse(model,raw,unit)
+    if live:
+        owners = {m:k for k,p in (parts or {}).items() for m in p["meshes"]}
+        for row in rows:
+            if row["id"] in owners:
+                key = owners[row["id"]]
+                row.update(part=key,role=parts[key]["role"],material=parts[key]["material"])
+    elif parts is not None:
+        bind_parts(parts,meshes,rows,generated)
     for row in rows:
         row.update(properties(meshes[row["id"]]))
     count,box = observed["triangle_count"],observed["bounds_mm"]

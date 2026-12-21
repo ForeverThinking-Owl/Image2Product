@@ -20,12 +20,13 @@ def current(root,args):
     return folder,meta,doc
 
 
-def measured(meshes,observed,binding,targets):
+def measured(meshes,observed,binding,targets,parts):
     from mesh_observation import measure
     require(type(binding) is dict,"INVALID_GEOMETRY_BINDING")
     if set(binding)=={"picks"}:
         points = binding["picks"]
-        require(len(points)==2 and all(p["mesh"] in targets for p in points),"EXPECTED_TWO_TARGET_PICKS")
+        allowed = {m for k in targets for m in parts.get(k,{}).get("meshes",[k])}
+        require(len(points)==2 and all(p["mesh"] in allowed for p in points),"EXPECTED_TWO_TARGET_PICKS")
         return measure(meshes,points)["distance_mm"]
     require(set(binding)=={"mesh","axis"} and binding["mesh"] in targets and
             binding["axis"] in ("x","y","z"),"INVALID_EXTENT_BINDING")
@@ -34,7 +35,7 @@ def measured(meshes,observed,binding,targets):
     if key=="model":
         return observed["dimensions_mm"][i]
     from open_mesh import bounds
-    box = bounds(p for triangle in meshes[key] for p in triangle)
+    box = bounds(p for name in parts.get(key,{}).get("meshes",[key]) for triangle in meshes[name] for p in triangle)
     return box[i+3]-box[i]
 
 
@@ -84,10 +85,11 @@ def record(root,args):
         return dict(result,id=ref["id"],record=body)
     require(action=="save" and set(args)<=common|{"slot","method","targets","inputs","inputs_origin",
             "geometry_inputs","previous_id"},"INVALID_EVIDENCE_WRITE")
+    parts = row.get("parts",{})
     slot,targets,method = args["slot"],args["targets"],args["method"]
     require(isinstance(slot,str) and slot.isprintable() and 1<=len(slot)<=160,"INVALID_EVIDENCE_SLOT")
     require(isinstance(targets,list) and 1<=len(targets)<=512 and len(set(targets))==len(targets)
-            and all(t=="model" or t in meshes for t in targets),"UNKNOWN_TARGET")
+            and all(t=="model" or t in meshes or t in parts for t in targets),"UNKNOWN_TARGET")
     inputs,origins = args["inputs"].copy(),args.get("inputs_origin",{}).copy()
     require(isinstance(inputs,dict) and isinstance(origins,dict) and set(origins)==set(inputs)
             and all(v in ("assumption","user_requirement","material_catalog","host_proposal","external_measurement")
@@ -98,9 +100,9 @@ def record(root,args):
         require(isinstance(binding,dict),"INVALID_GEOMETRY_BINDING")
         require(name.endswith("_mm") and (method in calculations.METHODS or method in toolbox.PANEL) and
                 all(p.get("revision_sha256")==pin for p in binding.get("picks",[])),"INVALID_OR_STALE_MEASUREMENT")
-        inputs[name] = measured(meshes,observed,binding,targets)
+        inputs[name] = measured(meshes,observed,binding,targets,parts)
         origins[name] = "measured_geometry"
-    require(method not in toolbox.CAD,"USE_ARTIFACT_FOR_CAD")
+    require(method!="profile.design" and method not in toolbox.CAD,"USE_ARTIFACT_FOR_CAD")
     receipt = toolbox.receipt(method,inputs)
     evidence = dict(result,slot=slot,targets=targets,inputs=inputs,inputs_origin=origins,geometry_inputs=geometry,
                     model_sha256=row["files"]["outputs/"+row["model"]],receipt=receipt,
@@ -129,17 +131,16 @@ def artifact(root,args):
     """Publish only known CAD worker outputs in a new, project-local export folder."""
     require(set(args)=={"project_id","expected_revision","method","inputs"},"INVALID_ARTIFACT_REQUEST")
     folder,meta,doc = current(root,args)
-    scope = "CAD_INPUT_ONLY"
-    if args["method"]=="panel.analyze":
-        from production_design import documents
-        report,files,proof = documents(args["inputs"],doc["project_id"],doc["revision"],doc["head"])
-        scope = "PANEL_DESIGN_ONLY"
+    from design_rebuild import generate, METHODS
+    if args["method"] in METHODS:
+        report,files,proof,receipt = generate(args["method"],args["inputs"],doc,doc["revision"])
     else:
         report,files,proof = toolbox.cad(args["method"],args["inputs"])
-    index = {name:sha(raw) for name,raw in files.items()}
-    receipt = dict(method=args["method"],input_sha256=sha(encode(args["inputs"])),artifacts=index,
-                   project_id=doc["project_id"],revision=doc["revision"],revision_sha256=doc["head"],
-                   scope=scope,production_release="NONE",machine_execution="DISABLED")
+        receipt = dict(method=args["method"],input_sha256=sha(encode(args["inputs"])),
+                       artifacts={name:sha(raw) for name,raw in files.items()},
+                       project_id=doc["project_id"],revision=doc["revision"],revision_sha256=doc["head"],
+                       scope="CAD_INPUT_ONLY",production_release="NONE",machine_execution="DISABLED")
+    index = receipt["artifacts"]
     with project_lock(meta/"lock"):
         current(root,args)
         outputs = directory(folder,"outputs")
@@ -157,7 +158,7 @@ def artifact(root,args):
                 read(dest/"receipt.json",sha(encode(receipt)))
             else:
                 stage.rename(dest)
-            if scope=="PANEL_DESIGN_ONLY":
+            if args["method"] in METHODS:
                 atomic(directory(meta,"packages",True)/dest.name,encode(receipt))
     return dict(receipt,folder=str(dest),measurements=proof["measurements"],report=report,
                 index=str(dest/"index.html") if "index.html" in files else None)

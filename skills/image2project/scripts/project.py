@@ -52,6 +52,10 @@ def recent(args):
             if open_design.is_open(ROOT,entry.name):
                 _,meta,doc = open_design.load(ROOT,entry.name)
                 row = open_design.summary(doc)
+                if doc["head"]:
+                    saved,record = next(open_design.versions(meta,doc))
+                    package = open_design.package_summary(saved,record) or {}
+                    row["engineering_status"] = package.get("status",{}).get("engineering","NOT_EVALUATED")
                 stamp = meta/"project.json"
             else:
                 store = Journal(ROOT,entry.name)
@@ -115,7 +119,7 @@ def run(start,args,node):
         return recent(args)
     if start or open_design.is_open(ROOT,args.get("project_id")):
         return open_design.run(ROOT,start,args)
-    require("design_result" not in args and "observation" not in args,"DESIGN_PROJECT_REQUIRED")
+    require("design_result" not in args and "observation" not in args and "rebuild" not in args,"DESIGN_PROJECT_REQUIRED")
     require(args.get("expected_revision",1)>0,"INVALID_REVISION")
     check = args.get("project_id")=="environment"
     from session import Session

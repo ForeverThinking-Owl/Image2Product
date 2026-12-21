@@ -140,6 +140,19 @@
           "additionalProperties": true,
           "description": "Optional explicit user values from the project vocabulary. Use null to remove a value. Supply sourced drawing_tolerances for dimensional callouts. Use sourced workshop for panel setup studies only. Use sourced inspection_limits for band, finished edge, slot, radius and countersink opening. Use installation for sourced precedence, entry sides, workspace, fixtures and driver envelopes. Use stock, cutting, rates and inspected remnants for sheet planning and direct costs."
         },
+        "rebuild": {
+          "type": "object",
+          "description": "Regenerate source, CAD, drawings and schedules atomically. Supply method and inputs for a new design, or changes as an object merge patch on the last generated source. Arrays replace whole lists. A source instead of inputs reads a local JSON file in design. Requires request_id.",
+          "additionalProperties": false,
+          "properties": {
+            "method": {"type":"string","enum":["panel.analyze","profile.design"]},
+            "inputs": {"type":"object"},
+            "changes": {"type":"object"},
+            "source": {"type":"string","maxLength":180},
+            "assets": {"type":"array","maxItems":64,"items":{"type":"string"},"description":"Additional reference files under assets. Previous captured references stay pinned."}
+          },
+          "oneOf": [{"required":["inputs"]},{"required":["changes"]},{"required":["source"]}]
+        },
         "design_result": {
           "type": "object",
           "additionalProperties": false,
@@ -171,6 +184,11 @@
                 "m",
                 "in"
               ]
+            },
+            "parts": {
+              "type":"object",
+              "description":"Optional stable part IDs to {meshes:[M001],role,material,process,features:[feature IDs]}. Each mesh belongs to at most one part. Declare again after editing.",
+              "additionalProperties":{"type":"object","required":["meshes","role","material","process"]}
             },
             "include": {
               "type": "array",

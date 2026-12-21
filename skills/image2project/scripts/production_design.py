@@ -73,6 +73,18 @@ def documents(inputs, project_id, revision, head):
                 | project_instructions.FILES | project_quality.FILES)
     require(expected<=files.keys() and all(files[k] for k in expected),"INCOMPLETE_DESIGN_DOCUMENTS")
     files.update({"design.json":encode(doc),"inputs.json":encode(inputs),"engineering.json":encode(review)})
+    parts = {}
+    for i,entry in enumerate(reversed(decode(files["geometry.json"])["members"]),1):
+        key = entry["instance"]
+        if entry.get("role")=="FITTING":
+            key = entry["id"]
+            parts[key] = dict(role="Fitting",material=entry["material"],process="Purchased component",meshes=[])
+        else:
+            part = ir["parts"][key]
+            parts.setdefault(key,dict(role=part["role"],material=part["material"]["id"],
+                                      process="Panel fabrication",meshes=[]))
+        parts[key]["meshes"].append(f"M{i:03}")
+    files["parts.json"] = encode(parts)
     status = progress(ir,True)
     report = dict(status=status,design_sha256=pin,source_revision_sha256=head,parts=len(ir["parts"]),
                   sheets=len(ir["drawings"]["sheets"]),operations=len(ir["operations"]),
@@ -82,18 +94,23 @@ def documents(inputs, project_id, revision, head):
     return report,files,dict(measurements=cad["solid_evidence"]["measurements"])
 
 
-def index(files,status,revision):
+def index(files,status,revision,profile=False):
     from html import escape
     from urllib.parse import quote
     rows = "".join(f"<dt>{escape(k)}</dt><dd>{escape(str(v))}</dd>" for k,v in status.items())
     links = "".join(f'<li><a href="{quote(k)}">{escape(k)}</a></li>' for k in sorted(files))
-    return f"""<!doctype html><meta charset="utf-8"><title>Panel design R{revision}</title>
+    title = "Profile design" if profile else "Panel design"
+    primary = [("drawings.pdf","Part drawings"),("views.svg","Assembly"),("sections.svg","Sections"),
+               ("connections.csv","Connections"),("inspection-plan.csv","Inspection")] if profile else [
+               ("drawings.html","Drawings"),("materials.html","Nesting"),("assembly.html","Assembly"),
+               ("quality.html","Inspection")]
+    primary.extend([("bom.csv","BOM"),("operations.csv","Operations")])
+    nav = " · ".join(f'<a href="{k}">{v}</a>' for k,v in primary)
+    return f"""<!doctype html><meta charset="utf-8"><title>{title} R{revision}</title>
 <style>body{{max-width:920px;margin:4em auto;padding:1em;font:16px/1.6 system-ui;color:#173c38}}
 dl{{display:grid;grid-template-columns:1fr 2fr}}dd{{margin:0}}ul{{columns:2}}a{{color:#006659}}</style>
-<h1>Panel design · R{revision}</h1>
-<p>Design study only. Check the supplied panel inputs and the generated model against the selected
+<h1>{title} · R{revision}</h1>
+<p>Design study only. Check the supplied design inputs and the generated model against the selected
 product before use. A project link does not establish a geometry match or authorize fabrication.</p>
-<p><a href="drawings.html">Drawings</a> · <a href="materials.html">Nesting</a> ·
-<a href="assembly.html">Assembly</a> · <a href="quality.html">Inspection</a> ·
-<a href="bom.csv">BOM</a> · <a href="operations.csv">Operations</a></p>
+<p>{nav}</p>
 <dl>{rows}</dl><h2>Files</h2><ul>{links}</ul>""".encode()

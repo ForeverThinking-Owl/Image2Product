@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "image2project",
-  "version": "0.68.0-alpha.1",
+  "version": "0.69.0-alpha.1",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
   "extensions": {
     "com.doubao": {

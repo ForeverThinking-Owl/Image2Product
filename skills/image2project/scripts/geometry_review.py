@@ -269,7 +269,7 @@ def drawing(report, views):
         out.append(f'<g transform="translate({x} {y})">'+views[key]+
                    f'<text x="16" y="420">{key} · {dimensions(spans)} mm</text></g>')
     out.append(f'<text x="590" y="710">Route {escape(report["route"])} · {report["step_solids"]} parts · mm</text>')
-    out.append(f'<text x="25" y="947" font-size="12">Product IR · {report["geometry_sha256"]}</text></g></svg>')
+    out.append(f'<text x="25" y="947" font-size="12">Geometry · {report["geometry_sha256"]}</text></g></svg>')
     return "".join(out).encode()
 
 
@@ -401,16 +401,13 @@ def verify_extents(part, measured):
             require(same_bounds(box,limit), "Solid extent mismatch: "+part["id"])
 
 
-def build(doc,pin,*,trial=False,preview=False):
-    validate(doc)
-    geometry = doc["product_ir"]["geometry"]
-    require(geometry["sha256"]==digest({k:v for k,v in geometry.items() if k!="sha256"}),"Geometry identity mismatch")
+def checked_profiles(geometry):
+    """Verify reimported STEP, GLB, interfaces and motion against the same local frames."""
     inputs = solid_inputs(geometry)
     report,files,evidence = build_solids(PROFILE,inputs)
     measured = evidence["measurements"]
     require(set(report["bounds_mm"])==set(inputs["parts"]) and report.get("ok") is True,
             "Wrong geometry inventory")
-    report["geometry_contract"] = doc["geometry_contract"]
     require("motions" in report and "openings" in report, "Missing motion or opening review")
     classify_assembly(report)
     motions = report["motions"]
@@ -419,7 +416,7 @@ def build(doc,pin,*,trial=False,preview=False):
         "Wrong motion review")
     require(sorted(r["part"] for r in report["openings"])==
             sorted(k for k,v in inputs["parts"].items() if "recess" in v), "Wrong opening review")
-    report.update(geometry_sha256=geometry["sha256"],solid_evidence=evidence)
+    report["solid_evidence"] = evidence
     require([r["id"] for r in report["interfaces"]]==sorted(inputs["connections"]),"Wrong interfaces")
     def area(n):
         return type(n) in (int,float) and 0<=n<float("inf")
@@ -446,23 +443,39 @@ def build(doc,pin,*,trial=False,preview=False):
                             size_mm=dict(zip("xyz",[bounds[i+3]-bounds[i] for i in range(3)]))))
     check_step(report,measured,members)
     meshes = check_glb(files["model.glb"],dict(members=members),report,max_bytes=LOCAL_GLB_BYTES,max_triangles=400000)
-    review_data(doc,pin,geometry,report,meshes)
-    from assembly_views import silhouettes
-    report["assembly_views"] = silhouettes(meshes)
-    if trial:
-        return report,meshes if preview else {}
+    return report,files,meshes
+
+
+def checked_drawings(geometry,report,files):
+    """Use reimported local bounds and the requested section plane for every part."""
     views = projections(files["views.json"])
     require(set(views)=={"Front","Right","Top"}, "Wrong projection inventory")
     svg = drawing(report,views)
+    measured = report["solid_evidence"]["measurements"]
+    inputs = solid_inputs(geometry)
     pages = projections(files["details.json"])
     require(set(pages)==set(inputs["parts"]) and all(pages[k]["y_mm"]==v for k,v in inputs["section_y_mm"].items()),
             "Incorrect detail section")
-    require(set(pages)==set(inputs["parts"]), "Wrong detail inventory")
     for row in report["members"]:
         box = pages[row["id"]]["local_bounds_mm"]
         require(same_bounds(box,measured[row["id"]]["local_bounds_mm"]), "Wrong finished dimensions")
         row["finished_local_mm"] = dimensions([box[i+3]-box[i] for i in range(3)])
     details = detail_sheets(geometry,pages,report)
+    return svg,details
+
+
+def build(doc,pin,*,trial=False,preview=False):
+    validate(doc)
+    geometry = doc["product_ir"]["geometry"]
+    require(geometry["sha256"]==digest({k:v for k,v in geometry.items() if k!="sha256"}),"Geometry identity mismatch")
+    report,files,meshes = checked_profiles(geometry)
+    report.update(geometry_sha256=geometry["sha256"],geometry_contract=doc["geometry_contract"])
+    review_data(doc,pin,geometry,report,meshes)
+    from assembly_views import silhouettes
+    report["assembly_views"] = silhouettes(meshes)
+    if trial:
+        return report,meshes if preview else {}
+    svg,details = checked_drawings(geometry,report,files)
     glb = files["model.glb"]
     assets = {"geometry.json":encode(geometry),"assembly.step":files["assembly.step"],
               "model.glb":glb,"views.svg":svg,"bom.csv":bom(report),"checks.json":encode(report),

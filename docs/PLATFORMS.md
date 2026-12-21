@@ -1,4 +1,4 @@
-# Platform installation — 0.68.0-alpha.1
+# Platform installation — 0.69.0-alpha.1
 
 See the [agent plugin workflow](../README.md#start-a-design-project). Choose one integration per host. Install the portable plugin to a stable local folder before registration. For [live acceptance](INSTALL.md#live-session-acceptance), start with WorkBuddy and DeepSeek. Verify other integrations separately. The session model is selected by the agent host.
 

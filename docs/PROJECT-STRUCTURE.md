@@ -10,6 +10,7 @@ Identify the record first. Preserve each identifier and digest in its original s
 | --- | --- | --- |
 | Host connection | `i2p_project_continue` with only `{"project_id":"workspace"}` | Current session access, `workspace.access` and the offline index |
 | [Open design](WORKSPACE.md#open-designs) | Start with a brief or resume with the project ID | Editable source, display export, declared units and current revision |
+| [Production design](WORKSPACE.md#production-design-files) | Rebuild from a recipe or patch | `design_rebuild.py` stages documents from `production_design.py` or `profile_documents.py`. `profile_design.py` compiles mating features. `open_design.py` binds the source, mesh, part map and document hashes to one revision. |
 | Historical panel project | Resume by ID and preserve the existing selection | Current source and target, scoped facts, assumptions and revision |
 | Existing project | `i2p_project_continue` with the project ID | Read the latest `guide.resume` before a separate edit |
 | Review or unresolved finding | Continue with a separate `review_stage` query, or use the engineering report and design plan | [Review protocol](COLLABORATIVE-REVIEW.md), input sources and bound checks |

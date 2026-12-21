@@ -49,12 +49,12 @@ def numerical():
 def engineering_tools():
     from image2project import engineering as sdk
     methods = sdk.discover()["methods"]
-    require(len(methods)==35 and len(set(sdk.NAMES))==35, "Unexpected engineering registry")
+    require(len(methods)==36 and len(set(sdk.NAMES))==36, "Unexpected engineering registry")
     for row in methods:
         name = row["method"]
         spec = sdk.describe(name)
         require(spec["example"].keys() <= spec["input_schema"]["properties"].keys(), "Missing inputs")
-        if name not in sdk.CAD:
+        if name not in sdk.CAD and name!="profile.design":
             sdk.receipt(name,spec["example"])
     base = sdk.example("panel.analyze")
     for width,operations,links in ((1200,134,127),(1300,146,134)):
@@ -97,21 +97,24 @@ def open_projects():
         source.write_bytes(b'raise RuntimeError("Never execute a saved source")')
         outputs = Path(project["outputs"])
         (outputs/"part.obj").write_bytes(b"v 0 0 0\nv 2 0 0\nv 0 3 0\nf 1 2 3\n")
-        obj = dict(source=source.name, model="part.obj", unit="cm")
+        part = dict(meshes=["M001"],role="Side",material="Oak",process="Profile")
+        obj = dict(source=source.name, model="part.obj", unit="cm", parts=dict(Side=part))
         first = dict(project["guide"]["resume"], request_id="draft", design_result=obj)
         saved = run(root, False, first)
         require(saved["observed"]["dimensions_mm"] == [20, 30, 0], "OBJ scale changed")
         from engineering_tools import record
         args = dict(saved["guide"]["resume"],action="save",slot="Span",method="geometry.even_openings",
-                    inputs=dict(divider_count=1,thickness_mm=2),targets=["M001"],
+                    inputs=dict(divider_count=1,thickness_mm=2),targets=["Side"],
                     inputs_origin=dict(divider_count="host_proposal",thickness_mm="assumption"),
-                    geometry_inputs=dict(span_mm=dict(mesh="M001",axis="x")))
+                    geometry_inputs=dict(span_mm=dict(mesh="Side",axis="x")))
         receipt = record(root,args)
         require(receipt["receipt"]["result"]["value_mm"]==9 and record(root,args)["id"]==receipt["id"],
                 "Wrong geometry measurement or slot replay")
         source.write_bytes(b"# Revised source")
         require(run(root, False, first)["replayed_revision"] == 1, "Repeated capture advanced revision")
         for bad in (dict(first, request_id="stale"),
+                    dict(saved["guide"]["resume"], design_result=dict(obj, parts=dict(A=part,B=part))),
+                    dict(saved["guide"]["resume"], design_result=dict(obj, parts=dict(A=dict(part,meshes=["M002"])))),
                     dict(saved["guide"]["resume"], design_result=dict(obj, source="../part.py"))):
             try:
                 run(root, False, bad)
@@ -143,6 +146,8 @@ def open_projects():
             return run(root, False, dict(latest["guide"]["resume"], observation=spec))["observation"]
 
         changes = observe("compare", base_revision=1)
+        require(changes["part_changes"]["geometry"]==["Side"] and
+                observe("summary")["part_basis"]=="HOST_DECLARED","Lost stable part comparison")
         require(changes["dimensions_delta_mm"] == (1, 0, 0) and changes["added_triangles"] == 1 and
                 changes["removed_triangles"] == 1, "Open revision comparison changed")
         mesh = observe("summary")["meshes"][0]
@@ -150,6 +155,7 @@ def open_projects():
         cut = observe("section", normal=[0, 2, 0], offset_mm=10)
         require(cut["segment_count"] == 1 and cut["line_length_mm"] == 14, "Incorrect plane section")
         hit = observe("ray", origin_mm=[2, 2, 6], direction=[0, 0, -1])["hits"][0]
+        require(hit["part"]=="Side","Ray hit lost part identity")
         picks = [dict(hit["pick"], weights=w) for w in ([0, 1, 0], [1, 0, 0], [0, 0, 1])]
         measured = observe("measure", picks=picks)
         require(measured["angle_deg"] == 90 and measured["distance_mm"] == 21 and
@@ -170,6 +176,52 @@ def open_projects():
         else:
             raise ValueError("Modified mesh accepted")
         return len(assets)
+
+
+def profile_revisions():
+    from library import decode, encode, read, sha
+    from open_design import run
+    from toolbox import example
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp).resolve()
+        (root/".image2project-journal").write_bytes(b"Image2Project/1\n")
+        project = run(root,True,dict(brief="Profile pair"))
+        (Path(project["assets"])/"ref.txt").write_bytes(b"local reference")
+        request = dict(project["guide"]["resume"],request_id="first",rebuild=dict(
+            method="profile.design",inputs=example("profile.design"),assets=["ref.txt"]))
+        one = run(root,False,request)
+        folder = Path(one["snapshot"])/"documents"
+        original = decode(read(folder/"receipt.json"))
+        geo = decode(read(folder/"geometry.json"))
+        pin = geo.pop("sha256")
+        require(pin==sha(encode(geo)) and one["source_sha256"]==original["input_sha256"] and
+                {"P001.dxf","P002.dxf","P003.dxf","drawings.pdf","connections.csv","assembly.step",
+                 "inspection-plan.csv","parts.json","operations.csv"}<=original["artifacts"].keys(),
+                "Missing profile evidence")
+        require(geo["parts"]["Cap"]["machining"][-1]["size_mm"]==[12.4,28.4]
+                and set(one["parts"])=={"Base","Cap","Pin_Peg"},"Joint orientation or mesh identity changed")
+        for change in (dict(side_gap_mm=0),dict(anchor_mm=[0,0])):
+            try:
+                run(root,False,dict(one["guide"]["resume"],request_id="bad",
+                    rebuild=dict(changes=dict(connections=dict(Tab=change)))))
+            except ValueError:
+                continue
+            raise ValueError("Invalid joint advanced the project")
+        second = dict(one["guide"]["resume"],request_id="next",rebuild=dict(
+            changes=dict(connections=dict(Tab=dict(anchor_mm=[55,72],size_mm=[30,10])))))
+        two = run(root,False,second)
+        new = Path(two["snapshot"])/"documents"
+        receipt = decode(read(new/"receipt.json"))
+        require(run(root,False,second)["replayed_revision"]==2 and
+                receipt["parent_revision_sha256"]==one["revision_sha256"] and
+                read(new.parent/"assets"/"ref.txt")==b"local reference","Rebuild lost revision or reference")
+        for name in ("P001.dxf","P002.dxf","model.glb","operations.csv","assembly.step","engineering.json"):
+            require(sha(read(folder/name))==original["artifacts"][name]!=receipt["artifacts"][name]
+                    and sha(read(new/name))==receipt["artifacts"][name],"Stale output "+name)
+        result = run(root,False,dict(two["guide"]["resume"],observation=dict(operation="compare",base_revision=1)))
+        require(result["observation"]["part_changes"]["geometry"]==["Base","Cap"] and
+                result["engineering_status"]==two["completion"]["engineering"]=="REVIEW_REQUIRED",
+                "Lost part or review status after rebuild")
 
 
 def solids():
@@ -199,6 +251,7 @@ def solids():
     require(report["status"] == "MOTION_COLLISION" and len(evidence["measurements"]) == 2,
             "Expected slide collision")
     if status.get("drawings",{}).get("ezdxf") and status["drawings"].get("reportlab"):
+        profile_revisions()
         from production_design import documents
         from toolbox import example
         from open_mesh import parse

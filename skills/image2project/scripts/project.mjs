@@ -32,7 +32,13 @@ function validInput(tool,args,extra=[]){
     }
     if(typeof v==='string')return !/^(?:data:|file:|[a-z]:[\\/]|\/|~\/|\\\\)/i.test(v)&&v.length<=8192
     if(!v||typeof v!=='object')return true
-    return Object.entries(v).every(([k,item])=>!/(?:^|_)(?:image_path|path|file|files|base64|attachment|messages|conversation|history|password|token|secret|api_key)(?:_|$)/i.test(k)&&clean(item,[...keys,k]))
+    return Object.entries(v).every(([k,item])=>{
+      if(keys.length===5&&keys[0]==='rebuild'&&['inputs','changes'].includes(keys[1])&&keys[2]==='parts'&&keys[4]==='profile'&&k==='path'){
+        return Array.isArray(item)&&item.length>=7&&item.length<=49&&item.length%3===1&&
+          item.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&n>=0&&n<=1))
+      }
+      return !/(?:^|_)(?:image_path|path|file|files|base64|attachment|messages|conversation|history|password|token|secret|api_key)(?:_|$)/i.test(k)&&clean(item,[...keys,k])
+    })
   }
   return clean(args)
 }

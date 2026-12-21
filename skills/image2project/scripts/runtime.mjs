@@ -2,7 +2,7 @@
 import {fileURLToPath} from 'node:url'
 import {localPaths,refresh,workspaceAccess,fieldTool,capture,observer} from './local.mjs'
 import {tools,project,engineeringCall} from './project.mjs'
-export const pluginVersion='0.68.0-alpha.1'
+export const pluginVersion='0.69.0-alpha.1'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
 function constructionInputs(list,resume,label){
   const id={type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'}
@@ -143,7 +143,7 @@ function inputHelp(args,list){
   const {features,acceptance}=target.properties
   const compactTarget={...target,properties:{...target.properties,features:{...features,items:{description:'See input feature'}},acceptance:{description:'See input acceptance'}}}
   const topics=new Map(Object.entries({design_target:compactTarget,acceptance,...schema.definitions,observation_id:p.observation_id,visual_check:p.visual_check,recheck_notes:p.recheck_notes,
-    selection:p.selection,construction:p.construction,design_result:p.design_result,observation:p.observation,
+    selection:p.selection,construction:p.construction,design_result:p.design_result,rebuild:p.rebuild,observation:p.observation,
     feature:features.items}))
   for(const option of p.construction_edit.oneOf){
     for(const field of option.required){
@@ -350,25 +350,25 @@ export function desktopTools(){
   const context={project_id:{type:'string',pattern:'^[0-9a-f]{32}$'},expected_revision:p.expected_revision}
   const method={method:text,inputs:object}
   const project={...context,project_id:{type:'string',pattern:'^(?:[0-9a-f]{32}|recent|environment|workspace)$'},
-    request_id:p.request_id,reply:{type:'string',maxLength:4000},design_result:p.design_result,observation:p.observation,
+    request_id:p.request_id,reply:{type:'string',maxLength:4000},design_result:p.design_result,rebuild:p.rebuild,observation:p.observation,
     search:{type:'string',maxLength:120},read:p.read,source_sha256:{type:'string',pattern:'^[a-f0-9]{64}$'},
     historical:{...object,description:'Existing panel revisions only. Pass historical continuation fields without project_id.'}}
   if(!p.read)delete project.read
   resume.inputSchema.properties=project
-  resume.description='Use workspace alone for local access, recent to find a project, or reply resume or history with an ID. Save design_result with expected_revision. Older panel records can resume in place or use reply migrate with expected_revision to copy to a free project.'
+  resume.description='Use workspace alone for local access, recent to find a project, or reply resume or history with an ID. Save design_result or rebuild production documents with expected_revision and a new request_id. Older panel records can resume in place or use reply migrate with expected_revision to copy to a free project.'
   const operations=[
     tool('i2p_discover','List local engineering methods or describe one method with input structure, units, assumptions and example. No project needed.',
       {query:text,industry:{type:'string',enum:['general','panel_furniture']},method:text},[]),
     tool('i2p_compute','Run one discovered engineering method, including panel.analyze. Conditional result only. No project, file writes or production approval.',method,['method','inputs']),
     tool('i2p_observe','Observe a saved model. Use summary, ray, measure, section, compare or selection. Reacquire picks after each edit.',
       {...context,observation:p.observation},['project_id','expected_revision','observation']),
-    tool('i2p_record','List/get evidence or save a recomputed result in a named slot. Save requires method, inputs, inputs_origin for every input and targets (model or mesh IDs). Supply previous_id when replacing a slot. Optional geometry_inputs maps omitted mm inputs to {mesh,axis} or {picks:[two pinned ray picks]}.',
+    tool('i2p_record','List/get evidence or save a recomputed result in a named slot. Save requires method, inputs, inputs_origin for every input and targets (model, part IDs or mesh IDs). Supply previous_id when replacing a slot. Optional geometry_inputs maps omitted mm inputs to {mesh,axis} or {picks:[two pinned ray picks]}.',
       {...context,...method,action:{type:'string',enum:['save','get','list']},slot:text,revision:{type:'integer',minimum:1},
        targets:{type:'array',items:text},previous_id:{type:'string',pattern:'^[a-f0-9]{64}$'},
        inputs_origin:{type:'object',additionalProperties:{type:'string',enum:['assumption','host_proposal','user_requirement','material_catalog','external_measurement']}},
        geometry_inputs:object},['action','project_id','expected_revision'],false),
-    tool('i2p_artifact','Use panel.analyze for panel design files (STEP, GLB, drawings, BOM, DXF, layout, assembly and inspection), or cad.panel / cad.profile for CAD only. Explicit inputs, verify correspondence to the saved mesh. Does not change the design revision. Use i2p_discover for the method example.',
-      {...context,method:{type:'string',enum:['cad.panel','cad.profile','panel.analyze']},inputs:object},['project_id','expected_revision','method','inputs'],false)]
+    tool('i2p_artifact','Use panel.analyze for panel design files (STEP, GLB, drawings, BOM, DXF, layout, assembly and inspection), profile.design for shaped part sheets and joints, or cad.panel / cad.profile for CAD only. Explicit inputs, verify correspondence to the saved mesh. Does not change the design revision. Use i2p_discover for the method example.',
+      {...context,method:{type:'string',enum:['cad.panel','cad.profile','panel.analyze','profile.design']},inputs:object},['project_id','expected_revision','method','inputs'],false)]
   return [start,resume,...operations,structuredClone(fieldTool)]
 }
 
@@ -404,7 +404,7 @@ export async function createRuntime(options={}){
     }
     if(name==='i2p_project_continue'&&args?.historical){
       const {historical,...scope}=args
-      if(typeof historical!=='object'||Array.isArray(historical)||['project_id','expected_revision','design_result','observation'].some(k=>Object.hasOwn(historical,k)))
+      if(typeof historical!=='object'||Array.isArray(historical)||['project_id','expected_revision','design_result','rebuild','observation'].some(k=>Object.hasOwn(historical,k)))
         return {ok:false,error:'INVALID_HISTORICAL_REQUEST'}
       args={...historical,...scope}
     }

@@ -33,7 +33,7 @@ let zh=window.i2pLanguage.chinese
 const put=(id,en,cn)=>$(id).textContent=zh?cn:en
 $('title').textContent=data.tool+'  /  '+data.model+'  ·  R'+data.revision
 $('size').textContent=data.observed.dimensions_mm.map(v=>+v.toFixed(3)).join(' × ')+' mm'
-for(const row of rows)$('focus').add(new Option(row.id,row.id))
+for(const row of rows)$('focus').add(new Option(row.part?[row.part,row.role,row.material,row.id].join(" · "):row.id,row.id))
 let inspector
 function labels(){
  document.documentElement.lang=zh?'zh-CN':'en'
