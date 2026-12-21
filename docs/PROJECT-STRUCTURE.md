@@ -86,7 +86,7 @@ The sliding assembly uses storage_exterior.py for independent exterior members a
 
 ### Local solid workers
 
-The desktop runs without Core. Set `I2P_CAD_PYTHON` before connecting the host. The local acceptance environment uses CadQuery 2.8.0, ReportLab 4.4.9 and ezdxf 1.4.5. The installer does not download or execute a service launcher. A missing CAD environment leaves project history and numerical calculations available. On `CHECK_CAD`, inspect the reported failure, interpreter and package integrity.
+Set `I2P_CAD_PYTHON` before connecting the host. The local acceptance environment uses CadQuery 2.8.0, ReportLab 4.4.9 and ezdxf 1.4.5. The installer does not download or execute a service launcher. A missing CAD environment leaves project history and numerical calculations available. On `CHECK_CAD`, inspect the reported failure, interpreter and package integrity.
 
 `solid_cad.py` validates the geometry contract, checks the packaged worker hashes, runs a fixed script with isolated Python in a private temporary directory and reads only the expected bounded files. The 300-second limit applies to each build. Only geometry and view settings enter the worker. CAD never reads the project journal or calls an agent. The worker reimports STEP and checks geometry, volumes and contacts. The desktop checks the measured inventory against the requested parts and the GLB. Review and delivery compare the same measured evidence for profiles. Export timestamps and STEP style identifiers may vary. The delivery manifest binds the actual file bytes. Existing HTTP evidence stays readable without a service.
 
@@ -176,15 +176,14 @@ The plugin owns transitions in `desktop_flow.py` and publication in `desktop_del
 
 ## Development baseline
 
-Before the first MVP release, all three repositories use `main` only. Git branches identify the development line. The desktop builds and starts independently of both sibling repositories. A matching product version cannot establish binary identity.
+Before the first MVP release, both repositories use `main` only. The desktop builds and starts independently of the website. A matching product version cannot establish binary identity.
 
 | Checkout | Source of truth | Read-only check from the checkout root |
 | --- | --- | --- |
 | Image2Project | VERSION, RELEASE.json, host manifests and skills/image2project/scripts/desktop.lock.json | `npm run version:check` and `node scripts/sync-dsh-skill.mjs --check` |
-| Image2Project-Core | VERSION, package.json, engine/domain/pyproject.toml and the runtime inventory | `npm run version:check` and `python -IBS engine/domain/calculate.py --describe` |
-| Image2Project-Cloud | package.json and calculation.py | `npm run version:check` offline or `python3 -IBS calculation.py --check` with Core on Linux |
+| Image2Project-Cloud (website) | package.json and the field release inventory | `python3 -IB ops/release.py check` |
 
-Desktop identity comes from `desktop.lock.json`, the locally computed implementation digest and the method versions. The current evidence format is `i2p-local-evidence/1`. Earlier evidence is read only in its original revision. No Core installation or HTTP handshake is part of desktop compatibility.
+Desktop identity comes from `desktop.lock.json`, the locally computed implementation digest and the method versions. The current evidence format is `i2p-local-evidence/1`. Earlier evidence is read only in its original revision. Desktop compatibility is checked locally.
 
 Use the build manifest and installer digest to identify a desktop build. A source checkout, a verified candidate and a host's active installation can differ. Changing the checkout never authorizes changing a running host, project or service.
 
@@ -192,7 +191,7 @@ Use the build manifest and installer digest to identify a desktop build. A sourc
 
 Keep one current `dist/`. The build validates a staged package and checks the previous inventory before replacement. Identical builds keep the existing files. The swap uses `build/previous` only for rollback and removes it after success. If an inventory differs, inspect local edits before rebuilding. Run `npm run build:installer` after a changed build to refresh the single verified desktop ZIP. Installed host runtimes and project data live outside the checkout.
 
-Use Node 20+ and Python 3.10+. Install the pinned Three.js development package in the client checkout. No Core checkout, npm package, prior plugin or development service is needed for the build.
+Use Node 20+ and Python 3.10+. Install the pinned Three.js development package in the client checkout. The build uses only this checkout and its pinned dependencies.
 
 ~~~sh
 npm install --ignore-scripts --no-audit --no-fund

@@ -49,9 +49,7 @@ These inputs are synthetic. The 36 catalog entries comprise 17 registered calcul
 
 ## Who does what
 
-The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. The plugin includes [17 local engineering methods](docs/PROJECT-STRUCTURE.md#local-calculations) and their knowledge entries. All layouts come from explicit inputs. For [solid CAD operations](docs/PROJECT-STRUCTURE.md#local-solid-workers) configure a local Python environment with CadQuery. No Core installation is required. The desktop owns the journal, review orchestration and delivery packaging.
-
-**Image2Project-Cloud** runs an optional private numeric gateway and a separate feedback inbox. Projects, review and export stay local.
+The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. The plugin includes [17 local engineering methods](docs/PROJECT-STRUCTURE.md#local-calculations) and their knowledge entries. All layouts come from explicit inputs. For [solid CAD operations](docs/PROJECT-STRUCTURE.md#local-solid-workers) configure a local Python environment with CadQuery. The desktop owns the journal, review orchestration and delivery packaging.
 
 ## Project organization and packaging
 
