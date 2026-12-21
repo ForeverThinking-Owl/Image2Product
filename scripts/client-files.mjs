@@ -71,13 +71,13 @@ const skill = 'skills/image2project/'
 const layouts = new Map([
   ['image2project-plugin', {
 
-    files:['.agents/plugins/marketplace.json','.claude-plugin/plugin.json','.codex-plugin/plugin.json',
-      '.mcp.json','LICENSE','README.md','RELEASE.json','Start.cmd','Start.command','Start-Offline.cmd','Start-Offline.command','VERSION',
+    files:['.agents/plugins/marketplace.json','.codex-plugin/plugin.json',
+      'LICENSE','THIRD-PARTY.txt','README.md','RELEASE.json','Start.cmd','Start.command','Start-Offline.cmd','Start-Offline.command','VERSION',
       'mcp/software.json','mcp.json','package.json','platforms/pi/index.mjs','plugin.json','qwen-extension.json',
       ...under(skill,instructions),...under(skill+'scripts/',programs)]
   }],
   ['image2project-skill',{files:[...instructions,...under('scripts/',programs)]}],
-  ['dsh-image2project',{files:['README.md','cordis.patch.yml','package.json','index.js',
+  ['dsh-image2project',{files:['LICENSE','THIRD-PARTY.txt','README.md','cordis.patch.yml','package.json','index.js',
     'platforms/dsh/index.js','platforms/dsh/skill/image2project.md',...under(skill+'scripts/',programs)]}],
   ['image2project-doubao',{files:['plugin.json','com.doubao/cli.json',...under(skill,instructions)]}]
 ])

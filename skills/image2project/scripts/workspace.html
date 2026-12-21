@@ -6,7 +6,7 @@
 <style>
 /*workspace.css*/
 </style></head><body>
-<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.71.0-alpha.1</small></div></aside>
+<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.71.0-alpha.2</small></div></aside>
 <main><header></header><div id="notice"></div><div id="view"></div></main>
 <dialog><div class="row"><h3 id="filename"></h3><button class="btn" id="close" aria-label="Close">×</button></div><div id="content" class="scroll"></div></dialog>
 <!--LANGUAGE-->
@@ -299,7 +299,7 @@ function listDeliveries(){
  }).join('')||'<section class="empty">'+icon(9)+(q?t('No matching deliveries','未找到匹配的交付'):t('Approve a revision and ask your agent to export. Its files will appear here.','确认方案后，请 Agent 导出。图纸、清单和模型会按项目版本显示在这里。'))+'<button class="btn" data-page="4">'+t('Home','返回工作台')+'</button></section>'
 }
 function agentPanel(){
- const names={workbuddy:'WorkBuddy',pi:'Pi',dsh:'DeepSeek Harness',qwen:'Qwen Code','claude-desktop':'Claude Desktop',codex:'Codex'}
+ const names={workbuddy:'WorkBuddy',pi:'Pi',dsh:'DeepSeek Harness',qwen:'Qwen Code',codex:'Codex'}
  const stages={configured:t('Waiting for host','等待客户端加载'),initialized:t('MCP initialized','MCP 已握手'),listed:t('Tools listed','已读取工具列表'),registered:t('Tools registered','原生工具已注册'),workspace:t('Workspace call succeeded','工作区调用成功')}
  const rows=data.connections.map(({host,stage,at})=>'<div class="row"><b>'+names[host]+'</b><span class="badge">'+stages[stage]+'</span><small>'+esc(new Date(at).toLocaleString())+'</small></div>').join('')
  if(!rows)return ''

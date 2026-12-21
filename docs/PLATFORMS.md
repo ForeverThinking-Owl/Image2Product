@@ -1,8 +1,14 @@
-# Platform installation — 0.71.0-alpha.1
+# Platform installation — 0.71.0-alpha.2
 
 See the [agent plugin workflow](../README.md#start-a-design-project). Choose one integration per host. Install the portable plugin to a stable local folder before registration. For [live acceptance](INSTALL.md#live-session-acceptance), start with WorkBuddy and DeepSeek. Verify other integrations separately. The session model is selected by the agent host.
 
 Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. All desktop entry points share the same local journal. Use the bundled [local methods](LOCAL-RUNTIME.md) for new calculations. Client builds require Three.js for the offline viewer.
+
+## Private channel checks
+
+Run npm run build, then npm run build:installer and npm run build:channels. The desktop ZIP is the primary setup path. The five separate ZIPs under build/channels-VERSION are for host testing on machines with a configured runtime. Keep them out of registries until a fresh session on each actual host passes the [live checks](INSTALL.md#live-session-acceptance). Keep the channels.json archive hashes with the corresponding build receipt. Rebuild in a fresh output directory when the bytes change.
+
+Use a new folder per host. Inspect the ZIP before extraction. Use the Codex local marketplace, the Qwen Code extension folder, the Pi local package or the DeepSeek Harness desktop package as applicable. The WorkBuddy archive is the shared engineering skill for a local connection check. It requires the desktop tools and is not a stand-alone public marketplace submission. Never register a second copy over an active desktop connection. The package keyword or manifest alone does not establish a public listing.
 
 ## Agent-assisted setup
 
@@ -14,10 +20,9 @@ Start with the [desktop installer](INSTALL.md). The available profile locations 
 | pi | Local package in the Pi agent settings (respects PI_CODING_AGENT_DIR) |
 | dsh | Bundled DSH Desktop command and the initialized desktop profile under DSH_HOME |
 | qwen | `~/.qwen/settings.json` |
-| claude-desktop | Claude Desktop user configuration under the OS application data directory |
 | codex | User config.toml under CODEX_HOME or ~/.codex |
 
-For [Pi](https://docs.pi.dev/latest/packages) and [DSH Desktop](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.md) avoid additional MCP registration. The setup program uses the [Codex MCP](https://developers.openai.com/codex/mcp/), [Qwen](https://qwenlm.github.io/qwen-code-docs/en/developers/tools/mcp-server/), [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) and [WorkBuddy](https://open.workbuddy.cn/docs/connector) stdio conventions. User profile locations and actual host acceptance can vary by distribution. The manual options below are alternatives.
+For [Pi](https://docs.pi.dev/latest/packages) and [DSH Desktop](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.md) avoid additional MCP registration. The setup program uses the [Codex MCP](https://developers.openai.com/codex/mcp/), [Qwen](https://qwenlm.github.io/qwen-code-docs/en/developers/tools/mcp-server/) and [WorkBuddy](https://open.workbuddy.cn/docs/connector) stdio conventions. User profile locations and actual host acceptance can vary by distribution. The manual options below are alternatives.
 
 ## Pi
 
@@ -28,13 +33,6 @@ pi install /absolute/path/image2project-plugin
 ~~~
 
 The standalone Skill with CLI access remains available as a fallback. See https://docs.pi.dev/latest/packages and https://docs.pi.dev/latest/extensions.
-
-## Claude Code
-
-~~~sh
-claude --plugin-dir /absolute/path/image2project-plugin
-~~~
-The full portable bundle contains .claude-plugin/plugin.json and .mcp.json using CLAUDE_PLUGIN_ROOT. Inspect /mcp. Do not copy only SKILL.md. https://code.claude.com/docs/en/plugins-reference
 
 ## Codex
 

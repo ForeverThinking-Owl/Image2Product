@@ -11,7 +11,7 @@ Compare the installer SHA-256 with the trusted receipt first. Use --version or -
 
 The desktop saves projects locally. Its 17 engineering methods run offline. On CHECK_CALCULATION, inspect the inputs and installed package before retrying. STEP and measured solid checks run in the local CAD interpreter. On CHECK_CAD, inspect the error and check I2P_CAD_PYTHON. Never start a service or claim an unchecked result. PDF and DXF require local drawing libraries. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
 
-Use --setup for a host selection menu, --detect for profile hints or --connect followed by one authorized application ID (workbuddy, pi, dsh, qwen, claude-desktop, codex). Run --check with the same ID to compare settings and repeat local self-tests. The installer saves backups next to edited settings. Keep them private. The desktop shows the most recent local registration or request, with a timestamp. A saved profile may still need trust or a host reload. The standalone local command does not edit agent profiles.
+Use --setup for a host selection menu, --detect for profile hints or --connect followed by one authorized application ID (workbuddy, pi, dsh, qwen, codex). Run --check with the same ID to compare settings and repeat local self-tests. The installer saves backups next to edited settings. Keep them private. The desktop shows the most recent local registration or request, with a timestamp. A saved profile may still need trust or a host reload. The standalone local command does not edit agent profiles.
 
 ## Display language
 

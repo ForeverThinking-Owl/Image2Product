@@ -1,6 +1,6 @@
 # Image2Project
 
-Image2Project helps a host agent turn a selected subject in a reference photo into an editable design with production design documents. The host chooses modeling tools, proposes the hidden construction and checks the result against the image. The first detailed workflow covers rigid panels and assemblies. Arbitrary freeform manufacturing documentation remains an MVP goal. Cost, sourcing and actual production are separate from the default design task. Version `0.71.0-alpha.1` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
+Image2Project helps a host agent turn a selected subject in a reference photo into an editable design with production design documents. The host chooses modeling tools, proposes the hidden construction and checks the result against the image. The first detailed workflow covers rigid panels and assemblies. Arbitrary freeform manufacturing documentation remains an MVP goal. Cost, sourcing and actual production are separate from the default design task. Version `0.71.0-alpha.2` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
 
 ## What to commit
 
@@ -8,7 +8,7 @@ Keep only files needed to build, run, maintain or explain the product. Keep pers
 
 ## Connect a desktop agent
 
-Use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). For image markup and candidate review, install Pillow 9.1+ in the selected Python environment. Verify the supplied installer against its trusted receipt. After authorization, connect one host. Use the host’s own model selection. The first image-to-design acceptance run targets WorkBuddy with DeepSeek. The example below connects WorkBuddy.
+On Windows x64, the [preview installer](docs/INSTALL.md#windows-x64-preview) provisions a private runtime after consent. For manual setup use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). For image markup and candidate review, install Pillow 9.1+ in the selected Python environment. Verify the supplied installer against its trusted receipt. After authorization, connect one host. Use the host’s own model selection. The first image-to-design acceptance run targets WorkBuddy with DeepSeek. The example below connects WorkBuddy.
 
 ~~~sh
 node Image2Project-G44.mjs --verify

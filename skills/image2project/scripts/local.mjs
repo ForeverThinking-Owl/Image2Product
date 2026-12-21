@@ -8,6 +8,8 @@ import {spawn,execFile} from 'node:child_process'
 import {clientDigest} from './client-digest.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 
+export const windowsEngine='win64-py31216-node24240-pil1300-r1'
+
 export function pythonCandidates(){
   const base=process.env.DSH_HOME||path.join(homedir(),'.dsh')
   const platform=process.platform==='win32'?'python.exe':'bin/python3'
@@ -38,12 +40,18 @@ export function nativeEnv(){
       /-([a-f0-9]{12})$/.test(path.basename(folder))){
     env.I2P_HOME=path.dirname(path.dirname(plugins))
   }
+  // Native extensions are loaded by the host, outside the installer's environment.
+  const appData=process.env.LOCALAPPDATA
+  if(!env.I2P_PYTHON&&process.platform==='win32'&&appData&&path.isAbsolute(appData)){
+    const managed=path.join(appData,'Image2Project','Engines',windowsEngine,'python','python.exe')
+    if(disk.existsSync(managed))env.I2P_PYTHON=managed
+  }
   return env
 }
 
 // A local observation is historical, never a permission or proof of current availability.
 export function observer(config,host){
-  if(!['pi','dsh','workbuddy','qwen','claude-desktop','codex'].includes(host))return
+  if(!['pi','dsh','workbuddy','qwen','codex'].includes(host))return
   let build,last
   return async stage=>{
     if(stage===last)return

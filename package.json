@@ -1,6 +1,6 @@
 {
   "name": "image2project-agent",
-  "version": "0.71.0-alpha.1",
+  "version": "0.71.0-alpha.2",
   "private": true,
   "type": "module",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
@@ -26,6 +26,7 @@
     ]
   },
   "scripts": {
+    "build:channels": "python3 -IB scripts/channel-previews.py",
     "build:installer": "python3 -IB scripts/desktop-zip.py",
     "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
     "vendor:mcp": "node scripts/vendor-mcp.mjs",
@@ -42,9 +43,7 @@
     "qwen-extension.json",
     "mcp.json",
     ".agents/plugins/marketplace.json",
-    ".claude-plugin/",
     ".codex-plugin/",
-    ".mcp.json",
     "skills/",
     "platforms/",
     "scripts/",

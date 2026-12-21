@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import re
 from tempfile import TemporaryDirectory
 import zipfile
 
@@ -17,20 +18,17 @@ payload = installer.read_bytes()
 if hashlib.sha256(payload).hexdigest()!=receipt["installer_sha256"]:
     raise ValueError("Installer changed during packaging")
 
-windows = r"""@echo off
-setlocal
-chcp 65001 >nul
-where node.exe >nul 2>&1
-if errorlevel 1 (
-  echo Install Node.js 20+ and Python 3.10+ first.
-  pause
-  exit /b 1
-)
-node.exe "%~dp0Image2Project-G44.mjs" --setup
-set result=%errorlevel%
-pause
-exit /b %result%
-"""
+bootstrap = (root/"scripts/windows-runtime.py").read_bytes()
+compile(bootstrap, "windows-runtime.py", "exec", dont_inherit=True)
+engine = re.search(rb'^ENGINE = "([a-z0-9-]+)"$', bootstrap, re.M)[1]
+start = (dist/"image2project-plugin/Start.cmd").read_bytes()
+if engine not in start:
+    raise ValueError("Runtime and launcher do not match")
+windows = (root/"scripts/windows-install.cmd").read_text(encoding="ascii")
+for key, content in [("@RUNTIME@", bootstrap), ("@PAYLOAD@", payload)]:
+    if windows.count(key) != 1:
+        raise ValueError("Missing bootstrap verification")
+    windows = windows.replace(key, hashlib.sha256(content).hexdigest())
 unix = """#!/bin/sh
 set -eu
 cd "$(dirname "$0")"
@@ -39,7 +37,10 @@ exec node ./Image2Project-G44.mjs --setup
 archive = root/"build"/"Image2Project-G44.zip"
 archive.parent.mkdir(exist_ok=True)
 # A fixed timestamp and file modes keep the same input byte-for-byte reproducible.
-entries = {installer.name:payload, "Install.cmd":windows.replace("\n","\r\n").encode(),
+entries = {installer.name:payload, "windows-runtime.py":bootstrap,
+           "LICENSE":(root/"LICENSE").read_bytes(),
+           "THIRD-PARTY.txt":(dist/"image2project-plugin/THIRD-PARTY.txt").read_bytes(),
+           "Install.cmd":windows.replace("\n","\r\n").encode(),
            "Install.command":unix.encode(), "INSTALL.md":(root/"docs/INSTALL.md").read_bytes(),
            "LOCAL-RUNTIME.md":(root/"docs/LOCAL-RUNTIME.md").read_bytes()}
 with TemporaryDirectory(dir=archive.parent) as temp:

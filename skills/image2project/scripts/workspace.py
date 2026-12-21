@@ -321,7 +321,7 @@ def snapshot():
 
 def connections():
     rows = []
-    for host in ("workbuddy","pi","dsh","qwen","claude-desktop","codex"):
+    for host in ("workbuddy","pi","dsh","qwen","codex"):
         try:
             setup = json.loads(read(CONFIG/(".setup-"+host+".json"),limit=512))
             if not re.fullmatch("[0-9a-f]{12}",setup["build"]):

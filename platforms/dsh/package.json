@@ -1,6 +1,6 @@
 {
   "name": "dsh-image2project",
-  "version": "0.71.0-alpha.1",
+  "version": "0.71.0-alpha.2",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
   "type": "module",
   "main": "index.js",
@@ -18,14 +18,8 @@
     "threejs",
     "web-viewer"
   ],
-  "homepage": "https://github.com/ForeverThinking-Owl/Image2Project#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/ForeverThinking-Owl/Image2Project.git",
-    "directory": "platforms/dsh"
-  },
   "bugs": {
-    "url": "https://github.com/ForeverThinking-Owl/Image2Project/issues"
+    "email": "foreverthinking.owl@gmail.com"
   },
   "files": [
     "index.js",
@@ -34,7 +28,8 @@
     "platforms/dsh/skill/",
     "cordis.patch.yml",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "THIRD-PARTY.txt"
   ],
   "engines": {
     "dsh": ">=0.2.0 <0.4.0",

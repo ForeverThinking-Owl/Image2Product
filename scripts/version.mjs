@@ -41,7 +41,7 @@ async function plan(name,pattern,old=version,next=set) {
 }
 await plan('VERSION',/^()(\S+)/)
 for(const file of ['package.json','RELEASE.json','plugin.json','qwen-extension.json','.codex-plugin/plugin.json',
-  '.claude-plugin/plugin.json','platforms/dsh/package.json','platforms/doubao/plugin.json'])await plan(file,/("version":\s*")([^"]+)/)
+  'platforms/dsh/package.json','platforms/doubao/plugin.json'])await plan(file,/("version":\s*")([^"]+)/)
 const channel=v=>v.split('-')[1]?.split('.')[0]??'stable'
 await plan('RELEASE.json',/("channel":\s*")([^"]+)/,channel(version),channel(set??version))
 await plan('skills/image2project/scripts/runtime.mjs',/(export const pluginVersion=')([^']+)/)
