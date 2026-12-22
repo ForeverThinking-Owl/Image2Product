@@ -124,6 +124,27 @@ def record(root,args,*,verified_files=False,verified_meshes=None):
         return dict(result,id=ref["id"],record=body)
     require(action=="save" and set(args)<=common|{"slot","method","targets","inputs","inputs_origin",
             "geometry_inputs","previous_id","dependencies","use","exclusion"},"INVALID_EVIDENCE_WRITE")
+    evidence = calculate(args,row,pin,meshes,observed,result)
+    slot,method = args["slot"],args["method"]
+    receipt,origins = evidence["receipt"],evidence["inputs_origin"]
+    body = encode(evidence)
+    require(len(body)<=12*1024*1024,"EVIDENCE_TOO_LARGE")
+    key = sha(body)
+    with project_lock(meta/"lock"):
+        current(root,args)
+        index = records(meta,pin)
+        prior = index.get(slot,{}).get("id")
+        if prior!=key:
+            require(prior==args.get("previous_id"),"READ_SLOT_AND_SUPPLY_PREVIOUS_ID")
+            require(prior or len(index)<256,"EVIDENCE_LIMIT")
+            dest = directory(directory(meta,"evidence",True),pin,True)
+            atomic(dest/(key+".json"),body)
+            index[slot] = dict(id=key,method=method,result_sha256=receipt["result_sha256"])
+            atomic(dest/"index.json",encode(index))
+    return dict(result,id=key,slot=slot,inputs_origin=origins,receipt=receipt,scope="DESIGN_CALCULATION")
+
+
+def calculate(args,row,pin,meshes,observed,result):
     parts = row.get("parts",{})
     slot,targets,method = args["slot"],args["targets"],args["method"]
     require(isinstance(slot,str) and slot.isprintable() and 1<=len(slot)<=160,"INVALID_EVIDENCE_SLOT")
@@ -161,22 +182,60 @@ def record(root,args,*,verified_files=False,verified_meshes=None):
                     engine_sha256=calculations.implementation_id(),production_release="NONE",
                     scope="DESIGN_CALCULATION",previous_id=args.get("previous_id"))
     # The current head determines applicability on each read.
-    evidence.pop("applicability")
-    body = encode(evidence)
-    require(len(body)<=12*1024*1024,"EVIDENCE_TOO_LARGE")
-    key = sha(body)
-    with project_lock(meta/"lock"):
-        current(root,args)
-        index = records(meta,pin)
-        prior = index.get(slot,{}).get("id")
-        if prior!=key:
-            require(prior==args.get("previous_id"),"READ_SLOT_AND_SUPPLY_PREVIOUS_ID")
-            require(prior or len(index)<256,"EVIDENCE_LIMIT")
-            dest = directory(directory(meta,"evidence",True),pin,True)
-            atomic(dest/(key+".json"),body)
-            index[slot] = dict(id=key,method=method,result_sha256=receipt["result_sha256"])
-            atomic(dest/"index.json",encode(index))
-    return dict(result,id=key,slot=slot,inputs_origin=origins,receipt=receipt,scope="DESIGN_CALCULATION")
+    evidence.pop("applicability",None)
+    return evidence
+
+
+def remeasure(meta,basis,previous,stage,row,pin):
+    """Recompute only traceable geometry recipes. Never transplant a result or a confirmation."""
+    from mesh_observation import snapshot
+    prior = records(meta,basis.name)
+    if not prior or row.get("changes",{}).get("review_only"):
+        return
+    meshes,_,observed = snapshot(stage,row)
+    index = {}
+    for slot,ref in prior.items():
+        require(is_digest(ref["id"]),"INVALID_PREVIOUS_EVIDENCE")
+        old = decode(read(meta/"evidence"/basis.name/(ref["id"]+".json"),ref["id"],limit=12*1024*1024))
+        require(old["revision_sha256"]==basis.name and old["slot"]==slot and
+                old["model_sha256"]==previous["files"]["outputs/"+previous["model"]],"WRONG_EVIDENCE")
+        bindings = old["geometry_inputs"]
+        targets = old["targets"]
+        method = ref["method"]
+        if (not bindings or old["use"]!="operating" or old["dependencies"] or
+            method not in ("engineering.shelf_beam","engineering.floor_equilibrium") or
+            any("picks" in b for b in bindings.values())):
+            continue
+        parts = row.get("parts",{})
+        if not all(k in parts and k in previous.get("parts",{}) and
+                   all(parts[k].get(f)==previous["parts"][k].get(f)
+                       for f in ("material","material_id","role","process","connections","features"))
+                   for k in targets):
+            continue
+        if method=="engineering.floor_equilibrium":
+            # Support points and load positions are explicit inputs, not inferred from bounds.
+            if ("bodies" not in bindings or parts.keys()!=previous.get("parts",{}).keys()
+                    or any(parts[k]["mesh_sha256"]!=previous["parts"][k]["mesh_sha256"] for k in parts)):
+                continue
+        elif not {"span_mm","depth_mm","thickness_mm"}<=bindings.keys():
+            continue
+        plain = {k:v for k,v in old["inputs"].items() if k not in bindings}
+        origins = {k:old["inputs_origin"][k] for k in plain}
+        if any(v not in ("user_requirement","material_catalog") for v in origins.values()):
+            continue
+        args = dict(slot=slot,inputs=plain,inputs_origin=origins,targets=targets,method=method,
+                    geometry_inputs=bindings)
+        result = dict(project_id=row["project_id"],revision=row["revision"],revision_sha256=pin)
+        evidence = calculate(args,row,pin,meshes,observed,result)
+        evidence["recomputed_from"] = dict(revision_sha256=basis.name,id=ref["id"])
+        data = encode(evidence)
+        require(len(data)<=12*1024*1024,"EVIDENCE_TOO_LARGE")
+        key = sha(data)
+        dest = directory(directory(meta,"evidence",True),pin,True)
+        atomic(dest/(key+".json"),data)
+        index[slot] = dict(id=key,method=method,result_sha256=evidence["receipt"]["result_sha256"])
+    if index:
+        atomic(dest/"index.json",encode(index))
 
 
 def artifact(root,args):
@@ -185,7 +244,7 @@ def artifact(root,args):
     folder,meta,doc = current(root,args)
     from design_rebuild import generate, METHODS
     if args["method"] in METHODS:
-        report,files,proof,receipt = generate(args["method"],args["inputs"],doc,doc["revision"])
+        report,files,proof,receipt = generate(args["method"],args["inputs"],doc,doc["revision"]+1)
     else:
         report,files,proof = toolbox.cad(args["method"],args["inputs"])
         receipt = dict(method=args["method"],input_sha256=sha(encode(args["inputs"])),

@@ -86,7 +86,7 @@ def audit(root,meta,doc,saved,row,meshes=None,*,live=False):
                     any(k in path.lower() for k in ("margin","minimum_edge_distance","reserve_n")) and type(obj) in (int,float,str) and str(obj).startswith("-")):
                     flags.append([path,obj])
             risks(result)
-            summary[slot] = dict(applicability=item["applicability"],use=body.get("use","operating"),exclusion=body.get("exclusion"),id=item["id"],method=entry["method"],targets=body["targets"],
+            summary[slot] = dict(recomputed_from=body.get("recomputed_from"),applicability=item["applicability"],use=body.get("use","operating"),exclusion=body.get("exclusion"),id=item["id"],method=entry["method"],targets=body["targets"],
                 geometry_inputs=body.get("geometry_inputs",{}),
                 inputs_origin=body["inputs_origin"],dependencies=body.get("dependencies",[]),flags=flags[:100],
                 scope=body["receipt"].get("assumptions",[]))
@@ -112,10 +112,16 @@ def audit(root,meta,doc,saved,row,meshes=None,*,live=False):
         digest = receipt["artifacts"].get("fits.json")
         if digest:
             fits = decode(read(saved/"documents/fits.json",digest))
+            if (fits["revision"]!=row["revision"] or fits["model_sha256"]!=row["files"]["outputs/"+row["model"]]
+                    or fits["input_sha256"]!=row["files"]["design/"+row["source"]]):
+                report["damaged"].append("documents/fits.json")
             report["fits"] = dict(status=fits["status"],revision_sha256=saved.name,sha256=digest,
                                   pending=[r["id"] for r in fits["records"] if r["status"]!="WITHIN_LIMITS"])
         else:
             report["fits"] = dict(status="UNVERIFIED")
+    if row.get("changes"):
+        report["changes"] = dict(row["changes"],recomputed=[k for k,v in summary.items() if v.get("recomputed_from")],
+                                 pending=sorted(recheck))
     report["verdict"] = verdict(report)
     if live:
         report["geometry_scope"] = measurement_scope(intent,checks,row,meshes)
@@ -216,7 +222,7 @@ def state(meta,saved,row):
                 history=[dict(handoff_sha256=e["handoff_sha256"],confirmed=bool(e.get("confirmation"))) for e in idx["entries"]])
 
 
-def check_table(raw,name,targets,parts,expected):
+def check_table(raw,name,targets,parts,expected,native=None):
     """Bind supported HOST columns without changing their data or the attachment."""
     reader = csv.reader(StringIO(raw.decode("utf-8-sig"),newline=""),strict=True)
     reasons = set()
@@ -259,6 +265,12 @@ def check_table(raw,name,targets,parts,expected):
             if bind:
                 if part not in allowed or part not in parts:
                     raise ValueError(f"TABLE_PART_MISMATCH {where} expected={targets!r} actual={part!r}")
+                if native and part in native:
+                    for field in ("quantity","local_x_mm","local_y_mm","base_z_mm","finished_u_mm",
+                                  "finished_v_mm","finished_n_mm","core_u_mm"):
+                        if field in cells and field in native[part]:
+                            require(float(cells[field])==float(native[part][field]),
+                                    f"TABLE_VALUE_MISMATCH {where} {field}")
                 if "drawing" in cells:
                     drawing = parts[part].get("drawing")
                     if drawing:
@@ -323,7 +335,8 @@ def build(root,folder,meta,doc,saved,row,request,base):
     for older,prior in list(versions(meta,doc))[1:]:
         if prior.get("package_sha256"):
             pins = decode(read(older/"documents/receipt.json",prior["package_sha256"]))["artifacts"]
-            old.update(pin for name,pin in pins.items() if name.endswith((".dxf",".csv",".pdf")))
+            old.update(pins.values())
+        old.update(pin for name,pin in prior["files"].items() if name.startswith("outputs/"))
         for entry in index(meta,older.name)["entries"]:
             data,_ = inspect(meta,older,prior,entry)
             old.update(it["sha256"] for it in data["items"].values() if it["origin"]=="HOST")
@@ -332,6 +345,9 @@ def build(root,folder,meta,doc,saved,row,request,base):
     expected = dict(revision=str(row["revision"]),revision_sha256=saved.name,model_sha256=model,
                     design_sha256=decode(contents["documents/status.json"])["design_sha256"]
                     if "documents/status.json" in contents else None)
+    from revision_review import table
+    native_bom = {r["part"]:r for r in table(contents.get("documents/bom.csv",b""))
+                  if r.get("part") and r.get("category","PANEL")=="PANEL"}
     for item in attachments:
         name = item["name"]
         path = (folder/"outputs").joinpath(*relative(name))
@@ -343,7 +359,7 @@ def build(root,folder,meta,doc,saved,row,request,base):
         require(item["sha256"] not in old,"PRIOR_ATTACHMENT_REQUIRES_NEW_EVIDENCE "+name)
         deps = item.get("dependencies",{})
         require(type(deps) is dict and all(row["files"].get(k)==v and is_digest(v) for k,v in deps.items()),"STALE_DEPENDENCY")
-        review = check_table(raw,name,targets,row.get("parts",{}),expected) if name.lower().endswith(".csv") else []
+        review = check_table(raw,name,targets,row.get("parts",{}),expected,native_bom) if name.lower().endswith(".csv") else []
         if name.lower().endswith(".dxf") and names:
             require(len(targets)==1,"IDENTIFY_DRAWING_PART")
             part = targets[0]

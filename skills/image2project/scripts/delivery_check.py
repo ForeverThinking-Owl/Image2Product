@@ -138,11 +138,18 @@ def verify_files(files, manifest=None):
             key = "evidence/"+ref["id"]+".json"
             if index.get(slot,{}).get("id")!=ref["id"] or sha(files.get(key,b""))!=ref["id"]:
                 problems.append("CALCULATION_MISMATCH "+slot)
-        for key in ("documents/receipt.json","documents/status.json","documents/engineering.json"):
+            else:
+                evidence = decode(files[key])
+                if any(evidence.get(field)!=manifest[field] for field in
+                       ("revision","revision_sha256","project_id","model_sha256")):
+                    problems.append("MIXED_EVIDENCE "+slot)
+        for key in ("documents/receipt.json","documents/status.json","documents/engineering.json","documents/fits.json"):
             if key in files and sha(files[key])==expected.get(key,{}).get("sha256"):
                 doc = decode(files[key])
                 if doc.get("revision",manifest["revision"])!=manifest["revision"] or doc.get("project_id",manifest["project_id"])!=manifest["project_id"]:
                     problems.append("MIXED_REVISION "+key)
+                if key.endswith("fits.json") and doc.get("model_sha256")!=manifest["model_sha256"]:
+                    problems.append("MIXED_FIT_MODEL")
                 if key.endswith("receipt.json"):
                     for name,pin in doc["artifacts"].items():
                         if expected.get("documents/"+name,{}).get("sha256")!=pin:

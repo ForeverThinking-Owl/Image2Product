@@ -29,7 +29,9 @@ def generate(method,inputs,doc,revision):
         scope = "PANEL_DESIGN_ONLY"
     report,files,proof = documents(inputs,doc["project_id"],revision,doc["head"])
     require(encode(inputs)==files["inputs.json"],"DESIGN_INPUT_CHANGED")
-    receipt = dict(method=method,input_sha256=sha(files["inputs.json"]),
+    from revision_review import inventory
+    verification = inventory(files,method)
+    receipt = dict(cross_check=verification,method=method,input_sha256=sha(files["inputs.json"]),
                    artifacts={k:sha(v) for k,v in files.items()},project_id=doc["project_id"],
                    revision=revision,revision_sha256=doc["head"],scope=scope,production_release="NONE",
                    machine_execution="DISABLED")
@@ -98,8 +100,8 @@ def prepare(folder,meta,doc,args):
                                          limit=96*1024*1024-sum(map(len,refs.values())))
         require(len(names)==sum(k.startswith("design/") for k in refs),"DUPLICATE_FILE")
     elif "changes" in request:
-        refs.update({k:read(saved/k,v) for k,v in row["files"].items()
-                     if k.startswith("design/") and k!="design/"+row["source"]})
+        require(not any(k.startswith("design/") and k!="design/"+row["source"] for k in row["files"]),
+                "REVIEW_DEPENDENCIES_RESUBMIT_INCLUDE_OR_EMPTY_LIST")
     if "source" in request and request["source"]!="inputs.json":
         refs["design/"+request["source"]] = read((folder/"design").joinpath(*relative(request["source"])))
         require(decode(refs["design/"+request["source"]])==inputs,"SOURCE_CHANGED")
@@ -120,7 +122,7 @@ def restore(meta,doc,revision):
     spec = dict(source=source,model=row["model"],unit=row["unit"],tool=row["tool"],
                 assets=[k[7:] for k in refs if k.startswith("assets/")],
                 include=[k[7:] for k in refs if k.startswith("design/") and k!="design/"+source],
-                parts={k:{f:v for f,v in p.items() if f in ("meshes","role","material","process","features")}
+                parts={k:{f:v for f,v in p.items() if f in ("meshes","role","material","material_id","finish","process","features")}
                        for k,p in row.get("parts",{}).items()})
     return spec,refs,None,None
 

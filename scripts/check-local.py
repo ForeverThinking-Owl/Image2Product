@@ -230,10 +230,13 @@ def revision_checks():
         reject(lambda:run(root,False,dict(args,observation=dict(operation="measure",
                 picks=[dict(mesh="M001",triangle=0)]))),"MISSING_PICK")
         two = capture(args,"two",20)
-        require(two["acceptance"]["status"]=="FAIL","Changed gap not detected")
+        require(two["acceptance"]["status"]=="FAIL" and two["changes"]["review_only"] and
+                two["changes"]["fallback_revision_sha256"]==first["revision_sha256"],"Changed gap not detected")
         latest = run(root,False,dict(two["guide"]["resume"],request_id="restore",restore_revision=1))
         scope = latest["guide"]["resume"]
-        require(latest["acceptance"]["status"]=="PASS" and latest["revision"]==3,"Restore failed")
+        require(latest["acceptance"]["status"]=="PASS" and latest["revision"]==3
+                and latest["restored_sha256"]==first["revision_sha256"] and not latest["handoff"]
+                and latest["model_sha256"]==first["model_sha256"],"Restore failed")
         for span,expected in ((360,.288),(720,2.304),(1440,18.432)):
             beam = dict(span_mm=span,depth_mm=150,thickness_mm=15,total_load_N=100,elastic_modulus_MPa=5000)
             require(abs(compute("engineering.shelf_beam",**beam)["max_deflection_mm"]-expected)<.001,"Beam drift")
@@ -528,6 +531,9 @@ def profile_revisions():
         two = run(root,False,second)
         new = Path(two["snapshot"])/"documents"
         receipt = decode(read(new/"receipt.json"))
+        require(two["changes"]["interfaces"] and "operations.csv" in two["changes"]["changed_files"]
+                and two["fits"]["revision_sha256"]==two["revision_sha256"]
+                and receipt["cross_check"]["parts"]==len(two["parts"]),"Missing revision or document checks")
         require(run(root,False,second)["replayed_revision"]==2 and
                 receipt["parent_revision_sha256"]==one["revision_sha256"] and
                 read(new.parent/"assets"/"ref.txt")==b"local reference","Rebuild lost revision or reference")

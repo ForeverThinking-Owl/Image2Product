@@ -72,7 +72,7 @@ def capture_package(folder,meta,stage,row,budget):
     require(sha(receipt)[:24]==key[4:],"INVALID_PACKAGE_ID")
     manifest = decode(receipt)
     hashes = manifest["artifacts"]
-    if (manifest["revision_sha256"]!=row["previous"] or manifest["project_id"]!=row["project_id"]
+    if (manifest["revision"]!=row["revision"] or manifest["revision_sha256"]!=row["previous"] or manifest["project_id"]!=row["project_id"]
             or hashes["inputs.json"]!=row["files"]["design/"+row["source"]]
             or hashes["model.glb"]!=row["files"]["outputs/"+model]):
         return
@@ -113,7 +113,14 @@ def capture(folder,meta,doc,args):
     from open_mesh import preview, MAX_BYTES
     generated = None
     previous,prior = next(versions(meta,doc)) if doc["head"] else (None,{})
-    intent = amend(intent_at(meta,previous,prior),args.get("intent",{}))
+    basis,base_row = previous,prior
+    if "restore_revision" in args:
+        number = args["restore_revision"]
+        require(type(number) is int and 1<=number<doc["revision"],"SELECT_PRIOR_REVISION")
+        basis,base_row = next(pair for pair in versions(meta,doc) if pair[1]["revision"]==number)
+    original = dict(intent_at(meta,basis,base_row))
+    original.pop("visual_review",None)
+    intent = amend(original,args.get("intent",{}))
     require("visual_review" not in args.get("intent",{}),"REVIEW_AFTER_CAPTURE")
     if "restore_revision" in args:
         from design_rebuild import restore
@@ -199,15 +206,30 @@ def capture(folder,meta,doc,args):
         record.update(observed=observed,thumbnail=thumb,preview_sha256=sha(page))
         scale_guard(record,prior,args,intent)
         if "restore_revision" in args:
-            record["restored_from"] = args["restore_revision"]
+            record.update(restored_from=args["restore_revision"],restored_sha256=basis.name)
+            require(record["files"]["design/"+record["source"]]==base_row["files"]["design/"+base_row["source"]],
+                    "RESTORE_SOURCE_MISMATCH")
+            require(record["files"]["outputs/"+model]==base_row["files"]["outputs/"+base_row["model"]]
+                    and record.get("parts")==base_row.get("parts"),"RESTORE_MODEL_OR_PART_DRIFT")
         if intent:
             from mesh_observation import snapshot
             record.update(intent=intent,acceptance=assess(intent,record,snapshot(stage,record)[0]))
+        from revision_review import impact
+        record["changes"] = impact(previous,prior,stage,record,args)
+        if "restore_revision" in args:
+            record["changes"]["restored_sha256"] = basis.name
+        if record.get("acceptance",{}).get("status") in ("FAIL","REVIEW"):
+            record["changes"]["review_only"] = True
+            record["changes"]["fallback_revision_sha256"] = prior.get("changes",{}).get(
+                "fallback_revision_sha256",doc["head"])
         atomic(stage/"preview.html",page)
         manifest = encode(record)
         require(len(manifest)<=512*1024,"MANIFEST_LIMIT")
         atomic(stage/"manifest.json",manifest)
         pin = sha(manifest)
+        if basis:
+            from engineering_tools import remeasure
+            remeasure(meta,basis,base_row,stage,record,pin)
         stage.rename(history/pin)
     # A failed capture never advances the project pointer.
     doc.update(head=pin,revision=number)
@@ -233,7 +255,9 @@ def describe(folder,meta,doc,history=False):
                     source_sha256=row["files"]["design/"+row["source"]],
                     model_sha256=row["files"]["outputs/"+row["model"]],snapshot=str(saved))
         if row.get("restored_from"):
-            item["restored_from"] = row["restored_from"]
+            item.update(restored_from=row["restored_from"],restored_sha256=row.get("restored_sha256"))
+        if "changes" in row:
+            item["changes"] = row["changes"]
         if row.get("parts"):
             item.update(parts=row["parts"],part_basis=row["part_basis"])
         if row.get("method"):
@@ -253,6 +277,8 @@ def describe(folder,meta,doc,history=False):
             report,delivery = review(folder.parent,meta,doc,saved,row)
             if intent:
                 item["acceptance"] = report["checks"]
+            if report.get("changes"):
+                item["changes"] = report["changes"]
             decision = report["verdict"]
             result.update(item,fits=report.get("fits"),inputs=list(row["files"]),recheck=report["recheck"],handoff=delivery,
                           verdict=decision,engineering_status=decision["engineering"],review_state=report["review_state"],
