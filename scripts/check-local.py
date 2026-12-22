@@ -282,7 +282,11 @@ def revision_checks():
                 "Missing targeted review")
         with zipfile.ZipFile(Path(item["folder"])/"design.zip") as z:
             require(not any("private.txt" in name for name in z.namelist()),"Reference exposed")
-        handoff("confirm","confirm",handoff_sha256=item["handoff_sha256"],user_confirmed=True)
+        confirmed = handoff("confirm","confirm",handoff_sha256=item["handoff_sha256"],user_confirmed=True)
+        latest_review = handoff("verify","verify")
+        require(confirmed["verdict"]==latest_review["verdict"]==workspace(root,scope["project_id"],{})[0]["versions"][0]["verdict"]
+                and latest_review["review_state"]=="DESIGN_REVIEWED" and confirmed["verdict"]["engineering"]=="FAIL"
+                and confirmed["verdict"]["production_release"]=="NONE","Review cleared an adverse result")
         require(workspace(root,scope["project_id"],{})[0]["versions"][0]["delivery"]["status"]=="CONFIRMED",
                 "Confirmation absent from workspace")
         package = handoff("archive","backup")

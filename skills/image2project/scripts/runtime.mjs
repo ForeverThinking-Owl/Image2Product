@@ -2,7 +2,7 @@
 import {fileURLToPath} from 'node:url'
 import {localPaths,refresh,workspaceAccess,fieldTool,capture,observer} from './local.mjs'
 import {tools,project,engineeringCall} from './project.mjs'
-export const pluginVersion='0.71.0-alpha.1'
+export const pluginVersion='0.72.0-alpha.1'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
 function constructionInputs(list,resume,label){
   const id={type:'string',pattern:'^[A-Za-z][A-Za-z0-9_-]{0,31}$'}
@@ -384,7 +384,7 @@ export async function createRuntime(options={}){
   // MCP discovery must not wait for Python to index a large workspace.
   const observe=observer(config,options.native||(options.stdio&&env.I2P_CONNECTOR))
   const ready=options.probe?null:workspace()
-  if(options.stdio)ready.catch(error=>process.stderr.write('Image2Project workspace: '+error.message+'\n'))
+  if(options.stdio&&ready)ready.catch(error=>process.stderr.write('Image2Project workspace: '+error.message+'\n'))
   const initial=options.stdio?null:await ready
   const note=async stage=>{
     if(!observe)return

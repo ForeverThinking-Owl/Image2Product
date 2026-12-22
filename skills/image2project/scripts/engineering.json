@@ -1,7 +1,7 @@
 [
   {
     "name": "i2p_project_start",
-    "description": "Create one local, editable design project with a brief and optional request_id. Choose any modeling tool. Save sources and mesh later.",
+    "description": "For image-based product or furniture design (看图设计、板式家具、生产资料), create one local, editable design project with a brief and optional request_id. Choose any modeling tool. Save sources and mesh later.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,

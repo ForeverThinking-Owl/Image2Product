@@ -131,8 +131,18 @@ def part_profile(part):
         require(isinstance(rows,list) and 3<=len(rows)<=128,"Invalid outline")
         if curve:
             require(7<=len(rows)<=49 and len(rows)%3==1 and rows[0]==rows[-1],"Invalid cubic path")
-        for row in rows:
-            coords(row,2,0,1 if curve else 500000)
+        for i,row in enumerate(rows):
+            try:
+                coords(row,2,0,1 if curve else 500000)
+            except ValueError as exc:
+                raise ValueError(f"{part['id']} local XY {key}[{i}] {str(row)[:70]} {exc}") from exc
+        if not curve:
+            area2 = sum(a[0]*b[1]-a[1]*b[0] for a,b in zip(rows,rows[1:]+rows[:1]))
+            sense = "CCW" if area2>0 else "CW" if area2<0 else "degenerate"
+            for i,a in enumerate(rows):
+                j = (i+1)%len(rows)
+                require(a!=rows[j],f"{part['id']} duplicate XY points {i},{j} {a} {sense}")
+            require(area2!=0,f"{part['id']} zero signed area, check crossing and winding from {rows[0]}")
     else:
         exact(p,("type",))
         require(kind in ("box","cylinder"),"Invalid profile")

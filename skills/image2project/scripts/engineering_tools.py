@@ -81,7 +81,7 @@ def pending(meta,doc):
     return tasks
 
 
-def record(root,args,*,verified_files=False):
+def record(root,args,*,verified_files=False,verified_meshes=None):
     from mesh_observation import snapshot
     _,meta,doc = current(root,args)
     action = args.get("action")
@@ -114,7 +114,7 @@ def record(root,args,*,verified_files=False):
                 binding = body.get("geometry_inputs",{}).get("bodies")
                 if binding:
                     from mesh_observation import floor_bodies
-                    current_meshes = snapshot(saved,row)[0] if verified_files else meshes
+                    current_meshes = (verified_meshes or snapshot(saved,row)[0]) if verified_files else meshes
                     if floor_bodies(current_meshes,row.get("parts",{}),body["targets"],binding)!=body["inputs"]["bodies"]:
                         fresh = None
             except (calculations.CalculationError,ValueError,KeyError,TypeError):

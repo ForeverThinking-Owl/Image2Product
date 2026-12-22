@@ -44,7 +44,7 @@ function labels(){
  else if(data.engineering_status==='INCOMPLETE')put('state','Engineering incomplete · No production release','工程审核未完成 · 未授权生产')
  else if(data.engineering_status)put('state',data.engineering_status+' · No production release',data.engineering_status+' · 未授权生产')
  else put('state','Preview only · Engineering unchecked','仅供预览 · 未作工程审核')
- put('hint','Click surface · Drag to orbit · Shift to pan · Scroll to zoom','点选表面 · 拖动旋转 · Shift 平移 · 滚轮缩放')
+ put('hint','Illustrative colors · Pick surface · Drag to orbit · Shift to pan · Scroll to zoom','示意色，材质以清单为准 · 点选表面 · 拖动旋转 · Shift 平移 · 滚轮缩放')
  for(const [id,en,cn] of [['single','Face','选面'],['length','Distance','两点距离'],['angle','Angle ABC','三点夹角'],['clear','Clear','清除选点'],['isolate','Isolate','隔离'],['hide','Hide','隐藏'],['show','Show all','全部显示'],['transparent','Transparent','透明'],['uncut','Section off','不剖切'],['custom','Normal XYZ','自定法向'],['share','Share with agent','交给 Agent'],['back','Back','后视'],['bottom','Bottom','仰视'],['left','Left','左视']])put(id,en,cn)
  if(typeof inspector!=='undefined')inspector?.update()
 }

@@ -3,14 +3,13 @@ import ast
 import base64
 from html import escape
 from html.parser import HTMLParser
-from io import BytesIO
 import posixpath
 import re
+import sys
 from urllib.parse import unquote, urlsplit
-import zipfile
 import zlib
 
-from library import decode, encode, read, require, sha
+from library import decode, encode, require, sha
 
 LIMIT = 128*1024*1024
 
@@ -45,6 +44,8 @@ def pdf_types(raw):
         return dict(counts,unknown=1)
     objects = dict(re.findall(rb"(?ms)^(\d+) 0 obj\s*(.*?)^endobj",raw))
     budget = 32*1024*1024
+    headings = {b"PART DRAWING":"part",b"ASSEMBLY DRAWING":"assembly",
+                b"EXPLODED VIEW":"exploded",b"INSPECTION PLAN":"inspection"}
     for page in objects.values():
         if not re.search(rb"/Type\s*/Page\b",page.split(b"stream",1)[0]):
             continue
@@ -57,8 +58,10 @@ def pdf_types(raw):
             reader = zlib.decompressobj()
             text = reader.decompress(compressed,budget)
             budget -= len(text)
-            if reader.eof and re.search(rb"\(PART DRAWING\s*/\s*R\d+\s*/\s*MM\)\s*Tj",text):
-                label = "part"
+            if reader.eof:
+                title = re.search(rb"\(([A-Z ]+?)\s*/\s*R\d+\s*/\s*MM\)\s*Tj",text)
+                if title:
+                    label = headings.get(title[1],"unknown")
         except (KeyError,IndexError,TypeError,ValueError,zlib.error):
             pass
         counts[label] += 1
@@ -77,57 +80,31 @@ def dependencies(files):
         except (SyntaxError,UnicodeError,ValueError,RecursionError):
             issues.append("REVIEW_SOURCE "+name)
             continue
+        modules = set()
         for node in ast.walk(tree):
+            if isinstance(node,ast.Import):
+                modules.update(a.name.split(".")[0] for a in node.names)
+            if isinstance(node,ast.ImportFrom) and node.module:
+                modules.add(node.module.split(".")[0])
             if isinstance(node,ast.Constant) and isinstance(node.value,str) and re.match(r"^(?:[A-Za-z]:[\\/]|/|\\\\)",node.value):
                 issues.append("ABSOLUTE_SOURCE_PATH "+name)
-                break
-    return issues
-
-
-def archive_files(raw):
-    from open_design import relative
-    try:
-        with zipfile.ZipFile(BytesIO(raw)) as archive:
-            entries = archive.infolist()
-            require(len(entries)<=4096 and sum(e.file_size for e in entries)<=LIMIT,"BUNDLE_LIMIT")
-            names = set()
-            files = {}
-            for e in entries:
-                name = e.filename
-                relative(name)
-                require(name.casefold() not in names and not e.flag_bits&1,"DUPLICATE_OR_ENCRYPTED")
-                names.add(name.casefold())
-                files[name] = archive.read(e)
-            return files
-    except (zipfile.BadZipFile,RuntimeError,NotImplementedError,zlib.error,EOFError) as exc:
-        raise ValueError("UNREADABLE_BUNDLE") from exc
-
-
-def copy_files(folder,name):
-    from open_design import relative
-    path = folder.joinpath(*relative(name))
-    if not path.is_dir():
-        return archive_files(read(path,limit=LIMIT))
-    require(path.resolve()==path,"INVALID_FOLDER")
-    files = {}
-    remaining = LIMIT
-    for child in path.rglob("*"):
-        require(child.resolve()==child,"INVALID_COPY_PATH")
-        if child.is_dir():
-            continue
-        require(len(files)<4096,"BUNDLE_LIMIT")
-        key = child.relative_to(path).as_posix()
-        relative(key)
-        files[key] = read(child,limit=remaining)
-        remaining -= len(files[key])
-    return files
+        for module in sorted(modules-getattr(sys,"stdlib_module_names",set())):
+            path = posixpath.join(posixpath.dirname(name),module)
+            if path+".py" not in files and path+"/__init__.py" not in files:
+                issues.append("VERIFY_DEPENDENCY "+name+" "+module)
+    return list(dict.fromkeys(issues))
 
 
 def verify_files(files, manifest=None):
     broken, problems, total = [], [], 0
     for name,raw in files.items():
         for link in references(name,raw):
-            ref = urlsplit(link)
+            try:
+                ref = urlsplit(link)
+            except ValueError:
+                broken.append([name,link[:220]])
+                total += 1
+                continue
             if not ref.path or ref.scheme in ("https","http","data","mailto") or ref.netloc:
                 continue
             total += 1
@@ -151,9 +128,15 @@ def verify_files(files, manifest=None):
                 if not valid:
                     problems.append("STALE_DEPENDENCY "+key)
         problems.extend("UNDECLARED "+k for k in sorted(files.keys()-expected.keys()-{"manifest.json"}))
+        index = {}
+        index_key = "evidence/index.json"
+        if index_key in files and sha(files[index_key])==expected.get(index_key,{}).get("sha256"):
+            index = decode(files[index_key])
+        if index.keys()!=manifest["calculations"].keys():
+            problems.append("EVIDENCE_INDEX_MISMATCH")
         for slot,ref in manifest["calculations"].items():
             key = "evidence/"+ref["id"]+".json"
-            if sha(files.get(key,b""))!=ref["id"]:
+            if index.get(slot,{}).get("id")!=ref["id"] or sha(files.get(key,b""))!=ref["id"]:
                 problems.append("CALCULATION_MISMATCH "+slot)
         for key in ("documents/receipt.json","documents/status.json","documents/engineering.json"):
             if key in files and sha(files[key])==expected.get(key,{}).get("sha256"):
@@ -195,7 +178,8 @@ def verdict(report):
     return dict(revision=report["revision"],revision_sha256=report["revision_sha256"],
                 integrity="DAMAGED" if report["damaged"] else "MISSING_REFERENCE" if missing else "INTACT",
                 requirements=goals,reference=visual,critical_failures=critical,stale=stale,
-                engineering="FAIL" if failed else "REVIEW_REQUIRED",
+                engineering="FAIL" if failed else "REVIEW_REQUIRED" if report.get("native_documents") or
+                report["calculations"] or report.get("process") or goals!="NOT_SET" else "NOT_EVALUATED",
                 documents=report.get("completeness","NOT_PACKAGED"),blockers=list(dict.fromkeys(gaps)),
                 next_action="REPAIR_EVIDENCE" if report["damaged"] else "RESOLVE_FAILURES" if failed else "REVIEW_GAPS",
                 production_release="NONE",machine_execution="DISABLED",physical_inspection="NOT_ASSESSED")

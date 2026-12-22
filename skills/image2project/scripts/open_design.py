@@ -215,6 +215,7 @@ def capture(folder,meta,doc,args):
 def summary(doc):
     return dict(project_id=doc["project_id"],revision=doc["revision"],
                 revision_sha256=doc["head"],created=doc["created"],selection=dict(label=doc["brief"][:80]),
+                review_state="PREVIEW_ONLY" if doc["head"] else "AWAITING_MODEL",
                 design_state="PREVIEW" if doc["head"] else "AWAITING_MODEL",
                 engineering_status="NOT_EVALUATED",production_release="NONE")
 
@@ -222,8 +223,8 @@ def summary(doc):
 def describe(folder,meta,doc,history=False):
     result = dict(summary(doc),ok=True,folder=str(folder),brief=doc["brief"],
                   guide=dict(resume=resume(doc)),
-                  instruction="Author or edit in design with your own tools. Export a static GLB (metres), STL or triangulated OBJ (give unit) in outputs. Continue with guide.resume, a fresh request_id and design_result containing source and model relative to their folders. For a production design send rebuild with method and inputs or changes to the previous recipe. Observe via guide.resume and observation {operation: summary, ray, measure, section, compare or selection}. After authorized changes regenerate, capture and remeasure. No code runs here.",
-                  **{area:str(directory(folder,area)) for area in AREAS})
+                  instruction="Author or edit in design with your own tools. Export a static GLB (metres), STL or triangulated OBJ (give unit) in outputs. Continue with guide.resume, a fresh request_id and design_result containing source and model relative to their folders. For a production design send rebuild with method and inputs or changes to the previous recipe. Observe via guide.resume and observation {operation: view, summary, ray, measure, section, compare or selection}. After authorized changes regenerate, capture and remeasure. No code runs here.",
+                  **{area:str(directory(folder,area)) for area in AREAS if os.path.lexists(folder/area)})
     for saved,row in versions(meta,doc):
         item = {key:row[key] for key in ("revision","tool","source","model","unit","observed","note","created")}
         item.update(revision_sha256=saved.name,preview=str(saved/"preview.html"),
@@ -242,23 +243,22 @@ def describe(folder,meta,doc,history=False):
                 result["engineering_status"] = result["completion"]["engineering"]
         intent = intent_at(meta,saved,row)
         if intent:
-            item.update(intent=intent,acceptance=acceptance(saved,row,intent))
+            item["intent"] = intent
+            if saved.name!=doc["head"]:
+                item["acceptance"] = acceptance(saved,row,intent)
         if saved.name==doc["head"]:
-            from handoff import state, integrity
-            from engineering_tools import pending
-            result["integrity"] = integrity(saved,row)
-            if result["integrity"]["damaged"]:
+            from handoff import review
+            report,delivery = review(folder.parent,meta,doc,saved,row)
+            if intent:
+                item["acceptance"] = report["checks"]
+            decision = report["verdict"]
+            result.update(item,inputs=list(row["files"]),recheck=report["recheck"],handoff=delivery,
+                          verdict=decision,engineering_status=decision["engineering"],review_state=report["review_state"],
+                          integrity={k:report[k] for k in ("damaged","missing_references","working_changes")})
+            if report["damaged"]:
                 result.pop("completion",None)
-                result["engineering_status"] = "NOT_EVALUATED"
-            try:
-                result["handoff"] = state(meta,saved,row)
-                if result["handoff"] and result["integrity"]["damaged"]:
-                    result["handoff"]["status"] = "DAMAGED"
-            except (OSError,ValueError,KeyError,TypeError):
-                result["handoff"] = dict(status="DAMAGED")
-            result.update(item,inputs=list(row["files"]),recheck=pending(meta,doc))
-            if result["handoff"] and any(t["reason"].startswith(("MISSING","UNREADABLE")) for t in result["recheck"].values()):
-                result["handoff"]["status"] = "DAMAGED"
+            elif "completion" in result:
+                result["completion"] = dict(result["completion"],engineering=decision["engineering"])
         if not history:
             break
         result.setdefault("history",[]).append(item)
@@ -269,10 +269,12 @@ def describe(folder,meta,doc,history=False):
     return result
 
 
-def acceptance(saved,row,intent):
+def acceptance(saved,row,intent,meshes=None):
     from mesh_observation import snapshot
     try:
-        return assess(intent,row,snapshot(saved,row)[0],saved.name)
+        if meshes is None and intent.get("checks"):
+            meshes = snapshot(saved,row)[0]
+        return assess(intent,row,meshes or {},saved.name)
     except (OSError,ValueError,KeyError,TypeError):
         return dict(status="REVIEW",reason="UNREADABLE_MODEL_OR_CHECK")
 
@@ -358,8 +360,12 @@ def observe(meta,doc,args,share=False):
     if base_number:
         result.update(base_revision=base_number,base_sha256=found[base_number][0].name)
     package = package_summary(saved,row) or {}
+    status = package.get("status",{}).get("engineering","NOT_EVALUATED")
+    if saved.name==doc["head"] and not share:
+        from handoff import review
+        status = review(meta.parent.parent,meta,doc,saved,row,current[0])[0]["verdict"]["engineering"]
     return dict(ok=True,project_id=doc["project_id"],revision=doc["revision"],
-                engineering_status=package.get("status",{}).get("engineering","NOT_EVALUATED"),
+                engineering_status=status,
                 production_release="NONE",guide=dict(resume=resume(doc)),
                 **({"images_png":images} if images else {}),
                 observation=dict(revision=revision,revision_sha256=saved.name,model_sha256=row["files"]["outputs/"+row["model"]],
@@ -474,8 +480,9 @@ def live_preview(root,key):
             package = package_summary(saved,row) or {}
             status = package.get("status",{}).get("engineering")
             if pin==doc["head"]:
-                from handoff import audit
-                status = audit(root,meta,doc,saved,row)[0]["verdict"]["engineering"]
+                from handoff import review
+                report = review(root,meta,doc,saved,row)[0]
+                status = "DAMAGED" if report["damaged"] else report["verdict"]["engineering"]
             return preview(model,raw,row["unit"],dict(project_id=project,model=model,
                            engineering_status="DAMAGED" if package.get("error") else status,
                            revision=row["revision"],revision_sha256=pin,tool=row["tool"]),row.get("parts"),True,live=True)[0]
@@ -495,19 +502,20 @@ def workspace(root,key,labels):
             evidence = records(meta,saved.name)
         except (ValueError,OSError):
             evidence = None
-        from handoff import state, integrity
-        issues = integrity(saved,row)
+        from handoff import state, integrity, review
+        decision = None
+        if saved.name==doc["head"]:
+            report,delivery = review(root,meta,doc,saved,row)
+            decision = report["verdict"]
+            issues = {k:report[k] for k in ("damaged","missing_references","working_changes")}
+        else:
+            issues = integrity(saved,row)
+            try:
+                delivery = state(meta,saved,row)
+            except (ValueError,KeyError,OSError,TypeError):
+                delivery = None
+                issues["damaged"].append("handoff")
         damaged = issues["damaged"]
-        try:
-            delivery = state(meta,saved,row)
-            if delivery:
-                from engineering_tools import pending
-                if saved.name==doc["head"] and any(t["reason"].startswith(("MISSING","UNREADABLE"))
-                        for t in pending(meta,doc).values()):
-                    damaged.append("evidence")
-        except (ValueError,KeyError,OSError,TypeError):
-            delivery = None
-            damaged.append("handoff")
         intent = intent_at(meta,saved,row)
         ref = intent.get("reference")
         image = None
@@ -524,21 +532,15 @@ def workspace(root,key,labels):
             package = dict(error="INVALID_DOCUMENT_PACKAGE")
         else:
             files.update(available)
-            if delivery and delivery["status"]=="CONFIRMED":
+            if decision and delivery and delivery["status"]=="CONFIRMED":
                 files[prefix+"files/design.zip"] = (Path(delivery["folder"])/"design.zip",delivery["zip_sha256"])
-        decision = None
-        if saved.name==doc["head"] and not damaged:
-            from handoff import audit
-            decision = audit(root,meta,doc,saved,row)[0]["verdict"]
-            if delivery and delivery.get("verdict") and delivery["status"] in ("CONFIRMED","DRAFT") and not decision["stale"]:
-                decision = delivery["verdict"]
         project["versions"].append(dict(verdict=decision,evidence=evidence,documents=package,number=row["revision"],key=prefix,created=row["created"],
             open_design=True,parts=row.get("parts",{}),tool=row["tool"],model=row["model"],source=row["source"],note=row["note"],
             observed=row["observed"],thumbnail=row["thumbnail"],snapshot=str(saved),inputs=list(row["files"]),
             counts=dict(parts=len(row.get("parts",{}))),files=[] if damaged else
             [k[len(prefix+"files/"):] for k in available],damaged=bool(damaged),issues=issues,delivery=delivery,
             reference=image,subject=intent.get("subject"),folder=str(saved),revision_sha256=saved.name,
-            acceptance=acceptance(saved,row,intent) if intent else None))
+            acceptance=(report["checks"] if decision else acceptance(saved,row,intent)) if intent else None))
     if not project["versions"]:
         project["versions"].append(dict(number=0,created=doc["created"],open_design=True,
                                         inputs=[],counts=dict(parts=0),files=[]))

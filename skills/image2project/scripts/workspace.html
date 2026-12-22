@@ -6,7 +6,7 @@
 <style>
 /*workspace.css*/
 </style></head><body>
-<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.71.0-alpha.1</small></div></aside>
+<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.72.0-alpha.1</small></div></aside>
 <main><header></header><div id="notice"></div><div id="view"></div></main>
 <dialog><div class="row"><h3 id="filename"></h3><button class="btn" id="close" aria-label="Close">×</button></div><div id="content" class="scroll"></div></dialog>
 <!--LANGUAGE-->
@@ -121,7 +121,9 @@ function bindComparison(p,v){
  }
 }
 function reviewLabel(value){
- const labels={REVIEW_REQUIRED:['Review required','需复核'],PART_DRAWINGS_ONLY:['Part drawings only','仅零件图'],INTERFACES_ONLY:['Interfaces only','仅接口关系'],
+ const labels={STALE:['Outdated','已过期'],NOT_VERIFIED:['Not verified','未核对'],REVIEWED:['Reviewed','已复核'],
+  NOT_EVALUATED:['Unchecked','未核验'],NOT_PACKAGED:['No package','未打包'],DISCUSSION_ONLY:['Discussion only','仅供讨论'],
+  FILES_VERIFIED:['Files checked','文件已核验'],DAMAGED:['Damaged','文件异常'],REVIEW_REQUIRED:['Review required','需复核'],PART_DRAWINGS_ONLY:['Part drawings only','仅零件图'],INTERFACES_ONLY:['Interfaces only','仅接口关系'],
   REVIEW_LIMITS:['Review limits','限值待复核'],INCOMPLETE:['Incomplete','未完成'],COMPLETE:['Complete','已完成'],PARTIAL:['Partial','部分完成'],
   ROUTE_FOUND:['Route found','已生成装配路线'],LIMITS_MISSING:['Missing limits','缺少检验限值'],PASS:['Met','满足'],FAIL:['Failed','未满足'],
   NOT_SET:['No checks','未设检查'],REVIEW:['Review','待复核'],MISSING_TARGET:['Missing target','目标缺失'],OCCLUDED_OR_AMBIGUOUS:['Ambiguous surface','遮挡或多重命中']}
@@ -129,23 +131,23 @@ function reviewLabel(value){
 }
 function handoffSummary(p,v){
  const h=v.delivery
- const status=v.damaged?t('Integrity check failed','校验失败'):h?.status==='CONFIRMED'?t('Design confirmed','设计已确认'):
-   h?.status==='STALE'?t('Recheck required','需重新核对'):t('Draft','草稿')
+ const status=v.damaged?t('Integrity check failed','校验失败'):!h?t('Preview only · No handoff','只有预览，未生成交付包'):h.status==='CONFIRMED'?t('Design reviewed only','仅确认已看过设计'):
+   h?.status==='STALE'?t('Recheck required','需重新核对'):t('Draft package','交付草案')
  const notes=[...(v.issues?.damaged||[]),...(h?.gaps||[]),...Object.entries(h?.risks||{}).map(([k,r])=>k+' · '+JSON.stringify(r))]
  let html='<p><strong>'+status+'</strong> · '+(p.versions[0]===v?t('Current','当前版'):t('Historical','历史版'))+' · '+t('Snapshot','快照')+' '+esc(v.revision_sha256.slice(0,12))+'</p>'
  if(v.verdict){
   const r=v.verdict
-  html+='<p>'+[r.engineering,r.requirements,r.reference,r.documents].map(esc).join(' · ')+'</p>'
+  html+='<p>'+[r.engineering,r.requirements,r.reference,r.documents].map(reviewLabel).join(' · ')+'</p>'
   notes.push(...r.blockers.filter(x=>!notes.includes(x)))
  }
- if(h)html+='<p>'+t('Handoff','交接')+' '+esc(h.handoff_sha256.slice(0,12))+' · '+t('Host files','宿主补充')+' '+h.host_files+' · '+
-   (h.completeness==='DISCUSSION_ONLY'?t('For discussion','仅供讨论'):t('Files checked','文件已核对'))+' · '+t('No production release','未授权生产')+'</p>'
- if(!v.damaged&&h?.status==='CONFIRMED')html+=anchor(v,'design.zip','btn primary',t('Download design','下载设计包'))
+ if(h?.handoff_sha256)html+='<p>'+t('Handoff','交接')+' '+esc(h.handoff_sha256.slice(0,12))+' · '+t('Host files','宿主补充')+' '+h.host_files+' · '+
+   (h.status==='STALE'||h.status==='DAMAGED'?t('Package invalidated','交付包已失效'):h.completeness==='DISCUSSION_ONLY'?t('For discussion','仅供讨论'):t('Files checked','文件已核对'))+' · '+t('No production release','未授权生产')+'</p>'
+ if(!v.damaged&&p.versions[0]===v&&h?.status==='CONFIRMED')html+=anchor(v,'design.zip','btn primary',t('Download design','下载设计包'))
  if(notes.length)html+='<details><summary>'+t('Review items','复核事项')+' · '+notes.length+'</summary><pre>'+notes.map(esc).join('\n')+'</pre></details>'
  return html
 }
 function openPage(p,v){
- let html=pathline(p.folder)+'<section><div class="row"><strong>'+t('Design project','设计项目')+' · '+esc(v.tool||statusLabel(v))+'</strong><span class="badge warm">'+(v.documents?.status?reviewLabel(v.documents.status.engineering):t('Engineering unchecked','未作工程审核'))+'</span></div><p>'+esc(p.brief)+'</p>'
+ let html=pathline(p.folder)+'<section><div class="row"><strong>'+t('Design project','设计项目')+' · '+esc(v.tool||statusLabel(v))+'</strong><span class="badge warm">'+(v.verdict?reviewLabel(v.verdict.engineering):v.documents?.status?reviewLabel(v.documents.status.engineering):t('Engineering unchecked','未作工程审核'))+'</span></div><p>'+esc(p.brief)+'</p>'
  if(!v.number)return html+'<p>'+t('Create the source in design and export a model to outputs. Ask your agent to capture the result.','请让 Agent 在 design 中创建源文件，将模型导出至 outputs 并保存版本。')+'</p></section>'
  const size=v.observed.dimensions_mm.map(x=>+x.toFixed(3)).join(' × ')+' mm'
  html+='<div class="row"><strong>'+size+'</strong>'+anchor(v,'','btn primary',t('Open 3D preview','打开三维预览')+' ↗')+'</div>'
@@ -296,7 +298,7 @@ function guide(){
  return '<div class="shortcuts guide">'+steps.map(([i,label,hint],n)=>'<button data-page="'+i+'"><em>0'+(n+1)+'</em><b>'+label+'</b><span>'+hint+'</span>'+icon(7)+'</button>').join('')+'</div>'
 }
 function deliveries(){
- return projects.flatMap((p,i)=>p.versions.map((v,j)=>({p,i,v,j}))).filter(({v})=>v.damaged||v.files.length||v.delivery).sort((a,b)=>b.v.created.localeCompare(a.v.created))
+ return projects.flatMap((p,i)=>p.versions.map((v,j)=>({p,i,v,j}))).filter(({v})=>v.damaged||v.files.length||v.delivery||(v.open_design&&v.number)).sort((a,b)=>b.v.created.localeCompare(a.v.created))
 }
 function listDeliveries(){
  const q=$('#findDelivery').value.trim().toLowerCase()
@@ -308,7 +310,7 @@ function listDeliveries(){
    (v.open_design?handoffSummary(p,v):'')+
    (v.damaged?'<p class="danger">'+t('File check failed. Ask your agent to verify this revision.','文件校验失败，请让 Agent 复查此版本。')+'</p>':'')+
    '<div class="start"><button class="btn primary" data-project="'+i+'" data-j="'+j+'">'+t('Open revision','打开版本')+icon(7)+'</button>'+(v.damaged?'':links)+'</div>'+pathline(v.folder)+'</section>'
- }).join('')||'<section class="empty">'+icon(9)+(q?t('No matching deliveries','未找到匹配的交付'):t('Approve a revision and ask your agent to export. Its files will appear here.','确认方案后，请 Agent 导出。图纸、清单和模型会按项目版本显示在这里。'))+'<button class="btn" data-page="4">'+t('Home','返回工作台')+'</button></section>'
+ }).join('')||'<section class="empty">'+icon(9)+(q?t('No matching deliveries','未找到匹配的交付'):projects.length?t('No model captured yet. Ask the agent to save a preview.','尚无模型，请让 Agent 保存预览。'):t('No project yet. Start a design with your agent.','暂无项目，请先让 Agent 开始设计。'))+'<button class="btn" data-page="4">'+t('Home','返回工作台')+'</button></section>'
 }
 function agentPanel(){
  const names={workbuddy:'WorkBuddy',pi:'Pi',dsh:'DeepSeek Harness',qwen:'Qwen Code','claude-desktop':'Claude Desktop',codex:'Codex'}

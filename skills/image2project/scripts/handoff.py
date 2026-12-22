@@ -4,13 +4,14 @@ from io import BytesIO, StringIO
 from pathlib import Path
 import tempfile
 import zipfile
+import zlib
 from library import atomic, decode, directory, encode, read, require, sha
 from journal import is_digest
 from design_checks import intent_at, resume
 from open_design import acceptance, relative, versions
 from engineering_tools import records, record, pending
 
-from delivery_check import LIMIT, archive_files, copy_files, verify_files, verdict, pdf_types, cover, dependencies
+from delivery_check import LIMIT, verify_files, verdict, pdf_types, cover, dependencies
 INVALID = (OSError,ValueError,KeyError,TypeError,IndexError)
 PURPOSES = {"scope","source","model","assembly","sections","drawing","machining","bom","hardware",
             "layout","operations","tolerances","connections","sequence","inspection","engineering"}
@@ -46,7 +47,7 @@ def integrity(saved,row):
     return dict(damaged=issues,missing_references=optional,working_changes=working)
 
 
-def audit(root,meta,doc,saved,row):
+def audit(root,meta,doc,saved,row,meshes=None):
     issues = integrity(saved,row)
     try:
         index = records(meta,saved.name)
@@ -56,12 +57,18 @@ def audit(root,meta,doc,saved,row):
     summary = {}
     files = {}
     intent = intent_at(meta,saved,row)
-    checks = acceptance(saved,row,intent)
+    from mesh_observation import snapshot, mass_properties
+    if meshes is None and not issues["damaged"] and (intent.get("checks") or
+            any(v.get("method")=="engineering.floor_equilibrium" for v in index.values())):
+        meshes = snapshot(saved,row)[0]
+    checks = acceptance(saved,row,intent,meshes)
+    if issues["missing_references"]:
+        checks["reference_comparison"] = "NOT_VERIFIED"
     recheck = pending(meta,doc)
     uniform = None
     for slot,entry in index.items():
         try:
-            item = record(root,dict(resume(doc),action="get",slot=slot),verified_files=not issues["damaged"])
+            item = record(root,dict(resume(doc),action="get",slot=slot),verified_files=not issues["damaged"],verified_meshes=meshes)
             body = item["record"]
             if item["applicability"]!="REVISION_BOUND":
                 recheck.setdefault(slot,dict(reason="CALCULATION_CHANGED"))
@@ -83,9 +90,8 @@ def audit(root,meta,doc,saved,row):
                 inputs_origin=body["inputs_origin"],dependencies=body.get("dependencies",[]),flags=flags[:100],
                 scope=body["receipt"].get("assumptions",[]))
             if entry["method"]=="engineering.floor_equilibrium":
-                from mesh_observation import snapshot, mass_properties
                 if uniform is None:
-                    uniform = mass_properties(snapshot(saved,row)[0])
+                    uniform = mass_properties(meshes or snapshot(saved,row)[0])
                 inputs = body["inputs"]
                 summary[slot].update(revision=row["revision"],frame="exported XYZ mm",
                     input_sha256=sha(encode(inputs)),support_points=inputs["supports"],
@@ -97,7 +103,7 @@ def audit(root,meta,doc,saved,row):
             files["evidence/"+item["id"]+".json"] = encode(body)
         except INVALID:
             issues["damaged"].append("evidence/"+slot)
-    report = dict(issues,checks=checks,calculations=summary,recheck=recheck,
+    report = dict(issues,native_documents=bool(row.get('package_sha256')),checks=checks,calculations=summary,recheck=recheck,
                   revision=row["revision"],revision_sha256=saved.name,project_id=doc["project_id"],
                   physical_inspection="NOT_ASSESSED",production_release="NONE",machine_execution="DISABLED")
     report["verdict"] = verdict(report)
@@ -109,7 +115,47 @@ def index(meta,pin):
     return decode(read(path,limit=1024*1024)) if path.exists() else dict(entries=[],requests={})
 
 
-def inspect(meta,saved,row,entry):
+def archive_files(raw):
+    try:
+        with zipfile.ZipFile(BytesIO(raw)) as archive:
+            entries = archive.infolist()
+            require(len(entries)<=4096 and sum(e.file_size for e in entries)<=LIMIT,"BUNDLE_LIMIT")
+            names = set()
+            files = {}
+            for e in entries:
+                name = e.filename
+                if e.is_dir():
+                    relative(name.rstrip("/"))
+                    continue
+                relative(name)
+                require(name.casefold() not in names and not e.flag_bits&1,"DUPLICATE_OR_ENCRYPTED")
+                names.add(name.casefold())
+                files[name] = archive.read(e)
+            return files
+    except (zipfile.BadZipFile,RuntimeError,NotImplementedError,zlib.error,EOFError) as exc:
+        raise ValueError("UNREADABLE_BUNDLE") from exc
+
+
+def copy_files(folder,name):
+    path = folder.joinpath(*relative(name))
+    if not path.is_dir():
+        return archive_files(read(path,limit=LIMIT))
+    require(path.resolve()==path,"INVALID_FOLDER")
+    files = {}
+    remaining = LIMIT
+    for child in path.rglob("*"):
+        require(child.resolve()==child,"INVALID_COPY_PATH")
+        if child.is_dir():
+            continue
+        require(len(files)<4096,"BUNDLE_LIMIT")
+        key = child.relative_to(path).as_posix()
+        relative(key)
+        files[key] = read(child,limit=remaining)
+        remaining -= len(files[key])
+    return files
+
+
+def inspect(meta,saved,row,entry,*,check=False):
     pin = entry["handoff_sha256"]
     require(is_digest(pin),"INVALID_HANDOFF")
     base = directory(directory(directory(meta,"handoffs"),saved.name),pin)
@@ -117,15 +163,13 @@ def inspect(meta,saved,row,entry):
     data = decode(raw)
     require(data["revision_sha256"]==saved.name and data["project_id"]==row["project_id"],"MIXED_HANDOFF")
     bundle = read(base/"design.zip",entry["zip_sha256"],limit=LIMIT)
-    with zipfile.ZipFile(BytesIO(bundle)) as archive:
-        require(len(archive.namelist())==len(data["items"])+1 and archive.read("manifest.json")==raw,"BAD_BUNDLE")
-        for key,item in data["items"].items():
-            require(sha(archive.read(key))==item["sha256"],"DAMAGED "+key)
+    files = archive_files(bundle)
+    require(len(files)==len(data["items"])+1 and files.get("manifest.json")==raw,"BAD_BUNDLE")
+    for key,item in data["items"].items():
+        require(key in files and sha(files[key])==item["sha256"],"DAMAGED "+key)
+    if check:
+        return data,base,verify_files(files,data) if "verdict" in data else dict(verified=False,issues=["LEGACY_UNVERIFIED"])
     return data,base
-
-
-def checked(base,data):
-    return verify_files(archive_files(read(base/"design.zip",limit=LIMIT)),data)
 
 
 
@@ -134,11 +178,10 @@ def state(meta,saved,row):
     if not idx["entries"]:
         return None
     entry = idx["entries"][-1]
-    data,base = inspect(meta,saved,row,entry)
+    data,base,validation = inspect(meta,saved,row,entry,check=True)
     stale = (data["checks"]["intent_sha256"]!=sha(encode(intent_at(meta,saved,row))) or
              data["evidence_sha256"]!=sha(encode(records(meta,saved.name))))
     status = "STALE" if stale else "CONFIRMED" if entry.get("confirmation") else "DRAFT"
-    validation = checked(base,data) if "verdict" in data else {"verified":False,"issues":["LEGACY_UNVERIFIED"]}
     if not validation["verified"] and "verdict" in data:
         status = "DAMAGED"
     return dict(status=status,verdict=data.get("verdict"),package_check=validation,handoff_sha256=entry["handoff_sha256"],zip_sha256=entry["zip_sha256"],
@@ -336,6 +379,37 @@ def build(root,folder,meta,doc,saved,row,request,base):
     return entry
 
 
+def review(root,meta,doc,saved,row,meshes=None):
+    """Keep the immutable package distinct from the current revision's live decision."""
+    report = audit(root,meta,doc,saved,row,meshes)[0]
+    try:
+        delivery = state(meta,saved,row)
+    except INVALID:
+        delivery = dict(status="DAMAGED")
+    if delivery and delivery["status"]=="DAMAGED":
+        report["damaged"].append("handoff")
+    live = verdict(report)
+    if delivery:
+        original = delivery.get("verdict")
+        if report["damaged"]:
+            delivery["status"] = "DAMAGED"
+        elif delivery["status"] in ("DRAFT","CONFIRMED"):
+            if (not original or report["recheck"] or not delivery["package_check"]["verified"] or
+                    any(original.get(k)!=live[k] for k in ("critical_failures","requirements","reference","integrity"))
+                    or not set(live["blockers"])<=set(original["blockers"])):
+                delivery["status"] = "STALE"
+            else:
+                live = original
+        if delivery["status"] in ("DAMAGED","STALE"):
+            live = dict(live,documents=delivery["status"],next_action="REPAIR_EVIDENCE" if report["damaged"]
+                        else "REBUILD_PACKAGE",blockers=[*live["blockers"],delivery["status"]+"_HANDOFF"])
+            delivery["verdict"] = live
+    report["verdict"] = live
+    report["review_state"] = ("DAMAGED" if report["damaged"] else "PREVIEW_ONLY" if not delivery else
+                              "DESIGN_REVIEWED" if delivery["status"]=="CONFIRMED" else delivery["status"])
+    return report,delivery
+
+
 def execute(root,folder,meta,doc,args):
     request = args["handoff"]
     action = request["action"]
@@ -344,17 +418,8 @@ def execute(root,folder,meta,doc,args):
     result = dict(ok=True,guide=dict(resume=resume(doc)),production_release="NONE")
     if action=="verify":
         require(set(request)<={"action","copy"},"INVALID_VERIFY_FIELDS")
-        result["verification"] = audit(root,meta,doc,saved,row)[0]
-        try:
-            result["handoff"] = state(meta,saved,row)
-        except INVALID:
-            result["verification"]["damaged"].append("handoff")
-        report = result["verification"]
-        delivery = result.get("handoff")
-        report["verdict"] = verdict(report)
-        if delivery and delivery.get("status") in ("DRAFT","CONFIRMED") and delivery.get("verdict") and not report["damaged"] and not report["recheck"]:
-            report["verdict"] = delivery["verdict"]
-        result["verdict"] = report["verdict"]
+        report,delivery = review(root,meta,doc,saved,row)
+        result.update(verification=report,handoff=delivery,review_state=report["review_state"],verdict=report["verdict"])
         if "copy" in request:
             current = None
             if delivery and delivery.get("status") in ("DRAFT","CONFIRMED") and delivery["package_check"]["verified"] and not report["damaged"] and not report["recheck"]:
@@ -362,7 +427,7 @@ def execute(root,folder,meta,doc,args):
             check = verify_files(copy_files(folder/"outputs",request["copy"]),current)
             result["copy_check"] = check
             if not check["verified"]:
-                result["verdict"] = dict(result["verdict"],documents="INVALID_COPY",
+                report["verdict"] = result["verdict"] = dict(result["verdict"],documents="INVALID_COPY",
                     blockers=["VERIFY_ACTUAL_COPY",*result["verdict"]["blockers"]],next_action="REBUILD_PACKAGE")
         return result
     if action=="backup":
@@ -376,8 +441,8 @@ def execute(root,folder,meta,doc,args):
         require(idx["requests"][token]["request"]==key,"REQUEST_ID_CONFLICT")
         previous = idx["requests"][token]["handoff_sha256"]
         require(idx["entries"][-1]["handoff_sha256"]==previous,"SUPERSEDED_HANDOFF_REQUEST")
-        delivery = state(meta,saved,row)
-        return dict(result,replayed=previous,handoff=delivery,verdict=delivery.get("verdict"))
+        report,delivery = review(root,meta,doc,saved,row)
+        return dict(result,replayed=previous,handoff=delivery,verdict=report["verdict"])
     base = directory(directory(meta,"handoffs",True),saved.name,True)
     if action=="prepare":
         require(set(request)<={"action","scope","process","attachments","not_applicable"},"INVALID_HANDOFF_FIELDS")
@@ -387,10 +452,10 @@ def execute(root,folder,meta,doc,args):
     else:
         require(idx["entries"] and request.get("user_confirmed") is True,"CONFIRM_REVIEWED_DESIGN_ONLY")
         entry = idx["entries"][-1]
-        require(request["handoff_sha256"]==entry["handoff_sha256"] and state(meta,saved,row)["status"]=="DRAFT",
+        report,delivery = review(root,meta,doc,saved,row)
+        require(request["handoff_sha256"]==entry["handoff_sha256"] and delivery["status"]=="DRAFT",
                 "STALE_OR_ALREADY_CONFIRMED")
-        report = audit(root,meta,doc,saved,row)[0]
-        require(state(meta,saved,row)["package_check"]["verified"],"REVERIFY_CURRENT_PACKAGE")
+        require(delivery["package_check"]["verified"],"REVERIFY_CURRENT_PACKAGE")
         require(not report["damaged"] and report["checks"]["status"] not in ("FAIL","REVIEW")
                 and not report["recheck"],"RESOLVE_REQUIREMENTS_OR_DAMAGED_EVIDENCE")
         require(not inspect(meta,saved,row,entry)[0]["process"]["issues"],"RESOLVE_PROCESS_DISCREPANCIES")

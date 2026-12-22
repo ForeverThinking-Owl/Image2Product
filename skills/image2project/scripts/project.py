@@ -53,9 +53,8 @@ def recent(args):
                 _,meta,doc = open_design.load(ROOT,entry.name)
                 row = open_design.summary(doc)
                 if doc["head"]:
-                    saved,record = next(open_design.versions(meta,doc))
-                    package = open_design.package_summary(saved,record) or {}
-                    row["engineering_status"] = package.get("status",{}).get("engineering","NOT_EVALUATED")
+                    # An index read does not replay the project evidence.
+                    row.update(engineering_status="RESUME_TO_VERIFY",review_state="INDEX_ONLY")
                 stamp = meta/"project.json"
             else:
                 store = Journal(ROOT,entry.name)
