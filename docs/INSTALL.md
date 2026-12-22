@@ -1,14 +1,27 @@
 # Image2Project desktop setup
 
-Extract the complete archive. Install Node.js 20+ and Python 3.10+ with SQLite first. Automated Codex configuration uses Python 3.11+ for TOML validation. Use a trusted build and compare its SHA-256 with the delivery receipt.
+Verify the archive SHA-256 against the delivery receipt and extract the complete ZIP. Windows x64 users can start with Install.cmd below. For manual installation on any platform, use Node.js 20+ and Python 3.10+ with SQLite. Automated Codex configuration uses Python 3.11+ for TOML validation.
 
-Install the desktop independently. The numerical methods and knowledge catalog work offline. For STEP, GLB and solid checks set `I2P_CAD_PYTHON` to the absolute interpreter path of a trusted local environment with CadQuery. For PDF and DXF include ReportLab and ezdxf in the same environment. Set it before connecting the host. See [local solid workers](PROJECT-STRUCTURE.md#local-solid-workers).
+The Windows x64 full kit includes CAD and drawing dependencies. For other systems and manual installs, set I2P_CAD_PYTHON to a trusted interpreter with CadQuery, ReportLab and ezdxf before connecting the host. The connector reports solids and drawings separately. Check both in a fresh session.
 
-The connector verifies MCP, storage and numerical readiness. Check `mcp.cad.available` and `mcp.cad.drawings` separately. Missing CAD dependencies leave numerical calculations available. A successful environment check cannot establish that a design has been evaluated.
+## Windows x64 preview
+
+1. Download the Windows x64 ZIP. Select Extract All to a short local folder, then open Install.cmd. Keep the offline folder alongside the launcher. The full kit requires no development tools, downloads or administrator installation. Reserve at least 3 GiB of free system disk space in addition to the download.
+2. Press Y to prepare the workspace and CAD components. Wait for the solid-volume check. Choose 0 for a local workspace or choose one application to authorize a connection. Keep the client's own approval prompts enabled.
+3. Reopen the client and ask it to open Image2Project. Ask it to check solids and drawing support and generate a small review design. The model provider may require a network connection even when the engineering tools run offline. No automatic production release is granted.
+4. To add a second client, repeat setup and choose that client. Keep your project folder. Repeating setup verifies and reuses the installed runtime. Existing alpha.2 users should connect each host to the new build. Close applications before switching builds.
+
+For a full offline kit, double-click Check-CAD.cmd after installation. It checks the installed engine and this kit in a temporary workspace. Look for PASS and the latest successful receipt in %LOCALAPPDATA%/Image2Project/CAD-check.json. An older receipt remains on failure. No host configuration or project data is required.
+
+The smaller G44 ZIP is an online bootstrapper. It uses the built-in Windows tar, curl and PowerShell, then downloads CPython 3.12.16, Node 24.24.0 and locked binary wheels from GitHub, nodejs.org and PyPI. It caches verified downloads and resumes on retry. The full ZIP supplies the same inputs locally. A missing or modified offline file stops setup without falling back to a network download. Keep the licenses with the files.
+
+The runtime lives under %LOCALAPPDATA%/Image2Project/Engines/win64-cq270-r1. Installer-managed hosts use the private Python for both general and CAD work. Explicit native interpreter overrides take precedence. On a digest error check the ZIP and extract it again to a new directory. Preserve any unrecognized installed runtime for review. Do not delete the workspace. Disconnect only the relevant Image2Project entry in the host settings. Keep earlier release directories until all clients have moved.
+
+For maintainers, run npm run build then python scripts/windows-bundle.py --verify on x64 Windows with Python 3.12. The builder obtains the exact archives in scripts/windows-wheels.sha256 and checks all file digests. It installs the extracted full kit twice in a temporary profile without a user or developer PATH, checks CAD and drawings against the installed plugin and emits a JSON receipt on success. A hosted runner cannot establish physical PC or AI client acceptance. Require a real interactive first-use check before public release.
 
 ## One-click setup
 
-Run Install.cmd on Windows or Install.command on macOS. On Linux run `sh Install.command`. Choose the **application** in which you want Image2Project to appear. An asterisk indicates an existing profile directory. Selecting a host authorizes one profile update. Choose 0 to install locally without editing a host.
+Use the Windows x64 preview above or run Install.command on macOS with Node 20+ and Python 3.11+ installed. On Linux run `sh Install.command`. Choose the **application** in which you want Image2Project to appear. An asterisk indicates an existing profile directory. Selecting a host authorizes one profile update. Choose 0 to install locally without editing a host.
 
 | Application | Installer ID | First use |
 | --- | --- | --- |
@@ -17,7 +30,6 @@ Run Install.cmd on Windows or Install.command on macOS. On Linux run `sh Install
 | Pi | pi | Use /reload to load the native package and Skill. |
 | DeepSeek Harness Desktop | dsh | Launch Desktop once and fully exit before installing. Reopen it afterwards. |
 | Qwen Code | qwen | Restart the session and inspect the MCP tools. |
-| Claude Desktop | claude-desktop | Quit and reopen the desktop app. |
 
 The installer normally opens the local workspace in the default browser. Follow the printed `access` instruction to reopen it or ask the agent for the workspace. The registered call is `i2p_project_continue` with only `{"project_id":"workspace"}`. The local viewer shows recent agent activity. A previous call or a successful installer self-test cannot establish that the current session has access.
 

@@ -11,7 +11,7 @@ import tempfile
 import time
 
 NAME = "image2project"
-HOSTS = ("workbuddy", "pi", "dsh", "qwen", "claude-desktop", "codex")
+HOSTS = ("workbuddy", "pi", "dsh", "qwen", "codex")
 TOOLS = {"i2p_project_start", "i2p_project_continue", "i2p_discover", "i2p_compute", "i2p_observe", "i2p_record", "i2p_artifact", "i2p_experience_capture"}
 
 

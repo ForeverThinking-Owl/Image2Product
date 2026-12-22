@@ -5,6 +5,7 @@ import { verifyRelease, sourceFilter } from './release.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {windowsEngine} from '../skills/image2project/scripts/local.mjs'
 import {clientDigest} from '../skills/image2project/scripts/client-digest.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export async function buildPackages(dist) {
@@ -30,7 +31,7 @@ export async function buildPackages(dist) {
     await writeViewer(path.join(target,'scripts'))
   }
   const portable = await fresh('image2project-plugin')
-  for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.claude-plugin','.codex-plugin','.mcp.json','LICENSE','mcp/software.json','VERSION']) {
+  for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.codex-plugin','LICENSE','mcp/software.json','VERSION']) {
     await copy(path.join(root, entry), path.join(portable, entry))
   }
   // Ship the desktop evidence format with the plugin.
@@ -60,6 +61,10 @@ export async function buildPackages(dist) {
       'exec node skills/image2project/scripts/image2project.mjs local --open\n',{mode:0o755})
     await fs.writeFile(path.join(portable,name+'.cmd'),
       '@echo off\r\nsetlocal\r\n'+(offline?'set "I2P_OFFLINE=1"\r\n':'')+
+      'set "engine=%LOCALAPPDATA%\\Image2Project\\Engines\\'+windowsEngine+'"\r\n'+
+      'if exist "%engine%\\node\\node.exe" set "PATH=%engine%\\node;%PATH%"\r\n'+
+      'if not defined I2P_PYTHON if exist "%engine%\\python\\python.exe" set "I2P_PYTHON=%engine%\\python\\python.exe"\r\n'+
+      'if not defined I2P_CAD_PYTHON if exist "%engine%\\python\\python.exe" set "I2P_CAD_PYTHON=%engine%\\python\\python.exe"\r\n'+
       'node "%~dp0skills\\image2project\\scripts\\image2project.mjs" local --open\r\nif errorlevel 1 pause\r\n')
   }
   const standalone = await fresh('image2project-skill')
@@ -67,6 +72,11 @@ export async function buildPackages(dist) {
   // DSH is a self-contained npm package using the same desktop transport.
   const dsh = await fresh('dsh-image2project')
 
+  const notice = await fs.readFile(path.join(root,'node_modules/three/LICENSE'),'utf8')
+  for (const dir of [portable,dsh]) {
+    await fs.writeFile(path.join(dir,'THIRD-PARTY.txt'),'Three.js '+manifest.devDependencies.three+'\n'+notice)
+  }
+  await copy(path.join(root,'LICENSE'),path.join(dsh,'LICENSE'))
   const dshSource = path.join(root,'platforms','dsh')
   const dshAdapter = path.join(dsh,'platforms','dsh')
   await fs.mkdir(dshAdapter,{recursive:true})

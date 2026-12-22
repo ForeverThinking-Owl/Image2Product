@@ -18,14 +18,8 @@
     "threejs",
     "web-viewer"
   ],
-  "homepage": "https://github.com/ForeverThinking-Owl/Image2Project#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/ForeverThinking-Owl/Image2Project.git",
-    "directory": "platforms/dsh"
-  },
   "bugs": {
-    "url": "https://github.com/ForeverThinking-Owl/Image2Project/issues"
+    "email": "foreverthinking.owl@gmail.com"
   },
   "files": [
     "index.js",
@@ -34,7 +28,8 @@
     "platforms/dsh/skill/",
     "cordis.patch.yml",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "THIRD-PARTY.txt"
   ],
   "engines": {
     "dsh": ">=0.2.0 <0.4.0",

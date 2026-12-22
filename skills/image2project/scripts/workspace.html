@@ -313,7 +313,7 @@ function listDeliveries(){
  }).join('')||'<section class="empty">'+icon(9)+(q?t('No matching deliveries','未找到匹配的交付'):projects.length?t('No model captured yet. Ask the agent to save a preview.','尚无模型，请让 Agent 保存预览。'):t('No project yet. Start a design with your agent.','暂无项目，请先让 Agent 开始设计。'))+'<button class="btn" data-page="4">'+t('Home','返回工作台')+'</button></section>'
 }
 function agentPanel(){
- const names={workbuddy:'WorkBuddy',pi:'Pi',dsh:'DeepSeek Harness',qwen:'Qwen Code','claude-desktop':'Claude Desktop',codex:'Codex'}
+ const names={workbuddy:'WorkBuddy',pi:'Pi',dsh:'DeepSeek Harness',qwen:'Qwen Code',codex:'Codex'}
  const stages={configured:t('Waiting for host','等待客户端加载'),initialized:t('MCP initialized','MCP 已握手'),listed:t('Tools listed','已读取工具列表'),registered:t('Tools registered','原生工具已注册'),workspace:t('Workspace call succeeded','工作区调用成功')}
  const rows=data.connections.map(({host,stage,at})=>'<div class="row"><b>'+names[host]+'</b><span class="badge">'+stages[stage]+'</span><small>'+esc(new Date(at).toLocaleString())+'</small></div>').join('')
  if(!rows)return ''

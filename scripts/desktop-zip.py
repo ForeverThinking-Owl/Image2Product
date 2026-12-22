@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import re
 from tempfile import TemporaryDirectory
 import zipfile
 
@@ -17,20 +18,24 @@ payload = installer.read_bytes()
 if hashlib.sha256(payload).hexdigest()!=receipt["installer_sha256"]:
     raise ValueError("Installer changed during packaging")
 
-windows = r"""@echo off
-setlocal
-chcp 65001 >nul
-where node.exe >nul 2>&1
-if errorlevel 1 (
-  echo Install Node.js 20+ and Python 3.10+ first.
-  pause
-  exit /b 1
-)
-node.exe "%~dp0Image2Project-G44.mjs" --setup
-set result=%errorlevel%
-pause
-exit /b %result%
-"""
+bootstrap = (root/"scripts/windows-runtime.py").read_bytes()
+wheel_lock = (root/"scripts/windows-wheels.sha256").read_bytes()
+compile(bootstrap, "windows-runtime.py", "exec", dont_inherit=True)
+engine = re.search(rb'^ENGINE = "([a-z0-9-]+)"$', bootstrap, re.M)[1]
+start = (dist/"image2project-plugin/Start.cmd").read_bytes()
+if engine not in start:
+    raise ValueError("Runtime and launcher do not match")
+windows = (root/"scripts/windows-install.cmd").read_text(encoding="ascii")
+checks = (root/"scripts/check-local.py").read_bytes()
+cases = (root/"scripts/local-cases.json").read_bytes()
+for label in ("ARCHIVE","HASH"):
+    value = re.search(r'set "I2P_'+label+'=([^"]+)"', windows)[1]
+    if value.encode() not in bootstrap:
+        raise ValueError("Python bootstrap and installer disagree")
+for key, content in [("@CHECKS@", checks), ("@CASES@", cases), ("@RUNTIME@", bootstrap), ("@PAYLOAD@", payload), ("@WHEELS@", wheel_lock)]:
+    if windows.count(key) != 1:
+        raise ValueError("Missing bootstrap verification")
+    windows = windows.replace(key, hashlib.sha256(content).hexdigest())
 unix = """#!/bin/sh
 set -eu
 cd "$(dirname "$0")"
@@ -39,7 +44,13 @@ exec node ./Image2Project-G44.mjs --setup
 archive = root/"build"/"Image2Project-G44.zip"
 archive.parent.mkdir(exist_ok=True)
 # A fixed timestamp and file modes keep the same input byte-for-byte reproducible.
-entries = {installer.name:payload, "Install.cmd":windows.replace("\n","\r\n").encode(),
+entries = {installer.name:payload, "windows-runtime.py":bootstrap,
+           "windows-wheels.sha256":wheel_lock,
+           "checks/check-local.py":checks, "checks/local-cases.json":cases,
+           "Check-CAD.cmd":b'@echo off\r\nsetlocal DisableDelayedExpansion\r\ncd /d "%~dp0" || exit /b 1\r\ncall Install.cmd --check-cad\r\nset "rc=%errorlevel%"\r\npause\r\nexit /b %rc%\r\n',
+           "LICENSE":(root/"LICENSE").read_bytes(),
+           "THIRD-PARTY.txt":(dist/"image2project-plugin/THIRD-PARTY.txt").read_bytes(),
+           "Install.cmd":windows.replace("\n","\r\n").encode(),
            "Install.command":unix.encode(), "INSTALL.md":(root/"docs/INSTALL.md").read_bytes(),
            "LOCAL-RUNTIME.md":(root/"docs/LOCAL-RUNTIME.md").read_bytes()}
 with TemporaryDirectory(dir=archive.parent) as temp:

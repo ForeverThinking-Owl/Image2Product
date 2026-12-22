@@ -9,7 +9,7 @@ export async function verifyRelease(root, version) {
   const release = JSON.parse(await read('RELEASE.json'))
   if ((await read('VERSION')).trim() !== version) throw Error('VERSION mismatch')
   for (const file of ['RELEASE.json', 'plugin.json', '.codex-plugin/plugin.json',
-    '.claude-plugin/plugin.json', 'qwen-extension.json', 'platforms/doubao/plugin.json',
+    'qwen-extension.json', 'platforms/doubao/plugin.json',
     'platforms/dsh/package.json']) {
     if (JSON.parse(await read(file)).version !== version) throw Error(file + ' version mismatch')
   }
@@ -59,7 +59,7 @@ export async function sourceFilter(root) {
     const name = path.basename(source)
     const file = path.relative(root, source).split(path.sep).join('/')
     if (excluded.has(name) || (name.startsWith('.') &&
-        !['.claude-plugin','.codex-plugin','.mcp.json'].includes(name))) return false
+        !['.codex-plugin'].includes(name))) return false
     const stat = await fs.lstat(source)
     if (stat.isSymbolicLink()) throw Error('Unexpected package symlink ' + file)
     if (stat.isDirectory()) return true

@@ -26,6 +26,7 @@
     ]
   },
   "scripts": {
+    "build:channels": "python3 -IB scripts/channel-previews.py",
     "build:installer": "python3 -IB scripts/desktop-zip.py",
     "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
     "vendor:mcp": "node scripts/vendor-mcp.mjs",
@@ -42,9 +43,7 @@
     "qwen-extension.json",
     "mcp.json",
     ".agents/plugins/marketplace.json",
-    ".claude-plugin/",
     ".codex-plugin/",
-    ".mcp.json",
     "skills/",
     "platforms/",
     "scripts/",

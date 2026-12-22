@@ -3,14 +3,11 @@ const connector=/*CONNECT*/null
 const windows=process.platform==='win32'
 const profile=homedir()
 const dshHome=process.env.DSH_HOME||path.join(profile,'.dsh')
-const appData=windows?process.env.APPDATA||path.join(profile,'AppData','Roaming'):
-  path.join(profile,process.platform==='darwin'?'Library/Application Support':'.config')
 const hosts={
   workbuddy:['WorkBuddy',path.join(profile,'.workbuddy','mcp.json')],
   pi:['Pi',path.join(process.env.PI_CODING_AGENT_DIR||path.join(profile,'.pi','agent'),'settings.json')],
   dsh:['DeepSeek Harness Desktop',path.join(dshHome,'profiles','desktop','package.json')],
   qwen:['Qwen Code',path.join(profile,'.qwen','settings.json')],
-  'claude-desktop':['Claude Desktop',path.join(appData,'Claude','claude_desktop_config.json')],
   codex:['Codex',path.join(process.env.CODEX_HOME||path.join(profile,'.codex'),'config.toml')]
 }
 
@@ -57,7 +54,7 @@ async function chooseHost(){
     console.error('插件自检和板式工程计算在本地运行。新工作区默认关闭经验和需求分享。请在宿主中选择模型。')
     const answer=(await ui.question('Authorize / 授权安装 [0-'+choices.length+'] > ')).trim()
     if(answer==='0')return null
-    if(!/^[1-6]$/.test(answer))throw Error('Setup cancelled')
+    if(!/^[1-9]$/.test(answer)||Number(answer)>choices.length)throw Error('Setup cancelled')
     return choices[Number(answer)-1].id
   }finally{ui.close()}
 }
