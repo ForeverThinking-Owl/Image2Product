@@ -40,25 +40,45 @@ LIMITS = {
     "manufacturing.nesting_optimize": {"pieces": (1,16), "stock_options": (1,12)},
     "manufacturing.nesting_verify": {"pieces": (1,16), "stock_options": (1,12), "sheets": (1,16)},
 }
+from workspace_input import SEARCH
+
 TAGS = {
-    "engineering.shelf_beam":"层板挠度 应力 shelf deflection",
-    "engineering.beam_sizing_ratios":"厚度反求 跨度反求 挠度",
-    "engineering.floor_equilibrium":"支承平衡 抗倾覆",
-    "engineering.interface_envelope":"接口配合",
-    "geometry.face_contacts":"接触面积","geometry.contact_graph":"接触拓扑",
-    "geometry.box_motion":"运动碰撞","geometry.centered_row":"等距排列",
-    "geometry.even_openings":"等分净空","geometry.member_layout":"构件布局",
-    "geometry.rounded_sweep":"旋转投影","geometry.sweep_matrix":"扫掠碰撞",
-    "manufacturing.layered_assembly":"分层装配","manufacturing.nesting_optimize":"排料优化",
-    "manufacturing.nesting_verify":"排料复核","manufacturing.panel_blank":"开料封边",
-    "manufacturing.panel_metrics":"板件面积体积质量","panel.analyze":"板式家具 柜体分析",
-    "panel.parts":"零件 板件","panel.connections":"连接","panel.assembly":"装配",
-    "panel.structure":"结构","panel.cost":"成本","panel.materials":"材料","panel.quality":"质量",
-    "mechanics.beam":"梁挠度 剪切","mechanics.structural_stiffness":"刚度",
-    "mechanics.structural_load":"受力 载荷","mechanics.vertical_strength":"立柱强度",
-    "mechanics.rigid_stability":"稳定性","assembly.pose":"装配姿态","assembly.motion":"装配运动",
-    "profile.design":"异形零件加工图 榫卯 圆榫 连接 mortise tenon dowel joint machining profile drawings DXF STEP GLB",
-    "tolerance.linear_chain":"公差链","cad.panel":"板件 STEP GLB","cad.profile":"轮廓 STEP GLB",
+    "engineering.shelf_beam": "shelf deflection stress",
+    "engineering.beam_sizing_ratios": "thickness span sizing deflection",
+    "engineering.floor_equilibrium": "support equilibrium tipping",
+    "engineering.interface_envelope": "joint fit",
+    "geometry.face_contacts": "contact area",
+    "geometry.contact_graph": "contact topology",
+    "geometry.box_motion": "motion collision",
+    "geometry.centered_row": "equal spacing",
+    "geometry.even_openings": "equal openings",
+    "geometry.member_layout": "member layout",
+    "geometry.rounded_sweep": "rotation projection",
+    "geometry.sweep_matrix": "sweep collision",
+    "manufacturing.layered_assembly": "layered assembly",
+    "manufacturing.nesting_optimize": "nesting optimization",
+    "manufacturing.nesting_verify": "nesting verification",
+    "manufacturing.panel_blank": "blank edge banding",
+    "manufacturing.panel_metrics": "panel area volume mass",
+    "panel.analyze": "panel furniture cabinet analysis",
+    "panel.parts": "parts panels",
+    "panel.connections": "connections",
+    "panel.assembly": "assembly",
+    "panel.structure": "structure",
+    "panel.cost": "cost",
+    "panel.materials": "materials",
+    "panel.quality": "quality",
+    "mechanics.beam": "beam deflection shear",
+    "mechanics.structural_stiffness": "stiffness",
+    "mechanics.structural_load": "force load",
+    "mechanics.vertical_strength": "post strength",
+    "mechanics.rigid_stability": "stability",
+    "assembly.pose": "assembly pose",
+    "assembly.motion": "assembly motion",
+    "profile.design": "mortise tenon dowel joint machining profile drawings DXF STEP GLB",
+    "tolerance.linear_chain": "tolerance chain",
+    "cad.panel": "panel STEP GLB",
+    "cad.profile": "profile STEP GLB"
 }
 HERE = Path(__file__).resolve().parent
 
@@ -197,7 +217,7 @@ def discover(query="",method=None,industry=None):
         links = [e["id"] for e in entries if name in e["algorithms"]]
         if industry=="general" and name in PANEL:
             continue
-        if all(w in (name+" "+TAGS[name]+" "+" ".join(links)).casefold() for w in words):
+        if all(w in (name+" "+TAGS[name]+" "+SEARCH[name]+" "+" ".join(links)).casefold() for w in words):
             items.append(dict(method=name,keywords=TAGS[name],knowledge_ids=links))
     return dict(methods=items,count=len(items),instruction="Describe one method for its schema, example, units and applicability.")
 

@@ -48,6 +48,7 @@ function createInspector(buffer,draw,view){
    }
   }
   if(!best)return
+  if(finishUI?.active()){finishUI.select(best.mesh);return}
   if(picks.length>=Number($('mode').value))picks.length=0
   picks.push(best);changed()
  }
@@ -67,6 +68,7 @@ function createInspector(buffer,draw,view){
    parts.push('△ '+last.triangle+' · '+last.point.map(fmt).join(', ')+' mm')
    if(picks.length>1){
     const u=sub(picks[0].point,picks[1].point)
+    parts.push(picks.map(h=>rows.find(r=>r.id===h.mesh)?.part||h.mesh).join(' → '))
     parts.push('AB '+fmt(Math.hypot(...u))+' mm')
     if(picks.length===3){
      const v=sub(picks[2].point,picks[1].point),m=Math.hypot(...v)*Math.hypot(...u)
@@ -76,7 +78,12 @@ function createInspector(buffer,draw,view){
   }else if(normal)parts.push((zh?'剖面位置 ':'Section ')+fmt(Number($('offset').value))+' mm')
   if(!parts.length)parts.push(zh?'点击表面选择测量点，选择网格查看局部尺寸。':'Click surfaces to measure or isolate a mesh for local dimensions.')
   if(notice)parts.push(notice)
+  if(finishUI?.active()){finishUI.update();return}
   $('report').textContent=parts.join('   ·   ')
+  if(parent!==window&&location.protocol==='http:')parent.postMessage({
+   type:'i2p-part',project:data.project_id,pin:data.revision_sha256,part:row?.part||'',
+   size:$('size').textContent
+  },location.origin)
   $('isolate').disabled=!last
   $('hide').disabled=!key||hidden.size>=rows.length-1
   $('share').hidden=!live
@@ -102,9 +109,9 @@ function createInspector(buffer,draw,view){
   update()
  }
  function changed(clear=false){
-  if(clear)picks.length=0
+  if(clear&&!finishUI?.active())picks.length=0
   notice='';serial++;clearTimeout(pending);update();draw()
-  if(live&&measurement())pending=setTimeout(()=>observe(false,serial),350)
+  if(!finishUI?.active()&&live&&measurement())pending=setTimeout(()=>observe(false,serial),350)
  }
  function cut(){
   const choice=$('cut').value
@@ -129,14 +136,24 @@ function createInspector(buffer,draw,view){
  $('xray').onchange=draw
  $('back').onclick=()=>view(Math.PI,0);$('left').onclick=()=>view(-Math.PI/2,0);$('bottom').onclick=()=>view(0,-Math.PI/2)
  $('mode').onchange=$('clear').onclick=()=>changed(true)
- $('isolate').onclick=()=>{$('focus').value=picks.at(-1).mesh;$('focus').onchange()}
+ $('isolate').onclick=()=>{if(finishUI?.active())return finishUI.isolate();$('focus').value=picks.at(-1).mesh;$('focus').onchange()}
  $('hide').onclick=()=>{
+  if(finishUI?.active())return finishUI.hide()
   hidden.add(picks.at(-1)?.mesh||$('focus').value);$('focus').value='';changed(true)
  }
  $('show').onclick=()=>{hidden.clear();$('focus').value='';changed(true)}
  function reset(){hidden.clear();$('focus').value='';$('cut').value='';$('xray').checked=false;reverse=1;cut()}
  update()
  inspector={update,plane,hidden,project,picks,pick,down:e=>{start=[e.clientX,e.clientY]},reset,
+  snapshot:()=>({normal,reverse,notice,hidden:[...hidden],values:['focus','mode','cut','slide','offset','nx','ny','nz'].map(id=>[id,$(id).value]),xray:$('xray').checked,min:$('slide').min,max:$('slide').max}),
+  restore:s=>{
+   normal=s.normal;reverse=s.reverse;notice=s.notice;serial++;clearTimeout(pending)
+   hidden.clear();s.hidden.forEach(k=>hidden.add(k))
+   $('slide').min=s.min;$('slide').max=s.max
+   for(const [id,value]of s.values)$(id).value=value
+   $('plane').hidden=!normal;$('vector').hidden=$('cut').value!=='custom';$('xray').checked=s.xray
+   update();draw()
+  },
   focus:()=>{hidden.delete($('focus').value);changed(true)}}
  return inspector
 }

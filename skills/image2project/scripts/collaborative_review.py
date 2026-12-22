@@ -9,6 +9,7 @@ import re
 
 from library import atomic, read, encode
 import design_target
+from workspace_input import CollaborativeReview as words
 
 STAGES = ("concept", "scheme", "detail", "process", "delivery", "inspection")
 OUTCOMES = ("DISCUSS", "REVISE", "NO_CONCERN")
@@ -131,10 +132,10 @@ def history(folder, pin, report, stage=None, submission=None):
 
 
 STAGE_READS = {
-    "概念审核":"concept", "审核方案":"scheme", "检查方案":"scheme", "review scheme":"scheme",
-    "复核结构":"detail", "审核结构":"detail", "检查结构":"detail", "怎么修正":"detail",
-    "review structure":"detail", "审核工艺":"process", "查看交付":"delivery", "检查交付":"delivery",
-    "review delivery":"delivery", "检查检验计划":"inspection",
+    words.CONCEPT:"concept", words.SCHEME:"scheme", words.CHECK_SCHEME:"scheme", "review scheme":"scheme",
+    words.VERIFY_STRUCTURE:"detail", words.REVIEW_STRUCTURE:"detail", words.CHECK_STRUCTURE:"detail", words.CORRECT:"detail",
+    "review structure":"detail", words.PROCESS:"process", words.SHOW_DELIVERY:"delivery", words.CHECK_DELIVERY:"delivery",
+    "review delivery":"delivery", words.INSPECTION:"inspection",
 }
 
 

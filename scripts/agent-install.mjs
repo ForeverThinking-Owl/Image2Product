@@ -45,14 +45,14 @@ async function chooseHost(){
   if(!options.setup)return null
   const ui=createInterface({input:process.stdin,output:process.stderr})
   try{
-    console.error('Image2Project | Connect one agent / 选择并授权一个客户端')
+    console.error('Image2Project | Connect one agent')
     for(const [i,item] of choices.entries())console.error('  '+(i+1)+'  '+item.name+(item.profile?'  *':''))
-    console.error('  0  Local workspace only / 仅创建本地工作区')
-    console.error('* Existing profile / 已发现配置目录')
+    console.error('  0  Local workspace only')
+    console.error('* Existing profile')
     console.error('Authorize installation in the selected profile. Keep host approval prompts enabled.')
-    console.error('仅更新所选客户端的配置，保留信任确认。选择 DeepSeek Harness 前请先完全退出桌面端。')
-    console.error('插件自检和板式工程计算在本地运行。新工作区默认关闭经验和需求分享。请在宿主中选择模型。')
-    const answer=(await ui.question('Authorize / 授权安装 [0-'+choices.length+'] > ')).trim()
+    console.error('Quit DeepSeek Harness Desktop before selecting it.')
+    console.error('Checks and panel calculations run locally. New workspaces start with sharing off. Choose a model in the host.')
+    const answer=(await ui.question('Authorize installation [0-'+choices.length+'] > ')).trim()
     if(answer==='0')return null
     if(!/^[1-9]$/.test(answer)||Number(answer)>choices.length)throw Error('Setup cancelled')
     return choices[Number(answer)-1].id

@@ -3,9 +3,10 @@ from pathlib import Path
 from urllib.parse import quote
 from guide_page import page
 from construction import GUIDANCE
+from workspace_input import DesktopGuide as words
 
-DRAWINGS = {"drawings","图纸","工程图","加工图","图纸和物料清单","bom"}
-DELIVERY = {"交付","交付包","delivery"}
+DRAWINGS = {"drawings",words.DRAWINGS,words.TECHNICAL_DRAWINGS,words.MACHINING_DRAWINGS,words.DRAWINGS_BOM,"bom"}
+DELIVERY = {words.DELIVERY,words.PACKAGE,"delivery"}
 LINKS = DRAWINGS | DELIVERY
 SCHEMA = "i2p-project-guide/1.0"
 STEPS = {
@@ -139,7 +140,7 @@ def solid_overview(store,response,doc):
     files = response["files"]
     if files.get("geometry_review"):
         relative = Path(files["geometry_review"]).relative_to(store.folder)
-        links["打开三维实体 · Open 3D solids"] = quote(relative.as_posix())
+        links[words.OPEN_SOLIDS] = quote(relative.as_posix())
     summary = pick(response,"guide revision state next counts envelope_mm project_id engineering_status")
     summary.update(known={},assumptions={},solid_review=response.get("engineering_review"))
     target = response.get("collaborative_review",{}).get("plugin",{}).get("target")

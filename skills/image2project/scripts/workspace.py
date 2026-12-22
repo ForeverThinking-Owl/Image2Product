@@ -388,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
         s = self.server
         importing = self.path==s.prefix+"documents"
         mime = "application/octet-stream" if importing else "application/json"
-        if (self.path not in (s.prefix+"authorize",s.prefix+"organize",s.prefix+"field",s.prefix+"documents",s.prefix+"inspection",s.prefix+"observe",s.prefix+"share-picks") or self.headers.get_all("Host")!=[s.authority] or
+        if (self.path not in (s.prefix+"authorize",s.prefix+"organize",s.prefix+"field",s.prefix+"documents",s.prefix+"inspection",s.prefix+"observe",s.prefix+"share-picks",s.prefix+"appearance") or self.headers.get_all("Host")!=[s.authority] or
                 self.headers.get_all("Origin")!=["http://"+s.authority] or
                 self.headers.get_all("Content-Type")!=[mime] or
                 self.headers.get("Sec-Fetch-Site","same-origin")!="same-origin" or
@@ -403,6 +403,17 @@ class Handler(BaseHTTPRequestHandler):
                 if len(names)!=1:
                     return self.respond(400)
                 import_reference(names[0],self.rfile,length)
+            elif self.path==s.prefix+"appearance":
+                if not 0<length<=128*1024:
+                    return self.respond(413)
+                try:
+                    import appearance
+                    from library import decode, encode
+                    result = appearance.request(RUNS,decode(self.rfile.read(length)))
+                except INVALID + (AttributeError,ArithmeticError,StopIteration):
+                    return self.respond(409)
+                s.last = time.monotonic()
+                return self.respond(200,encode(result),"application/json")
             elif self.path in (s.prefix+"observe",s.prefix+"share-picks"):
                 if not 0<length<=8192:
                     return self.respond(413)

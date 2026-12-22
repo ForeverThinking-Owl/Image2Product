@@ -15,6 +15,7 @@ if __name__=="__main__":
     os.umask(0o077)
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
+from workspace_input import PRIVATE_TERMS
 from library import decode, encode, require, sha
 
 # Outgoing text is minimized locally before consent. Cloud independently enforces admission.
@@ -28,8 +29,7 @@ PRIVATE = re.compile(
     r"[^\s@]+@[^\s@]+\.[^\s@]+|(?<![0-9])(?:\+?86[- ]?)?1[3-9][0-9]{9}(?![0-9])|"
     r"(?<![0-9])(?:[0-9][ -]?){14,19}(?![0-9])|(?:[0-9]{1,3}\.){3}[0-9]{1,3}|"
     r"api[_ -]?key|bearer\s|password|secret[_ -]?key|private key|sk-[\w-]{12,}|"
-    r"(?:user|assistant|system|用户|助手)\s*[:：]|[0-9a-f]{32}|"
-    r"身份证|客户姓名|联系电话|联系方式|保密|机密|勿传|不要上传|confidential|do not share|"
+    + PRIVATE_TERMS +
     r"<\s*/?[a-zA-Z][^>]{0,100}>|\x60\x60\x60)"
 )
 

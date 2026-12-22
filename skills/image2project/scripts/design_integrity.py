@@ -3,6 +3,7 @@ import re
 from math import hypot
 from design_target import digest
 from library import require
+from workspace_input import DesignIntegrity as words
 
 EPS = 1e-5
 
@@ -109,13 +110,13 @@ def storage_checks(geometry, report, usable, values, issue):
             values[metric] = min(b[metric] for b in boxes if b["usable"])
     # Only explicit construction claims are hints. Numerical targets come from structured goals.
     text = geometry["basis"]["acceptance"]["adaptation"]
-    match = re.search(r"(?:净深|(?:clear|usable|internal)\s+depth)\s*(?:约|为|of|is|[:：≈])?\s*(\d+(?:\.\d+)?)\s*(?:mm|毫米)",text,re.I)
+    match = re.search(words.DEPTH,text,re.I)
     for b in boxes:
         if match and abs(float(match[1])-b["clear_depth_mm"])>EPS:
             issue("VERIFY_DEPTH_CLAIM",[b["part"]],claimed_mm=float(match[1]),actual_mm=b["clear_depth_mm"])
-        if re.search(r"侧装(?:式)?滑轨|side[- ]mount(?:ed)? (?:guide|slide)",text,re.I) and b["mount"]=="UNDER":
+        if re.search(words.SLIDES,text,re.I) and b["mount"]=="UNDER":
             issue("VERIFY_GUIDE_CLAIM",[b["part"]],actual=b["mount"])
-        if b["construction"]=="MILLED_POCKET" and re.search(r"底板.{0,12}侧板.{0,12}后板|assembled from (?:separate )?panels",text,re.I):
+        if b["construction"]=="MILLED_POCKET" and re.search(words.PANELS,text,re.I):
             issue("VERIFY_BOX_CLAIM",[b["part"]],actual=b["construction"])
     return boxes
 

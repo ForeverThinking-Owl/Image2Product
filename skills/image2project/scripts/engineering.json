@@ -1,7 +1,7 @@
 [
   {
     "name": "i2p_project_start",
-    "description": "For image-based product or furniture design (看图设计、板式家具、生产资料), create one local, editable design project with a brief and optional request_id. Choose any modeling tool. Save sources and mesh later.",
+    "description": "For image-based product or furniture design, create one local, editable design project with a brief and optional request_id. Choose any modeling tool. Save sources and mesh later.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -193,7 +193,7 @@
             },
             "parts": {
               "type":"object",
-              "description":"Optional stable part IDs to {meshes:[M001],role,material,process,features:[feature IDs]}. Each mesh belongs to at most one part. Declare again after editing.",
+              "description":"Optional stable part IDs to {meshes:[M001],role,material,process,optional material_id and finish,features:[feature IDs]}. Each mesh belongs to at most one part. Declare again after editing.",
               "additionalProperties":{"type":"object","required":["meshes","role","material","process"]}
             },
             "include": {
@@ -226,7 +226,7 @@
           "required": [
             "operation"
           ],
-          "description": "Read an open snapshot with expected_revision = head. Optionally select revision. summary gives mesh IDs. ray from origin_mm along direction returns picks. measure 1-3 picks using zero-based triangles and optional barycentric weights. section uses unit(normal) dot XYZ = offset_mm. compare with earlier base_revision. selection reads the current shared Web measurement. view returns images and a receipt for camera front, right or oblique and optional hide mesh IDs.",
+          "description": "Read an open snapshot with expected_revision = head. Optionally select revision. summary gives mesh IDs. ray from origin_mm along direction returns picks. measure 1-3 picks using zero-based triangles and optional barycentric weights. section uses unit(normal) dot XYZ = offset_mm. compare with earlier base_revision. selection reads the current shared Web measurement. appearance reads only an explicitly shared appearance request on the pinned head. view returns images and a receipt for camera front, right or oblique and optional hide mesh IDs.",
           "properties": {
             "camera": {"enum":["front","right","oblique"]},
             "hide": {"type":"array","items":{"type":"string"}},
@@ -238,7 +238,7 @@
                 "measure",
                 "section",
                 "compare",
-                "selection", "view"
+                "selection", "view", "appearance"
               ]
             },
             "revision": {

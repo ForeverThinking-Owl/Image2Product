@@ -91,3 +91,36 @@ header{min-height:68px}header>span{font-weight:550}.title{margin:25px 0 18px}.ti
 .gap{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #e3eae6;overflow-wrap:anywhere}
 .gap small{display:block;margin-top:3px}.gapStates{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0;max-width:40%}.gap .badge{flex-shrink:0}
 @media(max-width:900px){.lenses{grid-template-columns:repeat(3,minmax(0,1fr))}.jointGrid{grid-template-columns:1fr}}
+
+.reviewbar{justify-content:flex-start;margin:6px 0;display:flex;align-items:center;flex-wrap:wrap;gap:8px;overflow-wrap:anywhere}
+.reviewbar .btn,summary,header button{min-height:36px}
+.reviewbar b{font-size:14px}.reviewbar .primary{background:#145744;color:white}
+.review-grid{display:grid;grid-template-columns:minmax(165px,21%) minmax(0,1fr);gap:12px}
+.review-grid.comparing{grid-template-columns:minmax(0,1fr)}
+#reference{background:white;border:1px solid #d8e1da;padding:12px;border-radius:12px;align-self:start;overflow-wrap:anywhere}
+#picked:not(:empty){border-radius:10px;margin-top:10px;background:white;border:1px solid #d8e1da;padding:12px;font-size:14px;overflow-wrap:anywhere}
+#picked .btn{margin:3px 0}
+#photo{width:100%;max-height:56vh;object-fit:contain}
+#pair{display:flex;min-width:0;gap:6px}
+#pair iframe{min-width:0;flex:1;width:100%;height:clamp(525px,69vh,1024px);border:1px solid #d8e1da;border-radius:12px}
+summary{cursor:pointer}summary:focus-visible{outline:3px solid #28567d}
+#view:has(.reviewbar) .title{margin:0 0 6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#view:has(.reviewbar) .start{margin:0;max-width:75%;flex:1}
+#view:has(.reviewbar) #choose{max-width:65%}
+.reviewbar .danger{color:#a33029;background:#fff0ea;margin:0;padding:7px 10px}
+.reviewbar.row{justify-content:flex-start}
+.reviewbar b{margin-left:auto}
+#view:has(.reviewbar) h1{font-size:21px}
+#view:has(.reviewbar){padding:12px 18px}
+.start,.start select,#view,main{min-width:0;max-width:100%}
+@media(max-width:880px){
+ .review-grid{grid-template-columns:minmax(0,1fr)}
+ #pair{display:grid;grid-template-columns:minmax(0,1fr)}
+ #pair iframe{height:850px}
+ #view:has(.reviewbar){padding:10px}
+ .start,.title{flex-wrap:wrap}
+ .reviewbar .btn,button,select,summary{min-height:44px}
+}
+
+@media(min-width:781px){aside #projects{overflow:auto;min-height:60px;flex:1 1 auto}aside .foot{flex-shrink:0}}
+#context{min-width:0}#reference{margin-top:0}

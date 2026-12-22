@@ -6,6 +6,7 @@ import re
 import tempfile
 import uuid
 
+import appearance
 from design_checks import resume, guard, intent_at, amend, assess, scale_guard
 from journal import identity, is_digest, project_lock
 from library import atomic, decode, directory, encode, project_parent, read, require, sha
@@ -190,6 +191,7 @@ def capture(folder,meta,doc,args):
         meta_parts = decode(encode(spec.get("parts",{}) if linked is None else linked))
         require(type(meta_parts) is dict,"INVALID_PART_MAP")
         page,observed,thumb = preview(model,mesh_data,unit,dict(model=model,tool=record["tool"],revision=number,
+            frames=appearance.frames(stage,dict(record,parts=meta_parts,part_basis="CHECKED_CAD")) if linked is not None else {},
             project_id=doc["project_id"],engineering_status=(package_summary(stage,record) or {})
                 .get("status",{}).get("engineering")),meta_parts,linked is not None)
         if meta_parts:
@@ -223,7 +225,7 @@ def summary(doc):
 def describe(folder,meta,doc,history=False):
     result = dict(summary(doc),ok=True,folder=str(folder),brief=doc["brief"],
                   guide=dict(resume=resume(doc)),
-                  instruction="Author or edit in design with your own tools. Export a static GLB (metres), STL or triangulated OBJ (give unit) in outputs. Continue with guide.resume, a fresh request_id and design_result containing source and model relative to their folders. For a production design send rebuild with method and inputs or changes to the previous recipe. Observe via guide.resume and observation {operation: view, summary, ray, measure, section, compare or selection}. After authorized changes regenerate, capture and remeasure. No code runs here.",
+                  instruction="Author or edit in design with your own tools. Export a static GLB (metres), STL or triangulated OBJ (give unit) in outputs. Continue with guide.resume, a fresh request_id and design_result containing source and model relative to their folders. For a production design send rebuild with method and inputs or changes to the previous recipe. Observe via guide.resume and observation {operation: view, summary, ray, measure, section, compare, selection or explicitly shared appearance}. After authorized changes regenerate, capture and remeasure. No code runs here.",
                   **{area:str(directory(folder,area)) for area in AREAS if os.path.lexists(folder/area)})
     for saved,row in versions(meta,doc):
         item = {key:row[key] for key in ("revision","tool","source","model","unit","observed","note","created")}
@@ -285,7 +287,7 @@ def part_changes(old,new):
                 geometry=[k for k in shared if old[k]["mesh_sha256"]!=new[k]["mesh_sha256"]],
                 reassigned=[k for k in shared if sorted(old[k]["meshes"])!=sorted(new[k]["meshes"])],
                 metadata=[k for k in shared if any(old[k].get(f)!=new[k].get(f)
-                          for f in ("material","process","role","features","connections","definition_sha256"))])
+                          for f in ("material","material_id","finish","process","role","features","connections","definition_sha256"))])
 
 
 def observe(meta,doc,args,share=False):
@@ -310,6 +312,9 @@ def observe(meta,doc,args,share=False):
         if revision in found and (not base_number or base_number in found):
             break
     saved,row = found[revision]
+    if spec.get("operation")=="appearance":
+        require(not share,"SEPARATE_APPEARANCE_AUTHORIZATION")
+        return appearance.authorized(meta,doc,saved,row,args)
     shared = meta/"selection.json"
     if spec.get("operation")=="selection":
         require(not share and set(spec)=={"operation"} and shared.exists(),"NO_CURRENT_SELECTION")
@@ -483,10 +488,48 @@ def live_preview(root,key):
                 from handoff import review
                 report = review(root,meta,doc,saved,row)[0]
                 status = "DAMAGED" if report["damaged"] else report["verdict"]["engineering"]
-            return preview(model,raw,row["unit"],dict(project_id=project,model=model,
+            historical = None
+            if pin!=doc["head"]:
+                try:
+                    historical = appearance.state(meta,saved,row).get("draft",{}).get("items")
+                except (OSError,ValueError,KeyError,TypeError):
+                    pass
+            return preview(model,raw,row["unit"],dict(project_id=project,model=model,archivedDraft=historical,
+                           appearance_basis=appearance.basis(row),frames=appearance.frames(saved,row),
+                           current=pin==doc["head"],
                            engineering_status="DAMAGED" if package.get("error") else status,
                            revision=row["revision"],revision_sha256=pin,tool=row["tool"]),row.get("parts"),True,live=True)[0]
     raise ValueError("UNKNOWN_REVISION")
+
+
+def drawing_index(available,prefix,parts):
+    import csv
+    from io import StringIO
+
+    def rows(name):
+        asset = available.get(prefix+"files/"+name)
+        if not asset:
+            return []
+        return list(csv.DictReader(StringIO(read(*asset).decode("utf-8-sig"))))
+
+    result = {}
+    try:
+        for b in rows("bom.csv"):
+            key = b["part"]
+            if parts.get(key,{}).get("drawing")==b["drawing"]:
+                result[key] = dict(code=b["drawing"],face=[b["local_x_mm"],b["local_y_mm"]],
+                                   holes=[],supply="SETUP_ONLY")
+        for st in rows("stock.csv"):
+            item = result.get(st["part"])
+            if item and item["code"]==st["setup"]:
+                item.update(supply=st["supply"],blank=[st["blank_u_mm"],st["blank_v_mm"],st["thickness_mm"]])
+        for op in rows("operations.csv"):
+            item = result.get(op["part"])
+            if item and item["code"]==op["drawing"] and op["operation"]=="hole":
+                item["holes"].append([op["face"],op["depth_mm"]])
+    except (KeyError,ValueError,TypeError,csv.Error,OSError):
+        return {}
+    return result
 
 
 def workspace(root,key,labels):
@@ -534,7 +577,15 @@ def workspace(root,key,labels):
             files.update(available)
             if decision and delivery and delivery["status"]=="CONFIRMED":
                 files[prefix+"files/design.zip"] = (Path(delivery["folder"])/"design.zip",delivery["zip_sha256"])
-        project["versions"].append(dict(verdict=decision,evidence=evidence,documents=package,number=row["revision"],key=prefix,created=row["created"],
+        from handoff import last_copy
+        try:
+            look = appearance.state(meta,saved,row)
+        except (ValueError,OSError,KeyError,TypeError):
+            look = {}
+        copy = last_copy(meta,saved,row,delivery) if decision else None
+        drawings = drawing_index(available,prefix,row.get("parts",{})) if not damaged else {}
+        project["versions"].append(dict(draft="draft" in look,shared="shared" in look,
+            restricted=bool(ref and not image),copy=copy,drawings=drawings,verdict=decision,evidence=evidence,documents=package,number=row["revision"],key=prefix,created=row["created"],
             open_design=True,parts=row.get("parts",{}),tool=row["tool"],model=row["model"],source=row["source"],note=row["note"],
             observed=row["observed"],thumbnail=row["thumbnail"],snapshot=str(saved),inputs=list(row["files"]),
             counts=dict(parts=len(row.get("parts",{}))),files=[] if damaged else
@@ -544,4 +595,6 @@ def workspace(root,key,labels):
     if not project["versions"]:
         project["versions"].append(dict(number=0,created=doc["created"],open_design=True,
                                         inputs=[],counts=dict(parts=0),files=[]))
+    current,*older = project["versions"]
+    current["oldDraft"] = not current.get("draft") and any(v.get("draft") for v in older)
     return project,files

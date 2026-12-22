@@ -5,12 +5,13 @@ from panel_contract import finite, require, vector, identifier, fields as _field
 from model_calculations import PanelCalculations
 from calculations import SWEEP
 from .design import fingerprint
+from workspace_input import ProjectInstallation as words
 
 SIDES = ("-y","+y","+z","-z","-x","+x")
 ZERO = (0,0,0)
 LIMIT = 2048
 DEFAULT = dict(lead_mm=60,driver_length_mm=120,driver_diameter_mm=18,fixtures=[],before=[],entry={})
-QUERIES = ("assembly","install","explode","装配","安装","装配指导","爆炸图","安装顺序")
+QUERIES = ("assembly","install","explode",words.ASSEMBLY,words.INSTALL,words.GUIDE,words.EXPLODED,words.ORDER)
 
 
 def validate(value):

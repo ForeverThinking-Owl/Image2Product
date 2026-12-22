@@ -14,6 +14,16 @@ nav{gap:5px;padding:5px 12px}header,footer{padding:6px 12px}nav>*{font-size:13px
 #report{background:#e5efe9;padding:7px 14px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 input[type=number]{width:76px;padding:5px;border:1px solid #ccd8d3;border-radius:6px}#vector input{width:48px}
 #slide{width:108px}button:disabled{opacity:.5}b{font-weight:600}
+#work{display:flex;flex:1;min-height:240px}#finish{background:#fff;border-left:1px solid #d5ded7;padding:12px;width:276px;overflow:auto;overflow-wrap:anywhere}
+#finish div{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:6px 0}#finish strong{margin-right:auto}
+#finish :is(input,select,textarea,output,small){display:block;width:100%;margin:5px 0;font:inherit}#finish :is(input,select,textarea){border:1px solid #bbcfc7;padding:7px;border-radius:6px;color:inherit}
+#finish output{font-size:12px;line-height:1.55;max-height:70px;overflow:auto}
+#finish textarea{min-height:185px}#finish button{padding:5px 8px}#finishNote{color:#9a581d}
+#appearance,button[aria-pressed=true]{background:#145744;color:white}
+#focus{max-width:min(300px,80vw)}:focus-visible{outline:3px solid #28567d;outline-offset:2px}
+#stage{min-width:0}#ab{position:absolute;inset:10px 10px auto;pointer-events:none;white-space:pre;text-align:center}
+button,select{min-height:36px}#state{color:#9a581d}#report{min-height:32px}
+@media(max-width:730px){#work{flex-direction:column;flex:none}#stage{min-height:285px}#finish{width:auto;overflow:visible}button,select{min-height:44px}#focus{max-width:78vw}}
 </style>
 <header><strong id="title"></strong><span id="state"></span><button id="lang"></button></header>
 <nav><button id="iso">3D</button><button id="front"></button><button id="side"></button><button id="top"></button><button id="back"></button><button id="left"></button><button id="bottom"></button><button id="reset"></button><select id="focus"><option value="" id="all"></option></select></nav>
@@ -23,9 +33,9 @@ input[type=number]{width:76px;padding:5px;border:1px solid #ccd8d3;border-radius
 <select id="cut"><option id="uncut" value=""></option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option><option id="custom" value="custom"></option></select>
 <span id="vector" hidden><input aria-label="Nx" id="nx" type="number" value="1"><input aria-label="Ny" id="ny" type="number" value="1"><input aria-label="Nz" id="nz" type="number" value="0"></span>
 <span id="plane" hidden><input id="slide" type="range" step="any"><input id="offset" type="number" step="any"> mm <button id="flip">⇄</button></span>
-<button id="share" hidden></button></nav>
+<button id="appearance" hidden></button><button id="share" hidden></button></nav>
 <div id="report" aria-live="polite"></div>
-<div id="stage"><canvas id="scene"></canvas><canvas id="marks"></canvas></div><footer><strong id="size"></strong><span id="hint"></span></footer>
+<div id="work"><div id="stage"><canvas id="scene"></canvas><canvas id="marks"></canvas><span id="ab" hidden></span></div><aside id="finish" hidden></aside></div><footer><strong id="size"></strong><span id="hint"></span></footer>
 <script data-i2p-display data-locale="" data-home>__LANGUAGE__</script>
 <script>
 const data=__DATA__, $=id=>document.getElementById(id), canvas=$('scene'), rows=data.members
@@ -34,7 +44,7 @@ const put=(id,en,cn)=>$(id).textContent=zh?cn:en
 $('title').textContent=data.tool+'  /  '+data.model+'  ·  R'+data.revision
 $('size').textContent=data.observed.dimensions_mm.map(v=>+v.toFixed(3)).join(' × ')+' mm'
 for(const row of rows)$('focus').add(new Option(row.part?[row.part,row.role,row.material,row.id].join(" · "):row.id,row.id))
-let inspector
+let inspector,finishUI,renderWarning
 function labels(){
  document.documentElement.lang=zh?'zh-CN':'en'
  put('lang','中文','English');put('front','Front','正视');put('side','Side','侧视');put('top','Top','俯视');put('reset','Reset','重置');put('all','All meshes','全部网格')
@@ -46,11 +56,17 @@ function labels(){
  else put('state','Preview only · Engineering unchecked','仅供预览 · 未作工程审核')
  put('hint','Illustrative colors · Pick surface · Drag to orbit · Shift to pan · Scroll to zoom','示意色，材质以清单为准 · 点选表面 · 拖动旋转 · Shift 平移 · 滚轮缩放')
  for(const [id,en,cn] of [['single','Face','选面'],['length','Distance','两点距离'],['angle','Angle ABC','三点夹角'],['clear','Clear','清除选点'],['isolate','Isolate','隔离'],['hide','Hide','隐藏'],['show','Show all','全部显示'],['transparent','Transparent','透明'],['uncut','Section off','不剖切'],['custom','Normal XYZ','自定法向'],['share','Share with agent','交给 Agent'],['back','Back','后视'],['bottom','Bottom','仰视'],['left','Left','左视']])put(id,en,cn)
+ put('appearance','Appearance','外观')
+ for(const [id,en,cn] of [['focus','Mesh focus','网格焦点'],['mode','Measurement','测量'],['cut','Section','剖切'],['offset','Offset','偏移'],['slide','Position','位置'],['flip','Flip','反向']])$(id).setAttribute('aria-label',zh?cn:en)
+ if(renderWarning)put('hint',...renderWarning)
+ $('flip').setAttribute('aria-label',zh?'反转剖切方向':'Reverse section')
+ finishUI?.update()
  if(typeof inspector!=='undefined')inspector?.update()
 }
 $('lang').onclick=()=>{zh=!zh;window.i2pLanguage.saveLanguage(zh?'zh':'en');labels()}
 window.i2pLanguage.onChange(value=>{zh=value;labels()})
 labels()
 __OBSERVE__
+__APPEARANCE__
 __SCENE__
 </script></html>

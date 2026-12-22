@@ -3,8 +3,9 @@ from collections import Counter, defaultdict
 from decimal import Decimal
 from .project_engineering import differences
 from .panel_axes import axis as part_axis
+from workspace_input import ProjectAudit as words
 
-QUERIES = {"audit","project review","delivery check","工程审查","审查","项目审查","交付检查","风险评估"}
+QUERIES = {"audit","project review","delivery check",words.ENGINEERING,words.AUDIT,words.PROJECT,words.DELIVERY,words.RISK}
 STAGES = ("design","cad","cutting","cost","assembly","inspection","delivery")
 FINAL = {"ACCEPTED_DIMENSIONS","CLOSED_DIMENSIONS"}
 

@@ -2,11 +2,12 @@
 import hashlib
 from library import encode
 import re
+from workspace_input import DesignTarget as words
 
 KINDS = ("body","curved_profile","front_zone","front","drawer","handle","tray","arm","foot",
          "decoration","cover","finish","support","divider","other")
-DRAFT = re.compile(r"不批准|不导出|仅(?:做)?草案|只做草案|draft.only|do not (?:approve|export)|no (?:approval|export)",re.I)
-IMAGE = re.compile(r"图中|按图|图片|照片|参考图|如图|看图|原图|\b(?:photos?|images?|pictured)\b",re.I)
+DRAFT = re.compile(words.DRAFT,re.I)
+IMAGE = re.compile(words.IMAGE,re.I)
 
 
 def require(ok, reason):

@@ -2,13 +2,13 @@
 
 The local desktop combines three independent contributions for one immutable design revision. The host interprets the brief, proposes a design and evaluates use and risks. Image2Project owns workflow, completeness, revision binding and presentation. The local calculation layer supplies reproducible calculations and check results. Digital review never certifies a physical product.
 
-[中文 · 三方工程审核](#中文审核指南) · [Scoped edits](#scoped-edits)
+[Scoped edits](#scoped-edits)
 
 ## Short requests
 
 The host proposes a reversible layout in observations, even for a short brief. A product name alone leaves the layout open. Keep measurements separate from proposals. Space limits remain bounds.
 
-Read `collaborative_review.agent_step` with the current revision. Its optional `read` is a complete set of read-only continue arguments. A scheme assessment may lead to a detail read with assumptions still open. Exact replies such as `审核方案`, `检查结构` and `查看交付` request stage reads. They cannot carry an edit or approval. For an evidence group, resolve applicable sources before asking a focused question. Failed comparisons take priority and include up to four numerical findings. The complete report remains authoritative. Use `compare_once` only for a bounded comparison. A successful comparison can return draft_if_authorized for the optimization field, bound to the exact choices and study hash. Any draft still requires edit authority, a new request ID and a fresh revision check.
+Read `collaborative_review.agent_step` with the current revision. Its optional `read` is a complete set of read-only continue arguments. A scheme assessment may lead to a detail read with assumptions still open. Exact replies such as `review scheme`, `review structure` and `review delivery` request stage reads. They cannot carry an edit or approval. For an evidence group, resolve applicable sources before asking a focused question. Failed comparisons take priority and include up to four numerical findings. The complete report remains authoritative. Use `compare_once` only for a bounded comparison. A successful comparison can return draft_if_authorized for the optimization field, bound to the exact choices and study hash. Any draft still requires edit authority, a new request ID and a fresh revision check.
 
 ## Design inputs
 
@@ -198,7 +198,7 @@ Use one named part and one dimension per natural language turn. The structured p
 - Depth is finished size along Y. The front datum stays fixed. Reducing depth may remove a rear contact. Thickness follows the panel normal. Span positions remain anchored, so unequal openings are reported individually from bottom to top.
 - Generated horizontal spans support depth within the available space. Lower spans and dividers also support thickness. Changes requiring a new support arrangement or a new outer envelope are rejected. Explicit panels can use width_mm, depth_mm, height_mm or thickness_mm on independent axes subject to layout checks.
 - Size patches persist across other edits and approval. Rebuild the fitting selection, holes, checks, drawings, material plan and installation sequence. The original fabrication approval applies only to its reviewed revision.
-- The bounded parser accepts labelled millimetres, centimetres (including the common Chinese unit 公分) and metres. A recognized preservation instruction prevents the protected operation. Use explicit removal verbs to delete a component. Avoid compound or ambiguous instructions. The host should check the response against the original wording before offering review.
+- The bounded parser accepts labelled millimetres, centimetres and metres. A recognized preservation instruction prevents the protected operation. Use explicit removal verbs to delete a component. Avoid compound or ambiguous instructions. The host should check the response against the original wording before offering review.
 
 ### Reading the result
 
@@ -230,58 +230,10 @@ The last three groups require explicit evidence. Do not place them in observatio
 
 Supply a source and nonnegative symmetric half-widths in mm in `changes.drawing_tolerances`. Use `size_pm_mm` for core spans, `position_pm_mm` for individual coordinates, `diameter_pm_mm` for nominal bores and `depth_pm_mm` for blind features. A new record replaces the set. Null removes it. Linked dowel studies take hole tolerances from `pin_fit`. Leave unspecified limits open. Drawing annotations cannot establish process capability or prove fit.
 
-## 中文审核指南
+## Reviewing a width change
 
-面向桌面插件开发、宿主接入和联调人员。适用范围为本地板式家具设计。三方分别是 Agent 宿主机、Image2Project 的项目检查与本地计算模块。
+A user requests an overall width increase from 836 to 900 mm while retaining a depth of 350 mm and height of 1260 mm. Confirm that the width refers to the outside faces. Save a new revision and recompute affected parts and references. With two 18 mm sides, the inner span increases from 800 to 864 mm. Capacity still depends on the distributed load, deflection limit and material evidence.
 
-### 一次设计由谁完成
+If six panels and one evidence record depend on one proposed material, group the decision into one scheme review item. Retain both statuses and all seven identifiers. Discuss material and use before asking about pricing or inspection details. Surface any failed calculation and its basis first.
 
-| 参与方 | 负责的工作 | 审核时必须回答 |
-| --- | --- | --- |
-| Agent 宿主机，例如 WorkBuddy + DeepSeek | 理解图片与文字，识别修改对象，比较方案，判断是否满足用途，与用户确认取舍 | 尺寸和使用场景是否匹配？哪些结论来自用户？还存在哪些假设、歧义或风险？ |
-| Image2Project | 保存项目、版本和来源，组织各阶段输入，核对零件连接、工序和图纸引用，管理交付与反馈，汇总三方意见 | 三方看的是否为同一版？哪些参数影响当前任务？哪些缺失可以稍后处理？交付包是否已核验？ |
-| 本地计算模块 | 计算几何、材料和结构参数，执行有依据的数学与经验公式，记录条件、比较结果和缺失输入 | 现有输入支持哪些计算？结果在什么条件下成立？哪里超限？哪些数值仍无法计算？ |
-
-宿主意见只代表对该版设计的判断。插件可以指出资料不一致。计算失败项只能通过核实资料、修正设计或采用经过审查的方法重新计算处理。三类结论有冲突时共同展示，明确失败优先处理。用户的设计确认、数字文件校验和实物检验各有独立记录。它们都不自动授权生产或控制设备。
-
-### 从用户输入到复核
-
-1. 宿主确认对象、目标、单位、不变条件和可接受的假设。用户明确的参数与宿主推测分开传入。缺少载荷、材料牌号、价格或检验限值时先查允许使用的资料。
-2. 所有项目由宿主提出布局。明确参数放入 `changes`，候选参数放入 `observations`。插件列出缺项。产品名称和空间上限不会自动生成尺寸。用 `selection` 标识产品，用 `source_type` 区分文字、图片和混合来源。图片和混合来源必须在创建时提供 `design_target`。
-3. 插件管理修改范围，调用随插件发布的本地计算模块。模块保留输入来源、计算依据与检查结果。插件将报告与本版设计绑定，核对引用，识别待办，更新工作区。
-4. 宿主用 `i2p_project_continue` 单独读取 `review_stage`，结合用户原始目标、实际使用和风险完成评价。需要记录时另发 `host_review`。带上当前项目、版本、版本摘要、意见历史摘要和独立请求编号。存在对象选择时同时带回选择信息。
-5. 插件通过 `collaborative_review.next_action` 提示当前阶段下一步，通过 `decision.next_task` 提供技术处理细节。宿主的意见只有待讨论、建议修改、未提出异议三种。宿主不得将自己的意见写成用户批准、材料证明或实测结果。
-6. 同一请求重放会返回原回执。历史意见可按版本追查，改动设计会产生新版本，原意见留在旧版本。历史损坏或并发冲突时应先恢复或刷新。校验摘要只能发现部分一致性问题，不能证明作者身份。
-
-### 限制自动修正范围
-
-宿主按用户授权记录 `correction_scope`。例如 `{"width_mm":[550,850]}` 允许以 900 mm 建立初稿，后续只在 550 至 850 mm 内修正宽度。首次设计仍缺资料时可以补齐空缺字段，已记录的其他布局和材料保持不变。范围只能收窄。
-
-若同一目标的失败项因改动布局而变成无法计算，插件会拒绝保存这次修正。需要先为候选参数提供依据，或保留原版继续比较。用户范围内无可行解时应说明超限幅度和待确认选项。
-
-### 六个审核阶段
-
-切换阶段只改变审阅范围。当前范围包含此前阶段应处理的项目。明确失败在所有阶段显示。原始报告保留完整检查，尚未到期的工作可以展开查看。
-
-| 阶段 | 主要问题 | 通常需要的输入 |
-| --- | --- | --- |
-| 概念设计 | 设计对象与可用空间是否清楚？ | 用途、外形尺寸、空间限制 |
-| 方案设计 | 布局、材料候选和使用方式是否可接受？ | 对象净空、材料确认、已约定的预算 |
-| 详细设计 | 结构与装配假设是否成立？ | 载荷、允许挠度、连接限值、支撑点与稳定性 |
-| 工艺设计 | 能否估价、加工和执行检验计划？ | 工序、费率、库存、公差与工装 |
-| 交付审核 | 当前文件是否对应同一版设计？ | 零件与图纸引用、完整文件清单、应用审计结果 |
-| 实物检验 | 样件记录是否充分且可追溯？ | 检验对象、样件、检测方法、限值、测量与复验记录 |
-
-网页核对清单所列文件及其摘要，完整交付结论由应用审计给出。每个样件案例取当前版本最新事件，分别显示模拟和填报数据。未计算的受力路径、地面支撑等资料缺口会进入待办，避免虚增检查总数。
-
-### 以书柜改宽为例
-
-用户要求总宽从 836 mm 调到 900 mm，保持深 350 mm、高 1260 mm。宿主应确认这是外宽变化。插件保留其余约束，按新版本重算受影响的零件和引用。若两侧板均为 18 mm，则内跨从 800 mm 变成 864 mm。该计算只回答几何问题。承载结论还需要分布总载荷、允许挠度和材料等依据。
-
-同一候选材料涉及六个板件和一条依据记录时，方案阶段将其合并为一项待办，保留两种状态和七个编号。用户先讨论板材和用途。估价或检验资料可以在后续阶段补充。若计算出现明确失败，任何阶段都应先说明失败对象和依据。
-
-### 验收要点
-
-- 文字项目按产品分别确认。图片项目保留原图来源，宿主自主设计内部结构。按新产品目标和必保特征核对本版零件、连接与工序。缺少对应零件或无法表达的必保造型会阻止批准和导出。
-- 同时修改宽度和深度时，逐项检查起始值、目标值和锁定参数。有一项不明确时保留当前版本。
-- 同一版本的未解决意见持续可见。设计变化后重新计算并审阅。批准和导出必须分别确认。
+Preserve the photo source and evaluate the proposed internal construction against the new design goals. Missing parts or required features block approval and export. For a combined width and depth edit, verify both starting and target values and all locks. Keep the current revision if anything is ambiguous. Keep unresolved findings visible, recompute after edits and obtain separate approval and export decisions.

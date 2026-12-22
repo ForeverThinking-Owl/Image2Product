@@ -4,12 +4,13 @@ import re
 
 from library import require, encode, decode, sha
 from panel_contract import fields as _fields
+from workspace_input import DesktopCommand as words
 
-APPROVE = {"确认","确认方案","确认设计","approve","confirm","确认并导出","approve and export"}
-EXPORT = {"导出","export","重试","retry","确认并导出","approve and export"}
-RESUME = {"","恢复","继续","查看","状态","resume","status","history","历史","按你的建议继续"}
-REPORT = {"engineering review","工程审阅","审阅报告"}
-REFRESH_RULES = {"refresh rules","刷新规则"}
+APPROVE = {words.CONFIRM,words.CONFIRM_PLAN,words.CONFIRM_DESIGN,"approve","confirm",words.CONFIRM_EXPORT,"approve and export"}
+EXPORT = {words.EXPORT,"export",words.RETRY,"retry",words.CONFIRM_EXPORT,"approve and export"}
+RESUME = {"",words.RESUME,words.CONTINUE,words.VIEW,words.STATUS,"resume","status","history",words.HISTORY,words.ACCEPT_SUGGESTION}
+REPORT = {"engineering review",words.REVIEW,words.REPORT}
+REFRESH_RULES = {"refresh rules",words.REFRESH_RULES}
 
 IDENTIFIER = re.compile(r"[A-Za-z0-9_.-]{1,96}")
 

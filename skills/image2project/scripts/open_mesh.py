@@ -134,9 +134,13 @@ def bind_parts(parts,meshes,rows,generated):
     claimed = set()
     for key,part in parts.items():
         identifier(key)
-        require(type(part) is dict and (generated or set(part)<={"meshes","material","role","process","features"}),
+        require(type(part) is dict and (generated or set(part)<={"meshes","material","role","process","features","material_id","finish"}),
                 "INVALID_PART_METADATA")
         part_spec(part)
+        for field in ("material_id","finish"):
+            if field in part:
+                from profile_design import label
+                label(part[field])
         group = part["meshes"]
         require(type(group) is list and 1<=len(group)<=512,"INVALID_PART_MESHES")
         for mesh in group:
@@ -167,10 +171,15 @@ def preview(model,raw,unit,info,parts=None,generated=False,*,live=False):
     elif parts is not None:
         bind_parts(parts,meshes,rows,generated)
     for row in rows:
+        owner = (parts or {}).get(row.get("part"),{})
+        for field in ("material_id","finish","drawing"):
+            if field in owner:
+                row[field] = owner[field]
         row.update(properties(meshes[row["id"]]))
     count,box = observed["triangle_count"],observed["bounds_mm"]
     data = scene(dict(info,members=rows,observed=observed),meshes)
     page = read(HERE/"open-view.html").replace(b"__LANGUAGE__",I18N)
     page = page.replace(b"__OBSERVE__",read(HERE/"mesh-observe.js"))
+    page = page.replace(b"__APPEARANCE__",read(HERE/"appearance.js"))
     page = page.replace(b"__SCENE__",read(HERE/"mesh-scene.js"))
     return page.replace(b"__DATA__",encode(data).replace(b"<",b"\\u003c")),observed,thumbnail(meshes,box,count)

@@ -10,10 +10,11 @@ from calculations import NEST, REPLAY, CalculationError
 from .material_plan import code
 from .design import fingerprint
 from . import project_cost as cost
+from workspace_input import ProjectStock as words
 
 DEFAULT = dict(kerf_mm=3.2,trim_mm=5,allowance_mm=0,minimum_mm=[200,100],objective="YIELD",estimate=False,
                grain={},lock_rotation=[],materials={})
-QUERIES = {"stock","materials","cost","排料","物料","成本","余料"}
+QUERIES = {"stock","materials","cost",words.NESTING,words.MATERIALS,words.COST,words.OFFCUTS}
 FIELDS = ("stock","cutting","rates","remnants")
 
 

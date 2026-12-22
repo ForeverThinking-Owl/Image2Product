@@ -12,6 +12,7 @@ from open_design import acceptance, relative, versions
 from engineering_tools import records, record, pending
 
 from delivery_check import LIMIT, verify_files, verdict, pdf_types, cover, dependencies
+from workspace_input import Handoff as words
 INVALID = (OSError,ValueError,KeyError,TypeError,IndexError)
 PURPOSES = {"scope","source","model","assembly","sections","drawing","machining","bom","hardware",
             "layout","operations","tolerances","connections","sequence","inspection","engineering"}
@@ -196,14 +197,14 @@ def check_table(raw,name,targets,parts,expected):
     reasons = set()
     try:
         header = [s.strip().lower() for s in next(reader,[])]
-        aliases = {"part_id":"part","零件":"part","图号":"drawing","原生图号":"drawing","版本":"revision"}
-        if "原生图号" in header and not {"part","part_id","零件"}.intersection(header):
-            aliases.update({"编号":"part","板号":"part"})
+        aliases = {"part_id":"part",words.PART:"part",words.DRAWING:"drawing",words.NATIVE_DRAWING:"drawing",words.REVISION:"revision"}
+        if words.NATIVE_DRAWING in header and not {"part","part_id",words.PART}.intersection(header):
+            aliases.update({words.NUMBER:"part",words.PANEL:"part"})
         fields = [aliases.get(key,key) for key in header]
         require(fields and all(fields) and len(set(fields))==len(fields),
                 f"INVALID_TABLE {name} line=1 expected=unique_columns actual={header!r}")
         # Chinese BOM labels alone may name a group, consumable or page.
-        bind = "part" in fields and ("零件" not in header or "drawing" in fields)
+        bind = "part" in fields and (words.PART not in header or "drawing" in fields)
         if not bind:
             reasons.add("UNBOUND_PART_TABLE")
         elif "drawing" not in fields:
@@ -426,6 +427,10 @@ def execute(root,folder,meta,doc,args):
                 current,_ = inspect(meta,saved,row,index(meta,saved.name)["entries"][-1])
             check = verify_files(copy_files(folder/"outputs",request["copy"]),current)
             result["copy_check"] = check
+            # The receipt is local display metadata, never part of the checked archive.
+            atomic(meta/"last-copy.json",encode(dict(project_id=doc["project_id"],revision=saved.name,
+                   name=request["copy"],handoff=(delivery or {}).get("handoff_sha256"),
+                   digest=check["contents_sha256"])))
             if not check["verified"]:
                 report["verdict"] = result["verdict"] = dict(result["verdict"],documents="INVALID_COPY",
                     blockers=["VERIFY_ACTUAL_COPY",*result["verdict"]["blockers"]],next_action="REBUILD_PACKAGE")
@@ -466,3 +471,24 @@ def execute(root,folder,meta,doc,args):
     atomic(base/"index.json",encode(idx))
     delivery = state(meta,saved,row)
     return dict(result,handoff=delivery,verdict=delivery["verdict"])
+
+
+def last_copy(meta,saved,row,delivery):
+    path = meta/"last-copy.json"
+    if not path.exists():
+        return None
+    ref = None
+    try:
+        ref = decode(read(path,limit=8192))
+        if ref["revision"]!=saved.name or ref["project_id"]!=row["project_id"]:
+            return None
+        files = copy_files(meta.parent/"outputs",ref["name"])
+        expected = None
+        if (delivery and delivery["status"] in ("DRAFT","CONFIRMED")
+                and delivery["handoff_sha256"]==ref["handoff"]):
+            expected,_ = inspect(meta,saved,row,index(meta,saved.name)["entries"][-1])
+        check = verify_files(files,expected)
+        return dict(name=ref["name"],links=check["links"],broken=check["broken_count"],
+                    digest=check["contents_sha256"],valid=check["verified"] and check["contents_sha256"]==ref["digest"])
+    except (KeyError, TypeError, ValueError, OSError, AttributeError, IndexError):
+        return dict(valid=False,name=ref.get("name") if isinstance(ref,dict) else None)

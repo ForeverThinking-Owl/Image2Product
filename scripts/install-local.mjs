@@ -92,15 +92,15 @@ if(!target){
   const report=await connect(target,locations,entry,python,env,checking)
   if(options.setup){
     if(report.ok){
-      console.log('Local setup complete / 本地安装完成  '+hosts[target][0])
+      console.log('Local setup complete  '+hosts[target][0])
       console.log(report.access)
       if(!report.access.includes(report.index))console.log('Offline index: '+report.index)
-      if(report.temporary_workspace)console.log('原测试目录已保留，连接器已改用固定工作区。')
-      console.log(target==='pi'?'在 Pi 中使用 /reload。':target==='dsh'?'请重新打开 DeepSeek Harness。':
-        '如客户端提示，请信任并启用 Image2Project，然后刷新或新建会话。')
-      console.log('告诉 Agent「打开 Image2Project 工作区」。首页会显示最近的接入记录。')
+      if(report.temporary_workspace)console.log('The connector now uses a permanent workspace. The test folder is unchanged.')
+      console.log(target==='pi'?'Run /reload in Pi.':target==='dsh'?'Reopen DeepSeek Harness.':
+        'If prompted, review and enable Image2Project in the host. Refresh or start a new session.')
+      console.log('Ask your agent to open the Image2Project workspace. Home shows the most recent connection.')
     }else{
-      console.error('Setup incomplete / 安装未完成  '+report.error)
+      console.error('Setup incomplete  '+report.error)
       console.error(report.next)
     }
   }else console.log(JSON.stringify(report,null,2))

@@ -20,6 +20,7 @@ from brief import merge
 from design_target import comparison
 import construction
 from design_target import panel_inputs
+from workspace_input import DesktopCommand as words
 
 QUERIES = (REPORT | RESUME | project_guide.LINKS | set(audit.QUERIES) | set(QUALITY)
            | set(project_installation.QUERIES) | project_stock.QUERIES)
@@ -148,9 +149,9 @@ def output(store, pin, doc, action="", notice=None, execute=False, guided=False)
         schedule(store,pin,ir,plan,result,failure,execute)
     if notice:
         result["notice"] = notice
-    if action in ("history","历史"):
+    if action in ("history",words.HISTORY):
         result["history"] = [history_entry(store.folder,p,d) for p,d in history(store,pin,doc)]
-    selected = next((k for k in parts if action==k.lower() or action=="查看"+k.lower()),None)
+    selected = next((k for k in parts if action==k.lower() or action==words.VIEW+k.lower()),None)
     coverage = project_coverage.coverage(ir)
     if coverage:
         result["coverage"] = project_coverage.summary(coverage)
@@ -246,7 +247,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
         if not selection:
             require(not edits and not observations and "inspection" not in request and
                     (action in QUERIES or
-                     any(action in (k.lower(),"查看"+k.lower()) for k in old["product_ir"]["parts"])),
+                     any(action in (k.lower(),words.VIEW+k.lower()) for k in old["product_ir"]["parts"])),
                     "Resume this product and forward its selection before changing it.")
     if "inspection" in request:
         require(old,"Inspection requires an existing project")
@@ -286,7 +287,7 @@ def plan_locked(repository,root,store,pin,old,cmd,show,guided,policy,*,trial=Fal
             return show(store,pin,old,notice=notice,execute=action in EXPORT)
     construction_change = bool({"construction","construction_edit"} & request.keys())
     if not construction_change and not edits and not observations and (action in QUERIES or
-            any(action in (k.lower(),"查看"+k.lower()) for k in previous["parts"])):
+            any(action in (k.lower(),words.VIEW+k.lower()) for k in previous["parts"])):
         return show(store,pin,old,action)
     if "expected_revision" not in request:
         return dict(show(store,pin,old),ok=False,error="Resume before editing and send expected_revision.",next="REFRESH")

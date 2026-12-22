@@ -51,10 +51,10 @@ def verify(kit):
     require(sys.platform=="win32","Run actual installation checks on Windows x64")
     with TemporaryDirectory() as temp:
         root = Path(temp).resolve()
-        app = root/"桌面 CAD"
+        app = root/"Desktop CAD – test"
         with zipfile.ZipFile(kit) as z:
             z.extractall(app)
-        user = root/"用户 A"
+        user = root/"Test user A"
         data = user/"Local"
         home = user/"Image2Project"
         data.mkdir(parents=True)

@@ -179,6 +179,7 @@ def open_projects():
 
 
 def revision_checks():
+    from workspace_input import Handoff as column
     import shutil
     import zipfile
     from open_design import run, workspace
@@ -269,14 +270,14 @@ def revision_checks():
             table.write_bytes(raw)
             return dict(name=table.name,sha256=sha(raw),purpose="bom",revision_sha256=latest["revision_sha256"],
                         parts=["Lower"])
-        for text,reason in (("版本,编号\n2,K01","STALE_TABLE"),("part\nUpper","TABLE_PART_MISMATCH"),
-                            ("零件,part\nLower,Lower","INVALID_TABLE"),("零件,图号\nLower,","INVALID_TABLE_ROW"),
-                            ("编号,板A\nK01","INVALID_TABLE_ROW"),("model_sha256\n"+"a"*64,"STALE_TABLE"),
+        for text,reason in ((f"{column.REVISION},{column.NUMBER}\n2,K01","STALE_TABLE"),("part\nUpper","TABLE_PART_MISMATCH"),
+                            (f"{column.PART},part\nLower,Lower","INVALID_TABLE"),(f"{column.PART},{column.DRAWING}\nLower,","INVALID_TABLE_ROW"),
+                            (f"{column.NUMBER},{column.BOARD}A\nK01","INVALID_TABLE_ROW"),("model_sha256\n"+"a"*64,"STALE_TABLE"),
                             ("revision_sha256\n"+"a"*64,"STALE_TABLE")):
             reject(lambda:handoff("offer","prepare",scope="Table",attachments=[attachment(text)]),reason)
             require(handoff("read","verify")["handoff"]==bad,"Rejected table changed draft")
         item = offer("offer","REVIEW",process=dict(countersinks=[dict(sink,setup_face="z_max")]),
-                     attachments=[attachment("零件,图号,版本\nLower,P001,3")])
+                     attachments=[attachment(f"{column.PART},{column.DRAWING},{column.REVISION}\nLower,P001,3")])
         require(item["completeness"]=="DISCUSSION_ONLY" and {"REVIEW COUNTERSINK_LOCAL_CENTER Head",
                 "REVIEW COUNTERSINK_FACE Head","REVIEW NO_NATIVE_DRAWING Lower host/summary.csv"}<=set(item["gaps"]),
                 "Missing targeted review")
@@ -375,6 +376,7 @@ def process_checks():
 
 
 def table_checks():
+    from workspace_input import Handoff as column
     from handoff import check_table
     parts = dict(SP=dict(drawing="P017"),R3=dict(drawing="P013"))
     expected = dict(revision="4",revision_sha256="a"*64,model_sha256="b"*64,design_sha256="c"*64)
@@ -387,14 +389,14 @@ def table_checks():
             return
         require(not problem,"Accepted "+str(problem))
         return review
-    for header in ("part,drawing,revision","零件,图号,版本","编号,原生图号,版本","板号,原生图号,版本",
-                   " Part_ID , 图号 ,ReVision"):
+    for header in ("part,drawing,revision",f"{column.PART},{column.DRAWING},{column.REVISION}",f"{column.NUMBER},{column.NATIVE_DRAWING},{column.REVISION}",f"{column.PANEL},{column.NATIVE_DRAWING},{column.REVISION}",
+                   f" Part_ID , {column.DRAWING} ,ReVision"):
         for values,error in (("SP,P013,4","TABLE_DRAWING_MISMATCH"),("SP,P017,3","STALE_TABLE"),
                              ("SP,P013,3","TABLE_DRAWING_MISMATCH"),("sp,P017,4","TABLE_PART_MISMATCH")):
             verify(header+"\n"+values,error)
         require(not verify(header+"\nSP,P017,4"),"Unexpected binding review")
-    require(not verify("板号,零件,图号\n01,SP,P017") and verify("编号,板A,板B\nK01,SP,R3")==["UNBOUND_PART_TABLE"]
-            and verify("零件,数量\nS4,4")==["UNBOUND_PART_TABLE"],"Ambiguous column mapping")
+    require(not verify(f"{column.PANEL},{column.PART},{column.DRAWING}\n01,SP,P017") and verify(f"{column.NUMBER},{column.BOARD}A,{column.BOARD}B\nK01,SP,R3")==["UNBOUND_PART_TABLE"]
+            and verify(f"{column.PART},{column.QUANTITY}\nS4,4")==["UNBOUND_PART_TABLE"],"Ambiguous column mapping")
     verify("design_sha256\n"+"d"*64,"STALE_DESIGN_TABLE")
 
 

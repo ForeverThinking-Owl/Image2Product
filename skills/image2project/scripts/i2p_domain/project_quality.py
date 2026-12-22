@@ -5,6 +5,7 @@ from .design import fingerprint
 from .contracts import _name
 from panel_contract import fields as _fields, finite, require
 from panel_contract import millimetres as mm
+from workspace_input import ProjectQuality as words
 
 
 def number(value):
@@ -12,7 +13,7 @@ def number(value):
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
-QUERIES = ("quality","inspection","first article","质量","质检","检验","首检","首件检验","不合格")
+QUERIES = ("quality","inspection","first article",words.QUALITY,words.CONTROL,words.CHECK,words.FIRST,words.FIRST_ARTICLE,words.REJECT)
 EXTRA = ("slot_pm_mm","radius_pm_mm","head_pm_mm","band_pm_mm","finished_pm_mm")
 
 

@@ -7,58 +7,57 @@ import brief_constraints
 from edit_scope import LINK, NUMBER, UNIT, millimetres
 from i2p_domain import project_appearance as appearance
 from i2p_domain.design_facts import apply_facts
+from workspace_input import Brief as words
 
-DIM = dict(width=r"宽(?:度)?|\bwidth", height=r"高(?:度)?|\bheight", depth=r"深(?:度)?|\bdepth")
-COUNT = r"(\d+|[零一二两三四五六七八九十])"
-COLORS = {"暖白": "Warm white", "哑光白": "Matte white", "浅木纹": "Light wood", "原木色": "Natural wood",
-          "深木纹": "Dark wood", "白色": "White", "黑色": "Black", "灰色": "Grey",
+DIM = dict(width=words.WIDTH_PATTERN, height=words.HEIGHT_PATTERN, depth=words.DEPTH_PATTERN)
+COUNT = words.COUNT
+COLORS = {words.WARM_WHITE: "Warm white", words.MATTE_WHITE: "Matte white", words.LIGHT_WOOD: "Light wood", words.NATURAL_WOOD: "Natural wood",
+          words.DARK_WOOD: "Dark wood", words.WHITE: "White", words.BLACK: "Black", words.GREY: "Grey",
           "warm white": "Warm white", "light wood": "Light wood", "black": "Black", "white": "White"}
 
 
 # Require axis order and unit for compact triples. Expand before resolving
 # scope so existing negation, unit, part and preservation checks still apply.
 JOIN = r"\s*[×x*]\s*"
-TRIPLE = re.compile(r"(?:(宽深高|宽" + JOIN + "深" + JOIN + "高|w" + JOIN + "d" + JOIN + r"h)\s*[:：=]?\s*)?"
+TRIPLE = re.compile(words.TRIPLE_START + JOIN + words.DEPTH + JOIN + words.TRIPLE_MIDDLE + JOIN + "d" + JOIN + r"h)\s*[:：=]?\s*)?"
                     + NUMBER + JOIN + NUMBER + JOIN + NUMBER +
-                    r"\s*(mm|cm|毫米|厘米|公分|米|m)?(?![\d.a-z])", re.I)
-STORAGE = re.compile(r"书柜|书架|储物柜|置物架|\b(?:bookcase|bookshelf|shelving)\b", re.I)
+                    words.TRIPLE_END, re.I)
+STORAGE = re.compile(words.STORAGE_PRODUCTS, re.I)
 
 
 def expand_size(text):
     def expand(match):
         order, width, depth, height, unit = match.groups()
         require(order and unit, "Specify the dimension order and unit, e.g. W x D x H 900 x 350 x 1260 mm.")
-        return " ".join(k+v+unit for k,v in zip(("宽","深","高"),(width,depth,height)))
+        return " ".join(k+v+unit for k,v in zip((words.WIDTH,words.DEPTH,words.HEIGHT),(width,depth,height)))
     text = TRIPLE.sub(expand,text)
     # Reject leftover triples and intervals before the scalar parser can take
     # their first endpoint as the requested dimension.
-    unit = r"(?:mm|cm|毫米|厘米|公分|米|m)"
+    unit = words.LENGTH_UNIT
     require(not re.search(r"\d\s*"+unit+r"?\s*[×x*]\s*\d",text,re.I),
             "Specify axis labels and one shared unit, e.g. W x D x H 900 x 350 x 1260 mm.")
-    require(not re.search(r"\d\s*"+unit+r"?\s*[-~～–至]\s*\d",text,re.I),
+    require(not re.search(r"\d\s*"+unit+words.RANGE_END,text,re.I),
             "Specify one nominal dimension. Supply authorized test intervals separately in correction_scope.")
-    require(not re.search(r"(?:[零〇一二两三四五六七八九十百千万半]\s*(?:毫米|厘米|公分|米)|\d米[\d零一二两三四五六七八九半])",text),
+    require(not re.search(words.TEXT_LENGTH,text),
             "Use decimal dimensions with units, e.g. 1.2 m.")
-    # Postfix axes such as 1.2米宽. Ignore the next label in 宽900mm高1800mm.
-    postfix = re.compile(r"(?<![\d.])"+NUMBER+r"\s*("+unit+r")\s*([宽深高])(?!度|"+LINK+r"-?\d)",re.I)
+    # Match a trailing axis label unless it starts the next dimension.
+    postfix = re.compile(r"(?<![\d.])"+NUMBER+r"\s*("+unit+words.DIMENSION_SUFFIX+LINK+r"-?\d)",re.I)
     return postfix.sub(lambda m: m[3]+m[1]+m[2],text)
 
 
 def count(v):
-    return int(v) if v.isdigit() else "零一二三四五六七八九十".index(v.replace("两", "二"))
+    return int(v) if v.isdigit() else words.NUMERALS.index(v.replace(words.PAIR, words.TWO))
 
 
 # A load is accepted only when the entire quantity has an explicit per-shelf basis.
-WEIGHT = r"(?:kg|公斤|千克|牛顿|n(?![a-z])|磅|斤|克|吨|lbs?\b|g\b|kn\b)"
+WEIGHT = words.LOAD_UNIT
 PER_SHELF = re.compile(
-    r"(?:每(?:一)?(?:层(?:板)?|块(?:层板|隔板))|(?:each|per)\s+shelf\b)\s*"
-    r"(?:均布|均匀|承受|承重|总载荷|总荷载|总负载|载荷|荷载|负载|放置|放|书籍|重量|载重|"
-    r"装|书|含自重|包括自重|total load|payload|load|holds?|books|\s)*"
-    +LINK+NUMBER+r"\s*(kg\b|kg(?=[\u4e00-\u9fff])|公斤|千克|牛顿|n(?![a-z]))",re.I)
+    words.PER_SHELF
+    +LINK+NUMBER+words.LOAD_SUFFIX,re.I)
 
 
 UNASSIGNED_LOAD = re.compile(
-    r"(?:[\d零一二两三四五六七八九十百半]+)\s*"+WEIGHT+r"|自重|总载荷|总荷载|整柜(?:承重|负载)|total load",re.I)
+    words.LOAD_START+WEIGHT+words.SELF_WEIGHT,re.I)
 
 
 def shelf_loads(line):
@@ -69,8 +68,8 @@ def shelf_loads(line):
                 "Unresolved load: "+remainder.strip()[:120]+
                 ". Specify each shelf's payload or total load including self weight. No automatic allocation.")
         for match in PER_SHELF.finditer(clause):
-            field = "load_N" if re.search(r"总|含自重|包括自重|total",match[0],re.I) else "payload_N"
-            scale = Decimal("9.80665") if match[2].lower() in ("kg","公斤","千克") else 1
+            field = "load_N" if re.search(words.TOTAL_WEIGHT,match[0],re.I) else "payload_N"
+            scale = Decimal("9.80665") if match[2].lower() in ("kg",words.KG,words.KILOGRAM) else 1
             yield field,float(Decimal(match[1])*scale)
 
 
@@ -78,7 +77,7 @@ def extract_finishes(line, parts):
     """Use actual part IDs, preserving case even when the user types a lowercase name."""
     records,labels = {},{}
     last = None
-    for section in re.split(r"[，,。;；\n]|(?=里面|内部|内侧|外面|外部|外侧|inside|outside)",line):
+    for section in re.split(words.COLOR_BOUNDARY,line):
         section = section.strip()
         patch = appearance.describe(section)
         if not patch:
@@ -89,13 +88,13 @@ def extract_finishes(line, parts):
             ids = [key for key in parts if key.lower()==match[1]]
             require(len(ids)==1,"Specify one existing part ID for the finish")
             target = ids[0]+"."+suffix
-        elif re.search("封边|edge band",section):
+        elif re.search(words.EDGE_PATTERN,section):
             target = "edge"
-        elif re.search("五金|hardware",section):
+        elif re.search(words.HARDWARE,section):
             target = "hardware"
-        elif re.search("里面|内部|内侧|inside",section):
+        elif re.search(words.INSIDE,section):
             target = "inside"
-        elif re.search("外面|外部|外侧|outside",section):
+        elif re.search(words.OUTSIDE,section):
             target = "outside"
         else:
             target = last if last and "preset" not in patch and "color" not in patch else "outside"
@@ -127,70 +126,70 @@ def global_values(text, parts):
         data[key] = value
 
     line = text.lower().strip()
-    future = re.search(r"(?:以后|将来|未来|后续可能|later\b|in future\b)[^，,。;；\n]*", line)
+    future = re.search(words.FUTURE, line)
     if future:
         put("future", future.group())
         line = line[:future.start()]+" "+line[future.end():]
-    line = re.sub(COUNT+r"块(?:固定)?(层板|隔板)(?=改为|改成|调整为)",r"\2",line)
+    line = re.sub(COUNT+words.FIXED_COUNT,r"\2",line)
     for dim, word in DIM.items():
-        pattern = r"(空间|墙边|可用|最大|限制|上限|最多|不超过|maximum\s*|max\s*)?\s*(?:"+word+r")\s*(最多|不能超过|不超过|限制|上限|≤|<=|至多|最大|at most)?"+LINK+NUMBER+UNIT
+        pattern = words.LIMIT_START+word+words.LIMIT_END+LINK+NUMBER+UNIT
         for m in re.finditer(pattern, line):
             before, after, n, unit = m.groups()
             put(dim+("_limit_mm" if before or after else "_mm"), millimetres(n, unit))
-    for key, word in (("back_mm",r"背板|back panel"), ("band_mm", r"封边(?:带)?|edge band(?:ing)?"),
-                      ("thickness_mm", r"(?:^|[，,。；; ])厚度|(?<!背)(?<!门)板厚(?:度)?|(?:侧板|层板|顶底板|板材)(?:均|都)?厚|thickness"),
-                      ("deflection_limit_mm",r"(?:最大允许|允许最大|允许|最大)挠度(?:不超过|≤|<=)?|挠度(?:上限|限值|不超过|≤|<=)|deflection limit")):
+    for key, word in (("back_mm",words.BACK_PATTERN), ("band_mm", words.BAND_PATTERN),
+                      ("thickness_mm", words.BOARD_THICKNESS),
+                      ("deflection_limit_mm",words.MAX_DEFLECTION)):
         for m in re.finditer("(?:"+word+")"+LINK+NUMBER+UNIT, line):
             put(key, millimetres(*m.groups()))
-    for m in re.finditer(NUMBER+UNIT+r"\s*(?:厚的?)?(背板|封边(?:带)?|厚板|厚层板)", line):
+    for m in re.finditer(NUMBER+UNIT+words.THICKNESS_SUFFIX, line):
         n, unit, kind = m.groups()
-        put("back_mm" if kind == "背板" else "band_mm" if "封边" in kind else "thickness_mm", millimetres(n, unit))
-    for m in re.finditer(COUNT+r"\s*(?:块|个)?(?:固定|活动|可调|可拆)?(层板|隔板|格|shelves\b|openings\b)", line):
-        put("dividers", count(m[1])-(m[2] in ("格", "openings")))
-    for m in re.finditer(r"(?:层板|隔板|shelves)"+LINK+COUNT+r"\s*块", line):
+        put("back_mm" if kind == words.BACK else "band_mm" if words.BAND in kind else "thickness_mm", millimetres(n, unit))
+    for m in re.finditer(COUNT+words.SHELF_COUNT, line):
+        put("dividers", count(m[1])-(m[2] in (words.CELL, "openings")))
+    for m in re.finditer(words.SHELVES+LINK+COUNT+words.BOARD_COUNT, line):
         put("dividers", count(m[1]))
     for field,value in shelf_loads(line):
         put(field,value)
-    for word, value in ((r"活动层板|可调层板|可拆层板|层板托|removable shelves|adjustable shelves","REMOVABLE"),
-                        (r"固定层板|fixed shelves","FIXED")):
+    for word, value in ((words.ADJUSTABLE,"REMOVABLE"),
+                        (words.FIXED,"FIXED")):
         if re.search(word,line):
             put("divider_mount",value)
-    for word,value in ((r"左开门|左铰链|左侧铰接|left hinged|left-hinged","LEFT"),
-                       (r"右开门|右铰链|右侧铰接|right hinged|right-hinged","RIGHT"),
-                       (r"去掉门板|去掉前板|不要门板|remove front","NONE")):
+    for word,value in ((words.LEFT,"LEFT"),
+                       (words.RIGHT,"RIGHT"),
+                       (words.REMOVE_FRONT,"NONE")):
         if re.search(word,line):
             put("front",value)
-    if re.search(r"层板(?:改为|改成|换成|采用)(?:活动|可拆|可调)",line):
+    if re.search(words.SET_ADJUSTABLE,line):
         put("divider_mount","REMOVABLE")
-    if re.search(r"层板(?:改为|改成|换成|采用)固定",line):
+    if re.search(words.SET_FIXED,line):
         put("divider_mount","FIXED")
-    if re.search(r"取消层板|去掉层板|不要层板|无层板",line):
+    if re.search(words.REMOVE_SHELVES,line):
         put("dividers",0)
-    if re.search(r"无背板|不要背板|去掉背板|no back", line):
+    if re.search(words.REMOVE_BACK, line):
         put("back_mm", 0)
-    if re.search(r"不封边|去掉封边|no band", line):
+    if re.search(words.REMOVE_BAND, line):
         put("band_mm", 0)
-    use = re.search(r"主要放书|收纳|储物|放置书|store books|storage",line)
+    use = re.search(words.STORAGE_USE,line)
     if use:
         put("purpose", use.group())
-    if re.search(r"板式|panel construction|span layout",line):
+    if re.search(words.PANEL,line):
         put("construction","spans")
-    if re.search(r"单块板|一块平板|single panel", line):
+    if re.search(words.SINGLE_PANEL, line):
         put("construction","sheet")
         put("sides", 0)
         put("top", True)
         put("bottom", False)
         put("dividers", 0)
-    if re.search(r"两侧板|左右侧板|通高侧板|两块侧板|side panels", line):
+    if re.search(words.SIDES, line):
         put("sides", 2)
-    for key, word in (("top", "顶板|顶底板|工作面|台面|worktop"), ("bottom", "底板|顶底板|bottom panel")):
-        if re.search(r"(?:无|去掉|不要)(?:"+word+")", line):
+    for key, word in (("top", words.TOP_PANEL), ("bottom", words.BOTTOM_PANEL)):
+        if re.search(words.EXCLUDE+word+")", line):
             put(key, False)
         elif re.search(word, line):
             put(key, True)
-    if re.search("工作面|台面|worktop",line) and "bottom" not in data:
+    if re.search(words.WORKTOP,line) and "bottom" not in data:
         put("bottom",False)
-    for token, kind in (("刨花板|particleboard","particleboard"), ("密度板|mdf","MDF"), ("胶合板|plywood","plywood")):
+    for token, kind in ((words.PARTICLEBOARD,"particleboard"), (words.MDF,"MDF"), (words.PLYWOOD,"plywood")):
         if re.search(token, line):
             put("material", kind)
     data.update(extract_finishes(line,parts))
@@ -206,22 +205,22 @@ def interpret(previous, text, changes, observations, parts):
     text,changes = brief_constraints.extract(expand_size(text),changes,previous,parts)
     text,changes,protected = edit_scope.prepare(text,changes,observations,parts,previous)
     facts = previous
-    pattern = r"(增加|新增|添加|加上|多加|加|减少|减去|去掉|移除|删掉|删除|拿掉|减)\s*"+COUNT+r"\s*(?:块|个|片)?\s*(?:固定|活动|可调)?(?:层板|隔板|搁板)"
+    pattern = words.DELTA_START+COUNT+words.DELTA_END
     matches = list(re.finditer(pattern,text))
     require(len(matches)<=1,"Specify one resulting shelf count.")
     relative = matches[0] if matches else None
     if relative:
         require("dividers" in facts,"Specify the resulting divider count")
-        require(not re.search(r"不|勿|禁止|别", text[:relative.start()].split("，")[-1]),"Confirm the shelf count.")
-        step = count(relative[2])*(1 if relative[1] in ("增加","新增","添加","加上","多加","加") else -1)
+        require(not re.search(words.PROHIBITION, text[:relative.start()].split("，")[-1]),"Confirm the shelf count.")
+        step = count(relative[2])*(1 if relative[1] in (words.INCREASE,words.INSERT,words.APPEND,words.ADD_ON,words.MORE,words.ADD) else -1)
         text = text[:relative.start()]+" "+text[relative.end():]
-    require(not re.search(r"[一二两三四五六七八九十百]{2,}\s*(?:块|个|片)?(?:固定|活动|可调)?(?:层板|隔板|搁板)",text),
+    require(not re.search(words.MULTI_DIGIT,text),
             "Use digits for multi-character shelf counts.")
     parsed = global_values(text,parts)
     if not previous and "purpose" not in changes and "purpose" not in observations and "members" not in changes:
         product = STORAGE.search(text)
         if product and parsed.get("construction") != "sheet":
-            if parsed.get("purpose") in (None, "储物"):
+            if parsed.get("purpose") in (None, words.STORAGE):
                 parsed["purpose"] = product[0].lower()
     if "finishes" in parsed and parts and any("." in k for k in parsed["finishes"]):
         require(set(parsed)=={"finishes"} and not changes and not observations,

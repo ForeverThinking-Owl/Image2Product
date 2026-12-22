@@ -2,6 +2,7 @@
 import re
 from .design import fingerprint
 from panel_contract import require, finite
+from workspace_input import ProjectAppearance as words
 
 # Hex swatches are sRGB. Roughness and metallic factors are illustrative.
 def swatch(name,color,roughness,texture="solid",metalness=0):
@@ -27,14 +28,14 @@ PALETTE = {
     "neutral":swatch("Unmatched","#bbb8b1",.7)
 }
 WORDS = {
-    "胡桃木":"walnut","胡桃色":"walnut","深木纹":"walnut","dark wood":"walnut","walnut":"walnut",
-    "白蜡木":"ash","white ash":"ash","白橡木":"oak","橡木":"oak","浅木纹":"oak","light wood":"oak",
-    "oak":"oak","榉木":"beech","原木色":"beech","beech":"beech","natural wood":"beech",
-    "暖白":"ivory","米白":"ivory","warm white":"ivory","哑光白":"white","白色":"white","white":"white",
-    "墨绿":"forest","深绿":"forest","forest":"forest","鼠尾草绿":"sage","sage":"sage",
-    "陶土":"clay","clay":"clay","藏蓝":"navy","navy":"navy","灰色":"grey","grey":"grey","gray":"grey",
-    "炭黑":"graphite","黑色":"graphite","black":"graphite","graphite":"graphite",
-    "黄铜":"brass","brass":"brass","镍色":"nickel","nickel":"nickel"
+    words.WALNUT:"walnut",words.WALNUT_COLOR:"walnut",words.DARK_WOOD:"walnut","dark wood":"walnut","walnut":"walnut",
+    words.ASH:"ash","white ash":"ash",words.WHITE_OAK:"oak",words.OAK:"oak",words.LIGHT_WOOD:"oak","light wood":"oak",
+    "oak":"oak",words.BEECH:"beech",words.NATURAL_WOOD:"beech","beech":"beech","natural wood":"beech",
+    words.WARM_WHITE:"ivory",words.IVORY:"ivory","warm white":"ivory",words.MATTE_WHITE:"white",words.WHITE:"white","white":"white",
+    words.FOREST:"forest",words.DARK_GREEN:"forest","forest":"forest",words.SAGE:"sage","sage":"sage",
+    words.CLAY:"clay","clay":"clay",words.NAVY:"navy","navy":"navy",words.GREY:"grey","grey":"grey","gray":"grey",
+    words.GRAPHITE:"graphite",words.BLACK:"graphite","black":"graphite","graphite":"graphite",
+    words.BRASS:"brass","brass":"brass",words.NICKEL:"nickel","nickel":"nickel"
 }
 SCOPE = ("outside","inside","edge","hardware")
 TARGET = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}[.](?:[xyz]_(?:min|max)|band)")
@@ -71,17 +72,17 @@ def describe(text):
     color = HEX.search(text)
     if color:
         patch["color"] = color.group()
-    if re.search(r"哑光|亚光|matte",text):
+    if re.search(words.MATTE,text):
         patch["roughness"] = .8
-    if re.search(r"高光|亮光|gloss",text):
+    if re.search(words.GLOSS,text):
         patch["roughness"] = .18
-    if re.search(r"横纹|横向木纹|across grain|grain v",text):
+    if re.search(words.HORIZONTAL,text):
         patch["grain"] = "v"
-    if re.search(r"竖纹|纵向木纹|grain u",text):
+    if re.search(words.VERTICAL,text):
         patch["grain"] = "u"
-    if re.search(r"沿短边|grain along short",text):
+    if re.search(words.SHORT_EDGE,text):
         patch["grain"] = "short"
-    if re.search(r"沿长边|grain along long",text):
+    if re.search(words.LONG_EDGE,text):
         patch["grain"] = "long"
     return patch
 

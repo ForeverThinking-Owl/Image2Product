@@ -26,7 +26,7 @@ The engineering status may stay INCOMPLETE even when a design is ready for a vis
 
 ## Review and workspace advisories
 
-Use i2p_project_continue with the project ID and reply "engineering review" or "工程审阅". A normal guided handoff includes a summary under engineering_review. A review query or full view includes all checks, citations, missing evidence and scoped matches. The report is design-only. The audit command checks deliveries and specimen history separately. No decision authorizes production.
+Use i2p_project_continue with the project ID and reply "engineering review". A normal guided handoff includes a summary under engineering_review. A review query or full view includes all checks, citations, missing evidence and scoped matches. The report is design-only. The audit command checks deliveries and specimen history separately. No decision authorizes production.
 
 The desktop records a verified report next to the journal and keeps its digest in the revision. The report contains private rule text and must stay out of shared folders. Back up the entire project store. Missing or damaged reports prevent revision changes. Inspect review_binding for the revision and calculation digest. A read never attaches current private rules retroactively.
 
@@ -54,11 +54,11 @@ An optional UTF-8 Knowledge/engineering-rules.json under the returned workspace 
 
 Use unique IDs and change the version when revising a rule. The scope requires one or more exact matches on material_id, role or target (the part ID). Conditions combine with AND. Use span_mm, thickness_mm, deflection_mm or margin_mm and one of <, <=, >, >=. Missing inputs remain visible even when another part triggers the rule. A catalog material match is tentative. No expressions, scripts or arbitrary fields are evaluated. Local advice cannot make a failed check pass.
 
-After changing the file, request "refresh rules" or "刷新规则" with the displayed guide.resume and a fresh request_id. Changed results create a new draft even for a previously reviewed design. Review that draft before explicit approval. Repeating an unchanged refresh creates no revision. If the file is malformed, correct it before editing. Removing the file and refreshing removes its rules from the new draft only. A damaged archived report requires restoring its original bytes from backup.
+After changing the file, request "refresh rules" with the displayed guide.resume and a fresh request_id. Changed results create a new draft even for a previously reviewed design. Review that draft before explicit approval. Repeating an unchanged refresh creates no revision. If the file is malformed, correct it before editing. Removing the file and refreshing removes its rules from the new draft only. A damaged archived report requires restoring its original bytes from backup.
 
 ## Automatic panel studies
 
-A failed deflection check on a new or edited local design triggers an in-memory comparison. A complete shelf draft without failed checks can also receive an automatic balanced study. Missing geometry or service evidence produces a list of missing inputs. The agent can repeat the screen with the existing continue action and reply "optimize" or "优化". Generated alternatives have no write authority.
+A failed deflection check on a new or edited local design triggers an in-memory comparison. A complete shelf draft without failed checks can also receive an automatic balanced study. Missing geometry or service evidence produces a list of missing inputs. The agent can repeat the screen with the existing continue action and reply "optimize". Generated alternatives have no write authority.
 
 For a scoped search pass guide.resume and an optimization object to i2p_project_continue. For example, when the user permits only a material change, use the following additional fields to calculate and save a better draft in one call. Generate a unique request_id for each new write.
 

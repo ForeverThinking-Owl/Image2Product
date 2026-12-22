@@ -25,9 +25,10 @@ import desktop_command as command
 import desktop_flow as app
 import desktop_delivery as delivery
 from i2p_domain import design_optimization as optimization, engineering_review
+from workspace_input import Session as words
 
 
-PLAN = ("design plan","设计决策","验证计划","失败追溯")
+PLAN = ("design plan",words.PLAN,words.CHECK_PLAN,words.TRACE)
 
 
 def visited(store,pin,doc):
@@ -43,7 +44,7 @@ def prepare(operation,request):
     if operation!="project_continue":
         return command.prepare(operation,request),None
     args = dict(request)
-    if args.get("reply","").strip().lower().rstrip("。.!！") in ("optimize","优化"):
+    if args.get("reply","").strip().lower().rstrip("。.!！") in ("optimize",words.OPTIMIZE):
         args.pop("reply")
         require("optimization" not in args,"Use a single optimization request")
         args["optimization"] = {}

@@ -19,10 +19,11 @@ from design_target import digest, evaluate_goal, solid_counts, design_count
 from library import require, encode, decode, read, atomic, review_file
 from review_view import I18N
 import local_consent
+from workspace_input import GeometryReview as words
 
 HERE = Path(__file__).parent
 LOCAL_GLB_BYTES = 16*1024*1024
-ACTIONS = {"geometry review":"review","几何审核":"review","geometry files":"files","几何评议包":"files"}
+ACTIONS = {"geometry review":"review",words.REVIEW:"review","geometry files":"files",words.PACKAGE:"files"}
 
 
 def dimensions(size):
