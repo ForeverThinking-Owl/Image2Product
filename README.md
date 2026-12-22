@@ -1,55 +1,118 @@
 # Image2Project
 
-[English](#english) · [中文](#中文)
+**Design furniture with your AI assistant. Start with a photo, measure the model and revise it in the same conversation.**<br>
+**从一张家具照片开始，和 AI 助手一起看模型、量尺寸、改设计。**
+
+[English](#english) · [中文](#中文) · [Installation / 安装](docs/INSTALL.md) · [Code license / 代码许可 · MIT](LICENSE)
+
+`0.72.0-alpha.1` · Desktop preview for panel furniture / 板式家具桌面预览版
+
+| Outline / 轮廓示意 | Model / 模型示意 | Exploded view / 拆解示意 |
+| :---: | :---: | :---: |
+| ![White Bear outline / 白熊轮廓](docs/assets/bear-outline.svg) | ![Assembled bookcase / 白熊书架](docs/assets/bear-assembled.svg) | ![25 parts / 25 件板材](docs/assets/bear-exploded.svg) |
 
 ## English
 
-Image2Project helps a host agent turn a selected subject in a reference photo into an editable design with production design documents. The host chooses modeling tools, proposes the hidden construction and checks the result against the image. The first detailed workflow covers rigid panels and assemblies. Arbitrary freeform manufacturing documentation remains an MVP goal. Cost, sourcing and actual production are separate from the default design task. Version `0.72.0-alpha.1` is the development baseline. A design review, a verified file package and a physical inspection are separate outcomes.
+Image2Project is a desktop plugin for AI assistants. Your assistant proposes a design and edits the model. You can open the local workspace to measure a part, compare revisions and check the drawings without losing the conversation.
+
+### How does this bear come apart into 25 pieces?
+
+The original photo showed the arched back and long snout but hid the joints. In a WorkBuddy + DeepSeek test, the assistant proposed **2 side panels, 3 shelf pieces, 18 ribs and 2 reinforcing plates**. The illustrations above show that design in simplified form.
+
+**Why make a shelf 380 mm deep when the gap is only 364 mm?** In project revision 4, the shelf extends 8 mm into each side panel. That change in depth affected 21 parts. You can barely see it from the front.
+
+A later independent review found that a rib split the opening in the bear’s snout. The next step is to check how much usable space remains for books. **This example is a design under review. Do not cut parts from it.**
+
+### Connect a desktop agent
+
+For a first try, use **WorkBuddy with DeepSeek on Windows x64**. For Codex and other clients, see [host setup](docs/PLATFORMS.md).
+
+1. Follow the [Windows setup guide](docs/INSTALL.md#windows-x64-preview). If you have the full ZIP, verify its checksum, extract the entire archive and run `Install.cmd`.
+2. Select WorkBuddy and review the connection request. Reopen WorkBuddy. With the full kit, run `Check-CAD.cmd` to check the local CAD installation.
+3. In a new conversation, select the **Image2Project** skill. Ask your assistant to open the workspace and check solid modeling and drawing support.
+
+### Start a design project
+
+Open the [White Bear outline](docs/assets/bear-outline.svg). Attach a screenshot in your assistant’s chat and try this example. Your assistant may propose a different construction.
+
+> Design a bookcase based on this bear. Keep the long snout, arched back and walking pose. Show me an editable 3D model first. Then check what size books will fit in the bear's head.
+
+In **Design review**, compare the silhouette with the reference. Inspect the opening at the snout and the shelf below it. If a rib gets in the way, continue in the same chat.
+
+> Keep the outline. Adjust the divider inside the head and check the support. Compare the usable opening and shelf width before and after the change. Show me which parts and drawings need updating.
+
+In supported 3D views, use **Appearance** to try a finish. A saved preview stays separate from the material list. Share your choice explicitly if you want the assistant to apply it.
+
+### Review your design
+
+| Workspace view | What to look for |
+| --- | --- |
+| Design review | Reference photo, 3D model, measurements and revision comparisons |
+| Engineering files | Available drawings, parts list, cutting layouts, machining and assembly notes |
+| Delivery status | Which files were checked, which engineering questions remain and which revision the package contains |
+
+Available files depend on the design and installed tools. **A verified file package can still contain a design that needs work.** Check the engineering findings before using the drawings. This preview does not authorize manufacturing or operate machinery.
+
+The assistant chooses the calculation method, states its assumptions and recalculates after edits. Projects and engineering calculations stay local. Your AI assistant may send prompts and images to its model provider under its own settings. [Privacy and troubleshooting](docs/INSTALL.md#troubleshooting-and-privacy)
+
+## 中文
+
+Image2Project 是一款桌面 AI 助手插件。你在对话里说需求，助手负责看图、构思结构和修改设计。打开本机工作区就能量尺寸、比较版本、核对图纸。想改哪里，回到原来的对话说就行。
+
+### 这只白熊书架，怎么拆成 25 块板？
+
+原始照片里看得清白熊的弧背和长吻，看不清里面怎么连接。在一次 WorkBuddy + DeepSeek 实测中，助手提出了由 **2 块侧板、3 块层板、18 块立肋和 2 块加固垫板** 组成的方案。上方三张图是这版设计的简化示意。
+
+**两块侧板之间只有 364 毫米，为什么层板要做 380 毫米？** 因为第 4 版设计让层板两端各伸进槽里 8 毫米。这次共有 21 件板材调整了深度，从正面看却几乎没有变化。
+
+后续独立复核还发现，一块立肋把熊头的书格分成了两段。下一步，要量清楚这格到底能放多大的书。**这份方案仍在审阅，不能直接下料。**
+
+<a id="接入桌面宿主"></a>
+
+### 连接你的 AI 助手
+
+首次体验建议使用 **Windows x64 上的 WorkBuddy + DeepSeek**。Codex 等其他客户端的接入方式见[宿主配置指南](docs/PLATFORMS.md)。
+
+1. 按[安装指南](docs/INSTALL.md#windows-x64-preview)操作。拿到 Windows 完整安装包后，核对文件摘要，完整解压，再运行 `Install.cmd`。
+2. 选择 WorkBuddy，核对连接授权提示，重新打开客户端。使用完整包时，可以运行 `Check-CAD.cmd` 检查本机 CAD 环境。
+3. 新建对话，手动选择 **Image2Project** 技能，告诉助手「打开工作区，检查能否进行实体建模和出图」。
+
+<a id="从图片到交付"></a>
+
+### 试着设计这只白熊
+
+打开[白熊轮廓示意图](docs/assets/bear-outline.svg)，截图发给助手，试试下面这条指令。助手可能会提出不同的结构方案。
+
+> 请参考这张白熊书架示意图，保留长吻、弧背和迈步的姿态。先给我看能修改的三维模型，再检查熊头里的书格能放多大的书。
+
+在「设计审阅」里对照示意图看轮廓，再看熊头的开口和下方的层板。如果发现隔板挡住书格，可以接着说。
+
+> 保留熊头轮廓，调整里面的隔板，检查支撑是否可靠。把修改前后能放书的净宽和底部承托宽度列出来，告诉我哪些板件和图纸需要更新。
+
+如果三维视图中提供「外观」工具，还可以试试不同的颜色和饰面。保存外观草稿不会改变用料清单。选好后，主动分享给助手，再说明是否要改动实际用料或工艺。
+
+### 在工作区能看到什么
+
+| 页面 | 你可以核对的内容 |
+| --- | --- |
+| 设计审阅 | 对照原图看三维模型、测量尺寸、比较修改前后的方案 |
+| 工程资料 | 查看本版已生成的图纸、零件清单、排料图、加工和装配说明 |
+| 交付状态 | 确认文件对应哪一版、哪些文件已核验、还有哪些工程问题没解决 |
+
+具体文件取决于设计方案和已安装的工具。**文件完整，设计仍可能存在问题。** 使用图纸前，请查看工程检查结论和未解决事项。预览版不自动批准生产，也不操作加工设备。
+
+助手负责选择合适的计算方法、说明假设，并在设计变更后复算。项目文件和工程计算保存在本机。你使用的 AI 助手可能会按自身设置把对话和图片发送给模型服务商。详见[隐私与故障排查](docs/INSTALL.md#troubleshooting-and-privacy)。
+
+<details>
+<summary>Developer guide and acceptance checks / 开发指南与验收清单</summary>
 
 ## What to commit
 
 Keep only files needed to build, run, maintain or explain the product. Keep personal settings, original user inputs, private data, credentials, ad hoc investigations, generated project outputs, logs, backups and installers local. For a required product asset, review ownership and distribution rights and add a narrow exception to [.gitignore](.gitignore). Never force-add private material.
 
-## Connect a desktop agent
-
-On Windows x64, the [preview installer](docs/INSTALL.md#windows-x64-preview) provisions a private runtime with CAD, PDF and DXF support after consent. The Windows x64 full ZIP includes the dependencies for offline setup. For manual setup use Node 20+ and Python with SQLite (3.11+ for Codex setup, 3.10+ for WorkBuddy). For image markup and candidate review, install Pillow 9.1+ in the selected Python environment. Verify the supplied installer against its trusted receipt. After authorization, connect one host. Use the host’s own model selection. The first image-to-design acceptance run targets WorkBuddy with DeepSeek. The example below connects WorkBuddy.
-
-~~~sh
-node Image2Project-G44.mjs --verify
-node Image2Project-G44.mjs --connect workbuddy
-~~~
-
-Respond to any trust prompt in the host. Start a new session if needed. Ask the agent to open the workspace. Its first call is `i2p_project_continue` with only `{"project_id":"workspace"}`. Use `workspace.access` for the browser launcher and `workspace.index` for the offline index. Keep the session URL private. See [host adapters](docs/PLATFORMS.md) for native, MCP and CLI options.
-
-## Start a design project
-
-1. Use host vision to select the subject, preserve its source and define the features, use and constraints that matter. Propose the construction and only ask for decisive missing requirements.
-2. Call i2p_project_start with {"brief":"Design a reading lamp","request_id":"lamp-01"}. All new projects use the same [workspace](docs/WORKSPACE.md#open-designs). No layout or Product IR is required. Choose a modeling tool, save editable source and capture a mesh via i2p_project_continue.
-3. Use i2p_observe to inspect geometry and i2p_record to bind conditional calculations to a revision. Modify the source, regenerate, compare and recalculate. A mesh alone cannot identify a load path or machining intent.
-4. Use i2p_project_continue with rebuild and panel.analyze or profile.design to regenerate [production design documents](docs/WORKSPACE.md#production-design-files). Report the actual files, remaining engineering gaps and inspection requirements separately. No approval, procurement, machine operation or physical verification follows from generating drawings.
-
 ### Standalone engineering
 
-Use i2p_discover and i2p_compute without creating a project. The same catalog is available from a trusted installed skills/image2project/scripts directory via the CLI and Python SDK.
-
-~~~sh
-node image2project.mjs tools list
-node image2project.mjs tools describe engineering.shelf_beam
-node image2project.mjs compute engineering.shelf_beam --input beam.json
-~~~
-
-~~~python
-from image2project import engineering
-
-beam = engineering.compute("engineering.shelf_beam", span_mm=1000, depth_mm=300,
-                           thickness_mm=18, total_load_N=100, elastic_modulus_MPa=3000)
-print(beam["max_deflection_mm"])
-example = engineering.example("panel.analyze")
-study = engineering.analyze_panel(example)
-print(study["report"]["status"])
-~~~
-
-These inputs are synthetic. The 36 catalog entries comprise 17 registered calculations, eight additional mechanics, assembly and tolerance operations, eight views of the shared panel solver, profile design and two CAD jobs. The SDK exposes optional Product IR via analyze_panel. Panel estimates require an explicit request. The host owns all decisions about the relevance of the calculation and its assumptions.
+Use `i2p_discover` and `i2p_compute` without creating a project. The SDK supports optional Product IR through `analyze_panel`. The 36 catalog entries include 17 registered calculations, eight mechanics, assembly and tolerance operations, eight panel solver views, profile design and two CAD jobs. Request panel estimates explicitly. The host chooses an applicable method and checks its assumptions. See [local execution](docs/LOCAL-RUNTIME.md) and [calculation methods](docs/PROJECT-STRUCTURE.md#local-calculations).
 
 ## Who does what
 
@@ -72,42 +135,18 @@ The build includes client records and the offline viewer. The live knowledge tab
 
 ## Documentation guide
 
-| Task | Guide |
+| Task / 任务 | Guide / 指南 |
 | --- | --- |
-| Connect an agent | [Installer](docs/INSTALL.md) · [Host adapters](docs/PLATFORMS.md) · [Runtime and CAD](docs/LOCAL-RUNTIME.md) |
-| Inspect a design or verify an export | [Workspace](docs/WORKSPACE.md) · [Drawings, materials and assembly](docs/WORKSPACE.md#delivery-audit) |
-| Review a change | [Width change example](docs/COLLABORATIVE-REVIEW.md#reviewing-a-width-change) · [Review protocol](docs/COLLABORATIVE-REVIEW.md) · [Scoped edits](docs/COLLABORATIVE-REVIEW.md#scoped-edits) |
-| Trace or extend the implementation | [Architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md) · [Source layout and releases](docs/PROJECT-STRUCTURE.md) |
+| Connect an agent / 连接助手 | [Installer](docs/INSTALL.md) · [Host adapters](docs/PLATFORMS.md) · [Runtime and CAD](docs/LOCAL-RUNTIME.md) |
+| Inspect a design or verify an export / 审阅与交付 | [Workspace](docs/WORKSPACE.md) · [Drawings, materials and assembly](docs/WORKSPACE.md#delivery-audit) |
+| Review a change / 核对变更 | [Review protocol](docs/COLLABORATIVE-REVIEW.md) · [Scoped edits](docs/COLLABORATIVE-REVIEW.md#scoped-edits) |
+| Trace or extend the implementation / 架构与扩展 | [Architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md) · [Source layout and releases](docs/PROJECT-STRUCTURE.md) |
 
 [MIT License](LICENSE)
 
-## 中文
-
-Image2Project 帮助宿主 Agent 将参考照片中的指定主体转化为可编辑的设计，并生成生产设计资料。宿主负责选择建模工具、提出内部构造方案和对照原图复核。第一版优先深化刚性板件及组合结构，任意异形产品的完整制造资料仍是 MVP 目标。成本、采购和实际生产需要单独提出。当前开发基线为 `0.72.0-alpha.1`。设计评审、文件包核验和实物检验分别记录。
-
-### 接入桌面宿主
-
-Windows x64 [预览安装程序](docs/INSTALL.md#windows-x64-preview)经授权后配置专用运行环境，支持 CAD、PDF 和 DXF。完整版 ZIP 包含离线安装依赖。手动安装需要 Node 20 及以上和支持 SQLite 的 Python。Codex 要求 Python 3.11 及以上，WorkBuddy 要求 3.10 及以上。图片标注与候选复核还需要 Pillow 9.1 及以上。
-
-请先用可信校验记录核对安装程序，获得授权后接入一个宿主。首轮图片设计验收使用 WorkBuddy 和 DeepSeek。在宿主中选择模型，按提示确认信任，必要时新建会话。
-
-~~~sh
-node Image2Project-G44.mjs --verify
-node Image2Project-G44.mjs --connect workbuddy
-~~~
-
-请 Agent 打开工作区。首次调用 `i2p_project_continue` 时只传入 `{"project_id":"workspace"}`。通过 `workspace.access` 启动浏览器，或通过 `workspace.index` 打开离线索引。请勿公开会话链接。其他接入方式见[宿主适配](docs/PLATFORMS.md)。
-
-### 从图片到交付
-
-1. 用宿主视觉能力选择主体，保存原图来源、关键特征、用途和约束。由宿主提出构造方案，只询问直接影响方案的缺失要求。
-2. 调用 `i2p_project_start` 新建设计，例如传入 `{"brief":"Design a reading lamp","request_id":"lamp-01"}`。所有项目使用[同一个工作区](docs/WORKSPACE.md#open-designs)，无需预先提供布局或 Product IR。自主选择工具建模，保存可编辑源文件，用 `i2p_project_continue` 记录网格。
-3. 用 `i2p_observe` 检查几何，用 `i2p_record` 将有适用条件的计算记录关联到指定修订。修改源文件后重新生成、对比并复算。仅凭网格无法确认载荷路径或加工意图。
-4. 使用 `i2p_project_continue` 的 `rebuild`，配合 `panel.analyze` 或 `profile.design` 重建[生产设计资料](docs/WORKSPACE.md#production-design-files)。分别列出实际文件、工程缺口和检验要求。生成图纸不会自动批准生产、发起采购、操作设备或完成实物验证。
-
 ### 工程计算与职责
 
-无需创建项目即可使用 `i2p_discover` 和 `i2p_compute`。在可信安装目录中也可使用 [CLI 和 Python SDK 示例](#standalone-engineering)。36 个目录条目包括 17 项注册计算、8 项力学、装配及公差操作、8 个板件求解视图、轮廓设计和 2 项 CAD 作业。SDK 通过 `analyze_panel` 支持可选的 Product IR。板件估算须明确提出。宿主负责判断计算方法及其假设是否适用。
+无需创建项目即可使用 `i2p_discover` 和 `i2p_compute`。在可信安装目录中也可使用 [独立工程计算](#standalone-engineering)。36 个目录条目包括 17 项注册计算、8 项力学、装配及公差操作、8 个板件求解视图、轮廓设计和 2 项 CAD 作业。SDK 通过 `analyze_panel` 支持可选的 Product IR。板件估算须明确提出。宿主负责判断计算方法及其假设是否适用。
 
 ### 开发与提交
 
