@@ -10,7 +10,7 @@ from design_checks import intent_at, resume
 from open_design import acceptance, relative, versions
 from engineering_tools import records, record, pending
 
-LIMIT = 128*1024*1024
+from delivery_check import LIMIT, archive_files, copy_files, verify_files, verdict, pdf_types, cover, dependencies
 INVALID = (OSError,ValueError,KeyError,TypeError,IndexError)
 PURPOSES = {"scope","source","model","assembly","sections","drawing","machining","bom","hardware",
             "layout","operations","tolerances","connections","sequence","inspection","engineering"}
@@ -57,11 +57,13 @@ def audit(root,meta,doc,saved,row):
     files = {}
     intent = intent_at(meta,saved,row)
     checks = acceptance(saved,row,intent)
+    recheck = pending(meta,doc)
     for slot,entry in index.items():
         try:
-            item = record(root,dict(resume(doc),action="get",slot=slot))
+            item = record(root,dict(resume(doc),action="get",slot=slot),verified_files=not issues["damaged"])
             body = item["record"]
-            require(item["applicability"]=="REVISION_BOUND","RECALCULATION_REQUIRED")
+            if item["applicability"]!="REVISION_BOUND":
+                recheck.setdefault(slot,dict(reason="CALCULATION_CHANGED"))
             result = body["receipt"]["result"]
             flags = []
             def risks(obj,path=""):
@@ -75,16 +77,17 @@ def audit(root,meta,doc,saved,row):
                     any(k in path.lower() for k in ("margin","minimum_edge_distance","reserve_n")) and type(obj) in (int,float,str) and str(obj).startswith("-")):
                     flags.append([path,obj])
             risks(result)
-            summary[slot] = dict(id=item["id"],method=entry["method"],targets=body["targets"],
+            summary[slot] = dict(applicability=item["applicability"],use=body.get("use","operating"),exclusion=body.get("exclusion"),id=item["id"],method=entry["method"],targets=body["targets"],
                 geometry_inputs=body.get("geometry_inputs",{}),
                 inputs_origin=body["inputs_origin"],dependencies=body.get("dependencies",[]),flags=flags[:100],
                 scope=body["receipt"].get("assumptions",[]))
             files["evidence/"+item["id"]+".json"] = encode(body)
         except INVALID:
             issues["damaged"].append("evidence/"+slot)
-    report = dict(issues,checks=checks,calculations=summary,recheck=pending(meta,doc),
+    report = dict(issues,checks=checks,calculations=summary,recheck=recheck,
                   revision=row["revision"],revision_sha256=saved.name,project_id=doc["project_id"],
                   physical_inspection="NOT_ASSESSED",production_release="NONE",machine_execution="DISABLED")
+    report["verdict"] = verdict(report)
     return report,files
 
 
@@ -108,6 +111,11 @@ def inspect(meta,saved,row,entry):
     return data,base
 
 
+def checked(base,data):
+    return verify_files(archive_files(read(base/"design.zip",limit=LIMIT)),data)
+
+
+
 def state(meta,saved,row):
     idx = index(meta,saved.name)
     if not idx["entries"]:
@@ -117,7 +125,10 @@ def state(meta,saved,row):
     stale = (data["checks"]["intent_sha256"]!=sha(encode(intent_at(meta,saved,row))) or
              data["evidence_sha256"]!=sha(encode(records(meta,saved.name))))
     status = "STALE" if stale else "CONFIRMED" if entry.get("confirmation") else "DRAFT"
-    return dict(status=status,handoff_sha256=entry["handoff_sha256"],zip_sha256=entry["zip_sha256"],
+    validation = checked(base,data) if "verdict" in data else {"verified":False,"issues":["LEGACY_UNVERIFIED"]}
+    if not validation["verified"] and "verdict" in data:
+        status = "DAMAGED"
+    return dict(status=status,verdict=data.get("verdict"),package_check=validation,handoff_sha256=entry["handoff_sha256"],zip_sha256=entry["zip_sha256"],
                 folder=str(base),completeness=data["completeness"],gaps=data["gaps"],host_files=data["host_files"],
                 recheck=list(data["recheck"]),risks={k:v["flags"] for k,v in data["calculations"].items() if v["flags"]},
                 history=[dict(handoff_sha256=e["handoff_sha256"],confirmed=bool(e.get("confirmation"))) for e in idx["entries"]])
@@ -203,12 +214,15 @@ def build(root,folder,meta,doc,saved,row,request,base):
     for name,pin in row["files"].items():
         if name.startswith(("design/","outputs/")):
             add(name,read(saved/name,pin),"SNAPSHOT","source" if name.startswith("design/") else "model")
+    if evidence:
+        add("evidence/index.json",encode(records(meta,saved.name)),"CALCULATION","engineering")
     for name,raw in evidence.items():
         add(name,raw,"CALCULATION","engineering")
     geo,cad = {},{}
     if row.get("package_sha256"):
         native = saved/"documents"
         manifest = decode(read(native/"receipt.json",row["package_sha256"]))
+        add("documents/receipt.json",read(native/"receipt.json",row["package_sha256"]),"NATIVE","support")
         for name,digest in manifest["artifacts"].items():
             raw = read(native/name,digest)
             add("documents/"+name,raw,"NATIVE","machining" if name.endswith(".dxf") else ROLES.get(name,"support"))
@@ -256,6 +270,7 @@ def build(root,folder,meta,doc,saved,row,request,base):
         add("host/"+name,raw,"HOST",item["purpose"],targets,dict(deps,model=model))
         if review:
             items["host/"+name]["review"] = review
+    result["pdf"] = pdf_types(contents.get("documents/drawings.pdf"))
     coverage = {x["purpose"] for x in items.values()}|{"scope"}
     if result["calculations"]:
         coverage.add("engineering")
@@ -264,6 +279,11 @@ def build(root,folder,meta,doc,saved,row,request,base):
             and all(type(v) is str and v.strip() for v in exclusions.values()),"EXPLAIN_EACH_EXCLUSION")
     result["not_applicable"] = exclusions
     gaps = ["MISSING "+k for k in sorted(PURPOSES-coverage-exclusions.keys())]
+    gaps.extend(result["verdict"]["blockers"])
+    gaps.extend(dependencies(contents))
+    if row.get("method")=="profile.design":
+        gaps.extend("PDF_NOT_VERIFIED "+k for k,v in result["pdf"].items() if not v and k!="unknown")
+    gaps.extend("REVIEW_BOUNDARY "+slot for slot,v in result["calculations"].items() if v["use"]=="excluded_boundary")
     gaps.extend("REVIEW_EXCLUSION "+k for k in exclusions)
     gaps.extend("REVIEW "+k for k,v in items.items() if v["origin"]=="HOST")
     gaps.extend("RECHECK "+k for k in result["recheck"])
@@ -280,7 +300,10 @@ def build(root,folder,meta,doc,saved,row,request,base):
                   part_map=row.get("parts",{}),part_basis=row.get("part_basis","UNASSIGNED"),
                   engineering="REVIEW_REQUIRED",completeness="DISCUSSION_ONLY" if gaps else "FILES_VERIFIED",
                   evidence_sha256=sha(encode(records(meta,saved.name))),gaps=gaps)
+    result["verdict"] = verdict(result)
+    add("index.html",cover(result),"REVIEW","summary")
     raw = encode(result)
+    require(len(raw)<=8*1024*1024,"HANDOFF_MANIFEST_LIMIT")
     pin = sha(raw)
     with tempfile.TemporaryDirectory(dir=base) as tmp:
         stage = directory(Path(tmp),"stage",True)
@@ -288,7 +311,10 @@ def build(root,folder,meta,doc,saved,row,request,base):
         with zipfile.ZipFile(stage/"design.zip","w",zipfile.ZIP_DEFLATED) as bundle:
             for key,data in dict(contents,**{"manifest.json":raw}).items():
                 bundle.writestr(zipfile.ZipInfo(key),data,compress_type=zipfile.ZIP_DEFLATED)
-        digest = sha(read(stage/"design.zip",limit=LIMIT))
+        payload = read(stage/"design.zip",limit=LIMIT)
+        validation = verify_files(archive_files(payload),result)
+        require(validation["verified"],"INVALID_DELIVERY "+str(validation)[:600])
+        digest = sha(payload)
         if not (base/pin).exists():
             stage.rename(base/pin)
     entry = dict(handoff_sha256=pin,zip_sha256=digest)
@@ -303,11 +329,27 @@ def execute(root,folder,meta,doc,args):
     saved,row = next(versions(meta,doc))
     result = dict(ok=True,guide=dict(resume=resume(doc)),production_release="NONE")
     if action=="verify":
+        require(set(request)<={"action","copy"},"INVALID_VERIFY_FIELDS")
         result["verification"] = audit(root,meta,doc,saved,row)[0]
         try:
             result["handoff"] = state(meta,saved,row)
         except INVALID:
             result["verification"]["damaged"].append("handoff")
+        report = result["verification"]
+        delivery = result.get("handoff")
+        report["verdict"] = verdict(report)
+        if delivery and delivery.get("status") in ("DRAFT","CONFIRMED") and delivery.get("verdict") and not report["damaged"] and not report["recheck"]:
+            report["verdict"] = delivery["verdict"]
+        result["verdict"] = report["verdict"]
+        if "copy" in request:
+            current = None
+            if delivery and delivery.get("status") in ("DRAFT","CONFIRMED") and delivery["package_check"]["verified"] and not report["damaged"] and not report["recheck"]:
+                current,_ = inspect(meta,saved,row,index(meta,saved.name)["entries"][-1])
+            check = verify_files(copy_files(folder/"outputs",request["copy"]),current)
+            result["copy_check"] = check
+            if not check["verified"]:
+                result["verdict"] = dict(result["verdict"],documents="INVALID_COPY",
+                    blockers=["VERIFY_ACTUAL_COPY",*result["verdict"]["blockers"]],next_action="REBUILD_PACKAGE")
         return result
     if action=="backup":
         from project_archive import backup
@@ -318,7 +360,10 @@ def execute(root,folder,meta,doc,args):
     key = sha(encode(args))
     if token in idx["requests"]:
         require(idx["requests"][token]["request"]==key,"REQUEST_ID_CONFLICT")
-        return dict(result,replayed=idx["requests"][token]["handoff_sha256"],handoff=state(meta,saved,row))
+        previous = idx["requests"][token]["handoff_sha256"]
+        require(idx["entries"][-1]["handoff_sha256"]==previous,"SUPERSEDED_HANDOFF_REQUEST")
+        delivery = state(meta,saved,row)
+        return dict(result,replayed=previous,handoff=delivery,verdict=delivery.get("verdict"))
     base = directory(directory(meta,"handoffs",True),saved.name,True)
     if action=="prepare":
         require(set(request)<={"action","scope","process","attachments","not_applicable"},"INVALID_HANDOFF_FIELDS")
@@ -331,6 +376,8 @@ def execute(root,folder,meta,doc,args):
         require(request["handoff_sha256"]==entry["handoff_sha256"] and state(meta,saved,row)["status"]=="DRAFT",
                 "STALE_OR_ALREADY_CONFIRMED")
         report = audit(root,meta,doc,saved,row)[0]
+        require(state(meta,saved,row)["package_check"]["verified"],"REVERIFY_CURRENT_PACKAGE")
+        require(not report["verdict"]["critical_failures"],"RESOLVE_FAILED_OPERATING_CASES")
         require(not report["damaged"] and report["checks"]["status"] not in ("FAIL","REVIEW")
                 and not report["recheck"],"RESOLVE_REQUIREMENTS_OR_DAMAGED_EVIDENCE")
         require(not inspect(meta,saved,row,entry)[0]["process"]["issues"],"RESOLVE_PROCESS_DISCREPANCIES")
@@ -338,4 +385,5 @@ def execute(root,folder,meta,doc,args):
     idx["requests"][token] = dict(request=key,handoff_sha256=entry["handoff_sha256"])
     require(len(encode(idx))<=1024*1024,"HANDOFF_LIMIT")
     atomic(base/"index.json",encode(idx))
-    return dict(result,handoff=state(meta,saved,row))
+    delivery = state(meta,saved,row)
+    return dict(result,handoff=delivery,verdict=delivery["verdict"])

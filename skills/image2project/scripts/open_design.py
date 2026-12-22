@@ -459,6 +459,9 @@ def live_preview(root,key):
             raw = read((saved/"outputs").joinpath(*relative(model)),row["files"]["outputs/"+model],limit=MAX_BYTES)
             package = package_summary(saved,row) or {}
             status = package.get("status",{}).get("engineering")
+            if pin==doc["head"]:
+                from handoff import audit
+                status = audit(root,meta,doc,saved,row)[0]["verdict"]["engineering"]
             return preview(model,raw,row["unit"],dict(project_id=project,model=model,
                            engineering_status="DAMAGED" if package.get("error") else status,
                            revision=row["revision"],revision_sha256=pin,tool=row["tool"]),row.get("parts"),True,live=True)[0]
@@ -509,7 +512,13 @@ def workspace(root,key,labels):
             files.update(available)
             if delivery and delivery["status"]=="CONFIRMED":
                 files[prefix+"files/design.zip"] = (Path(delivery["folder"])/"design.zip",delivery["zip_sha256"])
-        project["versions"].append(dict(evidence=evidence,documents=package,number=row["revision"],key=prefix,created=row["created"],
+        decision = None
+        if saved.name==doc["head"] and not damaged:
+            from handoff import audit
+            decision = audit(root,meta,doc,saved,row)[0]["verdict"]
+            if delivery and delivery.get("verdict") and delivery["status"] in ("CONFIRMED","DRAFT") and not decision["stale"]:
+                decision = delivery["verdict"]
+        project["versions"].append(dict(verdict=decision,evidence=evidence,documents=package,number=row["revision"],key=prefix,created=row["created"],
             open_design=True,parts=row.get("parts",{}),tool=row["tool"],model=row["model"],source=row["source"],note=row["note"],
             observed=row["observed"],thumbnail=row["thumbnail"],snapshot=str(saved),inputs=list(row["files"]),
             counts=dict(parts=len(row.get("parts",{}))),files=[] if damaged else

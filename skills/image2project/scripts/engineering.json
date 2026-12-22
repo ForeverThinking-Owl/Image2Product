@@ -53,7 +53,7 @@
         "confirm_scale_sha256": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Only after the user confirms the reported unit change."},
         "restore_revision": {"type":"integer","minimum":1,"description":"Recheck historical inputs as a new revision. Use request_id."},
         "intent": {"type":"object","description":"Optional patch with source, subject, include/exclude/observed/proposals/corrections/substitutions lists, authorized reference asset, dimensions_mm and named checks. Each check needs kind (extent, position, gap or feature), target and tolerance_mm. Supply part and direction, position side min/max, feature name, or gap parts [negative, positive], origin_mm and direction. Change or remove checks with reason."},
-        "handoff": {"type":"object","description":"Use action verify, prepare, confirm, backup or import. For prepare provide request_id, attachments and scope. Confirm only a reviewed handoff_sha256 with explicit user approval. See WORKSPACE.md."},
+        "handoff": {"type":"object","description":"Verify first. Report verdict.blockers even when ok. Use prepare for an atomic review ZIP. Verify again with copy relative to outputs to check the actual delivered folder or ZIP. Actions also include confirm, backup and import. For prepare provide request_id, attachments and scope. Confirm only a reviewed handoff_sha256 with explicit user approval. See WORKSPACE.md."},
         "inspection": {
           "type": "object",
           "required": [

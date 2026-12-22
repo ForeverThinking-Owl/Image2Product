@@ -365,6 +365,7 @@ export function desktopTools(){
       {...context,observation:p.observation},['project_id','expected_revision','observation']),
     tool('i2p_record','List/get evidence or save a recomputed result in a named slot. Save requires method, inputs, inputs_origin for every input and targets (model, part IDs or mesh IDs). Supply previous_id when replacing a slot. Optional geometry_inputs maps omitted mm inputs to {mesh,axis} or {picks:[two pinned ray picks]}.',
       {...context,...method,action:{type:'string',enum:['save','get','list']},slot:text,revision:{type:'integer',minimum:1},
+       use:{type:'string',enum:['operating','excluded_boundary']},exclusion:text,
        dependencies:{type:"array",items:text},targets:{type:'array',items:text},previous_id:{type:'string',pattern:'^[a-f0-9]{64}$'},
        inputs_origin:{type:'object',additionalProperties:{type:'string',enum:['assumption','host_proposal','user_requirement','material_catalog','external_measurement']}},
        geometry_inputs:object},['action','project_id','expected_revision'],false),

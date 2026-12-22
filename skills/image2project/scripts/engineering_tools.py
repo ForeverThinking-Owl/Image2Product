@@ -81,7 +81,7 @@ def pending(meta,doc):
     return tasks
 
 
-def record(root,args):
+def record(root,args,*,verified_files=False):
     from mesh_observation import snapshot
     _,meta,doc = current(root,args)
     action = args.get("action")
@@ -90,7 +90,8 @@ def record(root,args):
     require(type(revision) is int and 1<=revision<=doc["revision"],"CAPTURE_A_MODEL_FIRST")
     saved,row = next(pair for pair in versions(meta,doc) if pair[1]["revision"]==revision)
     pin = saved.name
-    meshes,_,observed = snapshot(saved,row)
+    if action!='get' or not verified_files:
+        meshes,_,observed = snapshot(saved,row)
     status = "HISTORICAL" if pin!=doc["head"] else "REVISION_BOUND"
     result = dict(project_id=doc["project_id"],revision=revision,revision_sha256=pin,
                   applicability=status,engineering_status="NOT_EVALUATED")
@@ -116,7 +117,7 @@ def record(root,args):
                 result["applicability"] = "RECALCULATION_REQUIRED"
         return dict(result,id=ref["id"],record=body)
     require(action=="save" and set(args)<=common|{"slot","method","targets","inputs","inputs_origin",
-            "geometry_inputs","previous_id","dependencies"},"INVALID_EVIDENCE_WRITE")
+            "geometry_inputs","previous_id","dependencies","use","exclusion"},"INVALID_EVIDENCE_WRITE")
     parts = row.get("parts",{})
     slot,targets,method = args["slot"],args["targets"],args["method"]
     require(isinstance(slot,str) and slot.isprintable() and 1<=len(slot)<=160,"INVALID_EVIDENCE_SLOT")
@@ -139,7 +140,12 @@ def record(root,args):
     dependencies = args.get("dependencies",[])
     require(type(dependencies) is list and len(dependencies)<=64 and all(type(x) is str and len(x)<=256 for x in dependencies),
             "INVALID_DEPENDENCIES")
-    evidence = dict(result,dependencies=dependencies,slot=slot,targets=targets,inputs=inputs,inputs_origin=origins,geometry_inputs=geometry,
+    use = args.get("use","operating")
+    reason = args.get("exclusion")
+    require((use=="operating" and reason is None) or
+            (use=="excluded_boundary" and isinstance(reason,str) and 0<len(reason.strip())<=500),
+            "EXPLAIN_BOUNDARY_EXCLUSION")
+    evidence = dict(result,use=use,exclusion=reason,dependencies=dependencies,slot=slot,targets=targets,inputs=inputs,inputs_origin=origins,geometry_inputs=geometry,
                     model_sha256=row["files"]["outputs/"+row["model"]],receipt=receipt,
                     engine_sha256=calculations.implementation_id(),production_release="NONE",
                     scope="DESIGN_CALCULATION",previous_id=args.get("previous_id"))

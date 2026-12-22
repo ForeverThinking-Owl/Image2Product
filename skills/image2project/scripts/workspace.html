@@ -133,6 +133,11 @@ function handoffSummary(p,v){
    h?.status==='STALE'?t('Recheck required','需重新核对'):t('Draft','草稿')
  const notes=[...(v.issues?.damaged||[]),...(h?.gaps||[]),...Object.entries(h?.risks||{}).map(([k,r])=>k+' · '+JSON.stringify(r))]
  let html='<p><strong>'+status+'</strong> · '+(p.versions[0]===v?t('Current','当前版'):t('Historical','历史版'))+' · '+t('Snapshot','快照')+' '+esc(v.revision_sha256.slice(0,12))+'</p>'
+ if(v.verdict){
+  const r=v.verdict
+  html+='<p>'+[r.engineering,r.requirements,r.reference,r.documents].map(esc).join(' · ')+'</p>'
+  notes.push(...r.blockers.filter(x=>!notes.includes(x)))
+ }
  if(h)html+='<p>'+t('Handoff','交接')+' '+esc(h.handoff_sha256.slice(0,12))+' · '+t('Host files','宿主补充')+' '+h.host_files+' · '+
    (h.completeness==='DISCUSSION_ONLY'?t('For discussion','仅供讨论'):t('Files checked','文件已核对'))+' · '+t('No production release','未授权生产')+'</p>'
  if(!v.damaged&&h?.status==='CONFIRMED')html+=anchor(v,'design.zip','btn primary',t('Download design','下载设计包'))
