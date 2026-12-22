@@ -29,12 +29,87 @@ def part_spec(part):
     return {k:part[k] for k in ("role","material","process","features") if k in part}
 
 
+def position(part,local):
+    world = add(part["origin_mm"],transform(part["axes"],local))
+    delta = add(world,mul(part["origin_mm"],-1))
+    require(math.dist(local,[dot(delta,axis) for axis in part["axes"]])<=1e-5,
+            "SETUP_ROUNDTRIP "+part["id"])
+    return list(world)
+
+
+def manufacturing(part):
+    """Sheet U,V and machining XY share a part, not necessarily a plane."""
+    from product_geometry import machining_limits
+    stock = part.get("stock")
+    result = dict(setup_mm=part["size_mm"],origin_mm=part["origin_mm"],axes=part["axes"],
+                  status="SETUP_ONLY",operations=[])
+    for n,cut in enumerate(part.get("machining",[]),1):
+        z = 0 if cut["face"]=="z_min" else part["size_mm"][2]
+        world = position(part,[*cut["center_mm"],z])
+        result["operations"].append(dict(operation=n,world_mm=world,**cut))
+    if stock is None:
+        return result
+    if stock=={"source":"purchased"}:
+        return dict(result,status="PURCHASED")
+    exact(stock,("thickness_axis","datum","flip","source","rotations"),"stock")
+    require(stock["source"]=="cut" and stock["datum"]=="local_min" and stock["flip"] in ("about_u","about_v")
+            and stock["thickness_axis"] in ("x","y","z") and type(stock["rotations"]) is list
+            and stock["rotations"] and all(r in (0,90,180,270) for r in stock["rotations"]),"INVALID_STOCK_DATUM")
+    axis = "xyz".index(stock["thickness_axis"])
+    u,v = [i for i in range(3) if i!=axis]
+    box,_ = machining_limits(part)
+    dims = [box[i+3]-box[i] for i in (u,v,axis)]
+    profile = part["profile"]
+    rectangle = profile["type"]=="box"
+    if profile["type"]=="polygon":
+        x,y,_ = part["size_mm"]
+        points = profile["points_mm"]
+        rectangle = len(points)==4 and {tuple(p) for p in points}=={(0,0),(x,0),(x,y),(0,y)}
+    exact_outline = (rectangle or (axis==2 and profile["type"] in ("polygon","bezier","cylinder"))) and (
+        box==[0,0,0,*part["size_mm"]])
+    origin = position(part,box[:3])
+    basis = [part["axes"][i] for i in (u,v,axis)]
+    for op in result["operations"]:
+        delta = add(op["world_mm"],mul(origin,-1))
+        uvw = [dot(delta,a) for a in basis]
+        local = [0,0,0]
+        for i,x in zip((u,v,axis),uvw):
+            local[i] = x+box[i]
+        require(math.dist(position(part,local),op["world_mm"])<1e-5,"BLANK_ROUNDTRIP")
+        op["blank_uvw_mm"] = uvw
+        op["drilling_plane"] = "SHEET" if axis==2 else "END_SETUP"
+    return dict(result,status="BLANK" if exact_outline else "ENVELOPE_REVIEW",blank_mm=dims,
+                blank_origin_mm=origin,blank_axes=basis,
+                blank_order="xyz"[u]+"xyz"[v]+"xyz"[axis],normal_sign=-1 if axis==1 else 1,
+                front=stock["thickness_axis"]+"_min",back=stock["thickness_axis"]+"_max",flip=stock["flip"])
+
+
+def check_bores(part):
+    holes = [c for c in part.get("machining",[]) if c["kind"]=="hole"]
+    for n,a in enumerate(holes):
+        for b in holes[:n]:
+            distance = math.dist(a["center_mm"],b["center_mm"])
+            if distance>=(a["diameter_mm"]+b["diameter_mm"])/2:
+                continue
+            overlap = (min(a["depth_mm"],b["depth_mm"]) if a["face"]==b["face"] else
+                       a["depth_mm"]+b["depth_mm"]-part["size_mm"][2])
+            require(overlap<0,"BORE_OVERLAP_MM "+part["id"]+" "+str(float(overlap)))
+
+
+def capacity(parts,links):
+    for key,p in parts.items():
+        joints = [k for k,j in links.items() if j["method"] in ("dowel","mortise_tenon") and key in j["parts"]]
+        count = len(p.get("machining",[]))+len(joints)
+        require(count<=16,f"PART_MACHINING_LIMIT {key} {count}/16 joints="+",".join(joints))
+
+
 def joint_geometry(link,parts):
     """One anchor on the first part controls both sides of a mating feature."""
     kind = link["method"]
     pin = kind=="dowel"
     extra = ("diameter_mm","material") if pin else ("size_mm",)
-    exact(link,("id","method","parts","faces","anchor_mm","engagement_mm","bottom_gap_mm",
+    options = ("preinstall","position_error_mm") if pin else ()
+    exact({k:v for k,v in link.items() if k not in options},("id","method","parts","faces","anchor_mm","engagement_mm","bottom_gap_mm",
                 "side_gap_mm","tolerance_mm",*extra),"joint")
     a,b = (parts[k] for k in link["parts"])
     faces = link["faces"]
@@ -55,7 +130,19 @@ def joint_geometry(link,parts):
     tol = finite(link["tolerance_mm"],"tolerance_mm",0,100)
     # Each opposed surface may shift by the declared independent bilateral tolerance.
     require(min(gap,bottom)>=2*tol and min(depths)>2*tol,"NEGATIVE_WORST_CASE_CLEARANCE "+link["id"])
+    fit = {}
     if pin:
+        if "position_error_mm" in link:
+            error = sum(vector(link["position_error_mm"],2,"position error",0,100))
+            fit["relative_error_mm"] = error
+            require(error<=2*(gap-2*tol)+1e-9,"POSITION_OFFSET_EXCEEDS_CLEARANCE "+link["id"])
+        if "preinstall" in link:
+            initial = link["preinstall"]
+            exact(initial,("part","exposed_mm"),"preinstall")
+            require(initial["part"] in link["parts"],"UNKNOWN_INSERTION_END")
+            index = link["parts"].index(initial["part"])
+            fit.update(inserted_mm=depths[index],exposed_mm=depths[1-index],inserted_part=initial["part"])
+            require(abs(finite(initial["exposed_mm"])-fit["exposed_mm"])<=1e-6,"WRONG_EXPOSURE "+link["id"])
         size = [finite(link["diameter_mm"],"diameter_mm",.1,1000)]*2
         code = identifier("Pin_"+link["id"])
         require(code not in parts,"DUPLICATE_PIN_ID")
@@ -87,8 +174,10 @@ def joint_geometry(link,parts):
         ops = p.setdefault("machining",[])
         require(len(ops)<16 and "recess" not in p,"PART_MACHINING_LIMIT "+p["id"])
         ops.append(cut)
-        refs.append(dict(part=p["id"],operation=len(ops)))
-    return dict(features=refs,anchor_world_mm=list(world),minimum_side_gap_mm=gap-2*tol,
+        point = position(p,[*xy,z[i]])
+        require(math.dist(point,world)<1e-5,"FEATURE_MISALIGNMENT "+link["id"])
+        refs.append(dict(part=p["id"],operation=len(ops),world_mm=point))
+    return dict(**fit,features=refs,anchor_world_mm=list(world),minimum_side_gap_mm=gap-2*tol,
                 minimum_bottom_gap_mm=bottom-2*tol,hardware=code if pin else None,
                 scope="Nominal common frame. Bilateral per-surface variations only. Verify strength, tooling and assembly.")
 
@@ -103,12 +192,13 @@ def compile_design(inputs):
             "INVALID_DESIGN_INVENTORY")
     for key,p in parts.items():
         require(isinstance(p,dict) and p["id"]==identifier(key) and set(p)<=
-                {"id","role","material","process","features","origin_mm","size_mm","axes","profile","machining","color","recess"},
+                {"id","role","material","process","features","origin_mm","size_mm","axes","profile","machining","color","recess","stock"},
                 "INVALID_DESIGN_PART")
         part_spec(p)
-        part_profile({k:v for k,v in p.items() if k not in ("role","material","process","features")})
+        part_profile({k:v for k,v in p.items() if k not in ("role","material","process","features","stock")})
         if p["profile"]["type"]=="cylinder":
             require(p["size_mm"][0]==p["size_mm"][1],"CYLINDER_REQUIRES_EQUAL_DIAMETERS")
+    capacity(parts,links)
     manual = set(parts)
     for key,link in sorted(links.items()):
         pair = link["parts"]
@@ -121,6 +211,11 @@ def compile_design(inputs):
             require(method in ("contact","datum"),"UNSUPPORTED_JOINT_METHOD")
             exact(link,("id","method","parts")+(("fit",) if method=="datum" else ()))
     require(len(parts)<=64,"TOO_MANY_PARTS_INCLUDING_DOWELS")
+    for key,part in parts.items():
+        check_bores(part)
+        part["manufacturing"] = manufacturing(part)
+        if key not in manual:
+            part["manufacturing"]["status"] = "HARDWARE"
     return geo
 
 

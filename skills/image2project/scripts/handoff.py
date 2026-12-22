@@ -58,6 +58,7 @@ def audit(root,meta,doc,saved,row):
     intent = intent_at(meta,saved,row)
     checks = acceptance(saved,row,intent)
     recheck = pending(meta,doc)
+    uniform = None
     for slot,entry in index.items():
         try:
             item = record(root,dict(resume(doc),action="get",slot=slot),verified_files=not issues["damaged"])
@@ -81,6 +82,18 @@ def audit(root,meta,doc,saved,row):
                 geometry_inputs=body.get("geometry_inputs",{}),
                 inputs_origin=body["inputs_origin"],dependencies=body.get("dependencies",[]),flags=flags[:100],
                 scope=body["receipt"].get("assumptions",[]))
+            if entry["method"]=="engineering.floor_equilibrium":
+                from mesh_observation import snapshot, mass_properties
+                if uniform is None:
+                    uniform = mass_properties(snapshot(saved,row)[0])
+                inputs = body["inputs"]
+                summary[slot].update(revision=row["revision"],frame="exported XYZ mm",
+                    input_sha256=sha(encode(inputs)),support_points=inputs["supports"],
+                    friction_coefficient=inputs["friction_coefficient"],uniform_density_diagnostic=uniform,
+                    center_of_mass_mm=result["center_of_mass_mm"],load_cases=result["load_cases"],
+                    loads=inputs["load_cases"],scope=result["scope"],
+                    mass_basis="BOUND_ESTIMATE" if "bodies" in body["geometry_inputs"] else "ASSUMPTION",
+                    limitation="Declared supports and static loads only. No anchor capacity or physical qualification.")
             files["evidence/"+item["id"]+".json"] = encode(body)
         except INVALID:
             issues["damaged"].append("evidence/"+slot)
@@ -301,6 +314,7 @@ def build(root,folder,meta,doc,saved,row,request,base):
                   engineering="REVIEW_REQUIRED",completeness="DISCUSSION_ONLY" if gaps else "FILES_VERIFIED",
                   evidence_sha256=sha(encode(records(meta,saved.name))),gaps=gaps)
     result["verdict"] = verdict(result)
+    result["engineering"] = result["verdict"]["engineering"]
     add("index.html",cover(result),"REVIEW","summary")
     raw = encode(result)
     require(len(raw)<=8*1024*1024,"HANDOFF_MANIFEST_LIMIT")
@@ -377,10 +391,10 @@ def execute(root,folder,meta,doc,args):
                 "STALE_OR_ALREADY_CONFIRMED")
         report = audit(root,meta,doc,saved,row)[0]
         require(state(meta,saved,row)["package_check"]["verified"],"REVERIFY_CURRENT_PACKAGE")
-        require(not report["verdict"]["critical_failures"],"RESOLVE_FAILED_OPERATING_CASES")
         require(not report["damaged"] and report["checks"]["status"] not in ("FAIL","REVIEW")
                 and not report["recheck"],"RESOLVE_REQUIREMENTS_OR_DAMAGED_EVIDENCE")
         require(not inspect(meta,saved,row,entry)[0]["process"]["issues"],"RESOLVE_PROCESS_DISCREPANCIES")
+        # Acknowledging an adverse result cannot clear its blockers or release production.
         entry["confirmation"] = dict(request=key,scope="DESIGN_REVIEW_ONLY",revision_sha256=saved.name)
     idx["requests"][token] = dict(request=key,handoff_sha256=entry["handoff_sha256"])
     require(len(encode(idx))<=1024*1024,"HANDOFF_LIMIT")

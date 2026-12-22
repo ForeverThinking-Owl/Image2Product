@@ -141,9 +141,9 @@ def describe(name):
         schema["required"] = ["parts","connections"]
         props["parts"] = dict(type="object",minProperties=1,maxProperties=64,additionalProperties=dict(
             type="object",required=["id","axes","size_mm","origin_mm","profile","material","process","role"],
-            description="Right-handed local axes in world XYZ. Profile type box, cylinder, polygon, bezier or shell. Optional features (IDs) and machining (hole, slot, mortise, tenon)."))
+            description="Right-handed local axes in world XYZ. Profile type box, cylinder, polygon, bezier or shell. Optional stock {thickness_axis:x/y/z,datum:local_min,flip:about_u/about_v,source:cut,rotations:[0,180]} or {source:purchased}. Up to 16 operations per part including joints. Optional features (IDs) and machining (hole, slot, mortise, tenon)."))
         props["connections"] = dict(type="object",maxProperties=128,additionalProperties=dict(
-            type="object",required=["id","method","parts"],description="contact, datum with fit, mortise_tenon or dowel. Anchor XY on first local Z face. See example for joint tolerances."))
+            type="object",required=["id","method","parts"],description="contact, datum with fit, mortise_tenon or dowel. Anchor XY on first local Z face. For dowels declare preinstall {part,exposed_mm} and position_error_mm [first,second] as radial bounds. See example for joint tolerances."))
         scope = "Local CAD required. Check nominal fit and declared motion. Use rebuild with profile.design to capture sources and generate part drawings."
     elif name in MECHANICS:
         scope = "Bounded mechanical model. Keep exact decimal inputs as strings where shown. Preserve all applicability and missing-input decisions."

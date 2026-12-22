@@ -43,8 +43,52 @@ def properties(group):
             key = (p,q) if p<q else (q,p)
             edges[key] = edges.get(key,0)+(1 if p<q else 3)
     paired = all(areas) and all(n==4 for n in edges.values()) and len(edges)*2==3*len(group)
-    return dict(surface_mm2=math.fsum(areas),oriented_edges_paired=paired,
-                signed_volume_mm3=math.fsum(volumes) if paired else None)
+    volume = math.fsum(volumes) if paired else None
+    centroid = None
+    if volume:
+        centroid = [origin[i]+math.fsum(v*sum(p[i]-origin[i] for p in tri)
+                    for v,tri in zip(volumes,group))/(4*volume) for i in range(3)]
+    return dict(centroid_mm=centroid,surface_mm2=math.fsum(areas),oriented_edges_paired=paired,
+                signed_volume_mm3=volume)
+
+
+def mass_properties(meshes):
+    rows = [properties(tris) for tris in meshes.values()]
+    if not rows or any(not r["centroid_mm"] for r in rows):
+        return dict(status="UNVERIFIED",reason="OPEN_OR_DEGENERATE_MESH")
+    volume = math.fsum(abs(r["signed_volume_mm3"]) for r in rows)
+    return dict(status="UNIFORM_DENSITY_ESTIMATE",volume_mm3=volume,frame="exported XYZ mm",
+                center_of_mass_mm=[math.fsum(abs(r["signed_volume_mm3"])*r["centroid_mm"][i]
+                                   for r in rows)/volume for i in range(3)],
+                limitations="Paired oriented edges only. Assumes consistent solids, no overlap or missing mass.")
+
+
+def floor_bodies(meshes,parts,targets,binding):
+    require(set(binding)=={"groups","support_basis","uncertainty_mm"} and
+            type(binding["support_basis"]) is str and binding["support_basis"].strip()
+            and number(binding["uncertainty_mm"])>=0,"DECLARE_SUPPORT_BASIS_AND_UNCERTAINTY")
+    groups = binding["groups"]
+    require(type(groups) is list and 1<=len(groups)<=64,"DECLARE_DENSITY_GROUPS")
+    used = set()
+    bodies = []
+    for group in groups:
+        require(set(group)=={"id","targets","density_kg_m3","source"} and type(group["source"]) is str
+                and group["source"].strip() and number(group["density_kg_m3"])>0 and
+                type(group["targets"]) is list and group["targets"],"DECLARE_DENSITY_AND_SOURCE")
+        selected = {}
+        for key in group["targets"]:
+            require(key in targets or "model" in targets,"UNBOUND_BODY_TARGET")
+            for m in (meshes if key=="model" else parts.get(key,{}).get("meshes",[key])):
+                require(m in meshes and m not in used,"MISSING_OR_DUPLICATE_MASS")
+                used.add(m)
+                selected[m] = meshes[m]
+        info = mass_properties(selected)
+        require("volume_mm3" in info,"UNVERIFIED_MASS_GEOMETRY")
+        mass = info["volume_mm3"]*group["density_kg_m3"]/1e9
+        bodies.append(dict(id=group["id"],mass_kg=f"{mass:.9f}",
+                           center_of_mass_mm=[f"{x:.9f}" for x in info["center_of_mass_mm"]]))
+    require(used==meshes.keys(),"INCOMPLETE_BODY_BINDING")
+    return bodies
 
 
 def anchor(meshes,ref):

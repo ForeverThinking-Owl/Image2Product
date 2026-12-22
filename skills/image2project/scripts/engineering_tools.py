@@ -111,6 +111,12 @@ def record(root,args,*,verified_files=False):
         if pin==doc["head"]:
             try:
                 fresh = toolbox.receipt(ref["method"],body["inputs"])
+                binding = body.get("geometry_inputs",{}).get("bodies")
+                if binding:
+                    from mesh_observation import floor_bodies
+                    current_meshes = snapshot(saved,row)[0] if verified_files else meshes
+                    if floor_bodies(current_meshes,row.get("parts",{}),body["targets"],binding)!=body["inputs"]["bodies"]:
+                        fresh = None
             except (calculations.CalculationError,ValueError,KeyError,TypeError):
                 fresh = None
             if fresh!=body["receipt"] or body["engine_sha256"]!=calculations.implementation_id():
@@ -131,6 +137,11 @@ def record(root,args,*,verified_files=False):
     require(isinstance(geometry,dict) and not set(geometry)&set(inputs),"CONFLICTING_INPUT_SOURCES")
     for name,binding in geometry.items():
         require(isinstance(binding,dict),"INVALID_GEOMETRY_BINDING")
+        if name=="bodies" and method=="engineering.floor_equilibrium":
+            from mesh_observation import floor_bodies
+            inputs[name] = floor_bodies(meshes,parts,targets,binding)
+            origins[name] = "mesh_and_declared_density"
+            continue
         require(name.endswith("_mm") and (method in calculations.METHODS or method in toolbox.PANEL) and
                 all(p.get("revision_sha256")==pin for p in binding.get("picks",[])),"INVALID_OR_STALE_MEASUREMENT")
         inputs[name] = measured(meshes,observed,binding,targets,parts)

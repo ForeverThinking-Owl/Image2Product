@@ -49,7 +49,10 @@ def paper(part,code,revision,pin,blank):
     p.line(10,30,410,30,INK,.4)
     p.text(19,41,part["role"]+"    /    "+kind,4.3,TEAL,"bold",limit=200)
     p.text(399,41,"Base    "+dims([w,h,z])+" mm",4,INK,"bold","right",160)
-    if blank>z:
+    frame = part.get("manufacturing",{})
+    if frame.get("blank_mm"):
+        p.text(399,47,"Sheet UVT "+dims(frame["blank_mm"])+" / "+frame["blank_order"]+" / separate blank DXF",3.2,ORANGE,"bold","right",176)
+    elif blank>z:
         p.text(399,47,"Minimum blank Z including bosses   "+num(blank)+" mm",3.2,ORANGE,"bold","right")
     scale = min(184/w,146/h)
     x,y = 123-w*scale/2,132+h*scale/2
@@ -62,8 +65,8 @@ def paper(part,code,revision,pin,blank):
     p.text(18,238,"Highlighted bosses are retained stock. Check both faces before setting the datum.",3.1,ORANGE,limit=199)
     p.text(230,55,"OPERATIONS    /    CENTRE XY    /    SIZE    /    DEPTH",3.25,TEAL,"bold")
     notes = [code+"  "+part["id"]+"  R"+str(revision)+"  "+pin[:16],
-             "XYZ MM  LOCAL +Z VIEW  Z_MIN NOT MIRRORED  TENON = KEEP",
-             "BASE THICKNESS "+num(z)+"  MIN BLANK Z "+num(blank)+"  CHECK TOOL ACCESS"]
+             "SETUP ONLY  XYZ MM  LOCAL +Z VIEW  Z_MIN NOT MIRRORED  TENON = KEEP",
+             "LOCAL Z "+num(z)+"  MIN BLANK Z "+num(blank)+"  CHECK TOOL ACCESS"]
     for i,op in enumerate(cuts,1):
         u,v = xy(op["center_mm"])
         boss = op["kind"]=="tenon"
@@ -97,12 +100,23 @@ def paper(part,code,revision,pin,blank):
             dict(profile=profile,setup=code,span_mm=[w,h],cuts=cuts,notes=notes))
 
 
+def blank_view(part,code,pin):
+    frame = part["manufacturing"]
+    w,h,t = frame["blank_mm"]
+    profile = part["profile"] if frame["status"]=="BLANK" and frame["blank_order"]=="xyz" else {"type":"box"}
+    return dict(profile=profile,setup=code+"-blank",span_mm=[w,h],cuts=[],
+                notes=[code+" "+part["id"]+" "+pin[:16]+" "+frame["status"],
+                       "STOCK UVT "+frame["blank_order"].upper()+" MM  T "+num(t)+"  NO DRILLING",
+                       "DATUM LOCAL MIN  FLIP "+frame["flip"].upper()])
+
+
 def documents(inputs,project_id,revision,head):
     geo,cad,raw,review = evaluate(inputs)
     require(review["status"]!="BLOCKED","RESOLVE_PROFILE_CONFLICTS_FIRST "+str(review["failed_connections"])[:90])
     pin = review["design_sha256"]
     files = {k:raw[k] for k in ("assembly.step","model.glb")}
     pages,views,bom,operations,inspection,semantics = [],[],[],[],[],{}
+    stock = []
     for i,row in enumerate(cad["members"],1):
         key = row["id"]
         p = geo["parts"][key]
@@ -113,6 +127,11 @@ def documents(inputs,project_id,revision,head):
         page,view = paper(p,code,revision,pin,blank)
         pages.append(page)
         views.append(view)
+        frame = p["manufacturing"]
+        if frame.get("blank_mm"):
+            views.append(blank_view(p,code,pin))
+        stock.append([key,code,frame["status"],frame.get("blank_order",""),*frame.get("blank_mm",[""]*3),
+                      frame.get("front",""),frame.get("flip",""),safe(p["material"]),pin])
         files[code+".svg"] = svg(page["items"])
         # check_glb verified node identity. glb_panels traverses the last child first.
         mesh = "M%03d"%(len(cad["members"])+1-i)
@@ -125,7 +144,7 @@ def documents(inputs,project_id,revision,head):
         bom.append([key,mesh,code,1,safe(p["role"]),safe(p["material"]),safe(p["process"]),
                     *p["size_mm"],blank,p["profile"]["type"],num(row["volume_mm3"]),pin])
         operations.append([key,code,0,"profile","XY","","",p["profile"]["type"],p["size_mm"][2],pin])
-        inspection.append([key,code,0,"Check profile and thickness against local drawing",dims(p["size_mm"]),"REVIEW_LIMITS"])
+        inspection.append([key,code,0,"Check local XYZ and separate stock datum",dims(p["size_mm"]),"REVIEW_LIMITS"])
         for n,op in enumerate(row["machining"],1):
             size = num(op["diameter_mm"]) if op["kind"]=="hole" else dims(op["size_mm"])
             operations.append([key,code,n,op["kind"],op["face"],*op["center_mm"],size,op["depth_mm"],pin])
@@ -138,6 +157,7 @@ def documents(inputs,project_id,revision,head):
     cad.update(revision=revision,route="Profile design",dimensions=dimensions(spans),envelope_mm=spans,geometry_sha256=geo["sha256"])
     files["views.svg"],files["sections.svg"] = checked_drawings(geo,cad,raw)
     files["bom.csv"] = table("part mesh drawing quantity role material process local_x_mm local_y_mm base_z_mm min_blank_z_mm profile volume_mm3 design_sha256",bom)
+    files["stock.csv"] = table("part setup supply order blank_u_mm blank_v_mm thickness_mm datum flip material design_sha256",stock)
     files["operations.csv"] = table("part drawing step operation face x_mm y_mm size_mm depth_mm design_sha256",operations)
     files["inspection-plan.csv"] = table("part drawing step check nominal_mm status",inspection)
     joints = []
@@ -146,8 +166,8 @@ def documents(inputs,project_id,revision,head):
         info = link.get("design",{})
         joints.append([row["id"],link["method"],*row["parts"],info.get("hardware"),num(row["gap_mm"]),
                        num(row["contact_mm2"]),info.get("minimum_side_gap_mm"),info.get("minimum_bottom_gap_mm"),
-                       " ".join(f'{f["part"]}.{f["operation"]}' for f in info.get("features",[])),row["status"],pin])
-    files["connections.csv"] = table("joint method first second pin gap_mm contact_mm2 min_side_mm min_bottom_mm operations status design_sha256",joints)
+                       " ".join(f'{f["part"]}.{f["operation"]}' for f in info.get("features",[])),row["status"],info.get("inserted_part"),info.get("inserted_mm"),info.get("exposed_mm"),pin])
+    files["connections.csv"] = table("joint method first second pin gap_mm contact_mm2 min_side_mm min_bottom_mm operations status inserted_part inserted_mm exposed_mm design_sha256",joints)
     files["inputs.json"] = encode(inputs)
     files["geometry.json"] = encode(geo)
     files["parts.json"] = encode(semantics)

@@ -21,7 +21,7 @@ def xy(pair):
 
 def check(plan,parts,geo,cad):
     require(type(plan) is dict and set(plan)<={"sheets","placements","holes","pairs","slots","locks","hardware",
-            "expected","countersinks","densities","steps","clearances"},"INVALID_PROCESS_PLAN")
+            "expected","countersinks","densities","steps","clearances","anchors"},"INVALID_PROCESS_PLAN")
     errors = []
     review = {}
     def pending(reason,key):
@@ -39,18 +39,44 @@ def check(plan,parts,geo,cad):
     placements = unique(plan.get("placements",[]))
     placed = {}
     frames = {}
+    required = set()
+    for key,part in inventory.items():
+        status = part.get("manufacturing",{}).get("status","SETUP_ONLY")
+        if status in ("HARDWARE","PURCHASED"):
+            continue
+        required.add(key)
+        if status!="BLANK":
+            pending("VERIFY_STOCK_"+status,key)
+    if required and not placements:
+        pending("NO_LAYOUT","sheets")
     for key,p in placements.items():
-        require(key in inventory and p["sheet"] in sheets,"UNKNOWN_PLACEMENT "+key)
+        require(key in required and p["sheet"] in sheets,"UNKNOWN_OR_NON_SHEET_PLACEMENT "+key)
         u,v = xy(p["origin_mm"])
-        w,h,z = inventory[key]["size_mm"]
+        part = inventory[key]
+        blank = part.get("manufacturing",{}).get("blank_mm")
+        w,h,z = blank or part["size_mm"]
+        sheet = sheets[p["sheet"]]
         turns = p["rotation_deg"]
         require(turns in (0,90,180,270),"EXPECTED_QUARTER_TURN")
+        if blank:
+            test(turns in part["stock"]["rotations"],"GRAIN_OR_ROTATION "+key)
+            if not {"material","thickness_mm","margin_mm","spacing_mm"}<=sheet.keys():
+                pending("SHEET_SPEC",key)
+            if "thickness_mm" in sheet:
+                test(abs(z-number(sheet["thickness_mm"]))<=.01,"THICKNESS "+key)
+            if "material" in sheet:
+                test(part["material"]==sheet["material"],"MATERIAL "+key)
+        margin = number(sheet.get("margin_mm",0))
+        spacing = number(sheet.get("spacing_mm",0))
+        require(min(margin,spacing)>=0,"NEGATIVE_ALLOWANCE")
+        test(p.get("quantity",1)==1,"PLACEMENT_QUANTITY "+key)
         a,b = (w,h) if turns%180==0 else (h,w)
-        sw,sh = xy(sheets[p["sheet"]]["size_mm"])
+        sw,sh = xy(sheet["size_mm"])
         test(0<=u<=sw-a and 0<=v<=sh-b,"OUTSIDE_SHEET "+key)
+        test(min(u,v,sw-u-a,sh-v-b)>=margin,"MARGIN "+key)
         test(p["drawing"]==parts[key]["drawing"],"DRAWING_MISMATCH "+key)
         for other,x,y,c,d in placed.setdefault(p["sheet"],[]):
-            test(u>=x+c or v>=y+d or u+a<=x or v+b<=y,"OVERLAP "+key+" "+other)
+            test(max(u-x-c,v-y-d,x-u-a,y-v-b)>=spacing,"OVERLAP_OR_SPACING "+key+" "+other)
         placed[p["sheet"]].append((key,u,v,a,b))
         frames[key] = (u,v,w,h,turns)
     holes = unique(plan.get("holes",[]))
@@ -64,13 +90,22 @@ def check(plan,parts,geo,cad):
         seen.add(target)
         op = expected[target]
         x,y = op["center_mm"]
+        frame = inventory[key].get("manufacturing",{})
+        if frame.get("blank_order","xyz")!="xyz":
+            test("sheet_xy_mm" not in entry,"END_FACE_NOT_SHEET "+name)
+            test("setup_xy_mm" in entry and entry["face"]==op["face"]
+                 and math.dist(xy(entry["setup_xy_mm"]),(x,y))<=.01
+                 and abs(number(entry["diameter_mm"])-op["diameter_mm"])<=.01,"END_SETUP_MISMATCH "+name)
+            continue
         u,v,w,h,turns = frames[key]
+        if "blank_origin_mm" in frame:
+            x,y = frame["operations"][entry["operation"]-1]["blank_uvw_mm"][:2]
         dx,dy = {0:(x,y),90:(h-y,x),180:(w-x,h-y),270:(y,w-x)}[turns]
         test(entry["face"]==op["face"] and math.dist((u+dx,v+dy),xy(entry["sheet_xy_mm"]))<=.01 and
              abs(number(entry["diameter_mm"])-op["diameter_mm"])<=.01,"HOLE_MISMATCH "+key+" "+name)
     if placements or holes:
         errors.extend("MISSING_HOLE "+str(k) for k in sorted(expected.keys()-seen))
-        errors.extend("MISSING_PLACEMENT "+k for k in sorted(inventory.keys()-placements.keys()))
+        errors.extend("MISSING_PLACEMENT "+k for k in sorted(required-placements.keys()))
     slots = unique(plan.get("slots",[]))
     pairs = unique(plan.get("pairs",[]))
     used,edges = set(),set()
@@ -123,6 +158,13 @@ def check(plan,parts,geo,cad):
         binding("LOCK",item,tagged.get(item,set()),lock["parts"])
         test(bool(lock["parts"]) and set(lock["parts"])<=parts.keys(),"LOCK_TARGET "+name)
     errors.extend("UNASSIGNED_HARDWARE "+k for k in sorted(hardware.keys()-mounted))
+    for key,item in unique(plan.get("anchors",[])).items():
+        hw = item.get("hardware")
+        node = locks.get(item.get("lock"),{})
+        test(hw in mounted and node.get("hardware")==hw and node.get("parts") and
+             all(isinstance(item.get(field),str) and item[field].strip()
+                 for field in ("substrate","limitations")),"UNBOUND_ANCHOR "+key)
+        pending("ANCHOR_CAPACITY_AND_SITE",key)
     sinks = unique(plan.get("countersinks",[]))
     locations = set()
     for name,op in sinks.items():
@@ -155,7 +197,47 @@ def check(plan,parts,geo,cad):
     for key,row in steps.items():
         test(type(row.get("after")) is list and set(row["after"])<=done and (not done or row["after"]
              or row.get("independent") is True),"CHECK_PREDECESSOR "+key)
+        if "insertion" in row:
+            spec = row["insertion"]
+            moving = spec["parts"]
+            require(isinstance(moving,list) and moving and set(moving)<=inventory.keys() and
+                    spec["entry_face"] in ("x_min","x_max","y_min","y_max","z_min","z_max")
+                    and isinstance(spec["clamp_faces"],list) and spec["clamp_faces"],"DECLARE_INSERTION_AND_CLAMP")
+            from mesh_observation import unit
+            direction = unit(spec["direction"])
+            travel = number(spec["travel_mm"])
+            face = spec["entry_face"]
+            require(travel>0,"POSITIVE_TRAVEL_REQUIRED")
+            test(abs(direction["xyz".index(face[0])]-(1 if face.endswith("min") else -1))<1e-6,
+                 "ENTRY_DIRECTION "+key)
+            if "available_mm" in spec:
+                test(number(spec["available_mm"])>=travel,"BLOCKED_TRAVEL "+key)
+            else:
+                pending("TRAVEL_CLEARANCE",key)
+            boxes = cad.get("bounds_mm",{})
+            fixed = spec.get("installed",[])
+            require(set(fixed)<=inventory.keys()-set(moving),"INVALID_INSTALLED_PARTS")
+            if not fixed or not set(moving+fixed)<=boxes.keys():
+                pending("INSERTION_ENVELOPE",key)
+            else:
+                for m in moving:
+                    for target in fixed:
+                        a,b = boxes[m],boxes[target]
+                        if all(max(a[i+3],a[i+3]-travel*direction[i])>b[i]+1e-6 and
+                               min(a[i],a[i]-travel*direction[i])<b[i+3]-1e-6 for i in range(3)):
+                            pending("CHECK_SWEPT_ENVELOPE",key+" "+m+" "+target)
+            pending("CLAMP_AND_PHYSICAL_TRIAL",key)
+        else:
+            pending("STEP_FEASIBILITY",key)
         done.add(key)
+    if inventory and not steps:
+        pending("ASSEMBLY_SEQUENCE","steps")
+    for joint,link in geo.get("connections",{}).items():
+        if link.get("method")=="dowel":
+            if not link.get("preinstall"):
+                pending("PREINSTALL_END",joint)
+            if "position_error_mm" not in link:
+                pending("HOLE_POSITION_ERROR",joint)
     counts = dict(parts=len(parts),sheets=len(sheets),placements=len(placements),holes=len(holes),
                   countersinks=len(sinks),slots=len(slots),pairs=len(pairs),locks=len(locks),hardware=len(hardware),
                   assembly_scope=len(parts)+len(hardware),steps=len(steps),

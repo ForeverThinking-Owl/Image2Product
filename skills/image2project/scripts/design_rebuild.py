@@ -62,6 +62,13 @@ def prepare(folder,meta,doc,args):
         inputs = request["inputs"]
     require(len(encode(inputs))<=1024*1024,"DESIGN_INPUT_LIMIT")
 
+    if row.get("method")==method=="profile.design":
+        old = decode(read(saved/"design"/row["source"],row["files"]["design/"+row["source"]]))
+        changed = [key for key,link in old["connections"].items()
+                   if inputs.get("connections",{}).get(key,{}).get("method")!=link["method"]]
+        if changed:
+            reason = args.get("intent",{}).get("reason")
+            require(isinstance(reason,str) and reason.strip(),"EXPLAIN_JOINT_CHANGE "+",".join(changed))
     refs = {key:read(saved/key,pin) for key,pin in row.get("files",{}).items()
             if key.startswith("assets/") and (saved/key).exists()}
     assets = request.get("assets",[])

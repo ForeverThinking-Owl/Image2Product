@@ -181,6 +181,8 @@ def verdict(report):
     visual = checks.get("reference_comparison","NOT_VERIFIED")
     gaps = ["FAILED_CASE "+k for k in critical]+["DAMAGED "+k for k in report["damaged"]]
     gaps.extend("RECHECK "+k for k in stale)
+    gaps.extend("UNBOUND_MASS "+k for k,v in report["calculations"].items()
+                if v.get("mass_basis")=="ASSUMPTION")
     gaps.extend("MISSING_REFERENCE "+k for k in missing)
     if goals!="PASS":
         gaps.append("REQUIREMENTS "+goals)
@@ -202,6 +204,13 @@ def verdict(report):
 def cover(report):
     summary = report["verdict"]
     rows = "".join("<li>"+escape(x)+"</li>" for x in summary["blockers"])
+    for slot,case in report["calculations"].items():
+        if case.get("exclusion"):
+            rows += "<li>"+escape(slot+" excluded boundary: "+case["exclusion"])+"</li>"
+        for key,values in case.get("load_cases",{}).items():
+            rows += "<li>"+escape(f'{slot} / {key} · {case["use"]} · {values["status"]} · '
+                                  f'friction {case["friction_coefficient"]} · sliding reserve '
+                                  f'{values.get("sliding_reserve_N","unverified")} N · {case["limitation"]}')+"</li>"
     return (f'<!doctype html><meta charset="utf-8"><title>Design review</title>'
             f'<h1>R{summary["revision"]} · {summary["engineering"]}</h1>'
             f'<p>{summary["documents"]} · No production release · Machine execution disabled</p>'

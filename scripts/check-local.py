@@ -313,6 +313,19 @@ def process_checks():
     plan["holes"][0]["sheet_xy_mm"] = [4,6]
     require(check(plan,parts,geometry,{})["issues"]==["HOLE_MISMATCH P Hole"],"Hole mismatch missed")
 
+    from profile_design import manufacturing,check_bores
+    block = dict(id="P",size_mm=[80,12,90],axes=[[1,0,0],[0,1,0],[0,0,1]],origin_mm=[0,0,0],
+                 profile={"type":"box"},stock=dict(source="cut",thickness_axis="y",datum="local_min",
+                 flip="about_u",rotations=[0,180]),machining=[dict(op,depth_mm=5)])
+    frame = manufacturing(block)
+    require(frame["blank_mm"]==[80,90,12] and frame["operations"][0]["world_mm"]==[4,6,0],"End setup")
+    try:
+        check_bores(dict(block,machining=[dict(op,face=f,depth_mm=48) for f in ("z_min","z_max")]))
+    except ValueError as error:
+        require("BORE_OVERLAP_MM P 6.0" in str(error),"Incorrect overlap")
+    else:
+        raise ValueError("Opposed holes missed")
+
     sink = dict(id="P1-5",part="P",face="z_max",setup_face="z_max",center_mm=[700,700],
                 angle_deg=90,bore_mm=3,depth_mm=1,diameter_mm=5)
     for face in ("z_min","z_max"):
@@ -324,7 +337,8 @@ def process_checks():
                  profile=dict(type="box"),machining=[op])
     controlled = check(plan,parts,dict(parts=dict(P=local)),{})
     require(controlled["issues"]==["COUNTERSINK_OUT_OF_BOUNDS P1-5 P"] and
-            controlled["review"]=={"COUNTERSINK_FACE":["P1-5"]},"Local envelope")
+            controlled["review"]=={"COUNTERSINK_FACE":["P1-5"],"NO_LAYOUT":["sheets"],
+                "VERIFY_STOCK_SETUP_ONLY":["P"],"ASSEMBLY_SEQUENCE":["steps"]},"Local envelope")
     require(check(dict(countersinks=[dict(sink,center_mm=[4,6])]),parts,dict(parts=dict(P=local)),{})["status"]=="REVIEW",
             "Bore face used as countersink evidence")
     require("COUNT_MISMATCH countersinks" in check(dict(expected=dict(countersinks=1)),parts,{}, {})["issues"],
@@ -340,7 +354,8 @@ def process_checks():
     plan = dict(slots=slots,pairs=pairs,hardware=[dict(id="K")],locks=[lock])
     def inspect(**changes):
         return check(dict(plan,**changes),parts,geo,dict(interfaces=[dict(id="X",gap_mm=0,contact_mm2=10)]))
-    require(inspect()["review"]=={"SLOT_ROOT_SEATING":["X","Y"]} and not inspect()["issues"],"Registration drift")
+    require(inspect()["review"]=={"SLOT_ROOT_SEATING":["X","Y"],"NO_LAYOUT":["sheets"],
+            "VERIFY_STOCK_SETUP_ONLY":list("ABCD"),"ASSEMBLY_SEQUENCE":["steps"]} and not inspect()["issues"],"Registration drift")
     swapped = inspect(pairs=[dict(pairs[0],slots=["A","D"]),dict(pairs[1],slots=["C","B"])],
                       locks=[dict(lock,parts=["C","D"])])
     require(len(swapped["issues"])==3 and all(any(msg.startswith(code) and "expected=" in msg and "actual=" in msg
