@@ -83,6 +83,9 @@ def engineering_tools():
         del item["cost_per_sheet"]
     layout = sdk.compute("manufacturing.nesting_optimize",**unpriced)
     require(layout["status"]=="PASS" and "currency_code" not in layout["report"],"Physical nesting needs rates")
+    floor = sdk.example("engineering.floor_equilibrium")
+    floor.update(friction_coefficient=None,load_cases=floor["load_cases"][:1])
+    require(sdk.compute("engineering.floor_equilibrium",**floor)["status"]=="INCOMPLETE","Missing friction ignored")
     return len(methods)
 
 
@@ -238,6 +241,38 @@ def revision_checks():
                         targets=["Upper"],inputs_origin={k:"assumption" for k in beam},dependencies=["bearing span"]))
         def handoff(token,action,**params):
             return run(root,False,dict(scope,request_id=token,handoff=dict(action=action,**params)))
+        before = handoff("before","verify")["verdict"]
+        require(before["copy_status"]=="NOT_VERIFIED" and before["coverage"]["package"] is None
+                and before["coverage"]["calculations"]["operating_floor_case"]=="NOT_RECORDED",
+                "Inferred a package, copy or floor analysis")
+        def change_probe(token,probe,reason):
+            return run(root,False,dict(scope,request_id=token,intent=dict(
+                reason=reason,checks=dict(gap=probe,minimum=dict(kind="position",part="model",direction=[0,0,1],
+                                                               side="min",target=0)))))["verdict"]
+        blocked = change_probe("blocked_line",dict(gap,parts=["Upper","Lower"]),"Check target order")
+        probe = blocked["coverage"]["geometry"]["probes"]["gap"]
+        require(blocked["requirements"]=="REVIEW" and probe["reason"]=="OCCLUDED_OR_AMBIGUOUS"
+                and probe["actual"]=="Lower" and probe["hits"][1]["part"]=="Upper","Occlusion lost")
+        moved = change_probe("clear_line",dict(gap,origin_mm=[5,4,5]),"Move to solid face")
+        detail = moved["coverage"]["geometry"]
+        require(detail["declared"]==2 and detail["change_reason"]=="Move to solid face"
+                and detail["probes"]["minimum"]["scope"]=="PROJECTION_EXTREMUM_ONLY"
+                and detail["probes"]["gap"]["origin_mm"]==[5,4,5]
+                and [h["part"] for h in detail["probes"]["gap"]["hits"]]==["Lower","Upper"],"Probe scope lost")
+        raw = b"label,count\nBoard,2"
+        (mesh.parent/"labels.csv").write_bytes(raw)
+        host = dict(name="labels.csv",sha256=sha(raw),purpose="bom",revision_sha256=latest["revision_sha256"],parts=[])
+        draft = handoff("host","prepare",scope="Host table",attachments=[host])
+        retry = handoff("host","prepare",scope="Host table",attachments=[host])
+        details = draft["verdict"]["coverage"]["package"]
+        require(draft["verdict"]==retry["verdict"] and details["process"]["status"]=="NOT_PROVIDED"
+                and details["process"]["load"]=="NOT_VERIFIED" and details["host_verification"]=="BYTES_ONLY"
+                and details["unbound_tables"]==["host/labels.csv"] and draft["verdict"]["documents"]=="DISCUSSION_ONLY"
+                and draft["verdict"]["engineering"]=="REVIEW_REQUIRED","Table implied process validation")
+        with zipfile.ZipFile(Path(draft["handoff"]["folder"])/"design.zip") as archive:
+            page = archive.read("index.html")
+            require(b"No checkable process" in page and b"engineering.shelf_beam" in page and b"Bytes only" in page,
+                    "Incomplete cover")
         for slot,method in (("Floor","engineering.floor_equilibrium"),("Fit","engineering.interface_envelope")):
             inputs = example(method)
             if slot=="Fit":
@@ -290,6 +325,41 @@ def revision_checks():
                 and confirmed["verdict"]["production_release"]=="NONE","Review cleared an adverse result")
         require(workspace(root,scope["project_id"],{})[0]["versions"][0]["delivery"]["status"]=="CONFIRMED",
                 "Confirmation absent from workspace")
+        original = Path(item["folder"])/"design.zip"
+        copy = mesh.parent/"copy.zip"
+        shutil.copyfile(original,copy)
+        def verify_copy(path,status):
+            result = handoff("verify","verify",copy=path.name)
+            check = result["copy_check"]
+            require(check["status"]==status==result["verdict"]["copy_status"]
+                    and result["verdict"]["engineering"]=="FAIL" and result["handoff"]==latest_review["handoff"]
+                    and check["verified"]==(status!="INVALID_COPY"),"Copy status changed the internal review")
+            if path.is_file():
+                require(check["zip_sha256"]==sha(read(path)),"Wrong ZIP digest")
+            else:
+                require("zip_sha256" not in check,"Directory given a ZIP digest")
+            if status=="INVALID_COPY":
+                require(result["verdict"]["documents"]=="INVALID_COPY","Copy mismatch hidden")
+            return check
+        exact = verify_copy(copy,"EXACT_ZIP")
+        require(exact["byte_identical"] and exact["zip_sha256"]==item["zip_sha256"],"Exact copy not recognized")
+        unpacked = mesh.parent/"files"
+        with zipfile.ZipFile(original) as z:
+            z.extractall(unpacked)
+            entries = {k:z.read(k) for k in z.namelist()}
+        verify_copy(unpacked,"CONTENTS_MATCH")
+        with zipfile.ZipFile(copy,"w",zipfile.ZIP_STORED) as z:
+            for name,raw in entries.items():
+                z.writestr(name,raw)
+        packed = verify_copy(copy,"REPACKED")
+        require(not packed["byte_identical"] and packed["contents_sha256"]==exact["contents_sha256"],
+                "Repacking confused with an exact copy")
+        with zipfile.ZipFile(copy,"w") as z:
+            z.writestr("other.txt",b"other")
+        verify_copy(copy,"INVALID_COPY")
+        (unpacked/"index.html").write_bytes(entries["index.html"]+b" ")
+        require(verify_copy(unpacked,"INVALID_COPY")["issue_count"]==1,"Changed file missed")
+        require(handoff("again","verify")["verdict"]==latest_review["verdict"],"Copy result leaked")
         package = handoff("archive","backup")
         clean = base/"clean"
         (clean/".transfers").mkdir(parents=True)
@@ -301,6 +371,10 @@ def revision_checks():
         require(restored["revision_sha256"]==latest["revision_sha256"] and restored["integrity"]["missing_references"]
                 and record(clean,dict(scope,action="get",slot="Beam"))["id"]==saved["id"],"Broken archive")
         reject(lambda:restore(clean,request),"PROJECT_ID_EXISTS")
+        stale = change_probe("move_again",gap,"Return to original probe")
+        require(stale["documents"]=="STALE" and stale["coverage"]["package"] is None
+                and handoff("stale","verify",copy=copy.name)["copy_check"]["issues"]==["NO_CURRENT_HANDOFF"],
+                "Stale process or package reused")
         (Path(latest["folder"])/".image2project"/"evidence"/latest["revision_sha256"]/(saved["id"]+".json")).write_bytes(b"changed")
         require("evidence/Beam" in handoff("audit","verify")["verification"]["damaged"],"Damaged evidence counted")
         reject(lambda:handoff("another","prepare",scope="Second review"),"DAMAGED")

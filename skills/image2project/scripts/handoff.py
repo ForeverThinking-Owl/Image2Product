@@ -11,7 +11,7 @@ from design_checks import intent_at, resume
 from open_design import acceptance, relative, versions
 from engineering_tools import records, record, pending
 
-from delivery_check import LIMIT, verify_files, verdict, pdf_types, cover, dependencies
+from delivery_check import LIMIT, verify_files, verdict, pdf_types, cover, dependencies, package_scope, calculation_scope
 from workspace_input import Handoff as words
 INVALID = (OSError,ValueError,KeyError,TypeError,IndexError)
 PURPOSES = {"scope","source","model","assembly","sections","drawing","machining","bom","hardware",
@@ -48,7 +48,7 @@ def integrity(saved,row):
     return dict(damaged=issues,missing_references=optional,working_changes=working)
 
 
-def audit(root,meta,doc,saved,row,meshes=None):
+def audit(root,meta,doc,saved,row,meshes=None,*,live=False):
     issues = integrity(saved,row)
     try:
         index = records(meta,saved.name)
@@ -108,6 +108,8 @@ def audit(root,meta,doc,saved,row,meshes=None):
                   revision=row["revision"],revision_sha256=saved.name,project_id=doc["project_id"],
                   physical_inspection="NOT_ASSESSED",production_release="NONE",machine_execution="DISABLED")
     report["verdict"] = verdict(report)
+    if live:
+        report["geometry_scope"] = measurement_scope(intent,checks,row,meshes)
     return report,files
 
 
@@ -140,7 +142,8 @@ def archive_files(raw):
 def copy_files(folder,name):
     path = folder.joinpath(*relative(name))
     if not path.is_dir():
-        return archive_files(read(path,limit=LIMIT))
+        raw = read(path,limit=LIMIT)
+        return archive_files(raw),sha(raw)
     require(path.resolve()==path,"INVALID_FOLDER")
     files = {}
     remaining = LIMIT
@@ -153,7 +156,19 @@ def copy_files(folder,name):
         relative(key)
         files[key] = read(child,limit=remaining)
         remaining -= len(files[key])
-    return files
+    return files,None
+
+
+def check_copy(folder,name,current,delivery):
+    files,digest = copy_files(folder,name)
+    check = verify_files(files,current)
+    status = "CONTENTS_MATCH" if check["verified"] else "INVALID_COPY"
+    if digest is not None:
+        identical = current is not None and digest==delivery["zip_sha256"]
+        check.update(zip_sha256=digest,byte_identical=identical)
+        if check["verified"]:
+            status = "EXACT_ZIP" if identical else "REPACKED"
+    return dict(check,name=name,status=status)
 
 
 def inspect(meta,saved,row,entry,*,check=False):
@@ -185,7 +200,8 @@ def state(meta,saved,row):
     status = "STALE" if stale else "CONFIRMED" if entry.get("confirmation") else "DRAFT"
     if not validation["verified"] and "verdict" in data:
         status = "DAMAGED"
-    return dict(status=status,verdict=data.get("verdict"),package_check=validation,handoff_sha256=entry["handoff_sha256"],zip_sha256=entry["zip_sha256"],
+    details = package_scope(data) if validation["verified"] and not stale else None
+    return dict(status=status,package_scope=details,verdict=data.get("verdict"),package_check=validation,handoff_sha256=entry["handoff_sha256"],zip_sha256=entry["zip_sha256"],
                 folder=str(base),completeness=data["completeness"],gaps=data["gaps"],host_files=data["host_files"],
                 recheck=list(data["recheck"]),risks={k:v["flags"] for k,v in data["calculations"].items() if v["flags"]},
                 history=[dict(handoff_sha256=e["handoff_sha256"],confirmed=bool(e.get("confirmation"))) for e in idx["entries"]])
@@ -380,9 +396,40 @@ def build(root,folder,meta,doc,saved,row,request,base):
     return entry
 
 
+def measurement_scope(intent,checks,row,meshes):
+    from mesh_observation import ray, unit
+    probes = {}
+    owners = {m:key for key,part in row.get("parts",{}).items() for m in part["meshes"]}
+    for name,spec in intent.get("checks",{}).items():
+        observed = checks.get("checks",{}).get(name,{})
+        probe = {k:spec[k] for k in ("kind","part","parts","side","direction","origin_mm","feature") if k in spec}
+        probe.update({k:observed[k] for k in ("status","reason","actual","expected","value","basis") if k in observed})
+        if spec["kind"]=="gap":
+            probe["scope"] = "FIRST_HITS_ON_ONE_LINE"
+            probe["hits"] = [{k:hit[k] for k in ("part","point_mm","distance_mm")}
+                             for hit in observed.get("hits",[])]
+            # Evaluation stops at the first failed side. Show both rays without changing its decision.
+            if meshes and observed.get("status")=="REVIEW":
+                axis = unit(spec["direction"])
+                for sign in (-1,1):
+                    hits = ray(meshes,spec["origin_mm"],[sign*x for x in axis])["hits"]
+                    if not hits:
+                        probe["hits"].append(None)
+                        continue
+                    hit = hits[0]
+                    mesh = hit["pick"]["mesh"]
+                    probe["hits"].append(dict(mesh=mesh,part=owners.get(mesh),point_mm=hit["point_mm"],
+                                              distance_mm=hit["distance_mm"]))
+        elif spec["kind"]=="position":
+            probe["scope"] = "PROJECTION_EXTREMUM_ONLY"
+        probes[name] = probe
+    return dict(declared=len(probes),probes=probes,change_reason=intent.get("reason"),
+                limitation="Check each support and usable opening separately. Recheck original claims after moving a probe.")
+
+
 def review(root,meta,doc,saved,row,meshes=None):
     """Keep the immutable package distinct from the current revision's live decision."""
-    report = audit(root,meta,doc,saved,row,meshes)[0]
+    report = audit(root,meta,doc,saved,row,meshes,live=True)[0]
     try:
         delivery = state(meta,saved,row)
     except INVALID:
@@ -405,7 +452,13 @@ def review(root,meta,doc,saved,row,meshes=None):
             live = dict(live,documents=delivery["status"],next_action="REPAIR_EVIDENCE" if report["damaged"]
                         else "REBUILD_PACKAGE",blockers=[*live["blockers"],delivery["status"]+"_HANDOFF"])
             delivery["verdict"] = live
-    report["verdict"] = live
+    current = delivery and delivery["status"] in ("DRAFT","CONFIRMED")
+    if delivery and not current:
+        delivery.pop("package_scope",None)
+    package = delivery["package_scope"] if current else None
+    report["verdict"] = dict(live,copy_status="NOT_VERIFIED",
+        coverage=dict(geometry=report.pop("geometry_scope"),calculations=calculation_scope(report),
+                      package_status=delivery["status"] if delivery else "NOT_PACKAGED",package=package))
     report["review_state"] = ("DAMAGED" if report["damaged"] else "PREVIEW_ONLY" if not delivery else
                               "DESIGN_REVIEWED" if delivery["status"]=="CONFIRMED" else delivery["status"])
     return report,delivery
@@ -425,7 +478,8 @@ def execute(root,folder,meta,doc,args):
             current = None
             if delivery and delivery.get("status") in ("DRAFT","CONFIRMED") and delivery["package_check"]["verified"] and not report["damaged"] and not report["recheck"]:
                 current,_ = inspect(meta,saved,row,index(meta,saved.name)["entries"][-1])
-            check = verify_files(copy_files(folder/"outputs",request["copy"]),current)
+            check = check_copy(folder/"outputs",request["copy"],current,delivery)
+            result["verdict"]["copy_status"] = check["status"]
             result["copy_check"] = check
             # The receipt is local display metadata, never part of the checked archive.
             atomic(meta/"last-copy.json",encode(dict(project_id=doc["project_id"],revision=saved.name,
@@ -469,8 +523,8 @@ def execute(root,folder,meta,doc,args):
     idx["requests"][token] = dict(request=key,handoff_sha256=entry["handoff_sha256"])
     require(len(encode(idx))<=1024*1024,"HANDOFF_LIMIT")
     atomic(base/"index.json",encode(idx))
-    delivery = state(meta,saved,row)
-    return dict(result,handoff=delivery,verdict=delivery["verdict"])
+    report,delivery = review(root,meta,doc,saved,row)
+    return dict(result,handoff=delivery,verdict=report["verdict"])
 
 
 def last_copy(meta,saved,row,delivery):
@@ -482,7 +536,7 @@ def last_copy(meta,saved,row,delivery):
         ref = decode(read(path,limit=8192))
         if ref["revision"]!=saved.name or ref["project_id"]!=row["project_id"]:
             return None
-        files = copy_files(meta.parent/"outputs",ref["name"])
+        files,_ = copy_files(meta.parent/"outputs",ref["name"])
         expected = None
         if (delivery and delivery["status"] in ("DRAFT","CONFIRMED")
                 and delivery["handoff_sha256"]==ref["handoff"]):

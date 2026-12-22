@@ -185,9 +185,38 @@ def verdict(report):
                 production_release="NONE",machine_execution="DISABLED",physical_inspection="NOT_ASSESSED")
 
 
+def package_scope(report):
+    """Describe registration separately from actual fabrication checks."""
+    process = report["process"]
+    host = {k:v for k,v in report["items"].items() if v["origin"]=="HOST"}
+    return dict(process={k:process[k] for k in ("status","counts","load","issues")},
+                host_files=report["host_files"],host_verification="BYTES_ONLY",
+                host_pdfs=sum(k.lower().endswith(".pdf") for k in host),
+                unbound_tables=sorted(k for k,v in host.items() if "UNBOUND_PART_TABLE" in v.get("review",[])))
+
+
+def calculation_scope(report):
+    cases = {}
+    floor = "NOT_RECORDED"
+    for slot,case in report["calculations"].items():
+        current = slot not in report["recheck"] and case["applicability"]=="REVISION_BOUND"
+        cases[slot] = {k:case[k] for k in ("method","use","targets","inputs_origin","scope","exclusion")}
+        cases[slot]["current"] = current
+        if case["method"]=="engineering.floor_equilibrium" and current and case["use"]=="operating":
+            floor = "DECLARED_SUPPORTS_ONLY"
+    return dict(cases=cases,operating_floor_case=floor)
+
+
 def cover(report):
     summary = report["verdict"]
+    package = package_scope(report)
+    process = package["process"]
+    loads = calculation_scope(report)
     rows = "".join("<li>"+escape(x)+"</li>" for x in summary["blockers"])
+    for slot,case in loads["cases"].items():
+        origins = ", ".join(sorted(set(case["inputs_origin"].values())))
+        rows += "<li>"+escape(f'{slot} · {case["method"]} · {case["use"]} · {case["targets"]} · '
+                              f'{origins} · {case["scope"]}')+"</li>"
     for slot,case in report["calculations"].items():
         if case.get("exclusion"):
             rows += "<li>"+escape(slot+" excluded boundary: "+case["exclusion"])+"</li>"
@@ -199,6 +228,13 @@ def cover(report):
             f'<h1>R{summary["revision"]} · {summary["engineering"]}</h1>'
             f'<p>{summary["documents"]} · No production release · Machine execution disabled</p>'
             f'<p>Reference {summary["reference"]} · Requirements {summary["requirements"]}</p>'
-            f'<p>PDF page inventory {escape(str(report["pdf"]))}</p><ul>{rows}</ul>'
+            f'<p>Declared geometry checks only · {len(report["checks"]["checks"])}. '
+            'Extrema and probe lines cannot establish every support or usable opening.</p>'
+            + ('<p>No checkable process supplied. Part counts come from the model mapping.</p>' if process["status"]=="NOT_PROVIDED" else '')+
+            f'<p>Process {process["status"]} · Load {process["load"]} · {escape(str(process["counts"]))}</p>'
+            f'<p>Operating floor case {loads["operating_floor_case"]}. Physical contact unverified.</p>'
+            f'<p>HOST attachments {package["host_files"]} · Bytes only · PDFs {package["host_pdfs"]} · '
+            f'Unbound tables {len(package["unbound_tables"])}</p>'
+            f'<p>Native PDF page inventory {escape(str(report["pdf"]))}</p><ul>{rows}</ul>'
             '<a href="manifest.json">Review and file inventory</a> '+
             ('<a href="documents/index.html">Documents</a>' if "documents/index.html" in report["items"] else "")).encode()

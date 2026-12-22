@@ -1,7 +1,7 @@
 {
   "schema_version": "i2p-release/1.0",
-  "version": "0.72.0-alpha.1",
-  "channel": "alpha",
+  "version": "0.73.0-rc.1",
+  "channel": "rc",
   "default_access": {"mode": "local", "workspace": "local", "engineering_parameters": "local", "project_upload": false, "paid_services": false},
   "calculations": {
     "format": "i2p-local-evidence/1",

@@ -5,7 +5,7 @@
 
 [English](#english) · [中文](#中文) · [Installation / 安装](docs/INSTALL.md) · [MIT + NO CLAUDE · MITNC-1.0](LICENSE)
 
-`0.72.0-alpha.1` · Desktop preview for panel furniture / 板式家具桌面预览版
+`0.73.0-rc.1` · Desktop preview for panel furniture / 板式家具桌面预览版
 
 | Outline / 轮廓示意 | Model / 模型示意 | Exploded view / 拆解示意 |
 | :---: | :---: | :---: |
@@ -60,6 +60,8 @@ The assistant chooses the calculation method, states its assumptions and recalcu
 [MIT + NO CLAUDE (MITNC-1.0)](LICENSE) excludes Anthropic, PBC and the other parties defined in Section 2. Independent users can choose their own tools under Section 2(c). Redistributors must preserve the notices and exclusion. Third-party components retain their own licenses.
 
 ## 中文
+
+当前预览版为 `0.73.0-rc.1`。
 
 Image2Project 是一款桌面 AI 助手插件。你在对话里说需求，助手负责看图、构思结构和修改设计。打开本机工作区就能量尺寸、比较版本、核对图纸。想改哪里，回到原来的对话说就行。
 
@@ -158,6 +160,6 @@ The build includes client records and the offline viewer. The live knowledge tab
 
 ### 开发与提交
 
-首版 MVP 发布前，本地和 GitHub 都只在 `main` 开发、验证并提交。同步前检查本地改动，优先快进并保留未推送的提交，禁止为对齐远端而重置本地工作。首版发布后重新评估分支策略。
+`main` 冻结在已批准的基线。开发、验证和发布准备都在 `codex/develop` 进行。通过验收并获得发布授权后，才将已测试的提交合入 `main`。同步时保留本地工作和未推送的提交。
 
 请先阅读[仓库约定](AGENTS.md)、[项目结构](docs/PROJECT-STRUCTURE.md)及[版本元数据](RELEASE.json)，区分插件版本、使用方锁定版本和实际安装版本。按[构建说明](#project-organization-and-packaging)准备离线查看器，执行版本、构建、校验与安装程序检查。Windows 离线包使用 Python 3.12 运行 `python scripts/windows-bundle.py`，在 Windows x64 上加 `--verify` 验证全新安装和 CAD。四套适配包位于 `dist/`，桌面归档位于 `build/`。原生 DSH 安装使用生成的目录。发布前按[发布检查](docs/PROJECT-STRUCTURE.md#release-verification)逐项验证。

@@ -10,6 +10,12 @@
 
 Follow [What to commit](README.md#what-to-commit). Stage explicit paths for one change. Review the entire staged diff and file list, including new files, for private data and unrelated work. Run `git diff --cached --check` and `git ls-files --cached --ignored --exclude-per-directory=.gitignore`. Investigate every path reported by the second command, including files already tracked. Do not use blanket staging or bypass ignore rules. Keep logs, drafts and one-off evidence outside Git.
 
+## Engineering verification
+
+Engineering features are frozen for the first MVP. The next work covers the public website, workspace presentation and release preparation. Keep modeling routes, calculation methods, tool schemas, archive formats, review authority and release permissions fixed. Reopen engineering only for an explicitly approved blocking fix with a reproducer and regression evidence.
+
+Before distribution, record the candidate identity, offline checks, frozen-case replay and one independent host run. Report untested items separately. A correct warning can pass a reporting check while the underlying design still fails. Never infer production readiness from file integrity or local measurements.
+
 ## Engineering rules
 
 Read the execution checklist in README.md, VERSION, RELEASE.json, docs/PROJECT-STRUCTURE.md and the shared skills/image2project/SKILL.md before modifying the project. Prioritize industry-level engineering workflows before full project integration and public release, as defined in the README; continue focused module verification and resolve blocking integration defects as they arise. Keep README files, original research, the user-facing workspace and the public website available in English and Simplified Chinese. Use English everywhere else, including code, comments, agent instructions, installer output and internal documentation. Keep localized input vocabulary in the workspace or website layer. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.

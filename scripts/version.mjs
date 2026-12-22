@@ -40,7 +40,7 @@ async function plan(name,pattern,old=version,next=set) {
   changes.set(file,{original,text:text.replace(pattern,(_,prefix)=>prefix+(next??old))})
 }
 await plan('VERSION',/^()(\S+)/)
-for(const file of ['package.json','RELEASE.json','plugin.json','qwen-extension.json','.codex-plugin/plugin.json',
+for(const file of ['package.json','RELEASE.json','plugin.json','.claude-plugin/plugin.json','qwen-extension.json','.codex-plugin/plugin.json',
   'platforms/dsh/package.json','platforms/doubao/plugin.json'])await plan(file,/("version":\s*")([^"]+)/)
 const channel=v=>v.split('-')[1]?.split('.')[0]??'stable'
 await plan('RELEASE.json',/("channel":\s*")([^"]+)/,channel(version),channel(set??version))
@@ -49,6 +49,7 @@ await plan('skills/image2project/scripts/workspace.html',/(<small>G44 \/ )([^<]+
 for(const name of ['README.md','docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md','docs/PLATFORMS.md','platforms/dsh/README.md']){
   await plan(name,/()(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)/)
 }
+await plan('README.md',/(^## [^\x00-\x7F]+\r?\n[\s\S]*?\x60)(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)/m)
 if(set){
   const written=[]
   try{
