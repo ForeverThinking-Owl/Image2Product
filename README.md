@@ -3,7 +3,7 @@
 **Design furniture with your AI assistant. Start with a photo, measure the model and revise it in the same conversation.**<br>
 **从一张家具照片开始，和 AI 助手一起看模型、量尺寸、改设计。**
 
-[English](#english) · [中文](#中文) · [Installation / 安装](docs/INSTALL.md) · [Code license / 代码许可 · MIT](LICENSE)
+[English](#english) · [中文](#中文) · [Installation / 安装](docs/INSTALL.md) · [MIT + NO CLAUDE · MITNC-1.0](LICENSE)
 
 `0.72.0-alpha.1` · Desktop preview for panel furniture / 板式家具桌面预览版
 
@@ -55,6 +55,10 @@ Available files depend on the design and installed tools. **A verified file pack
 
 The assistant chooses the calculation method, states its assumptions and recalculates after edits. Projects and engineering calculations stay local. Your AI assistant may send prompts and images to its model provider under its own settings. [Privacy and troubleshooting](docs/INSTALL.md#troubleshooting-and-privacy)
 
+### License
+
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE) excludes Anthropic, PBC and the other parties defined in Section 2. Independent users can choose their own tools under Section 2(c). Redistributors must preserve the notices and exclusion. Third-party components retain their own licenses.
+
 ## 中文
 
 Image2Project 是一款桌面 AI 助手插件。你在对话里说需求，助手负责看图、构思结构和修改设计。打开本机工作区就能量尺寸、比较版本、核对图纸。想改哪里，回到原来的对话说就行。
@@ -103,6 +107,10 @@ Image2Project 是一款桌面 AI 助手插件。你在对话里说需求，助�
 
 助手负责选择合适的计算方法、说明假设，并在设计变更后复算。项目文件和工程计算保存在本机。你使用的 AI 助手可能会按自身设置把对话和图片发送给模型服务商。详见[隐私与故障排查](docs/INSTALL.md#troubleshooting-and-privacy)。
 
+### 许可证
+
+[MIT + NO CLAUDE（MITNC-1.0）](LICENSE) 排除 Anthropic, PBC 及第 2 条定义的其他主体。独立用户可按第 2(c) 条自行选择工具。再分发时须保留许可声明和排除条款。第三方组件沿用各自的许可证。
+
 <details>
 <summary>Developer guide and acceptance checks / 开发指南与验收清单</summary>
 
@@ -142,7 +150,7 @@ The build includes client records and the offline viewer. The live knowledge tab
 | Review a change / 核对变更 | [Review protocol](docs/COLLABORATIVE-REVIEW.md) · [Scoped edits](docs/COLLABORATIVE-REVIEW.md#scoped-edits) |
 | Trace or extend the implementation / 架构与扩展 | [Architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md) · [Source layout and releases](docs/PROJECT-STRUCTURE.md) |
 
-[MIT License](LICENSE)
+[MIT + NO CLAUDE License](LICENSE)
 
 ### 工程计算与职责
 

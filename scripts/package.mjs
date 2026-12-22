@@ -76,7 +76,6 @@ export async function buildPackages(dist) {
   for (const dir of [portable,dsh]) {
     await fs.writeFile(path.join(dir,'THIRD-PARTY.txt'),'Three.js '+manifest.devDependencies.three+'\n'+notice)
   }
-  await copy(path.join(root,'LICENSE'),path.join(dsh,'LICENSE'))
   const dshSource = path.join(root,'platforms','dsh')
   const dshAdapter = path.join(dsh,'platforms','dsh')
   await fs.mkdir(dshAdapter,{recursive:true})
@@ -102,6 +101,9 @@ export async function buildPackages(dist) {
   await fs.mkdir(path.join(guide,'references'),{recursive:true})
   for (const file of ['SKILL.md','references/workflow.md']) {
     await copy(path.join(skill,file),path.join(guide,file))
+  }
+  for (const dir of [standalone,dsh,doubao]) {
+    await copy(path.join(root,'LICENSE'),path.join(dir,'LICENSE'))
   }
   return {version,calculations:local,cli}
 }

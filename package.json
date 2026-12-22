@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "node": ">=20"
   },
