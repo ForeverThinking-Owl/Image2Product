@@ -79,7 +79,7 @@ Show trial|显示试配效果
 Reset target|重置当前对象
 Face overrides take precedence. These are visual estimates. Confirm color, texture and gloss on real samples.|单面设置优先。效果仅供参考，请以实物样品核实颜色、纹理和光泽。
 Review changes|查看修改
-Finish trials are local. Dimensions update after the agent recalculates the project. Send the copied edit to continue this revision.|饰面试配仅在本地预览。把复制的修改发给智能体，重新计算后尺寸才会更新。
+Finish trials are local. Dimensions update after the agent recalculates the project. Send the copied edit to continue this revision.|这里只预览颜色和纹理。把修改要求贴回 Codex、DeepSeek Harness 或 WorkBuddy 的原对话，重新计算后才能看到新尺寸。
 Copy edit|复制修改
 Discard edits|放弃修改
 Orbit the design or select a part|旋转模型或选择零件
@@ -90,7 +90,7 @@ Insertion progress|装入进度
 Selected component|选中部件
 Finish target|饰面对象
 Metallic factor|金属度系数
-Edit to send to the host|要发给智能体的修改
+Edit to send to the host|要贴回原对话的修改要求
 Exterior faces|外表面
 Interior faces|内表面
 Edge bands|封边
@@ -118,7 +118,7 @@ Select a finish or enter a dimension to propose an edit.|请选择饰面或输�
 Use dimensions from 1 to 10000 mm.|请输入 1 至 10000 毫米之间的尺寸。
 Apply fewer edits at a time, then review the updated design.|请分批修改，并复核更新后的设计。
 Copied. Send the edit in the current project.|已复制，请在当前项目对话中发送修改。
-Copy the selected edit and send it to your agent.|请复制选中的修改并发送给智能体。
+Copy the selected edit and send it to your agent.|复制选中的文字，粘贴到原来的对话里。
 3D unavailable. Open the engineering view below to inspect the design.|三维视图不可用，请在下方工程详情中查看设计。
 Blocked|受阻
 Obstructed by|阻挡部件
