@@ -13,7 +13,7 @@
 
 ## English
 
-Image2Project is a desktop plugin for AI assistants. Your assistant proposes a design and edits the model. You can open the local workspace to measure a part, compare revisions and check the drawings without losing the conversation.
+Image2Project works with the AI assistant you already use. The assistant reads your photo, proposes a structure, chooses how to model it and makes changes. Image2Project gives you a local workspace to measure the model, run calculations, compare revisions and verify the files you hand to a maker.
 
 ### How does this bear come apart into 25 pieces?
 
@@ -22,6 +22,12 @@ The original photo showed the arched back and long snout but hid the joints. In 
 **Why make a shelf 380 mm deep when the gap is only 364 mm?** In project revision 4, the shelf extends 8 mm into each side panel. That change in depth affected 21 parts. You can barely see it from the front.
 
 A later independent review found that a rib split the opening in the bear’s snout. The next step is to check how much usable space remains for books. **This example is a design under review. Do not cut parts from it.**
+
+### How big a book will fit in the bear’s head?
+
+In a **separate White Bear test**, WorkBuddy and DeepSeek produced a different design. Revision 6 used **30 panels and 28 dowels**. The opening measured 187.33 mm across at a height of 470 mm, but only 86.12 mm near the top at 599 mm. The reported height of 165 mm came from another line. Those measurements cannot establish that a 187 × 165 mm book will fit.
+
+All 24 declared local checks passed and the delivered ZIP matched the verified copy byte for byte. A dowel at its longest allowed projection could still exceed the shallowest permitted hole depth by 0.3 mm. The joint allows only 0.1 mm of clearance for closure. **Discuss the fit with a maker before cutting parts.**
 
 ### Connect a desktop agent
 
@@ -45,6 +51,14 @@ In supported 3D views, use **Appearance** to try a finish. A saved preview stays
 
 ### Review your design
 
+| Milestone | What it establishes |
+| --- | --- |
+| Model created | You can view and edit the design. |
+| Engineering documents generated | Drawings, parts lists and engineering records are available for the revision. |
+| Engineering review complete | The applicable questions have supporting evidence and a reviewer has checked it. |
+
+Generating documents does not complete the engineering review.
+
 | Workspace view | What to look for |
 | --- | --- |
 | Design review | Reference photo, 3D model, measurements and revision comparisons |
@@ -63,7 +77,7 @@ The assistant chooses the calculation method, states its assumptions and recalcu
 
 当前预览版为 `0.73.0-rc.1`。
 
-Image2Project 是一款桌面 AI 助手插件。你在对话里说需求，助手负责看图、构思结构和修改设计。打开本机工作区就能量尺寸、比较版本、核对图纸。想改哪里，回到原来的对话说就行。
+Image2Project 配合你已有的 AI 助手使用。助手负责看图、构思结构、选择建模方法和修改模型。你可以在 Image2Project 的本机工程工作区里量尺寸、做计算、比较修订记录，核对交给制作者的文件。
 
 ### 这只白熊书架，怎么拆成 25 块板？
 
@@ -72,6 +86,12 @@ Image2Project 是一款桌面 AI 助手插件。你在对话里说需求，助�
 **两块侧板之间只有 364 毫米，为什么层板要做 380 毫米？** 因为第 4 版设计让层板两端各伸进槽里 8 毫米。这次共有 21 件板材调整了深度，从正面看却几乎没有变化。
 
 后续独立复核还发现，一块立肋把熊头的书格分成了两段。下一步，要量清楚这格到底能放多大的书。**这份方案仍在审阅，不能直接下料。**
+
+### 熊头这格，到底能放多大的书？
+
+在**另一次独立的白熊实测**中，WorkBuddy 和 DeepSeek 给出了另一套方案。第 6 版用了 **30 块板件和 28 根圆榫**。在 470 毫米高处，开口宽 187.33 毫米。到了靠近上沿的 599 毫米高处，就只剩 86.12 毫米。助手给出的 165 毫米净高来自另一条测线，因此不能据此认定一本 187 × 165 毫米的书能放进去。
+
+这版设计通过了全部 24 项已声明的局部检查，交付 ZIP 也与核验副本逐字节一致。但按检验允许的极限尺寸组合，圆榫外露长度可能比孔深多 0.3 毫米，超过允许的 0.1 毫米闭合间隙。**方案可交给制作者讨论，尚不能直接下料。**
 
 <a id="接入桌面宿主"></a>
 
@@ -98,6 +118,14 @@ Image2Project 是一款桌面 AI 助手插件。你在对话里说需求，助�
 如果三维视图中提供「外观」工具，还可以试试不同的颜色和饰面。保存外观草稿不会改变用料清单。选好后，主动分享给助手，再说明是否要改动实际用料或工艺。
 
 ### 在工作区能看到什么
+
+| 完成状态 | 可以确认什么 |
+| --- | --- |
+| 模型生成 | 已经有可查看、可修改的设计。 |
+| 工程资料生成 | 本版已有相应的图纸、零件清单及工程记录。 |
+| 工程评审完成 | 适用的工程问题已有充分依据，并经过相应复核。 |
+
+生成资料后，仍需单独完成工程评审。
 
 | 页面 | 你可以核对的内容 |
 | --- | --- |
