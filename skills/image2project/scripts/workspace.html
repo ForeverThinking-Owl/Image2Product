@@ -152,6 +152,13 @@ function openPage(p,v){
  html+=handoffSummary(p,v)
  if(v.subject)html+='<p>'+t('Subject','选定主体')+' · '+esc(v.subject)+'</p>'
  if(!v.reference)html+='<p>'+t('Reference unavailable for comparison','暂无获准查看的原图，尚未完成对照')+'</p>'
+ if(v.acceptance){
+   const a=v.acceptance,r=a.visual_review
+   html+='<p>'+t('Image comparison','原图对照')+' · '+reviewLabel(a.reference_comparison||'NOT_VERIFIED')+'</p>'
+   if(r)html+='<details><summary>'+t('Visual observations','造型复核记录')+' · '+esc(r.observer)+'</summary>'+
+     r.views.map(x=>'<p>'+esc(x.camera)+' · '+t('Hidden','隐藏')+' '+esc(x.hide.join(', ')||'—')+' · '+esc(x.image_sha256.slice(0,12))+'</p>').join('')+
+     r.findings.map(x=>'<p>'+esc([x.feature,x.status,x.parts.join(', '),x.difference,x.action].join(' · '))+'</p>').join('')+'</details>'
+ }
  if(v.acceptance)html+='<details><summary>'+t('Requirements','设计要求')+' · '+reviewLabel(v.acceptance.status)+'</summary>'+
    Object.entries(v.acceptance.checks||{}).map(([k,r])=>'<p>'+esc(k)+' · '+reviewLabel(r.status)+' · '+reviewLabel(r.value??r.reason)+' / '+esc(String(r.target))+'</p>').join('')+'</details>'
  if(v.issues?.working_changes.length)html+='<p class="danger">'+t('Unsaved source changes','工作副本已更改')+' · '+v.issues.working_changes.map(esc).join(', ')+'</p>'

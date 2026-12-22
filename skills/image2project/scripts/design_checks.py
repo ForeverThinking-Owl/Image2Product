@@ -3,6 +3,7 @@ import math
 from library import require, sha, encode, decode, read, directory, atomic
 from mesh_observation import vector, dot, unit, ray, number
 from profile_design import identifier
+from model_views import comparison, validate
 
 
 def resume(doc):
@@ -48,7 +49,7 @@ def intent_at(meta,saved,row):
 
 def amend(prior,patch):
     require(type(patch) is dict and set(patch)<={"source","subject","include","exclude","observed","proposals",
-            "corrections","substitutions","reference","dimensions_mm","checks","reason"},"INVALID_INTENT")
+            "corrections","substitutions","reference","dimensions_mm","checks","reason","visual_review"},"INVALID_INTENT")
     result = dict(prior)
     for key,value in patch.items():
         if key=="checks":
@@ -71,7 +72,9 @@ def amend(prior,patch):
             require(key in prior and patch.get("reason"),"EXPLAIN_WITHDRAWAL")
             result.pop(key)
         else:
-            if key=="dimensions_mm":
+            if key=="visual_review":
+                require(type(value) is dict,"INVALID_VISUAL_REVIEW")
+            elif key=="dimensions_mm":
                 require(min(vector(value))>=0,"INVALID_SIZE")
             elif key in ("reference","source","subject","reason"):
                 require(isinstance(value,str) and value.strip(),"INVALID_INTENT_TEXT")
@@ -100,7 +103,10 @@ def revised(meta,saved,row,patch,token):
             return
         cursor = body["previous"]
     intent = amend(prior,patch)
-    assess(intent,row,snapshot(saved,row)[0])
+    meshes = snapshot(saved,row)[0]
+    if patch.get("visual_review") is not None:
+        validate(saved,row,meshes,intent)
+    assess(intent,row,meshes,saved.name)
     raw = encode(dict(intent=intent,revision_sha256=saved.name,previous=old,request_id=token,patch=patch))
     atomic(root/(sha(raw)+".json"),raw)
     atomic(root/"head",sha(raw).encode())
@@ -172,4 +178,4 @@ def assess(intent,row,meshes,pin=None):
     return dict(checks=checks,status=("NOT_SET" if not checks else "FAIL" if any(
         r["status"]=="FAIL" for r in checks.values()) else "REVIEW" if any(
         r["status"]=="REVIEW" for r in checks.values()) else "PASS"),intent_sha256=sha(encode(intent)),
-        reference_comparison="NOT_VERIFIED")
+        reference_comparison=comparison(intent,row,pin),visual_review=intent.get("visual_review"))

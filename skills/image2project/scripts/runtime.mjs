@@ -361,7 +361,7 @@ export function desktopTools(){
     tool('i2p_discover','List local engineering methods or describe one method with input structure, units, assumptions and example. No project needed.',
       {query:text,industry:{type:'string',enum:['general','panel_furniture']},method:text},[]),
     tool('i2p_compute','Run one discovered engineering method, including panel.analyze. Conditional result only. No project, file writes or production approval.',method,['method','inputs']),
-    tool('i2p_observe','Observe a saved model. Use summary, ray, measure, section, compare or selection. Reacquire picks after each edit.',
+    tool('i2p_observe','Observe a saved model. Use view for reference and model images, summary, ray, measure, section, compare or selection. Reacquire picks after each edit.',
       {...context,observation:p.observation},['project_id','expected_revision','observation']),
     tool('i2p_record','List/get evidence or save a recomputed result in a named slot. Save requires method, inputs, inputs_origin for every input and targets (model, part IDs or mesh IDs). Supply previous_id when replacing a slot. Optional geometry_inputs maps omitted mm inputs to {mesh,axis} or {picks:[two pinned ray picks]}.',
       {...context,...method,action:{type:'string',enum:['save','get','list']},slot:text,revision:{type:'integer',minimum:1},

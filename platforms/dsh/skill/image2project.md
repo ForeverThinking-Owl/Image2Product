@@ -21,6 +21,8 @@ Use the active host and its available tools. The host interprets the image, desi
 4. Use i2p_project_continue with guide.resume, request_id and design_result. Example design_result is {"source":"model.py","model":"body.stl","unit":"mm","assets":["reference.jpg"]}. Bind stable part IDs using parts keyed by ID with meshes, role, material, process and optional features. Confirm mesh IDs with summary and repeat the mapping on each export. Only list files that exist. Static GLB uses metres. Triangulated OBJ and STL require an explicit unit. The plugin captures files without running source code.
 5. Inspect the preview against the selected image. Use i2p_observe with guide.resume and observation.operation set to summary, ray, measure, section, selection or compare. Inspect changed regions and affected components. Mesh measurements depend on tessellation. If the model fails the target, revise the authorized source, regenerate, capture and repeat. Save optional intent with the source, selected subject, observations, proposals, corrections and named measurable checks. Use reference only for an asset authorized for local viewing. Recheck acceptance and drawing_changes. Explicitly map split parts, resolve ambiguous picks and preserve protected features. Use restore_revision to recheck previous inputs. On a stale revision resume and reassess.
 
+Before detailing an image design, capture the whole assembly and compare real images as described in [visual review](#visual-review). Repeat after engineering edits. A silhouette, mesh summary or count of views cannot establish resemblance. Report missing images, errors and unresolved differences. Never mark a comparison on behalf of the user.
+
 ## Calculation evidence
 
 Use i2p_record with guide.resume and action save to recompute a named slot on the current captured model. Include targets (model, stable part IDs or mesh IDs), method, inputs and inputs_origin for every supplied value. Use assumption, host_proposal, material_catalog, external_measurement or user_requirement. A label alone is not proof. For measured millimetre fields omit the input and supply geometry_inputs, for example {"span_mm":{"mesh":"M001","axis":"x"}} or a pair of current ray picks. Verify that the chosen axis and support span correspond. Use action list or get with slot to inspect records. Supply previous_id to replace an existing slot when material or load changes. After an edit reacquire all measurements and rerun affected checks. Historical evidence never qualifies the new model.
@@ -31,7 +33,7 @@ Use panel.analyze for supported panel layouts or explicit members. Compare the g
 
 For profiled parts use i2p_discover and i2p_compute with profile.design. Declare local profiles and features. Use contact, datum, mortise_tenon or dowel as applicable. Resolve clashes and inspect tool access and load paths. For either supported method call i2p_project_continue with guide.resume, request_id and rebuild containing method, inputs and optional reference assets. For later edits use rebuild.changes as a merge patch on the saved recipe. Arrays replace whole lists. Check documents, completion and part_changes via compare before presenting the result. Use i2p_artifact for a separate study. Preserve the original shape. Arbitrary imported meshes have no inferred fabrication plan. Use cad.profile or cad.panel for lower-level geometry.
 
-Before handoff use i2p_project_continue with guide.resume and handoff.action verify. Resolve damaged files and recheck tasks. Include generator dependencies in rebuild.include. Prepare with a new request_id, scope and selected attachments. Review gaps, adverse load cases and incomplete evidence with the user. Only confirm the reviewed handoff_sha256 after explicit user approval. Keep private backup archives separate. Never run imported sources automatically.
+Before handoff use i2p_project_continue with guide.resume and handoff.action verify. Resolve damaged files and recheck tasks. Include generator dependencies in rebuild.include. Prepare with a new request_id, scope and selected attachments. Verify again with handoff.copy set to the final directory or ZIP under outputs. Read copy_check, verdict and the actual page inventory before reporting completeness. Review gaps, adverse load cases and incomplete evidence with the user. Only confirm the reviewed handoff_sha256 after explicit user approval. Keep private backup archives separate. Never run imported sources automatically.
 
 Show the editable source, preview, drawings, BOM, nesting, operations, assembly and inspection requirements that were actually generated. State incomplete checks, trial assumptions and file locations. A complete document set grants no production release or machine authority. Never present a local calculation as verification of the entire product.
 
@@ -42,6 +44,14 @@ Use [the historical workflow](#persistent-panel-projects) only for existing pane
 ---
 
 # Image2Project tool workflow
+
+## Visual review
+
+Use authorized PNG or JPEG in design_result.assets or rebuild.assets and the same filename in intent.reference. Record intent.subject and intent.observed as specific visible relationships. Separate proposals from facts. Check the whole shape early, before connections or drawings.
+
+Use i2p_observe with guide.resume and observation {"operation":"view","camera":"front"} and repeat with oblique or right. Inspect the actual reference and rendered images. Compare the closest orientation and one revealing depth, supports and openings. For doubtful dependencies add a diagnostic view with hide set to mesh IDs from summary. Hidden views never replace whole views. Display colors are illustrative. If the host cannot see the images, leave the comparison unverified and request visual review.
+
+After viewing, use i2p_project_continue with guide.resume, new request_id and intent.visual_review. Set observer to host (user only for their explicit decision), images_seen to true and views to the unchanged observation.view objects. Provide findings with one entry per observed string. Include feature (that exact string), parts (IDs), difference, action and status (preserved, unresolved, unknown or user accepted_deviation). Resolve discrepancies, repeat the same views after edits and report remaining limitations. Records are attestations, not automatic recognition or production approval.
 
 ## Persistent panel projects
 

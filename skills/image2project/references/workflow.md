@@ -1,5 +1,13 @@
 # Image2Project tool workflow
 
+## Visual review
+
+Use authorized PNG or JPEG in design_result.assets or rebuild.assets and the same filename in intent.reference. Record intent.subject and intent.observed as specific visible relationships. Separate proposals from facts. Check the whole shape early, before connections or drawings.
+
+Use i2p_observe with guide.resume and observation {"operation":"view","camera":"front"} and repeat with oblique or right. Inspect the actual reference and rendered images. Compare the closest orientation and one revealing depth, supports and openings. For doubtful dependencies add a diagnostic view with hide set to mesh IDs from summary. Hidden views never replace whole views. Display colors are illustrative. If the host cannot see the images, leave the comparison unverified and request visual review.
+
+After viewing, use i2p_project_continue with guide.resume, new request_id and intent.visual_review. Set observer to host (user only for their explicit decision), images_seen to true and views to the unchanged observation.view objects. Provide findings with one entry per observed string. Include feature (that exact string), parts (IDs), difference, action and status (preserved, unresolved, unknown or user accepted_deviation). Resolve discrepancies, repeat the same views after edits and report remaining limitations. Records are attestations, not automatic recognition or production approval.
+
 ## Persistent panel projects
 
 This reference covers historical panel records, installation and field consent. New designs use the shared Skill and the free workspace. The default deliverable is editable production design documentation. Treat cost studies and physical inspection events as separate requests. Solve technical gaps with measurements, design specifications and calculation before asking the user.

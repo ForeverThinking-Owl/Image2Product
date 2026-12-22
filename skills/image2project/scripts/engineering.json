@@ -52,7 +52,7 @@
         "expected_revision_sha256": {"type":"string","pattern":"^(?:[0-9a-f]{64})?$","description":"Copy guide.resume unchanged. Empty only at revision zero."},
         "confirm_scale_sha256": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Only after the user confirms the reported unit change."},
         "restore_revision": {"type":"integer","minimum":1,"description":"Recheck historical inputs as a new revision. Use request_id."},
-        "intent": {"type":"object","description":"Optional patch with source, subject, include/exclude/observed/proposals/corrections/substitutions lists, authorized reference asset, dimensions_mm and named checks. Each check needs kind (extent, position, gap or feature), target and tolerance_mm. Supply part and direction, position side min/max, feature name, or gap parts [negative, positive], origin_mm and direction. Change or remove checks with reason."},
+        "intent": {"type":"object","description":"Optional patch with source, subject, include/exclude/observed/proposals/corrections/substitutions lists, authorized reference asset filename, post-capture visual_review (see skill), dimensions_mm and named checks. Each check needs kind (extent, position, gap or feature), target and tolerance_mm. Supply part and direction, position side min/max, feature name, or gap parts [negative, positive], origin_mm and direction. Change or remove checks with reason."},
         "handoff": {"type":"object","description":"Verify first. Report verdict.blockers even when ok. Use prepare for an atomic review ZIP. Verify again with copy relative to outputs to check the actual delivered folder or ZIP. Actions also include confirm, backup and import. For prepare provide request_id, attachments and scope. Confirm only a reviewed handoff_sha256 with explicit user approval. See WORKSPACE.md."},
         "inspection": {
           "type": "object",
@@ -226,8 +226,10 @@
           "required": [
             "operation"
           ],
-          "description": "Read an open snapshot with expected_revision = head. Optionally select revision. summary gives mesh IDs. ray from origin_mm along direction returns picks. measure 1-3 picks using zero-based triangles and optional barycentric weights. section uses unit(normal) dot XYZ = offset_mm. compare with earlier base_revision. selection reads the current shared Web measurement.",
+          "description": "Read an open snapshot with expected_revision = head. Optionally select revision. summary gives mesh IDs. ray from origin_mm along direction returns picks. measure 1-3 picks using zero-based triangles and optional barycentric weights. section uses unit(normal) dot XYZ = offset_mm. compare with earlier base_revision. selection reads the current shared Web measurement. view returns images and a receipt for camera front, right or oblique and optional hide mesh IDs.",
           "properties": {
+            "camera": {"enum":["front","right","oblique"]},
+            "hide": {"type":"array","items":{"type":"string"}},
             "operation": {
               "type": "string",
               "enum": [
@@ -236,7 +238,7 @@
                 "measure",
                 "section",
                 "compare",
-                "selection"
+                "selection", "view"
               ]
             },
             "revision": {

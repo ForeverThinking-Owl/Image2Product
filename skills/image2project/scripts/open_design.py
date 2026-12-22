@@ -113,6 +113,7 @@ def capture(folder,meta,doc,args):
     generated = None
     previous,prior = next(versions(meta,doc)) if doc["head"] else (None,{})
     intent = amend(intent_at(meta,previous,prior),args.get("intent",{}))
+    require("visual_review" not in args.get("intent",{}),"REVIEW_AFTER_CAPTURE")
     if "restore_revision" in args:
         from design_rebuild import restore
         spec,generated,package,receipt = restore(meta,doc,args["restore_revision"])
@@ -131,6 +132,11 @@ def capture(folder,meta,doc,args):
         names = spec.get(field,[])
         require(isinstance(names,list) and len(names)<=64,"INVALID_FILE_LIST")
         files.extend((area,name) for name in names)
+    ref = intent.get("reference")
+    inherited = None
+    if ref and ("assets",ref) not in files and "assets/"+ref in prior.get("files",{}):
+        inherited = "assets/"+ref
+        files.append(("assets",ref))
     model = spec["model"]
     relative(model)
     unit = spec.get("unit","m" if model.lower().endswith(".glb") else None)
@@ -153,7 +159,9 @@ def capture(folder,meta,doc,args):
             require(key.casefold() not in seen,"DUPLICATE_FILE")
             seen.add(key.casefold())
             limit = min(budget,MAX_BYTES if area=="outputs" else 64*1024*1024)
-            if generated is None:
+            if key==inherited:
+                raw = read(previous/key,prior["files"][key],limit=limit)
+            elif generated is None:
                 parent = directory(folder,area)
                 for part in parts[:-1]:
                     parent = directory(parent,part)
@@ -313,7 +321,12 @@ def observe(meta,doc,args,share=False):
                     for pick in spec.get("picks",[])),"STALE_OR_INVALID_PICK")
     current = snapshot(saved,row)
     base = snapshot(*found[base_number]) if base_number else None
-    result = query(current,spec,base)
+    images = []
+    if spec.get("operation")=="view" and not share:
+        from model_views import observe as view
+        result,images = view(saved,row,current[0],intent_at(meta,saved,row),spec)
+    else:
+        result = query(current,spec,base)
     if spec["operation"] in ("summary","compare"):
         result["acceptance"] = assess(intent_at(meta,saved,row),row,current[0],saved.name)
     parts = row.get("parts",{})
@@ -348,6 +361,7 @@ def observe(meta,doc,args,share=False):
     return dict(ok=True,project_id=doc["project_id"],revision=doc["revision"],
                 engineering_status=package.get("status",{}).get("engineering","NOT_EVALUATED"),
                 production_release="NONE",guide=dict(resume=resume(doc)),
+                **({"images_png":images} if images else {}),
                 observation=dict(revision=revision,revision_sha256=saved.name,model_sha256=row["files"]["outputs/"+row["model"]],
                                  operation=spec["operation"],frame="exported XYZ mm",**result),
                 instruction="Use the current working source for authorized edits. Regenerate and capture with guide.resume and a new request_id. Compare against the original revision and repeat the measurement with new picks.")

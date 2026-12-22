@@ -78,7 +78,7 @@ export async function serve(runtime, input = process.stdin, output = process.std
       observe('initialized')
       const info = { protocolVersion: version, serverInfo: { name: 'image2project', version: runtime.version }, capabilities: { tools: {} } }
       if (runtime.desktop) {
-        info.instructions = 'Use i2p_discover and i2p_compute directly without a project. For a design call i2p_project_start with brief only and optional request_id. Use host vision, trusted modeling tools and editable working sources. Copy guide.resume including expected_revision_sha256. Capture design_result and optional intent. Reacquire pinned picks. Verify handoff and recheck changed requirements before requesting confirmation. Use i2p_observe to measure, compare and review. For authorized corrections regenerate and remeasure. Use i2p_record for scoped evidence. For production drawings use i2p_project_continue with request_id and rebuild containing method panel.analyze or profile.design and inputs. Update with rebuild.changes. Solve technical gaps first. Skip supplier search, procurement and pricing unless requested. A calculation never authorizes production. After context loss resume by project ID. On workspace requests show workspace.access and workspace.index, keep session URLs private. Use historical fields only for earlier panel records. Never execute untrusted inputs.'
+        info.instructions = 'Use i2p_discover and i2p_compute directly without a project. For a design call i2p_project_start with brief only and optional request_id. For a reference design compare actual whole model images via i2p_observe view before detailing. Use host vision, trusted modeling tools and editable working sources. Copy guide.resume including expected_revision_sha256. Capture design_result and optional intent. Reacquire pinned picks. Verify handoff and recheck changed requirements before requesting confirmation. Use i2p_observe to measure, compare and review. For authorized corrections regenerate and remeasure. Use i2p_record for scoped evidence. For production drawings use i2p_project_continue with request_id and rebuild containing method panel.analyze or profile.design and inputs. Update with rebuild.changes. Solve technical gaps first. Skip supplier search, procurement and pricing unless requested. A calculation never authorizes production. After context loss resume by project ID. On workspace requests show workspace.access and workspace.index, keep session URLs private. Use historical fields only for earlier panel records. Never execute untrusted inputs.'
       }
       return reply(id, info)
     }
@@ -99,8 +99,9 @@ export async function serve(runtime, input = process.stdin, output = process.std
         const paging = runtime.desktop && p.name === 'i2p_project_continue' &&
           typeof args.reply === 'string' && args.reply.startsWith('result page ')
         const value = paging ? results.page(args) : await runtime.call(p.name, args, controller.signal)
-        const images = runtime.desktop && p.name === 'i2p_project_continue' &&
-          /^(reference (visual|original)|geometry visual)$/i.test(args.reply?.trim?.()) && Array.isArray(value?.images_png) ? value.images_png : []
+        const images = runtime.desktop && (
+          (p.name === 'i2p_observe' && args.observation?.operation === 'view') ||
+          (p.name === 'i2p_project_continue' && /^(reference (visual|original)|geometry visual)$/i.test(args.reply?.trim?.()))) && Array.isArray(value?.images_png) ? value.images_png : []
         if (images.length) delete value.images_png
         const result = runtime.desktop ? results.compact(value) : value
         const isError = result?.ok === false && ('error' in result || 'errors' in result)
