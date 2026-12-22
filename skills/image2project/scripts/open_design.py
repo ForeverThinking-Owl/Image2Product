@@ -254,7 +254,7 @@ def describe(folder,meta,doc,history=False):
             if intent:
                 item["acceptance"] = report["checks"]
             decision = report["verdict"]
-            result.update(item,inputs=list(row["files"]),recheck=report["recheck"],handoff=delivery,
+            result.update(item,fits=report.get("fits"),inputs=list(row["files"]),recheck=report["recheck"],handoff=delivery,
                           verdict=decision,engineering_status=decision["engineering"],review_state=report["review_state"],
                           integrity={k:report[k] for k in ("damaged","missing_references","working_changes")})
             if report["damaged"]:

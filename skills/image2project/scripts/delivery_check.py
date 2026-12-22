@@ -174,7 +174,10 @@ def verdict(report):
     if not any(v["use"]=="operating" for v in report["calculations"].values()):
         gaps.append("NO_CALCULATIONS")
     gaps.extend(report.get("gaps",[]))
-    failed = critical or goals=="FAIL" or report.get("process",{}).get("issues")
+    fit = report.get("fits",{}).get("status")
+    if fit and fit!="WITHIN_LIMITS":
+        gaps.append("FITS "+fit)
+    failed = fit=="CONFLICT" or critical or goals=="FAIL" or report.get("process",{}).get("issues")
     return dict(revision=report["revision"],revision_sha256=report["revision_sha256"],
                 integrity="DAMAGED" if report["damaged"] else "MISSING_REFERENCE" if missing else "INTACT",
                 requirements=goals,reference=visual,critical_failures=critical,stale=stale,

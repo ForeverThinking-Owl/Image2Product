@@ -128,6 +128,8 @@ def describe(name):
     schema.update(required=spec.get("inputs",list(inputs)),additionalProperties=False)
     for field,(low,high) in LIMITS.get(name,{}).items():
         props[field].update(minItems=low,maxItems=high)
+    if name in PANEL or name=="profile.design":
+        props["fits"] = dict(type="object",description="By connection ID or part:operation (one-based). Supply source, conditions, unit mm, independent true, values {dimension:[nominal,plus_minus]}, limits {check:[min,max_or_null]}. Inspect fits for required fields.")
     if name in PANEL:
         from panel_contract import UNITS, LIMITS as bounds
         for key,label in UNITS.items():
@@ -226,6 +228,7 @@ def panel_model(inputs):
     from i2p_domain import design_facts, engineering_review
     from model_calculations import PanelCalculations
     require(isinstance(inputs,dict),"PANEL_INPUTS_REQUIRED")
+    inputs = {k:v for k,v in inputs.items() if k!="fits"}
     from panel_contract import OBSERVATIONS
     proposed = {k:v for k,v in inputs.items() if k in OBSERVATIONS and v is not None}
     reported = {k:v for k,v in inputs.items() if k not in proposed}
@@ -241,7 +244,9 @@ def panel_model(inputs):
 def analyze_panel(inputs):
     """Return the complete model, review, calculations and target bindings to SDK users."""
     model,report,calc = panel_model(inputs)
-    return dict(product_ir=model,report=report,results=calc.results,bindings=calc.links)
+    from fit_review import panel
+    fits = panel(inputs,model)
+    return dict(product_ir=model,report=report,fits=fits,results=calc.results,bindings=calc.links)
 
 
 def _panel(name,inputs):
@@ -250,7 +255,7 @@ def _panel(name,inputs):
     full = analyze_panel(inputs)
     ir,report = full["product_ir"],full["report"]
     from production_design import progress
-    result = dict(completion=progress(ir),status=report["status"],areas=report["areas"],blockers=report["blockers"],
+    result = dict(completion=progress(ir),fits=full["fits"],status="FAIL" if full["fits"]["status"]=="CONFLICT" else report["status"],areas=report["areas"],blockers=report["blockers"],
                   counts={key:len(ir.get(key,{})) for key in ("parts","connections","loads","operations","criteria")},
                   calculations=len(full["results"]),applications=len(full["bindings"]),
                   checks=len(report["checks"]),model_sha256=report["model_sha256"],report_sha256=report["report_sha256"])

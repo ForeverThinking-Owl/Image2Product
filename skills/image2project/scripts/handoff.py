@@ -16,7 +16,7 @@ from workspace_input import Handoff as words
 INVALID = (OSError,ValueError,KeyError,TypeError,IndexError)
 PURPOSES = {"scope","source","model","assembly","sections","drawing","machining","bom","hardware",
             "layout","operations","tolerances","connections","sequence","inspection","engineering"}
-ROLES = {"assembly.step":"assembly","views.svg":"assembly","sections.svg":"sections","drawings.pdf":"drawing",
+ROLES = {"fits.json":"tolerances","assembly.step":"assembly","views.svg":"assembly","sections.svg":"sections","drawings.pdf":"drawing",
          "bom.csv":"bom","operations.csv":"operations","connections.csv":"connections","engineering.json":"engineering",
          "inspection-plan.csv":"inspection","materials.html":"layout","assembly.html":"sequence","hardware.csv":"hardware"}
 
@@ -82,7 +82,7 @@ def audit(root,meta,doc,saved,row,meshes=None,*,live=False):
                 elif isinstance(obj,list):
                     for i,v in enumerate(obj):
                         risks(v,path+"/"+str(i))
-                elif (isinstance(obj,str) and obj.upper() in ("FAIL","FAILED","INCOMPLETE","BLOCKED","UNVERIFIED","UNSTABLE")) or (
+                elif (isinstance(obj,str) and obj.upper() in ("CONFLICT","FAIL","FAILED","INCOMPLETE","BLOCKED","UNVERIFIED","UNSTABLE")) or (
                     any(k in path.lower() for k in ("margin","minimum_edge_distance","reserve_n")) and type(obj) in (int,float,str) and str(obj).startswith("-")):
                     flags.append([path,obj])
             risks(result)
@@ -107,6 +107,15 @@ def audit(root,meta,doc,saved,row,meshes=None,*,live=False):
     report = dict(issues,native_documents=bool(row.get('package_sha256')),checks=checks,calculations=summary,recheck=recheck,
                   revision=row["revision"],revision_sha256=saved.name,project_id=doc["project_id"],
                   physical_inspection="NOT_ASSESSED",production_release="NONE",machine_execution="DISABLED")
+    if row.get("package_sha256") and not issues["damaged"]:
+        receipt = decode(read(saved/"documents/receipt.json",row["package_sha256"]))
+        digest = receipt["artifacts"].get("fits.json")
+        if digest:
+            fits = decode(read(saved/"documents/fits.json",digest))
+            report["fits"] = dict(status=fits["status"],revision_sha256=saved.name,sha256=digest,
+                                  pending=[r["id"] for r in fits["records"] if r["status"]!="WITHIN_LIMITS"])
+        else:
+            report["fits"] = dict(status="UNVERIFIED")
     report["verdict"] = verdict(report)
     if live:
         report["geometry_scope"] = measurement_scope(intent,checks,row,meshes)
@@ -361,6 +370,9 @@ def build(root,folder,meta,doc,saved,row,request,base):
     gaps.extend("REVIEW "+k for k,v in items.items() if v["origin"]=="HOST")
     gaps.extend("RECHECK "+k for k in result["recheck"])
     gaps.extend(result["process"]["issues"])
+    fits = result["process"]["fits"]
+    if fits["status"]=="UNVERIFIED" and (fits["records"] or not result.get("fits")):
+        gaps.append("FITS UNVERIFIED")
     for reason,ids in result["process"]["review"].items():
         gaps.append("REVIEW "+reason+" "+", ".join(ids))
     for key,item in items.items():

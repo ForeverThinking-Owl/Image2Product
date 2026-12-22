@@ -474,6 +474,26 @@ def table_checks():
     verify("design_sha256\n"+"d"*64,"STALE_DESIGN_TABLE")
 
 
+def fit_limits():
+    from fit_review import review
+    parts = {"A":{},"B":{}}
+    spec = dict(kind="dowel",parts=list(parts),source="Synthetic bound",unit="mm",
+                conditions="Bilateral",independent=True,values=dict(hole_depth=[14.4,.2],exposed=[14,.5]),
+                limits=dict(bottom=[-.1,None]))
+    def bottom():
+        return review({"J":spec},parts,{})["records"][0]["checks"]["bottom"]
+    row = bottom()
+    require(row["status"]=="CONFLICT" and [row[k+"_mm"] for k in ("nominal","lower","upper")]
+            ==["0.4","-0.3","1.1"],"Blind bore interference missed")
+    spec["values"]["hole_depth"] = [14.8,.2]
+    require(bottom()["lower_mm"]=="0.1","Correction not recomputed")
+    spec["independent"] = False
+    require(bottom()["status"]=="UNVERIFIED","Correlated bounds passed")
+    spec["independent"] = True
+    del spec["values"]["exposed"]
+    require(bottom()["status"]=="UNVERIFIED","Missing exposure passed")
+
+
 def profile_revisions():
     from library import decode, encode, read, sha
     from open_design import run
@@ -617,6 +637,7 @@ if __name__ == "__main__":
     revision_checks()
     process_checks()
     table_checks()
+    fit_limits()
     result["open_previews"] = open_projects()
     result["engineering_tools"] = engineering_tools()
     if args.cad:

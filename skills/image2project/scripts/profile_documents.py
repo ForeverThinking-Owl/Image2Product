@@ -169,10 +169,12 @@ def documents(inputs,project_id,revision,head):
                        " ".join(f'{f["part"]}.{f["operation"]}' for f in info.get("features",[])),row["status"],info.get("inserted_part"),info.get("inserted_mm"),info.get("exposed_mm"),pin])
     files["connections.csv"] = table("joint method first second pin gap_mm contact_mm2 min_side_mm min_bottom_mm operations status inserted_part inserted_mm exposed_mm design_sha256",joints)
     files["inputs.json"] = encode(inputs)
+    from fit_review import attach
+    attach(files,inputs,review["fits"],revision)
     files["geometry.json"] = encode(geo)
     files["parts.json"] = encode(semantics)
     files["engineering.json"] = encode(dict(review,cad=cad,drawing_verification=proof))
-    status = dict(design="DEFINED",geometry="CAD_CHECKED",engineering="REVIEW_REQUIRED",
+    status = dict(fits=review["fits"]["status"],design="DEFINED",geometry="CAD_CHECKED",engineering="REVIEW_REQUIRED",
                   machining="DRAWINGS_GENERATED",manufacturing_documents="PART_DRAWINGS_ONLY",
                   assembly_documents="INTERFACES_ONLY",inspection_plan="REVIEW_LIMITS",
                   physical_inspection="NOT_ASSESSED",cost_estimation="NOT_REQUESTED",

@@ -85,7 +85,11 @@ def documents(inputs, project_id, revision, head):
                                       process="Panel fabrication",meshes=[]))
         parts[key]["meshes"].append(f"M{i:03}")
     files["parts.json"] = encode(parts)
-    status = progress(ir,True)
+    from fit_review import attach, panel
+    fits = panel(inputs,ir)
+    require(fits["status"]!="CONFLICT","RESOLVE_FIT_CONFLICTS_FIRST")
+    attach(files,inputs,fits,revision)
+    status = dict(progress(ir,True),fits=fits["status"])
     report = dict(status=status,design_sha256=pin,source_revision_sha256=head,parts=len(ir["parts"]),
                   sheets=len(ir["drawings"]["sheets"]),operations=len(ir["operations"]),
                   layout=ir["materials"]["metrics"],blockers=ir["blockers"],areas=review["areas"])

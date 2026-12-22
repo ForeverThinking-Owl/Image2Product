@@ -184,8 +184,9 @@ def joint_geometry(link,parts):
 
 def compile_design(inputs):
     require(type(inputs) is dict and {"parts","connections"}<=inputs.keys()<=
-            {"parts","connections","motions"} and len(encode(inputs))<=262144,"INVALID_PROFILE_DESIGN")
+            {"parts","connections","motions","fits"} and len(encode(inputs))<=262144,"INVALID_PROFILE_DESIGN")
     geo = deepcopy(inputs)
+    geo.pop("fits",None)
     geo.setdefault("motions",[])
     parts,links = geo["parts"],geo["connections"]
     require(isinstance(parts,dict) and 1<=len(parts)<=64 and isinstance(links,dict) and len(links)<=128,
@@ -234,4 +235,10 @@ def evaluate(inputs):
                     **{k:report[k] for k in ("interfaces","motions","openings","interference")},
                     scope="Solid geometry, nominal fit and declared motion only. No load rating or process qualification.",
                     production_release="NONE",machine_execution="DISABLED")
+    from fit_review import review
+    fits = review(inputs.get("fits",{}),geo["parts"],geo["connections"],report["motions"])
+    findings["fits"] = fits
+    if fits["status"]=="CONFLICT":
+        findings["status"] = "BLOCKED"
+        failures.extend("FIT_CONFLICT "+r["id"] for r in fits["records"] if r["status"]=="CONFLICT")
     return geo,report,files,findings

@@ -62,8 +62,17 @@ def prepare(folder,meta,doc,args):
         inputs = request["inputs"]
     require(len(encode(inputs))<=1024*1024,"DESIGN_INPUT_LIMIT")
 
+    if row.get("method")==method:
+        prior_inputs = decode(read(saved/"design"/row["source"],row["files"]["design/"+row["source"]]))
+        for key,old_fit in prior_inputs.get("fits",{}).items():
+            new_fit = inputs.get("fits",{}).get(key,{})
+            if (old_fit.get("limits")!=new_fit.get("limits") or
+                any(new_fit.get("values",{}).get(k,[None,None])[1:]!=v[1:]
+                    for k,v in old_fit.get("values",{}).items() if isinstance(v,list))):
+                reason = args.get("intent",{}).get("reason")
+                require(isinstance(reason,str) and reason.strip(),"EXPLAIN_FIT_CHANGE "+key)
     if row.get("method")==method=="profile.design":
-        old = decode(read(saved/"design"/row["source"],row["files"]["design/"+row["source"]]))
+        old = prior_inputs
         changed = [key for key,link in old["connections"].items()
                    if inputs.get("connections",{}).get(key,{}).get("method")!=link["method"]]
         if changed:

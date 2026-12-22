@@ -20,7 +20,7 @@ def xy(pair):
 
 
 def check(plan,parts,geo,cad):
-    require(type(plan) is dict and set(plan)<={"sheets","placements","holes","pairs","slots","locks","hardware",
+    require(type(plan) is dict and set(plan)<={"fits","sheets","placements","holes","pairs","slots","locks","hardware",
             "expected","countersinks","densities","steps","clearances","anchors"},"INVALID_PROCESS_PLAN")
     errors = []
     review = {}
@@ -110,6 +110,7 @@ def check(plan,parts,geo,cad):
     pairs = unique(plan.get("pairs",[]))
     used,edges = set(),set()
     fits = {}
+    required_fits = {}
     for name,s in slots.items():
         key = s["part"]
         require(key in inventory and s["direction"] in (-1,1),"INVALID_SLOT "+name)
@@ -132,7 +133,10 @@ def check(plan,parts,geo,cad):
         # Whole-part contact cannot establish the location of the slot root.
         pending("SLOT_ROOT_SEATING",name)
         for s,other in ((x,y),(y,x)):
-            gap = s["width_mm"]-inventory[other["part"]]["size_mm"][2]
+            thickness = inventory[other["part"]]["size_mm"][2]
+            required_fits["slot:"+s["id"]] = ("slot",[s["part"],other["part"]],
+                dict(slot_width=s["width_mm"],thickness=thickness),["VERIFY_SEATING"])
+            gap = s["width_mm"]-thickness
             tol = number(s["tolerance_mm"])+number(other["thickness_tolerance_mm"])
             require(min(s["tolerance_mm"],other["thickness_tolerance_mm"])>=0,"NEGATIVE_TOLERANCE")
             fits[s["id"]] = [round(gap-tol,8),round(gap+tol,8)]
@@ -155,6 +159,8 @@ def check(plan,parts,geo,cad):
         require(item in hardware and item not in mounted and item not in parts,"UNKNOWN_OR_REUSED_HARDWARE "+name)
         mounted.add(item)
         require(type(lock["parts"]) is list and all(type(k) is str for k in lock["parts"]),"INVALID_LOCK "+name)
+        if lock["parts"] and set(lock["parts"])<=parts.keys():
+            required_fits["lock:"+name] = ("hardware",lock["parts"],{},[])
         binding("LOCK",item,tagged.get(item,set()),lock["parts"])
         test(bool(lock["parts"]) and set(lock["parts"])<=parts.keys(),"LOCK_TARGET "+name)
     errors.extend("UNASSIGNED_HARDWARE "+k for k in sorted(hardware.keys()-mounted))
@@ -257,8 +263,11 @@ def check(plan,parts,geo,cad):
     for item in plan.get("clearances",[]):
         gap = next((r["gap_mm"] for r in cad.get("interfaces",[]) if r["id"]==item["id"]),None)
         test(gap is not None and number(item["min_mm"])<=gap<=number(item["max_mm"]),"CHECK_GAP "+item["id"])
+    from fit_review import review as fit_review
+    checks = fit_review(plan.get("fits",{}),parts,{},required=required_fits)
+    errors.extend("FIT_CONFLICT "+r["id"] for r in checks["records"] if r["status"]=="CONFLICT")
     status = "DISCREPANCY" if errors else "REVIEW" if review else "DECLARATIONS_CHECKED" if plan else "NOT_PROVIDED"
-    return dict(status=status,review={reason:sorted(ids) for reason,ids in review.items()},
+    return dict(status=status,fits=checks,review={reason:sorted(ids) for reason,ids in review.items()},
                 issues=errors,counts=counts,fit_intervals_mm=fits,mass=mass,
                 declared_model_net_kg=sum(v["model_net_kg"] for v in mass.values()),
                 omitted_mass=sorted((parts.keys()|hardware.keys())-mass.keys()),load="NOT_VERIFIED",
