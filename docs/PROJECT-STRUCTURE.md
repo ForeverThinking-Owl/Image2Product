@@ -15,6 +15,10 @@ The native dispatcher shares the 36-method catalog with engineering/methods.json
 - web.mjs serves the [workspace](WORKSPACE.md) on loopback. review.mjs produces internal sheets. handoff.mjs binds the exact drawing to the evidence set, revision and implementation. read-book.mjs validates the document before and after review.
 - User projects, oracle data, installer receipts, test runs and generated drawings stay outside the checkout. Preserve the original historical journal. Do not copy old approval into a new revision.
 
+## Release scope
+
+Use main for the 36-method furniture MVP, the offline Node runtime, direct workspace changes, revision checks and verified single PDF delivery. Keep additional pattern methods and industry experiments isolated on codex/develop. The website and public installation guide are versioned separately. Do not deploy from either branch without independent acceptance and authorization.
+
 ## Desktop build
 
 Use Node 24+, Git, and npm ci --ignore-scripts on the target system before disconnecting from package sources. Use npm run version:check, npm run build and npm run verify. The offline inventory includes the viewer, OCCT, fonts, rendering libraries and target canvas binding. Every runtime resource must be included in scripts/client-files.mjs and pass the build inventory. Synchronize the DeepSeek Harness skill with npm run sync:dsh-skill.

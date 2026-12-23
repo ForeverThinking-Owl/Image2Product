@@ -2,35 +2,35 @@
 
 ## Architecture
 
-Image2Project is a local plugin for sustained engineering design. The host agent directs modeling and reasoning. Image2Project provides the workspace, engineering tools and evidence attached to each revision. The user retains the decision to approve a particular design. Each participant has a different question to answer.
+Image2Product is a local agent plugin. The host turns a picture or idea into a design brief, chooses modeling tools, examines the result and revises the design in conversation. Image2Product provides the workspace, engineering tools and evidence attached to each revision. The user retains the decision to approve a particular design. Each participant has a different question to answer.
 
 | Reviewer | Question | Evidence and action |
 | --- | --- | --- |
 | Host agent | Does the proposal serve this user in this environment? | Interpret images and the brief, distinguish observation from hypothesis, check applicability, find sources, explain tradeoffs and request the few decisions still needed. Report a scoped assessment when the host has done that work. |
-| Image2Project | Is the right information present and consistent for this stage and revision? | Bind the subject, preserve constraints and input origins, reconcile requirements, parts, operations, files and evidence. Group repeated gaps and route each issue to the person or tool that can resolve it. |
+| Image2Product | Is the right information present and consistent for this stage and revision? | Bind the subject, preserve constraints and input origins, reconcile requirements, parts, operations, files and evidence. Group repeated gaps and route each issue to the person or tool that can resolve it. |
 | Local engineering methods | What follows from these inputs under these assumptions? | Evaluate applicable mathematical models and validated empirical formulas. Report targets, values, units, limits, margins, missing inputs, failures and the scope of each calculation. Keep the result reproducible. |
 
 ```mermaid
 flowchart LR
   U[User] <-->|Intent and decisions| H[Host agent]
-  H <-->|Proposals, evidence and questions| P[Image2Project]
+  H <-->|Proposals, evidence and questions| P[Image2Product]
   P <-->|Inputs, methods and checks| K[Local engineering methods]
   P -.->|Optional local process| G[Isolated CAD worker]
   P --> R[Review for one stage and revision]
   R --> H
   P <-->|Authorized local operation| E[Engineering software]
-  P -.->|Optional field contribution| C[Image2Project-Cloud]
+  P -.->|Optional field contribution| C[Image2Product-Cloud]
 ```
 
-The five participants in the broader industrial workflow are the host, Image2Project, specialist models, engineering software and hardware. The plugin provides the calculation layer within that workflow. External models can propose shapes. Engineering software can produce artifacts. Equipment profiles and measured observations can supply evidence. Check actual access, consent, input identity and validation coverage before relying on any of them. The desktop has no machine control.
+The five participants in the broader industrial workflow are the host, Image2Product, specialist models, engineering software and hardware. The plugin provides the calculation layer within that workflow. External models can propose shapes. Engineering software can produce artifacts. Equipment profiles and measured observations can supply evidence. Check actual access, consent, input identity and validation coverage before relying on any of them. The desktop has no machine control.
 
 Cloud is optional. A local project requires no project upload, remote review, model key in the plugin or Cloud service. The host chooses its own model and network policy. Treat a shared reference, a private field submission and a verified project input as different records. No review automatically promotes a submitted formula into executable code.
 
 ## Service boundaries
 
-The host calls Image2Project through MCP or a native adapter. All new projects use one workspace. Engineering tools also operate without projects. The default deliverable is editable production design documentation, with pricing and physical execution separately scoped. In [open projects](WORKSPACE.md#open-designs), the host owns the editable model and its execution. Image2Project saves revision snapshots and displays the exported geometry. In historical panel journals Image2Project owns the editable Product IR, the revision journal and invalidation of dependent results. It runs the 17 desktop methods in process and starts a fixed local worker for each solid CAD job. The desktop builds and runs independently of the website. New numerical evidence requires a fresh verified result.
+The host calls Image2Product through MCP or a native adapter. All new projects use one workspace. Engineering tools also operate without projects. The default deliverable is editable production design documentation, with pricing and physical execution separately scoped. In [open projects](WORKSPACE.md#open-designs), the host owns the editable model and its execution. Image2Product saves revision snapshots and displays the exported geometry. In historical panel journals Image2Product owns the editable Product IR, the revision journal and invalidation of dependent results. It runs the 17 desktop methods in process and starts a fixed local worker for each solid CAD job. The desktop builds and runs independently of the website. New numerical evidence requires a fresh verified result.
 
-The desktop owns proposals, selection, approval and delivery. `desktop.lock.json` pins the local evidence format, method tables, CAD workers and viewer digest. Each calculation receipt identifies the actual engine. A [geometry contract](PROJECT-STRUCTURE.md#geometry-and-review-identity) binds the model and checks to the same revision.
+The agent proposes and revises the design. The user decides which proposal to accept. The plugin records these decisions and verifies the files for the selected revision. `desktop.lock.json` pins the local evidence format, method tables, CAD workers and viewer digest. Each calculation receipt identifies the actual engine. A [geometry contract](PROJECT-STRUCTURE.md#geometry-and-review-identity) binds the model and checks to the same revision.
 
 Desktop compatibility uses the local evidence format and algorithm identity. Store input and calculation-runtime digests, backend, output units, assumptions and evidence with the invoking revision. Reuse only a matching result. A changed design invalidates dependent checks. Unavailable optional CAD tools leave local history and numerical work accessible. A calculation result grants no design or production approval.
 

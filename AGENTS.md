@@ -1,4 +1,4 @@
-# Image2Project — repository instructions
+# Image2Product — repository instructions
 
 ## Scope and completion
 
@@ -22,10 +22,12 @@ Read the execution checklist in README.md, VERSION, RELEASE.json, docs/PROJECT-S
 
 ## Responsibilities across hosts
 
+Build a plugin for the existing agent. Start with the tools, reasoning, vision and code execution the host actually has. Let it drive the conversation, compare design routes, inspect outputs and revise the design. Add a plugin capability when the work needs repeatable checks, persistent revision state or verified delivery. Keep the workspace focused on inspecting results and communicating changes back to the agent.
+
 Follow the [industrial plugin architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md#architecture) when adding a product, provider or host. The five participants have distinct responsibilities. Select only those needed for the task.
 
 - **Host agent.** Own conversation, intent, visual reasoning, design proposals, tool coordination and permission requests. Review requirements, use cases and risks. Treat findings as advisory and distinguish them from calculated results. Inspect the actual session's tools, schemas and access. Never assign a fixed capability level to Codex, Pi, WorkBuddy, DeepSeek Harness, Claude Code, QwenWork or Doubao.
-- **Image2Project.** Own project orchestration, design choices, product records, completeness checks, stage planning and evidence binding. Use the local engineering methods for desktop calculations and numerical provenance. Run optional solid computation only through the pinned local CAD workers. Use one current desktop project format and explicit host layouts. Do not introduce previous-format readers or implicit product defaults. See [collaborative review](docs/COLLABORATIVE-REVIEW.md). Isolate platform differences in adapters. Reuse existing capabilities before introducing product-specific code. Apply the same review and validation criteria on every host.
+- **Image2Product.** Record the agent’s design choices and manage project state, product records, completeness checks, stage planning and evidence binding. Use the local engineering methods for desktop calculations and numerical provenance. Run optional solid computation only through the pinned local CAD workers. Use one current desktop project format and explicit host layouts. Do not introduce previous-format readers or implicit product defaults. See [collaborative review](docs/COLLABORATIVE-REVIEW.md). Isolate platform differences in adapters. Reuse existing capabilities before introducing product-specific code. Apply the same review and validation criteria on every host.
 - **Specialist AI models.** Use authorized generation for optional shape exploration. Label shapes and proportions as provisional. Never accept generated details as measurements or evidence of hidden construction. Check actual availability and permissions before offering optional external services.
 - **Engineering software.** Reuse an authorized host connection when its actual operation meets the contract. Validate the real outputs against the applicable design and scope. Keep host-produced engineering files external until a supported intake verifies them. Never synthesize a plugin execution receipt.
 - **Hardware.** Use declared profiles for planning and actual measured evidence for supported inspection workflows. Keep device operation outside the current plugin. A digital result grants no permission to manufacture.
