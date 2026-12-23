@@ -1,0 +1,152 @@
+// Each job owns its OCCT heap and virtual filesystem. No host paths or scripts are accepted.
+import {machineAssembly} from './joints.mjs'
+import {parentPort,workerData} from 'node:worker_threads'
+import {createRequire} from 'node:module'
+const require=createRequire(import.meta.url)
+const check=(value,code)=>{if(!value)throw Error(code)}
+const near=(a,b)=>Math.abs(a-b)<=Math.max(1e-6,1e-7*Math.max(Math.abs(a),Math.abs(b)))
+const point=v=>Array.isArray(v)&&v.length===3&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<=1e6)
+const dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0)
+const axis=[[1,0,0],[0,1,0],[0,0,1]]
+
+async function run({parts:raw,connections,contacts=[],motions=[],sections=[],readback}){
+  const {parts,fits}=machineAssembly({parts:raw,connections})
+  const ids=Object.keys(parts)
+  check(ids.length&&ids.length<=32&&ids.every(k=>/^[\w-]{1,64}$/.test(k)&&parts[k].id===k),'INVALID_SOLID_IDS')
+  check(contacts.length<=64&&motions.length<=16,'JOB_LIMIT')
+  const oc=await require('replicad-opencascadejs')({print:()=>{},printErr:()=>{}})
+  const status=oc.IFSelect_ReturnStatus.IFSelect_RetDone
+  const progress=()=>new oc.Message_ProgressRange()
+  const common=(a,b)=>new oc.BRepAlgoAPI_Common(a,b).Shape()
+  function children(s,kind){
+    const it=new oc.TopExp_Explorer(s,oc.TopAbs_ShapeEnum['TopAbs_'+kind])
+    const items=[]
+    for(;it.More();it.Next())items.push(it.Current())
+    return items
+  }
+  function mass(s,surface=false){
+    const p=new oc.GProp_GProps()
+    if(surface)oc.BRepGProp.SurfaceProperties(s,p,false,false)
+    else oc.BRepGProp.VolumeProperties(s,p,true,false,false)
+    return p.Mass()
+  }
+  function validate(s,id){
+    const shells=children(s,'SHELL')
+    check(children(s,'SOLID').length===1&&shells.length&&shells.every(sh=>oc.BRep_Tool.IsClosed(sh))&&
+      new oc.BRepCheck_Analyzer(s).IsValid()&&mass(s)>1e-6,'INVALID_SOLID '+id)
+  }
+  function build({origin_mm:o,size_mm:d,axes:u=axis,profile={type:'box'},holes=[],machining=[],recess},delta=[0,0,0]){
+    check(!recess&&machining.length<=16&&['box','bezier','polygon','cylinder'].includes(profile.type)&&point(o)&&point(d)&&d.every(x=>x>0)&&holes.length<=32,'UNSUPPORTED_SOLID')
+    check(u.length===3&&u.every(point)&&u.every((v,i)=>u.every((w,j)=>Math.abs(dot(v,w)-Number(i===j))<1e-10))&&
+      u[0].every((x,i)=>Math.abs(x-u[1][(i+1)%3]*u[2][(i+2)%3]+u[1][(i+2)%3]*u[2][(i+1)%3])<1e-10),'INVALID_FRAME')
+    function frame(x,y,z){
+      const p=o.map((a,i)=>a+delta[i]+x*u[0][i]+y*u[1][i]+z*u[2][i])
+      return new oc.gp_Ax2(new oc.gp_Pnt(...p),new oc.gp_Dir(...u[2]),new oc.gp_Dir(...u[0]))
+    }
+    let shape
+    if(profile.type==='box')shape=new oc.BRepPrimAPI_MakeBox(frame(0,0,0),...d).Shape()
+    else if(profile.type==='cylinder'){
+      check(d[0]===d[1],'INVALID_CYLINDER')
+      shape=new oc.BRepPrimAPI_MakeCylinder(frame(d[0]/2,d[0]/2,0),d[0]/2,d[2]).Shape()
+    }else{
+      const curved=profile.type==='bezier'
+      const pts=curved?profile.path:profile.points_mm
+      check(Array.isArray(pts)&&pts.length<=64&&pts.length>=3&&pts.every(p=>Array.isArray(p)&&p.length===2&&
+        p.every((x,j)=>Number.isFinite(x)&&x>=0&&x<=(curved?1:d[j]))),'INVALID_PROFILE')
+      if(curved)check(pts.length>=7&&pts.length%3===1&&pts.at(-1).every((x,j)=>x===pts[0][j]),'OPEN_CURVE')
+      const points=pts.map(([x,y])=>frame(curved?x*d[0]:x,curved?y*d[1]:y,0).Location())
+      const wire=new oc.BRepBuilderAPI_MakeWire()
+      if(curved){
+        for(let i=0;i<pts.length-1;i+=3){
+          const poles=new oc.NCollection_Array1_gp_Pnt(1,4)
+          for(let j=0;j<4;j++)poles.SetValue(j+1,points[i+j])
+          wire.Add(new oc.BRepBuilderAPI_MakeEdge(new oc.Geom_BezierCurve(poles)).Edge())
+        }
+      }else for(let i=0;i<points.length;i++)
+        wire.Add(new oc.BRepBuilderAPI_MakeEdge(points[i],points[(i+1)%points.length]).Edge())
+      const face=new oc.BRepBuilderAPI_MakeFace(wire.Wire(),true).Face()
+      shape=new oc.BRepPrimAPI_MakePrism(face,new oc.gp_Vec(...u[2].map(x=>x*d[2]))).Shape()
+    }
+    for(const op of machining){
+      const {kind,center_mm:[x,y],face,depth_mm:depth}=op
+      check(['tenon','mortise','hole','slot'].includes(kind)&&['z_min','z_max'].includes(face)&&
+        [x,y,depth].every(Number.isFinite)&&depth>0,'INVALID_MACHINING')
+      const add=kind==='tenon',high=face==='z_max'
+      const z=add?(high?d[2]:-depth):(high?d[2]-depth:0)
+      const [w,h]=kind==='hole'?[op.diameter_mm,op.diameter_mm]:op.size_mm
+      check([w,h].every(v=>Number.isFinite(v)&&v>0)&&x>w/2&&y>h/2&&x<d[0]-w/2&&y<d[1]-h/2&&
+        (add||depth<d[2]),'OUTSIDE_STOCK')
+      const tool=kind==='hole'?new oc.BRepPrimAPI_MakeCylinder(frame(x,y,z),w/2,depth).Shape():
+        new oc.BRepPrimAPI_MakeBox(frame(x-w/2,y-h/2,z),w,h,depth).Shape()
+      const next=add?new oc.BRepAlgoAPI_Fuse(shape,tool).Shape():new oc.BRepAlgoAPI_Cut(shape,tool).Shape()
+      check(near((mass(next)-mass(shape))*(add?1:-1),mass(tool)),'INCOMPLETE_MACHINING')
+      shape=next
+    }
+    for(const {x,y,diameter,depth,face,through} of holes){
+      check([x,y,diameter,depth].every(Number.isFinite)&&diameter>0&&depth>0&&
+        Math.min(x,d[0]-x,y,d[1]-y)>diameter/2&&['A','B'].includes(face)&&
+        (through===true?depth===d[2]:through===false&&depth<d[2]),'INVALID_HOLE')
+      const cutter=new oc.BRepPrimAPI_MakeCylinder(frame(x,y,face==='A'?d[2]-depth:0),diameter/2,depth).Shape()
+      const cut=new oc.BRepAlgoAPI_Cut(shape,cutter).Shape()
+      check(near(mass(shape)-mass(cut),Math.PI*diameter**2*depth/4),'INCOMPLETE_CUT')
+      shape=cut
+    }
+    return shape
+  }
+  const originals=new Map(ids.map(k=>[k,build(parts[k])]))
+  let bytes=readback
+  if(!bytes){
+    const writer=new oc.STEPControl_Writer()
+    for(const [id,s] of originals){
+      validate(s,id)
+      check(writer.Transfer(s,oc.STEPControl_StepModelType.STEPControl_AsIs,true,progress())===status,'STEP_TRANSFER '+id)
+    }
+    check(writer.Write('assembly.step')===status,'STEP_WRITE')
+    bytes=oc.FS.readFile('assembly.step')
+  }else{
+    check(bytes instanceof Uint8Array,'INVALID_STEP')
+    oc.FS.writeFile('assembly.step',bytes)
+  }
+  const reader=new oc.STEPControl_Reader()
+  check(reader.ReadFile('assembly.step')===status&&reader.TransferRoots()===ids.length,'STEP_ROOTS')
+  check(children(reader.OneShape(),'SOLID').length===ids.length,'STEP_COUNT')
+  const loaded=new Map(),report=[]
+  for(const [i,id] of ids.entries()){
+    const s=reader.Shape(i+1),a=originals.get(id)
+    validate(s,id)
+    const volume=mass(a),area=mass(a,true),overlap=mass(common(a,s))
+    check(near(volume,mass(s))&&near(area,mass(s,true))&&near(volume,overlap),'STEP_MISMATCH '+id)
+    for(const [other,b] of loaded)check(mass(common(s,b))<=1e-6,'INTERFERENCE '+id+' '+other)
+    loaded.set(id,s)
+    report.push({id,volume_mm3:volume,read_mm3:mass(s),common_mm3:overlap,area_mm2:area})
+  }
+  const contactAreas=contacts.map(({a,b,area_mm2})=>{
+    check(a!==b&&loaded.has(a)&&loaded.has(b)&&area_mm2>0,'INVALID_CONTACT')
+    let sum=0
+    for(const f of children(loaded.get(a),'FACE'))for(const g of children(loaded.get(b),'FACE'))
+      sum+=mass(common(f,g),true)
+    check(near(sum,area_mm2)&&sum>1e-6,'CONTACT_LOST '+a+' '+b)
+    return {a,b,area_mm2:sum}
+  })
+  check(sections.length<=32,'SECTION_LIMIT')
+  const slices=sections.map(({part,origin,normal})=>{
+    check(loaded.has(part)&&point(origin)&&point(normal)&&dot(normal,normal)>0,'INVALID_SECTION')
+    const plane=new oc.gp_Pln(new oc.gp_Pnt(...origin),new oc.gp_Dir(...normal))
+    const section=new oc.BRepAlgoAPI_Section(loaded.get(part),plane,true).Shape()
+    return {part,origin,normal,edges:children(section,'EDGE').length}
+  })
+  const collisions=[]
+  for(const {id,parts:moving,delta_mm,steps} of motions){
+    check(point(delta_mm)&&Number.isInteger(steps)&&steps>0&&steps<=128&&moving.length&&moving.every(k=>loaded.has(k)),'INVALID_MOTION')
+    for(let i=1;i<=steps;i++)for(const k of moving){
+      const s=build(parts[k],delta_mm.map(x=>x*i/steps))
+      for(const [other,b] of loaded)if(!moving.includes(other)){
+        const volume=mass(common(s,b))
+        if(volume>1e-6)collisions.push({code:'MOTION_COLLISION',id,step:i,steps,k,other,volume_mm3:volume})
+      }
+    }
+  }
+  return {report,fits,sections:slices,contacts:contactAreas,collisions,motion_scope:'DISCRETE_TRANSLATION_ONLY',step:bytes}
+}
+run(workerData).then(value=>parentPort.postMessage({value},[value.step.buffer]))
+  .catch(error=>parentPort.postMessage({error:String(error.message||'GEOMETRY_FAILED').slice(0,150)}))
