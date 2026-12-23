@@ -1,5 +1,6 @@
 // Orthogonal panels with arbitrary closed outlines. Positions and drills are world millimetres.
 import {requireValue as check} from './dimensions.mjs'
+import {insertionPlan} from './profile-plan.mjs'
 import {compute} from './dispatch.mjs'
 const axes=[[1,0,0],[0,1,0],[0,0,1]]
 const key=s=>typeof s==='string'&&/^[A-Za-z][A-Za-z0-9_-]{0,9}$/.test(s)&&!Object.hasOwn(Object.prototype,s)
@@ -107,6 +108,23 @@ function checkCell(boards,o,l,r,b,h,t){
       check(covered(board,lo,hi)<1e-6,'OBSTRUCTED_CELL '+o.id+' '+board.id)
   }
 }
+// A shelf cut free of its side ribs transfers load via the bearing and back.
+// Screen the strip between those reaction lines. Joint capacity remains a separate check.
+function strip(o,b,l,r,span,t,interfaces,byId){
+  const attached=interfaces.filter(j=>j.parts.includes(b.id))
+  if(attached.some(j=>j.parts.some(id=>byId(id).i===0)))return {axis:'X',length:span,width:o.depth_mm}
+  const pins=attached.filter(j=>j.parts[0]===b.id&&j.method==='dowel'&&j.point_mm[2]===b.origin[2])
+  const screws=attached.filter(j=>j.parts[1]===b.id&&j.method==='screw')
+  const face=byId(pins[0]?.parts[1]),back=byId(screws[0]?.parts[0])
+  check(face?.i===1&&back?.i===1&&pins.every(j=>j.parts[1]===face.id)&&
+    screws.length>=2&&screws.every(j=>j.parts[0]===back.id),'BEARING_PAIR_REQUIRED '+o.id)
+  const y=pins[0].point_mm[1],end=screws[0].point_mm[1],z=b.origin[2]
+  const a=l.origin[0]+t,d=r.origin[0]
+  check(y<=o.front_mm&&end>=o.front_mm+o.depth_mm&&
+    Math.abs(covered(b,[a,y,z],[d,end,z])-span*(end-y))<1e-5&&
+    Math.abs(covered(face,[a,y,z-t],[d,y,z])-span*t)<1e-5,'BEARING_COVERAGE '+o.id)
+  return {axis:'Y',length:round(end-y),width:span,bearings:[face.id,back.id]}
+}
 function specifications(f){
   const t=f.thickness_mm,e=f.tol_mm
   check([f.code].every(key)&&/^\d{4}-\d{2}-\d{2}$/.test(f.date)&&new Date(f.date).toISOString().slice(0,10)===f.date&&
@@ -125,7 +143,7 @@ function specifications(f){
       h-(l-t)>2*e+f.cut_tol_mm&&l>t+f.cut_tol_mm+e,'SCREW_FIT '+id)
   }
 }
-export function profileAssembly(input,f){
+export function profileAssembly(input,f,driver){
   specifications(f)
   only(input,['panels','joints','mounts','openings','sequence'])
   const boards=[],stock={},operations=[],bindings=[],connections={},interfaces=[],rings={}
@@ -168,12 +186,13 @@ export function profileAssembly(input,f){
     drill(b,id,'SITE',start,axes[b.i],m.diameter,t,undefined,f)
   }
   check(Array.isArray(sequence)&&sequence.length===boards.length&&new Set(sequence).size===boards.length&&sequence.every(byId),'ASSEMBLY_ORDER_REQUIRED')
+  const path=insertionPlan(boards,input,driver,covered)
   const seen=new Set()
-  for(const id of sequence){
+  for(const {id,direction,travel_mm} of path.steps){
     const related=interfaces.filter(j=>j.parts.includes(id)&&j.parts.some(k=>seen.has(k)))
     check(!seen.size||related.length,'DISCONNECTED_SEQUENCE '+id)
     seen.add(id)
-    operations.push({id:'FIT.'+id,part_ids:[id,...related.flatMap(j=>j.parts.filter(k=>k!==id))],kind:'ASSEMBLE',values:{step:seen.size,joints:related.map(j=>j.id)}})
+    operations.push({id:'FIT.'+id,part_ids:[id,...related.flatMap(j=>j.parts.filter(k=>k!==id))],kind:'ASSEMBLE',values:{step:seen.size,direction,travel_mm,joints:related.map(j=>j.id)}})
   }
   const parts=structuredClone(stock)
   for(const b of boards){
@@ -201,13 +220,15 @@ export function profileAssembly(input,f){
     const span=round(r.origin[0]-l.origin[0]-t),height=round(h.origin[2]-b.origin[2]-t)
     check(span>2*f.cut_tol_mm&&height>2*f.cut_tol_mm,'NO_CLEAR_SPACE')
     checkCell(boards,o,l,r,b,h,t)
-    const args={span_mm:span,depth_mm:o.depth_mm,thickness_mm:t,total_load_N:o.load_N+span*t*o.depth_mm*f.density_kg_m3*9.80665/1e9,elastic_modulus_MPa:f.elastic_modulus_MPa}
+    const support=strip(o,b,l,r,span,t,interfaces,byId)
+    const args={span_mm:support.length,depth_mm:support.width,thickness_mm:t,
+      total_load_N:o.load_N+support.length*t*support.width*f.density_kg_m3*9.80665/1e9,elastic_modulus_MPa:f.elastic_modulus_MPa}
     const result=compute('engineering.shelf_beam',args)
     bindings.push({target:o.id,algorithm:result.algorithm,input_sha256:result.input_sha256,result_sha256:result.result_sha256})
-    return {...o,span,height,args,result:result.result}
+    return {...o,span,height,support,args,result:result.result}
   })
   check(new Set(cells.map(c=>c.id)).size===cells.length,'DUPLICATE_CELL')
-  return {stock,rings,job:{parts},boards,bindings,operations,interfaces,cells,ir:{connections,loads:Object.fromEntries(cells.map(c=>[c.id,{inputs:c.args,result:c.result}]))}}
+  return {stock,rings,path,job:{parts},boards,bindings,operations,interfaces,cells,ir:{connections,loads:Object.fromEntries(cells.map(c=>[c.id,{inputs:c.args,result:c.result}]))}}
 }
 function balance(boards,f,cad,bindings){
   const bodies=[],support=new Map()
@@ -258,5 +279,5 @@ export function evaluateProfiles(stage,input,f,cad){
   ir.engineering_status=blockers.length?'FAIL':'WITHIN_ASSUMPTIONS'
   cad.result.report.interfaces=interfaces
   cad.result.interfaces=interfaces
-  return {drawing:{boards,interfaces,cells,floor,plan:f,sequence:input.sequence},blockers}
+  return {drawing:{boards,interfaces,cells,floor,plan:f,sequence:stage.path.steps.map(s=>s.id),path:stage.path,supply:stage.supply,adaptation:stage.adaptation},blockers}
 }

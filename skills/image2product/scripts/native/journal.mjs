@@ -28,8 +28,8 @@ export function clean(v,keys=[]){
 
 const encode=v=>Buffer.from(JSON.stringify(v))
 const digest=v=>hash(encode(v))
-export const drawingRules=digest(['source-binding','profile-assembly','profile-book','casework','case-book','book','pair','pair-book','read-book','sheet','solid-worker','joints','journal','handoff','dispatch','dimensions','panel','cad','mechanics','structure','assembly','spatial','solid','execute','compute-worker','import','review','pdf-deps'].map(k=>
-  hash(readFileSync(new URL('./'+k+'.mjs',import.meta.url)))))
+export const drawingRules=digest(['source-binding','profile-plan','profile-assembly','profile-book','casework','case-book','book','pair','pair-book','read-book','sheet','solid-worker','joints','journal','handoff','dispatch','dimensions','panel','cad','mechanics','structure','assembly','spatial','solid','execute','compute-worker','import','review','pdf-deps'].map(k=>
+  hash(readFileSync(new URL('./'+k+'.mjs',import.meta.url)))).concat(hash(readFileSync(new URL('../i2p_domain/supply_catalog.json',import.meta.url)))))
 const safe=k=>typeof k==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,90}$/.test(k)&&!k.endsWith('.')&&!/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(k)
 const guard=(doc,a)=>check(doc.project_id===a.project_id&&doc.revision===a.expected_revision&&(doc.head??'')===a.expected_revision_sha256,'STALE_REVISION')
 export async function atomic(file,bytes){
@@ -78,7 +78,8 @@ export async function describe(head,history=false){
   const {row,dir}=current
   return {...base,design:join(folder,'design'),assets:join(folder,'assets'),outputs:join(folder,'outputs'),
     model:join(dir,'outputs','model.glb'),source:join(dir,'design','model.json'),observed:row.observed,changes:row.changes,
-    openings:data.assembly?.cells?.map(({id,span,height,result})=>({id,span,height,deflection_mm:result.max_deflection_mm})),
+    adaptation:data.assembly?.adaptation,selection:data.selection,supply:data.assembly?.supply,assembly_path:data.assembly?.path,
+    openings:data.assembly?.cells?.map(({id,span,height,result,support})=>({id,span,height,support,deflection_mm:result.max_deflection_mm})),
     levels_mm:data.assembly?.boards.filter(p=>p.role==='divider').map(p=>p.origin_mm[2]),
     method:data.method,inputs:data.inputs,fabrication:data.fabrication,source_link:data.source_link,locks:data.locks,drawing_pages:data.pages,review_state:'REVIEW',engineering_status:data.status,blockers:data.blockers,
     restored_from:row.restored_from,reference_sha256:data.reference_sha256,protected:data.protected,
@@ -128,12 +129,14 @@ async function derive(head,rows,a,signal){
     check(engineered?.method&&engineered.inputs&&!engineered.assets&&clean(engineered),'ENGINEERING_RECIPE_REQUIRED')
   }
   const recipe=engineered?{...engineered,assets:a.design_result.assets?.length?a.design_result.assets:null}:a.design_result?{method:'host.model',inputs:a.design_result,assets:a.design_result.assets?.length?a.design_result.assets:null}:a.rebuild??{}
-  check(Object.keys(recipe).every(k=>['method','inputs','changes','assets','protected','fabrication','locks'].includes(k)),'UNSUPPORTED_REBUILD_FIELD')
-  if(!a.restore_revision)check(!!recipe.inputs!==!!recipe.changes,'USE_INPUTS_OR_CHANGES')
+  check(Object.keys(recipe).every(k=>['method','inputs','changes','assets','protected','fabrication','locks','adapt','selection'].includes(k)),'UNSUPPORTED_REBUILD_FIELD')
+  if(!a.restore_revision)check(Number(!!recipe.inputs)+Number(!!recipe.changes)+Number(!!recipe.adapt)===1,'USE_INPUTS_OR_CHANGES')
+  if(recipe.adapt)check(!recipe.fabrication&&!recipe.method&&!recipe.assets,'ISOLATE_ADAPTATION')
+  const proposal=recipe.adapt?(await import('./profile-plan.mjs')).adaptOpening(prior,recipe.adapt):null
   if(engineered)check(['panel.analyze','profile.design'].includes(engineered.method)&&engineered.inputs,'ENGINEERING_RECIPE_REQUIRED')
   const method=recipe.method??prior?.method
   check((['panel.analyze','profile.design'].includes(method)||method==='host.model'&&(a.design_result||a.restore_revision))&&(!recipe.changes||prior?.method===method),'INVALID_REBUILD_METHOD')
-  const inputs=recipe.changes?merge(prior.inputs,recipe.changes):recipe.inputs??prior.inputs
+  const inputs=proposal?proposal.inputs:recipe.changes?merge(prior.inputs,recipe.changes):recipe.inputs??prior.inputs
   check(encode(inputs).length<900000,'INPUT_LIMIT')
   let reference_sha256=null
   if(recipe.assets){
@@ -150,7 +153,8 @@ async function derive(head,rows,a,signal){
   }
   if(old?.reference_sha256)check(old.reference_sha256===reference_sha256,'PROTECTED_REFERENCE')
   let job=inputs,bindings=[],operations=[],blockers=[],ir
-  const fabrication=recipe.fabrication??prior?.fabrication
+  let fabrication=recipe.fabrication??prior?.fabrication
+  const selection=recipe.selection??prior?.selection
   if(recipe.fabrication&&prior?.fabrication&&!a.restore_revision){
     for(const id of Object.keys(prior.fabrication.outlines??{}))
       check(Object.hasOwn(fabrication.outlines??{},id),'PROFILE_REMOVAL_REQUIRES_REDESIGN')
@@ -158,12 +162,25 @@ async function derive(head,rows,a,signal){
   let stage,assembly,profiles
   const profiled=fabrication?.scope==='PROFILE_ASSEMBLY'
   if(prior?.fabrication&&!a.restore_revision)check(prior.fabrication.scope===fabrication.scope,'SCOPE_MISMATCH')
+  if(selection||proposal)check(profiled,'PROFILE_PLAN_REQUIRED')
   if(profiled){
     check(method==='profile.design','FABRICATION_METHOD_MISMATCH')
     if(!a.restore_revision&&prior?.fabrication&&['material','density_kg_m3','elastic_modulus_MPa','thickness_mm'].some(k=>prior.fabrication[k]!==fabrication[k]))
       check(prior.fabrication.basis!==fabrication.basis,'REFRESH_MATERIAL_BASIS')
     profiles=await import('./profile-assembly.mjs')
-    stage=profiles.profileAssembly(inputs,fabrication)
+    if(selection){
+      const result=(await import('./profile-plan.mjs')).selectSupply(inputs,fabrication,selection,profiles.profileAssembly)
+      stage=result.stage
+      fabrication=result.fabrication
+      stage.supply=result.supply
+    }else stage=profiles.profileAssembly(inputs,fabrication)
+    stage.adaptation=proposal?.record??(a.restore_revision?prior.assembly?.adaptation:undefined)
+    if(proposal){
+      for(const prev of prior.assembly.cells){
+        const cell=stage.cells.find(c=>c.id===prev.id)
+        check(cell?.span===prev.span&&Math.abs(cell.height-(prev.id===recipe.adapt.opening?proposal.record.target_mm:prev.height))<1e-6,'OPENING_REDESIGN_MISMATCH')
+      }
+    }
     ;({ir,bindings,operations,job}=stage)
     if(old?.assembly?.cells)validateLocks(old,{assembly:stage,parts:job.parts,dimensions_mm:old.dimensions_mm,inputs})
   }else if(fabrication){
@@ -191,9 +208,18 @@ async function derive(head,rows,a,signal){
     }
   }
   if(source_link){
-    const ids=Object.keys(source_link.links)
-    check(job.parts&&ids.length===Object.keys(job.parts).length&&ids.every(id=>Object.hasOwn(job.parts,id)),'RELINK_REQUIRED')
-    source_link={...source_link,derived:ids.filter(id=>source_link.links[id].stock_sha256!==digest(job.parts[id])||source_link.links[id].through_sha256!==(stage?.rings?.[id]?digest(stage.rings[id]):undefined))}
+    const ancestry={...source_link.ancestry}
+    if(proposal){
+      const {parent,children}=proposal.record
+      for(const id of children)ancestry[id]=ancestry[parent]??parent
+      delete ancestry[parent]
+    }
+    const ids=Object.keys(job.parts??{})
+    check(Object.keys(ancestry).every(id=>ids.includes(id))&&ids.every(id=>!Object.values(ancestry).includes(id)),'RELINK_REQUIRED')
+    const mapped=new Set(ids.map(id=>ancestry[id]??id))
+    check(mapped.size===Object.keys(source_link.links).length&&[...mapped].every(id=>Object.hasOwn(source_link.links,id)),'RELINK_REQUIRED')
+    source_link={...source_link,ancestry,derived:ids.filter(id=>ancestry[id]||source_link.links[id].stock_sha256!==digest(job.parts[id])||
+      source_link.links[id].through_sha256!==(stage?.rings?.[id]?digest(stage.rings[id]):undefined))}
   }
   signal?.throwIfAborted()
   const imported=method==='host.model'
@@ -220,8 +246,9 @@ async function derive(head,rows,a,signal){
   }
   const limits=Object.values(result.measurements).map(p=>p.bounds_mm)
   const dimensions_mm=[0,1,2].map(i=>Math.max(...limits.map(b=>b[i+3]))-Math.min(...limits.map(b=>b[i])))
-  const data={method,inputs,fabrication,assembly,parts,interfaces:result.report.interfaces,bindings,operations,blockers,ir,dimensions_mm,measurements:result.measurements,
+  const data={method,inputs,fabrication,selection,assembly,parts,interfaces:result.report.interfaces,bindings,operations,blockers,ir,dimensions_mm,measurements:result.measurements,
     reference_sha256,protected:protectedIds,status:result.report.collisions.length||result.failed_connections?.length?'FAIL':ir?.engineering_status??(blockers.length?'INCOMPLETE':'GEOMETRY_CHECKED')}
+  if(proposal)check(dimensions_mm.every((x,i)=>Math.abs(x-prior.dimensions_mm[i])<.00001),'ENVELOPE_CHANGED')
   data.source_link=source_link
   data.locks=validateLocks(old,data,recipe.locks??prior?.locks)
   const previousEvidence=current&&join(head.base,'evidence-'+current.pin)
@@ -252,15 +279,18 @@ export async function mutate(root,a,signal,{preview=false,previewHash}={}){
     const rows=await readHistory(head)
     const duplicate=rows.find(r=>r.row.request_id===a.request_id)
     if(duplicate){
+      check(!preview,'REQUEST_ID_CONFLICT')
       check(duplicate.row.request_sha256===digest(a),'REQUEST_ID_CONFLICT')
       return {...await describe(head),replayed_revision:duplicate.row.revision}
     }
     guard(doc,a)
     check(doc.revision<1000,'REVISION_LIMIT')
     if(rows.length)check(rows[0].row.engine==='native/1','HISTORICAL_READ_ONLY')
+    if(a.rebuild?.adapt)check(preview||previewHash,'PREVIEW_REQUIRED')
     const {files,data,diff,restored_from}=await derive(head,rows,a,signal)
     const pin=digest({request:a,data})
-    if(preview)return {ok:true,preview_sha256:pin,changes:diff,blockers:data.blockers,status:data.status}
+    if(preview)return {ok:true,preview_sha256:pin,changes:diff,blockers:data.blockers,status:data.status,
+      adaptation:data.assembly?.adaptation,supply:data.assembly?.supply,assembly_path:data.assembly?.path}
     if(data.assembly&&data.blockers.length)return {ok:false,error:'CASEWORK_REVIEW_FAILED',blockers:data.blockers,guide:{resume:resume(doc)}}
     if(previewHash!==undefined)check(previewHash===pin,'PREVIEW_CHANGED')
     if(data.assembly&&!data.blockers.length){

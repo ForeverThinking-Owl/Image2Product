@@ -178,7 +178,11 @@ async function load(){
     (locks.length?' · '+t('Locked ','保护项 ')+locks.join(', '):'')+
     (data.source_link?' · '+t('Matched stock meshes ','已关联毛坯网格 ')+Object.keys(data.source_link.links).length+
       (data.source_link.derived.length?t(' · Rebuilt ',' · 已重建 ')+data.source_link.derived.join(', '):''):'')
-  $('issue').textContent=[...data.blockers.map(issue),...(data.openings??[]).map(c=>c.id+' · '+t('Clear width × height ','净宽 × 净高 ')+fmt(c.span)+' × '+fmt(c.height)+' mm')].join('\n')
+  const path=data.assembly_path,stock=data.supply
+  const plan=[]
+  if(stock)plan.push(t('Trial selection · ','试配选型 · ')+stock.products.map(p=>p.id).join(' / '),t('Verify thickness on receipt · ','来料核厚 · ')+stock.lot_thickness_mm.join('–')+' mm')
+  if(path)plan.push(t('Linear assembly steps · ','直线装配步骤 · ')+path.steps.length+(path.driver_mm?t(' · Driver checks ',' · 批头空间检查 ')+path.tools.length:t(' · Driver not checked',' · 未查批头空间')))
+  $('issue').textContent=[...data.blockers.map(issue),...plan,...(data.openings??[]).map(c=>c.id+' · '+t('Clear width × height ','净宽 × 净高 ')+fmt(c.span)+' × '+fmt(c.height)+' mm')].join('\n')
   select();paint();delivery()
 }
 function showPages(pages){

@@ -95,6 +95,10 @@
             "inputs": {
               "type": "object"
             },
+            "preview_only": {"type":"boolean","description":"Return recalculated checks and preview_sha256 without saving. Use true only."},
+            "preview_sha256": {"type":"string","description":"Replace preview_only with this digest on the same request to apply the reviewed edit."},
+            "adapt": {"type":"object","description":"Instead of inputs or changes, raise clear height by splitting a supported shared shelf. Supply opening and positive increase_mm."},
+            "selection": {"type":"object","description":"Catalog panel, ordered dowels, screw, diametral_clearance_mm, glue_reserve_mm and driver_mm. See workflow."},
             "locks": {
               "type": "array",
               "items": {"type":"string"},

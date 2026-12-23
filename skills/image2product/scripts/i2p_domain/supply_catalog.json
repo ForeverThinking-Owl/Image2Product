@@ -6,6 +6,11 @@
     "hardware"
   ],
   "units": {
+    "min_thickness_mm": "mm",
+    "max_thickness_mm": "mm",
+    "head_mm": "mm",
+    "thread_mm": "mm",
+    "head_angle_deg": "deg",
     "density_kg_m3": "kg/m3",
     "bending_mpa": "MPa",
     "modulus_mpa": "MPa",
@@ -101,17 +106,70 @@
       "specification": "Birch plywood 18 mm",
       "properties": {
         "thickness_mm": 18,
+        "min_thickness_mm": 17.1,
+        "max_thickness_mm": 18.1,
         "density_kg_m3": 680
       },
       "source": {
         "publisher": "Metsä Wood",
         "locator": "Birch base plywood data sheet, thickness table and density footnote",
-        "accessed_on": "2026-12-14",
+        "accessed_on": "2026-12-23",
         "applicability": "Average density at 65% RH. Confirm surface grade, sheet format, orientation and actual thickness.",
-        "url": "https://www.metsagroup.com/contentassets/42b1c1d79c43410c8762dcd1c6cc31e1/metsa_wood_birch_plywood_product_datasheets_en.pdf"
+        "url": "https://www.metsagroup.com/contentassets/8a5519dc6e534fcfa99c06759fbb8bad/metsa_wood_birch_plywood_product_datasheets_en.pdf"
       },
       "grade": "Birch base plywood",
       "material_kind": "RIGID"
+    },
+    {
+      "id": "HETTICH_9290706",
+      "kind": "hardware",
+      "family": "dowel",
+      "interface": "edge_face",
+      "manufacturer": "Hettich",
+      "model": "9290706",
+      "specification": "Wooden dowel 8 x 30 mm",
+      "properties": {"diameter_mm": 8, "length_mm": 30},
+      "source": {
+        "publisher": "Hettich",
+        "locator": "Furniture fittings catalogue 2023, Wooden dowel, p. 218",
+        "accessed_on": "2026-12-23",
+        "applicability": "Nominal dimensions only. Qualify the bore, adhesive and fit with the actual batch.",
+        "url": "https://web.hettich.com/fileadmin/Company_website/HIN/Media/HIN_Hettich_Furniture_Fittings_Catalogue_2023.pdf#page=218"
+      }
+    },
+    {
+      "id": "HETTICH_0069241",
+      "kind": "hardware",
+      "family": "dowel",
+      "interface": "edge_face",
+      "manufacturer": "Hettich",
+      "model": "0069241",
+      "specification": "Wooden dowel 8 x 40 mm",
+      "properties": {"diameter_mm": 8, "length_mm": 40},
+      "source": {
+        "publisher": "Hettich",
+        "locator": "Furniture fittings catalogue 2023, Wooden dowel, p. 218",
+        "accessed_on": "2026-12-23",
+        "applicability": "Nominal dimensions only. Qualify the bore, adhesive and fit with the actual batch.",
+        "url": "https://web.hettich.com/fileadmin/Company_website/HIN/Media/HIN_Hettich_Furniture_Fittings_Catalogue_2023.pdf#page=218"
+      }
+    },
+    {
+      "id": "FISCHER_670657",
+      "kind": "hardware",
+      "family": "screw",
+      "interface": "edge_face",
+      "manufacturer": "fischer",
+      "model": "670657",
+      "specification": "PowerFast II CTP 4 x 50 BC 50 TX20",
+      "properties": {"diameter_mm": 4, "length_mm": 50, "head_mm": 8, "thread_mm": 30, "head_angle_deg": 90},
+      "source": {
+        "publisher": "fischer",
+        "locator": "Wood screws, FPF II CTP, article 670657, p. 28",
+        "accessed_on": "2026-12-23",
+        "applicability": "Nominal geometry and drive only. Verify edge applications, pilot holes and holding strength separately.",
+        "url": "https://www.fischer-international.com/-/media/fixing-systems/rebrush/fiint/service/informationmaterial/documents/catalogues/wood-screws.pdf#page=28"
+      }
     },
     {
       "id": "METSA_BIRCH_21",

@@ -299,13 +299,26 @@ async function auditProfilePage(page,row,index,assembly,delta,has,centers,OPS){
       has(j.id+j.hardware+a+sheet(a)+b+sheet(b)+xyz(j.point_mm)+number(j.axial_reserve_mm))
     }
   }else if(kind==='cells'){
-    for(const c of cells.slice(start,start+14))has(c.id+c.left+c.right+c.bottom+c.top+[c.span,c.height,c.front_mm,c.depth_mm,c.load_N,c.result.max_deflection_mm].map(number).join(''))
+    for(const c of cells.slice(start,start+14))has(c.id+c.left+c.right+c.bottom+c.top+[c.span,c.height,c.front_mm,c.depth_mm,c.load_N].map(number).join('')+c.support.axis+number(c.support.length)+number(c.result.max_deflection_mm))
     has(f.restraint);has(number(f.deflection_limit_mm))
   }else if(kind==='floor'){
     has(f.restraint);has('水平力'+number(f.push_N)+'N')
     for(const c of Object.values(assembly.floor))has(number(c.minimum_edge_distance_mm)+number(c.sliding_reserve_N))
+  }else if(kind==='supply'){
+    const {products,links,lot_thickness_mm}=assembly.supply
+    for(const p of products){
+      const count=p.family==='panel'?boards.length+'件':interfaces.filter(j=>links[j.hardware]===p.id).length
+      has(p.id+p.specification+count+p.source.accessed_on)
+      has(p.source.locator)
+    }
+    for(const [key,id] of Object.entries(links))has('接头表代号'+key+id)
+    has(lot_thickness_mm.join('至')+'mm')
   }else if(kind==='order'){
-    for(const id of row.parts)has(String(sequence.indexOf(id)+1)+id+sheet(id))
+    for(const id of row.parts){
+      const index=sequence.indexOf(id),step=assembly.path.steps[index]
+      has(String(index+1)+id+sheet(id)+step.direction+number(step.travel_mm))
+    }
+    if(assembly.path.driver_mm)has(assembly.path.tools.length+'处批头空间，包络宽×长'+assembly.path.driver_mm.join('×')+'mm')
     has(f.bonding);has(f.fixture)
   }else if(kind==='spec'){
     for(const [i,[id,s]] of Object.entries(f.hardware).entries()){

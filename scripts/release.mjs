@@ -62,10 +62,10 @@ export async function sourceFilter(root) {
         !['.codex-plugin'].includes(name))) return false
     const stat = await fs.lstat(source)
     if (stat.isSymbolicLink()) throw Error('Unexpected package symlink ' + file)
-    if (stat.isDirectory()) return !/^skills\/image2product\/scripts\/(?!native$|engineering$)/.test(file)
+    if (stat.isDirectory()) return !/^skills\/image2product\/scripts\/(?!native$|engineering$|i2p_domain$)/.test(file)
     if (file.startsWith('skills/image2product/scripts/')) {
       const rel=file.slice('skills/image2product/scripts/'.length)
-      if(!/^(?:native\/[\w.-]+|engineering\/(?:methods|knowledge)\.json|[\w-]+\.mjs|workspace\.html|tool_examples\.json|desktop\.lock\.json|engineering\.json)$/.test(rel))return false
+      if(!/^(?:native\/[\w.-]+|i2p_domain\/supply_catalog\.json|engineering\/(?:methods|knowledge)\.json|[\w-]+\.mjs|workspace\.html|tool_examples\.json|desktop\.lock\.json|engineering\.json)$/.test(rel))return false
     }
     return stat.isFile() && resources.test(name) && (!tracked || tracked.has(file))
   }

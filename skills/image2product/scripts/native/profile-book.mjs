@@ -12,7 +12,7 @@ const axes='XYZ'
 const partTitle=b=>b.id+'    '+b.role
 const front=b=>axes[b.u]+axes[b.v]
 const first=(list,id)=>list.find(p=>p.kind==='part'&&p.id===id).page
-const header={index:'图纸索引与加工基准',views:'正投影与装配定位',bom:'板件与下料明细',part:'零件轮廓与钻孔',points:'净轮廓坐标',pairs:'接头配对与定位',cells:'书格净空与静载复核',floor:'支承与空架稳定性',order:'装配顺序',spec:'连接剖面与工艺',check:'检验记录'}
+const header={index:'图纸索引与加工基准',views:'正投影与装配定位',bom:'板件与下料明细',part:'零件轮廓与钻孔',points:'净轮廓坐标',pairs:'接头配对与定位',cells:'书格净空与静载复核',floor:'支承与空架稳定性',supply:'材料与五金选型',order:'装配顺序',spec:'连接剖面与工艺',check:'检验记录'}
 function limits(boards){
   const lo=[0,1,2].map(k=>Math.min(...boards.map(b=>b.origin[k])))
   const hi=[0,1,2].map(k=>Math.max(...boards.map(b=>b.origin[k]+b.size[[b.u,b.v,b.i].indexOf(k)])))
@@ -31,7 +31,7 @@ function views({boards}){
     return {title:['正视 XZ','右视 YZ','俯视 XY'][i],x,y,polys}
   })}
 }
-export function pageMap({boards,interfaces,cells,sequence}){
+export function pageMap({boards,interfaces,cells,sequence,supply}){
   const pages=[]
   function add(kind,ids,extra={},connections=[]){
     pages.push({page:pages.length+1,kind,title:header[kind]+(extra.id?'    '+extra.id:''),parts:ids,connections,...extra})
@@ -48,6 +48,7 @@ export function pageMap({boards,interfaces,cells,sequence}){
   for(const [i,group] of chunks(interfaces,20).entries())add('pairs',[...new Set(group.flatMap(j=>j.parts))],{start:i*20},group.map(j=>j.id))
   for(const [i,group] of chunks(cells,14).entries())add('cells',[...new Set(group.flatMap(c=>[c.left,c.right,c.bottom,c.top]))],{start:i*14})
   add('floor',ids)
+  if(supply)add('supply',ids)
   for(const group of chunks(sequence,16))add('order',group)
   add('spec',ids);add('check',ids)
   check(pages.length<=96,'DRAWING_PAGE_LIMIT')
@@ -92,7 +93,7 @@ export async function caseBook({revision,assembly,delta}){
     await text('全局 X 向右    Y 向后    Z 向上    /    局部 U、V 取正向    /    不按图面缩放下料',18,9,9)
     await text('R'+revision+' / '+n+' of '+total,365,9)
     if(kind==='index'){
-      await table(18,237,[85,45],[['内容','页码'],...Object.keys(header).map(k=>[header[k],range(title(k))])],15,11)
+      await table(18,237,[85,45],[['内容','页码'],...Object.keys(header).filter(k=>title(k).length).map(k=>[header[k],range(title(k))])],15,11)
       const details=['外形 XYZ    '+size(span),'板件 '+boards.length+'    接头 '+interfaces.length+'    钻孔 '+boards.reduce((s,b)=>s+b.bores.length,0),
         '修订    '+delta,'全局最小点    '+point(lo),'材料    '+f.material,'表面    '+f.finish,'条件    '+f.conditions,'设计依据    '+f.basis,
         '安装约束    '+f.restraint,'下料前核对板厚、纹理、夹具和孔配合。','坐标表为净轮廓，按编号连接，末点闭合至首点。','曲线已按设计点列离散。不得自行删点或改为圆弧。']
@@ -154,10 +155,10 @@ export async function caseBook({revision,assembly,delta}){
       await table(18,240,[36,37,38,32,38,32,113,51],[['接头','五金','面件','首页','端件','首页','接合点 XYZ','最小轴向余量'],...rows],9.5)
       await text('每行一件。先按孔号查两侧加工页，再按接合点定位。轴向余量不代表连接强度。',18,28)
     }else if(kind==='cells'){
-      const rows=cells.slice(start,start+14).map(c=>[c.id,c.left,c.right,c.bottom,c.top,num(c.span),num(c.height),num(c.front_mm),num(c.depth_mm),num(c.load_N),num(c.result.max_deflection_mm)])
-      await table(18,239,[30,29,29,29,29,32,32,32,32,38,42],[['格号','左','右','底','顶','净宽','净高','起点 Y','核验深','均布 N','挠度 mm'],...rows],10)
+      const rows=cells.slice(start,start+14).map(c=>[c.id,c.left,c.right,c.bottom,c.top,num(c.span),num(c.height),num(c.front_mm),num(c.depth_mm),num(c.load_N),c.support.axis+' '+num(c.support.length),num(c.result.max_deflection_mm)])
+      await table(18,239,[28,25,25,25,25,32,32,32,32,34,42,42],[['格号','左','右','底','顶','净宽','净高','起点 Y','核验深','均布 N','简支轴及跨度','挠度 mm'],...rows],10)
       await text('板厚 '+num(f.thickness_mm)+'    密度 '+num(f.density_kg_m3)+' kg/m³    弹性模量 '+num(f.elastic_modulus_MPa)+' MPa    挠度限值 '+num(f.deflection_limit_mm)+' mm',18,71)
-      await text('按标注宽深的简支板段计自重与输入均布荷载。净高从底板上表面量至顶板下表面。',18,56)
+      await text('X 按净宽、Y 按前托中心至背板计算简支板段自重及均布荷载。螺钉组按理想支线估算，需复核局部受力。',18,56)
       await text('局部估算不覆盖悬挑、接头强度、冲击与现场锚固。安装条件须现场核实。',18,41)
       await text('固定    '+f.restraint,18,26)
     }else if(kind==='floor'){
@@ -170,14 +171,27 @@ export async function caseBook({revision,assembly,delta}){
       await text('按加工后板件质量与重心计算。仅考虑水平地面、全接触、空架静力，不计五金和锚固贡献。',18,72)
       await text('装载、攀爬、冲击、实际连接和墙体承载另行复核。',18,54)
       await text('安装要求    '+f.restraint,18,36)
+    }else if(kind==='supply'){
+      const {products,links,lot_thickness_mm:lot}=assembly.supply
+      const rows=products.map(p=>[p.id,p.specification,p.family==='panel'?boards.length+' 件':interfaces.filter(j=>links[j.hardware]===p.id).length,p.source.accessed_on])
+      await table(18,238,[82,164,49,85],[['目录编号','候选规格','用量','资料核对日'],...rows],14,11)
+      for(const [i,p] of products.entries())await text(p.id+'    '+p.source.locator,18,167-i*14,11)
+      const {properties:p}=products[0]
+      await text('桦木胶合板    目录厚度 '+p.min_thickness_mm+' 至 '+p.max_thickness_mm+' mm    设计筛选范围 '+lot.join(' 至 ')+' mm    平均密度 '+p.density_kg_m3+' kg/m³',18,112,12)
+      await text('到料核对厚度、幅面、等级、纹向和弹性模量。超出设计范围须复算，核对所有孔位与配合。',18,93,11)
+      await text('孔径、底孔和胶量为试配参数。用同批试件核对木榫插合、胶接、螺钉握持及边缘开裂。',18,76,11)
+      await text('现场核对防倾倒固定条件。目录公称尺寸不能证明接头强度。',18,59,11)
+      for(const [i,[k,id]] of Object.entries(links).entries())await text('接头表代号    '+k+'    '+id,18+i*185,35,11,180)
     }else if(kind==='order'){
       const placed=id=>sequence.indexOf(id)
       const rows=row.parts.map(id=>{
         const mates=[...new Set(interfaces.filter(j=>j.parts.includes(id)).flatMap(j=>j.parts.filter(k=>placed(k)<placed(id))))]
-        return [placed(id)+1,id,sheet(id),mates.join('  ')||'定位基准']
+        const step=assembly.path.steps[placed(id)]
+        return [placed(id)+1,id,sheet(id),step.direction,num(step.travel_mm),mates.join('  ')||'定位基准']
       })
-      await table(18,238,[31,42,40,262],[['步骤','板号','加工首页','与已定位板件配对，按接头表逐组核销'],...rows],10)
-      await text('此表为分组定位顺序。先无胶干装，检查插入路径、工具空间和夹紧条件，再按组拆装施胶。',18,52)
+      await table(18,238,[22,37,29,28,34,234],[['步骤','板号','加工首页','推入方向','行程 mm','已定位配对板件，按接头表逐组核销'],...rows],10)
+      const path=assembly.path
+      await text('BASE 为定位基准。按全局轴直线推入。'+(path.driver_mm?'已检查 '+path.tools.length+' 处批头空间，包络宽 × 长 '+path.driver_mm.join(' × ')+' mm。':'批头空间未核。')+'先无胶干装，核对夹紧及操作空间。',18,52)
       await text('定位    '+f.fixture+'    胶接    '+f.bonding,18,38)
       await text('固定后复测垂直度、净空、孔位与落地支承，未落实安装条件前不得加载。',18,25)
     }else if(kind==='spec'){

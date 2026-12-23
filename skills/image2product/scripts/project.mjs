@@ -70,6 +70,12 @@ export async function project(env,paths,name,args,signal){
     const root=paths.runs
     if(args.project_id==='recent')return {ok:true,projects:(await recent(root)).filter(r=>!search||r.brief.includes(search))}
     const head=await readHead(root,args.project_id)
+    if(args.rebuild&&(args.rebuild.preview_only!==undefined||args.rebuild.preview_sha256!==undefined)){
+      const {preview_only,preview_sha256,...rebuild}=args.rebuild
+      if(preview_only===true&&preview_sha256===undefined)return await mutate(root,{...args,rebuild},signal,{preview:true})
+      if(preview_only!==undefined||!/^[a-f0-9]{64}$/.test(preview_sha256))return failure('INVALID_PREVIEW')
+      return await mutate(root,{...args,rebuild},signal,{previewHash:preview_sha256})
+    }
     if(args.design_result||args.rebuild||args.restore_revision)return await mutate(root,args,signal)
     if(args.observation)return await observe(head,args)
     if(args.handoff)return await handoff(root,args)

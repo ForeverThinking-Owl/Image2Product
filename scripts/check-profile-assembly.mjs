@@ -5,7 +5,7 @@ import {join} from 'node:path'
 
 export async function profileTest({dir,start,edit,run,scope,ok,url,post,send,r,root}){
   const fabrication={scope:'PROFILE_ASSEMBLY',code:'TEST-FREE',date:'2026-12-23',thickness_mm:18,cut_tol_mm:.2,tol_mm:.03,min_web_mm:1,
-    material:'TEST',process:'CUT',grain:'U',finish:'TEST',fixture:'TEST',tool:'TEST',bonding:'TEST',inspection:'TEST',conditions:'TEST ONLY',
+    material:'METSA_BIRCH_18',process:'CUT',grain:'U',finish:'TEST',fixture:'TEST',tool:'TEST',bonding:'TEST',inspection:'TEST',conditions:'TEST ONLY',
     failure:'TEST',restraint:'TEST',basis:'SYNTHETIC',density_kg_m3:680,elastic_modulus_MPa:4200,deflection_limit_mm:4,stock_mm:[1200,650],
     push_N:5,friction:.4,margin_mm:5,hardware:{
       D:{kind:'dowel',diameter:5.8,length:30,face_dia:6,edge_dia:6,face_depth:11,edge_depth:21,exposure:10},
@@ -24,7 +24,48 @@ export async function profileTest({dir,start,edit,run,scope,ok,url,post,send,r,r
   }
   const openings=[{id:'C',left:'A',right:'B',bottom:'H',top:'T',front_mm:40,depth_mm:220,load_N:30}]
   const inputs={panels,joints,sequence:['H','A','B','T','P'],openings,mounts:{M:{part:'P',uv_mm:[275,250],diameter:9}}}
-  const setup={method:'profile.design',inputs,fabrication,locks:['outline:P','opening:C','width_mm']}
+  const selection={panel:'METSA_BIRCH_18',dowels:['HETTICH_0069241','HETTICH_9290706'],screw:'FISCHER_670657',diametral_clearance_mm:.2,glue_reserve_mm:2.5,driver_mm:[35,150]}
+  const {insertionPlan,adaptOpening}=await import(new URL('native/profile-plan.mjs',root))
+  const {profileAssembly}=await import(new URL('native/profile-assembly.mjs',root))
+  const stage=profileAssembly(inputs,fabrication)
+  const blocked=structuredClone(stage.boards)
+  const rear=blocked.find(p=>p.id==='P')
+  const obstruction=blocked.find(p=>p.id==='T')
+  // A fixed obstruction just beyond the screw heads prevents access from behind.
+  obstruction.origin=[0,330,0]
+  obstruction.size=[650,300,400]
+  assert.ok(rear.bores.some(h=>h.head))
+  assert.throws(()=>insertionPlan(blocked,inputs,selection.driver_mm,()=>1),/DRIVER_BLOCKED/)
+  const shelf={...horizontal,offset_mm:100}
+  const seat={normal:'Y',offset_mm:0,outline_mm:[[0,0],[650,0],[650,100],[0,100]]}
+  const prior={locks:[],protected:[],fabrication,assembly:{cells:[{...openings[0],height:182}]},
+    inputs:{panels:{...panels,H:shelf,F:seat},sequence:[...inputs.sequence,'F'],openings,joints:{...joints,
+      HF:{face:'H',edge:'F',along_mm:330,side:-1,hardware:'D'}}}}
+  const goal={opening:'C',increase_mm:30}
+  const proposal=adaptOpening(prior,goal)
+  assert.equal(proposal.inputs.panels.HM.offset_mm,70)
+  assert.equal(proposal.inputs.joints.HF.face,'HM')
+  assert.equal(proposal.inputs.joints.HA45.face,'HL')
+  assert.equal(proposal.inputs.joints.PH430.edge,'HM')
+  assert.deepEqual(proposal.inputs.panels.F.outline_mm.slice(4,6),[[590,70],[43,70]])
+  assert.equal(prior.inputs.panels.H.offset_mm,100)
+  const divided=structuredClone(proposal.inputs)
+  for(const id of ['A','B'])divided.panels[id].outline_mm=[[0,118],[300,118],[300,300],[0,300]]
+  divided.panels.F.role='BEARING'
+  for(const [id,x] of [['HL',25],['HR',620]]){
+    divided.joints[id+'F']={...divided.joints.HF,face:id,along_mm:x}
+    divided.joints['P'+id]={...divided.joints.PH430,edge:id,along_mm:x}
+  }
+  divided.sequence=['F','HL','HM','HR','A','B','T','P']
+  const cell=profileAssembly(divided,fabrication).cells[0]
+  assert.equal(cell.height,212)
+  assert.deepEqual(cell.support,{axis:'Y',length:291,width:547,bearings:['F','P']})
+  assert.equal(cell.args.span_mm,291)
+  delete divided.joints.PH430
+  assert.throws(()=>profileAssembly(divided,fabrication),/BEARING_PAIR_REQUIRED/)
+  delete prior.inputs.joints.PH430
+  assert.throws(()=>adaptOpening(prior,goal),/INSUFFICIENT_SEATING/)
+  const setup={method:'profile.design',inputs,fabrication,selection,locks:['outline:P','opening:C','width_mm']}
   const v=await start(setup)
   writeFileSync(join(v.folder,'design','panels.json'),JSON.stringify(setup))
   const invalidSource=await run({...scope(v),request_id:'source-pin',design_result:{
@@ -35,6 +76,23 @@ export async function profileTest({dir,start,edit,run,scope,ok,url,post,send,r,r
   assert.equal(original.ir.floor.result.status,'WITHIN_ASSUMPTIONS')
   assert.equal(v.openings[0].span,547)
   assert.equal(v.interfaces.length,12)
+  assert.equal(v.assembly_path.tools.length,4)
+  assert.equal(v.assembly_path.steps.flatMap(s=>s.joints).length,12)
+  assert.equal(v.supply.links.S,selection.screw)
+  assert.deepEqual(v.supply.lot_thickness_mm,[17.8,18.1])
+  assert.throws(()=>adaptOpening(original,{opening:'C',increase_mm:25}),/PROTECTED_DESIGN_CHANGED/)
+  assert.equal((await run({...scope(v),request_id:'noPreview',rebuild:{adapt:goal}})).error,'PREVIEW_REQUIRED')
+  const draft={...scope(v),request_id:'trial',rebuild:{changes:{},selection:{...selection,dowels:['HETTICH_9290706']}}}
+  const preview=ok(await run({...draft,rebuild:{...draft.rebuild,preview_only:true}}))
+  assert.equal(preview.supply.links.D,'HETTICH_9290706')
+  assert.match(preview.preview_sha256,/^[a-f0-9]{64}$/)
+  const tampered=await run({...draft,rebuild:{...draft.rebuild,selection,preview_sha256:preview.preview_sha256}})
+  assert.equal(tampered.error,'PREVIEW_CHANGED')
+  const wrongMaterial={...fabrication,material:'TEST'}
+  const mismatch=await run({...draft,rebuild:{changes:{},fabrication:wrongMaterial}})
+  assert.equal(mismatch.error,'REFRESH_MATERIAL_BASIS')
+  const bad=await run({...draft,rebuild:{changes:{},selection:{...selection,driver_mm:[4,20]}}})
+  assert.equal(bad.error,'PROCESS_LIMITS_REQUIRED')
   assert.equal(original.parts.P.drills[0].head,8)
   const delivery=async v=>{
     const {ticket,sha256,pages}=ok(await r.call('i2p_artifact',{...scope(v),request_id:'doc'+v.revision,method:'drawing.pdf',inputs:{scope:'PROFILE_ASSEMBLY'}}))
