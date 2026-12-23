@@ -1,8 +1,8 @@
-# Image2Project (DSH)
+# Image2Product (DSH)
 
 Generated from the shared root Skill and workflow.md. DSH uses native i2p_* tools, read_image and ask_user_question without CLI/MCP. Edit the shared source and run npm run sync:dsh-skill.
 
-# Image2Project
+# Image2Product
 
 The host interprets the reference, makes design decisions, and inspects the result. Use the local tools for repeatable checks, revision management, a shared workspace and drawing review. Never start a customer project for repository maintenance. Keep private images, conversations and credentials out of tool arguments.
 

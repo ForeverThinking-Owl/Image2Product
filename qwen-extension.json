@@ -1,10 +1,10 @@
 {
-  "name": "image2project",
+  "name": "image2product",
   "version": "0.73.0-rc.1",
   "mcpServers": {
-    "image2project": {
+    "image2product": {
       "command": "node",
-      "args": ["${extensionPath}/skills/image2project/scripts/image2project.mjs", "project-mcp"],
+      "args": ["${extensionPath}/skills/image2product/scripts/image2product.mjs", "project-mcp"],
       "timeout": 520000
     }
   }

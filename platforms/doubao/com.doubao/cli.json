@@ -1,18 +1,18 @@
 {
   "connectors": {
-    "image2project": {
+    "image2product": {
       "versionCheck": {
         "win32": [
-          "image2project --verify-client __VERSION__ __SHA256__"
+          "image2product --verify-client __VERSION__ __SHA256__"
         ],
         "darwin": [
-          "image2project --verify-client __VERSION__ __SHA256__"
+          "image2product --verify-client __VERSION__ __SHA256__"
         ],
         "linux": [
-          "image2project --verify-client __VERSION__ __SHA256__"
+          "image2product --verify-client __VERSION__ __SHA256__"
         ],
         "default": [
-          "image2project --verify-client __VERSION__ __SHA256__"
+          "image2product --verify-client __VERSION__ __SHA256__"
         ]
       }
     }

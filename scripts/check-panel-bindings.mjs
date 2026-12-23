@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {compute} from '../dist/image2project-plugin/skills/image2project/scripts/native/dispatch.mjs'
+import {compute} from '../dist/image2product-plugin/skills/image2product/scripts/native/dispatch.mjs'
 import assert from 'node:assert/strict'
 
 const report=[]

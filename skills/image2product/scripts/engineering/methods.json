@@ -58,7 +58,7 @@
       "Dimensions vary independently within symmetric limits.",
       "Simultaneous, nonnegative service forces. Explicit load paths only. No equilibrium, leverage, stiffness, redistribution or dynamic response."
     ],
-    "source": "Image2Project interface contract, docs/INDUSTRIES.md"
+    "source": "Image2Product interface contract, docs/INDUSTRIES.md"
   },
   "engineering.shelf_beam": {
     "inputs": [

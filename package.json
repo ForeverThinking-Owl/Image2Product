@@ -1,5 +1,5 @@
 {
-  "name": "image2project-agent",
+  "name": "image2product-agent",
   "version": "0.73.0-rc.1",
   "private": true,
   "type": "module",
@@ -15,7 +15,7 @@
     "image-to-3d"
   ],
   "bin": {
-    "image2project": "skills/image2project/scripts/image2project.mjs"
+    "image2product": "skills/image2product/scripts/image2product.mjs"
   },
   "pi": {
     "extensions": [
@@ -34,7 +34,7 @@
     "build:installer": "node scripts/package-local.mjs installer",
     "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
     "vendor:mcp": "node scripts/vendor-mcp.mjs",
-    "mcp:software": "node skills/image2project/scripts/software-mcp.mjs",
+    "mcp:software": "node skills/image2product/scripts/software-mcp.mjs",
     "build": "node scripts/build.mjs",
     "verify": "node scripts/build.mjs --verify",
     "version:check": "node scripts/version.mjs",

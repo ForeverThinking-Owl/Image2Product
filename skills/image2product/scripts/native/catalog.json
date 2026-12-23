@@ -3409,7 +3409,7 @@
         "fit_margin_mm": "mm",
         "reserve_N": "N"
       },
-      "source": "Image2Project interface contract, docs/INDUSTRIES.md",
+      "source": "Image2Product interface contract, docs/INDUSTRIES.md",
       "keywords": "joint fit"
     },
     "engineering.shelf_beam": {

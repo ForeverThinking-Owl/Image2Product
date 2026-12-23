@@ -6,7 +6,7 @@ This directory contains the DSH adapter source, not a standalone installation pa
 
 ~~~sh
 npm run build
-dsh plugin --profile desktop add ./dist/dsh-image2project
+dsh plugin --profile desktop add ./dist/dsh-image2product
 ~~~
 
 Requires DSH >=0.2.0 <0.4.0 and Node 24+. Use runsRoot to customize local storage.

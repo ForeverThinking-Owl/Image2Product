@@ -1,9 +1,9 @@
 ---
-name: image2project
-description: Use Image2Project for a standalone engineering calculation, a selected product image, a manufacturing brief, or an existing project when the user wants a design, engineering review, scoped revision, handoff, or plugin setup. Includes multilingual requests for photo-based design, panel furniture, production documents, model edits and engineering checks. Skip generic image descriptions, unrelated CAD questions and repository maintenance.
+name: image2product
+description: Use Image2Product for a standalone engineering calculation, a selected product image, a manufacturing brief, or an existing project when the user wants a design, engineering review, scoped revision, handoff, or plugin setup. Includes multilingual requests for photo-based design, panel furniture, production documents, model edits and engineering checks. Skip generic image descriptions, unrelated CAD questions and repository maintenance.
 ---
 
-# Image2Project
+# Image2Product
 
 The host interprets the reference, makes design decisions, and inspects the result. Use the local tools for repeatable checks, revision management, a shared workspace and drawing review. Never start a customer project for repository maintenance. Keep private images, conversations and credentials out of tool arguments.
 

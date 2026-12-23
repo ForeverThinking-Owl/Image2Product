@@ -1,11 +1,11 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
-    "image2project": {
+    "image2product": {
       "type": "stdio",
       "command": "node",
       "args": [
-        "${PLUGIN_ROOT}/skills/image2project/scripts/image2project.mjs",
+        "${PLUGIN_ROOT}/skills/image2product/scripts/image2product.mjs",
         "project-mcp"
       ]
     }

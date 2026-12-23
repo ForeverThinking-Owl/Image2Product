@@ -16,7 +16,7 @@ async function main() {
     return
   }
   if (command === '--help' || command === 'help') {
-    process.stdout.write('Image2Project\n  image2project --version\n  image2project doctor\n  image2project tools [list | describe METHOD]\n  image2project compute METHOD --input FILE\n  image2project call <i2p_tool> [--input <json-file|-> | --json <object>]\n  image2project workspace\n  image2project local [--open]\n  image2project project-check\n  image2project project --input <json-file|->\n  image2project project-mcp\n  image2project mcp-config [--project | --full]\n  image2project mcp [--full]\n')
+    process.stdout.write('Image2Product\n  image2product --version\n  image2product doctor\n  image2product tools [list | describe METHOD]\n  image2product compute METHOD --input FILE\n  image2product call <i2p_tool> [--input <json-file|-> | --json <object>]\n  image2product workspace\n  image2product local [--open]\n  image2product project-check\n  image2product project --input <json-file|->\n  image2product project-mcp\n  image2product mcp-config [--project | --full]\n  image2product mcp [--full]\n')
     return
   }
   if (command === '--version') { process.stdout.write(pluginVersion + '\n'); return }
@@ -91,7 +91,7 @@ async function main() {
   }
 }
 main().catch(error => {
-  if (['mcp','project-mcp'].includes(process.argv[2])) process.stderr.write('Image2Project: ' + (error?.message || error) + '\n')
+  if (['mcp','project-mcp'].includes(process.argv[2])) process.stderr.write('Image2Product: ' + (error?.message || error) + '\n')
   else print({ ok: false, error: error?.message || String(error) })
   process.exitCode = 1
 })

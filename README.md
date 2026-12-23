@@ -34,9 +34,9 @@ All 24 declared local checks passed and the delivered ZIP matched the verified c
 
 For a first try, use **WorkBuddy with DeepSeek on Windows x64**. For Codex and other clients, see [host setup](docs/PLATFORMS.md).
 
-1. Follow the [Windows setup guide](docs/INSTALL.md#windows-x64-preview). Use Node 24+ and verify the candidate digest before running `node Image2Project-G44.mjs --setup`.
+1. Follow the [Windows setup guide](docs/INSTALL.md#windows-x64-preview). Use Node 24+ and verify the candidate digest before running `node Image2Product-G44.mjs --setup`.
 2. Select WorkBuddy, review the connection request and reopen the host.
-3. In a new conversation, select the **Image2Project** skill. Ask your assistant to open the workspace and check solid modeling and drawing support.
+3. In a new conversation, select the **Image2Product** skill. Ask your assistant to open the workspace and check solid modeling and drawing support.
 
 ### Start a design project
 
@@ -117,9 +117,9 @@ Image2Product 是 Codex、WorkBuddy 等 Agent 的插件。发一张图，或说�
 
 首次体验建议使用 **Windows x64 上的 WorkBuddy + DeepSeek**。Codex 等其他客户端的接入方式见[宿主配置指南](docs/PLATFORMS.md)。
 
-1. 按[安装指南](docs/INSTALL.md#windows-x64-preview)核对候选包摘要。使用 Node 24 或更高版本运行 `node Image2Project-G44.mjs --setup`。
+1. 按[安装指南](docs/INSTALL.md#windows-x64-preview)核对候选包摘要。使用 Node 24 或更高版本运行 `node Image2Product-G44.mjs --setup`。
 2. 选择 WorkBuddy，核对连接授权提示，重新打开客户端。
-3. 新建对话，手动选择 **Image2Project** 技能，告诉助手「打开工作区，检查能否进行实体建模和出图」。
+3. 新建对话，手动选择 **Image2Product** 技能，告诉助手「打开工作区，检查能否进行实体建模和出图」。
 
 <a id="从图片到交付"></a>
 
@@ -221,6 +221,6 @@ The build includes client records and the offline viewer. The desktop build prod
 
 ### 开发与提交
 
-MVP 阶段直接提交到 `main`。本地 Codex 负责改代码和跑测试。云端负责研究、审核和复审，只修改文档和官网内容，区分已有证据与待本地验证的事项。同步时保留本地工作和未推送的提交。发版和部署需另行授权。 后续行业扩展留在 `codex/develop`。
+首个 MVP 的 36 项工程方法、Node 运行时、工作区直接修改和单份 PDF 交付都在 `main` 维护。新增的 19 项行业方法和后续试验留在 `codex/develop`。本地 Codex 负责改代码和跑测试。云端负责研究、审核和复审，只修改文档和官网内容，区分已有证据与待本地验证的事项。同步时保留本地工作和未推送的提交。发版和部署需另行授权。
 
 请先阅读[仓库约定](AGENTS.md)、[项目结构](docs/PROJECT-STRUCTURE.md)及[版本元数据](RELEASE.json)，区分插件版本、使用方锁定版本和实际安装版本。按[构建说明](#project-organization-and-packaging)准备离线查看器，执行版本、构建、校验与安装程序检查。发行前必须在无 Python 的环境验证构建、安装和实体回读。四套适配包位于 `dist/`，桌面归档位于 `build/`。原生 DSH 安装使用生成的目录。发布前按[发布检查](docs/PROJECT-STRUCTURE.md#release-verification)逐项验证。

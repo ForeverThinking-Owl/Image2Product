@@ -1,10 +1,10 @@
 {
   "mcpServers": {
-    "image2project-engineering": {
+    "image2product-engineering": {
       "type": "stdio",
       "command": "node",
       "args": [
-        "${REPOSITORY_ROOT}/skills/image2project/scripts/software-mcp.mjs"
+        "${REPOSITORY_ROOT}/skills/image2product/scripts/software-mcp.mjs"
       ]
     }
   }

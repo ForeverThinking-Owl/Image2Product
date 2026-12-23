@@ -1,3 +1,4 @@
+import {storeEntry} from '../local.mjs'
 import {implemented,dispatch} from './dispatch.mjs'
 import {createHash,randomUUID} from 'node:crypto'
 import {lstat,open,mkdir,mkdtemp,rename,rm,writeFile} from 'node:fs/promises'
@@ -8,7 +9,7 @@ const hash=data=>createHash('sha256').update(data).digest('hex')
 const canonical=v=>JSON.stringify(v,Array.isArray(v)?undefined:Object.keys(v).sort())
 const schema='i2p-open/1'
 const folders=['design','assets','outputs']
-const meta='.image2project'
+const meta='.image2product'
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
 const identity=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v)
 
@@ -35,7 +36,7 @@ const decode=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(byte
 export async function readHead(root,id){
   check(identity(id),'INVALID_PROJECT_ID')
   const folder=await directory(join(root,id))
-  const base=await directory(join(folder,meta))
+  const base=await directory((await storeEntry(folder)).file)
   const raw=await read(join(base,'project.json'),65536)
   const doc=decode(raw)
   check(doc.schema===schema&&doc.project_id===id&&Number.isInteger(doc.revision)&&doc.revision>=0&&doc.revision<=1000&&
@@ -116,8 +117,9 @@ async function create(root,id,args){
   return head
 }
 export async function openRequest(root,start,args){
-  const marker=await read(join(await directory(root),'.image2project-journal'),64)
-  check(marker.equals(Buffer.from('Image2Project/1\n')),'INVALID_PROJECT_STORE')
+  const {file,header}=await storeEntry(await directory(root),'-journal')
+  const marker=await read(file,64)
+  check(marker.equals(Buffer.from(header)),'INVALID_PROJECT_STORE')
   if(!start&&args.project_id==='environment'&&Object.keys(args).length===1){
     const probe=await mkdtemp(join(root,'.probe-'))
     try{await writeFile(join(probe,'probe'),'ok',{flag:'wx',mode:0o600})}
@@ -141,7 +143,7 @@ export async function openRequest(root,start,args){
     if(!identity(args.project_id)||!Object.keys(args).every(k=>['project_id','expected_revision','expected_revision_sha256','reply','request_id'].includes(k))||
       !['','resume','history','audit'].includes((args.reply??'').trim().toLowerCase()))return null
     const folder=join(root,args.project_id)
-    if(!(await stat(folder))?.isDirectory()||!await stat(join(folder,meta)))return null
+    if(!(await stat(folder))?.isDirectory()||!await stat((await storeEntry(folder)).file))return null
     head=await readHead(root,args.project_id)
   }
   if(args.reply?.trim().toLowerCase()==='audit')return snapshotAudit(root,head,args)

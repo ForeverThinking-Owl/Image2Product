@@ -11,7 +11,7 @@ import {clientFiles,desktop} from './client-files.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const dist=path.join(root,'dist'),work=path.join(root,'build')
-const folders=['image2project-plugin','image2project-skill','dsh-image2project','image2project-doubao']
+const folders=['image2product-plugin','image2product-skill','dsh-image2product','image2product-doubao']
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
 const stat=file=>fs.lstat(file).catch(e=>{if(e.code!=='ENOENT')throw e})
 const read=file=>fs.readFile(file,'utf8')

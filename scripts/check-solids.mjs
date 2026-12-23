@@ -1,8 +1,8 @@
-import {inspectSolids} from '../skills/image2project/scripts/native/solid.mjs'
+import {inspectSolids} from '../skills/image2product/scripts/native/solid.mjs'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
-const catalog=JSON.parse(readFileSync(new URL('../skills/image2project/scripts/tool_examples.json',import.meta.url)))
+const catalog=JSON.parse(readFileSync(new URL('../skills/image2product/scripts/tool_examples.json',import.meta.url)))
 const P={id:'P',size_mm:[100,80,18],origin_mm:[0,0,0]}
 const plain=await inspectSolids({parts:{P}})
 assert.ok(Math.abs(plain.report[0].read_mm3-144000)<1e-6)

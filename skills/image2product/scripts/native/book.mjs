@@ -44,7 +44,7 @@ export async function book(input,proof=true){
     const text=(str,x,y,size=11,max=192-x)=>label(page,str,x,y,size,max)
     const line=(x,y,a,b,t=.25)=>page.drawLine({start:{x:x*pt,y:y*pt},end:{x:a*pt,y:b*pt},thickness:t*pt})
     const rect=(x,y,w,h)=>{line(x,y,x+w,y);line(x+w,y,x+w,y+h);line(x+w,y+h,x,y+h);line(x,y+h,x,y)}
-    await text('Image2Project    /    '+plan.code+'    /    R'+revision,18,276,13,119)
+    await text('Image2Product    /    '+plan.code+'    /    R'+revision,18,276,13,119)
     await text(proof?'测试样张    禁止下料':'设计图纸    未授权生产',140,276,11)
     line(18,270,192,270,.5)
     await text('0'+n+'    '+headings[n-1],18,253,18)

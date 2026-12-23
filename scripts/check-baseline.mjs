@@ -4,7 +4,7 @@ import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 
-const examples = JSON.parse(readFileSync(new URL('../skills/image2project/scripts/tool_examples.json',import.meta.url)))
+const examples = JSON.parse(readFileSync(new URL('../skills/image2product/scripts/tool_examples.json',import.meta.url)))
 const views = ['parts','connections','assembly','materials','structure','cost','quality']
 const names = [...Object.keys(examples), ...views.map(v=>'panel.'+v)].sort()
 assert.equal(new Set(names).size,36)

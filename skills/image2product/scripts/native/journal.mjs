@@ -175,9 +175,9 @@ export async function mutate(root,a,signal,{preview=false,previewHash}={}){
     const history=await directory(join(base,'history'))
     const stage=await mkdtemp(join(history,'.write-'))
     try{
-      const previewPage=Buffer.from('<!doctype html><meta charset="utf-8"><title>Image2Project</title><p>Open this revision from the local Image2Project workspace.</p>')
+      const previewPage=Buffer.from('<!doctype html><meta charset="utf-8"><title>Image2Product</title><p>Open this revision from the local Image2Product workspace.</p>')
       const row={engine:'native/1',project_id:doc.project_id,revision:doc.revision+1,previous:doc.head,created:new Date().toISOString(),
-        method:data.method,tool:'Image2Project',unit:'m',model:'model.glb',source:'model.json',note:'',changes:diff,restored_from,
+        method:data.method,tool:'Image2Product',unit:'m',model:'model.glb',source:'model.json',note:'',changes:diff,restored_from,
         request_id:a.request_id,request_sha256:digest(a),files:{},preview_sha256:hash(previewPage),observed:{dimensions_mm:data.dimensions_mm}}
       for(const folder of ['assets','design','outputs'])await mkdir(join(stage,folder))
       for(const [key,value] of Object.entries(files)){

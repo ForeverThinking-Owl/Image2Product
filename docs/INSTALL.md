@@ -1,13 +1,13 @@
-# Image2Project desktop setup
+# Image2Product desktop setup
 
 ## Windows x64 preview
 
 Use the private candidate built for this OS and architecture. Verify the SHA-256 against the independent build receipt, extract the installer and use Node 24 or later. Run these commands only for an authorized local installation.
 
 ~~~sh
-node Image2Project-G44.mjs --verify
-node Image2Project-G44.mjs --detect
-node Image2Project-G44.mjs --setup
+node Image2Product-G44.mjs --verify
+node Image2Product-G44.mjs --detect
+node Image2Product-G44.mjs --setup
 ~~~
 
 ## Agent-assisted installation
@@ -17,6 +17,10 @@ Select a host with the user. Close the desktop host before changing its registra
 ## Independent upgrade
 
 Keep a verified earlier installer. Preserve the workspace and profile. Review managed settings, then reconnect with the desired compatible package. Conflicting custom settings require manual reconciliation. Use --disconnect and the host name to remove matching installer-managed entries only. For DeepSeek Harness use its own plugin manager. Keep project history and shared builds. Old runtime kits have no automatic migration guarantee.
+
+## Reconnecting after the rename
+
+New installations use Image2Product. The installer recognizes existing workspace markers and leaves historical snapshots unchanged. Reconnect only the chosen profile. Managed, unmodified WorkBuddy, Codex, Pi and Qwen entries can be replaced after validation. If both registrations exist, or a skill or entry has local changes, reconcile the conflict first. For DeepSeek Harness, remove the previous registration through its own plugin manager before adding the new package. To roll back across the rename, disconnect the current managed entry first and reconnect the verified prior build. Keep your original workspace path.
 
 ## Live session acceptance
 

@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 
 const home=await mkdtemp(join(tmpdir(),'i2p-stdio-'))
-const cli=fileURLToPath(new URL('../dist/image2project-plugin/skills/image2project/scripts/image2project.mjs',import.meta.url))
+const cli=fileURLToPath(new URL('../dist/image2product-plugin/skills/image2product/scripts/image2product.mjs',import.meta.url))
 const child=spawn(process.execPath,['--permission','--allow-worker','--allow-fs-read=*','--allow-fs-write='+home,'--no-warnings',cli,'mcp'],{
   windowsHide:true,stdio:['pipe','pipe','inherit'],cwd:home,
   env:{SystemRoot:process.env.SystemRoot,PATH:'',HOME:home,USERPROFILE:home,I2P_HOME:home,I2P_OFFLINE:'1',

@@ -97,7 +97,7 @@ export async function review(root,head,a){
   for(const [i,{k,lines}] of pages.entries()){
     const p=doc.addPage([210*pt,297*pt])
     const text=(s,x,y,size=10)=>label(p,s,x,y,size,193-x)
-    await text('Image2Project    /    '+rev+'    /    mm',17,277,12)
+    await text('Image2Product    /    '+rev+'    /    mm',17,277,12)
     await text('内部复核    禁止下料',145,277,11)
     await text('0'+(k+1)+'    '+headings[k],17,257,16)
     if(k===0){

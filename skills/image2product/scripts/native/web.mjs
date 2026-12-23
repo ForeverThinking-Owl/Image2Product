@@ -139,7 +139,7 @@ export async function launch(paths,web,open){
     }
   }
   const list=(await recent(runs)).map(p=>'<li>'+escape(p.brief)+' · R'+(p.revision??'?')+'</li>').join('')
-  await atomic(index,'<!doctype html><!-- workspace-v2 --><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Image2Project</title><h1>Image2Project</h1>'+
+  await atomic(index,'<!doctype html><!-- workspace-v2 --><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Image2Product</title><h1>Image2Product</h1>'+
     (url?'<a href="'+url+'" rel="noreferrer">Open workspace / 打开工作区</a>':'Read only / 只读')+'<ul>'+list+'</ul>')
   if(open&&process.platform==='win32'){
     const child=spawn('rundll32.exe',['url.dll,FileProtocolHandler',url||index],{windowsHide:true,stdio:'ignore'})

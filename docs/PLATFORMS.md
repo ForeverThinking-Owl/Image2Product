@@ -29,7 +29,7 @@ For [Pi](https://docs.pi.dev/latest/packages) and [DSH Desktop](https://github.c
 Register the portable package using the Pi package loader. It declares platforms/pi/index.mjs as the extension and includes the shared Skill.
 
 ~~~sh
-pi install /absolute/path/image2project-plugin
+pi install /absolute/path/image2product-plugin
 ~~~
 
 The standalone Skill with CLI access remains available as a fallback. See https://docs.pi.dev/latest/packages and https://docs.pi.dev/latest/extensions.
@@ -39,16 +39,16 @@ The standalone Skill with CLI access remains available as a fallback. See https:
 The installed portable plugin includes a local marketplace. Keep the marketplace path free of a hash character because clients can parse it as a Git reference.
 
 ~~~sh
-codex plugin marketplace add /absolute/path/image2project-plugin
-codex plugin add image2project@image2project-local
+codex plugin marketplace add /absolute/path/image2product-plugin
+codex plugin add image2product@image2product-local
 codex mcp list
 ~~~
 
 Alternatively register the MCP entry alone.
 ~~~sh
-codex mcp add image2project -- node /absolute/path/image2project-plugin/skills/image2project/scripts/image2project.mjs project-mcp
+codex mcp add image2product -- node /absolute/path/image2product-plugin/skills/image2product/scripts/image2product.mjs project-mcp
 ~~~
-The standalone skill can live at ~/.agents/skills/image2project. Cloud execution is not equivalent to local execution. https://developers.openai.com/plugins/build/plugins
+The standalone skill can live at ~/.agents/skills/image2product. Cloud execution is not equivalent to local execution. https://developers.openai.com/plugins/build/plugins
 
 ## Qwen Code
 
@@ -56,30 +56,30 @@ Use the installed portable folder with the Qwen Code extension loader. The root 
 
 ## WorkBuddy and QwenWork
 
-For WorkBuddy, prefer the workbuddy installer target. For manual access, import the standalone Skill folder using the desktop skill/extension interface. Add a local command connector using image2project mcp-config --project, or a CLI-enabled workspace. Do not overwrite unrelated MCP settings. Actual client behavior/permissions need on-device validation.
+For WorkBuddy, prefer the workbuddy installer target. For manual access, import the standalone Skill folder using the desktop skill/extension interface. Add a local command connector using image2product mcp-config --project, or a CLI-enabled workspace. Do not overwrite unrelated MCP settings. Actual client behavior/permissions need on-device validation.
 https://open.workbuddy.cn/docs/connector
 https://docs.qwenwork.cn/features/skills
 https://docs.qwenwork.cn/features/connectors
 
 ## Doubao
 
-Desktop technical preview. Verify the coordinated receipt, then install the built CLI from the matching release with `npm install --global --offline --ignore-scripts ./client/image2project-plugin` from the release directory. Keep that folder in place. Run `image2project local` and check that the catalog and a private draft work. The connector checks the installed script tree against the exact build version and digest. It never installs Git source or retrieves credentials. Desktop host import and store validation remain separate acceptance steps.
+Desktop technical preview. Verify the coordinated receipt, then install the built CLI from the matching release with `npm install --global --offline --ignore-scripts ./client/image2product-plugin` from the release directory. Keep that folder in place. Run `image2product local` and check that the catalog and a private draft work. The connector checks the installed script tree against the exact build version and digest. It never installs Git source or retrieves credentials. Desktop host import and store validation remain separate acceptance steps.
 https://open.doubao.com/document/plugin-docs-center/getting-started/what-is-plugin
 
 ## DeepSeek Harness
 
 ~~~sh
 npm run build
-dsh plugin --profile desktop add ./dist/dsh-image2project
+dsh plugin --profile desktop add ./dist/dsh-image2product
 ~~~
 DSH >=0.2.0 <0.4.0. The generated, self-contained package retains native registration, package identity and the generated shared Skill. Do not install the source-only `platforms/dsh/` directory as a standalone package. Desktop projects use the reviewed standard backend. Ordinary DeepSeek chat does not imply local execution. See [the DSH adapter README](../platforms/dsh/README.md).
 
 ## Build outputs
 
-Run npm run build. Output directories include image2project-plugin, image2project-skill, dsh-image2project and image2project-doubao. Install DSH from dist/dsh-image2project/. The Doubao package uses its desktop CLI connector. Keep credentials and run data out of the packages. These builds are for local testing.
+Run npm run build. Output directories include image2product-plugin, image2product-skill, dsh-image2product and image2product-doubao. Install DSH from dist/dsh-image2product/. The Doubao package uses its desktop CLI connector. Keep credentials and run data out of the packages. These builds are for local testing.
 
 ## Software MCP
 
-For the separate software server, replace `REPOSITORY_ROOT` in [software.json](../mcp/software.json) with the absolute checkout path or run `node skills/image2project/scripts/software-mcp.mjs`. Avoid duplicate registration. Confirm tool availability before use.
+For the separate software server, replace `REPOSITORY_ROOT` in [software.json](../mcp/software.json) with the absolute checkout path or run `node skills/image2product/scripts/software-mcp.mjs`. Avoid duplicate registration. Confirm tool availability before use.
 
 Use `i2p_connections_refresh` to inspect upstream metadata and local dependencies. Review license, permissions, schemas and real outputs before enabling third-party connections. The `npm run vendor:mcp -- freecad-mcp` and `blender-mcp` options check out reviewed commits without installation or activation. Keep them outside distributions.

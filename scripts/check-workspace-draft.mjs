@@ -4,7 +4,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createHash,randomUUID} from 'node:crypto'
 
-const root=new URL('../dist/image2project-plugin/skills/image2project/scripts/',import.meta.url)
+const root=new URL('../dist/image2product-plugin/skills/image2product/scripts/',import.meta.url)
 const {createRuntime}=await import(new URL('runtime.mjs',root))
 const {listen}=await import(new URL('native/web.mjs',root))
 const {readHead}=await import(new URL('native/store.mjs',root))

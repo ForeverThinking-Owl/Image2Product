@@ -2,7 +2,7 @@
 
 ## Entry points and recovery
 
-The CLI, software MCP and native adapters share skills/image2project/scripts/runtime.mjs. Read the [workflow](../skills/image2project/references/workflow.md) for supported requests. Start a workspace explicitly. The host supplies design choices and authorized static sources. Never execute a file from a project.
+The CLI, software MCP and native adapters share skills/image2product/scripts/runtime.mjs. Read the [workflow](../skills/image2product/references/workflow.md) for supported requests. Start a workspace explicitly. The host supplies design choices and authorized static sources. Never execute a file from a project.
 
 ## Local calculations
 

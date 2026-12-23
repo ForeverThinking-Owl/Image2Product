@@ -1,5 +1,5 @@
 {
-  "name": "dsh-image2project",
+  "name": "dsh-image2product",
   "version": "0.73.0-rc.1",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
   "type": "module",
@@ -23,7 +23,7 @@
   },
   "files": [
     "index.js",
-    "skills/image2project/scripts/",
+    "skills/image2product/scripts/",
     "platforms/dsh/index.js",
     "platforms/dsh/skill/",
     "cordis.patch.yml",

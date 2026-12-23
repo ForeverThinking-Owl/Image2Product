@@ -35,7 +35,7 @@ export async function pairBook({revision,pair,plan}){
     const text=(s,x,y,sz=10,max=192-x)=>label(page,s,x,y,sz,max)
     const line=(x,y,u,v)=>page.drawLine({start:{x:x*pt,y:y*pt},end:{x:u*pt,y:v*pt},thickness:.28*pt})
     const rect=(x,y,u,v)=>page.drawRectangle({x:x*pt,y:y*pt,width:u*pt,height:v*pt,borderWidth:.27*pt,borderColor:lib.rgb(0,0,0)})
-    await text('Image2Project    /    '+plan.code+'    /    R'+revision,18,276,12,118)
+    await text('Image2Product    /    '+plan.code+'    /    R'+revision,18,276,12,118)
     await text('设计图纸    未授权生产',140,276)
     line(18,270,192,270)
     await text(name,18,255,16)

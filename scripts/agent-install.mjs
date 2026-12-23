@@ -44,7 +44,7 @@ async function chooseHost(){
   if(!options.setup)return null
   const ui=createInterface({input:process.stdin,output:process.stderr})
   try{
-    console.error('Image2Project | Connect one agent')
+    console.error('Image2Product | Connect one agent')
     for(const [i,item] of choices.entries())console.error('  '+(i+1)+'  '+item.name+(item.profile?'  *':''))
     console.error('  0  Local workspace only')
     console.error('* Existing profile')
@@ -60,10 +60,13 @@ async function chooseHost(){
 
 async function bindProfile({host,target,server,plugin,check,launcher},locations){
   if(server)server.env.I2P_CONNECTOR=host
+  const {previous}=namespaces(),former=previous.toLowerCase()
+  let migrating=false
   const dir=path.dirname(target)
   if(host==='dsh'){
     const pkg=JSON.parse(await fs.readFile(target,'utf8'))
-    const current=pkg.dependencies?.['dsh-image2project']
+    if(pkg.dependencies?.['dsh-'+former])return {error:'CUSTOM_CONFIG'}
+    const current=pkg.dependencies?.['dsh-image2product']
     if(current&&path.resolve(dir,current.replace(/^(link:|file:)/,''))===locations.dsh)return {profile:'unchanged'}
     if(check)return {profile:'needs_setup'}
     if(!launcher)return {error:'DSH_CLI_MISSING'}
@@ -91,17 +94,21 @@ async function bindProfile({host,target,server,plugin,check,launcher},locations)
   if(remove&&(!state.entry||state.owner!==plugin))return {error:'CUSTOM_CONFIG'}
   let body
   if(host==='codex'){
-    const start='# Image2Project managed begin',end='# Image2Project managed end'
-    const block=remove?'':[start,'[mcp_servers.image2project]','command = '+JSON.stringify(server.command),
-      'args = '+JSON.stringify(server.args),'[mcp_servers.image2project.env]',
+    const start='# Image2Product managed begin',end='# Image2Product managed end'
+    const block=remove?'':[start,'[mcp_servers.image2product]','command = '+JSON.stringify(server.command),
+      'args = '+JSON.stringify(server.args),'[mcp_servers.image2product.env]',
       ...Object.entries(server.env).map(([k,v])=>k+' = '+JSON.stringify(v)),end].join('\n')
     const existing=raw??''
-    const a=existing.indexOf(start),b=existing.indexOf(end)
-    if((a===-1)!==(b===-1)||a!==-1&&(b<a||!state.entry||state.entry!==digest(existing.slice(a,b+end.length))))return {error:'CUSTOM_CONFIG'}
-    const rest=a<0?existing:existing.slice(0,a)+existing.slice(b+end.length)
-    if(/mcp_servers.*image2project/i.test(rest))return {error:'CUSTOM_CONFIG'}
+    const priorStart='# '+previous+' managed begin',priorEnd='# '+previous+' managed end'
+    const legacy=existing.includes(priorStart)
+    const a=existing.indexOf(legacy?priorStart:start),closing=legacy?priorEnd:end,b=existing.indexOf(closing)
+    if((a===-1)!==(b===-1)||a!==-1&&(b<a||!state.entry||state.entry!==digest(existing.slice(a,b+closing.length))))return {error:'CUSTOM_CONFIG'}
+    const rest=a<0?existing:existing.slice(0,a)+existing.slice(b+closing.length)
+    if(/mcp_servers.*image2product/i.test(rest)||rest.toLowerCase().split('\n').some(line=>line.includes('mcp_servers')&&line.includes(former)))return {error:'CUSTOM_CONFIG'}
     if(remove&&a<0)return {error:'CUSTOM_CONFIG'}
-    body=remove?rest:a<0?existing+'\n'+block+'\n':existing.slice(0,a)+block+existing.slice(b+end.length)
+    body=remove?rest:a<0?existing+'\n'+block+'\n':existing.slice(0,a)+block+existing.slice(b+closing.length)
+    // Remove the two separators inserted by this installer only for an intact final block.
+    if(remove&&existing[a-1]==='\n'&&existing.slice(b+closing.length)==='\n')body=existing.slice(0,a-1)
     state.entry=digest(block)
   }else{
     const doc=JSON.parse(raw??'{}')
@@ -109,8 +116,10 @@ async function bindProfile({host,target,server,plugin,check,launcher},locations)
     const value=host==='pi'?plugin:server
     if(host==='pi'){
       const packages=doc.packages??=[]
-      if(!Array.isArray(packages)||doc.mcpServers?.image2project)return {error:'CUSTOM_CONFIG'}
-      const i=packages.findIndex(k=>path.basename(typeof k==='string'?k:k.source??'')==='image2project-plugin')
+      if(!Array.isArray(packages)||doc.mcpServers?.[former]||doc.mcpServers?.image2product)return {error:'CUSTOM_CONFIG'}
+      const owned=k=>[former+'-plugin','image2product-plugin'].includes(path.basename(typeof k==='string'?k:k.source??''))
+      if(packages.filter(owned).length>1)return {error:'CUSTOM_CONFIG'}
+      const i=packages.findIndex(owned)
       if(i>=0&&digest(JSON.stringify(packages[i]))!==state.entry&&packages[i]!==plugin)return {error:'CUSTOM_CONFIG'}
       if(remove){
         if(i<0||digest(JSON.stringify(packages[i]))!==state.entry)return {error:'CUSTOM_CONFIG'}
@@ -119,11 +128,16 @@ async function bindProfile({host,target,server,plugin,check,launcher},locations)
     }else{
       const m=doc.mcpServers??={}
       if(typeof m!=='object'||Array.isArray(m))return {error:'CUSTOM_CONFIG'}
-      if(m.image2project&&digest(JSON.stringify(m.image2project))!==state.entry&&JSON.stringify(m.image2project)!==JSON.stringify(value))return {error:'CUSTOM_CONFIG'}
+      if(Object.hasOwn(m,former)){
+        if(remove||Object.hasOwn(m,'image2product')||digest(JSON.stringify(m[former]))!==state.entry)return {error:'CUSTOM_CONFIG'}
+        delete m[former]
+        migrating=true
+      }
+      if(m.image2product&&digest(JSON.stringify(m.image2product))!==state.entry&&JSON.stringify(m.image2product)!==JSON.stringify(value))return {error:'CUSTOM_CONFIG'}
       if(remove){
-        if(!m.image2project||digest(JSON.stringify(m.image2project))!==state.entry)return {error:'CUSTOM_CONFIG'}
-        delete m.image2project
-      }else m.image2project=value
+        if(!m.image2product||digest(JSON.stringify(m.image2product))!==state.entry)return {error:'CUSTOM_CONFIG'}
+        delete m.image2product
+      }else m.image2product=value
     }
     if(!remove)state.entry=digest(JSON.stringify(value))
     body=JSON.stringify(doc,null,2)+'\n'
@@ -131,13 +145,19 @@ async function bindProfile({host,target,server,plugin,check,launcher},locations)
   }
   if(host==='workbuddy'){
     for(const name of ['SKILL.md','references/workflow.md']){
-      const file=path.join(dir,'skills','image2project',name)
-      const old=await read(file),next=await read(path.join(plugin,'skills','image2project',name))
+      const prior=path.join(dir,'skills',former,name),content=await read(prior)
+      if(content!==null){
+        if(!migrating||!state.created?.includes(name)||digest(content)!==state[name])return {error:'CUSTOM_SKILL'}
+        jobs.push([prior,content,null])
+      }
+      const file=path.join(dir,'skills','image2product',name)
+      const old=await read(file),next=await read(path.join(plugin,'skills','image2product',name))
       if(remove){
         if(old!==null&&digest(old)!==state[name])return {error:'CUSTOM_SKILL'}
         if(old!==null&&state.created?.includes(name))jobs.push([file,old,null])
         continue
       }
+      if(migrating&&old!==null)return {error:'CUSTOM_SKILL'}
       if(old===null&&!(state.created??=[]).includes(name))state.created.push(name)
       if(old!==null&&old!==next&&digest(old)!==state[name])return {error:'CUSTOM_SKILL'}
       if(old!==next)jobs.push([file,old,next])
@@ -184,7 +204,7 @@ async function connect(host,locations,entry,env,check){
     return JSON.parse(r.stdout)
   }
   try{
-    const server=cli(['mcp-config','--project']).mcpServers.image2project
+    const server=cli(['mcp-config','--project']).mcpServers.image2product
     if(host==='workbuddy')server.args=[locations.launcher,path.basename(path.dirname(locations.plugin)),bundle.client,'project-mcp']
     const index=path.join(server.env.I2P_WORKSPACE,'index.html')
     const build=bundle.client.slice(0,12)
@@ -197,9 +217,9 @@ async function connect(host,locations,entry,env,check){
         DSH_CLI_MISSING:'Locate resources/runtime/cli/bin/dsh in the desktop application (dsh.cmd on Windows). Set I2P_DSH_CLI to its absolute path.',
         DSH_ADD_FAILED:'Fully exit Desktop. Check plugin compatibility and the profile lock before retrying.',
         DSH_VERIFY_FAILED:'Check the desktop plugin list before retrying. The installation could not be confirmed.',
-        CUSTOM_SKILL:'The existing Image2Project skill has local changes. Preserve it and reconcile SKILL.md and references/workflow.md before reconnecting.',
+        CUSTOM_SKILL:'The existing Image2Product skill has local changes. Preserve it and reconcile SKILL.md and references/workflow.md before reconnecting.',
         CUSTOM_BACKUP:'Preserve the edited .i2p-previous.bak separately before reconnecting.',
-        CUSTOM_CONFIG:'Existing custom configuration preserved. Review only the Image2Project entry.',
+        CUSTOM_CONFIG:'Existing custom configuration preserved. Review only the Image2Product entry.',
         CONFIG_CHANGED:'The host changed its settings. Close its settings editor and retry.'
       }[report.error]||'Review the reported stage and error. Do not replace the host configuration.'
       return report
@@ -227,7 +247,7 @@ async function connect(host,locations,entry,env,check){
       host==='pi'?'Use /reload in Pi.':host==='dsh'?'Reopen DeepSeek Harness Desktop.':
       'Allow the connector if prompted and reload the host.'
     report.next=!report.ok?'Run --connect '+host+' after authorization.':
-      report.disabled?'Enable Image2Project in the host if authorized.':
+      report.disabled?'Enable Image2Product in the host if authorized.':
       report.observed?.stage==='workspace'?'A previous workspace call was recorded. Verify access in this session.':
       step+' Call i2p_project_continue with only {"project_id":"workspace"}.'
 

@@ -5,14 +5,14 @@ import path from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
 import {createHash} from 'node:crypto'
 
-export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
+export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2product/scripts/desktop.lock.json',import.meta.url)))
 import {inventory} from './offline-assets.mjs'
 const programs = [
   'client-digest.mjs',
   'desktop.lock.json',
   'tool_examples.json',
   'engineering.json',
-  'image2project.mjs',
+  'image2product.mjs',
   'local.mjs',
   'mcp.mjs',
   'project.mjs',
@@ -54,19 +54,19 @@ const programs = [
 ]
 const instructions = ['SKILL.md','references/workflow.md']
 const under = (prefix, names) => names.map(name => prefix + name)
-const skill = 'skills/image2project/'
+const skill = 'skills/image2product/'
 const layouts = new Map([
-  ['image2project-plugin', {
+  ['image2product-plugin', {
 
     files:['.agents/plugins/marketplace.json','.codex-plugin/plugin.json',
       'LICENSE','THIRD-PARTY.txt','README.md','RELEASE.json','Start.cmd','Start.command','Start-Offline.cmd','Start-Offline.command','VERSION',
       'mcp/software.json','mcp.json','package.json','platforms/pi/index.mjs','plugin.json','qwen-extension.json',
       ...under(skill,instructions),...under(skill+'scripts/',programs)]
   }],
-  ['image2project-skill',{files:['LICENSE',...instructions,...under('scripts/',programs)]}],
-  ['dsh-image2project',{files:['LICENSE','THIRD-PARTY.txt','README.md','cordis.patch.yml','package.json','index.js',
-    'platforms/dsh/index.js','platforms/dsh/skill/image2project.md',...under(skill+'scripts/',programs)]}],
-  ['image2project-doubao',{files:['LICENSE','plugin.json','com.doubao/cli.json',...under(skill,instructions)]}]
+  ['image2product-skill',{files:['LICENSE',...instructions,...under('scripts/',programs)]}],
+  ['dsh-image2product',{files:['LICENSE','THIRD-PARTY.txt','README.md','cordis.patch.yml','package.json','index.js',
+    'platforms/dsh/index.js','platforms/dsh/skill/image2product.md',...under(skill+'scripts/',programs)]}],
+  ['image2product-doubao',{files:['LICENSE','plugin.json','com.doubao/cli.json',...under(skill,instructions)]}]
 ])
 
 export async function clientFiles(folder,previous) {
@@ -82,11 +82,11 @@ export async function clientFiles(folder,previous) {
     for (const entry of await fs.readdir(path.join(folder,prefix),{withFileTypes:true})) {
       const name = prefix + entry.name
       if (entry.isDirectory()) {
-        if(!names.some(file=>file.startsWith(name+'/')) && !(!previous && name==='docs' && path.basename(folder)==='image2project-plugin'))throw Error('Unexpected client directory: '+name)
+        if(!names.some(file=>file.startsWith(name+'/')) && !(!previous && name==='docs' && path.basename(folder)==='image2product-plugin'))throw Error('Unexpected client directory: '+name)
         await visit(name+'/')
         continue
       }
-      const guide = !previous && path.basename(folder)==='image2project-plugin' && name==='docs/LOCAL-RUNTIME.md'
+      const guide = !previous && path.basename(folder)==='image2product-plugin' && name==='docs/LOCAL-RUNTIME.md'
       if (!entry.isFile() || (!expected.delete(name) && !guide)) throw Error('Unexpected client file: '+name)
       files.push(name)
       if(previous)continue

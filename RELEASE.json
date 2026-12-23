@@ -5,7 +5,7 @@
   "default_access": {"mode": "local", "workspace": "local", "engineering_parameters": "local", "project_upload": false, "paid_services": false},
   "calculations": {
     "format": "i2p-local-evidence/1",
-    "lock": "skills/image2project/scripts/desktop.lock.json"
+    "lock": "skills/image2product/scripts/desktop.lock.json"
   },
   "tools": 8,
   "software_tools": 7,

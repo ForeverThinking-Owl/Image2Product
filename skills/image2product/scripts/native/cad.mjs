@@ -17,7 +17,7 @@ export function bounds(values){
   return [...lo,...hi]
 }
 export function glb(triangles){
-  const doc={asset:{version:'2.0',generator:'Image2Project'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],accessors:[],bufferViews:[]}
+  const doc={asset:{version:'2.0',generator:'Image2Product'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],accessors:[],bufferViews:[]}
   const blocks=[]
   let byteOffset=0
   for(const [name,coords] of Object.entries(triangles)){

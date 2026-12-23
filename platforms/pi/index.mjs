@@ -1,8 +1,8 @@
 // Pi tool bridge. Use the same validated schemas, cancellation and storage as MCP.
-import {nativeEnv} from '../../skills/image2project/scripts/local.mjs'
-import {createRuntime,pluginEnv} from '../../skills/image2project/scripts/runtime.mjs'
+import {nativeEnv} from '../../skills/image2product/scripts/local.mjs'
+import {createRuntime,pluginEnv} from '../../skills/image2product/scripts/runtime.mjs'
 
-export default async function image2project(pi) {
+export default async function image2product(pi) {
   const runtime=await createRuntime({env:pluginEnv(nativeEnv()),native:'pi'})
   for (const tool of runtime.list()) {
     pi.registerTool({

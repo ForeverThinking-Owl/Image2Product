@@ -6,10 +6,10 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {vendor} from './offline-assets.mjs'
-import {clientDigest} from '../skills/image2project/scripts/client-digest.mjs'
+import {clientDigest} from '../skills/image2product/scripts/client-digest.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export async function buildPackages(dist) {
-  const skill = path.join(root, 'skills', 'image2project')
+  const skill = path.join(root, 'skills', 'image2product')
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'))
   const version = manifest.version
   const writeJSON = (file, value) => fs.writeFile(file, JSON.stringify(value, null, 2) + '\n')
@@ -31,7 +31,7 @@ export async function buildPackages(dist) {
     await writeViewer(path.join(target,'scripts'))
     await vendor(path.join(target,'scripts'))
   }
-  const portable = await fresh('image2project-plugin')
+  const portable = await fresh('image2product-plugin')
   for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.codex-plugin','LICENSE','mcp/software.json','VERSION']) {
     await copy(path.join(root, entry), path.join(portable, entry))
   }
@@ -46,7 +46,7 @@ export async function buildPackages(dist) {
   // Keep source maintenance instructions and service deployment guidance out of host prompts.
   await copy(path.join(root,'docs/WORKSPACE.md'),path.join(portable,'README.md'))
   await copy(path.join(root,'docs/LOCAL-RUNTIME.md'),path.join(portable,'docs/LOCAL-RUNTIME.md'))
-  await copySkill(path.join(portable, 'skills', 'image2project'))
+  await copySkill(path.join(portable, 'skills', 'image2product'))
   await copy(path.join(root,'platforms','pi'),path.join(portable,'platforms','pi'))
   await writeJSON(path.join(portable,'package.json'),{name:manifest.name,version,type:'module',private:true,
     license:manifest.license,keywords:['pi-package'],engines:manifest.engines,pi:manifest.pi,bin:manifest.bin})
@@ -59,15 +59,15 @@ export async function buildPackages(dist) {
     const name=offline?'Start-Offline':'Start'
     await fs.writeFile(path.join(portable,name+'.command'),
       '#!/bin/sh\ncd "$(dirname "$0")" || exit 1\n'+(offline?'export I2P_OFFLINE=1\n':'')+
-      'exec node skills/image2project/scripts/image2project.mjs local --open\n',{mode:0o755})
+      'exec node skills/image2product/scripts/image2product.mjs local --open\n',{mode:0o755})
     await fs.writeFile(path.join(portable,name+'.cmd'),
       '@echo off\r\nsetlocal\r\n'+(offline?'set "I2P_OFFLINE=1"\r\n':'')+
-      'node "%~dp0skills\\image2project\\scripts\\image2project.mjs" local --open\r\nif errorlevel 1 pause\r\n')
+      'node "%~dp0skills\\image2product\\scripts\\image2product.mjs" local --open\r\nif errorlevel 1 pause\r\n')
   }
-  const standalone = await fresh('image2project-skill')
+  const standalone = await fresh('image2product-skill')
   await copySkill(standalone)
   // DSH is a self-contained npm package using the same desktop transport.
-  const dsh = await fresh('dsh-image2project')
+  const dsh = await fresh('dsh-image2product')
 
   const notice = await fs.readFile(path.join(root,'node_modules/three/LICENSE'),'utf8')
   for (const dir of [portable,dsh]) {
@@ -79,7 +79,7 @@ export async function buildPackages(dist) {
   for (const entry of ['index.js','skill']) {
     await copy(path.join(dshSource,entry),path.join(dshAdapter,entry))
   }
-  const scripts=path.join(dsh,'skills/image2project/scripts')
+  const scripts=path.join(dsh,'skills/image2product/scripts')
   await copy(path.join(skill,'scripts'),scripts)
   await writeViewer(scripts)
   await vendor(scripts)
@@ -87,15 +87,15 @@ export async function buildPackages(dist) {
   await writeJSON(path.join(dsh,'package.json'),dshManifest)
   for (const entry of ['README.md','cordis.patch.yml']) await copy(path.join(dshSource,entry),path.join(dsh,entry))
   await fs.writeFile(path.join(dsh,'index.js'),"export * from './platforms/dsh/index.js'\n")
-  const doubao = await fresh('image2project-doubao')
+  const doubao = await fresh('image2product-doubao')
   await copy(path.join(root,'platforms','doubao','plugin.json'), path.join(doubao,'plugin.json'))
   await fs.mkdir(path.join(doubao,'com.doubao'))
-  const cli={version,sha256:await clientDigest(path.join(portable,'skills/image2project/scripts'))}
+  const cli={version,sha256:await clientDigest(path.join(portable,'skills/image2product/scripts'))}
   const cliTemplate = await fs.readFile(path.join(root,'platforms','doubao','com.doubao','cli.json'),'utf8')
   await writeJSON(path.join(doubao,'com.doubao','cli.json'), JSON.parse(cliTemplate.replaceAll('__VERSION__',version).replaceAll('__SHA256__',cli.sha256)))
   // Doubao's connector launches the installed CLI, so no stdio MCP config is
   // included and no private runtime source is uploaded in its plugin folder.
-  const guide = path.join(doubao,'skills','image2project')
+  const guide = path.join(doubao,'skills','image2product')
   await fs.mkdir(path.join(guide,'references'),{recursive:true})
   for (const file of ['SKILL.md','references/workflow.md']) {
     await copy(path.join(skill,file),path.join(guide,file))

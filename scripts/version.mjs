@@ -12,7 +12,7 @@ const version=(await read(path.join(root,'VERSION'))).trim()
 const metadata=async name=>JSON.parse(await read(path.join(root,name)))
 const release=await metadata('RELEASE.json')
 const manifest=await metadata('package.json')
-const lockFile='skills/image2project/scripts/desktop.lock.json'
+const lockFile='skills/image2product/scripts/desktop.lock.json'
 if(release.calculations.lock!==lockFile)throw Error('Unexpected desktop lock path')
 const {calculations}=await metadata(lockFile)
 if(calculations.format!=='i2p-local-evidence/1' || calculations.format!==release.calculations.format ||
@@ -44,8 +44,8 @@ for(const file of ['package.json','RELEASE.json','plugin.json','.claude-plugin/p
   'platforms/dsh/package.json','platforms/doubao/plugin.json'])await plan(file,/("version":\s*")([^"]+)/)
 const channel=v=>v.split('-')[1]?.split('.')[0]??'stable'
 await plan('RELEASE.json',/("channel":\s*")([^"]+)/,channel(version),channel(set??version))
-await plan('skills/image2project/scripts/runtime.mjs',/(export const pluginVersion=')([^']+)/)
-await plan('skills/image2project/scripts/workspace.html',/(<small>G44 \/ )([^<]+)/)
+await plan('skills/image2product/scripts/runtime.mjs',/(export const pluginVersion=')([^']+)/)
+await plan('skills/image2product/scripts/workspace.html',/(<small>G44 \/ )([^<]+)/)
 for(const name of ['README.md','docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md','docs/PLATFORMS.md','platforms/dsh/README.md']){
   await plan(name,/()(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)/)
 }

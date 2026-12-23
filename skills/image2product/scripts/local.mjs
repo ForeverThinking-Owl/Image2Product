@@ -11,7 +11,7 @@ import {randomUUID,createHash} from 'node:crypto'
 export function configuration(runtime,script,project) {
   const env={I2P_HOME:runtime.home,I2P_RUNS_ROOT:runtime.runsRoot,I2P_WORKSPACE:runtime.workspaceRoot}
   for (const key of ['I2P_LOCAL_WEB','I2P_OFFLINE']) if(process.env[key]) env[key]=process.env[key]
-  return {mcpServers:{image2project:{command:process.execPath,args:[script,...(project?['project-mcp']:['mcp','--full'])],env}}}
+  return {mcpServers:{image2product:{command:process.execPath,args:[script,...(project?['project-mcp']:['mcp','--full'])],env}}}
 }
 
 const stat=file=>fs.lstat(file).catch(error=>{if(error.code!=='ENOENT')throw error})
@@ -49,6 +49,22 @@ export function observer(config,host){
   }
 }
 
+// Only use the first namespace when an existing v1 store or a managed profile proves ownership.
+export function namespaces(){
+  const family='Image2'
+  return {current:family+'Product',previous:family+'Project'}
+}
+export async function storeEntry(dir,suffix=''){
+  const {current,previous}=namespaces()
+  const entry=name=>path.join(dir,'.'+name.toLowerCase()+suffix)
+  const now=entry(current),prior=entry(previous)
+  if(await stat(prior)){
+    if(await stat(now))throw Error('Ambiguous project storage')
+    return {file:prior,header:previous+'/1\n'}
+  }
+  return {file:now,header:current+'/1\n'}
+}
+
 // Also embedded verbatim in the standalone installer. No dependency on cwd.
 export function installation(env,profile,paths,io,create){
   const windows=paths.sep==='\\'
@@ -58,15 +74,26 @@ export function installation(env,profile,paths,io,create){
     }
   }
   const join=paths.join
-  const visible=join(profile,'Image2Project')
+  const {current,previous}=namespaces()
+  function location(parent){
+    const present=join(parent,current),prior=join(parent,previous)
+    if(env.I2P_HOME||io.existsSync(present))return present
+    try{
+      const dir=join(prior,'Workspace'),marker=join(dir,'.'+previous.toLowerCase()+'-workspace')
+      if(io.existsSync(marker)&&io.lstatSync(prior).isDirectory()&&io.lstatSync(dir).isDirectory()
+        &&io.lstatSync(marker).isFile()&&io.readFileSync(marker,'utf8')===previous+'/1\n')return prior
+    }catch{/* An inaccessible profile is never adopted. */}
+    return present
+  }
+  const visible=location(profile)
   const has=(dir,file)=>io.existsSync(join(dir,file))
   let home=env.I2P_HOME||visible
   // Reuse a profile installation even if a D: drive is added later.
   if(windows&&!env.I2P_HOME&&!has(visible,'Workspace')&&!has(visible,'Runtime')){
-    const drive='D:\\Image2Project'
+    const drive=location('D:\\')
     // Never adopt another account's shared drive workspace. The exclusive
     // marker also tests actual write access on Windows, where W_OK is insufficient.
-    const owner=join(drive,'.image2project-profile')
+    const owner=join(drive,'.'+paths.basename(drive).toLowerCase()+'-profile')
     const tag=createHash('sha256').update(profile.toLowerCase()).digest('hex')
     if(io.existsSync('D:\\')){
       try{
@@ -104,7 +131,7 @@ export function localPaths(env=process.env,create=false){
 
 // Refresh only our unmodified installer output. Leave custom files out of the viewer.
 async function installConfig(runtime,config){
-  const file=path.join(runtime.paths.config,'image2project.mcp.json')
+  const file=path.join(runtime.paths.config,'image2product.mcp.json')
   const receipt=file+'.sha256'
   const body=JSON.stringify(config,null,2)+'\n'
   const info=await stat(file)
@@ -127,14 +154,14 @@ async function folder(dir){
   await fs.mkdir(dir,{recursive:true,mode:0o700})
   if(!(await fs.lstat(dir)).isDirectory())throw Error('Use a dedicated workspace directory')
   // Never replace an unrelated index in a pre-existing folder.
-  const marker=path.join(dir,'.image2project-workspace')
+  const {file:marker,header}=await storeEntry(dir,'-workspace')
   if(!await stat(marker)){
     for(const file of ['index.html','.local-session','.viewer.lock','.workspace-session','.workspace.lock']){
       if(await stat(path.join(dir,file)))throw Error('Choose an empty workspace')
     }
-    await fs.writeFile(marker,'Image2Project/1\n',{flag:'wx',mode:0o600}).catch(e=>{if(e.code!=='EEXIST')throw e})
+    await fs.writeFile(marker,header,{flag:'wx',mode:0o600}).catch(e=>{if(e.code!=='EEXIST')throw e})
   }
-  if(!(await fs.lstat(marker)).isFile()||await fs.readFile(marker,'utf8')!=='Image2Project/1\n')throw Error('Invalid workspace')
+  if(!(await fs.lstat(marker)).isFile()||await fs.readFile(marker,'utf8')!==header)throw Error('Invalid workspace')
 }
 
 export async function prepareWorkspace({home,dir,runs,runtime,config,resources,knowledge}){
@@ -145,13 +172,13 @@ export async function prepareWorkspace({home,dir,runs,runtime,config,resources,k
     await fs.mkdir(target,{recursive:true,mode:0o700})
     if(!(await fs.lstat(target)).isDirectory())throw Error('Use real directories for projects and documents')
   }
-  const marker=path.join(runs,'.image2project-journal')
+  const {file:marker,header}=await storeEntry(runs,'-journal')
   const entries=await fs.readdir(runs)
   if(entries.length && !entries.includes(path.basename(marker)))throw Error('Choose an empty dedicated project store')
   if(!entries.length){
-    await fs.writeFile(marker,'Image2Project/1\n',{flag:'wx',mode:0o600}).catch(e=>{if(e.code!=='EEXIST')throw e})
+    await fs.writeFile(marker,header,{flag:'wx',mode:0o600}).catch(e=>{if(e.code!=='EEXIST')throw e})
   }
-  if(!(await fs.lstat(marker)).isFile() || await fs.readFile(marker,'utf8')!=='Image2Project/1\n')throw Error('Invalid project store')
+  if(!(await fs.lstat(marker)).isFile() || await fs.readFile(marker,'utf8')!==header)throw Error('Invalid project store')
 }
 
 export async function refresh(paths,root,web,open=false){
@@ -173,7 +200,7 @@ export async function workspaceAccess(view){
       return 'Double-click this file to start or reopen the local Web workspace in your default browser: '+launcher
     }
   }
-  return index+' For the live workspace, run image2project local --open with the same workspace settings.'
+  return index+' For the live workspace, run image2product local --open with the same workspace settings.'
 }
 
 export async function localHome(runtime,config,open){

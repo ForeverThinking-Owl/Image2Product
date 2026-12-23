@@ -71,7 +71,7 @@ export async function proofSheets({revision,parts,book=false,proof=true,number=4
     const ratio=[1,2,5,10,20,50,100].find(n=>w/n<=150&&h/n<=102)
     requireValue(ratio,'SHEET_TOO_LARGE')
     const x=32,y=146
-    await text('Image2Project   /   '+id+'   /   R'+revision,18,276,14)
+    await text('Image2Product   /   '+id+'   /   R'+revision,18,276,14)
     await text(proof?'测试样张    禁止下料':'设计图纸    未授权生产',140,276,11,55)
     line(18,270,192,270,.5)
     await text(face+' 面正视    板厚 '+mm(d)+' ±'+mm(dt)+' mm    比例 1:'+ratio+'    数值单位 mm',18,260)

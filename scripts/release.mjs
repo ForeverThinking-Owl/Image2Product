@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { createRuntime } from '../skills/image2project/scripts/runtime.mjs'
+import { createRuntime } from '../skills/image2product/scripts/runtime.mjs'
 
 export async function verifyRelease(root, version) {
   const read = file => fs.readFile(path.join(root, file), 'utf8')
@@ -62,9 +62,9 @@ export async function sourceFilter(root) {
         !['.codex-plugin'].includes(name))) return false
     const stat = await fs.lstat(source)
     if (stat.isSymbolicLink()) throw Error('Unexpected package symlink ' + file)
-    if (stat.isDirectory()) return !/^skills\/image2project\/scripts\/(?!native$|engineering$)/.test(file)
-    if (file.startsWith('skills/image2project/scripts/')) {
-      const rel=file.slice('skills/image2project/scripts/'.length)
+    if (stat.isDirectory()) return !/^skills\/image2product\/scripts\/(?!native$|engineering$)/.test(file)
+    if (file.startsWith('skills/image2product/scripts/')) {
+      const rel=file.slice('skills/image2product/scripts/'.length)
       if(!/^(?:native\/[\w.-]+|engineering\/(?:methods|knowledge)\.json|[\w-]+\.mjs|workspace\.html|tool_examples\.json|desktop\.lock\.json|engineering\.json)$/.test(rel))return false
     }
     return stat.isFile() && resources.test(name) && (!tracked || tracked.has(file))

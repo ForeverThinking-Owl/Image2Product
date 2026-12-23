@@ -3,7 +3,7 @@ import {readdir,readFile,writeFile,cp,mkdtemp,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createHash} from 'node:crypto'
-import {openRequest,readHead} from '../dist/image2project-plugin/skills/image2project/scripts/native/store.mjs'
+import {openRequest,readHead} from '../dist/image2product-plugin/skills/image2product/scripts/native/store.mjs'
 
 const original=join(process.argv[2],'old-project')
 const id=(await readdir(original)).find(x=>/^[a-f0-9]{32}$/.test(x))

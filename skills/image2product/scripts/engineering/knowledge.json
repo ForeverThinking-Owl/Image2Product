@@ -254,7 +254,7 @@
       "algorithms": [
         "engineering.interface_envelope"
       ],
-      "source": "Image2Project interface contract, docs/INDUSTRIES.md"
+      "source": "Image2Product interface contract, docs/INDUSTRIES.md"
     },
     {
       "id": "model.layered_assembly",

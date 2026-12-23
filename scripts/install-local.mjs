@@ -18,11 +18,11 @@ if(Object.keys(options).filter(k=>k!=='no-open').length>1)throw Error('Choose on
 const digest=data=>createHash('sha256').update(data).digest('hex')
 if(!/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(bundle.version))throw Error('Invalid version')
 for(const [rel,id] of Object.entries(bundle.files)){
-  if(!/^(image2project-plugin|dsh-image2project)\/[a-zA-Z0-9._/-]+$/.test(rel)||
+  if(!/^(image2product-plugin|dsh-image2product)\/[a-zA-Z0-9._/-]+$/.test(rel)||
      rel.split('/').some(part=>!part||part==='.'||part==='..'))throw Error('Invalid package path')
   if(!/^[a-f0-9]{64}$/.test(id)||digest(Buffer.from(bundle.blobs[id],'base64'))!==id)throw Error('Invalid blob: '+rel)
 }
-for(const name of ['image2project-plugin','dsh-image2project']){
+for(const name of ['image2product-plugin','dsh-image2product']){
   const id=bundle.files[name+'/package.json']
   if(JSON.parse(Buffer.from(bundle.blobs[id],'base64')).version!==bundle.version)throw Error('Version mismatch')
 }
@@ -30,6 +30,7 @@ if(options.verify||options.version){
   console.log(options.version?bundle.version:JSON.stringify({version:bundle.version,files:Object.keys(bundle.files).length,verified:true}))
   process.exit(0)
 }
+const namespaces=/*NAMESPACES*/null
 const installation=/*INSTALLATION*/null
 /*HOSTS*/
 const target=await chooseHost()
@@ -56,7 +57,7 @@ try{
     const file=path.join(tmp||root,rel)
     if(tmp){
       await fs.mkdir(path.dirname(file),{recursive:true,mode:0o700})
-      await fs.writeFile(file,Buffer.from(bundle.blobs[id],'base64'),{flag:'wx',mode:/(\.command|image2project\.mjs)$/.test(file)?0o700:0o600})
+      await fs.writeFile(file,Buffer.from(bundle.blobs[id],'base64'),{flag:'wx',mode:/(\.command|image2product\.mjs)$/.test(file)?0o700:0o600})
     }
     if(!(await fs.lstat(file)).isFile()||digest(await fs.readFile(file))!==id)throw Error('File check failed: '+rel)
   }
@@ -64,12 +65,12 @@ try{
 }finally{
   if(tmp)await fs.rm(tmp,{recursive:true,force:true})
 }
-const plugin=path.join(root,'image2project-plugin')
-const entry=path.join(plugin,'skills/image2project/scripts/image2project.mjs')
-const locations={plugin,dsh:path.join(root,'dsh-image2project')}
+const plugin=path.join(root,'image2product-plugin')
+const entry=path.join(plugin,'skills/image2product/scripts/image2product.mjs')
+const locations={plugin,dsh:path.join(root,'dsh-image2product')}
 if(target==='workbuddy'){
   const bridge=/*BRIDGE*/null
-  const file=path.join(runtime,'workbuddy.mjs')
+  const file=path.join(runtime,'workbuddy-image2product.mjs')
   if(!checking){
     // Publish only if absent. Never overwrite a customized launcher.
     const stage=await fs.mkdtemp(path.join(runtime,'.bridge-'))
@@ -102,8 +103,8 @@ if(options.disconnect){
       if(!report.access.includes(report.index))console.log('Offline index: '+report.index)
       if(report.temporary_workspace)console.log('The connector now uses a permanent workspace. The test folder is unchanged.')
       console.log(target==='pi'?'Run /reload in Pi.':target==='dsh'?'Reopen DeepSeek Harness.':
-        'If prompted, review and enable Image2Project in the host. Refresh or start a new session.')
-      console.log('Ask your agent to open the Image2Project workspace. Home shows the most recent connection.')
+        'If prompted, review and enable Image2Product in the host. Refresh or start a new session.')
+      console.log('Ask your agent to open the Image2Product workspace. Home shows the most recent connection.')
     }else{
       console.error('Setup incomplete  '+report.error)
       console.error(report.next)

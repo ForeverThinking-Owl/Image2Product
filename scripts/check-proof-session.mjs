@@ -3,7 +3,7 @@ import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import assert from 'node:assert/strict'
-import {digest} from '../skills/image2project/scripts/native/read-book.mjs'
+import {digest} from '../skills/image2product/scripts/native/read-book.mjs'
 
 const dir=process.argv[2]
 const root=await mkdtemp(join(tmpdir(),'i2p-proof-test-'))
@@ -11,7 +11,7 @@ const get=async rev=>{
   const path=join(dir,'COUPON-R'+rev)
   const {input,solid,sections}=JSON.parse(await readFile(path+'.json'))
   return {state:{project:'TEST',input,scope:'TEST_ONLY',blockers:[],revision_sha256:digest(JSON.stringify(input)),
-    evidence_sha256:digest(JSON.stringify([solid,sections])),formula_sha256:digest(await readFile(new URL('../skills/image2project/scripts/native/solid-worker.mjs',import.meta.url)))},
+    evidence_sha256:digest(JSON.stringify([solid,sections])),formula_sha256:digest(await readFile(new URL('../skills/image2product/scripts/native/solid-worker.mjs',import.meta.url)))},
     bytes:await readFile(path+'.pdf')}
 }
 const a=await get(3),b=await get(4)

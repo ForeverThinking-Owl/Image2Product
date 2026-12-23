@@ -1,14 +1,14 @@
 {
-  "name": "image2project-local",
+  "name": "image2product-local",
   "interface": {
-    "displayName": "Image2Project Local"
+    "displayName": "Image2Product Local"
   },
   "plugins": [
     {
-      "name": "image2project",
+      "name": "image2product",
       "source": {
         "source": "local",
-        "path": "./dist/image2project-plugin"
+        "path": "./dist/image2product-plugin"
       },
       "policy": {
         "installation": "AVAILABLE",
