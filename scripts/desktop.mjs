@@ -41,7 +41,7 @@ export async function desktopSource(dist) {
     "await import(pathToFileURL(entry).href)"
   ].join('\n')+'\n'
   return installer.replace('/*NAMESPACES*/null',()=>namespaces.toString()).replace('/*INSTALLATION*/null',()=>installation.toString())
-    .replace('/*HOSTS*/',()=>hosts)
+    .replace('/*HOSTS*/',()=>clientDigest.toString()+'\n'+hosts)
     .replace('/*BRIDGE*/null',()=>JSON.stringify(bridge))
     .replace('/*BUNDLE*/null',()=>payload)
 }

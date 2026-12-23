@@ -1,7 +1,7 @@
-import {mkdtempSync,rmSync,writeFileSync,readFileSync,readdirSync,mkdirSync} from 'node:fs'
-import {join} from 'node:path'
+import {realpathSync,mkdtempSync,rmSync,writeFileSync,readFileSync,readdirSync,mkdirSync} from 'node:fs'
+import {join,dirname} from 'node:path'
 import {tmpdir} from 'node:os'
-import {execFileSync} from 'node:child_process'
+import {execFileSync,spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 const base=mkdtempSync(join(tmpdir(),'i2p-check-'))
 const home=join(base,'local')
@@ -14,6 +14,7 @@ const run=(...args)=>execFileSync(process.execPath,[active,'--no-open',...args],
   {env,windowsHide:true,encoding:'utf8',timeout:60000,stdio:'pipe'})
 try{
   mkdirSync(home)
+  await checkWorkBuddyMigration(base,installer,env)
   const marker=join(home,'preserved.txt')
   writeFileSync(marker,'untouched')
   const profile=join(base,'.workbuddy')
@@ -87,3 +88,72 @@ try{
   console.error(String(e.stdout??'').replaceAll(base,'<test>').slice(-700),String(e.stderr??'').replaceAll(base,'<test>').slice(-700))
   throw Error(String(e.message).split('\n')[0].replaceAll(base,'<test>'))
 } finally{rmSync(base,{recursive:true,force:true})}
+
+// Exercise the pre-profile installer using only a temporary synthetic account.
+async function checkWorkBuddyMigration(base,installer,env){
+  const {createHash}=await import('node:crypto')
+  const {namespaces}=await import('../skills/image2product/scripts/local.mjs')
+  const {clientDigest}=await import('../skills/image2product/scripts/client-digest.mjs')
+  const {current,previous}=namespaces(),old=previous.toLowerCase()
+  const user=join(realpathSync.native(base),'migration'),home=join(user,'store'),wb=join(user,'.workbuddy')
+  const runtime=join(home,'Runtime'),config=join(wb,'mcp.json'),release='0.1.0-aaaaaaaaaaaa'
+  const skill=join(runtime,'plugins',release,old+'-plugin','skills',old)
+  const sha=s=>createHash('sha256').update(s).digest('hex')
+  const read=f=>readFileSync(f,'utf8')
+  const write=(f,s)=>{mkdirSync(dirname(f),{recursive:true});writeFileSync(f,s)}
+  const invoke=(flag,error)=>{
+    const r=spawnSync(process.execPath,[installer,'--no-open',flag,'workbuddy'],{encoding:'utf8',windowsHide:true,
+      env:{...env,HOME:user,USERPROFILE:user,I2P_HOME:home}})
+    const result=JSON.parse(r.stdout)
+    assert.equal(result.error,error)
+    assert.equal(r.status,error||result.profile==='needs_setup'?1:0)
+    return result
+  }
+  const source=join(skill,'scripts','local.mjs')
+  write(source,'// Synthetic digest fixture')
+  const pin=await clientDigest(join(skill,'scripts'))
+  const launcher=join(runtime,'workbuddy.mjs')
+  const bridge=JSON.parse(read(installer).split('\n').find(l=>l.startsWith('  const bridge=')).split('  const bridge=')[1])
+    .replaceAll(current,previous).replaceAll(current.toLowerCase(),old)
+  write(launcher,bridge)
+  const entry={command:process.execPath,args:[launcher,release,pin,'project-mcp'],type:'stdio',
+    env:{I2P_CONNECTOR:'workbuddy',I2P_LOCAL_WEB:'0',I2P_OFFLINE:'1',I2P_HOME:home,I2P_WORKSPACE:join(home,'Workspace'),I2P_RUNS_ROOT:join(home,'Workspace','Projects')}}
+  const other={command:'untouched'},raw=JSON.stringify({mcpServers:{[old]:entry,other},preserve:true})
+  const backup=config+'.i2p-previous.bak'
+  write(backup,raw)
+  write(config,raw)
+  const guides={}
+  for(const name of ['SKILL.md','references/workflow.md']){
+    write(join(skill,name),name)
+    write(join(wb,'skills',old,name),name)
+    guides[name]=sha(name)
+  }
+  const guide=join(wb,'skills',old,'SKILL.md')
+  const receipt=join(home,'Config','.setup-workbuddy.json')
+  write(receipt,JSON.stringify({guides,backup:sha(raw),build:pin.slice(0,12)}))
+  for(const [file,edit,error] of [
+    [guide,'custom','CUSTOM_SKILL'],[source,'changed'],[launcher,'custom'],[backup,'{}'],
+    [config,raw.replace('stdio','custom')],[config,JSON.stringify({mcpServers:{[old]:entry,image2product:entry}})]
+  ]){
+    const before=read(file)
+    write(file,edit)
+    invoke('--connect',error??'CUSTOM_CONFIG')
+    assert.equal(read(config),file===config?edit:raw)
+    assert.equal(read(guide),file===guide?edit:'SKILL.md')
+    write(file,before)
+  }
+  assert.equal(invoke('--check').profile,'needs_setup')
+  assert.equal(read(config),raw)
+  assert.equal(invoke('--connect').migrated_from,pin.slice(0,12))
+  const saved=read(config),doc=JSON.parse(saved)
+  assert.deepEqual(doc.mcpServers.other,other)
+  assert.equal(doc.preserve,true)
+  assert.equal(doc.mcpServers[old],undefined)
+  assert.deepEqual(doc.mcpServers.image2product.env,entry.env)
+  assert.equal(read(backup),raw)
+  assert.equal(read(join(skill,'SKILL.md')),'SKILL.md')
+  assert.equal(invoke('--check').profile,'unchanged')
+  assert.equal(invoke('--connect').profile,'unchanged')
+  assert.equal(read(config),saved)
+  console.log(JSON.stringify({legacyMigration:true,conflicts:6,settingsPreserved:true,idempotent:true}))
+}

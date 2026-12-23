@@ -58,6 +58,43 @@ async function chooseHost(){
   }finally{ui.close()}
 }
 
+// Early WorkBuddy installs predate profile-*.json. A name or a path alone
+// never proves ownership. Verify receipts and files without running old code.
+async function legacyWorkBuddy({target,server,entry,former,read}){
+  const reject={error:'CUSTOM_CONFIG'}
+  try{
+    const receipt=JSON.parse(await read(path.join(home,'Config','.setup-workbuddy.json')))
+    const backup=await read(target+'.i2p-previous.bak')
+    if(!backup||receipt?.backup!==digest(backup))return reject
+    const prior=JSON.parse(backup).mcpServers?.[former]
+    const [launcher,version,pin,mode,...extra]=entry.args
+    if(!Array.isArray(entry.args)||extra.length||mode!=='project-mcp'||launcher!==path.join(runtime,'workbuddy.mjs')||
+      !/^[0-9][a-z0-9.-]*-[a-f0-9]{12}$/.test(version)||!/^[a-f0-9]{64}$/.test(pin)||
+      receipt.build!==pin.slice(0,12)||entry.command!==process.execPath||entry.type!=='stdio'||
+      !prior||prior.args?.[0]!==launcher||!isDeepStrictEqual({...prior,args:entry.args},entry))return reject
+    const fields=['I2P_HOME','I2P_RUNS_ROOT','I2P_WORKSPACE','I2P_CONNECTOR']
+    const allowed=[...fields,'I2P_LOCAL_WEB','I2P_OFFLINE','I2P_PYTHON','I2P_CAD_PYTHON']
+    if(Object.keys(entry).some(k=>!['command','type','args','env'].includes(k))||
+      fields.some(k=>entry.env[k]!==server.env[k])||
+      Object.entries(entry.env).some(([k,v])=>!allowed.includes(k)||typeof v!=='string'))return reject
+    const bridge=await read(server.args[0])
+    const {current,previous}=namespaces()
+    if(await read(launcher)!==bridge.replaceAll(current,previous).replaceAll(current.toLowerCase(),former))return reject
+    const skill=path.join(runtime,'plugins',version,former+'-plugin','skills',former)
+    const scripts=path.join(skill,'scripts')
+    if(await fs.realpath(scripts)!==scripts||await clientDigest(scripts)!==pin)return reject
+    const created=['SKILL.md','references/workflow.md']
+    for(const name of created){
+      const file=path.join(path.dirname(target),'skills',former,name)
+      const content=await read(file)
+      if(!content||await fs.realpath(file)!==file||digest(content)!==receipt.guides?.[name]||
+        content!==await read(path.join(skill,name)))return {error:'CUSTOM_SKILL'}
+    }
+    return {created,legacyBuild:receipt.build,entry:digest(JSON.stringify(entry)),
+      'SKILL.md':receipt.guides['SKILL.md'],'references/workflow.md':receipt.guides['references/workflow.md']}
+  }catch{return reject}
+}
+
 async function bindProfile({host,target,server,plugin,check,launcher},locations){
   if(server)server.env.I2P_CONNECTOR=host
   const {previous}=namespaces(),former=previous.toLowerCase()
@@ -88,7 +125,8 @@ async function bindProfile({host,target,server,plugin,check,launcher},locations)
   }
   const jobs=[]
   const marker=path.join(path.dirname(locations.plugin), '..','..','profile-'+host+'.json')
-  const state=JSON.parse(await read(marker)??'{}')
+  const markerText=await read(marker)
+  const state=JSON.parse(markerText??'{}')
   const raw=await read(target)
   const remove=!!options.disconnect
   if(remove&&(!state.entry||state.owner!==plugin))return {error:'CUSTOM_CONFIG'}
@@ -128,10 +166,23 @@ async function bindProfile({host,target,server,plugin,check,launcher},locations)
     }else{
       const m=doc.mcpServers??={}
       if(typeof m!=='object'||Array.isArray(m))return {error:'CUSTOM_CONFIG'}
+      const was=m[former]??m.image2product
       if(Object.hasOwn(m,former)){
-        if(remove||Object.hasOwn(m,'image2product')||digest(JSON.stringify(m[former]))!==state.entry)return {error:'CUSTOM_CONFIG'}
+        if(remove||Object.hasOwn(m,'image2product'))return {error:'CUSTOM_CONFIG'}
+        if(host==='workbuddy'&&markerText===null){
+          const proof=await legacyWorkBuddy({target,server,entry:m[former],former,read})
+          if(proof.error)return proof
+          Object.assign(state,proof)
+        }
+        if(digest(JSON.stringify(m[former]))!==state.entry)return {error:'CUSTOM_CONFIG'}
         delete m[former]
         migrating=true
+      }
+      if(host==='workbuddy'&&!remove&&state.legacyBuild){
+        if(!was||digest(JSON.stringify(was))!==state.entry)return {error:'CUSTOM_CONFIG'}
+        // Keep the verified installation's scoped settings on subsequent upgrades.
+        server.type=was.type
+        server.env={...server.env,...was.env}
       }
       if(m.image2product&&digest(JSON.stringify(m.image2product))!==state.entry&&JSON.stringify(m.image2product)!==JSON.stringify(value))return {error:'CUSTOM_CONFIG'}
       if(remove){
@@ -150,6 +201,7 @@ async function bindProfile({host,target,server,plugin,check,launcher},locations)
         if(!migrating||!state.created?.includes(name)||digest(content)!==state[name])return {error:'CUSTOM_SKILL'}
         jobs.push([prior,content,null])
       }
+      if(migrating&&state.legacyBuild&&content===null)return {error:'CUSTOM_SKILL'}
       const file=path.join(dir,'skills','image2product',name)
       const old=await read(file),next=await read(path.join(plugin,'skills','image2product',name))
       if(remove){
@@ -167,7 +219,7 @@ async function bindProfile({host,target,server,plugin,check,launcher},locations)
   if(raw!==body)jobs.push([target,raw,body])
   if(!jobs.length||check)return {profile:jobs.length?'needs_setup':'unchanged'}
   state.owner=plugin
-  jobs.push([marker,await read(marker),remove?null:JSON.stringify(state)])
+  jobs.push([marker,markerText,remove?null:JSON.stringify(state)])
   const completed=[]
   async function swap(file,old,next){
     await fs.mkdir(path.dirname(file),{recursive:true,mode:0o700})
@@ -192,7 +244,7 @@ async function bindProfile({host,target,server,plugin,check,launcher},locations)
     }
     throw e
   }
-  return {profile:remove?'disconnected':'installed'}
+  return {profile:remove?'disconnected':'installed',migrated_from:migrating?state.legacyBuild:undefined}
 }
 
 async function connect(host,locations,entry,env,check){

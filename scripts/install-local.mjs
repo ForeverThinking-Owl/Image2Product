@@ -7,7 +7,7 @@ import {homedir} from 'node:os'
 import path from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {createInterface} from 'node:readline/promises'
-import {parseArgs} from 'node:util'
+import {isDeepStrictEqual,parseArgs} from 'node:util'
 const bundle=/*BUNDLE*/null
 if (!bundle || Number(process.versions.node.split('.')[0])<24) throw Error('Use the complete installer with Node 24+')
 const {values:options}=parseArgs({options:{
