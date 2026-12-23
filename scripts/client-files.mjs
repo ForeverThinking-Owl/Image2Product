@@ -40,6 +40,8 @@ const programs = [
   'native/pair.mjs',
   'native/pair-book.mjs',
   'native/panel.mjs',
+  'native/profile-assembly.mjs',
+  'native/profile-book.mjs',
   'native/pdf-deps.mjs',
   'native/read-book.mjs',
   'native/review.mjs',

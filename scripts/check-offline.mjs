@@ -60,6 +60,7 @@ try{
     if(ready){
       step('workspace','check-workspace-draft',[document],canvas)
       step('casework','check-workspace-draft',[document,'casework'],canvas)
+      step('profiles','check-workspace-draft',[document,'profiles'],canvas)
     }
     else blocks.push('SKIPPED_WORKSPACE')
   }

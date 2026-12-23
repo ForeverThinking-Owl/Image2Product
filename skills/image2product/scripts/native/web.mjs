@@ -92,7 +92,7 @@ export async function listen(root,{timeout=1800000}={}){
         if(!next.ok)return send(409,next)
         return send(200,next)
       }
-      if(name==='prepare')return send(200,await handoff(root,{...a,request_id:randomUUID(),handoff:{action:'prepare',plan:{scope:'OPEN_CASEWORK'}}},{browser:true}))
+      if(name==='prepare')return send(200,await handoff(root,{...a,request_id:randomUUID(),handoff:{action:'prepare'}},{browser:true}))
       if(name==='confirm'){
         check(a.handoff?.action==='confirm','CONFIRM_ONLY')
         return send(200,await handoff(root,a,{browser:true}))

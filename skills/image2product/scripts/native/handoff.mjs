@@ -14,11 +14,11 @@ async function inspect(head,a){
   const {item,data}=await pinned(head,a)
   for(const key of Object.keys(item.row.files))await bytesAt(item,key)
   const part=Object.values(data.parts)[0]
-  const pair=data.method==='profile.design'?pairSpec(data):null
+  const pair=!data.assembly&&data.method==='profile.design'?pairSpec(data):null
   const blockers=[...data.blockers]
   if(data.assembly&&data.drawing_rules!==rules)blockers.push({metric:'REBUILD_DRAWING_RULES_CHANGED',status:'INCOMPLETE'})
   if(!data.assembly&&!pair&&(data.method!=='profile.design'||Object.keys(data.parts).length!==1||part.profile?.type!=='box'||
-    part.machining?.length||!part.holes?.length||part.holes.length>2||part.holes.some(h=>h.face!=='A'||h.through||h.y!==part.holes[0].y)))
+    part.drills?.length||part.machining?.length||!part.holes?.length||part.holes.length>2||part.holes.some(h=>h.face!=='A'||h.through||h.y!==part.holes[0].y)))
     blockers.push({metric:'UNSUPPORTED_DRAWING_SCOPE',status:'INCOMPLETE'})
   const evidence=[],slots=new Set()
   const dir=join(head.base,'evidence-'+item.pin)
@@ -51,7 +51,7 @@ export async function handoff(root,a,{browser=false}={}){
     const {item,part,pair,binding,blockers}=state
     const {action,ticket,sha256,approved}=a.handoff
     const {assembly,delta}=state
-    const plan=assembly?{scope:'OPEN_CASEWORK'}:a.handoff.plan
+    const plan=assembly?{scope:assembly.plan.scope}:a.handoff.plan
     const result=summary(state)
     if(action==='verify')return result
     check(!blockers.length,'ENGINEERING_BLOCKED')

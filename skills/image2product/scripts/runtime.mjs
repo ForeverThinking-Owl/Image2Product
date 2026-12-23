@@ -42,7 +42,7 @@ export function desktopTools(){
        dependencies:{type:'array',items:{type:'object',additionalProperties:false,required:['type','id'],properties:{type:{enum:['slot','part','operation','feature','connection','parameter']},id:text}}},targets:{type:'array',items:text},previous_id:{type:'string',pattern:'^[a-f0-9]{64}$'},
        inputs_origin:{type:'object',additionalProperties:{type:'string',enum:['assumption','host_proposal','user_requirement','material_catalog','external_measurement']}},
        geometry_inputs:object},['action','project_id','expected_revision'],false),
-    tool('i2p_artifact','Verify exact captured panel or profile geometry. For drawing.pdf supply a standalone flat plate or fixed nonstructural dowel pair plan, revision, hash and request_id. Confirmation requires the local workspace.',
+    tool('i2p_artifact','Verify exact captured panel or profile geometry. For drawing.pdf supply the recorded OPEN_CASEWORK or PROFILE_ASSEMBLY scope or a standalone plate or fixed dowel pair plan, revision, hash and request_id. Confirmation requires the local workspace.',
       {...context,request_id:p.request_id,method:{type:'string',enum:['panel.analyze','profile.design','drawing.pdf']},inputs:object},['project_id','expected_revision','method','inputs'],false)]
   return [start,resume,...operations,structuredClone(fieldTool)]
 }

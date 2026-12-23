@@ -1,7 +1,7 @@
 // One desktop entry point for stdio, native hosts, the CLI and the loopback viewer.
 import {openRequest,readHead} from './native/store.mjs'
 import {execute} from './native/execute.mjs'
-import {mutate,describe,recent,evidence} from './native/journal.mjs'
+import {mutate,describe,recent,evidence,clean} from './native/journal.mjs'
 import {observe} from './native/observe.mjs'
 import {handoff} from './native/handoff.mjs'
 import {readFile} from 'node:fs/promises'
@@ -23,18 +23,6 @@ function validInput(tool,args,extra=[]){
       if(!Number.isSafeInteger(value)||value<minimum)return false
     }else if(typeof value!==type || value===null || Array.isArray(value))return false
     if(type==='string'&&maxLength!==undefined&&[...value].length>maxLength)return false
-  }
-  // No local paths, attachments, transcripts or credentials in nested open records.
-  function clean(v,keys=[]){
-    if(typeof v==='string')return !/^(?:data:|file:|[a-z]:[\\/]|\/|~\/|\\\\)/i.test(v)&&v.length<=8192
-    if(!v||typeof v!=='object')return true
-    return Object.entries(v).every(([k,item])=>{
-      if(keys.length===5&&keys[0]==='rebuild'&&['inputs','changes'].includes(keys[1])&&keys[2]==='parts'&&keys[4]==='profile'&&k==='path'){
-        return Array.isArray(item)&&item.length>=7&&item.length<=49&&item.length%3===1&&
-          item.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&n>=0&&n<=1))
-      }
-      return !/(?:^|_)(?:image_path|path|file|files|base64|attachment|messages|conversation|history|password|token|secret|api_key)(?:_|$)/i.test(k)&&clean(item,[...keys,k])
-    })
   }
   return clean(args)
 }

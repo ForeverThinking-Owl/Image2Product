@@ -13,9 +13,22 @@ import {execute} from './execute.mjs'
 import {analyze} from './panel.mjs'
 import {artifacts,panelBodies,hash,bounds} from './cad.mjs'
 
+// No local paths, attachments, transcripts or credentials in nested open records.
+export function clean(v,keys=[]){
+  if(typeof v==='string')return !/^(?:data:|file:|[a-z]:[\\/]|\/|~\/|\\\\)/i.test(v)&&v.length<=8192
+  if(!v||typeof v!=='object')return true
+  return Object.entries(v).every(([k,item])=>{
+    if(keys.length===5&&keys[0]==='rebuild'&&['inputs','changes'].includes(keys[1])&&keys[2]==='parts'&&keys[4]==='profile'&&k==='path'){
+      return Array.isArray(item)&&item.length>=7&&item.length<=49&&item.length%3===1&&
+        item.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&n>=0&&n<=1))
+    }
+    return !/(?:^|_)(?:image_path|path|file|files|base64|attachment|messages|conversation|history|password|token|secret|api_key)(?:_|$)/i.test(k)&&clean(item,[...keys,k])
+  })
+}
+
 const encode=v=>Buffer.from(JSON.stringify(v))
 const digest=v=>hash(encode(v))
-export const drawingRules=digest(['source-binding','casework','case-book','book','pair','pair-book','read-book','sheet','solid-worker','joints','journal','handoff','dispatch','dimensions','panel','cad','mechanics','structure','assembly','spatial','solid','execute','compute-worker','import','review','pdf-deps'].map(k=>
+export const drawingRules=digest(['source-binding','profile-assembly','profile-book','casework','case-book','book','pair','pair-book','read-book','sheet','solid-worker','joints','journal','handoff','dispatch','dimensions','panel','cad','mechanics','structure','assembly','spatial','solid','execute','compute-worker','import','review','pdf-deps'].map(k=>
   hash(readFileSync(new URL('./'+k+'.mjs',import.meta.url)))))
 const safe=k=>typeof k==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,90}$/.test(k)&&!k.endsWith('.')&&!/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(k)
 const guard=(doc,a)=>check(doc.project_id===a.project_id&&doc.revision===a.expected_revision&&(doc.head??'')===a.expected_revision_sha256,'STALE_REVISION')
@@ -65,6 +78,7 @@ export async function describe(head,history=false){
   const {row,dir}=current
   return {...base,design:join(folder,'design'),assets:join(folder,'assets'),outputs:join(folder,'outputs'),
     model:join(dir,'outputs','model.glb'),source:join(dir,'design','model.json'),observed:row.observed,changes:row.changes,
+    openings:data.assembly?.cells?.map(({id,span,height,result})=>({id,span,height,deflection_mm:result.max_deflection_mm})),
     levels_mm:data.assembly?.boards.filter(p=>p.role==='divider').map(p=>p.origin_mm[2]),
     method:data.method,inputs:data.inputs,fabrication:data.fabrication,source_link:data.source_link,locks:data.locks,drawing_pages:data.pages,review_state:'REVIEW',engineering_status:data.status,blockers:data.blockers,
     restored_from:row.restored_from,reference_sha256:data.reference_sha256,protected:data.protected,
@@ -85,7 +99,7 @@ function changes(old,data){
   const parts=[...keys].filter(k=>digest(before[k]??null)!==digest(after[k]??null))
   const previous=new Map((old?.operations??[]).map(op=>[op.id,op]))
   const affected=data.operations.filter(op=>op.part_ids.some(k=>parts.includes(k))||digest(op)!==digest(previous.get(op.id)??null)).map(r=>r.id)
-  const metrics=d=>d&&({operations:d.operations.length,applications:d.bindings.length,spans:Object.fromEntries(
+  const metrics=d=>d&&({operations:d.operations.length,applications:d.bindings.length,openings:d.assembly?.cells?.map(c=>[c.id,c.span,c.height,c.result.max_deflection_mm]),spans:Object.fromEntries(
     Object.entries(d.ir?.loads??{}).map(([id,r])=>[id,{span_mm:r.nominal_span_mm??r.inputs.span_mm,deflection_mm:r.result?.max_deflection_mm}]))})
   const joints=d=>d?.ir?.connections??d?.inputs.connections??{}
   const prev=joints(old),now=joints(data)
@@ -103,7 +117,16 @@ async function derive(head,rows,a,signal){
   const basis=a.restore_revision?rows.find(r=>r.row.revision===a.restore_revision):current
   const prior=basis===current?old:await snapshot(basis)
   if(a.restore_revision)check(prior,'UNSUPPORTED_RESTORE')
-  const engineered=a.design_result?.engineering
+  const files={}
+  let engineered=a.design_result?.engineering
+  if(engineered?.recipe_name!==undefined){
+    const {recipe_name:file,sha256}=engineered
+    check(Object.keys(engineered).length===2&&safe(file)&&file.endsWith('.json')&&/^[a-f0-9]{64}$/.test(sha256),'PIN_RECIPE_JSON')
+    const raw=await read(join(await directory(join(head.folder,'design')),file),900000,sha256)
+    files['design/host-recipe.bin']=raw
+    try{engineered=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw))}catch{throw Error('INVALID_RECIPE_JSON')}
+    check(engineered?.method&&engineered.inputs&&!engineered.assets&&clean(engineered),'ENGINEERING_RECIPE_REQUIRED')
+  }
   const recipe=engineered?{...engineered,assets:a.design_result.assets?.length?a.design_result.assets:null}:a.design_result?{method:'host.model',inputs:a.design_result,assets:a.design_result.assets?.length?a.design_result.assets:null}:a.rebuild??{}
   check(Object.keys(recipe).every(k=>['method','inputs','changes','assets','protected','fabrication','locks'].includes(k)),'UNSUPPORTED_REBUILD_FIELD')
   if(!a.restore_revision)check(!!recipe.inputs!==!!recipe.changes,'USE_INPUTS_OR_CHANGES')
@@ -112,7 +135,6 @@ async function derive(head,rows,a,signal){
   check((['panel.analyze','profile.design'].includes(method)||method==='host.model'&&(a.design_result||a.restore_revision))&&(!recipe.changes||prior?.method===method),'INVALID_REBUILD_METHOD')
   const inputs=recipe.changes?merge(prior.inputs,recipe.changes):recipe.inputs??prior.inputs
   check(encode(inputs).length<900000,'INPUT_LIMIT')
-  const files={}
   let reference_sha256=null
   if(recipe.assets){
     check(Array.isArray(recipe.assets)&&recipe.assets.length===1&&safe(recipe.assets[0]),'ONE_REFERENCE_REQUIRED')
@@ -133,8 +155,18 @@ async function derive(head,rows,a,signal){
     for(const id of Object.keys(prior.fabrication.outlines??{}))
       check(Object.hasOwn(fabrication.outlines??{},id),'PROFILE_REMOVAL_REQUIRES_REDESIGN')
   }
-  let stage,assembly
-  if(fabrication){
+  let stage,assembly,profiles
+  const profiled=fabrication?.scope==='PROFILE_ASSEMBLY'
+  if(prior?.fabrication&&!a.restore_revision)check(prior.fabrication.scope===fabrication.scope,'SCOPE_MISMATCH')
+  if(profiled){
+    check(method==='profile.design','FABRICATION_METHOD_MISMATCH')
+    if(!a.restore_revision&&prior?.fabrication&&['material','density_kg_m3','elastic_modulus_MPa','thickness_mm'].some(k=>prior.fabrication[k]!==fabrication[k]))
+      check(prior.fabrication.basis!==fabrication.basis,'REFRESH_MATERIAL_BASIS')
+    profiles=await import('./profile-assembly.mjs')
+    stage=profiles.profileAssembly(inputs,fabrication)
+    ;({ir,bindings,operations,job}=stage)
+    if(old?.assembly?.cells)validateLocks(old,{assembly:stage,parts:job.parts,dimensions_mm:old.dimensions_mm,inputs})
+  }else if(fabrication){
     check(method==='panel.analyze','FABRICATION_METHOD_MISMATCH')
     if(!a.restore_revision&&prior?.fabrication&&['material','density_kg_m3','elastic_modulus_MPa','thickness_mm'].some(k=>prior.inputs[k]!==inputs[k]))
       check(recipe.fabrication&&digest(fabrication.basis)!==digest(prior.fabrication.basis),'REFRESH_MATERIAL_BASIS')
@@ -148,7 +180,7 @@ async function derive(head,rows,a,signal){
   let source_link=prior?.source_link
   if(engineered){
     const captured=await (await import('./import.mjs')).captureModel(head,a.design_result,files)
-    source_link=bindStock(captured,job.parts,files)
+    source_link=bindStock(captured,job.parts,files,stage?.rings)
     source_link.linked_revision=head.doc.revision+1
   }else if(source_link){
     // Keep the captured source even after a parametric edit. Never label a derived part as a new mesh match.
@@ -161,21 +193,21 @@ async function derive(head,rows,a,signal){
   if(source_link){
     const ids=Object.keys(source_link.links)
     check(job.parts&&ids.length===Object.keys(job.parts).length&&ids.every(id=>Object.hasOwn(job.parts,id)),'RELINK_REQUIRED')
-    source_link={...source_link,derived:ids.filter(id=>source_link.links[id].stock_sha256!==digest(job.parts[id]))}
+    source_link={...source_link,derived:ids.filter(id=>source_link.links[id].stock_sha256!==digest(job.parts[id])||source_link.links[id].through_sha256!==(stage?.rings?.[id]?digest(stage.rings[id]):undefined))}
   }
   signal?.throwIfAborted()
   const imported=method==='host.model'
   if(imported)blockers.push({metric:'HOST_MODEL_GEOMETRY_ONLY',status:'INCOMPLETE'})
-  const cad=imported?await (await import('./import.mjs')).captureModel(head,inputs,files,a.restore_revision?key=>bytesAt(basis,key):null):await artifacts(method==='panel.analyze'?'cad.profile':method,job,signal)
+  const cad=imported?await (await import('./import.mjs')).captureModel(head,inputs,files,a.restore_revision?key=>bytesAt(basis,key):null):await artifacts(method==='panel.analyze'?'cad.profile':method,job,signal,profiled)
   const {parts,result}=cad
   if(stage){
-    const evaluated=evaluateCasework(stage,inputs,fabrication,cad)
+    const evaluated=(profiled?profiles.evaluateProfiles:evaluateCasework)(stage,inputs,fabrication,cad)
     assembly=evaluated.drawing
     blockers=evaluated.blockers
   }
   if(result.failed_connections?.length)blockers.push(...result.failed_connections)
   if(result.report.collisions.length)blockers.push(...result.report.collisions)
-  if(method==='profile.design'){
+  if(method==='profile.design'&&!profiled){
     for(const p of Object.values(parts))for(const op of [...(p.holes??[]),...(p.machining??[])])
       operations.push({id:p.id+'.'+operations.length,part_ids:[p.id],values:op})
     if((Object.keys(parts).length!==1||inputs.connections&&Object.keys(inputs.connections).length)&&!pairSpec({inputs,parts,interfaces:result.report.interfaces}))
@@ -197,12 +229,12 @@ async function derive(head,rows,a,signal){
   data.required_slots=[...new Set([...(old?.required_slots??[]),...oldSlots.filter(k=>k.endsWith('.json')).map(k=>k.slice(0,-5))])]
   const diff=changes(old,data)
   if(assembly){
-    const {pageMap}=await import('./case-book.mjs')
+    const {pageMap}=profiled?await import('./profile-book.mjs'):await import('./case-book.mjs')
     data.drawing_rules=drawingRules
     data.pages=pageMap(assembly)
     diff.pages=data.pages.filter(p=>p.parts.length>1||p.parts.some(id=>diff.parts.includes(id))||diff.fabrication_changed).map(p=>p.page)
     const sameEnvelope=old&&digest(data.dimensions_mm)===digest(old.dimensions_mm)
-    data.delta=a.restore_revision?'恢复 R'+a.restore_revision:!old?'初版':sameEnvelope?'外包尺寸不变    '+(diff.parts.filter(id=>!id.startsWith('Pin_')).join(' ')||'复核输入与工艺'):old.assembly?
+    data.delta=a.restore_revision?'恢复 R'+a.restore_revision:!old?'初版':profiled?'R'+head.doc.revision+'    关联变更 '+diff.parts.length+' 件    接头 '+diff.connections.length+' 组':sameEnvelope?'外包尺寸不变    '+(diff.parts.filter(id=>!id.startsWith('Pin_')).join(' ')||'复核输入与工艺'):old.assembly?
       'R'+head.doc.revision+'    '+old.dimensions_mm.map(x=>+x.toFixed(3)).join(' × ')+' → '+[inputs.width_mm,inputs.depth_mm,inputs.height_mm].join(' × '):'工程关联'
   }
   if(a.restore_revision)check(digest(prior.parts)===digest(parts)&&prior.reference_sha256===reference_sha256,'RESTORE_MISMATCH')
@@ -232,7 +264,7 @@ export async function mutate(root,a,signal,{preview=false,previewHash}={}){
     if(data.assembly&&data.blockers.length)return {ok:false,error:'CASEWORK_REVIEW_FAILED',blockers:data.blockers,guide:{resume:resume(doc)}}
     if(previewHash!==undefined)check(previewHash===pin,'PREVIEW_CHANGED')
     if(data.assembly&&!data.blockers.length){
-      const {caseBook}=await import('./case-book.mjs')
+      const {caseBook}=data.assembly.cells?await import('./profile-book.mjs'):await import('./case-book.mjs')
       const {auditBook}=await import('./read-book.mjs')
       const input={revision:doc.revision+1,assembly:data.assembly,delta:data.delta}
       const {bytes}=await caseBook(input)

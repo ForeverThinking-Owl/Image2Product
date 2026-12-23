@@ -54,12 +54,13 @@ function panelRequest(input){
   }
   return {parts,contacts}
 }
-export async function artifacts(method,input,signal){
+export async function artifacts(method,input,signal,bored=false){
   check(solidMethods.includes(method)&&input&&typeof input==='object','INVALID_CAD_METHOD')
   const job=method==='cad.panel'?panelRequest(input):input
   check(Object.keys(job).every(k=>['parts','connections','motions','contacts','sections'].includes(k))&&job.parts&&
     !Array.isArray(job.parts)&&Object.keys(job.parts).every(k=>/^[A-Za-z][\w-]{0,63}$/.test(k)),'INVALID_CAD_JOB')
   if(method==='profile.design')for(const p of Object.values(job.parts))check(typeof p.material==='string'&&p.material.trim()&&typeof p.process==='string'&&p.process.trim(),'MATERIAL_AND_PROCESS_REQUIRED')
+  if(!bored)check(!Object.values(job.parts).some(p=>p.drills),'USE_PROFILE_ASSEMBLY')
   const {parts}=machineAssembly(job)
   const {triangles,step,report:members,contacts,fits,collisions,motion_scope,sections}=await inspectSolids(job,{signal})
   const files={'assembly.step':Buffer.from(step),'model.glb':glb(triangles)}

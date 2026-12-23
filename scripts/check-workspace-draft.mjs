@@ -31,7 +31,10 @@ const edit=async(v,body)=>{
   return next
 }
 try{
-  if(process.argv[3]==='casework'){
+  if(process.argv[3]==='profiles'){
+    const {profileTest}=await import('./check-profile-assembly.mjs')
+    await profileTest({dir:process.argv[2],start,edit,ok,run,scope,url,post,send,r,root})
+  }else if(process.argv[3]==='casework'){
     const {caseworkTest}=await import('./check-casework.mjs')
     await caseworkTest({dir:process.argv[2],start,edit,ok,run,scope,url,post,send,r,root,readHead})
   }else{

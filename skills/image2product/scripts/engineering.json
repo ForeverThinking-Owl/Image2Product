@@ -98,11 +98,11 @@
             "locks": {
               "type": "array",
               "items": {"type":"string"},
-              "description": "Persistent width_mm, height_mm, depth_mm, dividers or outline:PART_ID constraints."
+              "description": "Persistent width_mm, height_mm, depth_mm, dividers, outline:PART_ID, floor:PART_ID or opening:CELL_ID constraints."
             },
             "fabrication": {
               "type": "object",
-              "description": "Optional complete OPEN_CASEWORK stock, fit, loading, process and basis specification for panel.analyze. Retained on edits. See workflow."
+              "description": "Optional OPEN_CASEWORK plan for panel.analyze or PROFILE_ASSEMBLY for mapped perpendicular profiled panels, edge dowels and screws in profile.design. Retained on edits. See workflow."
             },
             "changes": {
               "type": "object"
@@ -133,7 +133,7 @@
           "properties": {
             "engineering": {
               "type": "object",
-              "description": "Optional full rebuild recipe matching every explicitly assigned unmachined board mesh. Closed stock only."
+              "description": "Full recipe or {recipe_name,sha256} for a pinned recipe JSON inside design. Match all closed stock meshes. PROFILE_ASSEMBLY also accepts declared through-bored stock."
             },
             "source": {
               "type": "string",

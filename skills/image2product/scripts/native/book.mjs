@@ -45,7 +45,7 @@ export async function book(input,proof=true){
     const line=(x,y,a,b,t=.25)=>page.drawLine({start:{x:x*pt,y:y*pt},end:{x:a*pt,y:b*pt},thickness:t*pt})
     const rect=(x,y,w,h)=>{line(x,y,x+w,y);line(x+w,y,x+w,y+h);line(x+w,y+h,x,y+h);line(x,y+h,x,y)}
     await text('Image2Product    /    '+plan.code+'    /    R'+revision,18,276,13,119)
-    await text(proof?'测试样张    禁止下料':'设计图纸    未授权生产',140,276,11)
+    await text(proof?'测试样张    禁止下料':'单位 mm    以标注为准',140,276,11)
     line(18,270,192,270,.5)
     await text('0'+n+'    '+headings[n-1],18,253,18)
     await text(id+'    /    mm',147,254,11)
@@ -133,7 +133,7 @@ export async function book(input,proof=true){
       await text('检验人                               日期                                签收',18,40)
     }
     line(18,32,192,32)
-    await text(proof?'合成试件    /    未授权生产':'按标注尺寸复核    /    未授权生产',18,22,10)
+    await text(proof?'合成试件':'按标注尺寸复核',18,22,10)
     await text('R'+revision+'    /    '+n+' of 7',148,22,10)
   }
   return {bytes:await doc.save({useObjectStreams:false}),index,solid:result.report,sections:result.sections}

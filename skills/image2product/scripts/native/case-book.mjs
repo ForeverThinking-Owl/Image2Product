@@ -50,7 +50,7 @@ export async function caseBook({revision,assembly,delta}){
       }
     }
     await text('Image2Product    /    '+f.code+'    /    R'+revision,18,279,12,155)
-    await text('设计图纸    未授权生产',302,279,11,66)
+    await text('单位 mm    以标注为准',302,279,11,66)
     await text(String(n).padStart(2,'0')+' / '+total,378,279)
     line(18,273,402,273,.55)
     await text(title,18,256,19)
@@ -192,7 +192,7 @@ export async function caseBook({revision,assembly,delta}){
       await table(202,232,[48,48,48,54],[['零件与特征','实测值','判定','签名及日期'],...Array.from({length:10},()=>['','','',''])],12)
       await text('每件逐项登记，续页沿用本版图号。',202,89)
       await text('复核签名 ____________________    日期 ______________',202,63)
-      await text('图纸确认不构成试验结论或开工许可。',202,36)
+      await text('实测记录须标注本版图号及材料批次。',202,36)
     }
   }
   return {bytes:Buffer.from(await doc.save({useObjectStreams:false})),index}

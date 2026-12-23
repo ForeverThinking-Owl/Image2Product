@@ -22,9 +22,11 @@ export async function auditBook(bytes,{revision,part,plan,pair,assembly,delta},r
   }
   const task=getDocument({data:new Uint8Array(bytes),useSystemFonts:false,isEvalSupported:false,stopAtErrors:true})
   const pages=[]
+  const profile=assembly?.cells?await import('./profile-book.mjs'):null
+  const index=profile?.pageMap(assembly)
   try{
     const pdf=await task.promise
-    check(pdf.numPages===(assembly?assembly.boards.length+7:pair?10:7)&&!await pdf.getAttachments()&&!await pdf.getJSActions(),'INVALID_BOOK')
+    check(pdf.numPages===(index?index.length:assembly?assembly.boards.length+7:pair?10:7)&&!await pdf.getAttachments()&&!await pdf.getJSActions(),'INVALID_BOOK')
     const {holes,size_mm:[w,h,d]}=part??{size_mm:[]}
     for(let n=1;n<=pdf.numPages;n++){
       const page=await pdf.getPage(n)
@@ -33,10 +35,11 @@ export async function auditBook(bytes,{revision,part,plan,pair,assembly,delta},r
       const text=clean(items.map(i=>i.str).join(''))
       check(!/[\u0000\ufffd]|https?:\/\/|[A-Z]:[\\/]|\/Users\/|token=/i.test(text),'PRIVATE_OR_MISSING_TEXT')
       const has=t=>check(text.includes(clean(t)),'MISSING_PAGE_CONTENT '+n+' '+t)
-      has(proof?'测试样张禁止下料':'设计图纸未授权生产')
+      has(proof?'测试样张禁止下料':'单位mm以标注为准')
       has('R'+revision+'/'+n+'of'+pdf.numPages)
       const centers=[]
-      if(assembly)await auditCasePage(page,n,assembly,delta,has,centers,OPS)
+      if(index)await auditProfilePage(page,index[n-1],index,assembly,delta,has,centers,OPS)
+      else if(assembly)await auditCasePage(page,n,assembly,delta,has,centers,OPS)
       else if(pair){
         const [a,b]=pair.plates
         if(n!==4&&n!==5){has(plan.code);has(a.id);has(b.id)}
@@ -131,6 +134,8 @@ export async function auditBook(bytes,{revision,part,plan,pair,assembly,delta},r
       check(png.length>10000,'BLANK_RENDER')
       if(render)await render(n,png)
       pages.push({page:n,text,centers,render_sha256:digest(png)})
+      canvas.width=canvas.height=1
+      page.cleanup()
     }
     return {sha256:digest(bytes),revision,pages}
   }finally{await task.destroy()}
@@ -218,4 +223,100 @@ async function auditCasePage(page,n,assembly,delta,has,centers,OPS){
     for(const [id,val] of [['孔径',f.pin_mm+2*f.radial_mm],['横板孔深',f.end_depth_mm+f.bottom_mm],['侧板孔深',f.side_depth_mm+f.bottom_mm]])
       has(id+number(val)+number(val-f.tol_mm)+number(val+f.tol_mm))
   }
+}
+
+async function auditProfilePage(page,row,index,assembly,delta,has,centers,OPS){
+  const {boards,interfaces,cells,plan:f,sequence}=assembly
+  const {kind,start=0}=row
+  const board=id=>boards.find(b=>b.id===id)
+  const sheet=id=>index.find(p=>p.kind==='part'&&p.id===id).page
+  const sizes=a=>a.map(number).join('×')
+  const xyz=a=>a.map(number).join('/')
+  const ratio=(w,h,a,b)=>[1,2,4,5,8,10,12,15,20,25,30,40,50,80,100].find(k=>w/k<=a&&h/k<=b)
+  has(f.code+'-'+row.page);has(f.date);has(row.title)
+  const ops=await page.getOperatorList(),lines=[]
+  for(const [i,fn] of ops.fnArray.entries())if(fn===OPS.constructPath){
+    const [,list,box]=ops.argsArray[i]
+    if(list[0].length===9){
+      const p=list[0]
+      lines.push([p[4],p[5],p[7],p[8]].map(x=>x/scale))
+    }
+    if(list[0].length===31){
+      const [x,y,u,v]=Array.from(box,z=>z/scale)
+      centers.push([(x+u)/2,(y+v)/2,u-x,v-y])
+    }
+  }
+  const segment=(x,y,u,v)=>check(lines.some(p=>[x,y,u,v].every((n,j)=>close(n,p[j]))),'PROFILE_DRAWING_VECTOR '+row.page)
+  const contour=(b,x,y,k)=>{
+    for(const [i,[a,c]] of b.shape.entries()){
+      const [u,v]=b.shape[(i+1)%b.shape.length]
+      segment(x+a/k,y+c/k,x+u/k,y+v/k)
+    }
+  }
+  if(kind==='index'){
+    has(delta);has(f.material);has(f.basis);has(f.restraint)
+    has('板件'+boards.length+'接头'+interfaces.length+'钻孔'+boards.reduce((s,b)=>s+b.bores.length,0))
+    segment(18,38,68,38)
+  }else if(kind==='views'){
+    const lo=[0,1,2].map(i=>Math.min(...boards.map(b=>b.origin[i])))
+    const dims=lo.map((a,i)=>Math.max(...boards.map(b=>b.origin[i]+b.size[[b.u,b.v,b.i].indexOf(i)]))-a)
+    const [w,d,h]=dims,k=ratio(w+d,h+d,312,161)
+    has(sizes(dims));has('比例1:'+k)
+    const top=59+(d+h)/k
+    segment(21,top+6,21+w/k,top+6)
+    segment(54+w/k,top+6,54+(w+d)/k,top+6)
+    segment(16,59+d/k,16,top)
+    for(const b of boards){
+      const [x,y]=[[54+w/k,59+d/k],[21,59+d/k],[21,37]][b.i]
+      contour(b,x+(b.origin[b.u]-lo[b.u])/k,y+(b.origin[b.v]-lo[b.v])/k,k)
+    }
+  }else if(kind==='bom'){
+    has(f.material);has(f.grain);has(sizes(f.stock_mm))
+    for(const id of row.parts){
+      const b=board(id)
+      has(id+b.role+'XYZ'[b.u]+'XYZ'[b.v]+sizes(b.size)+xyz(b.origin)+number(b.mass)+b.bores.length+sheet(id))
+    }
+  }else if(kind==='part'){
+    const b=board(row.id),k=ratio(...b.size.slice(0,2),130,142)
+    has(sizes(b.size));has(xyz(b.origin));has('1:'+k);has('轮廓点'+b.shape.length)
+    contour(b,21,85,k)
+    let i=0
+    for(const q of b.bores){
+      const x=21+q.x/k,y=85+q.y/k
+      if(q.face==='EDGE'){segment(x-1,y,x+1,y);segment(x,y-1,x,y+1)}
+      else check(centers[i++]?.every((z,j)=>close(z,[x,y,q.diameter/k,q.diameter/k][j])),'PROFILE_HOLE_POSITION')
+    }
+    check(i===centers.length,'PROFILE_HOLE_COUNT')
+    for(const q of b.bores.slice(start,start+18)){
+      const ref=index.find(p=>p.kind==='pairs'&&p.connections.includes(q.id))?.page??'现场'
+      has(q.id+q.face+q.dir+number(q.x)+number(q.y)+(q.clamp===null?'-':number(q.clamp))+number(q.diameter)+number(q.depth)+q.mate+ref)
+    }
+  }else if(kind==='points'){
+    for(const [id,i,x,y] of boards.flatMap(b=>b.shape.map((v,j)=>[b.id,j+1,...v])).slice(start,start+200))has(id+i+number(x)+number(y))
+  }else if(kind==='pairs'){
+    for(const j of interfaces.slice(start,start+20)){
+      const [a,b]=j.parts
+      has(j.id+j.hardware+a+sheet(a)+b+sheet(b)+xyz(j.point_mm)+number(j.axial_reserve_mm))
+    }
+  }else if(kind==='cells'){
+    for(const c of cells.slice(start,start+14))has(c.id+c.left+c.right+c.bottom+c.top+[c.span,c.height,c.front_mm,c.depth_mm,c.load_N,c.result.max_deflection_mm].map(number).join(''))
+    has(f.restraint);has(number(f.deflection_limit_mm))
+  }else if(kind==='floor'){
+    has(f.restraint);has('水平力'+number(f.push_N)+'N')
+    for(const c of Object.values(assembly.floor))has(number(c.minimum_edge_distance_mm)+number(c.sliding_reserve_N))
+  }else if(kind==='order'){
+    for(const id of row.parts)has(String(sequence.indexOf(id)+1)+id+sheet(id))
+    has(f.bonding);has(f.fixture)
+  }else if(kind==='spec'){
+    for(const [i,[id,s]] of Object.entries(f.hardware).entries()){
+      const t=f.thickness_mm,k=ratio(t+s.edge_depth+5,t+6,104,52),x=30+t/k,y=199-i*85
+      const h=s.edge_dia/2/k
+      segment(x,y-h,x+s.edge_depth/k,y-h)
+      has(id);has('Ø'+s.diameter+'×'+s.length+'数量'+interfaces.filter(j=>j.hardware===id).length)
+      has('Ø'+s.face_dia);has('端件Ø'+s.edge_dia+'深'+s.edge_depth)
+      if(s.kind==='screw')has('90°沉头Ø'+s.head)
+      else has('深'+s.face_depth+'预装外露'+s.exposure)
+    }
+    has(f.process);has(f.finish)
+  }else for(const s of [f.inspection,f.tool,f.failure,'±'+number(f.cut_tol_mm),'≤'+number(f.tol_mm),'签字'])has(s)
 }

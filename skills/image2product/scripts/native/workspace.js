@@ -23,6 +23,9 @@ function failure(reason){
   if(reason.startsWith('PROTECTED_PART_CHANGED'))return t('Locked part would change, including its holes: ','整件保护阻止了孔位或几何变化，受保护零件为 ')+id
   if(reason==='PROTECTED_DESIGN_CHANGED')return t('This edit violates the locked outline or dimensions.','此修改与受保护的轮廓或尺寸冲突。')
   if(reason==='REFRESH_MATERIAL_BASIS')return t('Ask the agent to check the new stock and update its basis.','请让宿主核对新板材并更新材料依据。')
+  if(reason.startsWith('BORE_CONFLICT'))return t('Conflicting holes at ','配孔冲突 ')+reason.slice(14)
+  if(/^(EDGE_DATUM|FACE_BREAKOUT|EDGE_BREAKOUT)/.test(reason))return t('Joint outside usable stock or too near the edge: ','接头超出可用板材或离边缘过近 ')+id
+  if(/^(OBSTRUCTED_CELL|MISSING_CELL_SURFACE|MISSING_CELL_SIDE)/.test(reason))return t('Insufficient usable opening: ','可用空间不足，请复核书格 ')+reason.split(' ').slice(1).join(' ')
   if(reason==='NO_CLEAR_SPACE')return t('The proposed shelf position leaves no clear opening.','层板位置冲突，无法保留净空。')
   return reason
 }
@@ -56,17 +59,17 @@ function select(){
   if(!key)return
   sessionStorage.setItem(cache(),key)
   for(const m of meshes)m.material.emissive.set(m.name===key?0x16493f:0)
-  const v=data.inputs,part=v.parts?.[key]
+  const v=data.inputs,part=v.parts?.[key],panel=v.panels?.[key]
   $('edit').replaceChildren()
   const manual=data.method==='host.model'||(v.parts&&!part)
   $('draft').disabled=!!manual
-  const specs=manual?[]:part?part.size_mm.map((x,i)=>['XYZ'[i],x]):['width_mm','height_mm','depth_mm','thickness_mm','band_mm'].map((k,i)=>[t(['Width','Height','Depth','Thickness','Edge band'][i],['总宽','总高','总深','板厚','封边'][i]),v[k]])
+  const specs=manual?[]:panel?[[t('Panel position ','板件起点 ')+panel.normal,panel.offset_mm]]:part?part.size_mm.map((x,i)=>['XYZ'[i],x]):['width_mm','height_mm','depth_mm','thickness_mm','band_mm'].map((k,i)=>[t(['Width','Height','Depth','Thickness','Edge band'][i],['总宽','总高','总深','板厚','封边'][i]),v[k]])
   specs.forEach(([name,x])=>{
     const field=document.createElement('input'),label=document.createElement('label')
     label.className='dim';label.textContent=name;field.type='number';field.value=x;field.step='any';field.oninput=clear
     label.append(field);$('edit').append(label)
   })
-  if(data.fabrication&&/^H0[3-5]$/.test(key)){
+  if(!panel&&data.fabrication&&/^H0[3-5]$/.test(key)){
     const i=Number(key.slice(1))-3
     const label=document.createElement('label'),field=document.createElement('input')
     label.className='dim';label.textContent=t('Shelf bottom Z','层板底标高 Z')
@@ -86,7 +89,7 @@ function select(){
   if(m){
     const size=new T.Box3().setFromObject(m).getSize(new T.Vector3())
     const refs=data.drawing_pages?.filter(p=>p.parts.includes(key)||p.connections.includes(key.replace(/^Pin_/,''))).map(p=>p.page)
-    $('dimensions').textContent=(refs?.length?t('Pages ','图页 ')+refs.join(', ')+' · ':'')+key+' · '+dims(size.toArray())+' · '+(part?.material??v.material??t('Display mesh','显示网格'))
+    $('dimensions').textContent=(refs?.length?t('Pages ','图页 ')+refs.join(', ')+' · ':'')+key+' · '+dims(size.toArray())+' · '+(part?.material??data.fabrication?.material??v.material??t('Display mesh','显示网格'))
   }
 }
 function draw(){
@@ -175,7 +178,7 @@ async function load(){
     (locks.length?' · '+t('Locked ','保护项 ')+locks.join(', '):'')+
     (data.source_link?' · '+t('Matched stock meshes ','已关联毛坯网格 ')+Object.keys(data.source_link.links).length+
       (data.source_link.derived.length?t(' · Rebuilt ',' · 已重建 ')+data.source_link.derived.join(', '):''):'')
-  $('issue').textContent=data.blockers.map(issue).join('\n')
+  $('issue').textContent=[...data.blockers.map(issue),...(data.openings??[]).map(c=>c.id+' · '+t('Clear width × height ','净宽 × 净高 ')+fmt(c.span)+' × '+fmt(c.height)+' mm')].join('\n')
   select();paint();delivery()
 }
 function showPages(pages){
@@ -228,7 +231,7 @@ function delivery(){
     confirm.disabled=false
   })
   confirm.onclick=run(async()=>{
-    if(!window.confirm(t('Confirm this design only? This does not authorize production.','确认已核对本版图纸？此操作不授权生产。')))return
+    if(!window.confirm(t('Confirm review of this revision and enable download?','确认已核对本版图纸并开放下载？')))return
     await post('confirm',{...scope(),request_id:crypto.randomUUID(),handoff:{action:'confirm',approved:true,ticket:p.ticket,sha256:p.sha256}})
     await load()
   })
@@ -247,7 +250,12 @@ async function draft(body){
   pending=p.preview_sha256
   const {before,after}=p.changes,key=$('part').value
   const a=before?.spans[key],b=after.spans[key]
-  const metrics=[p.changes.pages?t('Drawing pages ','受影响图页 ')+p.changes.pages.join(', '):'',a&&b?key+' · '+t('Net span ','净跨度 ')+fmt(a.span_mm)+' → '+fmt(b.span_mm)+' mm':'',
+  const cells=(after.openings??[]).map(([id,w,h,d])=>{
+    const prev=before.openings?.find(c=>c[0]===id)
+    const format=(x,y,z)=>fmt(x)+' × '+fmt(y)+' mm · '+t('deflection ','挠度 ')+fmt(z)+' mm'
+    return id+' '+(prev?format(...prev.slice(1))+' → ':'')+format(w,h,d)
+  })
+  const metrics=[...cells,p.changes.pages?t('Drawing pages ','受影响图页 ')+p.changes.pages.join(', '):'',a&&b?key+' · '+t('Net span ','净跨度 ')+fmt(a.span_mm)+' → '+fmt(b.span_mm)+' mm':'',
     a?.deflection_mm!=null&&b?.deflection_mm!=null?t('Deflection ','挠度 ')+fmt(a.deflection_mm)+' → '+fmt(b.deflection_mm)+' mm':'',
     t('All operations ','工序总数 ')+before.operations+' → '+after.operations,
     t('Calculations ','计算应用 ')+before.applications+' → '+after.applications].filter(Boolean)
@@ -259,7 +267,7 @@ async function draft(body){
 $('draft').onclick=run(async()=>{
   const values=[...$('edit').querySelectorAll('input[type=number]')].map(f=>f.valueAsNumber)
   if(!values.every(Number.isFinite))throw Error('INVALID_DIMENSION')
-  const changes=data.inputs.parts?{parts:{[$('part').value]:{size_mm:values}}}:Object.fromEntries(['width_mm','height_mm','depth_mm','thickness_mm','band_mm'].map((k,i)=>[k,values[i]]))
+  const changes=data.inputs.panels?{panels:{[$('part').value]:{offset_mm:values[0]}}}:data.inputs.parts?{parts:{[$('part').value]:{size_mm:values}}}:Object.fromEntries(['width_mm','height_mm','depth_mm','thickness_mm','band_mm'].map((k,i)=>[k,values[i]]))
   for(const f of $('edit').querySelectorAll('input[data-joint]')){
     const {joint,key}=f.dataset
     if(f.value===data.inputs.connections[joint].preinstall.limit[key])continue

@@ -37,7 +37,7 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
     check(children(s,'SOLID').length===1&&shells.length&&shells.every(sh=>oc.BRep_Tool.IsClosed(sh))&&
       new oc.BRepCheck_Analyzer(s).IsValid()&&mass(s)>1e-6,'INVALID_SOLID '+id)
   }
-  function build({origin_mm:o,size_mm:d,axes:u=axis,profile={type:'box'},holes=[],machining=[],recess},delta=[0,0,0]){
+  function build({origin_mm:o,size_mm:d,axes:u=axis,profile={type:'box'},holes=[],machining=[],drills=[],recess},delta=[0,0,0]){
     check(!recess&&machining.length<=16&&['box','bezier','polygon','cylinder'].includes(profile.type)&&point(o)&&point(d)&&d.every(x=>x>0)&&holes.length<=32,'UNSUPPORTED_SOLID')
     check(u.length===3&&u.every(point)&&u.every((v,i)=>u.every((w,j)=>Math.abs(dot(v,w)-Number(i===j))<1e-10))&&
       u[0].every((x,i)=>Math.abs(x-u[1][(i+1)%3]*u[2][(i+2)%3]+u[1][(i+2)%3]*u[2][(i+1)%3])<1e-10),'INVALID_FRAME')
@@ -53,7 +53,7 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
     }else{
       const curved=profile.type==='bezier'
       const pts=curved?profile.path:profile.points_mm
-      check(Array.isArray(pts)&&pts.length<=64&&pts.length>=3&&pts.every(p=>Array.isArray(p)&&p.length===2&&
+      check(Array.isArray(pts)&&pts.length<=(curved?64:1024)&&pts.length>=3&&pts.every(p=>Array.isArray(p)&&p.length===2&&
         p.every((x,j)=>Number.isFinite(x)&&x>=0&&x<=(curved?1:d[j]))),'INVALID_PROFILE')
       if(curved)check(pts.length>=7&&pts.length%3===1&&pts.at(-1).every((x,j)=>x===pts[0][j]),'OPEN_CURVE')
       const points=pts.map(([x,y])=>frame(curved?x*d[0]:x,curved?y*d[1]:y,0).Location())
@@ -68,6 +68,34 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
         wire.Add(new oc.BRepBuilderAPI_MakeEdge(points[i],points[(i+1)%points.length]).Edge())
       const face=new oc.BRepBuilderAPI_MakeFace(wire.Wire(),true).Face()
       shape=new oc.BRepPrimAPI_MakePrism(face,new oc.gp_Vec(...u[2].map(x=>x*d[2]))).Shape()
+    }
+    if(drills.length){
+      check(drills.length<=80&&!delta.some(Boolean),'INVALID_DRILL_SET')
+      const group=new oc.TopoDS_Compound(),builder=new oc.TopoDS_Builder()
+      builder.MakeCompound(group)
+      let removal=0
+      for(const {start,axis,depth,diameter,head} of drills){
+        check(point(start)&&point(axis)&&dot(axis,axis)===1&&[diameter,depth].every(v=>v>0&&v<=500),'INVALID_DRILL')
+        const center=new oc.gp_Pnt(...start),normal=new oc.gp_Dir(...axis)
+        const radial=axis.findIndex(v=>v===0)
+        check(radial>=0,'INVALID_AXIS')
+        const r=diameter/2,R=(head??diameter)/2,h=R-r
+        check(h>=0&&h<depth,'INVALID_COUNTERSINK')
+        removal+=Math.PI*(r*r*depth+h*h*(R+2*r)/3)
+        if(!h){
+          builder.Add(group,new oc.BRepPrimAPI_MakeCylinder(new oc.gp_Ax2(center,normal),r,depth).Shape())
+          continue
+        }
+        const section=[[0,0],[R,0],[r,h],[r,depth],[0,depth]].map(([a,b])=>
+          new oc.gp_Pnt(...start.map((v,i)=>v+axis[i]*b+(i===radial?a:0))))
+        const loop=new oc.BRepBuilderAPI_MakeWire()
+        for(const [i,p] of section.entries())loop.Add(new oc.BRepBuilderAPI_MakeEdge(p,section[(i+1)%section.length]).Edge())
+        const face=new oc.BRepBuilderAPI_MakeFace(loop.Wire(),true).Face()
+        builder.Add(group,new oc.BRepPrimAPI_MakeRevol(face,new oc.gp_Ax1(center,normal),true).Shape())
+      }
+      const next=new oc.BRepAlgoAPI_Cut(shape,group).Shape()
+      check(near(mass(shape)-mass(next),removal),'INCOMPLETE_DRILL_SET')
+      shape=next
     }
     for(const op of machining){
       const {kind,center_mm:[x,y],face,depth_mm:depth}=op
@@ -123,7 +151,14 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
     check(near(volume,mass(s))&&near(area,mass(s,true))&&near(volume,overlap),'STEP_MISMATCH '+id)
     for(const [other,b] of loaded)check(mass(common(s,b))<=1e-6,'INTERFERENCE '+id+' '+other)
     loaded.set(id,s)
-    report.push({id,volume_mm3:volume,read_mm3:mass(s),common_mm3:overlap,area_mm2:area})
+    let center_mm
+    if(parts[id].drills){
+      const props=new oc.GProp_GProps()
+      oc.BRepGProp.VolumeProperties(s,props,true,false,false)
+      const c=props.CentreOfMass()
+      center_mm=[c.X(),c.Y(),c.Z()]
+    }
+    report.push({id,center_mm,volume_mm3:volume,read_mm3:mass(s),common_mm3:overlap,area_mm2:area})
   }
   const areas=new Map()
   function areaBetween(a,b){

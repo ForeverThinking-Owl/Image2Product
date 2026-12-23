@@ -36,7 +36,7 @@ export async function pairBook({revision,pair,plan}){
     const line=(x,y,u,v)=>page.drawLine({start:{x:x*pt,y:y*pt},end:{x:u*pt,y:v*pt},thickness:.28*pt})
     const rect=(x,y,u,v)=>page.drawRectangle({x:x*pt,y:y*pt,width:u*pt,height:v*pt,borderWidth:.27*pt,borderColor:lib.rgb(0,0,0)})
     await text('Image2Product    /    '+plan.code+'    /    R'+revision,18,276,12,118)
-    await text('设计图纸    未授权生产',140,276)
+    await text('单位 mm    以标注为准',140,276)
     line(18,270,192,270)
     await text(name,18,255,16)
     await text(a.id+' + '+b.id+'    /    mm',121,255)
@@ -46,7 +46,7 @@ export async function pairBook({revision,pair,plan}){
       await row(plan.date+'    单套非承重双板    俯视基准为 A 面')
       for(const k of ['change','conditions','nonStructuralBasis'])await row(plan[k])
       for(const r of index)await row(r.page+'    '+r.title,13)
-      await row('以标注尺寸为准。胶接性能、实测和生产授权须另行确认。')
+      await row('以标注尺寸为准。装配前复核胶接性能与实测配合。')
     }
     if(n===2){
       await row('比例 1:'+q+'    '+vec([w,h,d+e])+' mm    下板 '+a.id+'    上板 '+b.id)

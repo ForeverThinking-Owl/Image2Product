@@ -8,16 +8,20 @@ const sub=(a,b)=>a.map((x,i)=>x-b[i])
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0)
 const cross=(a,b)=>a.map((_,i)=>a[(i+1)%3]*b[(i+2)%3]-a[(i+2)%3]*b[(i+1)%3])
 const digest=v=>hash(JSON.stringify(v))
-function verifyStock(part,tri){
+function verifyStock(part,tri,rings=[]){
   const {origin_mm:o,axes=[[1,0,0],[0,1,0],[0,0,1]],size_mm:[w,h,t],profile}=part
   const shape=profile.type==='box'?[[0,0],[w,0],[w,h],[0,h]]:profile.points_mm
-  check(['polygon','box'].includes(profile.type)&&shape.length<=64,'UNSUPPORTED_STOCK_PROFILE')
-  const wall=shape.map(([x,y],i)=>{
-    const [a,b]=shape[(i+1)%shape.length],len=Math.hypot(a-x,b-y)
+  check(['polygon','box'].includes(profile.type)&&shape.length<=1024,'UNSUPPORTED_STOCK_PROFILE')
+  const loops=[shape,...rings]
+  const wall=loops.flatMap((loop,n)=>loop.map(([x,y],i)=>{
+    const [a,b]=loop[(i+1)%loop.length],len=Math.hypot(a-x,b-y)
     check(len>eps,'DEGENERATE_PROFILE')
-    return {x,y,u:(a-x)/len,v:(b-y)/len,len,twice:x*b-y*a,area:0}
-  })
-  const target=Math.abs(wall.reduce((sum,s)=>sum+s.twice,0)/2)
+    return {x,y,u:(a-x)/len,v:(b-y)/len,len,area:0}
+  }))
+  const target=loops.reduce((s,l,n)=>s+(n?-1:1)*Math.abs(l.reduce((m,[x,y],i)=>{
+    const [a,b]=l[(i+1)%l.length]
+    return m+x*b-y*a
+  },0)/2),0)
   const edges=new Map(),caps=[0,0]
   let volume=0
   for(let i=0;i<tri.length;i+=9){
@@ -39,16 +43,16 @@ function verifyStock(part,tri){
         const q=(a-x)*u+(b-y)*v
         return q>=-eps&&q<=len+eps&&z>=-eps&&z<=t+eps&&near((a-x)*v,(b-y)*u)
       }))
-      check(face,'STOCK_CONTOUR_MISMATCH')
+      check(face,'STOCK_CONTOUR_MISMATCH '+part.id)
       face.area+=area
     }
   }
   const agrees=(m,n)=>Math.abs(m-n)<=Math.max(.001,n*2e-5)
   check([...edges.values()].every(v=>v===null)&&caps.every(v=>agrees(v,target))&&
-    wall.every(s=>agrees(s.area,s.len*t))&&agrees(Math.abs(volume),target*t),'STOCK_VOLUME_MISMATCH')
+    wall.every(s=>Math.abs(s.area-s.len*t)<=Math.max(.0003*t,s.len*t*2e-5))&&agrees(Math.abs(volume),target*t),'STOCK_VOLUME_MISMATCH')
   return {volume_mm3:Math.abs(volume),triangles:tri.length/9}
 }
-export function bindStock(captured,stock,files){
+export function bindStock(captured,stock,files,rings={}){
   const ids=Object.keys(stock)
   check(Object.keys(captured.parts).length===ids.length,'STOCK_COUNT')
   const links={}
@@ -56,10 +60,10 @@ export function bindStock(captured,stock,files){
     const owned=captured.parts[id],part=stock[id]
     check(owned?.meshes&&owned.material===part.material&&owned.process===part.process&&
       (!part.role||owned.role===part.role),'STOCK_SEMANTICS_MISMATCH')
-    links[id]={...verifyStock(part,captured.triangles[id]),mesh_sha256:owned.mesh_sha256,meshes:owned.meshes,
-      role:owned.role,stock_sha256:digest(part)}
+    links[id]={...verifyStock(part,captured.triangles[id],rings[id]),mesh_sha256:owned.mesh_sha256,meshes:owned.meshes,
+      role:owned.role,stock_sha256:digest(part),through_sha256:rings[id]?digest(rings[id]):undefined}
   }
-  return {scope:'PRE_MACHINING_STOCK',links,files:Object.fromEntries(Object.entries(files)
+  return {scope:Object.keys(rings).length?'THROUGH_BORED_STOCK':'PRE_MACHINING_STOCK',links,files:Object.fromEntries(Object.entries(files)
     .filter(([k])=>k.includes('/host-')).map(([k,v])=>[k,hash(v)]))}
 }
 export function validateLocks(old,data,requested=[]){
@@ -67,7 +71,17 @@ export function validateLocks(old,data,requested=[]){
   check(Array.isArray(requested)&&requested.length<=64,'INVALID_LOCKS')
   const keys=[...new Set([...contract,...requested])]
   const select=(d,key)=>{
-    check(typeof key==='string'&&/^(width_mm|depth_mm|height_mm|dividers|outline:[A-Za-z][A-Za-z0-9_-]{0,63})$/.test(key),'INVALID_LOCK')
+    check(typeof key==='string'&&/^(width_mm|depth_mm|height_mm|dividers|(?:outline|floor|opening):[A-Za-z][A-Za-z0-9_-]{0,63})$/.test(key),'INVALID_LOCK')
+    if(key.startsWith('opening:')){
+      const cell=d.assembly?.cells?.find(c=>c.id===key.slice(8))
+      check(cell,'PROTECTED_OPENING_MISSING')
+      return cell.height
+    }
+    if(key.startsWith('floor:')){
+      const foot=d.assembly?.boards.find(p=>p.id===key.slice(6))
+      check(foot?.floor?.length,'PROTECTED_FOOT_MISSING')
+      return foot.floor
+    }
     if(key.startsWith('outline:')){
       const part=d.parts[key.slice(8)]
       check(part?.profile,'PROTECTED_OUTLINE_MISSING')
