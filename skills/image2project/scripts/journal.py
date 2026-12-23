@@ -3,6 +3,7 @@ from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
+import stat
 import tempfile
 
 from library import Projects, atomic, decode, directory, project_parent, read, require, sha
@@ -28,7 +29,10 @@ def project_lock(path):
         with path.open("xb") as f:
             f.write(b"0")
     except FileExistsError:
-        read(path,limit=1)
+        # Windows denies reads of the locked byte. Validate metadata before trying the lock.
+        info = path.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_size<=1 and path.resolve()==path,
+                "Invalid project lock")
     with path.open("r+b") as lock:
         try:
             if os.name=="nt":

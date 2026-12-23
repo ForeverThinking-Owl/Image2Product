@@ -84,12 +84,32 @@ def read(path, pin=None, limit=64*1024*1024):
     return data
 
 
+def publish_path(source,destination,*,replace=False):
+    """Retry only the Windows rename affected by a short-lived reader, never the operation producing it."""
+    import time
+    move = os.replace if replace else os.rename
+    for delay in (.01,.02,.04,.08,.16,.32,None):
+        try:
+            move(source,destination)
+            return
+        except OSError as exc:
+            if os.name!="nt" or getattr(exc,"winerror",None) not in (5,32,33) or delay is None:
+                raise
+            time.sleep(delay)
+
+
 def atomic(path, data):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
-        f.write(data)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(f.name,path)
+    stream = tempfile.NamedTemporaryFile(dir=path.parent,delete=False)
+    temp = Path(stream.name)
+    try:
+        with stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        publish_path(temp,path,replace=True)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
 
 
 def project_parent(root):

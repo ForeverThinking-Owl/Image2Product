@@ -120,7 +120,12 @@ def run(start,args,node):
         from project_archive import restore
         return restore(ROOT,args)
     if start or open_design.is_open(ROOT,args.get("project_id")):
-        return open_design.run(ROOT,start,args)
+        try:
+            return open_design.run(ROOT,start,args)
+        except (ValueError,KeyError,TypeError,AttributeError,OSError,ImportError,IndexError) as exc:
+            if start or "restore_revision" not in args:
+                raise
+            return open_design.restore_failure(ROOT,args,exc)
     require(not set(args)&{"intent","handoff","restore_revision","confirm_scale_sha256","expected_revision_sha256"} and "design_result" not in args and "observation" not in args and "rebuild" not in args,"DESIGN_PROJECT_REQUIRED")
     require(args.get("expected_revision",1)>0,"INVALID_REVISION")
     check = args.get("project_id")=="environment"

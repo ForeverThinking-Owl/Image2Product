@@ -95,6 +95,9 @@ export async function serve(runtime, input = process.stdin, output = process.std
       if (!runtime.list().some(tool => tool.name === p.name)) return error(id, -32602, 'Unknown tool: ' + p.name)
       try {
         await events
+        if (controller.signal.aborted) {
+          return reply(id, { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: 'CANCELLED' }) }], isError: true })
+        }
         const args = p.arguments || {}
         const paging = runtime.desktop && p.name === 'i2p_project_continue' &&
           typeof args.reply === 'string' && args.reply.startsWith('result page ')

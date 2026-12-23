@@ -9,7 +9,7 @@ import uuid
 import appearance
 from design_checks import resume, guard, intent_at, amend, assess, scale_guard
 from journal import identity, is_digest, project_lock
-from library import atomic, decode, directory, encode, project_parent, read, require, sha
+from library import atomic, publish_path, decode, directory, encode, project_parent, read, require, sha
 
 FORMAT = "i2p-open/1"
 AREAS = ("design","assets","outputs")
@@ -230,10 +230,20 @@ def capture(folder,meta,doc,args):
         if basis:
             from engineering_tools import remeasure
             remeasure(meta,basis,base_row,stage,record,pin)
-        stage.rename(history/pin)
-    # A failed capture never advances the project pointer.
-    doc.update(head=pin,revision=number)
-    atomic(meta/"project.json",encode(doc))
+        updated = dict(doc,head=pin,revision=number)
+        try:
+            publish_path(stage,history/pin)
+        except OSError as exc:
+            exc.phase = "PUBLISH_REVISION"
+            raise
+        try:
+            atomic(meta/"project.json",encode(updated))
+        except OSError as exc:
+            # The writer still owns the project lock. Only roll back the directory just published.
+            exc.phase = "PUBLISH_HEAD"
+            publish_path(history/pin,stage)
+            raise
+        doc.update(updated)
 
 
 def summary(doc):
@@ -498,6 +508,33 @@ def run(root,start,args,migration=None):
         except (OverflowError,RecursionError,UnicodeError,ZeroDivisionError):
             raise ValueError("INVALID_DESIGN_INPUT") from None
         return describe(folder,meta,doc)
+
+
+def restore_failure(root,args,exc):
+    """Report observed state separately from a successful restore, including post-commit errors."""
+    error = (str(exc) if isinstance(exc,ValueError) else type(exc).__name__) or "INVALID_LOCAL_RECORD"
+    key = args["project_id"]
+    result = dict(ok=False,error=error,project_id=key,phase=getattr(exc,"phase","RESTORE"),
+                  restore_status="UNKNOWN",recovery=dict(project_id=key,reply="resume"))
+    if isinstance(exc,OSError):
+        result["os_code"] = getattr(exc,"winerror",None) or exc.errno
+    try:
+        _,meta,doc = load(root,key)
+        result["observed_head"] = dict(revision=doc["revision"],revision_sha256=doc["head"])
+        token = args.get("request_id")
+        if token:
+            for path,row in versions(meta,doc):
+                if row.get("request_id")==token:
+                    if row["request_sha256"]==sha(encode(args)):
+                        result.update(restore_status="COMMITTED",committed_revision=row["revision"],
+                                      committed_sha256=path.name)
+                    else:
+                        result["restore_status"] = "REQUEST_ID_CONFLICT"
+                    return result
+            result["restore_status"] = "NOT_IN_HISTORY"
+    except (OSError,ValueError,KeyError,TypeError):
+        pass
+    return result
 
 
 def live_preview(root,key):

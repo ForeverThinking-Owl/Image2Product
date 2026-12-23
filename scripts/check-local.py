@@ -205,6 +205,13 @@ def revision_checks():
         root.mkdir()
         marker = b"Image2Project/1\n"
         (root/".image2project-journal").write_bytes(marker)
+        from journal import project_lock
+        with project_lock(root/"lock"):
+            try:
+                with project_lock(root/"lock"):
+                    raise AssertionError("Overlapping project writes")
+            except ValueError as exc:
+                require("Project busy" in str(exc),"Missing project busy response")
         start = run(root,True,dict(brief="Free assembly"))
         source = Path(start["design"])/"source.py"
         source.write_bytes(b"raise AssertionError()")
@@ -232,7 +239,28 @@ def revision_checks():
         two = capture(args,"two",20)
         require(two["acceptance"]["status"]=="FAIL" and two["changes"]["review_only"] and
                 two["changes"]["fallback_revision_sha256"]==first["revision_sha256"],"Changed gap not detected")
-        latest = run(root,False,dict(two["guide"]["resume"],request_id="restore",restore_revision=1))
+        from unittest.mock import patch
+        import open_design
+        restore_request = dict(two["guide"]["resume"],request_id="restore",restore_revision=1)
+        _,meta,current = open_design.load(root,two["project_id"])
+        history = set((meta/"history").iterdir())
+        original = open_design.atomic
+        def interrupt(path,data):
+            if path==meta/"project.json":
+                raise PermissionError("Synthetic write conflict")
+            return original(path,data)
+        with patch.object(open_design,"atomic",interrupt):
+            try:
+                run(root,False,restore_request)
+            except PermissionError as exc:
+                state = open_design.restore_failure(root,restore_request,exc)
+                require(state["phase"]=="PUBLISH_HEAD" and state["restore_status"]=="NOT_IN_HISTORY",
+                        "Ambiguous interrupted restore")
+            else:
+                raise AssertionError("Expected interrupted restore")
+        require(open_design.load(root,two["project_id"])[2]==current and set((meta/"history").iterdir())==history,
+                "Interrupted restore left an unpublished revision")
+        latest = run(root,False,restore_request)
         scope = latest["guide"]["resume"]
         require(latest["acceptance"]["status"]=="PASS" and latest["revision"]==3
                 and latest["restored_sha256"]==first["revision_sha256"] and not latest["handoff"]
