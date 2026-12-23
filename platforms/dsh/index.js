@@ -10,6 +10,12 @@ export const Config={'~standard':{version:1,vendor:'dsh-image2project',validate(
 function loadSkillBody(){
   return readFileSync(new URL('./skill/image2project.md',import.meta.url),'utf8')
 }
+// Harness validates the canonical result before rendering it for the model.
+// Keep per-tool fields and business failures intact, including revision guards.
+const output={
+  schema:{type:'object',additionalProperties:true},
+  render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]
+}
 export function apply(ctx,config={}){
   const env=nativeEnv()
   if(config.runsRoot)env.I2P_RUNS_ROOT=config.runsRoot
@@ -18,7 +24,7 @@ export function apply(ctx,config={}){
   ready.catch(error=>console.error('Image2Project workspace:',error.message))
   for(const tool of desktopTools()){
     ctx.tools.register({name:tool.name,description:tool.description,parameters:tool.inputSchema,
-      isConcurrencySafe:()=>false,timeoutMs:620000,
+      output,isConcurrencySafe:()=>false,timeoutMs:620000,
       async execute(args,exec){return (await ready).call(tool.name,args,exec?.signal)}})
   }
   ready.then(runtime=>runtime.note('registered'),()=>{})
