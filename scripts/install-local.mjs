@@ -2,17 +2,17 @@
 // Local installer. The build supplies a file table with independent SHA-256 identities.
 import fs from 'node:fs/promises'
 import disk from 'node:fs'
-import {createHash} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
 import {homedir} from 'node:os'
 import path from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {createInterface} from 'node:readline/promises'
 import {parseArgs} from 'node:util'
 const bundle=/*BUNDLE*/null
-if (!bundle || Number(process.versions.node.split('.')[0])<20) throw Error('Use the complete installer with Node 20+')
+if (!bundle || Number(process.versions.node.split('.')[0])<24) throw Error('Use the complete installer with Node 24+')
 const {values:options}=parseArgs({options:{
   verify:{type:'boolean'},version:{type:'boolean'},'no-open':{type:'boolean'},detect:{type:'boolean'},
-  setup:{type:'boolean'},connect:{type:'string'},check:{type:'string'}
+  setup:{type:'boolean'},disconnect:{type:'string'},connect:{type:'string'},check:{type:'string'}
 }})
 if(Object.keys(options).filter(k=>k!=='no-open').length>1)throw Error('Choose one setup action')
 const digest=data=>createHash('sha256').update(data).digest('hex')
@@ -33,12 +33,12 @@ if(options.verify||options.version){
 const installation=/*INSTALLATION*/null
 /*HOSTS*/
 const target=await chooseHost()
-const checking=!!options.check
+const checking=!!(options.check||options.disconnect)
 const env={...process.env}
-const python=interpreter()
+
 const {home,runtime}=installation(env,homedir(),path,disk,!checking)
 env.I2P_HOME=home
-if(target)env.I2P_PYTHON=python
+
 for(const folder of [home,runtime]){
   if(!checking)await fs.mkdir(folder,{recursive:true,mode:0o700})
   if(!(await fs.lstat(folder)).isDirectory())throw Error('Invalid installation directory')
@@ -84,12 +84,17 @@ if(target==='workbuddy'){
     throw Error('Unexpected WorkBuddy launcher. Preserve local edits and inspect the installation.')
   locations.launcher=file
 }
-if(!target){
+if(options.disconnect){
+  if(target==='dsh')throw Error('Use the desktop host plugin manager for DeepSeek Harness.')
+  const result=await bindProfile({host:target,target:hosts[target][1],plugin,check:false},locations)
+  console.log(JSON.stringify(result))
+  if(result.error)process.exitCode=1
+}else if(!target){
   console.log(JSON.stringify(locations,null,2))
   const result=spawnSync(process.execPath,[entry,'local',...(options['no-open']?[]:['--open'])],{stdio:'inherit',env})
   process.exitCode=result.status??1
 }else{
-  const report=await connect(target,locations,entry,python,env,checking)
+  const report=await connect(target,locations,entry,env,checking)
   if(options.setup){
     if(report.ok){
       console.log('Local setup complete  '+hosts[target][0])

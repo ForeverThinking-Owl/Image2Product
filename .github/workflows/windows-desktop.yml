@@ -6,7 +6,7 @@ on:
     paths:
       - '.github/workflows/windows-desktop.yml'
       - 'scripts/windows-*'
-      - 'scripts/desktop-zip.py'
+      - 'scripts/*.mjs'
       - 'VERSION'
 
 permissions:
@@ -24,16 +24,13 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - run: npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node scripts/build.mjs
-      - name: Install twice without developer tools on PATH and check the extracted CAD kit
-        run: python -IB scripts/windows-bundle.py --verify
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: windows-offline-receipt
-          path: build/Image2Project-*-Windows-x64.json
-          if-no-files-found: error
-          retention-days: 7
+      - run: node scripts/build.mjs --verify
+      - run: node scripts/check-install.mjs
+      - run: node scripts/check-stdio.mjs
+      - run: node scripts/check-solids.mjs
+      - run: node scripts/check-book.mjs build/proofs
+      - run: node scripts/check-workspace-draft.mjs build/proofs
+      - run: npm run release
+      - run: npm run release:verify

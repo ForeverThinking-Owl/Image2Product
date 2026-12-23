@@ -33,8 +33,8 @@ All 24 declared local checks passed and the delivered ZIP matched the verified c
 
 For a first try, use **WorkBuddy with DeepSeek on Windows x64**. For Codex and other clients, see [host setup](docs/PLATFORMS.md).
 
-1. Follow the [Windows setup guide](docs/INSTALL.md#windows-x64-preview). If you have the full ZIP, verify its checksum, extract the entire archive and run `Install.cmd`.
-2. Select WorkBuddy and review the connection request. Reopen WorkBuddy. With the full kit, run `Check-CAD.cmd` to check the local CAD installation.
+1. Follow the [Windows setup guide](docs/INSTALL.md#windows-x64-preview). Use Node 24+ and verify the candidate digest before running `node Image2Project-G44.mjs --setup`.
+2. Select WorkBuddy, review the connection request and reopen the host.
 3. In a new conversation, select the **Image2Project** skill. Ask your assistant to open the workspace and check solid modeling and drawing support.
 
 ### Start a design project
@@ -99,8 +99,8 @@ Image2Project 配合你已有的 AI 助手使用。助手负责看图、构思�
 
 首次体验建议使用 **Windows x64 上的 WorkBuddy + DeepSeek**。Codex 等其他客户端的接入方式见[宿主配置指南](docs/PLATFORMS.md)。
 
-1. 按[安装指南](docs/INSTALL.md#windows-x64-preview)操作。拿到 Windows 完整安装包后，核对文件摘要，完整解压，再运行 `Install.cmd`。
-2. 选择 WorkBuddy，核对连接授权提示，重新打开客户端。使用完整包时，可以运行 `Check-CAD.cmd` 检查本机 CAD 环境。
+1. 按[安装指南](docs/INSTALL.md#windows-x64-preview)核对候选包摘要。使用 Node 24 或更高版本运行 `node Image2Project-G44.mjs --setup`。
+2. 选择 WorkBuddy，核对连接授权提示，重新打开客户端。
 3. 新建对话，手动选择 **Image2Project** 技能，告诉助手「打开工作区，检查能否进行实体建模和出图」。
 
 <a id="从图片到交付"></a>
@@ -150,11 +150,11 @@ Keep only files needed to build, run, maintain or explain the product. Keep pers
 
 ### Standalone engineering
 
-Use `i2p_discover` and `i2p_compute` without creating a project. The SDK supports optional Product IR through `analyze_panel`. The 36 catalog entries include 17 registered calculations, eight mechanics, assembly and tolerance operations, eight panel solver views, profile design and two CAD jobs. Request panel estimates explicitly. The host chooses an applicable method and checks its assumptions. See [local execution](docs/LOCAL-RUNTIME.md) and [calculation methods](docs/PROJECT-STRUCTURE.md#local-calculations).
+Use `i2p_discover` and `i2p_compute` without creating a project. The 36 catalog entries include 17 registered calculations, eight mechanics, assembly and tolerance operations, eight panel solver views, profile design and two CAD jobs. Request panel estimates explicitly. The host chooses an applicable method and checks its assumptions. See [local execution](docs/LOCAL-RUNTIME.md) and [calculation methods](docs/PROJECT-STRUCTURE.md#local-calculations).
 
 ## Who does what
 
-The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. The plugin includes [17 local engineering methods](docs/PROJECT-STRUCTURE.md#local-calculations) and their knowledge entries. All layouts come from explicit inputs. The single-PDF migration is in progress. Existing kits still require the previous runtime and do not meet the new release gate. The desktop owns the journal, review orchestration and delivery packaging.
+The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. The plugin includes [36 local engineering methods](docs/PROJECT-STRUCTURE.md#local-calculations) and their knowledge entries. All layouts come from explicit inputs. The private build uses Node 24+ and local WebAssembly. Eligible standalone drilling plates and fixed nonstructural two-panel dowel assemblies support a single PDF. More complex furniture assemblies have internal review sheets. Live acceptance remains open. The desktop owns the journal, review orchestration and delivery packaging.
 
 ## Project organization and packaging
 
@@ -169,7 +169,7 @@ npm run build:installer
 
 Release gate: build and verify every channel without a Python interpreter. The previous kit is a migration reference only.
 
-The build includes client records and the offline viewer. The live knowledge tab reads the bundled catalog. The desktop build produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/PROJECT-STRUCTURE.md#release-verification) for version changes and artifact verification.
+The build includes client records and the offline viewer. The desktop build produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/PROJECT-STRUCTURE.md#release-verification) for version changes and artifact verification.
 
 ## Documentation guide
 

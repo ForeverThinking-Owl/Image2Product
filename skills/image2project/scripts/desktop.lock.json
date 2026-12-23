@@ -6,10 +6,6 @@
   "resources": {
     "viewer.json": "d886161f1c8ff22d50524a0e6cfb9849db6e0cdf48e6d2fd462ee8142ab162f4",
     "engineering/knowledge.json": "e84b5367f271188b9b7621222f01cc92df9d62d76b9583ad4bff29c3a5713076",
-    "engineering/methods.json": "9c412168e56397eb7360f7672b0619faacd5366610804fa6a655335372c63d79",
-    "cad/component_engine.py": "b0c2e9e499a3283307bd624adc9270288c199d991c722b7bcbbdc30ffca58036",
-    "cad/structure_engine.py": "d5a6bbe39b34cb9e7fd7417b4f98a2c5a622c9f05c8806acff12ef5f8d5c7a83",
-    "cad/fitting_engine.py": "1cf9789a2d258c0c2695580ba97953019b80154c019dac5250973626baa110e0",
-    "cad/profile_worker.py": "d46d3b01fef4224fa66fe38e39fc9960b716ee75ee32a5ba637c702a0aff5426"
+    "engineering/methods.json": "9c412168e56397eb7360f7672b0619faacd5366610804fa6a655335372c63d79"
   }
 }

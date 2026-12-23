@@ -19,7 +19,6 @@ const output={
 export function apply(ctx,config={}){
   const env=nativeEnv()
   if(config.runsRoot)env.I2P_RUNS_ROOT=config.runsRoot
-  if(config.pythonPath)env.I2P_PYTHON=config.pythonPath
   const ready=createRuntime({env,native:'dsh'})
   ready.catch(error=>console.error('Image2Project workspace:',error.message))
   for(const tool of desktopTools()){

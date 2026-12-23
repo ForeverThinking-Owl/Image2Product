@@ -9,6 +9,6 @@ npm run build
 dsh plugin --profile desktop add ./dist/dsh-image2project
 ~~~
 
-Requires DSH >=0.2.0 <0.4.0, Node 20+ and Python 3.10+. Use runsRoot and pythonPath only to customize local storage and viewing.
+Requires DSH >=0.2.0 <0.4.0 and Node 24+. Use runsRoot to customize local storage.
 
-The desktop saves projects locally. Its 17 engineering methods run offline. On CHECK_CALCULATION, inspect the inputs and installed package before retrying. STEP and measured solid checks run in the local CAD interpreter. On CHECK_CAD, inspect the error and check I2P_CAD_PYTHON. Never start a service or claim an unchecked result. PDF and DXF require local drawing libraries. Keep source images, paths, conversations, secrets and unrelated files out of tool inputs. The host interprets images and has its own network policy.
+The shared local runtime provides 36 methods and uses a packaged geometry kernel. Check the reported scope before promising a drawing. Preserve private projects and account settings. See the shared workflow for workspace review and the current single-file handoff limits.

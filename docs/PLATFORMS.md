@@ -2,11 +2,11 @@
 
 See the [agent plugin workflow](../README.md#start-a-design-project). Choose one integration per host. Install the portable plugin to a stable local folder before registration. For [live acceptance](INSTALL.md#live-session-acceptance), start with WorkBuddy and DeepSeek. Verify other integrations separately. The session model is selected by the agent host.
 
-Use the [desktop workspace](WORKSPACE.md) with Node 20+ and Python 3.10+. All desktop entry points share the same local journal. Use the bundled [local methods](LOCAL-RUNTIME.md) for new calculations. Client builds require Three.js for the offline viewer.
+Use the [desktop workspace](WORKSPACE.md) with Node 24+. All desktop entry points share the same local journal. Use the bundled [local methods](LOCAL-RUNTIME.md) for new calculations. Client builds require Three.js for the offline viewer.
 
 ## Private channel checks
 
-Run npm run build, then npm run build:installer and npm run build:channels. The desktop ZIP is the primary setup path. The five separate ZIPs under build/channels-VERSION are for host testing on machines with a configured runtime. Keep them out of registries until a fresh session on each actual host passes the [live checks](INSTALL.md#live-session-acceptance). Keep the channels.json archive hashes with the corresponding build receipt. Rebuild in a fresh output directory when the bytes change.
+Run npm run build, npm run verify, npm run release and npm run release:verify. The installer and four host ZIPs are private checks under build/private by target and manifest digest. Test each [live host](INSTALL.md#live-session-acceptance) separately.
 
 Use a new folder per host. Inspect the ZIP before extraction. Use the Codex local marketplace, the Qwen Code extension folder, the Pi local package or the DeepSeek Harness desktop package as applicable. The WorkBuddy archive is the shared engineering skill for a local connection check. It requires the desktop tools and is not a stand-alone public marketplace submission. Never register a second copy over an active desktop connection. The package keyword or manifest alone does not establish a public listing.
 

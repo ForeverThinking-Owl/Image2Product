@@ -1,0 +1,135 @@
+import {pairSpec} from './pair.mjs'
+import {join} from 'node:path'
+import {readdir,mkdir,lstat} from 'node:fs/promises'
+import {hash} from './cad.mjs'
+import {read,directory,readHead} from './store.mjs'
+import {locked,pinned,safe,digest,atomic,bytesAt,guard} from './journal.mjs'
+import {requireValue as check} from './dimensions.mjs'
+import {readFileSync} from 'node:fs'
+
+const rules=digest(['book','pair','pair-book','read-book','sheet','solid-worker','joints','journal','handoff','dispatch','dimensions','panel','cad'].map(k=>
+  hash(readFileSync(new URL('./'+k+'.mjs',import.meta.url)))))
+const put=(path,v)=>atomic(path,Buffer.from(JSON.stringify(v)))
+const get=async path=>JSON.parse(await read(path,4*1024**2))
+async function exists(path){
+  try{await lstat(path);return true}catch(e){if(e.code==='ENOENT')return false;throw e}
+}
+async function inspect(head,a){
+  const {item,data}=await pinned(head,a)
+  for(const key of Object.keys(item.row.files))await bytesAt(item,key)
+  const part=Object.values(data.parts)[0]
+  const pair=data.method==='profile.design'?pairSpec(data):null
+  const blockers=[...data.blockers]
+  if(!pair&&(data.method!=='profile.design'||Object.keys(data.parts).length!==1||part.profile?.type!=='box'||
+    part.machining?.length||!part.holes?.length||part.holes.length>2||part.holes.some(h=>h.face!=='A'||h.through||h.y!==part.holes[0].y)))
+    blockers.push({metric:'UNSUPPORTED_DRAWING_SCOPE',status:'INCOMPLETE'})
+  const evidence=[],slots=new Set()
+  const dir=join(head.base,'evidence-'+item.pin)
+  if(await exists(dir)){
+    await directory(dir)
+    const upstream=[]
+    for(const f of (await readdir(dir)).sort()){
+      const r=await get(join(dir,f))
+      const {id,...body}=r
+      check(id===digest(body)&&r.revision_sha256===item.pin,'INVALID_EVIDENCE')
+      slots.add(r.slot)
+      evidence.push(id)
+      upstream.push(...r.dependencies.filter(v=>v.type==='slot'))
+      const {engineering}=await import('./dispatch.mjs')
+      const fresh=await engineering(r.receipt.algorithm,r.inputs)
+      if(digest(fresh)!==digest(r.receipt)||!['PASS','WITHIN_ASSUMPTIONS'].includes(fresh.result.status))
+        blockers.push({metric:'REVIEW_RECORD',slot:r.slot,status:'INCOMPLETE'})
+    }
+    for(const ref of upstream)if(!evidence.includes(ref.digest))blockers.push({metric:'STALE_UPSTREAM_RECORD',slot:ref.id,status:'INCOMPLETE'})
+  }
+  for(const slot of data.required_slots??[])if(!slots.has(slot))blockers.push({metric:'STALE_RECORD',slot,status:'INCOMPLETE'})
+  const binding=digest({rules,evidence,revision:item.pin})
+  return {part,pair,item,binding,blockers}
+}
+const summary=({item,binding,blockers})=>({ok:true,revision_sha256:item.pin,revision:item.row.revision,binding,blockers,
+  status:blockers.length?'BLOCKED':'ELIGIBLE_FOR_DRAWING_REVIEW',production_release:'NONE'})
+export async function handoff(root,a,{browser=false}={}){
+  return locked(root,a.project_id,async head=>{
+    const state=await inspect(head,a)
+    const {item,part,pair,binding,blockers}=state
+    const {action,plan,ticket,sha256,approved}=a.handoff
+    const result=summary(state)
+    if(action==='verify')return result
+    check(!blockers.length,'ENGINEERING_BLOCKED')
+    const dir=join(head.base,'drawings')
+    await mkdir(dir,{recursive:true})
+    await directory(dir)
+    const file=join(dir,'current.json')
+    const current=await exists(file)?await get(file):null
+    const input={revision:item.row.revision,part,pair,plan}
+    if(action==='prepare'){
+      check(safe(a.request_id)&&plan&&plan.material===part.material&&plan.process===part.process&&
+        plan.scope===(pair?'FIXED_DOWEL_PAIR':'STANDALONE_FLAT_PLATE')&&plan.datum&&plan.tool&&plan.inspection&&plan.conditions,'PROCESS_PLAN_REQUIRED')
+      check(!/https?:|[a-z]:[\\/]|[\\/]{2}|token=|<script/i.test(JSON.stringify(plan)),'INVALID_PLAN')
+      const id=digest({binding,plan})
+      const previous=join(dir,digest(a.request_id)+'.request')
+      if(await exists(previous)){
+        check((await get(previous)).id===id,'REQUEST_ID_CONFLICT')
+        check(current?.ticket===id,'STALE_PROOF')
+        await read(join(dir,id+'.pdf'),32*1024**2,current.sha256)
+        return {...result,...current,replay:true}
+      }
+      if(current?.ticket===id){
+        await read(join(dir,id+'.pdf'),32*1024**2,current.sha256)
+        await put(previous,{id})
+        return {...result,...current,replay:true}
+      }
+      const {book}=await import('./book.mjs')
+      const {auditBook}=await import('./read-book.mjs')
+      const {bytes,index}=pair?await (await import('./pair-book.mjs')).pairBook(input):await book(input,false)
+      const audit=await auditBook(bytes,input,null,false)
+      const prepared={ticket:id,binding,sha256:audit.sha256,revision:item.row.revision,pages:index.length,confirmed:false}
+      guard((await readHead(root,a.project_id)).doc,a)
+      await atomic(join(dir,id+'.pdf'),bytes)
+      await put(join(dir,id+'.audit'),{index,audit,input})
+      await put(file,prepared)
+      await put(previous,{id})
+      return {...result,...prepared}
+    }
+    check(current?.binding===binding&&current.ticket===ticket&&current.sha256===sha256&&/^[a-f0-9]{64}$/.test(ticket),'STALE_PROOF')
+    const bytes=await read(join(dir,ticket+'.pdf'),32*1024**2,current.sha256)
+    const audit=await get(join(dir,ticket+'.audit'))
+    check(audit.input.revision===item.row.revision&&ticket===digest({binding,plan:audit.input.plan})&&digest(audit.input.pair)===digest(pair)&&digest(audit.input.part)===digest(part)&&audit.audit.sha256===sha256,'INVALID_PROOF')
+    guard((await readHead(root,a.project_id)).doc,a)
+    if(action==='preview'||action==='download'){
+      check(browser,'WORKSPACE_ONLY')
+      if(action==='download'){
+        check(current.confirmed&&safe(current.confirmation),'CONFIRMATION_REQUIRED')
+        const saved=await get(join(dir,digest(current.confirmation)+'.confirmation'))
+        check(saved.ticket===ticket&&saved.sha256===sha256&&saved.binding===binding,'STALE_CONFIRMATION')
+      }else{
+        const {auditBook}=await import('./read-book.mjs')
+        const pages=[]
+        await auditBook(bytes,audit.input,(_,image)=>pages.push(image.toString('base64')),false)
+        if(!current.previewed)await put(file,{...current,previewed:true})
+        return {pages}
+      }
+      return {bytes,revision:item.row.revision}
+    }
+    check(action==='confirm'&&browser&&approved===true&&current.previewed&&safe(a.request_id),'EXPLICIT_REVIEW_REQUIRED')
+    const record=join(dir,digest(a.request_id)+'.confirmation')
+    if(await exists(record))check(current.confirmation===a.request_id,'REQUEST_ID_CONFLICT')
+    const {auditBook}=await import('./read-book.mjs')
+    await auditBook(bytes,audit.input,null,false)
+    const accepted={...current,confirmed:true,confirmation:a.request_id}
+    await put(record,accepted)
+    await put(file,accepted)
+    return {...result,...accepted}
+  })
+}
+export async function candidate(head){
+  const dir=join(head.base,'drawings')
+  if(!await exists(dir))return null
+  await directory(dir)
+  const path=join(dir,'current.json')
+  if(!await exists(path))return null
+  const current=await get(path)
+  if(current.revision!==head.doc.revision)return null
+  const fresh=await inspect(head,{project_id:head.doc.project_id,expected_revision:head.doc.revision,expected_revision_sha256:head.doc.head})
+  return !fresh.blockers.length&&current.binding===fresh.binding?current:null
+}

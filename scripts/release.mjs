@@ -54,7 +54,7 @@ export async function sourceFilter(root) {
     tracked = new Set(git.stdout.split('\0'))
   }
   const excluded = new Set(['__pycache__', 'node_modules', 'dist', 'build', 'runs', 'runtime'])
-  const resources = /^(?:LICENSE|VERSION|[\w.-]+\.(?:md|js|mjs|html|py|json|toml|css|txt|cpp|hpp|yml))$/
+  const resources = /^(?:LICENSE|VERSION|[\w.-]+\.(?:md|js|mjs|html|json|toml|css|txt|cpp|hpp|yml))$/
   return async source => {
     const name = path.basename(source)
     const file = path.relative(root, source).split(path.sep).join('/')
@@ -62,7 +62,11 @@ export async function sourceFilter(root) {
         !['.codex-plugin'].includes(name))) return false
     const stat = await fs.lstat(source)
     if (stat.isSymbolicLink()) throw Error('Unexpected package symlink ' + file)
-    if (stat.isDirectory()) return true
+    if (stat.isDirectory()) return !/^skills\/image2project\/scripts\/(?!native$|engineering$)/.test(file)
+    if (file.startsWith('skills/image2project/scripts/')) {
+      const rel=file.slice('skills/image2project/scripts/'.length)
+      if(!/^(?:native\/[\w.-]+|engineering\/(?:methods|knowledge)\.json|[\w-]+\.mjs|workspace\.html|tool_examples\.json|desktop\.lock\.json|engineering\.json)$/.test(rel))return false
+    }
     return stat.isFile() && resources.test(name) && (!tracked || tracked.has(file))
   }
 }

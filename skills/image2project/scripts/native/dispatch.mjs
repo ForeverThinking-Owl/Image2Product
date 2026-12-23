@@ -1,6 +1,8 @@
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {nestingMethods} from './nesting.mjs'
+import {views,panelView,fields} from './panel.mjs'
+import {solidMethods,artifacts} from './cad.mjs'
 import {structure} from './structure.mjs'
 import {assembly} from './assembly.mjs'
 import {mechanics} from './mechanics.mjs'
@@ -20,7 +22,7 @@ const names=Object.keys(methods).sort()
 const links=name=>knowledge.filter(e=>e.algorithms.includes(name)).map(e=>e.id)
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const implementation=createHash('sha256')
-for(const file of ['dispatch.mjs','dimensions.mjs','spatial.mjs','layout.mjs','mechanics.mjs','nesting.mjs','assembly.mjs','structure.mjs','catalog.json','../engineering/methods.json','../engineering/knowledge.json'])
+for(const file of ['dispatch.mjs','panel.mjs','cad.mjs','solid-worker.mjs','joints.mjs','dimensions.mjs','spatial.mjs','layout.mjs','mechanics.mjs','nesting.mjs','assembly.mjs','structure.mjs','catalog.json','../engineering/methods.json','../engineering/knowledge.json'])
   implementation.update(resource(file))
 const implementation_sha256=implementation.digest('hex')
 
@@ -39,6 +41,12 @@ function discover(args){
         variable_id:{type:'string',description:'Physical variable identity. Names alone do not imply shared variation.'},
         correlation:{enum:['shared','independent','unknown'],description:'Shared terms require the same variable_id and bounds.'}
       })
+    }
+    if(views.includes(method)){
+      const props=input_schema.properties
+      input_schema.properties=Object.fromEntries(fields.map(k=>[k,props[k]??(k==='sheet_rates'?{type:'object'}:k==='currency_code'?{type:'string'}:{type:'number'})]))
+      input_schema.required=fields.slice(0,11)
+      meta.scope='Two-side rectangular panel layout, trial joints and stock. Unverified inputs remain incomplete.'
     }
     return {method,...meta,input_schema,example:examples[key]}
   }
@@ -70,6 +78,14 @@ export function compute(method,inputs){
     result,units:m.output_units,assumptions:spec?.assumptions??[m.scope],source:spec?spec.source:'local',
     knowledge_ids:links(method),backend:{kind:'node',contract:'i2p-native/1',implementation_sha256}}
 }
+export async function engineering(method,inputs,signal){
+  if(!solidMethods.includes(method)&&!views.includes(method))return compute(method,inputs)
+  const m=methods[method]
+  const result=canonical(views.includes(method)?panelView(method,inputs,compute):(await artifacts(method,inputs,signal)).result)
+  return {algorithm:method,version:m.version,input_sha256:digest(canonical(inputs)),result_sha256:digest(result),
+    result,units:m.output_units,assumptions:m.assumptions??[m.scope],source:m.source??'local',knowledge_ids:links(method),
+    backend:{kind:'node',contract:'i2p-native/1.1',implementation_sha256}}
+}
 export function dispatch(tool,args){
   const ok={ok:true,execution:'local',production_release:'NONE'}
   if(!args||typeof args!=='object'||Array.isArray(args))return {ok:false,error:'EXPECTED_OBJECT'}
@@ -81,8 +97,8 @@ export function dispatch(tool,args){
   const {method,inputs}=args
   if(typeof method!=='string'||!Object.hasOwn(methods,method))return {ok:false,error:'UNKNOWN_METHOD'}
   // Route by implementation ownership before execution. Never retry failed native work in another engine.
-  if(!Object.hasOwn(functions,method))return null
+  if(views.includes(method)||solidMethods.includes(method))return engineering(method,inputs).then(receipt=>({...ok,scope:'CONDITIONAL_CALCULATION',receipt}),e=>({ok:false,error:'INVALID_CALCULATION',detail:e.message.slice(0,160)}))
   try{return structuredClone({...ok,scope:'CONDITIONAL_CALCULATION',receipt:compute(method,inputs)})}
   catch(e){return {ok:false,error:'INVALID_CALCULATION',detail:e.message.slice(0,160)}}
 }
-export const implemented=Object.freeze(Object.keys(functions).sort())
+export const implemented=Object.freeze([...Object.keys(functions),...views,...solidMethods].sort())

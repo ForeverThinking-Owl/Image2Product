@@ -1,7 +1,7 @@
 [
   {
     "name": "i2p_project_start",
-    "description": "For image-based product or furniture design, create one local, editable design project with a brief and optional request_id. Choose any modeling tool. Save sources and mesh later.",
+    "description": "Start a local editable design with a brief and optional unique request_id. Use the host to interpret references.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -27,7 +27,7 @@
   },
   {
     "name": "i2p_project_continue",
-    "description": "Continue an existing project and preserve revision guards.",
+    "description": "Open the workspace or resume, rebuild, restore and review an existing project.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -49,115 +49,69 @@
           "type": "integer",
           "minimum": 0
         },
-        "expected_revision_sha256": {"type":"string","pattern":"^(?:[0-9a-f]{64})?$","description":"Copy guide.resume unchanged. Empty only at revision zero."},
-        "confirm_scale_sha256": {"type":"string","pattern":"^[0-9a-f]{64}$","description":"Only after the user confirms the reported unit change."},
-        "restore_revision": {"type":"integer","minimum":1,"description":"Recheck historical inputs as a new revision. Use request_id."},
-        "intent": {"type":"object","description":"Optional patch with source, subject, include/exclude/observed/proposals/corrections/substitutions lists, authorized reference asset filename, post-capture visual_review (see skill), dimensions_mm and named checks. Each check needs kind (extent, position, gap or feature), target and tolerance_mm. Supply part and direction, position side min/max, feature name, or gap parts [negative, positive], origin_mm and direction. Change or remove checks with reason."},
-        "handoff": {"type":"object","description":"Verify first. Report verdict.blockers even when ok. Use prepare for an atomic review ZIP. Verify again with copy relative to outputs to check the actual delivered folder or ZIP. Actions also include confirm, backup and import. For prepare provide request_id, attachments and scope. Confirm only a reviewed handoff_sha256 with explicit user approval. See WORKSPACE.md."},
-        "inspection": {
+        "expected_revision_sha256": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{64})?$",
+          "description": "Copy guide.resume unchanged. Empty only at revision zero."
+        },
+        "restore_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Recheck historical inputs as a new revision. Use request_id."
+        },
+        "handoff": {
           "type": "object",
           "required": [
-            "operation",
-            "case_id"
+            "action"
           ],
-          "additionalProperties": true,
           "properties": {
-            "operation": {
-              "type": "string",
+            "action": {
               "enum": [
-                "measure",
-                "append",
-                "review",
-                "execute",
-                "reinspect",
-                "get"
+                "verify",
+                "prepare"
               ]
             },
-            "case_id": {
-              "type": "string"
-            }
-          },
-          "description": "Separate specimen record. Use expected_revision on writes and inspection.expected_event after measure. Never infer evidence or approval."
-        },
-        "selection": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "source_id",
-            "target_id"
-          ],
-          "description": "One selected physical product per start. Keep the same source_id for a scene or brief and a distinct target_id per object. Repeating a pair resumes that design. Forward guide.resume on edits. Labels are for display only.",
-          "properties": {
-            "source_id": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_.-]{1,96}$"
-            },
-            "target_id": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_.-]{1,96}$"
-            },
-            "label": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80
+            "plan": {
+              "type": "object"
             }
           }
-        },
-        "host": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Optional actual session capabilities at start or environment check. Omit unknown values. Grants no permission.",
-          "properties": {
-            "inspect_image": {
-              "type": "boolean"
-            },
-            "decompose_structure": {
-              "type": "boolean"
-            },
-            "ask_user": {
-              "type": "boolean"
-            },
-            "exchange_files": {
-              "type": "boolean"
-            }
-          }
-        },
-        "view": {
-          "type": "string",
-          "enum": [
-            "guided",
-            "full"
-          ],
-          "description": "Guided returns a short handoff, live audit and local overview. Full returns detailed records."
         },
         "request_id": {
           "type": "string",
           "maxLength": 96,
-          "description": "Optional unique id for a retried edit or start."
-        },
-        "observations": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "Optional tentative host observations, in project units. Never infer a measured size from pixels."
-        },
-        "changes": {
-          "type": "object",
-          "additionalProperties": true,
-          "description": "Optional explicit user values from the project vocabulary. Use null to remove a value. Supply sourced drawing_tolerances for dimensional callouts. Use sourced workshop for panel setup studies only. Use sourced inspection_limits for band, finished edge, slot, radius and countersink opening. Use installation for sourced precedence, entry sides, workspace, fixtures and driver envelopes. Use stock, cutting, rates and inspected remnants for sheet planning and direct costs."
+          "description": "Use a new stable identifier for each write. Reuse only for an identical retry."
         },
         "rebuild": {
           "type": "object",
-          "description": "Regenerate source, CAD, drawings and schedules atomically. Supply method and inputs for a new design, or changes as an object merge patch on the last generated source. Arrays replace whole lists. A source instead of inputs reads a local JSON file in design. Requires request_id.",
           "additionalProperties": false,
+          "description": "Use method and inputs for a new design. For edits, changes replaces existing leaves or arrays. Lock named parts with protected. Pass one reference image name in assets. Requires request_id.",
           "properties": {
-            "method": {"type":"string","enum":["panel.analyze","profile.design"]},
-            "inputs": {"type":"object"},
-            "changes": {"type":"object"},
-            "source": {"type":"string","maxLength":180},
-            "include": {"type":"array","maxItems":64,"items":{"type":"string"}},
-            "assets": {"type":"array","maxItems":64,"items":{"type":"string"},"description":"Additional reference files under assets. Previous captured references stay pinned."}
-          },
-          "oneOf": [{"required":["inputs"]},{"required":["changes"]},{"required":["source"]}]
+            "method": {
+              "enum": [
+                "panel.analyze",
+                "profile.design"
+              ]
+            },
+            "inputs": {
+              "type": "object"
+            },
+            "changes": {
+              "type": "object"
+            },
+            "protected": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "assets": {
+              "type": "array",
+              "maxItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
         },
         "design_result": {
           "type": "object",
@@ -192,9 +146,17 @@
               ]
             },
             "parts": {
-              "type":"object",
-              "description":"Optional stable part IDs to {meshes:[M001],role,material,process,optional material_id and finish,features:[feature IDs]}. Each mesh belongs to at most one part. Declare again after editing.",
-              "additionalProperties":{"type":"object","required":["meshes","role","material","process"]}
+              "type": "object",
+              "description": "Optional stable part IDs to {meshes:[M001],role,material,process,optional material_id and finish,features:[feature IDs]}. Each mesh belongs to at most one part. Declare again after editing.",
+              "additionalProperties": {
+                "type": "object",
+                "required": [
+                  "meshes",
+                  "role",
+                  "material",
+                  "process"
+                ]
+              }
             },
             "include": {
               "type": "array",
@@ -222,99 +184,21 @@
         },
         "observation": {
           "type": "object",
-          "additionalProperties": false,
           "required": [
             "operation"
           ],
-          "description": "Read an open snapshot with expected_revision = head. Optionally select revision. summary gives mesh IDs. ray from origin_mm along direction returns picks. measure 1-3 picks using zero-based triangles and optional barycentric weights. section uses unit(normal) dot XYZ = offset_mm. compare with earlier base_revision. selection reads the current shared Web measurement. appearance reads only an explicitly shared appearance request on the pinned head. view returns images and a receipt for camera front, right or oblique and optional hide mesh IDs.",
           "properties": {
-            "camera": {"enum":["front","right","oblique"]},
-            "hide": {"type":"array","items":{"type":"string"}},
             "operation": {
-              "type": "string",
               "enum": [
                 "summary",
-                "ray",
+                "selection",
+                "view",
                 "measure",
+                "ray",
                 "section",
                 "compare",
-                "selection", "view", "appearance"
+                "appearance"
               ]
-            },
-            "revision": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "base_revision": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "mesh": {
-              "type": "string",
-              "pattern": "^M[0-9]{3}$"
-            },
-            "origin_mm": {
-              "type": "array",
-              "minItems": 3,
-              "maxItems": 3,
-              "items": {
-                "type": "number"
-              }
-            },
-            "direction": {
-              "type": "array",
-              "minItems": 3,
-              "maxItems": 3,
-              "items": {
-                "type": "number"
-              }
-            },
-            "normal": {
-              "type": "array",
-              "minItems": 3,
-              "maxItems": 3,
-              "items": {
-                "type": "number"
-              }
-            },
-            "offset_mm": {
-              "type": "number"
-            },
-            "picks": {
-              "type": "array",
-              "minItems": 1,
-              "maxItems": 3,
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "mesh",
-                  "triangle",
-                "revision_sha256"
-                ],
-                "properties": {
-                  "mesh": {
-                    "type": "string",
-                    "pattern": "^M[0-9]{3}$"
-                  },
-                  "triangle": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "weights": {
-                    "type": "array",
-                    "minItems": 3,
-                    "maxItems": 3,
-                    "items": {
-                      "type": "number"
-                    }
-                  },
-                  "revision_sha256": {
-                    "type": "string",
-                    "pattern": "^[a-f0-9]{64}$"
-                  }
-                }
-              }
             }
           }
         }

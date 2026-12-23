@@ -90,7 +90,7 @@ For each revision, check protected properties before committing. Follow changed 
 
 The [desktop build](PROJECT-STRUCTURE.md#desktop-build) verifies the local format, client inventory and viewer digest. Portable, standalone and DSH distributions share the desktop implementation. Doubao launches a matching CLI.
 
-Keep host-specific differences at the adapter boundary. Use Python for business orchestration, evidence validation and computation, Node for existing host and CLI/MCP contracts, and browser JavaScript for the local interface. Preserve deterministic math and reviewed native kernels where required. Never execute code supplied as a field note, engineering rule or provider result.
+Keep host-specific differences at the adapter boundary. Use the shared Node dispatcher for orchestration and calculations, sandboxed workers for solid geometry and browser JavaScript for the workspace. Preserve deterministic math and reviewed native kernels where required. Never execute code supplied as a field note, engineering rule or provider result.
 
 The host is responsible for visual claims, user decisions and its own network policy. A successful local probe cannot establish that the current agent has permission or access. Keep stdio local and workspace session URLs private. Design and verification work independently of the website.
 

@@ -46,6 +46,8 @@ try{
   const env=await call(9,'i2p_project_continue',{project_id:'environment'})
   assert.equal(env.ok,true)
   assert.equal(env.calculation.native_methods.length+env.calculation.pending_native.length,36)
+  const help=await call(10,'i2p_project_continue',{project_id:'environment',reply:'input rebuild'})
+  assert(help.schema.properties.protected)
   const created=await readdir(home,{recursive:true})
   assert.ok(!created.some(f=>/\.html$|\.step$|\.pdf$/i.test(f)))
   console.log(JSON.stringify({host:'Node stdio',version:init.serverInfo.version,tools,methods:catalog.count,

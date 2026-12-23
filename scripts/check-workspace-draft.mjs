@@ -1,42 +1,210 @@
-// DOM contract test for the shipped workspace template, with no browser or user data.
-import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {Script} from 'node:vm'
-const source=readFileSync(new URL('../dist/image2project-plugin/skills/image2project/scripts/workspace.html',import.meta.url),'utf8')
-const js=source.split('<script>')[1].split('</script>')[0]
-new Script(js)
-assert.ok(!source.includes('design.zip'))
-const dialog=new Script(js.slice(js.indexOf('function openBrief('),js.indexOf('function filterParts('))+';openBrief')
-const pin='a'.repeat(64)
-for(const zh of [false,true]){
-  const fields=[]
-  const elements={}
-  const $=id=>elements[id]??={}
-  Object.assign($('#dimensionFields'),{replaceChildren(){fields.length=0},appendChild(el){fields.push(el.input)},querySelectorAll(){return fields}})
-  $('#brief').showModal=()=>{}
-  $('#dismiss').setAttribute=()=>{}
-  const document={createElement:()=>({value:'',style:{},validity:{valid:true},appendChild(input){this.input=input}})}
-  const ctx={document,$,requests:new Map(),rev:0,t:(en,cn)=>zh?cn:en,num:String}
-  const open=dialog.runInNewContext(ctx)
-  const p={id:'test',meta:{name:'test'}}
-  const v={revision_sha256:pin,number:3,open_design:true,observed:{dimensions_mm:[1200,400,800]}}
-  open(p,v)
-  assert.equal(fields.length,3)
-  assert.ok($('#copyBrief').disabled)
-  Object.assign(fields[0],{value:'1300',valueAsNumber:1300})
-  fields[0].oninput()
-  assert.ok(!$('#copyBrief').disabled)
-  assert.ok($('#promptText').value.includes(pin)&&$('#promptText').value.includes('1200 → 1300 mm'))
-  assert.equal(v.observed.dimensions_mm[0],1200)
-  fields[0].validity.valid=false
-  fields[0].oninput()
-  assert.equal($('#promptText').value,'')
-  assert.ok($('#copyBrief').disabled)
-  open(p,v,'H03')
-  assert.ok($('#dimensionChange').hidden)
-  assert.ok($('#promptText').value.includes('H03'))
-  ctx.rev=1
-  open(p,v)
-  assert.ok($('#dimensionChange').hidden)
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {createHash,randomUUID} from 'node:crypto'
+
+const root=new URL('../dist/image2project-plugin/skills/image2project/scripts/',import.meta.url)
+const {createRuntime}=await import(new URL('runtime.mjs',root))
+const {listen}=await import(new URL('native/web.mjs',root))
+const {readHead}=await import(new URL('native/store.mjs',root))
+const examples=JSON.parse(readFileSync(new URL('tool_examples.json',root)))
+const home=mkdtempSync(join(tmpdir(),'i2p-workspace-'))
+const r=await createRuntime({probe:true,env:{...process.env,I2P_HOME:home,I2P_LOCAL_WEB:'0',I2P_OFFLINE:'1'}})
+const {url,server}=await listen(r.paths.runs)
+const send=(name,data,origin=new URL(url).origin)=>fetch(url+name,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(data)})
+const post=async(name,data)=>{const res=await send(name,data),v=await res.json();assert.equal(res.status,200,JSON.stringify(v.error));return v}
+const ok=v=>{assert.equal(v.ok,true,JSON.stringify(v.error??v).slice(0,200));return v}
+const scope=v=>v.guide.resume
+const run=a=>r.call('i2p_project_continue',a)
+const start=async rebuild=>{
+  const v=ok(await r.call('i2p_project_start',{brief:'Isolated regression',request_id:randomUUID()}))
+  return ok(await run({...scope(v),request_id:'initial',rebuild}))
 }
-console.log(JSON.stringify({scope:'isolated template',languages:2,draftOnly:true,pinned:true,part:true,historical:true,invalid:true}))
+const edit=async(v,body)=>{
+  const project_id=v.project_id
+  const draft=await post('draft',{...scope(v),...body})
+  assert.equal((await post('state',{project_id})).revision,v.revision)
+  const next=ok(await post('apply',{project_id,preview_sha256:draft.preview_sha256}))
+  assert.equal(next.revision,v.revision+1)
+  assert.deepEqual(next.changes,draft.changes)
+  return next
+}
+try{
+  assert.equal((await fetch(url)).status,200)
+  assert.equal((await fetch(new URL(url).origin+'/projects')).status,403)
+  assert.equal((await send('state',{},'https://invalid.example')).status,403)
+  const v=await start({method:'panel.analyze',inputs:examples['panel.analyze'],protected:['S01']})
+  assert(Object.hasOwn(await post('mesh',scope(v)),'H03'))
+  ok(await post('share',{...scope(v),selection:{mesh:'H03',request:'Keep left fixed'}}))
+  const selected=ok(await r.call('i2p_observe',{...scope(v),observation:{operation:'selection'}}))
+  assert.equal(selected.selection.mesh,'H03')
+  assert.deepEqual(selected.selection.protected,['S01'])
+  const record=changes=>r.call('i2p_record',{...scope(v),...changes})
+  const param={thickness_mm:18,divider_count:2}
+  const save={action:'save',method:'geometry.even_openings',targets:['H03'],inputs:param,
+    inputs_origin:{thickness_mm:'user_requirement',divider_count:'host_proposal'},geometry_inputs:{span_mm:{mesh:'H03',axis:'x'}}}
+  const slot=ok(await record({...save,slot:'width'})).record
+  assert.equal(slot.inputs.span_mm,1164)
+  ok(await record({...save,slot:'spacing',dependencies:[{type:'slot',id:'width'}]}))
+  assert.equal((await record({...save,slot:'width',previous_id:slot.id,dependencies:[{type:'slot',id:'spacing'}]})).error,'DEPENDENCY_CYCLE')
+  assert.equal((await record({...save,slot:'next',dependencies:[{type:'part',id:'missing'}]})).error,'DANGLING_REFERENCE')
+  ok(await record({...save,slot:'width',previous_id:slot.id,inputs:{...param,divider_count:3}}))
+  assert.equal(ok(await record({action:'get',slot:'spacing'})).record.stale,true)
+  const w=await edit(v,{rebuild:{changes:{width_mm:1300}}})
+  assert.equal((await send('share',{...scope(v),selection:{mesh:'H03',request:'stale'}})).status,409)
+  assert.equal((await send('draft',{...scope(w),rebuild:{changes:{height_mm:1500}}})).status,409)
+  assert.equal((await run({...scope(w),handoff:{action:'verify'}})).status,'BLOCKED')
+  const z=await edit(w,{restore_revision:1})
+  const stats=[v,w,z].map(p=>[p.operations,p.calculations,p.engineering_status])
+  assert.deepEqual(stats,[[134,127,'INCOMPLETE'],[146,134,'INCOMPLETE'],[134,127,'INCOMPLETE']])
+  assert.deepEqual(v.inputs,z.inputs)
+  console.log(JSON.stringify({test:'R04',stats}))
+  const first=await start({method:'profile.design',inputs:examples['profile.design']})
+  const change=(id,Tab)=>({...scope(first),request_id:id,rebuild:{changes:{connections:{Tab}}}})
+  for(const bad of [{side_gap_mm:0},{anchor_mm:[999,72]}])assert.equal((await run(change(randomUUID(),bad))).ok,false)
+  const a=change('move',{anchor_mm:[55,72],size_mm:[30,10]})
+  const competing=await Promise.all([run(a),run({...a,request_id:'rival'})])
+  assert.equal(competing.filter(v=>v.ok).length,1)
+  const next=competing.find(v=>v.ok)
+  assert.equal(next.revision,2)
+  for(const k of ['Base','Cap'])assert(next.changes.parts.includes(k))
+  const winner={...a,request_id:competing[0].ok?'move':'rival'}
+  assert.equal(ok(await run(winner)).replayed_revision,2)
+  assert.equal((await run({...winner,rebuild:{changes:{connections:{Tab:{size_mm:[31,11]}}}}})).ok,false)
+  console.log(JSON.stringify({test:'R07',changed:next.changes.parts,concurrentWriters:2,commits:1}))
+  const joint=structuredClone(examples['profile.design'])
+  joint.connections.Peg.engagement_mm=[10,14]
+  joint.connections.Peg.preinstall={part:'Base',exposed_mm:14,limit:{max_exposure_mm:'14.3',min_depth_mm:'14.2',allowed_mm:'0.1'}}
+  const nominal=await start({method:'profile.design',inputs:joint})
+  assert.equal(nominal.interfaces.find(i=>i.id==='Peg').axial.status,'PASS')
+  const conflict=await edit(nominal,{rebuild:{changes:{connections:{Peg:{preinstall:{limit:{max_exposure_mm:'14.5'}}}}}}})
+  assert.deepEqual(nominal.observed,conflict.observed)
+  assert.equal(conflict.engineering_status,'FAIL')
+  const failed=conflict.blockers.find(b=>b.target==='Peg')
+  assert.equal(failed.excess_mm,'0.2')
+  assert.equal((await run({...scope(conflict),handoff:{action:'verify'}})).status,'BLOCKED')
+  assert.deepEqual(conflict.changes.connections,['Peg'])
+  console.log(JSON.stringify({test:'R05',failed}))
+  const stored=[]
+  for(const {method} of (await r.call('i2p_discover',{})).methods){
+    const {example:inputs}=await r.call('i2p_discover',{method})
+    const slot=method,inputs_origin=Object.fromEntries(Object.keys(inputs).map(k=>[k,'host_proposal']))
+    const evidence=ok(await r.call('i2p_record',{...scope(next),action:'save',method,inputs,inputs_origin,targets:['model'],slot}))
+    const {record}=ok(await r.call('i2p_record',{...scope(next),action:'get',slot}))
+    assert.equal(record.id,evidence.record.id)
+    assert.equal(record.receipt.algorithm,method)
+    assert.equal(record.revision_sha256,next.revision_sha256)
+    stored.push(method)
+  }
+  assert.equal(stored.length,36)
+  console.log(JSON.stringify({revisionBoundExamples:stored}))
+  const host=ok(await r.call('i2p_project_start',{brief:'Static import',request_id:randomUUID()}))
+  const source=join(host.design,'design.mjs')
+  writeFileSync(source,"throw Error('Never execute opaque source')")
+  writeFileSync(join(host.outputs,'test.glb'),readFileSync(first.model))
+  const capture=(v,id,model,unit)=>run({...scope(v),request_id:id,design_result:{source:'design.mjs',model,unit}})
+  const glb=ok(await capture(host,'glb','test.glb','m'))
+  assert.equal(glb.parts.length,3)
+  writeFileSync(join(host.outputs,'view.obj'),'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n')
+  const obj=ok(await capture(glb,'obj','view.obj','cm'))
+  assert.deepEqual(obj.observed.dimensions_mm,[10,10,0])
+  const stl=Buffer.alloc(134)
+  stl.writeUInt32LE(1,80)
+  stl.writeFloatLE(35,108)
+  stl.writeFloatLE(20,124)
+  writeFileSync(join(host.outputs,'test.stl'),stl)
+  const third=ok(await capture(obj,'stl','test.stl','mm'))
+  assert.deepEqual(third.observed.dimensions_mm,[35,20,0])
+  writeFileSync(source,'changed')
+  assert.equal((await capture(third,'bad','../view.obj','mm')).ok,false)
+  const restored=ok(await run({...scope(third),request_id:'recover',restore_revision:1}))
+  assert.deepEqual(restored.observed,glb.observed)
+  assert.equal((await run({...scope(restored),handoff:{action:'verify'}})).status,'BLOCKED')
+  ok(await run({...scope(restored),reply:'audit'}))
+  console.log('Static GLB, STL, OBJ, opaque source restoration, traversal and delivery guard passed')
+  const dir=process.argv[2]
+  const reviews=[]
+  for(const v of [z,next]){
+    const preview=await post('review',scope(v))
+    assert.equal(preview.index.length,7)
+    assert.equal(preview.status,'INTERNAL_REVIEW_ONLY')
+    reviews.push(preview.sha256)
+    writeFileSync(join(dir,v.method+'.png'),Buffer.from(preview.pages[1],'base64'))
+  }
+  console.log(JSON.stringify({reviews}))
+  const {input:{part,plan}}=JSON.parse(readFileSync(join(dir,'COUPON-R3.json')))
+  plan.scope='STANDALONE_FLAT_PLATE'
+  part.material=plan.material
+  part.process=plan.process='drilling'
+  const plates={},connections={}
+  for(const [i,id] of ['Base','Cap'].entries())plates[id]={id,material:part.material,process:part.process,profile:{type:'box'},
+    axes:[[1,0,0],[0,1,0],[0,0,1]],origin_mm:[0,0,i*18],size_mm:[200,100,18],thicknessTolerance:.2}
+  for(const [i,id] of ['J1','J2'].entries())connections[id]={id,method:'dowel',parts:['Base','Cap'],faces:['z_max','z_min'],
+    diameter_mm:6,material:'Test pin',anchor_mm:[32+i*120,35],bottom_gap_mm:.4,side_gap_mm:.25,tolerance_mm:.05,
+    engagement_mm:[10,14],preinstall:{part:'Base',exposed_mm:14,limit:{min_depth_mm:'14.2',max_exposure_mm:'14.3',allowed_mm:'0.1'}}}
+  const pair=await start({method:'profile.design',inputs:{parts:plates,connections}})
+  const pairPlan={...plan,scope:'FIXED_DOWEL_PAIR',bonding:'仅作图面试验，不使用胶黏剂，禁止施工。',fixture:'仅核对同号孔及板件基准。',nonStructuralBasis:'无承载要求的合成装配试样，禁止加工。',
+    steps:['核对两板尺寸及同号孔位置。','按第 6 页检查预装外露量，沿负 Z 核对合拢方向。','按第 8 至 10 页确认检验项。']}
+  const issue={...scope(pair),request_id:'paired',handoff:{action:'prepare',plan:pairPlan}}
+  const doc=await run(issue)
+  if(!doc.ok)await (await import(new URL('native/handoff.mjs',root))).handoff(r.paths.runs,issue)
+  ok(doc)
+  const path=[pair.project_id,pair.revision,pair.revision_sha256,doc.ticket,doc.sha256].join('/')
+  assert.equal((await fetch(url+'download/'+path)).status,409)
+  const views=await (await fetch(url+'preview/'+path)).json()
+  assert.equal(views.pages.length,10)
+  writeFileSync(join(dir,'Pair-B.png'),Buffer.from(views.pages[4],'base64'))
+  ok(await post('confirm',{...scope(pair),request_id:'pair-confirm',handoff:{action:'confirm',approved:true,ticket:doc.ticket,sha256:doc.sha256}}))
+  const bytes=Buffer.from(await (await fetch(url+'download/'+path)).arrayBuffer())
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),doc.sha256)
+  writeFileSync(join(dir,'PAIR.pdf'),bytes)
+  const badFit=await edit(pair,{rebuild:{changes:{connections:{J1:{preinstall:{limit:{max_exposure_mm:'14.5'}}}}}}})
+  assert.equal((await fetch(url+'download/'+path)).status,409)
+  assert.equal((await run({...scope(badFit),handoff:{action:'verify'}})).status,'BLOCKED')
+  console.log(JSON.stringify({test:'Pair',pages:doc.pages,sha256:doc.sha256,changedToleranceRevokesDownload:true}))
+  let plate=await start({method:'profile.design',inputs:{parts:{[part.id]:part}}})
+  let old
+  for(const k of [1,2,3]){
+    if(k!==1)plate=await edit(plate,k===2?{rebuild:{changes:{parts:{[part.id]:{size_mm:[600,300,18],holes:[part.holes[0],{...part.holes[1],x:520}]}}}}}:{restore_revision:1})
+    if(old)assert.equal((await fetch(old)).status,409)
+    const args={...scope(plate),request_id:'prepare'+k,handoff:{action:'prepare',plan}}
+    const outcome=await r.call('i2p_artifact',{...scope(plate),method:'drawing.pdf',inputs:plan,request_id:args.request_id})
+    if(!outcome.ok)await (await import(new URL('native/handoff.mjs',root))).handoff(r.paths.runs,args)
+    const prepared=ok(outcome)
+    const {ticket,sha256}=prepared
+    assert.equal(prepared.pages,7)
+    const path=[plate.project_id,k,plate.revision_sha256,ticket,sha256].join('/')
+    const download=url+'download/'+path
+    assert.equal((await fetch(download)).status,409)
+    const confirm={...scope(plate),request_id:'review'+k,handoff:{action:'confirm',approved:true,ticket,sha256}}
+    assert.equal((await send('confirm',confirm)).status,409)
+    const preview=await fetch(url+'preview/'+path)
+    assert.equal(preview.headers.get('content-type'),'application/json')
+    const images=(await preview.json()).pages
+    assert.equal(images.length,7)
+    assert(images.every(s=>s.startsWith('iVBOR')))
+    writeFileSync(join(dir,'R'+k+'-detail.png'),Buffer.from(images[3],'base64'))
+    assert.equal((await run(confirm)).ok,false)
+    assert.equal((await fetch(download)).status,409)
+    ok(await post('confirm',confirm))
+    const res=await fetch(download)
+    assert.equal(res.headers.get('content-type'),'application/pdf')
+    const bytes=Buffer.from(await res.arrayBuffer())
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),sha256)
+    assert.deepEqual(Buffer.from(await (await fetch(download)).arrayBuffer()),bytes)
+    writeFileSync(join(dir,'WORKSPACE-R'+k+'.pdf'),bytes)
+    console.log(JSON.stringify({test:'PDF',revision:k,sha256,pages:prepared.pages,dimensions:plate.changes.dimensions_mm}))
+    if(k===3){
+      const {base}=await readHead(r.paths.runs,plate.project_id)
+      bytes[50]^=1
+      writeFileSync(join(base,'drawings',ticket+'.pdf'),bytes)
+      assert.equal((await fetch(download)).status,409)
+    }
+    old=download
+  }
+}finally{
+  server.close()
+  server.closeAllConnections()
+  rmSync(home,{recursive:true,force:true})
+}

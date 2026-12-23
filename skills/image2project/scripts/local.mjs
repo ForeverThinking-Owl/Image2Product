@@ -8,17 +8,9 @@ import {spawn,execFile} from 'node:child_process'
 import {clientDigest} from './client-digest.mjs'
 import {randomUUID,createHash} from 'node:crypto'
 
-export const windowsEngine='win64-cq270-r1'
-
-export function pythonCandidates(){
-  const base=process.env.DSH_HOME||path.join(homedir(),'.dsh')
-  const platform=process.platform==='win32'?'python.exe':'bin/python3'
-  return [path.join(base,'dsh-runtimes','dsh-primary-runtime','dependencies','python',platform),process.platform==='win32'?'python':'python3']
-}
-
 export function configuration(runtime,script,project) {
   const env={I2P_HOME:runtime.home,I2P_RUNS_ROOT:runtime.runsRoot,I2P_WORKSPACE:runtime.workspaceRoot}
-  for (const key of ['I2P_PYTHON','I2P_CAD_PYTHON','I2P_LOCAL_WEB','I2P_OFFLINE']) if(process.env[key]) env[key]=process.env[key]
+  for (const key of ['I2P_LOCAL_WEB','I2P_OFFLINE']) if(process.env[key]) env[key]=process.env[key]
   return {mcpServers:{image2project:{command:process.execPath,args:[script,...(project?['project-mcp']:['mcp','--full'])],env}}}
 }
 
@@ -39,15 +31,6 @@ export function nativeEnv(){
   if(!env.I2P_HOME&&path.basename(plugins)==='plugins'&&path.basename(path.dirname(plugins))==='Runtime'&&
       /-([a-f0-9]{12})$/.test(path.basename(folder))){
     env.I2P_HOME=path.dirname(path.dirname(plugins))
-  }
-  // Native extensions are loaded by the host, outside the installer's environment.
-  const appData=process.env.LOCALAPPDATA
-  if(process.platform==='win32'&&appData&&path.isAbsolute(appData)){
-    const managed=path.join(appData,'Image2Project','Engines',windowsEngine,'python','python.exe')
-    if(disk.existsSync(managed)){
-      env.I2P_PYTHON ||= managed
-      env.I2P_CAD_PYTHON ||= managed
-    }
   }
   return env
 }
@@ -171,38 +154,10 @@ export async function prepareWorkspace({home,dir,runs,runtime,config,resources,k
   if(!(await fs.lstat(marker)).isFile() || await fs.readFile(marker,'utf8')!=='Image2Project/1\n')throw Error('Invalid project store')
 }
 
-export async function refresh(paths,root,python,web,open=false){
-  const {home,dir,runs,runtime,config,resources,knowledge}=paths
+export async function refresh(paths,root,web,open=false){
   await prepareWorkspace(paths)
-  const script=fileURLToPath(new URL('./workspace.py',import.meta.url))
-  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','LC_MESSAGES','LANGUAGE','I2P_OFFLINE','I2P_PYTHON','I2P_CAD_PYTHON','NODE_EXTRA_CA_CERTS'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
-  for(const exe of python?[python]:pythonCandidates()){
-    try{
-      const view=await new Promise((resolve,reject)=>{
-        const child=spawn(exe,['-IB',script,dir,runs,root,web==='0'?'offline':'live',process.execPath,config,resources,knowledge,...(open===true?['--open']:[])],
-          {env,detached:true,stdio:['ignore','pipe','ignore'],windowsHide:true})
-        const timer=setTimeout(()=>{child.kill();reject(Error('Workspace timeout'))},20000)
-        child.once('error',err=>{clearTimeout(timer);reject(err)})
-        child.once('exit',()=>{clearTimeout(timer);reject(Error('Could not create the workspace index. Check Python 3.10+, SQLite, and workspace permissions.'))})
-        child.stdout.once('data',buf=>{
-          clearTimeout(timer)
-          child.stdout.destroy()
-          child.unref()
-          try{resolve(JSON.parse(buf))}catch(err){reject(err)}
-        })
-      })
-      const index=path.join(dir,'index.html')
-      if(typeof view.online!=='boolean'||!(await stat(index))?.isFile())throw Error('Workspace index unavailable')
-      const file=await fs.open(index,'r')
-      try{
-        const prefix=Buffer.from('<!doctype html><!-- workspace-v2 -->')
-        const {buffer}=await file.read(Buffer.alloc(prefix.length),0,prefix.length,0)
-        if(!buffer.equals(prefix))throw Error('Workspace index unavailable')
-      }finally{await file.close()}
-      return {home,runtime,config,root:dir,index,projects:runs,knowledge,resources,online:view.online,...(view.browser_error?{browser_error:true}:{})}
-    }catch(err){if(err.code!=='ENOENT')throw err}
-  }
-  throw Error('Python 3.10+ is required. Set I2P_PYTHON to the interpreter path.')
+  const {launch}=await import('./native/web.mjs')
+  return launch(paths,web,open)
 }
 
 // Return durable entry points only. The live URL contains a private session key.
@@ -256,22 +211,10 @@ export const fieldTool={
   }}
 }
 
-export async function capture(dir,root,python,args,signal){
-  const body=JSON.stringify(args)
-  if(!body||Buffer.byteLength(body)>8192)throw Error('Invalid field note')
-  const script=fileURLToPath(new URL('./contribute.py',import.meta.url))
-  const env=Object.fromEntries(['PATH','HOME','TMPDIR','TEMP','TMP','SYSTEMROOT','SystemRoot','USERPROFILE','LANG','LC_ALL','I2P_OFFLINE'].filter(k=>process.env[k]).map(k=>[k,process.env[k]]))
-  for(const exe of python?[python]:pythonCandidates()){
-    try{
-      return await new Promise((resolve,reject)=>{
-        const child=execFile(exe,['-IB',script,dir,root],{signal,env,timeout:14000,windowsHide:true,maxBuffer:8192},(err,out)=>{
-          if(err)return reject(err)
-          try{resolve(JSON.parse(out))}catch{reject(Error('Check your local field notebook'))}
-        })
-        child.stdin.on('error',()=>{})
-        child.stdin.end(body)
-      })
-    }catch(err){if(err.code!=='ENOENT')throw Error('Check the local field notebook before retrying')}
-  }
-  throw Error('Python 3.10+ is required. Set I2P_PYTHON to the interpreter path.')
+export async function capture(dir,args){
+  if(typeof args?.statement!=='string'||args.statement.length<3||args.statement.length>480||!['experience','formula','request'].includes(args.kind)||
+    Object.keys(args).some(k=>!Object.hasOwn(fieldTool.inputSchema.properties,k))||Object.values(args).some(v=>typeof v!=='string'||v.length>480))throw Error('INVALID_LOCAL_NOTE')
+  const id=randomUUID()
+  await fs.writeFile(path.join(dir,id+'.json'),JSON.stringify({id,...args}),{flag:'wx',mode:0o600})
+  return {ok:true,id,status:'PENDING',sharing:'LOCAL_ONLY'}
 }

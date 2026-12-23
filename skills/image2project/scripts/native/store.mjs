@@ -15,11 +15,11 @@ const identity=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v)
 async function stat(path){
   try{return await lstat(path)}catch(e){if(e.code!=='ENOENT')throw e}
 }
-async function directory(path){
+export async function directory(path){
   check((await stat(path))?.isDirectory(),'INVALID_PROJECT_DIRECTORY')
   return path
 }
-async function read(file,limit,pin){
+export async function read(file,limit,pin){
   const info=await stat(file)
   check(info?.isFile()&&info.nlink===1&&info.size<=limit,'INVALID_PROJECT_FILE')
   const h=await open(file,'r')
@@ -127,8 +127,8 @@ export async function openRequest(root,start,args){
     return {ok:true,execution:'local',schema_version:'i2p-project-environment/1.1',node:process.version,
       storage:'local',workspace_writable:true,engineering:'local',production_release:'NONE',
       calculation:{mode:'local',status:pending.length?'PARTIAL':'READY',native_methods:implemented,
-        pending_native:pending,scope:'STANDALONE_COMPUTE_ONLY'},
-      cad:{status:'NOT_PROBED',native_available:false},production_pdf:{status:'NOT_RELEASED'}}
+        pending_native:pending,scope:'LOCAL_CONDITIONAL'},
+      cad:{status:'ON_DEMAND',engine:'OCCT_WASM'},production_pdf:{status:'CONDITIONAL',scopes:['STANDALONE_FLAT_PLATE','FIXED_DOWEL_PAIR']}}
   }
   let head
   if(start){
@@ -147,7 +147,6 @@ export async function openRequest(root,start,args){
   if(args.reply?.trim().toLowerCase()==='audit')return snapshotAudit(root,head,args)
   const {doc,folder}=head
   if(doc.revision){
-    await readHistory(head)
     return null
   }
   check(args.expected_revision===undefined||args.expected_revision===0,'STALE_REVISION')

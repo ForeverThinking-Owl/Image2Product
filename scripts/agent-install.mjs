@@ -1,5 +1,4 @@
 // Embedded by desktop.mjs. Only an explicit target or a menu choice edits a profile.
-const connector=/*CONNECT*/null
 const windows=process.platform==='win32'
 const profile=homedir()
 const dshHome=process.env.DSH_HOME||path.join(profile,'.dsh')
@@ -37,7 +36,7 @@ async function chooseHost(){
     console.log(JSON.stringify({hosts:choices,dshLauncher:!!launcher()},null,2))
     process.exit(0)
   }
-  const selected=options.connect??options.check
+  const selected=options.connect??options.check??options.disconnect
   if(selected!==undefined){
     if(!Object.hasOwn(hosts,selected))throw Error('Use --detect for supported hosts')
     return selected
@@ -59,20 +58,124 @@ async function chooseHost(){
   }finally{ui.close()}
 }
 
-function interpreter(){
-  const dshPython=path.join(dshHome,'dsh-runtimes','dsh-primary-runtime','dependencies','python',windows?'python.exe':'bin/python3')
-  const candidates=process.env.I2P_PYTHON?[[process.env.I2P_PYTHON]]:
-    [[dshPython],...(windows?[['python'],['py','-3'],['python3']]:[['python3'],['/usr/bin/python3']])]
-  for(const [exe,...args] of candidates){
-    const r=spawnSync(exe,[...args,'-IB','-c',
-      'import csv, sqlite3, sys;sys.exit(1) if sys.version_info<(3,10) else sys.stdout.buffer.write(sys.executable.encode("utf8"))'],
-      {timeout:8000,encoding:'utf8',windowsHide:true})
-    if(r.status===0&&path.isAbsolute(r.stdout)&&disk.existsSync(r.stdout))return r.stdout
+async function bindProfile({host,target,server,plugin,check,launcher},locations){
+  if(server)server.env.I2P_CONNECTOR=host
+  const dir=path.dirname(target)
+  if(host==='dsh'){
+    const pkg=JSON.parse(await fs.readFile(target,'utf8'))
+    const current=pkg.dependencies?.['dsh-image2project']
+    if(current&&path.resolve(dir,current.replace(/^(link:|file:)/,''))===locations.dsh)return {profile:'unchanged'}
+    if(check)return {profile:'needs_setup'}
+    if(!launcher)return {error:'DSH_CLI_MISSING'}
+    const args=['plugin','--profile','desktop','add',locations.dsh]
+    const cmd=windows&&/\.(cmd|bat)$/i.test(launcher)
+    if(cmd&&/[%"&|<>^!\r\n]/.test(launcher+locations.dsh))return {error:'CUSTOM_CONFIG'}
+    const r=cmd?spawnSync(process.env.ComSpec,['/d','/s','/c','""'+launcher+'" plugin --profile desktop add "'+locations.dsh+'""'],
+      {windowsVerbatimArguments:true,windowsHide:true,timeout:150000}):
+      spawnSync(launcher,args,{windowsHide:true,timeout:150000})
+    if(r.status!==0)return {error:'DSH_ADD_FAILED'}
+    const result=await bindProfile({host,target,server,plugin,check:true},locations)
+    return result.profile==='unchanged'?{profile:'installed'}:{error:'DSH_VERIFY_FAILED'}
   }
-  throw Error('Use Python 3.10+ with SQLite or set I2P_PYTHON to its absolute path.')
+  async function read(file){
+    const st=await fs.lstat(file).catch(e=>{if(e.code!=='ENOENT')throw e})
+    if(!st)return null
+    if(!st.isFile()||st.nlink!==1||st.size>4*1024*1024)throw Error('CUSTOM_CONFIG')
+    return fs.readFile(file,'utf8')
+  }
+  const jobs=[]
+  const marker=path.join(path.dirname(locations.plugin), '..','..','profile-'+host+'.json')
+  const state=JSON.parse(await read(marker)??'{}')
+  const raw=await read(target)
+  const remove=!!options.disconnect
+  if(remove&&(!state.entry||state.owner!==plugin))return {error:'CUSTOM_CONFIG'}
+  let body
+  if(host==='codex'){
+    const start='# Image2Project managed begin',end='# Image2Project managed end'
+    const block=remove?'':[start,'[mcp_servers.image2project]','command = '+JSON.stringify(server.command),
+      'args = '+JSON.stringify(server.args),'[mcp_servers.image2project.env]',
+      ...Object.entries(server.env).map(([k,v])=>k+' = '+JSON.stringify(v)),end].join('\n')
+    const existing=raw??''
+    const a=existing.indexOf(start),b=existing.indexOf(end)
+    if((a===-1)!==(b===-1)||a!==-1&&(b<a||!state.entry||state.entry!==digest(existing.slice(a,b+end.length))))return {error:'CUSTOM_CONFIG'}
+    const rest=a<0?existing:existing.slice(0,a)+existing.slice(b+end.length)
+    if(/mcp_servers.*image2project/i.test(rest))return {error:'CUSTOM_CONFIG'}
+    if(remove&&a<0)return {error:'CUSTOM_CONFIG'}
+    body=remove?rest:a<0?existing+'\n'+block+'\n':existing.slice(0,a)+block+existing.slice(b+end.length)
+    state.entry=digest(block)
+  }else{
+    const doc=JSON.parse(raw??'{}')
+    if(!doc||typeof doc!=='object'||Array.isArray(doc))return {error:'CUSTOM_CONFIG'}
+    const value=host==='pi'?plugin:server
+    if(host==='pi'){
+      const packages=doc.packages??=[]
+      if(!Array.isArray(packages)||doc.mcpServers?.image2project)return {error:'CUSTOM_CONFIG'}
+      const i=packages.findIndex(k=>path.basename(typeof k==='string'?k:k.source??'')==='image2project-plugin')
+      if(i>=0&&digest(JSON.stringify(packages[i]))!==state.entry&&packages[i]!==plugin)return {error:'CUSTOM_CONFIG'}
+      if(remove){
+        if(i<0||digest(JSON.stringify(packages[i]))!==state.entry)return {error:'CUSTOM_CONFIG'}
+        packages.splice(i,1)
+      }else packages[i<0?packages.length:i]=plugin
+    }else{
+      const m=doc.mcpServers??={}
+      if(typeof m!=='object'||Array.isArray(m))return {error:'CUSTOM_CONFIG'}
+      if(m.image2project&&digest(JSON.stringify(m.image2project))!==state.entry&&JSON.stringify(m.image2project)!==JSON.stringify(value))return {error:'CUSTOM_CONFIG'}
+      if(remove){
+        if(!m.image2project||digest(JSON.stringify(m.image2project))!==state.entry)return {error:'CUSTOM_CONFIG'}
+        delete m.image2project
+      }else m.image2project=value
+    }
+    if(!remove)state.entry=digest(JSON.stringify(value))
+    body=JSON.stringify(doc,null,2)+'\n'
+    if(raw&&JSON.stringify(JSON.parse(raw))===JSON.stringify(doc))body=raw
+  }
+  if(host==='workbuddy'){
+    for(const name of ['SKILL.md','references/workflow.md']){
+      const file=path.join(dir,'skills','image2project',name)
+      const old=await read(file),next=await read(path.join(plugin,'skills','image2project',name))
+      if(remove){
+        if(old!==null&&digest(old)!==state[name])return {error:'CUSTOM_SKILL'}
+        if(old!==null&&state.created?.includes(name))jobs.push([file,old,null])
+        continue
+      }
+      if(old===null&&!(state.created??=[]).includes(name))state.created.push(name)
+      if(old!==null&&old!==next&&digest(old)!==state[name])return {error:'CUSTOM_SKILL'}
+      if(old!==next)jobs.push([file,old,next])
+      state[name]=digest(next)
+    }
+  }
+  if(raw!==body)jobs.push([target,raw,body])
+  if(!jobs.length||check)return {profile:jobs.length?'needs_setup':'unchanged'}
+  state.owner=plugin
+  jobs.push([marker,await read(marker),remove?null:JSON.stringify(state)])
+  const completed=[]
+  async function swap(file,old,next){
+    await fs.mkdir(path.dirname(file),{recursive:true,mode:0o700})
+    const tmp=file+'.'+randomUUID()
+    try{
+      if(next===null){
+        if(await read(file)!==old)throw Error('CONFIG_CHANGED')
+        await fs.unlink(file)
+        return
+      }
+      await fs.writeFile(tmp,next,{flag:'wx',mode:0o600,flush:true})
+      if(await read(file)!==old)throw Error('CONFIG_CHANGED')
+      await fs.rename(tmp,file)
+    }finally{await fs.rm(tmp,{force:true})}
+  }
+  try{
+    for(const job of jobs){await swap(...job);completed.push(job)}
+  }catch(e){
+    for(const [file,old,next] of completed.reverse()){
+      if(old===null){if(await read(file)===next)await fs.unlink(file)}
+      else await swap(file,next,old)
+    }
+    throw e
+  }
+  return {profile:remove?'disconnected':'installed'}
 }
 
-async function connect(host,locations,entry,python,env,check){
+async function connect(host,locations,entry,env,check){
   const target=hosts[host][1]
   const report={ok:false,host,target,...locations,stage:'workspace'}
   const cli=args=>{
@@ -86,10 +189,7 @@ async function connect(host,locations,entry,python,env,check){
     const index=path.join(server.env.I2P_WORKSPACE,'index.html')
     const build=bundle.client.slice(0,12)
     const spec={host,target,server,index,build,plugin:locations.plugin,check,launcher:host==='dsh'?launcher():undefined}
-    const run=spawnSync(python,['-IB','-c',connector],{
-      input:JSON.stringify(spec),env,timeout:190000,encoding:'utf8',windowsHide:true})
-    if(run.status!==0)throw Error('HOST_SETUP_FAILED')
-    Object.assign(report,JSON.parse(run.stdout))
+    Object.assign(report,await bindProfile(spec,locations))
     if(report.error){
       report.next={
         MCP_ENVIRONMENT:'Check local workspace access and the desktop environment response. Host settings were not changed.',
@@ -100,7 +200,6 @@ async function connect(host,locations,entry,python,env,check){
         CUSTOM_SKILL:'The existing Image2Project skill has local changes. Preserve it and reconcile SKILL.md and references/workflow.md before reconnecting.',
         CUSTOM_BACKUP:'Preserve the edited .i2p-previous.bak separately before reconnecting.',
         CUSTOM_CONFIG:'Existing custom configuration preserved. Review only the Image2Project entry.',
-        CODEX_NEEDS_PYTHON_311:'Select Python 3.11 or newer with I2P_PYTHON to validate TOML.',
         CONFIG_CHANGED:'The host changed its settings. Close its settings editor and retry.'
       }[report.error]||'Review the reported stage and error. Do not replace the host configuration.'
       return report

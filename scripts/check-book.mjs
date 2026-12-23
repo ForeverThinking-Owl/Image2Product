@@ -1,5 +1,5 @@
-import {book} from './validation/book.mjs'
-import {auditBook} from './validation/read-book.mjs'
+import {book} from '../skills/image2project/scripts/native/book.mjs'
+import {auditBook} from '../skills/image2project/scripts/native/read-book.mjs'
 import {writeFile,mkdir} from 'node:fs/promises'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'

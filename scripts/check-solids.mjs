@@ -1,4 +1,4 @@
-import {inspectSolids} from './validation/solid.mjs'
+import {inspectSolids} from '../skills/image2project/scripts/native/solid.mjs'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 

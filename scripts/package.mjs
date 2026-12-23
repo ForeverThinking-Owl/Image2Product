@@ -5,7 +5,7 @@ import { verifyRelease, sourceFilter } from './release.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import {windowsEngine} from '../skills/image2project/scripts/local.mjs'
+import {vendor} from './offline-assets.mjs'
 import {clientDigest} from '../skills/image2project/scripts/client-digest.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export async function buildPackages(dist) {
@@ -29,6 +29,7 @@ export async function buildPackages(dist) {
   async function copySkill(target) {
     await copy(skill, target)
     await writeViewer(path.join(target,'scripts'))
+    await vendor(path.join(target,'scripts'))
   }
   const portable = await fresh('image2project-plugin')
   for (const entry of ['plugin.json','mcp.json','qwen-extension.json','.codex-plugin','LICENSE','mcp/software.json','VERSION']) {
@@ -61,10 +62,6 @@ export async function buildPackages(dist) {
       'exec node skills/image2project/scripts/image2project.mjs local --open\n',{mode:0o755})
     await fs.writeFile(path.join(portable,name+'.cmd'),
       '@echo off\r\nsetlocal\r\n'+(offline?'set "I2P_OFFLINE=1"\r\n':'')+
-      'set "engine=%LOCALAPPDATA%\\Image2Project\\Engines\\'+windowsEngine+'"\r\n'+
-      'if exist "%engine%\\node\\node.exe" set "PATH=%engine%\\node;%PATH%"\r\n'+
-      'if not defined I2P_PYTHON if exist "%engine%\\python\\python.exe" set "I2P_PYTHON=%engine%\\python\\python.exe"\r\n'+
-      'if not defined I2P_CAD_PYTHON if exist "%engine%\\python\\python.exe" set "I2P_CAD_PYTHON=%engine%\\python\\python.exe"\r\n'+
       'node "%~dp0skills\\image2project\\scripts\\image2project.mjs" local --open\r\nif errorlevel 1 pause\r\n')
   }
   const standalone = await fresh('image2project-skill')
@@ -85,6 +82,7 @@ export async function buildPackages(dist) {
   const scripts=path.join(dsh,'skills/image2project/scripts')
   await copy(path.join(skill,'scripts'),scripts)
   await writeViewer(scripts)
+  await vendor(scripts)
   const dshManifest = JSON.parse(await fs.readFile(path.join(dshSource,'package.json'),'utf8'))
   await writeJSON(path.join(dsh,'package.json'),dshManifest)
   for (const entry of ['README.md','cordis.patch.yml']) await copy(path.join(dshSource,entry),path.join(dsh,entry))

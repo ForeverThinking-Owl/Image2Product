@@ -4,7 +4,7 @@ import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
 import {writeFile,readFile,mkdtemp,lstat,rename} from 'node:fs/promises'
 import {join} from 'node:path'
-import {auditBook,digest} from './read-book.mjs'
+import {auditBook,digest} from '../../skills/image2project/scripts/native/read-book.mjs'
 import {requireValue as check} from '../../skills/image2project/scripts/native/dimensions.mjs'
 
 const sha=value=>digest(JSON.stringify(value))

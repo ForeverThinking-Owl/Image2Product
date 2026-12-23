@@ -41,11 +41,13 @@ try{
   const built=step('build','build',[],[])
   const ready=built&&step('verify','build',['--verify'],[])
   if(ready){
+    step('packages','package-local',['all'],[])
+    step('archives','package-local',['all','--verify'],[])
     step('native','check-native',[oracle])
     step('bindings','check-panel-bindings',[oracle])
     step('stdio','check-stdio',[],[])
     step('history','check-history',[oracle])
-    step('workspace-draft','check-workspace-draft')
+    step('installer','check-install',process.argv[4]?[resolve(process.argv[4]),process.argv[5]]:[],[])
     const files=readdirSync(join(root,'dist'),{recursive:true})
     const dependencies=files.filter(v=>/\.(py|pyc|pyd|whl)$|(?:^|[\\/])(?:python\d*|pip\d*)(?:\.exe)?$/i.test(v))
     writeFileSync(join(out,'legacy-files.json'),JSON.stringify(dependencies,null,2))
@@ -53,13 +55,18 @@ try{
   }else blocks.push('SKIPPED_RUNTIME_TESTS')
   step('solids','check-solids')
   step('sheet','check-pdf',[document],canvas)
-  if(step('book','check-book',[document],canvas))step('session','check-proof-session',[document],canvas)
+  if(step('book','check-book',[document],canvas)){
+    step('session','check-proof-session',[document],canvas)
+    if(ready)step('workspace','check-workspace-draft',[document],canvas)
+    else blocks.push('SKIPPED_WORKSPACE')
+  }
   else blocks.push('SKIPPED_PDF_SESSION')
   const commands=JSON.parse(readFileSync(join(root,'package.json'))).scripts
   for(const key of ['build:channels','build:installer','release','release:verify'])
     if(/python|\.py\b|pip\b/i.test(commands[key]))blocks.push('LEGACY_SCRIPT:'+key)
   // Real package/OS/host tests must be registered before this can qualify a candidate.
-  blocks.push('UNVERIFIED_PROJECT_REBUILD','UNVERIFIED_LIVE_PDF','UNVERIFIED_INSTALL_ROLLBACK','UNVERIFIED_REAL_HOSTS')
+  if(!process.argv[4])blocks.push('UNVERIFIED_INSTALL_ROLLBACK')
+  blocks.push('UNVERIFIED_REAL_HOSTS','UNVERIFIED_CROSS_PLATFORM','UNVERIFIED_PHYSICAL_PRINT','UNVERIFIED_FULL_FURNITURE_HANDOFF')
   const summary={schema:'i2p-migration-check/1',node:process.version,platform:process.platform,arch:process.arch,
     runtimePathEmpty:true,buildPath:'git directory only',workspace:'isolated',network:'not certified',results,blocks}
   writeFileSync(join(out,'summary.json'),JSON.stringify(summary,null,2))

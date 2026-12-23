@@ -40,9 +40,8 @@ export async function desktopSource(dist) {
     "process.argv.splice(1,4,entry,mode)",
     "await import(pathToFileURL(entry).href)"
   ].join('\n')+'\n'
-  const connector=await fs.readFile(new URL('./connect.py',import.meta.url),'utf8')
   return installer.replace('/*INSTALLATION*/null',()=>installation.toString())
-    .replace('/*HOSTS*/',()=>hosts.replace('/*CONNECT*/null',()=>JSON.stringify(connector)))
+    .replace('/*HOSTS*/',()=>hosts)
     .replace('/*BRIDGE*/null',()=>JSON.stringify(bridge))
     .replace('/*BUNDLE*/null',()=>payload)
 }

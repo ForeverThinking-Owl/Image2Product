@@ -11,7 +11,7 @@ export function execute(tool,args,signal){
     let done=false
     const stop=error=>finish({ok:false,execution:'local',error})
     const abort=()=>stop('CANCELLED')
-    const timer=setTimeout(()=>stop('CALCULATION_TIMEOUT'),15000)
+    const timer=setTimeout(()=>stop('CALCULATION_TIMEOUT'),args.method.startsWith('cad.')||args.method==='profile.design'?70000:15000)
     function finish(result){
       if(done)return
       done=true
