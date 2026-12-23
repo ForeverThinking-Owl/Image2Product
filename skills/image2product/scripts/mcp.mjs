@@ -8,20 +8,37 @@ const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 // A host may truncate oversized tool results or move them into a file the agent
 // cannot read. Keep exact JSON fragments privately for this stdio connection.
-function projectResults() {
+function projectResults(runtime) {
+  async function stamp(scope) {
+    const { locked, guard, pageStamp } = await import('./native/journal.mjs')
+    return locked(runtime.paths.runs, scope.project_id, head => {
+      guard(head.doc, scope)
+      return pageStamp(head)
+    })
+  }
   const snapshots = new Map()
   const bytes = value => Buffer.byteLength(JSON.stringify(value))
-  function page(args) {
+  async function page(args) {
     const match = /^result page ([a-f0-9]{24}) ([1-9]\d*)$/.exec(args.reply)
     const saved = match && snapshots.get(match[1])
     const number = Number(match?.[2])
     const { reply, ...scope } = args
     if (!saved || !isDeepStrictEqual(scope, saved.scope) || number > saved.fragments.length)
       return { ok: false, error: 'Use result_pages.read exactly on the same connection. Refresh expired results.' }
+    let current
+    try { current = await stamp(scope) }
+    catch (e) {
+      snapshots.delete(match[1])
+      return { ok: false, error: 'STALE_RESULT_PAGE', cause: e.code || e.message }
+    }
+    if (current !== saved.stamp) {
+      snapshots.delete(match[1])
+      return { ok: false, error: 'STALE_RESULT_PAGE' }
+    }
     return { ok: true, project_id: scope.project_id, revision: scope.expected_revision,
       snapshot: true, page: number, pages: saved.fragments.length, fragment: saved.fragments[number - 1] }
   }
-  function compact(result) {
+  async function compact(result) {
     if (!result?.ok || !result.project_id || !result.revision || !result.revision_sha256) return result
     const selection = typeof result.selection==='string'?result.selection:undefined
     const raw = JSON.stringify(result)
@@ -30,10 +47,11 @@ function projectResults() {
     const scope = { project_id: result.project_id, expected_revision: result.revision, expected_revision_sha256:result.revision_sha256 }
     const fragments = raw.match(/.{1,5000}/gsu)
     while (snapshots.size >= 4) snapshots.delete(snapshots.keys().next().value)
-    snapshots.set(token, { scope, fragments })
+    const pin = result.pageStamp ?? await stamp(scope)
+    snapshots.set(token, { scope, fragments, stamp: pin })
     const summary = { ok: true, project_id: result.project_id, revision: result.revision,revision_sha256:result.revision_sha256,guide:{resume:scope},selection,
       result_pages: { pages: fragments.length, read: { ...scope, reply: 'result page ' + token + ' 1' },
-        detail: 'Partial response. Use reply summary or part ID for a focused read. For complete JSON call i2p_project_continue on this connection with read, increment the page number and concatenate snapshot fragments in order.' } }
+        detail: 'Partial snapshot. Refresh summary and verify handoff before decisions. Use reply summary or part ID for a focused read. For complete JSON call i2p_project_continue on this connection with read, increment the page number and concatenate snapshot fragments in order.' } }
     let used = bytes(summary)
     const priority = ['notice','next','instruction','guide','production_release','engineering_status','status','pending_requests','blockers','pending','feedback','measured_stock',
       'review_scope','engineering_review','audit','collaborative_review','repair','reference_design',
@@ -61,7 +79,7 @@ export async function serve(runtime, input = process.stdin, output = process.std
   let version = supported[0]
   let queue = Promise.resolve()
   const pending = new Map()
-  const results = projectResults()
+  const results = projectResults(runtime)
   let events = Promise.resolve()
   const observe = stage => { events = events.then(() => runtime.note?.(stage)) }
   const send = obj => output.write(JSON.stringify(obj) + '\n')
@@ -100,14 +118,10 @@ export async function serve(runtime, input = process.stdin, output = process.std
         const args = p.arguments || {}
         const paging = runtime.desktop && p.name === 'i2p_project_continue' &&
           typeof args.reply === 'string' && args.reply.startsWith('result page ')
-        let value=paging?results.page(args):await runtime.call(p.name,args,controller.signal)
-        if(paging&&value.ok){
-          const current=await runtime.call(p.name,{...args,reply:'summary'},controller.signal)
-          if(!current.ok)value={ok:false,error:'STALE_RESULT_PAGE'}
-        }
+        const value=paging?await results.page(args):await runtime.call(p.name,args,controller.signal)
         const images = args.observation?.operation==='view' && Array.isArray(value?.image_data)?value.image_data:[]
         if(images.length)delete value.image_data
-        const result = runtime.desktop ? results.compact(value) : value
+        const result = runtime.desktop ? await results.compact(value) : value
         const isError = result?.ok === false && ('error' in result || 'errors' in result)
         const payload = { content: [{ type: 'text', text: JSON.stringify(result) }], isError }
         for (const [i,data] of images.entries()) payload.content.push({type:'image',mimeType:value.images[i].mimeType,data})

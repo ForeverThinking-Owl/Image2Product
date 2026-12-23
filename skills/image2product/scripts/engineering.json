@@ -97,7 +97,7 @@
               "type": "object"
             },
             "promote": {"type":"object","additionalProperties":{"type":"string"},"description":"Map every old proposal part ID to a distinct engineering panel ID with complete inputs and PROFILE_ASSEMBLY fabrication. Preview before applying."},
-            "revise_check": {"type":"object","description":"Preview an approved criterion change with slot, previous_id, criterion and reason. Recheck in the new revision."},
+            "revise_check": {"type":"object","description":"Preview with slot, previous_id, reason and either criterion or an approved scalar limits patch (requires approved:true). Apply with preview_sha256 and rerun in the new revision."},
             "request_updates": {"type":"array","items":{"type":"object"},"description":"Explicit id, state completed/withdrawn/superseded, reason and replacement ID for supersession. Pending items carry forward."},
             "undo_revision": {"type":"integer","minimum":2,"description":"Preview and invert a single compatible edit on the latest revision. Use alone with preview_only or preview_sha256."},
             "notes": {"type":"array","items":{"type":"object"},"description":"Short scoped decisions, proposals, intent, measurements or open questions. See workflow."},

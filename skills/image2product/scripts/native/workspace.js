@@ -193,6 +193,11 @@ async function load(){
   for(const [id,m] of Object.entries(data.fabrication?.measured_stock??{}))plan.push(id+' · '+t('Measured ','实测 ')+m.actual_mm+' mm · '+m.batch)
   for(const n of data.feedback??[])plan.push(n.target+' · '+term(n.state)+' · '+n.value+' '+n.unit+' · '+n.source+' / '+n.batch)
   for(const s of data.changes?.stock_changes??[])plan.push(s.id+' · '+t('Batch','批次')+' '+(s.before?.batch??'—')+' → '+(s.after?.batch??'—'))
+  for(const r of Object.values(data.request_status??{}))if(r.state==='completed'){
+    const e=r.effect
+    const label=e?.state==='REVERTED'?t('Reverted','效果已回退'):e?.state==='ACTIVE'?t('Active','当前生效'):t('Review effect','效果待核对')
+    plan.push((r.request??r.reason)+' · '+t('Completed','曾完成')+' R'+r.revision+' · '+label+(e?' R'+e.revision:''))
+  }
   for(const r of data.pending??[])plan.push(t('Open request','未结请求')+' R'+r.revision+' · '+r.mesh+' · '+r.request+(r.reselect?t(' · Select again',' · 需重新选取'):''))
   if(data.changes?.moved_connections?.length)plan.push(t('Moved joints · ','位置变化的接头 · ')+data.changes.moved_connections.map(j=>j.id).join(', '))
   if(data.changes?.changed_specs?.length)plan.push(t('Changed joint specifications · ','规格变化的接头 · ')+data.changes.changed_specs.join(', '))

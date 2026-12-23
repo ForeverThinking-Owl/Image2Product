@@ -19,6 +19,8 @@ async function inspect(head,a){
   const part=Object.values(data.parts)[0]
   const pair=!data.assembly&&data.method==='profile.design'?pairSpec(data):null
   const blockers=[...data.blockers]
+  if(data.fabrication?.measured_stock!==undefined&&data.fabrication.scope!=='OPEN_CASEWORK')
+    blockers.push({metric:'UNSUPPORTED_MEASURED_STOCK',status:'INCOMPLETE'})
   for(const n of feedback(data))if(n.state==='REBUILD_REQUIRED')blockers.push({metric:'MEASUREMENT_NOT_APPLIED',target:n.target,id:n.id,status:'INCOMPLETE'})
   if(data.assembly&&data.drawing_rules!==rules)blockers.push({metric:'REBUILD_DRAWING_RULES_CHANGED',status:'INCOMPLETE'})
   if(!data.assembly&&!pair&&(data.method!=='profile.design'||Object.keys(data.parts).length!==1||part.profile?.type!=='box'||

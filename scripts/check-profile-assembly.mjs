@@ -68,6 +68,7 @@ export async function profileTest({dir,start,edit,run,scope,ok,url,post,send,r,r
   const setup={method:'profile.design',inputs,fabrication,selection,locks:['outline:P','opening:C','width_mm']}
   for(const support of ['wall','floor']){
     const concept=await start({method:setup.method,inputs:{panels:{Shelf:panels.H,Side:panels.A},joints:{One:{parts:['Shelf','Side'],type:'bracket'}}},
+      notes:[{id:'shelf',kind:'decision',target:'Shelf',text:'Preserve shelf'}],
       fabrication:{scope:'PROFILE_PROPOSAL',support,material:'Plywood',process:'CNC',thickness_mm:18}})
     assert.equal(concept.openings,undefined)
     assert.ok(concept.blockers.some(b=>b.metric===(support==='wall'?'WALL_CAPACITY_NOT_VERIFIED':'SUPPORT_NOT_VERIFIED')))
@@ -100,10 +101,21 @@ export async function profileTest({dir,start,edit,run,scope,ok,url,post,send,r,r
     assert.equal(past.fabrication.scope,'PROFILE_PROPOSAL')
     assert.equal(past.revision_sha256,concept.revision_sha256)
     const note={kind:'measurement',id:'trial',target:'H',value:17.6,unit:'mm',source:'sample',batch:'Batch-3',text:'Check thickness',field:'thickness_mm'}
+    const combined={changes:{},notes:[note],fabrication:{...fabrication,measured_stock:{
+      H:{actual_mm:17.6,nominal_mm:18,unit:'mm',source:'sample',batch:'Batch-3'}}}}
+    for(const extra of [{preview_only:true},{}])
+      assert.equal((await run({...scope(next),request_id:'batch',rebuild:{...combined,...extra}})).error,'UNSUPPORTED_MEASURED_STOCK')
+    assert.equal(ok(await run({project_id:next.project_id,reply:'summary'})).revision,next.revision)
+    assert.equal(handover.notes[0].target,'H')
     const held=ok(await run({...scope(next),request_id:'measure',rebuild:{changes:{},notes:[note]}}))
     assert.equal(held.feedback[0].state,'REBUILD_REQUIRED')
     assert.equal(held.fabrication.thickness_mm,18)
+    assert.equal(JSON.parse(readFileSync(held.source)).parts.H.size_mm[2],18)
     assert.ok(ok(await run({...scope(held),handoff:{action:'verify'}})).blockers.some(b=>b.metric==='MEASUREMENT_NOT_APPLIED'))
+    const prior=ok(await run({...scope(held),request_id:'restore-concept',restore_revision:concept.revision}))
+    const reopened=ok(await run({project_id:prior.project_id,reply:'summary'}))
+    assert.deepEqual(reopened.required_checks.span.targets,['Shelf'])
+    assert.ok(reopened.notes.every(n=>n.target==='Shelf'&&!n.missing_target))
   }
   const renamed=Object.fromEntries(Object.keys(panels).map((id,i)=>[id,'M'+(i+1)]))
   const alternate=profileAssembly({panels:Object.fromEntries(Object.entries(panels).reverse().map(([k,p])=>[renamed[k],p])),

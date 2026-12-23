@@ -220,6 +220,8 @@ async function auditCasePage(page,n,assembly,delta,has,centers,OPS){
   }else if(n===total-2){
     for(const v of [f.process,f.fixture,f.bonding,f.finish,'S01','S02'])has(v)
   }else if(n===total-1){
+    has(number(input.load_N)+'N每横板')
+    has(f.tool)
     for(const r of tests)has(number(r.value)+number(r.limit))
   }else{
     has('左板厚'+number(lt));has('右板厚'+number(rt));has('横板厚'+number(t))

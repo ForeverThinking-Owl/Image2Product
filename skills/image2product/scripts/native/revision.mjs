@@ -31,6 +31,8 @@ export function reverse(before,after,now,revision){
   const resolve=m=>explicit?plan(m):m.fabrication
   const fabrication=inverse(resolve(before),resolve(after),resolve(now),'fabrication')
   check(!same(inputs,now.inputs)||!same(fabrication,resolve(now)),'NO_CHANGE_TO_REVERSE')
+  // An explicit position is not the same instruction as automatic spacing.
+  if(now.automatic_levels&&same(fabrication?.levels_mm,now.automatic_levels))delete fabrication.levels_mm
   return {inputs,fabrication}
 }
 const label=s=>typeof s==='string'&&/^[a-zA-Z0-9_-]{1,48}$/.test(s)
@@ -54,6 +56,19 @@ export function notes(old,added=[],parts,revision){
   }
   check(active.length<=64&&JSON.stringify(active).length<32000,'NOTE_LIMIT')
   return active.map(n=>({...n,missing_target:n.target!=='model'&&!Object.hasOwn(parts,n.target)}))
+}
+export function requestEffects(status,prior,revision,undo,restore,changed){
+  for(const [id,r] of Object.entries(status)){
+    if(r.state!=='completed')continue
+    const effect=(state,action)=>({state,revision,action})
+    if(r.revision===revision)r.effect=effect('ACTIVE','complete')
+    else if(undo===r.revision)r.effect=effect('REVERTED','undo')
+    else if(restore){
+      const previous=prior.request_status?.[id]
+      const state=previous?.effect?.state??(r.revision>restore?'REVERTED':'REVIEW_REQUIRED')
+      r.effect=effect(state,'restore')
+    }else if(changed&&r.effect?.state!=='REVERTED')r.effect=effect('REVIEW_REQUIRED','edit')
+  }
 }
 export function pageChanges(old,data,diff){
   const index=(pages=[])=>{
@@ -84,6 +99,57 @@ export function pageChanges(old,data,diff){
 
 
 
+// Only acceptance and applicability limits are pinned. Loads and measured properties can change.
+const beamLimits=['max_deflection_mm','allowable_bending_MPa','allowable_shear_MPa','min_span_to_thickness','max_deflection_to_span']
+const structural=['min_tipping_margin_mm','beam_required',...beamLimits,'normal_allowable_N','compression_allowable_N','tension_allowable_N','shear_allowable_N']
+const standards={
+  'cad.profile':['allowed_mm','max_exposure_mm','min_depth_mm'],
+  'profile.design':['allowed_mm','max_exposure_mm','min_depth_mm'],
+  'engineering.beam_sizing_ratios':['limit_mm'],
+  'engineering.interface_envelope':['limits_mm','capacity_N'],
+  'engineering.floor_equilibrium':['min_tipping_margin_mm'],
+  'mechanics.beam':beamLimits,
+  'mechanics.rigid_stability':['min_tipping_margin_mm'],
+  'mechanics.vertical_strength':['allowable_compression_MPa','allowable_tension_MPa','elastic_compression_limit_MPa',
+    'elastic_tension_limit_MPa','buckling_safety_factor','max_abs_axial_change_mm'],
+  'mechanics.structural_load':structural,
+  'mechanics.structural_stiffness':[...structural,'max_abs_engineering_shear_strain','max_slip_mm','max_displacement_mm',
+    'max_corner_displacement_mm','max_rotation_rad','limit_mm']
+}
+const fit=['min_embed_mm','min_axial_clearance_mm','min_bottom_web_mm','min_edge_web_mm','min_between_holes_mm',
+  'gap_limits_mm','from_clearance_limits_mm','to_clearance_limits_mm','max_entry_offset_mm','max_axis_sine_squared']
+function acceptance(method,inputs){
+  const keys=method==='assembly.pose'||method==='assembly.motion'?fit:standards[method]
+  if(!keys)return {}
+  function pick(value){
+    const selected=Object.create(null)
+    for(const [key,item] of Object.entries(value)){
+      if(keys.includes(key))selected[key]=item
+      else if(item&&typeof item==='object'){
+        const child=pick(item)
+        if(Object.keys(child).length)selected[key]=child
+      }
+    }
+    return {...selected}
+  }
+  return pick(inputs)
+}
+
+export function revisedLimits(prior,patch,approved){
+  const {limits,sources}=checkIdentity(prior)
+  check(approved===true&&object(patch)&&Object.keys(patch).length>0,'LIMIT_APPROVAL_REQUIRED')
+  const units={},origins={}
+  for(const [k,value] of Object.entries(patch)){
+    check(Object.hasOwn(limits,k)&&['number','string'].includes(typeof limits[k])&&typeof limits[k]===typeof value&&
+      !object(prior.origins[k]),'INVALID_LIMIT_CHANGE')
+    units[k]=k.endsWith('_mm')?'mm':k.endsWith('_MPa')?'MPa':k.endsWith('_N')?'N':'ratio'
+    origins[k]=sources[k]
+  }
+  const to={...limits,...patch}
+  check(!same(limits,to),'UNCHANGED_LIMIT')
+  return {from:limits,to,units,origins,approved:true}
+}
+
 // A required check follows its meaning, not just the file name or last result.
 export function checkIdentity(record){
   const {receipt,criterion,targets,dependencies,origins,use}=record
@@ -91,11 +157,12 @@ export function checkIdentity(record){
   const bindings=Object.fromEntries(Object.entries(origins).filter(([,v])=>object(v)).map(([key,{spec}])=>
     [key,spec.picks?{picks:spec.picks.map(p=>p.mesh)}:spec]))
   const sources=Object.fromEntries(Object.entries(origins).map(([k,v])=>[k,object(v)?v.kind:v]))
-  return {method:receipt.algorithm,targets,sources,criterion:criterion??null,use:use??'operating',refs,bindings}
+  return {limits:acceptance(receipt.algorithm,record.inputs),method:receipt.algorithm,targets,sources,criterion:criterion??null,use:use??'operating',refs,bindings}
 }
 export function checkMatches(required,record){
   if(!required)return true
   const identity=checkIdentity(record)
+  if(!required.limits&&!Object.keys(identity.limits).length)delete identity.limits
   return Object.keys(identity).every(key=>same(required[key],identity[key]))
 }
 
@@ -118,11 +185,21 @@ export function faceSpan(data,spec,targets){
   return distance
 }
 
+function consumed(data,id,m){
+  const p=data.parts[id],board=data.assembly?.boards?.find(b=>b.id===id)
+  if(!m||data.fabrication.scope!=='OPEN_CASEWORK'||p?.role!=='support'||!board||
+    !same(data.assembly.plan.measured_stock?.[id],m)||m.nominal_mm!==data.inputs.thickness_mm||m.unit!=='mm')return false
+  const t=m.actual_mm,axis=p.axes[2].findIndex(x=>Math.abs(x)===1),bounds=data.measurements[id]?.bounds_mm
+  return axis>=0&&bounds&&Math.abs(bounds[axis+3]-bounds[axis]-t)<1e-5&&
+    p.size_mm[2]===t&&board.finish[2]===t&&data.ir.parts[id].finished_mm[2]===t&&
+    data.operations.some(op=>op.id==='CUT.'+id&&op.values.thick===t)
+}
+
 export function feedback(data){
   const stock=data.fabrication?.measured_stock??{}
   return (data.notes??[]).filter(n=>n.kind==='measurement').map(n=>{
     const m=stock[n.target]
-    const applied=m&&m.actual_mm===n.value&&m.source===n.source&&m.unit===n.unit&&m.batch===n.batch
+    const applied=consumed(data,n.target,m)&&m.actual_mm===n.value&&m.source===n.source&&m.unit===n.unit&&m.batch===n.batch
     const state=n.field!=='thickness_mm'?'RECORDED':applied?'APPLIED':'REBUILD_REQUIRED'
     return {id:n.id,target:n.target,state,value:n.value,unit:n.unit,source:n.source,batch:n.batch}
   })

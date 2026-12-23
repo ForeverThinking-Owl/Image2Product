@@ -1,4 +1,4 @@
-import {reverse,notes,pageChanges,judgment,checkIdentity,checkMatches,faceSpan,feedback} from './revision.mjs'
+import {reverse,notes,requestEffects,revisedLimits,pageChanges,judgment,checkIdentity,checkMatches,faceSpan,feedback} from './revision.mjs'
 import {readFileSync} from 'node:fs'
 import {bindStock,validateLocks} from './source-binding.mjs'
 import {casework,evaluateCasework} from './casework.mjs'
@@ -177,6 +177,7 @@ async function derive(head,rows,a,signal){
   if(old?.reference_sha256)check(old.reference_sha256===reference_sha256,'PROTECTED_REFERENCE')
   let job=inputs,bindings=[],operations=[],blockers=[],ir
   let fabrication=recipe.fabrication??prior?.fabrication
+  if(fabrication?.measured_stock!==undefined)check(fabrication.scope==='OPEN_CASEWORK','UNSUPPORTED_MEASURED_STOCK')
   const selection=recipe.selection??prior?.selection
   if(recipe.fabrication&&prior?.fabrication&&!a.restore_revision){
     for(const id of Object.keys(prior.fabrication.outlines??{}))
@@ -285,19 +286,50 @@ async function derive(head,rows,a,signal){
   }
   const limits=Object.values(result.measurements).map(p=>p.bounds_mm)
   const dimensions_mm=[0,1,2].map(i=>Math.max(...limits.map(b=>b[i+3]))-Math.min(...limits.map(b=>b[i])))
-  const active=old?.notes?.filter(n=>!(undo&&n.revision===undo&&n.kind==='intent'&&!n.supersedes))
-    .map(n=>promotion&&Object.hasOwn(promotion.mapping,n.target)?{...n,target:promotion.mapping[n.target]}:n)
+  const mapping=promotion?.mapping??prior?.promotion_mapping
+  let remap=promotion?.mapping
+  if(a.restore_revision&&old.fabrication?.scope!==prior.fabrication?.scope&&
+     [old.fabrication?.scope,prior.fabrication?.scope].includes('PROFILE_PROPOSAL')){
+    remap=profiled?mapping:old.promotion_mapping&&Object.fromEntries(Object.entries(old.promotion_mapping).map(([a,b])=>[b,a]))
+    check(remap,'RESTORE_REBIND_REQUIRED')
+  }
+  const active=old?.notes?.filter(n=>!(
+    (undo===n.revision||a.restore_revision&&n.revision>a.restore_revision)&&n.kind==='intent'&&!n.supersedes))
+    .map(n=>remap&&Object.hasOwn(remap,n.target)?{...n,target:remap[n.target]}:n)
   const memo=notes({notes:active},recipe.notes,parts,head.doc.revision+1)
   const data={notes:memo,undo_revision:undo,source_type:prior?.source_type??head.doc.source_type??'unknown',method,inputs,fabrication,selection,assembly,parts,interfaces:result.report.interfaces,bindings,operations,blockers,ir,dimensions_mm,measurements:result.measurements,
     reference_sha256,protected:protectedIds,status:result.report.collisions.length||result.failed_connections?.length?'FAIL':ir?.engineering_status??(blockers.length?'INCOMPLETE':'GEOMETRY_CHECKED')}
   if(proposal)check(dimensions_mm.every((x,i)=>Math.abs(x-prior.dimensions_mm[i])<.00001),'ENVELOPE_CHANGED')
+  data.promotion_mapping=mapping
+  if(fabrication?.scope==='OPEN_CASEWORK'&&fabrication.levels_mm&&prior?.assembly){
+    data.automatic_levels=prior.automatic_levels??(!prior.fabrication.levels_mm?
+      prior.assembly.boards.filter(p=>p.role==='divider').map(p=>p.origin_mm[2]):undefined)
+  }
   data.request_status=await resolveRequests(head,rows,old,recipe.request_updates)
   data.source_link=source_link
   data.locks=validateLocks(old,data,recipe.locks??prior?.locks)
   const previousEvidence=current&&join(head.base,'evidence-'+current.pin)
   const oldSlots=previousEvidence?await readdir(previousEvidence).catch(e=>{if(e.code==='ENOENT')return [];throw e}):[]
   const required=new Set(old?.required_slots??[])
-  const requirements={...old?.required_checks}
+  const requirements=structuredClone(old?.required_checks??{})
+  // Older snapshots stored slot names only. Recover identity from pinned evidence, never from a new submission.
+  const missing=new Set([...required].filter(slot=>!requirements[slot]?.limits))
+  for(const row of rows.slice(1)){
+    if(!missing.size)break
+    const dir=join(head.base,'evidence-'+row.pin)
+    const names=await readdir(dir).catch(e=>{if(e.code==='ENOENT')return [];throw e})
+    for(const slot of missing){
+      if(!safe(slot)||!names.includes(slot+'.json'))continue
+      await directory(dir)
+      const {id,...r}=JSON.parse(await read(join(dir,slot+'.json'),4*1024**2))
+      check(id===digest(r)&&r.slot===slot&&r.revision_sha256===row.pin,'INVALID_EVIDENCE')
+      if(judgment(r.receipt,r.criterion).status==='MEASUREMENT')continue
+      const existing=requirements[slot]
+      if(existing&&id!==existing.record_id)continue
+      requirements[slot]=existing?{...existing,limits:checkIdentity(r).limits}:{...checkIdentity(r),record_id:id}
+      missing.delete(slot)
+    }
+  }
   let priorCheck
   for(const file of oldSlots.filter(k=>k.endsWith('.json'))){
     const {id,...record}=JSON.parse(await read(join(previousEvidence,file),4*1024**2))
@@ -309,8 +341,8 @@ async function derive(head,rows,a,signal){
       if(recipe.revise_check?.slot===record.slot)priorCheck=record
     }
   }
-  if(promotion){
-    const map=id=>Object.hasOwn(promotion.mapping,id)?promotion.mapping[id]:id
+  if(remap){
+    const map=id=>Object.hasOwn(remap,id)?remap[id]:id
     for(const req of Object.values(requirements)){
       req.targets=req.targets.map(map)
       req.refs=req.refs.map(([type,id])=>[type,type==='part'?map(id):id]).sort()
@@ -322,31 +354,29 @@ async function derive(head,rows,a,signal){
     }
   }
   data.required_slots=[...required]
-  // Older snapshots stored slot names only. Recover identity from pinned evidence, never from a new submission.
-  const missing=new Set([...required].filter(slot=>!requirements[slot]))
-  for(const row of rows.slice(1)){
-    if(!missing.size)break
-    const dir=join(head.base,'evidence-'+row.pin)
-    const names=await readdir(dir).catch(e=>{if(e.code==='ENOENT')return [];throw e})
-    for(const slot of missing){
-      if(!safe(slot)||!names.includes(slot+'.json'))continue
-      await directory(dir)
-      const {id,...r}=JSON.parse(await read(join(dir,slot+'.json'),4*1024**2))
-      check(id===digest(r)&&r.slot===slot&&r.revision_sha256===row.pin,'INVALID_EVIDENCE')
-      if(judgment(r.receipt,r.criterion).status==='MEASUREMENT')continue
-      requirements[slot]={...checkIdentity(r),record_id:id}
-      missing.delete(slot)
-    }
-  }
+  if(remap)for(const req of Object.values(requirements))
+    check(req.targets.every(id=>id==='model'||Object.hasOwn(parts,id))&&req.refs.every(([type,id])=>type!=='part'||Object.hasOwn(parts,id)),'RESTORE_REBIND_REQUIRED')
   if(recipe.revise_check){
-    const {slot,previous_id,criterion,reason}=recipe.revise_check
-    check(priorCheck?.criterion&&requirements[slot]?.record_id===previous_id&&criterion&&typeof reason==='string'&&reason.trim()&&reason.length<=240,'INVALID_CHECK_REVISION')
-    judgment(priorCheck.receipt,criterion)
-    data.check_change={slot,previous_id,reason,from:priorCheck.criterion,to:criterion}
-    requirements[slot]={...requirements[slot],criterion}
+    const {slot,previous_id,criterion,limits,reason,approved}=recipe.revise_check
+    check(priorCheck&&requirements[slot]?.record_id===previous_id&&typeof reason==='string'&&reason.trim()&&reason.length<=240&&
+      (criterion!==undefined)!==(limits!==undefined),'INVALID_CHECK_REVISION')
+    const change={slot,previous_id,reason,revision:head.doc.revision+1,previous_revision_sha256:current.pin}
+    if(limits!==undefined){
+      const delta=revisedLimits(priorCheck,limits,approved)
+      const trial=await execute('i2p_compute',{method:priorCheck.receipt.algorithm,inputs:{...priorCheck.inputs,...limits}},signal)
+      check(trial?.ok,'INVALID_LIMIT_CHANGE')
+      data.check_change={...change,...delta}
+      requirements[slot]={...requirements[slot],limits:delta.to}
+    }else{
+      check(priorCheck.criterion&&criterion&&approved!==false,'INVALID_CHECK_REVISION')
+      judgment(priorCheck.receipt,criterion)
+      data.check_change={...change,from:priorCheck.criterion,to:criterion}
+      requirements[slot]={...requirements[slot],criterion}
+    }
   }
   data.required_checks=requirements
   const diff=changes(old,data)
+  requestEffects(data.request_status,prior,head.doc.revision+1,undo,a.restore_revision,diff.changed_fields.length>0||diff.parts.length>0)
   if(promotion)diff.promotion={...promotion,invalidated_slots:oldSlots.filter(k=>k.endsWith('.json')).map(k=>k.slice(0,-5))}
   if(data.check_change)diff.check_change=data.check_change
   if(recipe.request_updates)diff.request_updates=recipe.request_updates
@@ -550,7 +580,7 @@ export async function inbox(head,rows,data){
   return {pending_requests:pending.length,pending,selection,previous_request_batches:past}
 }
 async function resolveRequests(head,rows,old,updates){
-  const status={...old?.request_status}
+  const status=structuredClone(old?.request_status??{})
   if(updates===undefined)return status
   check(old&&Array.isArray(updates)&&updates.length>0&&updates.length<=64,'INVALID_REQUEST_UPDATES')
   const {pending}=await inbox(head,rows,old)
@@ -560,9 +590,30 @@ async function resolveRequests(head,rows,old,updates){
       typeof reason==='string'&&reason.trim()&&reason.length<=240,'INVALID_REQUEST_UPDATE')
     if(state==='superseded')check(ids.has(replacement)&&!updates.some(u=>u.id===replacement),'INVALID_REPLACEMENT')
     else check(replacement===undefined,'UNEXPECTED_REPLACEMENT')
-    status[id]={state,reason,replacement,revision:head.doc.revision+1}
+    const {request,mesh,revision}=pending.find(p=>p.id===id)
+    status[id]={state,reason,replacement,revision:head.doc.revision+1,request,original_mesh:mesh,requested_at:revision}
   }
   return status
+}
+// The head pins immutable revision files. Evidence, inbox and PDF approval can
+// still change in place. Hash their bytes under the same writer lock as summary.
+export async function pageStamp({doc,base}){
+  const names=await readdir(base)
+  const evidence='evidence-'+doc.head
+  const files=names.filter(k=>/^shared-[a-f0-9]{64}\.json$/.test(k))
+  if(names.includes(evidence)){
+    const dir=await directory(join(base,evidence))
+    for(const name of await readdir(dir))files.push(join(evidence,name))
+  }
+  if(names.includes('drawings')){
+    const dir=await directory(join(base,'drawings'))
+    if((await readdir(dir)).includes('current.json'))files.push(join('drawings','current.json'))
+  }
+  const entries=[]
+  files.sort()
+  for(let i=0;i<files.length;i+=8)entries.push(...await Promise.all(files.slice(i,i+8).map(async file=>
+    [file,hash(await read(join(base,file),4*1024**2))])))
+  return digest([doc.head,entries])
 }
 export async function detail(head,args){
   const {reply}=args
@@ -576,7 +627,7 @@ export async function detail(head,args){
     const {changes,created}=item.row
     const {pdf,...review}=await (await import('./handoff.mjs')).reviewState(head,args)
     const queue=await inbox(head,await readHistory(head),data)
-    return {...base,brief:head.doc.brief,updated:created,dimensions_mm:data.dimensions_mm,method:data.method,
+    const summary={...base,restored_from:item.row.restored_from,undo_revision:data.undo_revision,brief:head.doc.brief,updated:created,dimensions_mm:data.dimensions_mm,method:data.method,
       locks:data.locks,protected:data.protected,source_type:data.source_type??'unknown',notes:data.notes,parts:Object.keys(data.parts),
       ...queue,request_status:data.request_status,
       openings:data.assembly?.openings??data.assembly?.cells?.map(c=>[c.id,c.span,c.height]),
@@ -585,6 +636,8 @@ export async function detail(head,args){
       feedback:feedback(data),measured_stock:data.fabrication?.measured_stock,stock_changes:changes.stock_changes,changed_fields:changes.changed_fields,
       removed_operations:changes.removed_operations,invalidated:changes.invalidated,page_changes:changes.page_changes,
       next:review.blockers.length?'Resolve listed blockers and recheck missing or stale evidence for this revision.':'Read part ID, joint ID, chunk 1 or observe selection with guide.resume. Verify handoff before requesting drawings.'}
+    if(encode(summary).length>28000)Object.defineProperty(summary,'pageStamp',{value:await pageStamp(head)})
+    return summary
   }
   check(key&&!extra,'INVALID_DETAIL')
   if(kind==='chunk'){

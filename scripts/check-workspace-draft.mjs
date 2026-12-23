@@ -108,11 +108,20 @@ try{
   assert.equal((await send('draft',{...scope(w),rebuild:{changes:{height_mm:1500}}})).status,409)
   assert.equal((await run({...scope(w),handoff:{action:'verify'}})).status,'BLOCKED')
   const z=await edit(w,{restore_revision:1})
+  const requestHistory=ok(await run({project_id:z.project_id,reply:'summary'}))
+  const done=requestHistory.request_status[one.id]
+  assert.deepEqual([done.state,done.revision,done.effect.state,done.effect.revision],['completed',2,'REVERTED',3])
+  assert.deepEqual(requestHistory.pending.map(p=>p.id).sort(),[two.id,last.id].sort())
   const replaced=ok(await run({...scope(z),request_id:'replace',rebuild:{changes:{},request_updates:[
     {id:two.id,state:'superseded',replacement:last.id,reason:'New finish'}]}}))
   const closed=ok(await run({...scope(replaced),request_id:'close',rebuild:{changes:{},request_updates:[
     {id:last.id,state:'withdrawn',reason:'Cancelled'}]}}))
   assert.equal(ok(await run({...scope(closed),reply:'summary'})).pending_requests,0)
+  const closedRequests=ok(await run({project_id:z.project_id,reply:'summary'}))
+  assert.equal(closedRequests.request_status[one.id].effect.state,'REVERTED')
+  assert.equal(closedRequests.request_status[two.id].state,'superseded')
+  assert.equal(closedRequests.request_status[last.id].state,'withdrawn')
+  await checkPaging(await start({method:'panel.analyze',inputs:examples['panel.analyze']}))
   const stats=[v,w,z].map(p=>[p.operations,p.calculations,p.engineering_status])
   assert.deepEqual(stats,[[134,127,'INCOMPLETE'],[146,134,'INCOMPLETE'],[134,127,'INCOMPLETE']])
   assert.deepEqual(v.inputs,z.inputs)
@@ -265,4 +274,40 @@ try{
   server.close()
   server.closeAllConnections()
   rmSync(home,{recursive:true,force:true})
+}
+
+// Exercise the actual connection-local MCP cache, not just direct runtime calls.
+async function checkPaging(v){
+  const {PassThrough}=await import('node:stream')
+  const {once}=await import('node:events')
+  const {serve}=await import(new URL('mcp.mjs',root))
+  const input=new PassThrough(),output=new PassThrough()
+  const loop=serve(r,input,output)
+  let id=0
+  async function rpc(method,params){
+    const response=once(output,'data')
+    input.write(JSON.stringify({jsonrpc:'2.0',id:++id,method,params})+'\n')
+    return JSON.parse((await response)[0]).result
+  }
+  const read=async args=>JSON.parse((await rpc('tools/call',{name:'i2p_project_continue',arguments:args})).content[0].text)
+  try{
+    await rpc('initialize',{protocolVersion:'2025-06-18'})
+    for(let j=0;j<4;j++){
+      const notes=Array.from({length:16},(_,i)=>({id:'text'+j+'-'+i,kind:'decision',target:'model',text:'x'.repeat(105)+'\u2605'.repeat(115)}))
+      v=ok(await run({...scope(v),request_id:'page'+j,rebuild:{changes:{},notes}}))
+    }
+    for(const action of ['share','record']){
+      const first=ok(await read({...scope(v),reply:'summary'})).result_pages.read
+      assert.equal(ok(await read(first)).page,1)
+      if(action==='share')await post('share',{...scope(v),selection:{mesh:'S01',request:'Inspect'}})
+      else{
+        const inputs=examples['mechanics.beam']
+        ok(await r.call('i2p_record',{...scope(v),action:'save',method:'mechanics.beam',slot:'review',inputs,targets:['model'],
+          inputs_origin:Object.fromEntries(Object.keys(inputs).map(key=>[key,'assumption']))}))
+      }
+      assert.equal((await read({...first,reply:first.reply.replace(/ 1$/,' 2')})).error,'STALE_RESULT_PAGE')
+      assert.equal(ok(await read({...scope(v),reply:'chunk 1'})).index,1)
+    }
+    console.log('Same-revision request and evidence invalidate MCP pages')
+  }finally{input.end();await loop}
 }
