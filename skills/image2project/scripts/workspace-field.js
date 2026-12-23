@@ -2,14 +2,14 @@ const official='https://foreverthinking.cn/manufacturing'
 let notebook,fieldEpoch=0
 const siteLink=()=>'<a class="btn" href="'+official+'/" rel="noopener noreferrer" target="_blank">ForeverThinking ↗</a>'
 function invitation(){
- return '<div class="invite row"><div><strong>'+t('What changed on the shop floor?','现场有什么新发现？')+'</strong><p class="sub">'+t('Share an observation, a formula or a request for improvement.','分享经验知识、经验公式，或告诉我们你需要什么。')+'</p></div><button class="btn primary" data-page="6">'+t('Contribute','经验与需求')+icon(7)+'</button></div>'
+ return '<div class="invite row"><div><strong>'+t('What changed on the shop floor?','现场有什么新发现？')+'</strong><p class="sub">'+t('Tell us what worked, what went wrong or which formula you used.','做得顺利的地方、遇到的麻烦、用过的公式，都可以写下来。')+'</p></div><button class="btn primary" data-page="6">'+t('Contribute','经验与需求')+icon(7)+'</button></div>'
 }
 function contribution(){
- const intro='<div class="row"><p>'+t('Help others learn from real manufacturing.','让真实的制造经验帮助更多人。')+'</p>'+siteLink()+'</div>'
- if(data.offline)return intro+'<section><p>'+t('Run the local service to review Agent drafts or contribute on the official site.','启动本地服务可复核 Agent 草稿，也可直接到官网投稿。')+'</p><a class="btn primary" href="'+official+'/contribute" target="_blank" rel="noopener noreferrer">'+t('Contribute on the web','前往官网投稿')+' ↗</a></section>'
+ const intro='<div class="row"><p>'+t('Describe one thing you tried and what happened.','写写你做了什么，结果怎么样。')+'</p>'+siteLink()+'</div>'
+ if(data.offline)return intro+'<section><p>'+t('Open the live workspace to review drafts from Codex, DeepSeek Harness or WorkBuddy. You can also use the website.','打开本机工作区，就能查看 Codex、DeepSeek Harness 或 WorkBuddy 整理的草稿。也可以直接去官网投稿。')+'</p><a class="btn primary" href="'+official+'/contribute" target="_blank" rel="noopener noreferrer">'+t('Contribute on the web','前往官网投稿')+' ↗</a></section>'
  return intro+'<div class="row"><button class="btn" id="checkLink">'+t('Check connection','检查官网连接')+'</button><small id="linkState">'+t('Manual drafts stay local until confirmed.','手动草稿确认前仅存本机。')+'</small></div><section id="consent"></section><section class="field"><h3>'+t('Share feedback','记录经验或需求')+'</h3><label>'+t('Type','类型')+'<select id="kind"><option value="experience">'+t('Practical knowledge','经验知识')+'</option><option value="formula">'+t('Empirical formula','经验公式')+'</option><option value="request">'+t('Request','需求建议')+'</option></select></label>'+
  [['statement',480,t('What did you observe?','观察结果或公式用途')],['conditions',320,t('Material, process and applicable range','材料、工艺和适用范围')],['expression',240,t('Formula in plain text','公式原文')],['units',240,t('Variables and units','变量与单位')],['evidence',360,t('Measurements or evidence, if known','实测数据或依据，可留空')]].map(([key,len,label])=>'<label '+(['expression','units'].includes(key)?'class="math" hidden':'')+'>'+label+'<textarea rows="2" id="ft-'+key+'" maxlength="'+len+'"></textarea></label>').join('')+
- '<p class="sub">'+t('Omit client names, contact information, confidential details and original dialogue. Save a draft first.','请去掉客户名称、联系方式、保密信息和对话原文。先存入草稿，核对后再提交。')+'</p><button class="btn primary" id="saveField">'+t('Save local draft','保存本地草稿')+'</button></section><div id="fieldStatus" role="status"></div><div id="notes"></div>'
+ '<p class="sub">'+t('Omit client names, contact information, confidential details and original dialogue. Save a draft first.','先存成草稿。提交前删掉客户姓名、联系方式、保密内容和聊天原文。')+'</p><button class="btn primary" id="saveField">'+t('Save local draft','保存本地草稿')+'</button></section><div id="fieldStatus" role="status"></div><div id="notes"></div>'
 }
 function scopesOf(settings){
  return [['knowledge',t('Knowledge and formulas','经验知识与公式'),settings.auto],['request',t('Improvement requests','需求建议'),settings.autoRequests]]
@@ -22,14 +22,14 @@ async function sharing(){
   if(!panel.isConnected)return
   const active=scopesOf(settings).filter(x=>x[2])
   const label=settings.offline?t('Offline mode','离线模式'):active.length?active.map(x=>x[1]).join(' · '):t('Off','已关闭')
-  panel.innerHTML='<div class="row"><strong>'+t('Automatic Agent submissions','Agent 自动提交')+'　'+label+'</strong><div class="row"><button class="btn" data-page="6">'+t('Manage','管理设置')+'</button>'+(active.length?'<button class="btn" id="stopAuto">'+t('Turn off all','全部关闭')+'</button>':'')+'</div></div><small>'+t('New eligible summaries go to ForeverThinking for internal review when enabled. No project attachments or chat history.','开启后，符合条件的新摘要将发送至 ForeverThinking 供内部审核，不附带项目文件或对话记录。')+'</small>'
+  panel.innerHTML='<div class="row"><strong>'+t('Automatic Agent submissions','自动提交 Agent 整理的摘要')+'　'+label+'</strong><div class="row"><button class="btn" data-page="6">'+t('Manage','管理设置')+'</button>'+(active.length?'<button class="btn" id="stopAuto">'+t('Turn off all','全部关闭')+'</button>':'')+'</div></div><small>'+t('New eligible summaries go to ForeverThinking for internal review when enabled. No project attachments or chat history.','开启后，符合条件的新摘要将发送至 ForeverThinking 供内部审核，不附带项目文件或对话记录。')+'</small>'
   if(active.length&&!settings.offline)panel.innerHTML+='<p class="sub">'+t('Eligible Agent summaries go to ForeverThinking for internal review. Exclude names, client details and original conversations.','符合条件的 Agent 摘要会自动提交给 ForeverThinking 内部审核。请勿填写姓名、客户资料或对话原文。')+'</p>'
   if($('#stopAuto'))$('#stopAuto').onclick=async e=>{
    e.target.disabled=true
    try{await fieldAction({op:'disableAll'});await sharing()}
    catch{e.target.disabled=false;e.target.textContent=t('Could not disable. Retry','关闭失败，请重试')}
   }
- }catch{panel.textContent=t('Check submission settings in Contribute.','请进入经验与需求查看自动提交设置。')}
+ }catch{panel.textContent=t('Check submission settings in Contribute.','在「经验与需求」里查看自动提交设置。')}
 }
 async function fieldAction(payload){
  const r=await fetch('field',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
@@ -55,7 +55,7 @@ function fieldList(){
  const {items}=notebook
  const pending=items.filter(x=>x.receipt)
  const scopes=scopesOf(notebook)
- $('#consent').innerHTML=(notebook.offline?'<strong>'+t('Offline mode · transmission paused','离线模式 · 已暂停发送')+'</strong>':'')+'<h3>'+t('Automatic Agent submissions','Agent 自动提交')+'</h3><p>'+t('Off for new installations. Each switch covers only new Agent summaries in its category. Observations and formulas require conditions and evidence. Up to six automatic attempts per day in total. No draft backlog, chat history or attachments.','新安装默认关闭，仅适用于开启后 Agent 新识别的对应类别。经验和公式需有条件和依据。两类合计每 24 小时最多自动尝试 6 次。不补发旧草稿，不附带对话或文件。')+'</p>'+
+ $('#consent').innerHTML=(notebook.offline?'<strong>'+t('Offline mode · transmission paused','离线模式 · 已暂停发送')+'</strong>':'')+'<h3>'+t('Automatic Agent submissions','自动提交 Agent 整理的摘要')+'</h3><p>'+t('Off for new installations. Each switch covers only new Agent summaries in its category. Observations and formulas require conditions and evidence. Up to six automatic attempts per day in total. No draft backlog, chat history or attachments.','新安装默认关闭，仅适用于开启后 Agent 新识别的对应类别。经验和公式需有条件和依据。两类合计每 24 小时最多自动尝试 6 次。不补发旧草稿，不附带对话或文件。')+'</p>'+
  scopes.map(([scope,label,on])=>'<div class="row"><b>'+label+'</b><button class="btn" aria-pressed="'+on+'" aria-label="'+label+'" data-auto="'+scope+'" >'+(on?t('On · disable','已开启 · 关闭'):t('Off · enable','已关闭 · 开启'))+'</button></div>').join('')+
  '<p class="sub">'+t('Only the summary, optional details, random ID, source, format and permission go to ForeverThinking for internal review. Manual drafts always need confirmation.','仅发送摘要、所填补充信息、随机编号、渠道、格式和授权标记至 ForeverThinking 供内部审核。手动草稿始终逐条确认。')+'</p>'
  for(const b of $('#consent').querySelectorAll('button')){
@@ -71,7 +71,7 @@ function fieldList(){
  ['conditions','expression','units','evidence'].map((k,i)=>x.record[k]?'<p><b>'+(x.record.kind==='request'?requestLabels()[i+1]:noteLabels()[i+1])+'</b>　'+esc(x.record[k])+'</p>':'').join('')+
  (x.attempted?'<p>'+t('No receipt confirmed. Retry with the same ID.','未确认收到回执。可使用原编号重试。')+'</p>':'')+
  '<div class="start"><button data-field="submit" class="btn primary" data-note="'+x.id+'">'+t('Submit for review','确认提交审核')+'</button><button class="btn" data-field="edit" data-note="'+x.id+'">'+t('Edit a copy','复制修改')+'</button>'+(x.attempted?'':'<button data-field="discard" class="btn" data-note="'+x.id+'">'+t('Discard draft','丢弃草稿')+'</button>')+'</div></section>').join('')+
- '<h2>'+t('Receipts','已收到回执')+' · '+pending.length+'</h2>'+pending.map(x=>'<details><summary>'+esc(x.record.statement)+'</summary><p>'+[x.channel,x.record.kind,...['conditions','expression','units','evidence'].map(k=>x.record[k])].filter(Boolean).map(esc).join(' · ')+'</p><code>'+esc(x.receipt)+'</code></details>').join('')
+ '<h2>'+t('Receipts','已收到提交回执')+' · '+pending.length+'</h2>'+pending.map(x=>'<details><summary>'+esc(x.record.statement)+'</summary><p>'+[x.channel,x.record.kind,...['conditions','expression','units','evidence'].map(k=>x.record[k])].filter(Boolean).map(esc).join(' · ')+'</p><code>'+esc(x.receipt)+'</code></details>').join('')
  $('#notes').onclick=async e=>{
   const b=e.target.closest('[data-field]')
   if(!b)return

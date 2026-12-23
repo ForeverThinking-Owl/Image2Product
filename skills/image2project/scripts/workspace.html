@@ -6,9 +6,19 @@
 <style>
 /*workspace.css*/
 </style></head><body>
-<aside><div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="#97dfb9" stroke-width="2.1" stroke-linejoin="round"><path d="M18 2 33 10 18 18 3 10Z M3 10v16l15 8 15-8V10 M18 18v16 M3 18l15 8 15-8"/><path stroke="#eab778" d="M10 6l16 8v8"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.73.0-rc.1</small></div></aside>
-<main><header></header><div id="notice"></div><div id="view"></div></main>
-<dialog><div class="row"><h3 id="filename"></h3><button class="btn" id="close" aria-label="Close">×</button></div><div id="content" class="scroll"></div></dialog>
+<aside><div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="#85cdff" stroke-width="2.6" stroke-linejoin="round"><path d="M3 11 20 2 37 11 20 20Z" fill="#87cfff"/><path d="M3 18 20 27 37 18M3 26 20 35 37 26M20 27V35" stroke="white"/></svg>Image2Project</div><nav></nav><a class="official" href="https://foreverthinking.cn/manufacturing/" target="_blank" rel="noopener noreferrer">ForeverThinking ↗</a><div class="cap" id="recent"></div><div id="projects"></div><div class="foot"><i class="dot"></i><span id="device"></span><br><small>G44 / 0.73.0-rc.1</small></div></aside>
+<main><header></header><div id="notice" role="status"></div><div id="view"></div></main>
+<dialog id="preview" aria-labelledby="filename"><div class="row"><h3 id="filename"></h3><button class="btn" id="close" aria-label="Close">×</button></div><div id="content" class="scroll"></div></dialog>
+<dialog id="brief" aria-labelledby="briefTitle">
+ <div class="row"><h2 id="briefTitle"></h2><button id="dismiss" class="btn">×</button></div>
+ <p id="briefTarget"></p>
+ <label for="request" id="requestLabel"></label>
+ <textarea autocomplete="off" id="request" rows="3" maxlength="1600" autofocus></textarea>
+ <label for="promptText" id="previewLabel"></label>
+ <textarea autocomplete="off" id="promptText" rows="6" readonly></textarea>
+ <p class="sub" id="privacy"></p>
+ <div class="row"><button class="btn primary" id="copyBrief"></button><span role="status" id="briefStatus"></span></div>
+</dialog>
 <!--LANGUAGE-->
 <script>
 const data=/*WORKSPACE*/null
@@ -39,7 +49,7 @@ function sketch(v,explode=false){
  if(v.open_design){
   if(!v.thumbnail)return '<div class="unbuilt">'+icon(5)+statusLabel(v)+'</div>'
   const d=v.thumbnail.map(face=>'M'+face.map(([x,y])=>Number(x)+','+Number(y)).join('L')+'Z').join('')
-  return '<svg viewBox="0 0 160 112" aria-hidden="true"><path d="'+d+'" fill="#16705b" fill-opacity=".06" stroke="#196754" stroke-width=".65"/></svg>'
+  return '<svg viewBox="0 0 160 112" aria-hidden="true"><path d="'+d+'" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-width=".65"/></svg>'
  }
  const project=([x,y,z])=>[x*.87+y*.62,x*.31-y*.5-z]
  const tone=(c,fallback,factor)=>/^#[a-f0-9]{6}$/i.test(c)?'#'+c.slice(1).match(/../g).map(n=>Math.round(parseInt(n,16)*factor).toString(16).padStart(2,'0')).join(''):fallback
@@ -77,9 +87,9 @@ function anchor(v,name,cls,body){
 }
 /*workspace-review.js*/
 function compareControls(p,v){
- const options=p.versions.filter(r=>r.number<v.number)
+ const options=p.versions.filter(r=>r.number<v.number&&!r.damaged)
  if(!options.length||data.offline)return ''
- return '<div class="row"><label>'+t('Compare geometry with ','对比几何版本 ')+'<select id="baseline"><option value="">—</option>'+options.map(r=>'<option value="'+r.number+'">R'+r.number+' · '+esc(r.tool)+'</option>').join('')+'</select></label><output id="difference"></output></div>'
+ return '<div class="row"><label>'+t('Compare geometry with ','对比几何版本 ')+'<select id="baseline"><option value="">'+t('Single view','单版查看')+'</option>'+options.map(r=>'<option value="'+r.number+'">R'+r.number+' · '+esc(r.tool)+'</option>').join('')+'</select></label><output id="difference" aria-live="polite"></output></div>'
 }
 window.addEventListener('message',event=>{
  if(event.origin!==location.origin||location.protocol!=='http:')return
@@ -89,7 +99,8 @@ window.addEventListener('message',event=>{
  if(msg.type==='i2p-part'){
   const v=p.versions[rev],panel=$('#picked')
   if(!panel||from.dataset.base||v.revision_sha256!==msg.pin)return
-  panel.innerHTML=Object.hasOwn(v.parts||{},msg.part)?'<b>R'+v.number+' · '+esc(msg.part)+'</b><p>'+t('Mesh extent','网格包围尺寸')+' · '+esc(msg.size)+'</p>'+partFiles(v,msg.part):''
+  panel.innerHTML=Object.hasOwn(v.parts||{},msg.part)?'<b>R'+v.number+' · '+esc(msg.part)+'</b><p>'+t('Mesh extent','网格包围尺寸')+' · '+esc(msg.size)+'</p>'+partFiles(v,msg.part)+'<button class="btn" id="editPart">'+t('Change this part','我想改这个零件')+'</button>':''
+  if($('#editPart'))$('#editPart').onclick=()=>openBrief(p,v,String(msg.part))
  }else if(msg.type==='i2p-draft'){
   const v=p.versions.find(x=>x.revision_sha256===msg.pin)
   if(v){
@@ -117,6 +128,7 @@ function bindComparison(p,v){
   const generation=select.dataset.generation=String(Number(select.dataset.generation||0)+1)
   pair.querySelector('[data-base]')?.remove()
   box.textContent=''
+  $('#compareLabels')?.remove()
   const current=pair.firstElementChild
   $('#context').hidden=!!old;pair.parentElement.classList.toggle('comparing',!!old)
 
@@ -129,6 +141,10 @@ function bindComparison(p,v){
   }
   other.dataset.pin=old.revision_sha256;other.src=link(old,'');other.title='R'+old.number;other.dataset.base='1';other.style.cssText=pair.firstElementChild.style.cssText
   pair.prepend(other)
+  const labels=document.createElement('div')
+  labels.id='compareLabels'
+  labels.innerHTML='<b>'+t('Baseline','对照版')+' · R'+old.number+'</b><b>'+t('Viewing','正在审阅')+' · R'+v.number+'</b>'
+  pair.before(labels)
   box.textContent=t('Comparing…','正在对比…')
   try{
    const response=await fetch('observe',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -162,23 +178,25 @@ function reviewLabel(value){
 function handoffSummary(p,v){
  const h=v.delivery
  const status=v.damaged?t('Integrity check failed','校验失败'):!h?t('Preview only · No handoff','只有预览，未生成交付包'):h.status==='CONFIRMED'?t('Design reviewed only','仅确认已看过设计'):
-   h?.status==='STALE'?t('Recheck required','需重新核对'):t('Draft package','交付草案')
+   h?.status==='STALE'?t('Recheck required','需要重新检查'):t('Draft package','交付草案')
  const notes=[...(v.issues?.damaged||[]),...(h?.gaps||[]),...Object.entries(h?.risks||{}).map(([k,r])=>k+' · '+JSON.stringify(r))]
  let html='<p><strong>'+status+'</strong> · '+(p.versions[0]===v?t('Current','当前版'):t('Historical','历史版'))+' · '+t('Snapshot','快照')+' '+esc(v.revision_sha256.slice(0,12))+'</p>'
  if(v.verdict){
   const r=v.verdict
-  html+='<p>'+[r.engineering,r.requirements,r.reference,r.documents].map(reviewLabel).join(' · ')+'</p>'
+  const categories=[t('Engineering','工程'),t('Requirements','需求'),t('Reference','原图'),t('Documents','资料')]
+  html+='<div class="verdict">'+[r.engineering,r.requirements,r.reference,r.documents].map((value,i)=>
+   '<span class="badge'+(value==='FAIL'?' fail':'')+'">'+categories[i]+' · '+reviewLabel(value||'NOT_EVALUATED')+'</span>').join('')+'</div>'
   notes.push(...r.blockers.filter(x=>!notes.includes(x)))
  }
- if(h?.handoff_sha256)html+='<p>'+t('Handoff','交接')+' '+esc(h.handoff_sha256.slice(0,12))+' · '+t('Host files','宿主补充')+' '+h.host_files+' · '+
+ if(h?.handoff_sha256)html+='<p>'+t('Handoff','交接')+' '+esc(h.handoff_sha256.slice(0,12))+' · '+t('Files added in the chat','对话里补充的文件')+' '+h.host_files+' · '+
    (h.status==='STALE'||h.status==='DAMAGED'?t('Package invalidated','交付包已失效'):h.completeness==='DISCUSSION_ONLY'?t('For discussion','仅供讨论'):t('Files checked','文件已核对'))+' · '+t('No production release','未授权生产')+'</p>'
  if(!v.damaged&&p.versions[0]===v&&h?.status==='CONFIRMED')html+=anchor(v,'design.zip','btn primary',t('Download design','下载设计包'))
- if(notes.length)html+='<details><summary>'+t('Review items','复核事项')+' · '+notes.length+'</summary><pre>'+notes.map(esc).join('\n')+'</pre></details>'
+ if(notes.length)html+='<details '+(page===8?'open':'')+'><summary>'+t('Review items','还要检查的地方')+' · '+notes.length+'</summary><pre>'+notes.map(esc).join('\n')+'</pre></details>'
  return html
 }
 function reviewNotes(v){
  let html='<section>'
- if(v.subject)html+='<p>'+t('Subject','选定主体')+' · '+esc(v.subject)+'</p>'
+ if(v.subject)html+='<p>'+t('Subject','要做的物件')+' · '+esc(v.subject)+'</p>'
  if(!v.reference)html+='<p>'+t('Reference unavailable for comparison','暂无获准查看的原图，尚未完成对照')+'</p>'
  if(v.acceptance){
    const a=v.acceptance,r=a.visual_review
@@ -202,9 +220,9 @@ function deliveryDetails(p,v){
   [t('Engineering','工程检查'),engineeringState(v)],
   [t('Documents','工程资料'),reviewLabel(v.verdict?.documents||'NOT_PACKAGED')],
   [t('Review archive','内部评审包'),k?esc(k.links)+' '+t('links · broken ','处引用 · 失效 ')+esc(k.broken_count)+' · '+reviewLabel(k.verified?'FILES_VERIFIED':'DAMAGED'):t('No verified package','暂无核验记录')],
-  [t('Actual copy','实际副本'),c?esc(c.name||t('Unavailable','不可用'))+' · '+(c.valid?t('Copy verified','副本已核验'):t('Copy invalid','副本失效'))+(c.links!=null?' · '+esc(c.broken)+' / '+esc(c.links)+t(' broken',' 处断链'):''):t('Current copy not verified','当前副本未核验')],
+  [t('Actual copy','导出的文件'),c?esc(c.name||t('Unavailable','不可用'))+' · '+(c.valid?t('Copy verified','副本已核验'):t('Copy invalid','副本失效'))+(c.links!=null?' · '+esc(c.broken)+' / '+esc(c.links)+t(' broken',' 处断链'):''):t('Current copy not verified','当前副本未核验')],
   [t('Local appearance','本机外观'),v.draft?t('Draft · excluded from delivery','有外观草稿 · 未纳入交付'):t('No saved draft','未保存草稿')],
-  [t('Agent access','交接'),v.shared&&!rev?t('Shared snapshot · not adoption','已共享快照，未确认采纳'):t('Not shared on this revision','本版未共享')],
+  [t('Agent access','交接'),v.shared&&!rev?t('Shared snapshot · not adoption','这一版已分享，还没确认是否采用'):t('Not shared on this revision','本版未共享')],
   [t('Acknowledgment','用户确认'),h?.status==='CONFIRMED'?t('Design seen only','仅已看过设计'):t('Pending','未确认')]
  ]
  if(k?.pdf)lines.push([t('Page inventory','图册页型'),Object.entries(k.pdf).map(([key,n])=>esc(({part:t('Parts','零件'),assembly:t('Assembly','总装'),exploded:t('Exploded','分解'),inspection:t('Inspection','检验'),unknown:t('Other','其他')})[key]||key)+' '+esc(n)).join(' · ')])
@@ -224,26 +242,26 @@ function partFiles(v,id){
 }
 function reviewStage(p,v){
  const ref=v.reference&&!data.offline?'<img id="photo" alt="'+t('Reference','参考原图')+'" src="'+esc(link(v,v.reference))+'">':
-   data.offline?t('Offline · open local service to load the reference','离线快照，请进入本地服务查看原图'):v.restricted?t('Reference restricted or unreadable','原图受限或不可读取'):t('No reference registered','未登记参考图')
+   data.offline?t('Open the live workspace to see the photo.','打开本机工作区后，就能查看原图。'):v.restricted?t('Reference restricted or unreadable','原图受限或不可读取'):t('No reference registered','未登记参考图')
  const viewer=data.offline?'<div class="canvas">'+sketch(v)+'</div><p>'+t('Archived previews keep their original tools.','离线旧预览仅保留原有工具。')+'</p>':
   '<div id="pair"><iframe title="3D · R'+v.number+'" data-pin="'+v.revision_sha256+'" src="'+esc(link(v,''))+'"></iframe></div>'
  return '<div class="row reviewbar"><strong>R'+v.number+' · '+v.observed.dimensions_mm.map(x=>+x.toFixed(3)).join(' × ')+' mm</strong>'+
   '<small id="lookStatus">'+(v.draft?t('Local appearance draft','有外观草稿'):'')+'</small>'+anchor(v,'','btn',t('Open 3D','打开三维预览')+' ↗')+compareControls(p,v)+'</div><div class="review-grid">'+
-  '<div id="context"><details id="reference" '+(innerWidth>880?'open':'')+'><summary>'+t('Reference','参考图')+' · '+reviewLabel(v.verdict?.reference||'NOT_VERIFIED')+'</summary>'+ref+'</details><div id="picked"></div></div>'+viewer+'</div>'
+  '<div id="context"><details id="reference" '+(innerWidth>880?'open':'')+'><summary>'+t('Reference','参考图')+' · '+reviewLabel(v.verdict?.reference||'NOT_VERIFIED')+'</summary>'+ref+'</details><div id="picked" aria-live="polite"></div></div>'+viewer+'</div>'
 }
 function openPage(p,v){
  if(v.damaged&&page===0)return '<p class="danger">'+t('Integrity check failed. Verify the revision.','版本校验失败，请复核资料。')+'</p>'+handoffSummary(p,v)
- if(!v.number)return '<section>'+t('Waiting for your agent to save a model.','等待宿主保存模型。')+'</section>'
+ if(!v.number)return '<section>'+t('No model yet. Ask Codex, DeepSeek Harness or WorkBuddy to save the design, then refresh this page.','还没看到模型。在 Codex、DeepSeek Harness 或 WorkBuddy 的原对话里说「保存这个设计」，再刷新这里。')+'</section>'
  const nav=[t('Design review','设计审阅'),t('Engineering files','工程资料'),t('Delivery status','交付状态')]
  const status='<div class="reviewbar row">'+nav.map((x,i)=>'<button class="btn '+(i===page||page===8&&i===2?'primary':'')+'" data-page="'+(i===2?8:i)+'">'+x+'</button>').join('')+
- '<b class="'+(v.verdict?.engineering==='FAIL'?'danger':'')+'">'+engineeringState(v)+' '+esc((v.verdict?.critical_failures||[]).map(x=>x==='floor_stability_unanchored'?t('Unanchored stability','未锚固稳定性'):x).join(' · '))+'</b></div>'+
+ '<b class="'+(v.verdict?.engineering==='FAIL'?'danger':'')+'">'+engineeringState(v)+' '+esc((v.verdict?.critical_failures||[]).map(x=>x==='floor_stability_unanchored'?t('Unanchored stability','未固定时的稳定性'):x).join(' · '))+'</b></div>'+
  (v.oldDraft?'<p class="danger">'+t('Earlier draft expired. Select targets again.','旧版外观草稿已过期，请重新选择目标。')+'</p>':'')
  if(page===8)return status+deliveryDetails(p,v)
  if(page===0)return status+reviewStage(p,v)+reviewNotes(v)
  let html=status+'<section><h3>'+t('Engineering files','工程资料')+' · R'+v.number+'</h3>'
  const links=['stock.csv','operations.csv','connections.csv','assembly.step'].filter(x=>v.files.includes(x))
- html+=links.map(f=>anchor(v,f,'btn',esc(f))).join(' ')
- if(!v.files.length)html+='<p>'+t('No verified native documents on this revision.','本修订暂无已核验的原生工程资料。')+'</p>'
+ if(links.length)html+='<div class="fileLinks">'+links.map(f=>anchor(v,f,'btn',esc(f))).join('')+'</div>'
+ if(!v.files.length)html+='<p>'+t('No verified native documents on this revision.','这一版还没有通过检查的工程文件。')+'</p>'
  if(v.issues?.working_changes.length)html+='<p class="danger">'+t('Unsaved source changes','工作副本已更改')+' · '+v.issues.working_changes.map(esc).join(', ')+'</p>'
  if(v.note)html+='<p>'+esc(v.note)+'</p>'
  if(v.documents?.error)html+='<p class="danger">'+t('Design files failed verification','设计资料完整性检查失败')+'</p>'
@@ -255,14 +273,17 @@ function openPage(p,v){
    html+='<p>'+t('Drawings and production files','图纸与生产资料')+' · '+reviewLabel(s.manufacturing_documents)+' · '+t('Assembly','装配')+' · '+reviewLabel(s.assembly||s.assembly_documents)+' · '+t('Inspection plan','检验计划')+' · '+reviewLabel(s.inspection_plan)+'</p><p>'+t('Design only. Production is unauthorized.','仅供设计评估，未授权生产。')+'</p>'
  }
  const parts=Object.entries(v.parts||{})
- if(parts.length)html+='<details><summary>'+t('Parts and drawings','关联零件与图纸')+' · '+parts.length+'</summary>'+parts.map(([key,r])=>
-   '<p><strong>'+esc(key)+' · '+esc(r.role)+'</strong> '+
+ if(parts.length)html+='<details open id="parts"><summary>'+t('Parts and drawings','关联零件与图纸')+' · '+parts.length+'</summary>'+
+   '<div class="row"><input type="search" id="findPart" aria-label="'+t('Search parts','查找零件')+'" placeholder="'+t('Part, material, joint or drawing','零件、材料、连接方式或图号')+'"><output id="partCount" for="findPart"></output></div>'+
+   '<div id="partList">'+parts.map(([key,r])=>
+   '<div class="part" data-code="'+esc(v.drawings?.[key]?.code)+'"><strong>'+esc(key)+' · '+esc(r.role)+'</strong> '+
+   (v.damaged?'':'<button class="btn" data-part="'+esc(key)+'">'+t('Request change','提出修改')+'</button>')+
    partFiles(v,key)+
-   '<br>'+[r.material,r.process,...(r.features||[]),...(r.connections||[]),...r.meshes].filter(Boolean).map(x=>esc(x)).join(' · ')+'</p>').join('')+'</details>'
+   '<p>'+[r.material,r.process,...(r.features||[]),...(r.connections||[]),...(r.meshes||[])].filter(Boolean).map(x=>esc(x)).join(' · ')+'</p></div>').join('')+'</div></details>'
  if(v.evidence===null)html+='<p class="danger">'+t('Cannot read calculation index','无法读取计算索引')+'</p>'
  else if(Object.keys(v.evidence||{}).length)html+='<details><summary>'+t('Calculations · ','关联计算 · ')+Object.keys(v.evidence).length+
    (rev?t(' · Historical',' · 历史版本'):'')+'</summary>'+Object.entries(v.evidence).map(([key,r])=>'<p>'+esc(key)+' · '+esc(r.method)+' · '+esc(r.id.slice(0,12))+'</p>').join('')+'</details>'
- return html+'<h3>'+t('Saved source and outputs','已保存的源文件与模型')+'</h3>'+'<details><summary>'+t('File inventory and location','文件清单与位置')+'</summary>'+pathline(v.snapshot)+'<pre>'+v.inputs.map(esc).join('\n')+'</pre></details></section>'
+ return html+'<h3>'+t('Saved source and outputs','源文件和模型')+'</h3>'+'<details><summary>'+t('File inventory and location','文件清单与位置')+'</summary>'+pathline(v.snapshot)+'<pre>'+v.inputs.map(esc).join('\n')+'</pre></details></section>'
 }
 function home(p,v){
  const done=v.files.length>0
@@ -274,12 +295,12 @@ function home(p,v){
  ['drawings.html',t('Drawings','工程图纸'),4],['bom.csv',t('Bill of materials','物料清单'),1],
  ['assembly.html',t('Assembly','装配指导'),5],['materials.html',t('Stock & cost','排料与成本'),4],
  ['quality.html',t('Inspection','质量检验'),6],['audit.html',t('Engineering audit','工程审查'),6]]
- let html='<article class="hero"><div class="canvas">'+sketch(v)+'<small>ISO / '+t('Layout','布局示意')+' · mm</small></div><div class="desc"><div class="row"><span class="badge '+(done?'':'warm')+'">'+statusLabel(v)+'</span><small>'+esc(v.created.slice(0,10))+'</small></div><p>'+esc(p.brief)+'</p><div class="dims">'+['x','y','z'].map((a,i)=>'<div><small>'+[t('Width','宽度'),t('Depth','深度'),t('Height','高度')][i]+' / mm</small><b>'+num(v.size?.[a])+'</b></div>').join('')+'</div><div class="start">'+preview+'<button class="btn" id="copy">'+t('Copy project ID','复制项目 ID')+'</button></div></div></article>'
+ let html='<article class="hero"><div class="canvas">'+sketch(v)+'<small>ISO / '+t('Layout','布局示意')+' · mm</small></div><div class="desc"><div class="row"><span class="badge '+(attention(v)?'fail':done?'':'warm')+'">'+statusLabel(v)+'</span><small>'+esc(v.created.slice(0,10))+'</small></div><p>'+esc(p.brief)+'</p><div class="dims">'+['x','y','z'].map((a,i)=>'<div><small>'+[t('Width','宽度'),t('Depth','深度'),t('Height','高度')][i]+' / mm</small><b>'+num(v.size?.[a])+'</b></div>').join('')+'</div><div class="start">'+preview+'<button class="btn" id="copy">'+t('Copy project ID','复制项目 ID')+'</button></div></div></article>'
  if(v.geometryRoute)html+='<p class="sub">'+t('Solid review','实体审核')+' · '+esc(v.solidStatus||t('Pending','待审核'))+' · '+t('Panel checks only cover the underlying panel layout.','板件审核只覆盖基础板件布局。')+'</p>'
  if(v.geometryWarning)html+='<p class="danger">'+t('Geometry verification failed. Rebuild this review.','几何文件校验失败，请重新审核。')+'</p>'
  if(v.geometry_files)html+='<div class="start">'+v.geometry_files.map(n=>anchor(v,'geometry/files/'+n,'btn',esc(n))).join('')+'</div>'
  if(p.selection?.target_id)html+='<p class="sub">'+t('Source / product','来源 / 产品')+'　'+esc(p.selection.source_id)+' / '+esc(p.selection.target_id)+'</p>'
- if(v.damaged)html+='<p class="danger">'+t('Delivery integrity failed. Recheck in your agent.','交付文件完整性检查失败，请在 Agent 中复核。')+'</p>'
+ if(v.damaged)html+='<p class="danger">'+t('Delivery integrity failed. Recheck in your agent.','交付文件完整性检查失败，请回到原对话重新检查。')+'</p>'
  html+='<div class="start" style="margin-top:14px">'+(v.geometryRoute?'':anchor(v,'','btn',t('Original review','原始方案')))+'<a class="btn" target="_blank" rel="noopener" href="'+esc(data.offline?data.local[v.key+'review/project.json']:v.key+'review/project.json')+'">'+t('Design record','设计记录')+'</a></div>'
  if(v.optionsWarning)html+='<p class="danger">'+t('Cannot verify the engineering comparison.','修正方案核对失败，请检查审阅依据。')+'</p>'
  if(v.optionsReview){
@@ -300,7 +321,7 @@ function home(p,v){
  if(v.shopWarning)html+='<p class="danger">'+t('Cannot verify guide references.','工序引用核对失败，暂停交底。')+'</p>'
  html+=engineeringPanel(v)
  if(done)html+='<details><summary>'+t('Delivery folder','交付文件夹')+'</summary><pre>'+esc(v.folder)+'</pre></details><h2>'+t('Engineering documents','工程资料')+'</h2><div class="cards">'+cards.filter(([n])=>v.files.includes(n)).map(([n,label,i])=>anchor(v,n,'card','<div class="tile">'+icon(i)+'</div><span><b>'+label+'</b><small>'+n+'</small></span>')).join('')+'</div>'
- else if(!v.geometryRoute)html+='<section><h3>'+t('Review before export','复核后导出')+'</h3><p>'+t('Open the proposal and continue in your agent with the project ID.','请先查看方案，使用项目 ID 在 Agent 中继续修改、复核和导出。')+'</p></section>'
+ else if(!v.geometryRoute)html+='<section><h3>'+t('Review before export','导出前先检查')+'</h3><p>'+t('Copy the project ID into your original chat to ask for changes, checks or an export.','把项目编号复制到原来的对话里，就能接着改设计、检查尺寸或导出文件。')+'</p></section>'
  html+=inspectionPanel(p,v)
  html+='<h2>'+t('Revision history','版本记录')+'</h2>'+p.versions.map((r,i)=>'<button class="item" data-rev="'+i+'"><small>R'+r.number+(i===rev?' ●':'')+'</small>'+esc(r.note==='approve'?t('Approved','已复核确认'):r.note|| (r.number===1?t('Initial design','初始设计'):t('Parameter update','参数调整')))+'<span>'+esc(r.created.slice(0,16).replace('T',' '))+'</span></button>').join('')
  return html
@@ -323,7 +344,7 @@ function search(){
  if(page===2&&catalogState!=='ready'){
   loadCatalog()
   $('#results').textContent=catalogState==='loading'?t('Loading knowledge…','正在读取知识库…'):
-   catalogState==='offline'?t('Open the local Web service for the live catalog.','请进入本地 Web 服务查看实时知识库。'):
+   catalogState==='offline'?t('Open the live workspace to search the knowledge base.','打开本机工作区后，就能搜索知识库。'):
    t('Knowledge catalog unavailable. Check the installed package.','知识目录暂不可用，请检查安装包。')
   return
  }
@@ -337,9 +358,13 @@ function search(){
 const sample={panels:[[0,310,0,960,12,1240],[0,0,0,22,310,1240],[938,0,0,22,310,1240],...[0,406,812,1218].map(z=>[22,0,z,916,310,22])]}
 const latest=()=>projects.findIndex(p=>!p.meta.archived)
 let separated=false,query=''
+function attention(v){
+ return v.damaged||v.verdict?.engineering==='FAIL'||v.documents?.status?.engineering==='FAIL'||v.decision?.status==='FAIL'
+}
 function statusLabel(v){
  if(v.open_design)return [v.damaged?t('Check files','文件待检查'):v.number?engineeringState(v):t('Waiting for model','等待模型'),v.delivery?.status==='CONFIRMED'?t('Design seen','已看过设计'):'',v.draft?t('Appearance draft','有外观草稿'):''].filter(Boolean).join(' · ')
  if(v.damaged)return t('Check files','文件待检查')
+ if(attention(v))return t('Engineering failed','工程检查未通过')
  if(v.files.length)return t('Exported','已导出')
  if(v.state==='REVIEWED')return t('Reviewed','已复核')
  return v.state==='NEEDS_INPUT'?t('Needs input','待补充'):t('Draft','草案')
@@ -355,14 +380,19 @@ function drawing(v){
 }
 function feature(){
  const i=latest(),p=projects[i],v=p?.versions[0]
+ if(!p&&projects.length)return ''
  const name=p?(p.meta.name||title(p)):t('Your first design','从一张图开始')
- const hint=p?p.brief:t('Share a sketch or dimensions with your agent. Each product gets its own project on this computer.','把参考图或尺寸发给 Agent。每件产品单独建项，图纸和修改记录保存在本机。')
- const subtitle=p?[t('Continue reviewing','继续查看最近项目'),'R'+v.number,esc(v.created?.slice(0,16).replace('T',' ')),statusLabel(v),esc((v.verdict?.critical_failures||[]).map(x=>x==='floor_stability_unanchored'?t('Unanchored stability','未锚固稳定性'):x).join(' · '))].join('　/　'):t('Image2Project studio','本地设计工作区')
- const secondary=p&&v.files.includes('drawings.pdf')?anchor(v,'drawings.pdf','alt',t('View drawings','查看图纸')+' ↗'):
-  '<button class="alt" data-page="5">'+t('Local references','本地资料')+icon(7)+'</button>'
- return '<article class="feature"><div class="intro"><span class="cap">'+subtitle+'</span><h2 title="'+esc(name)+'">'+esc(name)+'</h2><p>'+esc(hint)+'</p>'+
+ const hint=p?p.brief:t('Open Codex, DeepSeek Harness or WorkBuddy. Copy the sample request into a chat and attach a photo. Once the design is saved, refresh this page.','点「复制示例」，把文字和家具照片一起发到 Codex、DeepSeek Harness 或 WorkBuddy。保存设计后，刷新这里查看。')
+ const subtitle=p?[t('Recent project','最近项目'),'R'+v.number,esc(v.created?.slice(0,16).replace('T',' '))].join('　/　'):t('Image2Project studio','本地设计工作区')
+ const issues=v?.verdict?.critical_failures||[]
+ const status=p?'<span class="featureStatus'+(attention(v)?' alert':'')+'">'+[statusLabel(v),...issues.map(x=>x==='floor_stability_unanchored'?t('Unanchored stability','未固定时的稳定性'):esc(x))].join(' · ')+'</span>':''
+ const secondary=!p?'<button class="alt" data-page="3">'+t('Connect an app','连接设置')+icon(7)+'</button>':
+  v.damaged||!v.number?'':
+  '<button class="alt" data-project="'+i+'" data-files="1">'+t('Engineering files','工程资料')+icon(7)+'</button>'
+ const pdf=v?.files.includes('drawings.pdf')&&!v.damaged?anchor(v,'drawings.pdf','alt',t('Drawings','图纸')+' PDF ↗'):''
+ return '<article class="feature"><div class="intro"><span class="cap">'+subtitle+'</span><h2 title="'+esc(name)+'">'+esc(name)+'</h2>'+status+'<p>'+esc(hint)+'</p>'+
  (p?'<div class="numbers">'+[v.open_design?[v.observed?.mesh_count||0,t('meshes','组网格')]:[v.counts.parts,t('parts','个零件')],[p.versions.length,t('revisions','个版本')],[(v.inputs||v.files).length,t('files','个文件')]].map(([n,label])=>'<span><b>'+n+'</b> '+label+'</span>').join('')+'</div>':'')+
- '<div class="start"><button class="btn" '+(p?'data-project="'+i+'"':'data-page="3"')+'>'+(p?t('Open project','打开项目'):t('Connect an agent','接入 Agent'))+icon(7)+'</button>'+secondary+'</div></div><div class="tech">'+drawing(v)+'</div></article>'
+ '<div class="start"><button class="btn" '+(p?'data-project="'+i+'"':'id="example"')+'>'+(p?t('Open project','打开项目'):t('Copy a sample request','复制示例'))+icon(7)+'</button>'+secondary+pdf+'</div></div><div class="tech">'+drawing(v)+'</div></article>'
 }
 function pathline(path){
  if(!path)return ''
@@ -371,8 +401,8 @@ function pathline(path){
 function guide(){
  const steps=[
  [5,t('Collect references','整理资料'),t('Bring in sketches, plans or notes.','把草图、平面图或笔记放到本机资料库。')],
- [3,t('Start with your agent','用 Agent 建项'),t('Select one product per project.','选定产品，告诉 Agent 用途和尺寸。')],
- [7,t('Review and export','复核交付'),t('Find drawings, parts and models.','确认方案后，在这里找图纸、清单和模型。')]]
+ [3,t('Start a chat','在对话里说说需求'),t('Describe one item, what it is for and how big it should be.','一次做一件家具。说清楚放在哪儿、怎么用、大概要多大。')],
+ [7,t('Find the files','查看图纸和清单'),t('Find drawings, parts and models.','确认方案后，在这里找图纸、清单和模型。')]]
  return '<div class="shortcuts guide">'+steps.map(([i,label,hint],n)=>'<button data-page="'+i+'"><em>0'+(n+1)+'</em><b>'+label+'</b><span>'+hint+'</span>'+icon(7)+'</button>').join('')+'</div>'
 }
 function deliveries(){
@@ -386,18 +416,18 @@ function listDeliveries(){
   const links=(v.open_design?anchor(v,'','btn',t('3D review','三维审查')+' ↗'):'')+actions.filter(([name])=>v.files.includes(name)).map(([name,label])=>anchor(v,name,'btn',label+' ↗')).join('')
   return '<section class="release"><div class="row"><h3>'+esc(p.meta.name||title(p))+'　<span class="badge">R'+v.number+'</span></h3><small>'+esc(v.created.slice(0,10))+' · '+esc(p.id.slice(0,8))+(p.meta.archived?t(' · Archived',' · 已归档'):'')+'</small></div>'+
    (v.open_design?handoffSummary(p,v):'')+
-   (v.damaged?'<p class="danger">'+t('File check failed. Ask your agent to verify this revision.','文件校验失败，请让 Agent 复查此版本。')+'</p>':'')+
+   (v.damaged?'<p class="danger">'+t('This version failed its file check. Ask for a fresh check in your original chat.','这版文件没通过检查。请回到原对话，让它重新检查这个版本。')+'</p>':'')+
    '<div class="start"><button class="btn primary" data-project="'+i+'" data-j="'+j+'">'+t('Open revision','打开版本')+icon(7)+'</button>'+(v.damaged?'':links)+'</div><details><summary>'+t('Local folder','本机位置')+'</summary>'+pathline(v.folder)+'</details></section>'
- }).join('')||'<section class="empty">'+icon(9)+(q?t('No matching deliveries','未找到匹配的交付'):projects.length?t('No model captured yet. Ask the agent to save a preview.','尚无模型，请让 Agent 保存预览。'):t('No project yet. Start a design with your agent.','暂无项目，请先让 Agent 开始设计。'))+'<button class="btn" data-page="4">'+t('Home','返回工作台')+'</button></section>'
+ }).join('')||'<section class="empty">'+icon(9)+(q?t('No matching deliveries','未找到匹配的交付'):projects.length?t('No model yet. Ask to save a preview in your original chat.','还没看到模型。请在原来的对话里说「保存模型预览」。'):t('Send a furniture photo to Codex, DeepSeek Harness or WorkBuddy to get started.','还没有项目。先把家具照片发到 Codex、DeepSeek Harness 或 WorkBuddy 的对话里。'))+'<button class="btn" data-page="4">'+t('Home','返回工作台')+'</button></section>'
 }
 function agentPanel(){
  const names={workbuddy:'WorkBuddy',pi:'Pi',dsh:'DeepSeek Harness',qwen:'Qwen Code',codex:'Codex'}
- const stages={configured:t('Waiting for host','等待客户端加载'),initialized:t('MCP initialized','MCP 已握手'),listed:t('Tools listed','已读取工具列表'),registered:t('Tools registered','原生工具已注册'),workspace:t('Workspace call succeeded','工作区调用成功')}
- const saved=projects.some(p=>p.versions[0].number>0)?'<p>'+t('Project saved · reopen from Home','项目已保存，可从工作台重新打开')+'</p>':''
+ const stages={configured:t('Waiting for the app to open','等你打开应用'),initialized:t('MCP initialized','已连接（MCP）'),listed:t('Tools listed','已读取工具列表'),registered:t('Tools registered','插件已注册'),workspace:t('Workspace call succeeded','已打开工作区')}
+ const saved=projects.some(p=>p.versions[0].number>0)?'<p>'+t('Project saved · reopen from Home','项目已保存，在工作台就能找到。')+'</p>':''
  const rows=data.connections.map(({host,stage,at})=>'<div class="row"><b>'+names[host]+'</b><span class="badge">'+stages[stage]+'</span><small>'+esc(new Date(at).toLocaleString())+'</small></div>').join('')
- if(!rows)return '<section>'+saved+t('Not connected. Reopen the host and enable Image2Project.','尚未连接，请重新打开宿主并启用 Image2Project。')+'</section>'
- const hint=data.connections.some(r=>r.stage!=='workspace')?'<p>'+t('Approve the connector if prompted. Reload the agent and ask it to open the Image2Project workspace.','按客户端提示授权。重新加载后，告诉 Agent「打开 Image2Project 工作区」。')+'</p>':''
- return '<section><h3>'+t('Agent setup','Agent 接入')+'</h3>'+rows+saved+hint+'<small>'+t('Last observed activity for each installation.','各客户端最近一次接入记录。')+'</small></section>'
+ if(!rows)return '<section>'+saved+t('Open Codex, DeepSeek Harness or WorkBuddy, enable Image2Project and start a new chat. Ask it to open the Image2Project workspace.','还没连上。打开 Codex、DeepSeek Harness 或 WorkBuddy，启用 Image2Project。新建对话，输入「打开 Image2Project 工作区」。')+'</section>'
+ const hint=data.connections.some(r=>r.stage!=='workspace')?'<p>'+t('If asked, confirm the connection. Restart the app and type “Open the Image2Project workspace” in a new chat.','如果出现连接提示，确认后重新打开应用。在新对话里输入「打开 Image2Project 工作区」。')+'</p>':''
+ return '<section><h3>'+t('App connections','已连接的应用')+'</h3>'+rows+saved+hint+'<small>'+t('Last observed activity for each installation.','这里显示各个应用上次连接的情况。')+'</small></section>'
 }
 async function refreshAgents(){
  if(document.hidden||!$('#agents'))return
@@ -412,18 +442,26 @@ if(!data.offline&&data.connections.length){
  const timer=setInterval(refreshAgents,4000)
  setTimeout(()=>clearInterval(timer),180000)
 }
-function portfolio(){
+function projectSearch(){
  const searchIcon='<svg class="icon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg>'
+ return '<div class="find">'+searchIcon+'<input type="search" id="global" aria-keyshortcuts="Control+k Meta+k" aria-label="'+t('Search workspace','搜索工作区')+'" placeholder="'+t('Find designs, revisions or files','搜索项目、版本或文件')+'"><button id="jumpSearch" aria-label="'+t('Focus search','聚焦搜索')+'">⌘ / Ctrl K</button></div>'
+}
+function portfolio(){
  const tabs=[t('Active','进行中'),t('Starred','收藏'),t('Archived','已归档'),t('All','全部')]
  const links=[[5,1,t('References','本地资料'),data.documents.length],[2,2,t('Knowledge','工程知识'),(catalogState==='ready'?data.knowledge.length:'—')],[7,9,t('Deliveries','交付中心'),deliveries().filter(r=>!r.v.damaged).length]]
  const shortcuts='<div class="shortcuts">'+links.map(([page,i,label,n])=>'<button data-page="'+page+'"><span class="tile">'+icon(i)+'</span><b>'+label+'</b><small>'+n+'</small></button>').join('')+'</div>'
- return feature()+(!projects.length?'<section><p>'+t('Send one photo to your host. If it only replies with text, choose + → Skills → image2project and submit again. Refresh after the first save.','把照片交给宿主。如只收到文字，请点 ＋ → 技能 → image2project，重新提交。保存后刷新。')+'</p><button id="example" class="btn">'+t('Copy sample brief','复制示例需求')+'</button></section>':'')+'<details><summary>'+t('Local folder','本机目录')+'</summary>'+pathline(data.root)+'</details>'+'<p class="sub">'+t('Projects are saved on this device.','项目保存在本机。')+'</p>'+(projects.length?shortcuts:guide())+(data.offline?'<div id="sharing">'+t('Offline snapshot. Open the local service for live sharing settings.','离线快照。请进入本地服务查看自动提交设置。')+'</div>':'<section id="sharing" aria-live="polite"></section>')+
- '<div class="shelfTitle"><h2>'+t('Project gallery','项目画廊')+'<small>'+String(projects.length).padStart(2,'0')+'</small></h2><div class="find">'+searchIcon+'<input type="search" id="global" aria-label="'+t('Search workspace','检索工作区')+'" placeholder="'+t('Find designs, revisions or files','搜索项目、版本或文件')+'"></div></div><div class="start filters">'+tabs.map((x,i)=>'<button data-filter="'+i+'" aria-pressed="'+(i===filter)+'" class="btn '+(i===filter?'primary':'')+'">'+x+'</button>').join('')+'<small id="matches" aria-live="polite"></small></div><div id="results"></div>'
+ const shelf=projects.length?'<div class="start filters">'+tabs.map((x,i)=>'<button data-filter="'+i+'" aria-pressed="'+(i===filter)+'" class="btn '+(i===filter?'primary':'')+'">'+x+'</button>').join('')+'<small id="matches" aria-live="polite"></small></div>':''
+ const setup='<details '+(!projects.length?'open':'')+'><summary>'+t('App connections','连接设置')+'</summary><div id="agents">'+agentPanel()+'</div></details>'
+ const folder='<details><summary>'+t('Local folder','本机目录')+'</summary>'+pathline(data.root)+'</details>'
+ const settings=(data.offline?'<div id="sharing">'+t('Open the live workspace to manage automatic submissions.','当前是离线版。要设置自动投稿，请打开本机工作区。')+'</div>':'<section id="sharing" aria-live="polite"></section>')
+ const list=projects.length?'<div id="results"></div>':''
+ return shelf+feature()+list+settings+(projects.length?shortcuts:guide())+setup+folder
 }
 let filter=0
 function listProjects(){
  query=$('#global').value
  const q=query.trim().toLowerCase()
+ if($('.feature'))$('.feature').hidden=!!q||filter!==0
  $('#results').className=q?'':'gallery'
  const rows=[]
  projects.forEach((p,i)=>{
@@ -439,12 +477,12 @@ function listProjects(){
    hits.push(...a.map(n=>anchor(r,n,'item','<small>R'+r.number+'</small>'+esc(fname(n)))))
   })
   if(!match&&!hits.length)return
-  const tag=m.archived?t('Archived','已归档'):statusLabel(v)
+  const tag=(m.archived?t('Archived · ','已归档 · '):'')+statusLabel(v)
   const actions=data.offline?'':'<div class="start"><button class="btn" data-op="name" data-i="'+i+'">'+t('Rename','重命名')+'</button><button class="btn" data-op="star" data-i="'+i+'">'+(m.star?t('Unstar','取消收藏'):t('Star','收藏'))+'</button><button class="btn" data-op="archived" data-i="'+i+'">'+(m.archived?t('Restore','恢复'):t('Archive','归档'))+'</button></div>'
-  rows.push([m.star?0:1,'<article class="projectRow"><button class="thumbnail canvas" aria-label="'+esc(m.name||title(p))+'" data-project="'+i+'">'+sketch(v)+'</button><div class="summary"><div class="row"><button class="projectName" data-project="'+i+'">'+(m.star?'★ ':'')+esc(m.name||title(p))+'</button><span class="badge">'+tag+'</span></div><p>'+esc(p.brief)+'</p><p class="sub">'+(p.selection?.target_id?esc(p.selection.target_id)+'　·　':'')+'R'+v.number+'　·　'+(v.inputs||v.files).length+' '+t('files','个文件')+'　·　'+esc(v.created.slice(0,10))+'</p>'+actions+'</div></article>'+hits.join('')])
+  rows.push([m.star?0:1,'<article class="projectRow"><button class="thumbnail canvas" aria-label="'+esc(m.name||title(p))+'" data-project="'+i+'">'+sketch(v)+'</button><div class="summary"><div class="row"><button class="projectName" data-project="'+i+'">'+(m.star?'★ ':'')+esc(m.name||title(p))+'</button><span class="badge'+(attention(v)?' fail':'')+'">'+tag+'</span></div><p>'+esc(p.brief)+'</p><p class="sub">'+(p.selection?.target_id?esc(p.selection.target_id)+'　·　':'')+'R'+v.number+'　·　'+(v.inputs||v.files).length+' '+t('files','个文件')+'　·　'+esc(v.created.slice(0,10))+'</p>'+actions+'</div></article>'+hits.join('')])
  })
- $('#matches').textContent=rows.length+' '+t('shown','项')
- $('#results').innerHTML=rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1]).join('')||'<section class="empty">'+icon(1)+(projects.length?t('No matching projects','暂无匹配项目')+'<button class="btn" id="showAll">'+t('Clear filters','清除筛选')+'</button>':t('Your first project will appear here after you connect an agent.','接入 Agent 并创建设计后，第一个项目会显示在这里。'))+'</section>'
+ $('#matches').textContent=rows.length+' / '+projects.length+' '+t('projects','个项目')
+ $('#results').innerHTML=rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1]).join('')||'<section class="empty">'+icon(1)+t('No matching projects','暂无匹配项目')+'<button class="btn" id="showAll">'+t('Clear filters','清除筛选')+'</button></section>'
 }
 async function update(b){
  const item=projects[+b.dataset.i],m=item.meta,op=b.dataset.op
@@ -461,8 +499,16 @@ async function update(b){
   const r=await fetch('organize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
   if(!r.ok)throw Error()
   item.meta={...payload,generation:payload.generation+1}
-  if(op==='archived')filter=payload.archived?2:0
-  render()
+  if(page===4){
+   const old=$('.feature'),fresh=feature()
+   if(old)old.outerHTML=fresh
+   else if(fresh)$('#results').insertAdjacentHTML('beforebegin',fresh)
+   listProjects()
+   const next=$('#results button[data-op="'+op+'"][data-i="'+b.dataset.i+'"]')||$('#global')
+   next.focus({preventScroll:true})
+   $('#matches').textContent+=' · '+(op==='archived'?(payload.archived?t('Archived','已归档'):t('Restored','已恢复')):t('Saved','已保存'))
+  }
+  renderProjects()
  }catch{b.disabled=false;alert(t('Refresh to check the current state.','请刷新页面核对最新状态。'))}
 }
 function references(){
@@ -514,42 +560,156 @@ async function leaveReview(){
  }
  return true
 }
+let previewToken=0
+function revisionBar(p,v){
+ const old=rev!==0
+ const label=old?t('Historical','历史版本'):t('Latest saved','最新版本')
+ const back=old?'<button class="btn" data-rev="0">'+t('Go to latest','返回最新版')+' R'+p.versions[0].number+'</button>':''
+ const change=v.damaged?'':'<button class="btn primary" id="changeRequest">'+t('Request a change','我想改设计')+'</button>'
+ return '<div class="revision row'+(old?' historical':'')+'"><span><b>'+label+' · R'+v.number+'</b>　'+esc(v.created?.slice(0,16).replace('T',' '))+'</span><div class="row">'+back+change+'</div></div>'
+}
+
+// Keep unsent changes in this tab only. Never send a prompt on the user's behalf.
+const requests=new Map()
+function openBrief(p,v,part){
+ if(!v.number||v.damaged)return
+ const dialog=$('#brief'),input=$('#request'),output=$('#promptText'),copy=$('#copyBrief'),status=$('#briefStatus')
+ const key=JSON.stringify([p.id,v.number,part]),old=rev!==0
+ const scope='Image2Project · '+t('Project','项目')+' '+p.id+' · R'+v.number+(part===undefined?'':' · '+t('Part','零件')+' '+JSON.stringify(part))
+ const check=old?
+  t('Historical revision. Compare it with the latest version first. Tell me what would change and wait for my confirmation.','这是历史版本。先和最新版比一比，告诉我会影响哪些地方，等我确认后再改。'):
+  t('Check the project and latest saved revision first. Stop for confirmation if either differs.','请先核对项目及最新保存的版本。如果与上面不符，请停下来让我确认。')
+ const task=t('Suggest materials, joints and tolerances. Tell me what you assumed. After the change, check the affected dimensions and whether the parts still fit at the tolerance limits. Update the drawings and parts list. Tell me what you could not verify. Do not start production.','材料、连接方式和公差请先给建议，说清楚哪些是估的。改完后，检查相关尺寸，按允许的最大、最小尺寸算一遍，看看零件还能不能装上。把图纸和零件清单一起改好。没检查到的地方请列出来，暂不投产。')
+ $('#briefTitle').textContent=t('What would you like to change?','修改设计')
+ $('#dismiss').setAttribute('aria-label',t('Close','关闭'))
+ $('#briefTarget').textContent=(p.meta.name||title(p))+' · R'+v.number+(old?t(' · Historical',' · 历史版本'):'')+(part===undefined?'':' · '+part)
+ $('#requestLabel').textContent=t('Describe the change','想改哪里？')
+ input.placeholder=t('For example, make the shelf 900 mm wide and keep the depth.','例如，书架总宽改成 900 mm，深度不变。')
+ input.value=requests.get(key)||''
+ $('#previewLabel').textContent=t('Text to copy','将复制以下内容')
+ $('#privacy').textContent=t('Paste the text into the original Codex, DeepSeek Harness or WorkBuddy chat. Nothing is sent automatically. No files are attached. Refreshing clears this draft.','复制后，粘贴到 Codex、DeepSeek Harness 或 WorkBuddy 的原对话里。这里只复制文字，不会自动发送或附带文件。刷新会清空草稿。')
+ copy.textContent=t('Copy request','复制修改指令')
+ input.oninput=()=>{
+  if(input.value)requests.set(key,input.value)
+  else requests.delete(key)
+  output.value=[scope,check,t('Request: ','修改要求：')+input.value.trim(),task].join('\n')
+  copy.disabled=!input.value.trim()
+  status.textContent=''
+ }
+ input.oninput()
+ copy.onclick=async()=>{
+  const text=output.value
+  try{
+   await navigator.clipboard.writeText(text)
+   if(output.value===text)status.textContent=t('Copied. Paste it in the original chat.','已复制，回到原来的对话粘贴即可。')
+  }catch{
+   if(dialog.open&&output.value===text){
+    output.focus();output.select()
+    status.textContent=t('Text selected. Copy manually.','已选中文字，请手动复制。')
+   }
+  }
+ }
+ $('#dismiss').onclick=()=>dialog.close()
+ dialog.showModal()
+}
+function filterParts(){
+ const q=$('#findPart').value.trim().toLowerCase()
+ const rows=$('#partList').children
+ let hits=0
+ for(const row of rows){
+  row.hidden=!row.dataset.search.includes(q)
+  if(!row.hidden)hits++
+ }
+ $('#partCount').textContent=hits?hits+' / '+rows.length:t('No matching parts','未找到匹配的零件')
+}
+function focusSearch(){
+ const field=$('#view input[type=search]')
+ if(!field)return false
+ if(field.closest('details'))field.closest('details').open=true
+ field.focus({preventScroll:true})
+ field.select()
+ field.scrollIntoView({block:'center'})
+ return true
+}
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||e.defaultPrevented||$('dialog[open]'))return
+ if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='k'&&focusSearch())e.preventDefault()
+ if(e.key==='Escape'&&e.target.matches?.('input[type=search]')&&e.target.value){
+  e.preventDefault()
+  e.target.value=''
+  e.target.dispatchEvent(new Event('input'))
+ }
+})
+
+function renderProjects(){
+ $('#recent').textContent=t('Active projects','进行中的项目')+' / '+projects.filter(p=>!p.meta.archived).length
+ $('#projects').innerHTML=projects.map((item,i)=>item.meta.archived?'':'<button class="project '+(i===pid?'active':'')+'" data-project="'+i+'"><span>'+esc(item.meta.name||item.selection?.label||item.brief||title(item))+'</span><small>'+esc(item.id.slice(0,8).toUpperCase())+' · R'+item.versions[0].number+'</small></button>').join('')
+}
 function render(){
  document.title=t('Workspace','本地工作区')+' · Image2Project'
  document.documentElement.lang=zh?'zh-CN':'en'
  $('#close').setAttribute('aria-label',t('Close','关闭'))
- const labels=[t('Overview','项目概览'),t('Files','工程文件'),t('Knowledge','知识库'),t('Connection','接入设置'),t('Home','工作台'),t('References','本地资料'),t('Contribute','经验与需求'),t('Deliveries','交付中心'),t('Delivery status','交付状态')]
+ const labels=[t('Overview','项目概览'),t('Files','工程文件'),t('Knowledge','知识库'),t('Connections','连接设置'),t('Home','工作台'),t('References','本地资料'),t('Contribute','经验与需求'),t('Deliveries','交付中心'),t('Delivery status','交付状态')]
  const p=projects[pid],v=p?.versions[rev]
  if(p?.open_design){labels[0]=t('Design review','设计审阅');labels[1]=t('Engineering files','工程资料')}
  if(page===8&&!p?.open_design)page=0
- $('nav').innerHTML=(p?.open_design?[4,7,5,2,6,3]:[4,0,1,7,5,2,6,3]).map(i=>'<button class="'+(i===page?'on':'')+'" data-page="'+i+'">'+icon(i===7?9:i)+labels[i]+'</button>').join('')
- $('#device').textContent=t('Local workspace','本机工作区')
- $('#recent').textContent=t('Projects','全部项目')+' / '+projects.length
- $('#projects').innerHTML=projects.map((item,i)=>item.meta.archived?'':'<button class="project '+(i===pid?'active':'')+'" data-project="'+i+'"><span>'+esc(item.meta.name||item.selection?.label||item.brief||title(item))+'</span><small>'+esc(item.id.slice(0,8).toUpperCase())+' · R'+item.versions[0].number+'</small></button>').join('')
- $('header').innerHTML='<span>'+t('Workspace','工作区')+'　/　'+labels[page]+'</span><div class="row">'+(data.offline&&data.live?'<a class="btn primary" href="'+esc(data.live)+'">'+t('Open local server','进入本地服务')+'</a>':'')+'<button id="lang" lang="'+(zh?'en':'zh-CN')+'" title="'+t('Switch to Chinese','切换到英文')+'">'+(zh?'English':'中文')+'</button><button id="refresh">'+icon(8)+t('Refresh','刷新')+'</button></div>'
+ $('nav').innerHTML=(!p||p.open_design?[4,7,5,2,6,3]:[4,0,1,7,5,2,6,3]).map(i=>'<button class="'+(i===page?'on':'')+'" data-page="'+i+'">'+icon(i===7?9:i)+labels[i]+'</button>').join('')
+ $('nav .on')?.setAttribute('aria-current','page')
+ $('#device').textContent=data.offline?t('Offline copy','离线版'):t('Local workspace','本机工作区')
+ renderProjects()
+ $('header').innerHTML='<span>'+t('Workspace','工作区')+'　/　'+labels[page]+(data.offline?' · '+t('Offline copy','离线版'):'')+'</span><div class="row">'+(data.offline&&data.live?'<a class="btn primary" href="'+esc(data.live)+'">'+t('Open live workspace','打开本机工作区')+'</a>':'')+'<button id="lang" lang="'+(zh?'en':'zh-CN')+'" title="'+t('Switch to Chinese','切换到英文')+'">'+(zh?'English':'中文')+'</button><button id="refresh">'+icon(8)+t('Refresh','刷新')+'</button></div>'
  if(data.skipped)$('#notice').innerHTML='<p class="danger">'+data.skipped+' '+t('unavailable projects','个项目无法读取')+'</p>'
- let html='<div class="title"><h1>'+(page===4?t('Design workspace','设计工作台'):labels[page])+'</h1>'+(page===4?'<small>'+ (data.offline?t('Offline snapshot','离线快照'):t('Local workspace','本机工作区'))+'</small>':'')
+ let html='<div class="title"><h1 tabindex="-1">'+(page===4?t('Design workspace','设计工作台'):labels[page])+'</h1>'
+ if(page===4&&projects.length)html+=projectSearch()
  if(p&&(page<2||page===8))html+='<div class="start"><select aria-label="'+t('Project','项目')+'"  id="choose">'+projects.map((q,i)=>'<option value="'+i+'" '+(pid===i?'selected':'')+'>'+esc((q.meta.name||title(q))+(q.selection?.target_id?' · '+q.selection.target_id:''))+'</option>').join('')+'</select><select aria-label="'+t('Revision','版本')+'"  id="versions">'+p.versions.map((r,i)=>'<option value="'+i+'" '+(rev===i?'selected':'')+'>R'+r.number+(i===0?t(' · Latest',' · 最新'):'')+'</option>').join('')+'</select></div>'
  html+='</div>'
- if(page===4||page===3)html+='<details '+(page===3||!projects.length?'open':'')+'><summary>'+labels[3]+'</summary><div id="agents">'+agentPanel()+'</div></details>'
- if(page===4)html+=portfolio()+(data.offline?'<p class="muted">'+t('Open the local server to rename, star or archive projects.','进入本地服务可重命名、收藏和归档项目。')+'</p>':'')
+ if(page===3)html+='<details open><summary>'+labels[3]+'</summary><div id="agents">'+agentPanel()+'</div></details>'
+ if(p&&(page<2||page===8)&&v.number)html+=revisionBar(p,v)
+ if(page===4)html+=portfolio()+(data.offline?'<p class="muted">'+t('Open the local server to rename, star or archive projects.','要改名、收藏或归档项目，请打开本机工作区。')+'</p>':'')
  else if(page===7)html+='<input type="search" id="findDelivery" aria-label="'+t('Search deliveries','搜索交付')+'" placeholder="'+t('Find a project, revision or file','搜索项目、版本或文件')+'"><div id="results"></div>'
  else if(page===6)html+=contribution()
  else if(page===5)html+=references()
- else if(!p&&page<2)html+='<section><h2>'+t('Your first design','开始第一个项目')+'</h2><p>'+t('Describe your design to the agent. Choose free modeling or a structured engineering project. Refresh after the first save.','告诉 Agent 你想设计什么，可自由建模或创建结构化工程项目。首次保存后刷新此页。')+'</p><button class="btn primary" data-page="3">'+labels[3]+'</button></section>'
+ else if(!p&&page<2)html+='<section><h2>'+t('Your first design','开始第一个项目')+'</h2><p>'+t('Send a photo to Codex, DeepSeek Harness or WorkBuddy and describe what you want to make. Refresh this page after saving.','把照片发给 Codex、DeepSeek Harness 或 WorkBuddy，说说你想做什么。保存后刷新这里。')+'</p><button class="btn primary" data-page="3">'+labels[3]+'</button></section>'
  else if(p?.open_design&&(page<2||page===8))html+=openPage(p,v)
  else if(page===0)html+=pathline(p.folder)+home(p,v)
- else if(page===3)html+='<section><h3>'+t('Local files','本地文件')+'</h3><pre>'+esc(data.storage)+'</pre><p>'+t('Start the plugin again to restart the viewer after 30 minutes of inactivity. Keep this folder and the local address private.','闲置 30 分钟后服务自动退出，再次运行插件即可启动。请勿分享工作区目录或本机访问地址。')+'</p><h2>MCP · stdio</h2><p>'+t('Use one native plugin or import the settings below.','选择原生插件或导入以下配置，二者选一。')+'</p><pre>'+esc(data.config?JSON.stringify(data.config,null,2):t('For stdio settings, open the local index.html generated by Start.','原生插件可直接使用。需要 stdio 配置时，请打开 Start 生成的本地 index.html。'))+'</pre></section>'
- else html+=(page===2?invitation():'')+'<input aria-label="'+t('Search','搜索')+'"  placeholder="'+(page===2?t('Search knowledge','检索知识'):t('Filter files','筛选文件'))+' · '+(page===2?(catalogState==='ready'?data.knowledge.length:'…'):v.files.length)+'"><div id="results"></div>'
- $('#view').innerHTML=html+'<p class="muted">'+t('Digital review only. Verify before manufacture.','数字审查结果仅供参考，生产前仍需实物验证。')+'</p>'
- if(page===4){$('#global').value=query;$('#global').oninput=listProjects;listProjects();sharing()}
+ else if(page===3)html+='<section><h3>'+t('Local files','本地文件')+'</h3><pre>'+esc(data.storage)+'</pre><p>'+t('Start the plugin again to restart the viewer after 30 minutes of inactivity. Keep this folder and the local address private.','30 分钟没有操作，工作区会自动关闭。再打开插件就能继续。请勿分享工作区文件夹或本机访问地址。')+'</p><h2>MCP · stdio</h2><p>'+t('Use one native plugin or import the settings below.','选择原生插件或导入以下配置，二者选一。')+'</p><pre>'+esc(data.config?JSON.stringify(data.config,null,2):t('For stdio settings, open the local index.html generated by Start.','原生插件可直接使用。需要 stdio 配置时，请打开 Start 生成的本地 index.html。'))+'</pre></section>'
+ else html+=(page===2?invitation():'')+'<input type="search" aria-label="'+t('Search','搜索')+'"  placeholder="'+(page===2?t('Search knowledge','检索知识'):t('Filter files','筛选文件'))+' · '+(page===2?(catalogState==='ready'?data.knowledge.length:'…'):v.files.length)+'"><div id="results"></div>'
+ $('#view').innerHTML=html+'<p class="muted">'+t('These checks cover the design. Test the actual parts before making the product.','这里检查的是设计。正式制作前，还要用实物验证。')+'</p>'
+ if(page===4){
+  if($('#global')){
+   $('#global').value=query
+   $('#global').oninput=listProjects
+   listProjects()
+  }
+  const settings=$('#sharing')
+  sharing().then(()=>{
+   if(settings.isConnected&&settings.querySelector('#stopAuto'))$('.title').after(settings)
+  })
+ }
  else if(page===7){$('#findDelivery').oninput=listDeliveries;listDeliveries()}
  else if(page===6)fieldInit()
  else if(page===5){$('input').oninput=listDocs;listDocs();importer()}
  else if(page===0&&p){if(p.open_design)bindComparison(p,v);else bindMeasurements(p,v)}
  else if((page===1&&!p?.open_design||page===2)&&$('input')){$('input').oninput=search;search()}
- if($('#choose'))$('#choose').onchange=async e=>{if(!await leaveReview()){e.target.value=pid;return}pid=+e.target.value;rev=0;page=0;render()}
- if($('#versions'))$('#versions').onchange=async e=>{if(!await leaveReview()){e.target.value=rev;return}rev=+e.target.value;render()}
+ if($('#findPart')){
+  for(const row of $('#partList').children)row.dataset.search=(row.dataset.code+' '+row.textContent).toLowerCase()
+  $('#findPart').oninput=filterParts
+ }
+ if($('.reviewbar .primary'))$('.reviewbar .primary').setAttribute('aria-current','page')
+ if($('#choose'))$('#choose').onchange=async e=>{
+  if(!await leaveReview()){e.target.value=pid;return}
+  pid=+e.target.value
+  rev=0
+  page=0
+  render()
+  $('#choose').focus()
+ }
+ if($('#versions'))$('#versions').onchange=async e=>{
+  if(!await leaveReview()){e.target.value=rev;return}
+  rev=+e.target.value
+  render()
+  $('#versions').focus()
+ }
 }
 document.addEventListener('click',async e=>{
  const a=e.target.closest('a')
@@ -557,13 +717,16 @@ document.addEventListener('click',async e=>{
   e.preventDefault()
   $('#filename').textContent=a.pathname.split('/').pop()
   $('#content').textContent='…'
-  $('dialog').showModal()
+  const preview=$('#preview')
+  const token=++previewToken
+  preview.showModal()
   try{
    const response=await fetch(a.href)
    if(!response.ok)throw Error()
    const text=await response.text()
+   if(!preview.open||token!==previewToken)return
    $('#content').innerHTML='<pre>'+esc(text.slice(0,500000))+'</pre>'
-   if(a.pathname.endsWith('.csv')){
+   if(a.pathname.toLowerCase().endsWith('.csv')){
     const rows=[[]];let field='',q=false
     for(let i=0;i<text.length&&rows.length<501;i++){
      const c=text[i]
@@ -571,17 +734,20 @@ document.addEventListener('click',async e=>{
      else if(!q&&(c===','||c==='\n')){rows.at(-1).push(field);field='';if(c==='\n')rows.push([])}
      else if(c!=='\r')field+=c
     }
-    if(field)rows.at(-1).push(field)
+    if(field||rows.at(-1).length)rows.at(-1).push(field)
+    else rows.pop()
     $('#content').innerHTML='<table>'+rows.slice(0,500).map((r,i)=>'<tr>'+r.map(x=>i?'<td>'+esc(x)+'</td>':'<th>'+esc(x)+'</th>').join('')+'</tr>').join('')+'</table>'
    }
    $('#content').insertAdjacentHTML('afterbegin','<p>'+t('Preview up to 500 rows or 500,000 characters','预览前 500 行或 50 万字符')+' · <a href="'+esc(a.href)+'" target="_blank" rel="noopener" data-raw="1">'+t('Original','查看原文')+' ↗</a></p>')
-  }catch{$('#content').textContent=t('File unavailable. Refresh the workspace.','文件不可用，请刷新。')}
+  }catch{if(token===previewToken&&preview.open)$('#content').textContent=t('File unavailable. Refresh the workspace.','文件不可用，请刷新。')}
   return
  }
  const b=e.target.closest('button')
  if(!b)return
+ if(b.id==='jumpSearch')return focusSearch()
+ if(b.id==='changeRequest'||b.dataset.part!==undefined)return openBrief(projects[pid],projects[pid].versions[rev],b.dataset.part)
  if(b.id==='example'){
-  const text=t('Design an editable piece of panel furniture from this photo and save the first model in Image2Project.','请参考照片设计一款可修改的板式家具，并在 Image2Project 保存首版模型。')
+  const text=t('Use Image2Project to design a piece of panel furniture like the one in this photo. Suggest dimensions, materials, joints and machining tolerances. Tell me which details you estimated and what still needs checking. Save an editable model for review only.','用 Image2Project 照这张照片设计一件板式家具。尺寸、板材、连接方式和加工公差，你先给建议。告诉我哪些是估的、哪些还得检查。先保存一份能修改的模型给我看，暂时别下料。')
   try{await navigator.clipboard.writeText(text);b.textContent=t('Copied','已复制')}catch{prompt(t('Copy','复制'),text)}
   return
  }
@@ -590,12 +756,12 @@ document.addEventListener('click',async e=>{
  }
  if(b.dataset.consent){
   const v=projects[pid].versions[rev]
-  if(data.offline||!v.consent||!confirm(b.textContent+' · '+v.consent.pin.slice(0,12)+'? '+t('Valid for 15 minutes for this version only. Open items remain. No production release.','仅本版有效，15 分钟内可用。保留待核项，不代表生产放行。')))return
+  if(data.offline||!v.consent||!confirm(b.textContent+' · '+v.consent.pin.slice(0,12)+'? '+t('Only this version, for 15 minutes. Unresolved checks stay open. This does not authorize production.','只对这个版本有效，15 分钟后失效。没查完的项目仍要检查，这次授权不允许投产。')))return
   b.disabled=true
   try{
    const r=await fetch('authorize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v.consent)})
    if(!r.ok)throw Error()
-   b.textContent=t('Authorized. Continue in the host.','已授权，请返回宿主继续。')
+   b.textContent=t('Approved. Return to the original chat to continue.','已授权。回到原来的对话继续操作。')
   }catch{b.textContent=t('Refresh and recheck the current version','请刷新并核对当前版本')}
   return
  }
@@ -617,26 +783,31 @@ document.addEventListener('click',async e=>{
   $('#split')?.focus({preventScroll:true})
   return
  }
- if(b.id==='showAll'){query='';filter=3}
- else if(b.dataset.op)return update(b)
- else if(b.dataset.filter!==undefined){
-  filter=+b.dataset.filter
+ if(b.dataset.op)return update(b)
+ if(b.dataset.filter!==undefined||b.id==='showAll'){
+  if(b.id==='showAll')$('#global').value=''
+  filter=Number(b.dataset.filter??3)
   for(const tab of document.querySelectorAll('[data-filter]')){
-   tab.classList.toggle('primary',tab===b)
-   tab.setAttribute('aria-pressed',String(tab===b))
+   const current=Number(tab.dataset.filter)===filter
+   tab.classList.toggle('primary',current)
+   tab.setAttribute('aria-pressed',String(current))
   }
-  listProjects();return
+  listProjects()
+  if(b.id==='showAll')focusSearch()
+  return
  }
  else if(b.id==='lang'){i2pLanguage.saveLanguage(zh?'en':'zh');switchLanguage(!zh);return}
- else if(b.id==='close')return $('dialog').close()
+ else if(b.id==='close')return $('#preview').close()
  else if(b.id==='refresh')return location.reload()
  else if(b.id==='copy'){try{await navigator.clipboard.writeText(projects[pid].id);b.textContent=t('Copied','已复制')}catch{b.textContent=projects[pid].id}return}
  else if(b.dataset.page!==undefined)page=+b.dataset.page
- else if(b.dataset.project!==undefined){pid=+b.dataset.project;rev=+(b.dataset.j||0);page=0}
+ else if(b.dataset.project!==undefined){pid=+b.dataset.project;rev=+(b.dataset.j||0);page=b.dataset.files?1:0}
  else if(b.dataset.rev!==undefined)rev=+b.dataset.rev
  else return
  if(location.hash==='#documents'&&page!==5)location.hash=''
- render();scrollTo(0,0)
+ render()
+ if(page===4&&$('#global')&&(query||filter!==0))focusSearch()
+ else{scrollTo(0,0);$('#view h1').focus({preventScroll:true})}
 })
 function switchLanguage(value){
  if(zh===value||Array.from(document.querySelectorAll('#pair iframe')).some(el=>el.contentWindow?.finishUI?.active()))return
