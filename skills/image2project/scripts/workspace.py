@@ -504,10 +504,7 @@ class Handler(BaseHTTPRequestHandler):
             elif key in s.assets:
                 target,digest = s.assets[key]
                 if key.endswith("/files/design.zip"):
-                    project = key.split("/")[0]
-                    _,current = open_design.workspace(RUNS,project,{})
-                    if current.get(key)!=(target,digest):
-                        return self.respond(409)
+                    return self.respond(410)
                 body = read_asset(target,digest)
                 if target.name=="preview.html" and RUNS in target.parents and (target.parent/"manifest.json").exists() and target.parent.parent.name=="history":
                     # Upgrade the live view from verified geometry without rewriting archived HTML.

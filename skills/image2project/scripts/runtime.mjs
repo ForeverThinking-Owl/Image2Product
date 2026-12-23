@@ -356,7 +356,7 @@ export function desktopTools(){
     historical:{...object,description:'Existing panel revisions only. Pass historical continuation fields without project_id.'}}
   if(!p.read)delete project.read
   resume.inputSchema.properties=project
-  resume.description='Use workspace alone for local access, recent to find a project, or reply resume or history with an ID. Copy guide.resume including expected_revision_sha256. Use a fresh request_id to save design_result or rebuild, update intent, restore_revision or handoff. Older panel records can resume in place or use reply migrate with expected_revision to copy to a free project.'
+  resume.description='Use workspace alone for local access, recent to find a project, or reply resume or history with an ID. Use reply audit with guide.resume for a read-only snapshot digest check. Copy guide.resume including expected_revision_sha256. Use a fresh request_id to save design_result or rebuild, update intent, restore_revision or handoff. Older panel records can resume in place or use reply migrate with expected_revision to copy to a free project.'
   const operations=[
     tool('i2p_discover','List local engineering methods or describe one method with input structure, units, assumptions and example. No project needed.',
       {query:text,industry:{type:'string',enum:['general','panel_furniture']},method:text},[]),

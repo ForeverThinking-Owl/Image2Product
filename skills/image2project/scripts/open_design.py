@@ -638,8 +638,7 @@ def workspace(root,key,labels):
             package = dict(error="INVALID_DOCUMENT_PACKAGE")
         else:
             files.update(available)
-            if decision and delivery and delivery["status"]=="CONFIRMED":
-                files[prefix+"files/design.zip"] = (Path(delivery["folder"])/"design.zip",delivery["zip_sha256"])
+            # Previous archives remain private recovery records.
         from handoff import last_copy
         try:
             look = appearance.state(meta,saved,row)

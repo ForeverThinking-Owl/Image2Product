@@ -61,6 +61,42 @@ export async function readHistory(head){
   check(pin===null,'INVALID_OPEN_HISTORY')
   return rows
 }
+// Audit only immutable captures. Live files, receipts and engineering approval are separate scopes.
+async function snapshotAudit(root,head,args){
+  const {doc}=head
+  check(args.expected_revision===doc.revision&&args.expected_revision_sha256===(doc.head??''),'STALE_REVISION')
+  const history=[]
+  let budget=512*1024**2
+  for(const {dir,pin,row} of await readHistory(head)){
+    check(row.files&&typeof row.files==='object'&&!Array.isArray(row.files)&&
+      Object.hasOwn(row.files,'design/'+row.source)&&Object.hasOwn(row.files,'outputs/'+row.model),'INVALID_SNAPSHOT')
+    const files=Object.entries(row.files)
+    check(files.length<=131,'SNAPSHOT_LIMIT')
+    const names=new Set()
+    for(const [key,sha] of [...files,['preview.html',row.preview_sha256]]){
+      const [area,...parts]=key.split('/')
+      check(digest(sha)&&!names.has(key.toLowerCase()),'INVALID_SNAPSHOT')
+      names.add(key.toLowerCase())
+      let path=dir
+      if(key!=='preview.html'){
+        check(folders.includes(area)&&parts.length&&parts.length<=12&&[...parts.join('/')].length<=180,'UNSAFE_FILE_NAME')
+        for(const part of parts){
+          check(part&&!/[. ]$|[\\:*?"<>|\x00-\x1f]/.test(part)&&
+            !/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$) *(\.|$)/i.test(part),'UNSAFE_FILE_NAME')
+        }
+        path=await directory(join(dir,area))
+        for(const part of parts.slice(0,-1))path=await directory(join(path,part))
+      }
+      const bytes=await read(join(path,parts.at(-1)??key),Math.min(96*1024**2,budget),sha)
+      check(bytes.length>0,'EMPTY_SNAPSHOT_FILE')
+      budget-=bytes.length
+    }
+    history.push({revision:row.revision,revision_sha256:pin,files:files.length,preview_sha256:row.preview_sha256})
+  }
+  check((await readHead(root,doc.project_id)).raw.equals(head.raw),'STALE_REVISION')
+  return {ok:true,execution:'local',schema_version:'i2p-snapshot-audit/1',project_id:doc.project_id,
+    scope:'IMMUTABLE_SOURCES_MODELS_ASSETS_AND_PREVIEWS',history,engineering_status:'NOT_EVALUATED',production_release:'NONE'}
+}
 async function create(root,id,args){
   const final=join(root,id)
   const doc={schema,project_id:id,brief:args.brief,created:new Date().toISOString(),
@@ -103,11 +139,12 @@ export async function openRequest(root,start,args){
     head=await create(root,id,args)
   }else{
     if(!identity(args.project_id)||!Object.keys(args).every(k=>['project_id','expected_revision','expected_revision_sha256','reply','request_id'].includes(k))||
-      !['','resume','history'].includes((args.reply??'').trim().toLowerCase()))return null
+      !['','resume','history','audit'].includes((args.reply??'').trim().toLowerCase()))return null
     const folder=join(root,args.project_id)
     if(!(await stat(folder))?.isDirectory()||!await stat(join(folder,meta)))return null
     head=await readHead(root,args.project_id)
   }
+  if(args.reply?.trim().toLowerCase()==='audit')return snapshotAudit(root,head,args)
   const {doc,folder}=head
   if(doc.revision){
     await readHistory(head)

@@ -12,6 +12,7 @@
 <dialog id="brief" aria-labelledby="briefTitle">
  <div class="row"><h2 id="briefTitle"></h2><button id="dismiss" class="btn">×</button></div>
  <p id="briefTarget"></p>
+ <fieldset id="dimensionChange" hidden><legend id="dimensionTitle"></legend><div class="row" id="dimensionFields"></div><p id="dimensionDiff" aria-live="polite"></p></fieldset>
  <label for="request" id="requestLabel"></label>
  <textarea autocomplete="off" id="request" rows="3" maxlength="1600" autofocus></textarea>
  <label for="promptText" id="previewLabel"></label>
@@ -82,7 +83,7 @@ function link(v,name){
  return data.offline?data.local[key]:key
 }
 function anchor(v,name,cls,body){
- if(v.open_design&&name&&!v.files.includes(name)&&name!=='design.zip')return ''
+ if(v.open_design&&name&&!v.files.includes(name))return ''
  return '<a class="'+cls+'" href="'+esc(link(v,name))+'" target="_blank" rel="noopener noreferrer">'+body+'</a>'
 }
 /*workspace-review.js*/
@@ -178,7 +179,7 @@ function reviewLabel(value){
 function handoffSummary(p,v){
  const h=v.delivery
  const status=v.damaged?t('Integrity check failed','校验失败'):!h?t('Preview only · No handoff','只有预览，未生成交付包'):h.status==='CONFIRMED'?t('Design reviewed only','仅确认已看过设计'):
-   h?.status==='STALE'?t('Recheck required','需要重新检查'):t('Draft package','交付草案')
+   h?.status==='STALE'?t('Recheck required','需要重新检查'):t('Internal draft','内部草稿')
  const notes=[...(v.issues?.damaged||[]),...(h?.gaps||[]),...Object.entries(h?.risks||{}).map(([k,r])=>k+' · '+JSON.stringify(r))]
  let html='<p><strong>'+status+'</strong> · '+(p.versions[0]===v?t('Current','当前版'):t('Historical','历史版'))+' · '+t('Snapshot','快照')+' '+esc(v.revision_sha256.slice(0,12))+'</p>'
  if(v.verdict){
@@ -190,7 +191,7 @@ function handoffSummary(p,v){
  }
  if(h?.handoff_sha256)html+='<p>'+t('Handoff','交接')+' '+esc(h.handoff_sha256.slice(0,12))+' · '+t('Files added in the chat','对话里补充的文件')+' '+h.host_files+' · '+
    (h.status==='STALE'||h.status==='DAMAGED'?t('Package invalidated','交付包已失效'):h.completeness==='DISCUSSION_ONLY'?t('For discussion','仅供讨论'):t('Files checked','文件已核对'))+' · '+t('No production release','未授权生产')+'</p>'
- if(!v.damaged&&p.versions[0]===v&&h?.status==='CONFIRMED')html+=anchor(v,'design.zip','btn primary',t('Download design','下载设计包'))
+ html+='<p role="status">'+t('Production PDF unavailable. Design review does not release drawings.','暂无可供下载的生产图纸 PDF。确认设计仅表示已审阅。')+'</p>'
  if(notes.length)html+='<details '+(page===8?'open':'')+'><summary>'+t('Review items','还要检查的地方')+' · '+notes.length+'</summary><pre>'+notes.map(esc).join('\n')+'</pre></details>'
  return html
 }
@@ -574,8 +575,22 @@ const requests=new Map()
 function openBrief(p,v,part){
  if(!v.number||v.damaged)return
  const dialog=$('#brief'),input=$('#request'),output=$('#promptText'),copy=$('#copyBrief'),status=$('#briefStatus')
- const key=JSON.stringify([p.id,v.number,part]),old=rev!==0
- const scope='Image2Project · '+t('Project','项目')+' '+p.id+' · R'+v.number+(part===undefined?'':' · '+t('Part','零件')+' '+JSON.stringify(part))
+ const key=JSON.stringify([p.id,v.number,v.revision_sha256,part]),old=rev!==0
+ const dims=v.observed?.dimensions_mm
+ const editable=!old&&!v.damaged&&v.open_design&&part===undefined&&Array.isArray(dims)&&dims.length===3&&dims.every(Number.isFinite)
+ $('#dimensionChange').hidden=!editable
+ $('#dimensionTitle').textContent=t('Overall dimensions · proposed changes (mm)','整体尺寸 · 拟修改值（mm）')
+ const fields=$('#dimensionFields')
+ fields.replaceChildren()
+ if(editable)for(const [i,axis] of ['X','Y','Z'].entries()){
+  const label=document.createElement('label'),field=document.createElement('input')
+  label.textContent=axis+' · '+num(dims[i])+' → '
+  field.type='number';field.step='any';field.min='0.000001';field.max='100000';field.placeholder=num(dims[i])
+  field.autocomplete='off';field.style.width='7em'
+  field.oninput=()=>input.oninput()
+  label.appendChild(field);fields.appendChild(label)
+ }
+ const scope='Image2Project · '+t('Project','项目')+' '+p.id+' · R'+v.number+(v.revision_sha256?' · SHA-256 '+v.revision_sha256:'')+(part===undefined?'':' · '+t('Part','零件')+' '+JSON.stringify(part))
  const check=old?
   t('Historical revision. Compare it with the latest version first. Tell me what would change and wait for my confirmation.','这是历史版本。先和最新版比一比，告诉我会影响哪些地方，等我确认后再改。'):
   t('Check the project and latest saved revision first. Stop for confirmation if either differs.','请先核对项目及最新保存的版本。如果与上面不符，请停下来让我确认。')
@@ -592,8 +607,19 @@ function openBrief(p,v,part){
  input.oninput=()=>{
   if(input.value)requests.set(key,input.value)
   else requests.delete(key)
-  output.value=[scope,check,t('Request: ','修改要求：')+input.value.trim(),task].join('\n')
-  copy.disabled=!input.value.trim()
+  const changes=[]
+  let invalid=false
+  fields.querySelectorAll('input').forEach((f,i)=>{
+   if(!f.validity.valid){invalid=true;return}
+   if(f.value===''||f.valueAsNumber===dims[i])return
+   changes.push('XYZ'[i]+' '+String(dims[i])+' → '+String(f.valueAsNumber)+' mm')
+  })
+  const summary=changes.length?t('Overall dimensions · ','整体尺寸 · ')+changes.join(' / '):''
+  $('#dimensionDiff').textContent=invalid?t('Enter a positive value up to 100000 mm.','请输入不超过 100000 mm 的正数。'):
+    summary?summary+t(' · Recheck affected parts, joints and sheets. No model changes yet.',' · 需复核关联零件、连接及图页。模型尚未修改。'):
+    t('Use the model axes. Leave a field empty for no request on that axis.','按模型坐标轴填写，留空表示对该轴没有修改要求。')
+  output.value=invalid?'':[scope,check,summary,input.value.trim()?t('Request: ','修改要求：')+input.value.trim():'',task].filter(Boolean).join('\n')
+  copy.disabled=invalid||(!input.value.trim()&&!summary)
   status.textContent=''
  }
  input.oninput()
