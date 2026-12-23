@@ -1,14 +1,10 @@
 import {pairSpec} from './pair.mjs'
 import {join} from 'node:path'
 import {readdir,mkdir,lstat} from 'node:fs/promises'
-import {hash} from './cad.mjs'
 import {read,directory,readHead} from './store.mjs'
-import {locked,pinned,safe,digest,atomic,bytesAt,guard} from './journal.mjs'
+import {locked,pinned,safe,digest,atomic,bytesAt,guard,drawingRules as rules} from './journal.mjs'
 import {requireValue as check} from './dimensions.mjs'
-import {readFileSync} from 'node:fs'
 
-const rules=digest(['book','pair','pair-book','read-book','sheet','solid-worker','joints','journal','handoff','dispatch','dimensions','panel','cad'].map(k=>
-  hash(readFileSync(new URL('./'+k+'.mjs',import.meta.url)))))
 const put=(path,v)=>atomic(path,Buffer.from(JSON.stringify(v)))
 const get=async path=>JSON.parse(await read(path,4*1024**2))
 async function exists(path){
@@ -20,7 +16,8 @@ async function inspect(head,a){
   const part=Object.values(data.parts)[0]
   const pair=data.method==='profile.design'?pairSpec(data):null
   const blockers=[...data.blockers]
-  if(!pair&&(data.method!=='profile.design'||Object.keys(data.parts).length!==1||part.profile?.type!=='box'||
+  if(data.assembly&&data.drawing_rules!==rules)blockers.push({metric:'REBUILD_DRAWING_RULES_CHANGED',status:'INCOMPLETE'})
+  if(!data.assembly&&!pair&&(data.method!=='profile.design'||Object.keys(data.parts).length!==1||part.profile?.type!=='box'||
     part.machining?.length||!part.holes?.length||part.holes.length>2||part.holes.some(h=>h.face!=='A'||h.through||h.y!==part.holes[0].y)))
     blockers.push({metric:'UNSUPPORTED_DRAWING_SCOPE',status:'INCOMPLETE'})
   const evidence=[],slots=new Set()
@@ -44,7 +41,7 @@ async function inspect(head,a){
   }
   for(const slot of data.required_slots??[])if(!slots.has(slot))blockers.push({metric:'STALE_RECORD',slot,status:'INCOMPLETE'})
   const binding=digest({rules,evidence,revision:item.pin})
-  return {part,pair,item,binding,blockers}
+  return {part,pair,item,binding,blockers,assembly:data.assembly,delta:data.delta,index:data.pages}
 }
 const summary=({item,binding,blockers})=>({ok:true,revision_sha256:item.pin,revision:item.row.revision,binding,blockers,
   status:blockers.length?'BLOCKED':'ELIGIBLE_FOR_DRAWING_REVIEW',production_release:'NONE'})
@@ -52,7 +49,9 @@ export async function handoff(root,a,{browser=false}={}){
   return locked(root,a.project_id,async head=>{
     const state=await inspect(head,a)
     const {item,part,pair,binding,blockers}=state
-    const {action,plan,ticket,sha256,approved}=a.handoff
+    const {action,ticket,sha256,approved}=a.handoff
+    const {assembly,delta}=state
+    const plan=assembly?{scope:'OPEN_CASEWORK'}:a.handoff.plan
     const result=summary(state)
     if(action==='verify')return result
     check(!blockers.length,'ENGINEERING_BLOCKED')
@@ -61,9 +60,10 @@ export async function handoff(root,a,{browser=false}={}){
     await directory(dir)
     const file=join(dir,'current.json')
     const current=await exists(file)?await get(file):null
-    const input={revision:item.row.revision,part,pair,plan}
+    const input={revision:item.row.revision,part,pair,plan,assembly,delta}
     if(action==='prepare'){
-      check(safe(a.request_id)&&plan&&plan.material===part.material&&plan.process===part.process&&
+      if(assembly)check(safe(a.request_id)&&(!a.handoff.plan||digest(plan)===digest(a.handoff.plan)),'USE_REVISION_PLAN')
+      else check(safe(a.request_id)&&plan&&plan.material===part.material&&plan.process===part.process&&
         plan.scope===(pair?'FIXED_DOWEL_PAIR':'STANDALONE_FLAT_PLATE')&&plan.datum&&plan.tool&&plan.inspection&&plan.conditions,'PROCESS_PLAN_REQUIRED')
       check(!/https?:|[a-z]:[\\/]|[\\/]{2}|token=|<script/i.test(JSON.stringify(plan)),'INVALID_PLAN')
       const id=digest({binding,plan})
@@ -81,7 +81,7 @@ export async function handoff(root,a,{browser=false}={}){
       }
       const {book}=await import('./book.mjs')
       const {auditBook}=await import('./read-book.mjs')
-      const {bytes,index}=pair?await (await import('./pair-book.mjs')).pairBook(input):await book(input,false)
+      const {bytes,index}=assembly?{bytes:await bytesAt(item,'outputs/case.pdf'),index:state.index}:pair?await (await import('./pair-book.mjs')).pairBook(input):await book(input,false)
       const audit=await auditBook(bytes,input,null,false)
       const prepared={ticket:id,binding,sha256:audit.sha256,revision:item.row.revision,pages:index.length,confirmed:false}
       guard((await readHead(root,a.project_id)).doc,a)
@@ -94,7 +94,7 @@ export async function handoff(root,a,{browser=false}={}){
     check(current?.binding===binding&&current.ticket===ticket&&current.sha256===sha256&&/^[a-f0-9]{64}$/.test(ticket),'STALE_PROOF')
     const bytes=await read(join(dir,ticket+'.pdf'),32*1024**2,current.sha256)
     const audit=await get(join(dir,ticket+'.audit'))
-    check(audit.input.revision===item.row.revision&&ticket===digest({binding,plan:audit.input.plan})&&digest(audit.input.pair)===digest(pair)&&digest(audit.input.part)===digest(part)&&audit.audit.sha256===sha256,'INVALID_PROOF')
+    check(digest(audit.input.assembly??null)===digest(assembly??null)&&audit.input.delta===delta&&audit.input.revision===item.row.revision&&ticket===digest({binding,plan:audit.input.plan})&&digest(audit.input.pair)===digest(pair)&&digest(audit.input.part)===digest(part)&&audit.audit.sha256===sha256,'INVALID_PROOF')
     guard((await readHead(root,a.project_id)).doc,a)
     if(action==='preview'||action==='download'){
       check(browser,'WORKSPACE_ONLY')

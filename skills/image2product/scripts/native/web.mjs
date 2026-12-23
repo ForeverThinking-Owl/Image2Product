@@ -88,8 +88,11 @@ export async function listen(root,{timeout=1800000}={}){
       if(name==='apply'){
         const hit=cache.get(a.preview_sha256)
         check(hit?.request.project_id===a.project_id&&hit.until>=Date.now(),'STALE_DRAFT')
-        return send(200,await mutate(root,hit.request,null,{previewHash:a.preview_sha256}))
+        const next=await mutate(root,hit.request,null,{previewHash:a.preview_sha256})
+        if(!next.ok)return send(409,next)
+        return send(200,next)
       }
+      if(name==='prepare')return send(200,await handoff(root,{...a,request_id:randomUUID(),handoff:{action:'prepare',plan:{scope:'OPEN_CASEWORK'}}},{browser:true}))
       if(name==='confirm'){
         check(a.handoff?.action==='confirm','CONFIRM_ONLY')
         return send(200,await handoff(root,a,{browser:true}))

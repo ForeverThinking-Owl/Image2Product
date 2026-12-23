@@ -8,7 +8,7 @@ const clean=s=>s.replace(/\s/g,'')
 const number=n=>String(Number(n.toFixed(6)))
 const close=(a,b)=>Math.abs(a-b)<.001
 const scale=72/25.4
-export async function auditBook(bytes,{revision,part,plan,pair},render,proof=true){
+export async function auditBook(bytes,{revision,part,plan,pair,assembly,delta},render,proof=true){
   const {createCanvas,getDocument,OPS}=await reader()
   const parsed=await PDFDocument.load(bytes,{updateMetadata:false})
   check(!parsed.context.trailerInfo.Info&&!parsed.isEncrypted,'PRIVATE_METADATA')
@@ -24,8 +24,8 @@ export async function auditBook(bytes,{revision,part,plan,pair},render,proof=tru
   const pages=[]
   try{
     const pdf=await task.promise
-    check(pdf.numPages===(pair?10:7)&&!await pdf.getAttachments()&&!await pdf.getJSActions(),'INVALID_BOOK')
-    const {holes,size_mm:[w,h,d]}=part
+    check(pdf.numPages===(assembly?assembly.boards.length+7:pair?10:7)&&!await pdf.getAttachments()&&!await pdf.getJSActions(),'INVALID_BOOK')
+    const {holes,size_mm:[w,h,d]}=part??{size_mm:[]}
     for(let n=1;n<=pdf.numPages;n++){
       const page=await pdf.getPage(n)
       check(!(await page.getAnnotations()).length&&!await page.getJSActions(),'ACTIVE_CONTENT')
@@ -36,7 +36,8 @@ export async function auditBook(bytes,{revision,part,plan,pair},render,proof=tru
       has(proof?'测试样张禁止下料':'设计图纸未授权生产')
       has('R'+revision+'/'+n+'of'+pdf.numPages)
       const centers=[]
-      if(pair){
+      if(assembly)await auditCasePage(page,n,assembly,delta,has,centers,OPS)
+      else if(pair){
         const [a,b]=pair.plates
         if(n!==4&&n!==5){has(plan.code);has(a.id);has(b.id)}
         if(n===1)for(const s of [plan.date,plan.change,plan.nonStructuralBasis,plan.conditions])has(s)
@@ -133,4 +134,88 @@ export async function auditBook(bytes,{revision,part,plan,pair},render,proof=tru
     }
     return {sha256:digest(bytes),revision,pages}
   }finally{await task.destroy()}
+}
+
+async function auditCasePage(page,n,assembly,delta,has,centers,OPS){
+  const {boards,pins,input,plan:f,opening,tests}=assembly
+  const {width_mm:w,height_mm:h,depth_mm:d,thickness_mm:t}=input
+  const total=boards.length+7
+  const refs=id=>boards.findIndex(b=>b.id===id)+4
+  const sizes=a=>a.map(number).join('×')
+  const limits=(x,e)=>number(x)+'±'+number(e)
+  const operators=await page.getOperatorList()
+  const paths=[]
+  for(const [i,fn] of operators.fnArray.entries()){
+    if(fn!==OPS.constructPath)continue
+    const [,list,box]=operators.argsArray[i],path=list[0]
+    const [x,y,u,v]=Array.from(box,z=>z/scale)
+    if(path.length===31)centers.push([(x+u)/2,(y+v)/2,u-x,v-y])
+    if(path.length===9)paths.push(Array.from(path.slice(3),z=>z/scale))
+  }
+  has(f.code+'-'+n)
+  has(f.date)
+  const b=boards[n-4]
+  if(n===1){
+    has(assembly.openings.map(number).join('/'));has(delta);has(sizes([w,d,h]));has(f.conditions)
+    for(const k of ['stock','hardware','strength','stability'])has(f.basis[k])
+    boards.forEach(p=>has(p.id))
+  }else if(n===2){
+    has(sizes([w,d,h]));has('净跨度'+number(w-2*t));has('净高'+number(opening))
+    const ratio=[1,2,4,5,8,10,15,20,25,30,40].find(k=>(w+2*d)/k<=232&&(h+d)/k<=152)
+    const x=26,y=61+d/ratio,u=x+w/ratio+28,top=y+h/ratio
+    const vector=(a,b,c,d)=>check(paths.some(p=>[p[1],p[2],p[4],p[5]].every((z,j)=>close(z,[a,b,c,d][j]))),'CASE_PROJECTION')
+    vector(x,top+6,x+w/ratio,top+6)
+    vector(x-5,y,x-5,top)
+    vector(u,top+6,u+d/ratio,top+6)
+    vector(321,149,371,149)
+    for(const p of boards.slice(2)){
+      has(p.id+number(p.origin_mm[2])+'页'+refs(p.id))
+      const level=y+p.origin_mm[2]/ratio
+      vector(x+t/ratio,level,x+(w-t)/ratio,level)
+      vector(x+t/ratio,level+t/ratio,x+(w-t)/ratio,level+t/ratio)
+    }
+    const shape=boards[1].shape
+    for(const [i,[a,b]] of shape.entries()){
+      const [c,z]=shape[(i+1)%shape.length]
+      vector(u+a/ratio,y+b/ratio,u+c/ratio,y+z/ratio)
+    }
+    const left=boards[0].shape
+    for(const [i,[a,b]] of left.entries()){
+      const [c,z]=left[(i+1)%left.length]
+      vector(u+16+(2*d-a)/ratio,y+b/ratio,u+16+(2*d-c)/ratio,y+z/ratio)
+    }
+    for(const word of ['左视','X'+number(w),'Y'+number(d),'Z'+number(h),'比例1:'+ratio])has(word)
+    for(const offset of [t,w-t])vector(x+offset/ratio,36,x+offset/ratio,36+d/ratio)
+    vector(321+(t-f.side_depth_mm)/2,75,321+(t+f.end_depth_mm)/2,75)
+    for(const word of ['A-A','俯视','右视','正视','J02LA'])has(word)
+  }else if(n===3){
+    has(input.material);has(f.grain);has(f.pinMaterial);has('共'+pins.length+'件')
+    for(const p of boards){has(p.id);has(sizes(p.finish)+sizes(p.blank)+number(p.mass_kg)+refs(p.id)+p.bores.length)}
+  }else if(b){
+    const side=b.role==='support',height=side?h:t
+    const k=[1,2,4,5,8,10,15,20,25,30,40].find(r=>d/r<=107&&height/r<=128)
+    has('比例1:'+k);has(b.id);has('成品'+sizes(b.finish));has('孔径、孔深±'+number(f.tol_mm));has('平底盲孔')
+    check(centers.length===b.bores.length,'CASE_HOLE_COUNT')
+    for(const [i,q] of b.bores.entries()){
+      has(q.id+q.face+number(q.u)+number(q.v)+'Ø'+number(q.dia)+number(q.depth)+q.mate+refs(q.mate))
+      const [x,y,a,c]=centers[i]
+      check([(x-24)*k,(y-88)*k,a*k,c*k].every((v,j)=>Math.abs(v-[q.u,q.v,q.dia,q.dia][j])<.004),'CASE_HOLE_GEOMETRY')
+    }
+    if(side)for(const [i,[x,y]] of b.shape.entries()){
+      const [u,v]=b.shape[(i+1)%b.shape.length]
+      has(String(i+1)+number(x)+number(y))
+      check(paths.some(p=>[p[1],p[2],p[4],p[5]].every((value,j)=>close(value,[24+x/k,88+y/k,24+u/k,88+v/k][j]))),'CASE_CONTOUR')
+    }
+  }else if(n===total-3){
+    for(const p of pins)has(p.id+p.b+refs(p.b)+p.s+refs(p.s)+number(p.y)+number(p.z)+limits(f.side_depth_mm,f.tol_mm)+
+      limits(f.side_depth_mm+f.bottom_mm,f.tol_mm)+p.axial.gap_mm+p.axial.allowed_mm)
+  }else if(n===total-2){
+    for(const v of [f.process,f.fixture,f.bonding,f.finish,'S01','S02'])has(v)
+  }else if(n===total-1){
+    for(const r of tests)has(number(r.value)+number(r.limit))
+  }else{
+    for(const word of [f.tool,f.inspection,f.failure,'签名','实测','判定'])has(word)
+    for(const [id,val] of [['孔径',f.pin_mm+2*f.radial_mm],['横板孔深',f.end_depth_mm+f.bottom_mm],['侧板孔深',f.side_depth_mm+f.bottom_mm]])
+      has(id+number(val)+number(val-f.tol_mm)+number(val+f.tol_mm))
+  }
 }

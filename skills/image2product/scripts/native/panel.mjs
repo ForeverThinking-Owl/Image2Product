@@ -47,7 +47,7 @@ function stock(groups,run,total){
   return plans
 }
 
-export function analyze(input,compute,pricing=false){
+export function analyze(input,compute,pricing=false,levels){
   check(input&&Object.keys(input).every(k=>fields.includes(k)),'UNSUPPORTED_PANEL_FIELD')
   const {width_mm:w,height_mm:h,depth_mm:d,thickness_mm:t,back_mm:b,dividers:n,band_mm:band,top,bottom,material}=input
   for(const x of [w,h,d,t])range(x,1,10000)
@@ -81,7 +81,11 @@ export function analyze(input,compute,pricing=false){
   const shelf=(role,z)=>add('H'+pad(++index),role,[t,0,z],[span,depth,t],'xyz')
   if(top)shelf('upper_span',h-t)
   if(bottom)shelf('lower_span',0)
-  for(let i=1;i<=n;i++)shelf('divider',(+bottom)*t+i*gap+(i-1)*t)
+  if(levels)check(Array.isArray(levels)&&levels.length===n&&levels.every(Number.isFinite),'INVALID_DIVIDER_LEVELS')
+  const positions=levels??Array.from({length:n},(_,i)=>(+bottom)*t+(i+1)*gap+i*t)
+  const openings=positions.concat(h-(+top)*t).map((z,i)=>z-(i?positions[i-1]+t:(+bottom)*t))
+  check(openings.every(x=>x>0),'NO_CLEAR_SPACE')
+  for(const z of positions)shelf('divider',z)
   if(b)add('B01','back',[0,depth,0],[w,b,h],'zxy')
   const rows=Object.values(parts),ids=Object.keys(parts)
   const contacts=run('assembly','geometry.face_contacts',{parts:rows.map(({id,origin_mm,size_mm})=>({id,origin_mm,size_mm}))}).contacts
@@ -164,7 +168,7 @@ export function analyze(input,compute,pricing=false){
   const blockers=checks.filter(c=>c.status==='FAIL'||c.status==='INCOMPLETE')
   const status=blockers.some(r=>r.status==='FAIL')?'FAIL':blockers.length?'INCOMPLETE':'WITHIN_ASSUMPTIONS'
   const ir={schema_version:'i2p-product/2.0',parts,connections,operations,loads,criteria,layouts,envelope_mm:envelope,
-    clear_height_mm:gap,installation:{topology,moves},recipe:input,engineering_status:status,production_release:'NONE'}
+    clear_height_mm:levels?Math.min(...openings):gap,...(levels?{openings_mm:openings}:{}),installation:{topology,moves},recipe:input,engineering_status:status,production_release:'NONE'}
   const summary={completion:{design:'COMPLETE',engineering:status,stock_basis:'TRIAL',production_release:'NONE'},status,
     areas:Object.fromEntries(checks.map(c=>[c.area,checks.some(q=>q.area===c.area&&q.status==='FAIL')?'FAIL':blockers.some(q=>q.area===c.area)?'INCOMPLETE':'WITHIN_ASSUMPTIONS'])),
     blockers,counts:{parts:rows.length,connections:contacts.length,operations:operations.length,loads:n,criteria:criteria.length},

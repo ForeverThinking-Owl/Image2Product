@@ -1,3 +1,6 @@
+import {readFileSync} from 'node:fs'
+import {bindStock,validateLocks} from './source-binding.mjs'
+import {casework,evaluateCasework} from './casework.mjs'
 import {pairSpec} from './pair.mjs'
 import {join} from 'node:path'
 import {randomUUID} from 'node:crypto'
@@ -12,6 +15,8 @@ import {artifacts,panelBodies,hash,bounds} from './cad.mjs'
 
 const encode=v=>Buffer.from(JSON.stringify(v))
 const digest=v=>hash(encode(v))
+export const drawingRules=digest(['source-binding','casework','case-book','book','pair','pair-book','read-book','sheet','solid-worker','joints','journal','handoff','dispatch','dimensions','panel','cad','mechanics','structure','assembly','spatial','solid','execute','compute-worker','import','review','pdf-deps'].map(k=>
+  hash(readFileSync(new URL('./'+k+'.mjs',import.meta.url)))))
 const safe=k=>typeof k==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,90}$/.test(k)&&!k.endsWith('.')&&!/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(k)
 const guard=(doc,a)=>check(doc.project_id===a.project_id&&doc.revision===a.expected_revision&&(doc.head??'')===a.expected_revision_sha256,'STALE_REVISION')
 export async function atomic(file,bytes){
@@ -60,7 +65,8 @@ export async function describe(head,history=false){
   const {row,dir}=current
   return {...base,design:join(folder,'design'),assets:join(folder,'assets'),outputs:join(folder,'outputs'),
     model:join(dir,'outputs','model.glb'),source:join(dir,'design','model.json'),observed:row.observed,changes:row.changes,
-    method:data.method,inputs:data.inputs,review_state:'REVIEW',engineering_status:data.status,blockers:data.blockers,
+    levels_mm:data.assembly?.boards.filter(p=>p.role==='divider').map(p=>p.origin_mm[2]),
+    method:data.method,inputs:data.inputs,fabrication:data.fabrication,source_link:data.source_link,locks:data.locks,drawing_pages:data.pages,review_state:'REVIEW',engineering_status:data.status,blockers:data.blockers,
     restored_from:row.restored_from,reference_sha256:data.reference_sha256,protected:data.protected,
     interfaces:data.interfaces,parts:Object.keys(data.parts),calculations:data.bindings.length,operations:data.operations.length}
 }
@@ -80,11 +86,15 @@ function changes(old,data){
   const previous=new Map((old?.operations??[]).map(op=>[op.id,op]))
   const affected=data.operations.filter(op=>op.part_ids.some(k=>parts.includes(k))||digest(op)!==digest(previous.get(op.id)??null)).map(r=>r.id)
   const metrics=d=>d&&({operations:d.operations.length,applications:d.bindings.length,spans:Object.fromEntries(
-    Object.entries(d.ir?.loads??{}).map(([id,r])=>[id,{span_mm:r.inputs.span_mm,deflection_mm:r.result?.max_deflection_mm}]))})
-  const joints=Object.entries(data.inputs.connections??{}).filter(([id,j])=>digest(old?.inputs.connections?.[id]??null)!==digest(j))
-  const targets=new Set(joints.map(([k])=>k))
+    Object.entries(d.ir?.loads??{}).map(([id,r])=>[id,{span_mm:r.nominal_span_mm??r.inputs.span_mm,deflection_mm:r.result?.max_deflection_mm}]))})
+  const joints=d=>d?.ir?.connections??d?.inputs.connections??{}
+  const prev=joints(old),now=joints(data)
+  const targets=new Set([...new Set([...Object.keys(prev),...Object.keys(now)])].filter(id=>
+    digest(prev[id]??null)!==digest(now[id]??null)||(now[id]?.parts??[]).some(p=>parts.includes(p))))
+  const next=new Set(data.operations.map(op=>op.id))
+  for(const k of previous.keys())if(!next.has(k))affected.push(k)
   for(const op of data.operations)if(targets.has(op.values.joint)&&!affected.includes(op.id))affected.push(op.id)
-  return {parts,connections:[...targets],operations:affected,before:metrics(old),after:metrics(data),previous_dimensions_mm:old?.dimensions_mm,dimensions_mm:data.dimensions_mm,
+  return {parts,fabrication_changed:digest(old?.fabrication??null)!==digest(data.fabrication??null),connections:[...targets],operations:affected,before:metrics(old),after:metrics(data),previous_dimensions_mm:old?.dimensions_mm,dimensions_mm:data.dimensions_mm,
     invalidated:['evidence','picks','drawings','approval'],recalculation:'FULL'}
 }
 async function derive(head,rows,a,signal){
@@ -93,9 +103,11 @@ async function derive(head,rows,a,signal){
   const basis=a.restore_revision?rows.find(r=>r.row.revision===a.restore_revision):current
   const prior=basis===current?old:await snapshot(basis)
   if(a.restore_revision)check(prior,'UNSUPPORTED_RESTORE')
-  const recipe=a.design_result?{method:'host.model',inputs:a.design_result,assets:a.design_result.assets?.length?a.design_result.assets:null}:a.rebuild??{}
-  check(Object.keys(recipe).every(k=>['method','inputs','changes','assets','protected'].includes(k)),'UNSUPPORTED_REBUILD_FIELD')
+  const engineered=a.design_result?.engineering
+  const recipe=engineered?{...engineered,assets:a.design_result.assets?.length?a.design_result.assets:null}:a.design_result?{method:'host.model',inputs:a.design_result,assets:a.design_result.assets?.length?a.design_result.assets:null}:a.rebuild??{}
+  check(Object.keys(recipe).every(k=>['method','inputs','changes','assets','protected','fabrication','locks'].includes(k)),'UNSUPPORTED_REBUILD_FIELD')
   if(!a.restore_revision)check(!!recipe.inputs!==!!recipe.changes,'USE_INPUTS_OR_CHANGES')
+  if(engineered)check(['panel.analyze','profile.design'].includes(engineered.method)&&engineered.inputs,'ENGINEERING_RECIPE_REQUIRED')
   const method=recipe.method??prior?.method
   check((['panel.analyze','profile.design'].includes(method)||method==='host.model'&&(a.design_result||a.restore_revision))&&(!recipe.changes||prior?.method===method),'INVALID_REBUILD_METHOD')
   const inputs=recipe.changes?merge(prior.inputs,recipe.changes):recipe.inputs??prior.inputs
@@ -116,16 +128,51 @@ async function derive(head,rows,a,signal){
   }
   if(old?.reference_sha256)check(old.reference_sha256===reference_sha256,'PROTECTED_REFERENCE')
   let job=inputs,bindings=[],operations=[],blockers=[],ir
-  if(method==='panel.analyze'){
+  const fabrication=recipe.fabrication??prior?.fabrication
+  if(recipe.fabrication&&prior?.fabrication&&!a.restore_revision){
+    for(const id of Object.keys(prior.fabrication.outlines??{}))
+      check(Object.hasOwn(fabrication.outlines??{},id),'PROFILE_REMOVAL_REQUIRES_REDESIGN')
+  }
+  let stage,assembly
+  if(fabrication){
+    check(method==='panel.analyze','FABRICATION_METHOD_MISMATCH')
+    if(!a.restore_revision&&prior?.fabrication&&['material','density_kg_m3','elastic_modulus_MPa','thickness_mm'].some(k=>prior.inputs[k]!==inputs[k]))
+      check(recipe.fabrication&&digest(fabrication.basis)!==digest(prior.fabrication.basis),'REFRESH_MATERIAL_BASIS')
+    stage=casework(inputs,fabrication)
+    ir=stage.ir;bindings=stage.bindings;operations=stage.operations;job=stage.job
+  }else if(method==='panel.analyze'){
     const p=analyze(inputs,compute)
     ir=p.ir;bindings=p.bindings;operations=ir.operations;blockers=p.summary.blockers
     job={parts:panelBodies(ir)}
+  }
+  let source_link=prior?.source_link
+  if(engineered){
+    const captured=await (await import('./import.mjs')).captureModel(head,a.design_result,files)
+    source_link=bindStock(captured,job.parts,files)
+    source_link.linked_revision=head.doc.revision+1
+  }else if(source_link){
+    // Keep the captured source even after a parametric edit. Never label a derived part as a new mesh match.
+    for(const [key,pin] of Object.entries(source_link.files)){
+      const raw=await bytesAt(basis,key)
+      check(hash(raw)===pin,'SOURCE_LINK_MISMATCH')
+      files[key]=raw
+    }
+  }
+  if(source_link){
+    const ids=Object.keys(source_link.links)
+    check(job.parts&&ids.length===Object.keys(job.parts).length&&ids.every(id=>Object.hasOwn(job.parts,id)),'RELINK_REQUIRED')
+    source_link={...source_link,derived:ids.filter(id=>source_link.links[id].stock_sha256!==digest(job.parts[id]))}
   }
   signal?.throwIfAborted()
   const imported=method==='host.model'
   if(imported)blockers.push({metric:'HOST_MODEL_GEOMETRY_ONLY',status:'INCOMPLETE'})
   const cad=imported?await (await import('./import.mjs')).captureModel(head,inputs,files,a.restore_revision?key=>bytesAt(basis,key):null):await artifacts(method==='panel.analyze'?'cad.profile':method,job,signal)
   const {parts,result}=cad
+  if(stage){
+    const evaluated=evaluateCasework(stage,inputs,fabrication,cad)
+    assembly=evaluated.drawing
+    blockers=evaluated.blockers
+  }
   if(result.failed_connections?.length)blockers.push(...result.failed_connections)
   if(result.report.collisions.length)blockers.push(...result.report.collisions)
   if(method==='profile.design'){
@@ -141,12 +188,23 @@ async function derive(head,rows,a,signal){
   }
   const limits=Object.values(result.measurements).map(p=>p.bounds_mm)
   const dimensions_mm=[0,1,2].map(i=>Math.max(...limits.map(b=>b[i+3]))-Math.min(...limits.map(b=>b[i])))
-  const data={method,inputs,parts,interfaces:result.report.interfaces,bindings,operations,blockers,ir,dimensions_mm,measurements:result.measurements,
+  const data={method,inputs,fabrication,assembly,parts,interfaces:result.report.interfaces,bindings,operations,blockers,ir,dimensions_mm,measurements:result.measurements,
     reference_sha256,protected:protectedIds,status:result.report.collisions.length||result.failed_connections?.length?'FAIL':ir?.engineering_status??(blockers.length?'INCOMPLETE':'GEOMETRY_CHECKED')}
+  data.source_link=source_link
+  data.locks=validateLocks(old,data,recipe.locks??prior?.locks)
   const previousEvidence=current&&join(head.base,'evidence-'+current.pin)
   const oldSlots=previousEvidence?await readdir(previousEvidence).catch(e=>{if(e.code==='ENOENT')return [];throw e}):[]
   data.required_slots=[...new Set([...(old?.required_slots??[]),...oldSlots.filter(k=>k.endsWith('.json')).map(k=>k.slice(0,-5))])]
   const diff=changes(old,data)
+  if(assembly){
+    const {pageMap}=await import('./case-book.mjs')
+    data.drawing_rules=drawingRules
+    data.pages=pageMap(assembly)
+    diff.pages=data.pages.filter(p=>p.parts.length>1||p.parts.some(id=>diff.parts.includes(id))||diff.fabrication_changed).map(p=>p.page)
+    const sameEnvelope=old&&digest(data.dimensions_mm)===digest(old.dimensions_mm)
+    data.delta=a.restore_revision?'恢复 R'+a.restore_revision:!old?'初版':sameEnvelope?'外包尺寸不变    '+(diff.parts.filter(id=>!id.startsWith('Pin_')).join(' ')||'复核输入与工艺'):old.assembly?
+      'R'+head.doc.revision+'    '+old.dimensions_mm.map(x=>+x.toFixed(3)).join(' × ')+' → '+[inputs.width_mm,inputs.depth_mm,inputs.height_mm].join(' × '):'工程关联'
+  }
   if(a.restore_revision)check(digest(prior.parts)===digest(parts)&&prior.reference_sha256===reference_sha256,'RESTORE_MISMATCH')
   files['design/model.json']=encode(data)
   if(!imported)files['outputs/assembly.step']=cad.files['assembly.step']
@@ -171,7 +229,16 @@ export async function mutate(root,a,signal,{preview=false,previewHash}={}){
     const {files,data,diff,restored_from}=await derive(head,rows,a,signal)
     const pin=digest({request:a,data})
     if(preview)return {ok:true,preview_sha256:pin,changes:diff,blockers:data.blockers,status:data.status}
+    if(data.assembly&&data.blockers.length)return {ok:false,error:'CASEWORK_REVIEW_FAILED',blockers:data.blockers,guide:{resume:resume(doc)}}
     if(previewHash!==undefined)check(previewHash===pin,'PREVIEW_CHANGED')
+    if(data.assembly&&!data.blockers.length){
+      const {caseBook}=await import('./case-book.mjs')
+      const {auditBook}=await import('./read-book.mjs')
+      const input={revision:doc.revision+1,assembly:data.assembly,delta:data.delta}
+      const {bytes}=await caseBook(input)
+      await auditBook(bytes,input,null,false)
+      files['outputs/case.pdf']=bytes
+    }
     const history=await directory(join(base,'history'))
     const stage=await mkdtemp(join(history,'.write-'))
     try{
@@ -258,8 +325,8 @@ export async function evidence(root,a,signal){
       origins[field]={kind:'display_geometry',spec}
     }
     const connections=data.ir?.connections??data.inputs.connections??{}
-    const valid={part:Object.keys(data.parts),connection:Object.keys(connections),feature:Object.values(data.parts).flatMap(p=>[...(p.features??[]),...(p.holes??[]).map(h=>h.id)]),
-      operation:data.operations.map(p=>p.id),parameter:Object.keys(data.inputs)}
+    const valid={part:Object.keys(data.parts),connection:Object.keys(connections),feature:Object.values(data.parts).flatMap(p=>[...(p.features??[]),...(p.holes??[]).map(h=>h.id),...(p.machining??[]).map(h=>p.id+'.'+h.joint)]),
+      operation:data.operations.map(p=>p.id),parameter:[...Object.keys(data.inputs),...Object.keys(data.fabrication??{}).map(k=>'fabrication.'+k)]}
     const active=new Set([a.slot]),visited=new Set()
     function validate(ref){
       const {type,id}=ref

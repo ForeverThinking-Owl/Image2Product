@@ -126,5 +126,5 @@ export async function captureModel(head,recipe,files,load){
     measurements[id]={bounds_mm:b}
     parts[id]={...assignments[id],id,mesh_sha256:hash(JSON.stringify(points)),size_mm:b.slice(3).map((v,i)=>v-b[i])}
   }
-  return {parts,result:{report:{collisions:[],status:'DISPLAY_ONLY'},measurements},files:{'model.glb':glb(geometry)}}
+  return {parts,triangles:geometry,result:{report:{collisions:[],status:'DISPLAY_ONLY'},measurements},files:{'model.glb':glb(geometry)}}
 }

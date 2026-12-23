@@ -95,6 +95,15 @@
             "inputs": {
               "type": "object"
             },
+            "locks": {
+              "type": "array",
+              "items": {"type":"string"},
+              "description": "Persistent width_mm, height_mm, depth_mm, dividers or outline:PART_ID constraints."
+            },
+            "fabrication": {
+              "type": "object",
+              "description": "Optional complete OPEN_CASEWORK stock, fit, loading, process and basis specification for panel.analyze. Retained on edits. See workflow."
+            },
             "changes": {
               "type": "object"
             },
@@ -122,6 +131,10 @@
           ],
           "description": "Open project only. Capture a local revision using expected_revision (first 0). Relative names under design (source, include), outputs (model) and assets (assets). Static GLB in metres, STL or triangulated OBJ with unit. No commands.",
           "properties": {
+            "engineering": {
+              "type": "object",
+              "description": "Optional full rebuild recipe matching every explicitly assigned unmachined board mesh. Closed stock only."
+            },
             "source": {
               "type": "string",
               "minLength": 1,

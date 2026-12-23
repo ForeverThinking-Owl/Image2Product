@@ -10,15 +10,24 @@ const dims=v=>v.map(fmt).join(' × ')+' mm'
 const scope=()=>data.guide.resume
 const cache=()=>[data.project_id,data.revision_sha256].join('.')
 function term(k){
-  const words={AXIAL_CLOSURE:'圆榫闭合间隙',INCOMPLETE:'缺少依据',FAIL:'不满足',GEOMETRY_CHECKED:'已核对几何',WITHIN_ASSUMPTIONS:'条件内满足',
+  const words={TIP_N_MM:'倾覆力矩 N·mm',DEFLECTION_MM:'挠度 mm',RACK_N:'框架侧推 N',SLIDE_N:'滑移 N',BENDING_MPA:'弯曲应力 MPa',END_REACTION_N:'端反力 N',
+    AXIAL_CLOSURE:'圆榫闭合间隙',INCOMPLETE:'缺少依据',FAIL:'不满足',GEOMETRY_CHECKED:'已核对几何',WITHIN_ASSUMPTIONS:'条件内满足',
     project:'整体',max_deflection:'最大挠度',interface_variation:'接口配合公差',stock_match:'材料规格',features_exportable:'加工特征',
     installation_route:'安装路径',stock_layout:'排料',inspection_plan:'检验计划',deflection_limit_mm:'挠度限值',density_for_mass:'材料密度',
     fit_limits:'配合限值',fitting_qualification:'五金适用条件',stability:'稳定性',stock_specification:'板材规格',total_load_N:'总载荷',
     assembly_and_process_evidence:'装配和加工依据',HOST_MODEL_GEOMETRY_ONLY:'仅有参考网格',MOTION_COLLISION:'运动干涉',envelope:'外形尺寸'}
   return zh&&Object.hasOwn(words,k)?words[k]:k
 }
+function failure(reason){
+  const id=reason.split(' ')[1]??''
+  if(reason.startsWith('PROTECTED_PART_CHANGED'))return t('Locked part would change, including its holes: ','整件保护阻止了孔位或几何变化，受保护零件为 ')+id
+  if(reason==='PROTECTED_DESIGN_CHANGED')return t('This edit violates the locked outline or dimensions.','此修改与受保护的轮廓或尺寸冲突。')
+  if(reason==='REFRESH_MATERIAL_BASIS')return t('Ask the agent to check the new stock and update its basis.','请让宿主核对新板材并更新材料依据。')
+  if(reason==='NO_CLEAR_SPACE')return t('The proposed shelf position leaves no clear opening.','层板位置冲突，无法保留净空。')
+  return reason
+}
 function issue(x){
-  const detail=x.excess_mm!==undefined?t('Excess ','超限 ')+x.excess_mm+' mm':''
+  const detail=x.excess_mm!==undefined?t('Excess ','超限 ')+x.excess_mm+' mm':Number.isFinite(x.value)&&Number.isFinite(x.limit)?fmt(x.value)+' / '+t('limit ','限值 ')+fmt(x.limit):''
   return [x.target??x.id,x.metric??x.code,x.status,detail].filter(Boolean).map(term).join(' · ')
 }
 function lang(){
@@ -38,7 +47,7 @@ function clear(){
 }
 function run(fn){
   return async()=>{
-    try{await fn()}catch(e){clear();msg(t('Request failed. Refresh and retry · ','操作未完成，请刷新后重试 · ')+e.message)}
+    try{await fn()}catch(e){clear();msg(t('Not applied · ','操作未完成 · ')+failure(e.message))}
   }
 }
 function select(){
@@ -57,6 +66,13 @@ function select(){
     label.className='dim';label.textContent=name;field.type='number';field.value=x;field.step='any';field.oninput=clear
     label.append(field);$('edit').append(label)
   })
+  if(data.fabrication&&/^H0[3-5]$/.test(key)){
+    const i=Number(key.slice(1))-3
+    const label=document.createElement('label'),field=document.createElement('input')
+    label.className='dim';label.textContent=t('Shelf bottom Z','层板底标高 Z')
+    field.type='number';field.step='any';field.value=data.levels_mm[i];field.dataset.level=i;field.oninput=clear
+    label.append(field);$('edit').append(label)
+  }
   for(const [id,j] of Object.entries(v.connections??{})){
     if(!j.preinstall?.limit||!j.parts.includes(key))continue
     for(const [k,title] of [['max_exposure_mm',t('Max exposure','最大外露')],['min_depth_mm',t('Min depth','最浅孔深')],['allowed_mm',t('Max gap','允许间隙')]]){
@@ -69,7 +85,8 @@ function select(){
   const m=meshes.find(m=>m.name===key)
   if(m){
     const size=new T.Box3().setFromObject(m).getSize(new T.Vector3())
-    $('dimensions').textContent=key+' · '+dims(size.toArray())+' · '+(part?.material??v.material??t('Display mesh','显示网格'))
+    const refs=data.drawing_pages?.filter(p=>p.parts.includes(key)||p.connections.includes(key.replace(/^Pin_/,''))).map(p=>p.page)
+    $('dimensions').textContent=(refs?.length?t('Pages ','图页 ')+refs.join(', ')+' · ':'')+key+' · '+dims(size.toArray())+' · '+(part?.material??v.material??t('Display mesh','显示网格'))
   }
 }
 function draw(){
@@ -153,7 +170,11 @@ async function load(){
   $('model').textContent=dims(data.observed.dimensions_mm)
   $('past').replaceChildren(...data.history.slice(1).map(r=>new Option('R'+r.revision,r.revision)))
   $('compare').disabled=$('restore').disabled=!$('past').value
-  $('notes').textContent=term(data.engineering_status)+' · '+t('Open issues ','待处理 ')+data.blockers.length
+  const locks=[...data.protected,...(data.locks??[])]
+  $('notes').textContent=term(data.engineering_status)+' · '+t('Open issues ','待处理 ')+data.blockers.length+
+    (locks.length?' · '+t('Locked ','保护项 ')+locks.join(', '):'')+
+    (data.source_link?' · '+t('Matched stock meshes ','已关联毛坯网格 ')+Object.keys(data.source_link.links).length+
+      (data.source_link.derived.length?t(' · Rebuilt ',' · 已重建 ')+data.source_link.derived.join(', '):''):'')
   $('issue').textContent=data.blockers.map(issue).join('\n')
   select();paint();delivery()
 }
@@ -171,6 +192,14 @@ function delivery(){
   const p=data.pdf,buttons=$('actions')
   buttons.replaceChildren()
   $('pdfState').textContent=!p?t('No verified PDF available','尚无可下载的已核验 PDF'):t('Review · ','核对 · ')+'R'+data.revision+' · '+p.pages+t(' pages',' 页')+' · '+p.sha256.slice(0,12)
+  if(!p&&data.fabrication&&!data.blockers.length){
+    const prepare=document.createElement('button')
+    prepare.textContent=t('Check current PDF','核验本版图纸')
+    $('pdfState').textContent=t('Rebuilt for this revision · verify before preview','图纸已随本版重建，预览前请核验')
+    prepare.onclick=run(async()=>{await post('prepare',scope());await load()})
+    buttons.append(prepare)
+    return
+  }
   if(!p&&data.method!=='host.model'){
     const review=document.createElement('button')
     review.textContent=t('Review sheets · no cutting','查看内部图页 · 禁止下料')
@@ -218,14 +247,14 @@ async function draft(body){
   pending=p.preview_sha256
   const {before,after}=p.changes,key=$('part').value
   const a=before?.spans[key],b=after.spans[key]
-  const metrics=[a&&b?key+' · '+t('Net span ','净跨度 ')+fmt(a.span_mm)+' → '+fmt(b.span_mm)+' mm':'',
+  const metrics=[p.changes.pages?t('Drawing pages ','受影响图页 ')+p.changes.pages.join(', '):'',a&&b?key+' · '+t('Net span ','净跨度 ')+fmt(a.span_mm)+' → '+fmt(b.span_mm)+' mm':'',
     a?.deflection_mm!=null&&b?.deflection_mm!=null?t('Deflection ','挠度 ')+fmt(a.deflection_mm)+' → '+fmt(b.deflection_mm)+' mm':'',
     t('All operations ','工序总数 ')+before.operations+' → '+after.operations,
     t('Calculations ','计算应用 ')+before.applications+' → '+after.applications].filter(Boolean)
   $('diff').textContent=dims(data.observed.dimensions_mm)+' → '+dims(p.changes.dimensions_mm)+'\n'+[...p.changes.parts,...p.changes.connections].join(', ')+
      '\n'+metrics.join('\n')+'\n'+t('Affected operations ','受影响工序 ')+p.changes.operations.length+' · '+term(p.status)+' · '+t('Issues ','问题 ')+p.blockers.length+
     p.blockers.filter(x=>x.status==='FAIL').map(x=>'\n'+issue(x)).join('')
-  $('diff').hidden=false;$('apply').disabled=false;msg(t('Preview only. Current revision unchanged.','当前是修改预览，尚未写入。'))
+  $('diff').hidden=false;$('apply').disabled=!!data.fabrication&&p.status==='FAIL';msg(t('Preview only. Current revision unchanged.','当前是修改预览，尚未写入。'))
 }
 $('draft').onclick=run(async()=>{
   const values=[...$('edit').querySelectorAll('input[type=number]')].map(f=>f.valueAsNumber)
@@ -238,7 +267,14 @@ $('draft').onclick=run(async()=>{
     changes.connections[joint]??={preinstall:{limit:{}}}
     changes.connections[joint].preinstall.limit[key]=f.value
   }
-  await draft({rebuild:{changes}})
+  const level=$('edit').querySelector('[data-level]')
+  const rebuild={changes}
+  if(level&&level.valueAsNumber!==data.levels_mm[level.dataset.level]){
+    const levels_mm=data.levels_mm.slice()
+    levels_mm[level.dataset.level]=level.valueAsNumber
+    rebuild.fabrication={...data.fabrication,levels_mm}
+  }
+  await draft({rebuild})
 })
 $('restore').onclick=run(()=>draft({restore_revision:+$('past').value}))
 $('apply').onclick=run(async()=>{const pin=pending;clear();msg(t('Saving…','正在保存…'));await post('apply',{project_id:data.project_id,preview_sha256:pin});await load()})

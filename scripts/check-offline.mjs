@@ -57,7 +57,10 @@ try{
   step('sheet','check-pdf',[document],canvas)
   if(step('book','check-book',[document],canvas)){
     step('session','check-proof-session',[document],canvas)
-    if(ready)step('workspace','check-workspace-draft',[document],canvas)
+    if(ready){
+      step('workspace','check-workspace-draft',[document],canvas)
+      step('casework','check-workspace-draft',[document,'casework'],canvas)
+    }
     else blocks.push('SKIPPED_WORKSPACE')
   }
   else blocks.push('SKIPPED_PDF_SESSION')

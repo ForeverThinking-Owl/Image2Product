@@ -187,7 +187,7 @@ Use `i2p_discover` and `i2p_compute` without creating a project. The 36 catalog 
 
 ## Who does what
 
-The **host agent** interprets the brief, proposes a design, chooses tools and revises the model with the user. The user chooses which version to accept. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. The plugin includes [36 local engineering methods](docs/PROJECT-STRUCTURE.md#local-calculations) and their knowledge entries. All layouts come from explicit inputs. The private build uses Node 24+ and local WebAssembly. Eligible standalone drilling plates and fixed nonstructural two-panel dowel assemblies support a single PDF. More complex furniture assemblies have internal review sheets. Live acceptance remains open. The desktop owns the journal, review orchestration and delivery packaging.
+The **host agent** interprets the brief, proposes a design, chooses tools and revises the model with the user. The user chooses which version to accept. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. The plugin includes [36 local engineering methods](docs/PROJECT-STRUCTURE.md#local-calculations) and their knowledge entries. All layouts come from explicit inputs. The private build uses Node 24+ and local WebAssembly. Eligible standalone drilling plates, fixed nonstructural two-panel dowel assemblies and [fixed open shelving](skills/image2product/references/workflow.md#open-casework) support one PDF. Other assemblies remain review-only. Live acceptance remains open. The desktop owns the journal, review orchestration and delivery packaging.
 
 ## Project organization and packaging
 

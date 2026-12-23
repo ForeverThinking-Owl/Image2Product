@@ -130,7 +130,7 @@ export async function openRequest(root,start,args){
       storage:'local',workspace_writable:true,engineering:'local',production_release:'NONE',
       calculation:{mode:'local',status:pending.length?'PARTIAL':'READY',native_methods:implemented,
         pending_native:pending,scope:'LOCAL_CONDITIONAL'},
-      cad:{status:'ON_DEMAND',engine:'OCCT_WASM'},production_pdf:{status:'CONDITIONAL',scopes:['STANDALONE_FLAT_PLATE','FIXED_DOWEL_PAIR']}}
+      cad:{status:'ON_DEMAND',engine:'OCCT_WASM'},production_pdf:{status:'CONDITIONAL',scopes:['OPEN_CASEWORK','STANDALONE_FLAT_PLATE','FIXED_DOWEL_PAIR']}}
   }
   let head
   if(start){

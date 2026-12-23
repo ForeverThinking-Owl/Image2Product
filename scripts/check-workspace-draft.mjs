@@ -31,6 +31,10 @@ const edit=async(v,body)=>{
   return next
 }
 try{
+  if(process.argv[3]==='casework'){
+    const {caseworkTest}=await import('./check-casework.mjs')
+    await caseworkTest({dir:process.argv[2],start,edit,ok,run,scope,url,post,send,r,root,readHead})
+  }else{
   assert.equal((await fetch(url)).status,200)
   assert.equal((await fetch(new URL(url).origin+'/projects')).status,403)
   assert.equal((await send('state',{},'https://invalid.example')).status,403)
@@ -202,6 +206,7 @@ try{
       assert.equal((await fetch(download)).status,409)
     }
     old=download
+  }
   }
 }finally{
   server.close()

@@ -44,7 +44,7 @@ export async function share(head,a){
   const {item,data}=await pinned(head,a)
   const {mesh,request}=a.selection
   check(Object.hasOwn(data.parts,mesh)&&typeof request==='string'&&request.trim()&&request.length<=1600,'INVALID_SELECTION')
-  await atomic(join(head.base,'shared-'+item.pin+'.json'),JSON.stringify({revision_sha256:item.pin,mesh,request,protected:data.protected}))
+  await atomic(join(head.base,'shared-'+item.pin+'.json'),JSON.stringify({revision_sha256:item.pin,mesh,request,protected:data.protected,locks:data.locks}))
   return {ok:true}
 }
 export async function observe(head,a){
