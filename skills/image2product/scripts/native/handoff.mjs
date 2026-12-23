@@ -3,7 +3,7 @@ import {pairSpec} from './pair.mjs'
 import {join} from 'node:path'
 import {readdir,mkdir,lstat} from 'node:fs/promises'
 import {read,directory,readHead} from './store.mjs'
-import {locked,pinned,safe,digest,atomic,bytesAt,guard,drawingRules as rules} from './journal.mjs'
+import {inbox,locked,pinned,safe,digest,atomic,bytesAt,guard,drawingRules as rules} from './journal.mjs'
 import {requireValue as check} from './dimensions.mjs'
 
 const put=(path,v)=>atomic(path,Buffer.from(JSON.stringify(v)))
@@ -14,7 +14,7 @@ async function exists(path){
 // Keep only the last verified rendering. Every access first rechecks the on-disk digest.
 let rendered
 async function inspect(head,a){
-  const {item,data}=await pinned(head,a)
+  const {item,data,rows}=await pinned(head,a)
   for(const key of Object.keys(item.row.files))await bytesAt(item,key)
   const part=Object.values(data.parts)[0]
   const pair=!data.assembly&&data.method==='profile.design'?pairSpec(data):null
@@ -63,12 +63,17 @@ async function inspect(head,a){
     for(const r of records.values())if(!fresh(r))blockers.push({metric:'STALE_UPSTREAM_RECORD',slot:r.slot,status:'INCOMPLETE'})
   }
   for(const slot of data.required_slots??[])if(!slots.has(slot))blockers.push({metric:'STALE_RECORD',slot,status:'INCOMPLETE'})
+  const {pending}=await inbox(head,rows,data)
+  const holds=pending.filter(p=>p.delivery==='pause'||p.delivery==='review')
+  const delivery={state:holds.some(p=>p.delivery==='pause')?'PAUSED':holds.length?'REVIEW_REQUIRED':'CLEAR',holds}
+  for(const p of holds)blockers.push({metric:p.delivery==='pause'?'DELIVERY_PAUSED':'DELIVERY_REVIEW_REQUIRED',
+    id:p.id,target:p.mesh,revision:p.revision,status:'INCOMPLETE'})
   const source=data.source_type??'unknown'
   const mark=source==='simulation'?'测试复核，禁止下料  mm':source==='project'?'工程复核  mm':'来源待复核  mm'
   const binding=digest({rules,evidence,revision:item.pin,source,mark})
-  return {part,pair,item,binding,assessments,source,mark,blockers,assembly:data.assembly,delta:data.delta,index:data.pages}
+  return {delivery,part,pair,item,binding,assessments,source,mark,blockers,assembly:data.assembly,delta:data.delta,index:data.pages}
 }
-const summary=({item,binding,blockers,source,assessments})=>({ok:true,assessments,source_type:source,revision_sha256:item.pin,revision:item.row.revision,binding,blockers,
+const summary=({item,binding,blockers,source,assessments,delivery})=>({ok:true,delivery,assessments,source_type:source,revision_sha256:item.pin,revision:item.row.revision,binding,blockers,
   status:blockers.length?'BLOCKED':'ELIGIBLE_FOR_DRAWING_REVIEW',production_release:'NONE'})
 export async function handoff(root,a,{browser=false}={}){
   return locked(root,a.project_id,async head=>{

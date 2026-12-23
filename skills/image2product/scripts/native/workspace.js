@@ -152,6 +152,7 @@ async function load(){
   const state=await post('state',{project_id:$('projects').value})
   if(gen!==epoch)return
   data=state
+  $('deliveryScope').value=''
   $('revision').textContent='R'+data.revision
   if(!data.inputs){msg(t('No editable native model. Preserve existing records and submit a supported design.','暂无可编辑模型。请保留历史记录，由宿主提交受支持的设计。'));return}
   $('main').hidden=false
@@ -185,6 +186,8 @@ async function load(){
       (data.source_link.derived.length?t(' · Rebuilt ',' · 已重建 ')+data.source_link.derived.join(', '):''):'')
   const path=data.assembly_path,stock=data.supply
   const plan=[data.source_type==='simulation'?t('Test review only · do not cut','测试复核，禁止下料'):data.source_type==='project'?t('Design review · check actual fit','工程复核，须验证试配'):t('Source pending review','来源待复核')]
+  const limit=data.requirements?.deflection_limit_mm
+  if(limit)plan.push(t('Deflection limit','挠度上限')+' · '+limit.value+' mm · '+(limit.source==='user_requirement'?t('Confirmed','已确认'):t('Assumed','暂定'))+' R'+limit.revision)
   if(data.changes?.parts){
     const changed=new Set(data.changes.parts)
     plan.push(t('Changed · ','已变更 · ')+[...changed].join(', '),t('Unchanged · ','未变更 · ')+data.parts.filter(k=>!changed.has(k)).join(', '))
@@ -195,7 +198,7 @@ async function load(){
   for(const s of data.changes?.stock_changes??[])plan.push(s.id+' · '+t('Batch','批次')+' '+(s.before?.batch??'—')+' → '+(s.after?.batch??'—'))
   for(const r of Object.values(data.request_status??{}))if(r.state==='completed'){
     const e=r.effect
-    const label=e?.state==='REVERTED'?t('Reverted','效果已回退'):e?.state==='ACTIVE'?t('Active','当前生效'):t('Review effect','效果待核对')
+    const label=e?.state==='REVERTED'?t('Reverted','效果已回退'):e?.state==='ACTIVE'?(e.action==='undo'?t('Reinstated','已恢复生效'):t('Active','当前生效')):t('Review effect','效果待核对')
     plan.push((r.request??r.reason)+' · '+t('Completed','曾完成')+' R'+r.revision+' · '+label+(e?' R'+e.revision:''))
   }
   for(const r of data.pending??[])plan.push(t('Open request','未结请求')+' R'+r.revision+' · '+r.mesh+' · '+r.request+(r.reselect?t(' · Select again',' · 需重新选取'):''))
@@ -222,6 +225,14 @@ function showPages(pages){
 function delivery(){
   const p=data.pdf,buttons=$('actions')
   buttons.replaceChildren()
+  if(data.delivery?.holds.length){
+    $('pdf').hidden=true
+    $('pdf').replaceChildren()
+    $('pdfState').textContent=(data.delivery.state==='PAUSED'?
+      t('Paused. Stop using downloaded copies.','已暂停，请停止使用已下载的副本。'):
+      t('Clarify before using this drawing.','图纸依据待核对，确认前请勿使用。'))+' '+data.delivery.holds.map(h=>'R'+h.revision+' · '+h.request).join(' / ')
+    return
+  }
   $('pdfState').textContent=!p?t('No verified PDF available','尚无可下载的已核验 PDF'):t('Review · ','核对 · ')+'R'+data.revision+' · '+p.pages+t(' pages',' 页')+' · '+p.sha256.slice(0,12)
   if(data.blockers.length)$('pdfState').textContent=t('Resolve open checks before preparing a PDF','请先处理未完成的复核项，再生成图纸')
   if(!p&&data.fabrication&&!data.blockers.length){
@@ -316,7 +327,29 @@ $('draft').onclick=run(async()=>{
 $('restore').onclick=run(()=>draft({restore_revision:+$('past').value}))
 $('apply').onclick=run(async()=>{const pin=pending;clear();msg(t('Saving…','正在保存…'));await post('apply',{project_id:data.project_id,preview_sha256:pin});await load()})
 $('compare').onclick=run(async()=>{const r=await post('observe',{...scope(),observation:{operation:'compare',base_revision:+$('past').value}});$('comparison').textContent='Δ XYZ '+dims(r.dimensions_delta_mm)})
-$('share').onclick=run(async()=>{await post('share',{...scope(),selection:{mesh:$('part').value,request:$('request').value}});msg(t('Shared on this revision','已在本版共享'))})
+const updates=new BroadcastChannel('i2p-drawings')
+async function refreshDelivery(id){
+  if(data?.project_id!==id)return
+  const gen=epoch,state=await post('state',{project_id:id})
+  if(gen!==epoch)return
+  if(state.revision_sha256!==data.revision_sha256){
+    $('actions').replaceChildren()
+    $('pdf').hidden=true
+    $('pdfState').textContent=t('Revision changed. Reload.','版本已变化，请刷新。')
+    return
+  }
+  Object.assign(data,{delivery:state.delivery,pdf:state.pdf,blockers:state.blockers})
+  delivery()
+}
+updates.onmessage=e=>run(()=>refreshDelivery(e.data))()
+$('share').onclick=run(async()=>{
+  const id=data.project_id
+  await post('share',{...scope(),selection:{mesh:$('part').value,request:$('request').value,delivery:$('deliveryScope').value||undefined}})
+  updates.postMessage(id)
+  await refreshDelivery(id)
+  $('deliveryScope').value=''
+  msg(t('Shared on this revision','已在本版共享'))
+})
 $('part').onchange=()=>{select();paint()}
 $('isolate').onclick=()=>{for(const m of meshes)m.visible=m.name===$('part').value;paint()}
 $('hide').onclick=()=>{for(const m of meshes)if(m.name===$('part').value)m.visible=false;paint()}

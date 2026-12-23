@@ -1,4 +1,4 @@
-import {reverse,notes,requestEffects,revisedLimits,pageChanges,judgment,checkIdentity,checkMatches,faceSpan,feedback} from './revision.mjs'
+import {reverse,designLimit,authorization,notes,requestEffects,revisedLimits,pageChanges,judgment,checkIdentity,checkMatches,faceSpan,feedback} from './revision.mjs'
 import {readFileSync} from 'node:fs'
 import {bindStock,validateLocks} from './source-binding.mjs'
 import {casework,evaluateCasework} from './casework.mjs'
@@ -77,7 +77,7 @@ export async function describe(head,history=false){
   if(!data)return {...base,engineering_status:'NOT_EVALUATED',review_state:current?'HISTORICAL_READ_ONLY':'AWAITING_MODEL'}
   const {row,dir}=current
   return {...base,design:join(folder,'design'),assets:join(folder,'assets'),outputs:join(folder,'outputs'),
-    request_status:data.request_status,feedback:feedback(data),notes:(data.notes??[]).map(n=>({...n,recorded_at:rows.find(r=>r.row.revision===n.revision)?.row.created})),updated:row.created,
+    requirements:data.requirements,undo_chain:data.undo_chain,request_status:data.request_status,feedback:feedback(data),notes:(data.notes??[]).map(n=>({...n,recorded_at:rows.find(r=>r.row.revision===n.revision)?.row.created})),updated:row.created,
     source_type:data.source_type??'unknown',model:join(dir,'outputs','model.glb'),source:join(dir,'design','model.json'),observed:row.observed,changes:row.changes,
     adaptation:data.assembly?.adaptation,selection:data.selection,supply:data.assembly?.supply,assembly_path:data.assembly?.path,
     openings:data.assembly?.cells?.map(({id,span,height,result,support})=>({id,span,height,support,deflection_mm:result.max_deflection_mm})),
@@ -143,16 +143,18 @@ async function derive(head,rows,a,signal){
     try{engineered=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw))}catch{throw Error('INVALID_RECIPE_JSON')}
     check(engineered?.method&&engineered.inputs&&!engineered.assets&&clean(engineered),'ENGINEERING_RECIPE_REQUIRED')
   }
-  if(engineered)check(!['promote','revise_check','adapt','undo_revision'].some(k=>Object.hasOwn(engineered,k)),'USE_PREVIEWED_REBUILD')
+  if(engineered)check(!['promote','confirm_limit','revise_check','adapt','undo_revision'].some(k=>Object.hasOwn(engineered,k)),'USE_PREVIEWED_REBUILD')
   const undo=a.rebuild?.undo_revision
-  let reversed
+  let reversed,undo_chain
   if(undo!==undefined){
     check(Number.isInteger(undo)&&undo>1&&undo<=head.doc.revision&&Object.keys(a.rebuild).length===1,'INVALID_UNDO')
     const at=head.doc.revision-undo
-    reversed=reverse(await snapshot(rows[at+1]),await snapshot(rows[at]),old,undo)
+    const target=await snapshot(rows[at])
+    reversed=reverse(await snapshot(rows[at+1]),target,old,undo)
+    undo_chain=[undo,...(target.undo_chain??(target.undo_revision?[target.undo_revision]:[]))]
   }
   const recipe=reversed??(engineered?{...engineered,assets:a.design_result.assets?.length?a.design_result.assets:null}:a.design_result?{method:'host.model',inputs:a.design_result,assets:a.design_result.assets?.length?a.design_result.assets:null}:a.rebuild??{})
-  check(Object.keys(recipe).every(k=>['method','inputs','changes','assets','protected','fabrication','locks','adapt','selection','notes','revise_check','request_updates','promote'].includes(k)),'UNSUPPORTED_REBUILD_FIELD')
+  check(Object.keys(recipe).every(k=>['method','inputs','changes','assets','protected','fabrication','locks','adapt','selection','notes','confirm_limit','revise_check','request_updates','promote'].includes(k)),'UNSUPPORTED_REBUILD_FIELD')
   if(!a.restore_revision)check(Number(!!recipe.inputs)+Number(!!recipe.changes)+Number(!!recipe.adapt)===1,'USE_INPUTS_OR_CHANGES')
   if(recipe.adapt)check(!recipe.fabrication&&!recipe.method&&!recipe.assets,'ISOLATE_ADAPTATION')
   const proposal=recipe.adapt?(await import('./profile-plan.mjs')).adaptOpening(prior,recipe.adapt):null
@@ -297,15 +299,21 @@ async function derive(head,rows,a,signal){
     (undo===n.revision||a.restore_revision&&n.revision>a.restore_revision)&&n.kind==='intent'&&!n.supersedes))
     .map(n=>remap&&Object.hasOwn(remap,n.target)?{...n,target:remap[n.target]}:n)
   const memo=notes({notes:active},recipe.notes,parts,head.doc.revision+1)
-  const data={notes:memo,undo_revision:undo,source_type:prior?.source_type??head.doc.source_type??'unknown',method,inputs,fabrication,selection,assembly,parts,interfaces:result.report.interfaces,bindings,operations,blockers,ir,dimensions_mm,measurements:result.measurements,
+  const data={notes:memo,undo_chain,undo_revision:undo,source_type:prior?.source_type??head.doc.source_type??'unknown',method,inputs,fabrication,selection,assembly,parts,interfaces:result.report.interfaces,bindings,operations,blockers,ir,dimensions_mm,measurements:result.measurements,
     reference_sha256,protected:protectedIds,status:result.report.collisions.length||result.failed_connections?.length?'FAIL':ir?.engineering_status??(blockers.length?'INCOMPLETE':'GEOMETRY_CHECKED')}
   if(proposal)check(dimensions_mm.every((x,i)=>Math.abs(x-prior.dimensions_mm[i])<.00001),'ENVELOPE_CHANGED')
+  const constraint=designLimit(old,data,recipe.confirm_limit,head.doc.revision+1)
+  if(constraint?.blocked){
+    data.requirements=old.requirements
+    data.blockers.push({metric:'LIMIT_APPROVAL_REQUIRED',target:'deflection_limit_mm',status:'FAIL',limit:constraint.prior.value,proposed:constraint.proposed,unit:'mm'})
+    data.status='FAIL'
+  }else if(constraint)data.requirements={deflection_limit_mm:constraint}
   data.promotion_mapping=mapping
   if(fabrication?.scope==='OPEN_CASEWORK'&&fabrication.levels_mm&&prior?.assembly){
     data.automatic_levels=prior.automatic_levels??(!prior.fabrication.levels_mm?
       prior.assembly.boards.filter(p=>p.role==='divider').map(p=>p.origin_mm[2]):undefined)
   }
-  data.request_status=await resolveRequests(head,rows,old,recipe.request_updates)
+  data.request_status=await resolveRequests(head,rows,old,recipe.request_updates,memo)
   data.source_link=source_link
   data.locks=validateLocks(old,data,recipe.locks??prior?.locks)
   const previousEvidence=current&&join(head.base,'evidence-'+current.pin)
@@ -360,7 +368,9 @@ async function derive(head,rows,a,signal){
     const {slot,previous_id,criterion,limits,reason,approved}=recipe.revise_check
     check(priorCheck&&requirements[slot]?.record_id===previous_id&&typeof reason==='string'&&reason.trim()&&reason.length<=240&&
       (criterion!==undefined)!==(limits!==undefined),'INVALID_CHECK_REVISION')
-    const change={slot,previous_id,reason,revision:head.doc.revision+1,previous_revision_sha256:current.pin}
+    if(limits!==undefined)check(approved===true,'LIMIT_APPROVAL_REQUIRED')
+    const change={slot,previous_id,reason,previous_revision_sha256:current.pin,
+      ...authorization(recipe.revise_check,memo,head.doc.revision+1)}
     if(limits!==undefined){
       const delta=revisedLimits(priorCheck,limits,approved)
       const trial=await execute('i2p_compute',{method:priorCheck.receipt.algorithm,inputs:{...priorCheck.inputs,...limits}},signal)
@@ -368,15 +378,18 @@ async function derive(head,rows,a,signal){
       data.check_change={...change,...delta}
       requirements[slot]={...requirements[slot],limits:delta.to}
     }else{
-      check(priorCheck.criterion&&criterion&&approved!==false,'INVALID_CHECK_REVISION')
+      check(priorCheck.criterion&&criterion,'INVALID_CHECK_REVISION')
       judgment(priorCheck.receipt,criterion)
-      data.check_change={...change,from:priorCheck.criterion,to:criterion}
+      data.check_change={...change,unit:'mm',targets:priorCheck.targets,from:priorCheck.criterion,to:criterion}
       requirements[slot]={...requirements[slot],criterion}
     }
   }
   data.required_checks=requirements
   const diff=changes(old,data)
-  requestEffects(data.request_status,prior,head.doc.revision+1,undo,a.restore_revision,diff.changed_fields.length>0||diff.parts.length>0)
+  requestEffects(data.request_status,prior,head.doc.revision+1,undo,a.restore_revision,diff.changed_fields.length>0||diff.parts.length>0,undo_chain)
+  if(undo_chain)diff.undo_chain=undo_chain
+  if(constraint&&constraint!==old?.requirements?.deflection_limit_mm)
+    diff.limit_change={from:old?.requirements?.deflection_limit_mm,to:constraint}
   if(promotion)diff.promotion={...promotion,invalidated_slots:oldSlots.filter(k=>k.endsWith('.json')).map(k=>k.slice(0,-5))}
   if(data.check_change)diff.check_change=data.check_change
   if(recipe.request_updates)diff.request_updates=recipe.request_updates
@@ -412,11 +425,12 @@ export async function mutate(root,a,signal,{preview=false,previewHash}={}){
     guard(doc,a)
     check(doc.revision<1000,'REVISION_LIMIT')
     if(rows.length)check(rows[0].row.engine==='native/1','HISTORICAL_READ_ONLY')
-    if(a.rebuild?.adapt||a.rebuild?.undo_revision||a.rebuild?.promote||a.rebuild?.revise_check)check(preview||previewHash,'PREVIEW_REQUIRED')
+    if(a.rebuild?.adapt||a.rebuild?.undo_revision||a.rebuild?.promote||a.rebuild?.revise_check||(rows.length&&a.rebuild?.confirm_limit)||a.rebuild?.request_updates?.some?.(r=>r.approved===true))check(preview||previewHash,'PREVIEW_REQUIRED')
     const {files,data,diff,restored_from}=await derive(head,rows,a,signal)
     const pin=digest({request:a,data})
     if(preview)return {ok:true,preview_sha256:pin,feedback:feedback(data),required_slots:data.required_slots,changes:diff,blockers:data.blockers,status:data.status,
       adaptation:data.assembly?.adaptation,supply:data.assembly?.supply,assembly_path:data.assembly?.path}
+    if(data.blockers.some(b=>b.metric==='LIMIT_APPROVAL_REQUIRED'))return {ok:false,error:'LIMIT_APPROVAL_REQUIRED',blockers:data.blockers,guide:{resume:resume(doc)}}
     if(data.assembly&&data.blockers.length)return {ok:false,error:'CASEWORK_REVIEW_FAILED',blockers:data.blockers,guide:{resume:resume(doc)}}
     if(previewHash!==undefined)check(previewHash===pin,'PREVIEW_CHANGED')
     const history=await directory(join(base,'history'))
@@ -457,9 +471,9 @@ export async function recent(root){
 }
 export async function pinned(head,a){
   guard(head.doc,a)
-  const [item]=await readHistory(head),data=await snapshot(item)
+  const rows=await readHistory(head),item=rows[0],data=await snapshot(item)
   check(data,'CAPTURE_A_MODEL_FIRST')
-  return {item,data}
+  return {item,data,rows}
 }
 export async function evidence(root,a,signal){
   return locked(root,a.project_id,async head=>{
@@ -574,24 +588,30 @@ export async function inbox(head,rows,data){
     else selection=batch.mesh
     for(const [index,r] of (batch.requests??[batch]).entries()){
       const id=r.id??pin+'-'+index
-      if(!Object.hasOwn(closed,id))pending.push({id,mesh:r.mesh,request:r.request,revision:row.revision,reselect:stale})
+      if(!Object.hasOwn(closed,id))pending.push({id,mesh:r.mesh,request:r.request,delivery:r.delivery,revision:row.revision,reselect:stale})
     }
   }
   return {pending_requests:pending.length,pending,selection,previous_request_batches:past}
 }
-async function resolveRequests(head,rows,old,updates){
+async function resolveRequests(head,rows,old,updates,memo){
   const status=structuredClone(old?.request_status??{})
   if(updates===undefined)return status
   check(old&&Array.isArray(updates)&&updates.length>0&&updates.length<=64,'INVALID_REQUEST_UPDATES')
   const {pending}=await inbox(head,rows,old)
   const ids=new Set(pending.map(p=>p.id))
-  for(const {id,state,replacement,reason} of updates){
+  for(const update of updates){
+    const {id,state,replacement,reason}=update
     check(ids.delete(id)&&['completed','withdrawn','superseded'].includes(state)&&
       typeof reason==='string'&&reason.trim()&&reason.length<=240,'INVALID_REQUEST_UPDATE')
     if(state==='superseded')check(ids.has(replacement)&&!updates.some(u=>u.id===replacement),'INVALID_REPLACEMENT')
     else check(replacement===undefined,'UNEXPECTED_REPLACEMENT')
-    const {request,mesh,revision}=pending.find(p=>p.id===id)
-    status[id]={state,reason,replacement,revision:head.doc.revision+1,request,original_mesh:mesh,requested_at:revision}
+    const {request,mesh,revision,delivery}=pending.find(p=>p.id===id)
+    let release
+    if(delivery==='pause'||delivery==='review'){
+      check(state!=='superseded','RESOLVE_DELIVERY_HOLD')
+      release=authorization(update,memo,head.doc.revision+1)
+    }
+    status[id]={state,reason,replacement,delivery,release,revision:head.doc.revision+1,request,original_mesh:mesh,requested_at:revision}
   }
   return status
 }
@@ -627,7 +647,7 @@ export async function detail(head,args){
     const {changes,created}=item.row
     const {pdf,...review}=await (await import('./handoff.mjs')).reviewState(head,args)
     const queue=await inbox(head,await readHistory(head),data)
-    const summary={...base,restored_from:item.row.restored_from,undo_revision:data.undo_revision,brief:head.doc.brief,updated:created,dimensions_mm:data.dimensions_mm,method:data.method,
+    const summary={...base,requirements:data.requirements,undo_chain:data.undo_chain,restored_from:item.row.restored_from,undo_revision:data.undo_revision,brief:head.doc.brief,updated:created,dimensions_mm:data.dimensions_mm,method:data.method,
       locks:data.locks,protected:data.protected,source_type:data.source_type??'unknown',notes:data.notes,parts:Object.keys(data.parts),
       ...queue,request_status:data.request_status,
       openings:data.assembly?.openings??data.assembly?.cells?.map(c=>[c.id,c.span,c.height]),

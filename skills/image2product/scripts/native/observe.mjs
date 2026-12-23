@@ -44,15 +44,25 @@ export function meshes(bytes){
 export async function share(head,a){
   const {item,data}=await pinned(head,a)
   const {mesh,request}=a.selection
+  // An unclassified message about an existing book needs clarification.
+  // Never infer permission or scope from the language of the request.
+  let delivery=a.selection.delivery
+  if(delivery===undefined){
+    const file=join(head.base,'drawings','current.json')
+    const {lstat}=await import('node:fs/promises')
+    const exists=await lstat(file).catch(e=>{if(e.code!=='ENOENT')throw e})
+    if(exists&&JSON.parse(await read(file,4*1024**2)).revision===item.row.revision)delivery='review'
+  }
+  check(delivery===undefined||['pause','future','review'].includes(delivery),'INVALID_DELIVERY_SCOPE')
   check(Object.hasOwn(data.parts,mesh)&&typeof request==='string'&&request.trim()&&request.length<=1600,'INVALID_SELECTION')
   const file=join(head.base,'shared-'+item.pin+'.json')
   const previous=await shared(file)
   const requests=previous?.requests??(previous?[{mesh:previous.mesh,request:previous.request}]:[])
   check(requests.length<64,'SHARED_REQUEST_LIMIT')
   const id=randomUUID()
-  requests.push({id,mesh,request,revision_sha256:item.pin})
+  requests.push({id,mesh,request,delivery,revision_sha256:item.pin})
   await atomic(file,JSON.stringify({revision_sha256:item.pin,mesh,request,requests,protected:data.protected,locks:data.locks}))
-  return {ok:true,id}
+  return {ok:true,id,delivery}
 }
 export async function shared(file){
   const bytes=await read(file,1024*1024).catch(e=>{if(e.message==='INVALID_PROJECT_FILE')return null;throw e})

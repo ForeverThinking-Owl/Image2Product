@@ -57,13 +57,50 @@ export function notes(old,added=[],parts,revision){
   check(active.length<=64&&JSON.stringify(active).length<32000,'NOTE_LIMIT')
   return active.map(n=>({...n,missing_target:n.target!=='model'&&!Object.hasOwn(parts,n.target)}))
 }
-export function requestEffects(status,prior,revision,undo,restore,changed){
+// Confirmation is structured and scoped. Never infer authorization from note text.
+export function authorization(action,memo,revision){
+  check(action?.approved===true,'APPROVAL_REQUIRED')
+  const decision=memo.find(n=>n.id===action.source_ref&&n.kind==='decision'&&n.target==='model'&&n.revision===revision)
+  check(decision,'NEW_DECISION_REQUIRED')
+  return {approved:true,source_ref:decision.id,decision:decision.text,revision}
+}
+
+export function designLimit(old,data,confirmation,revision){
+  const scope=data.fabrication?.scope
+  const value=scope==='OPEN_CASEWORK'?data.inputs.deflection_limit_mm:
+    scope==='PROFILE_ASSEMBLY'?data.fabrication.deflection_limit_mm:undefined
+  const prior=old?.requirements?.deflection_limit_mm
+  if(prior?.source==='user_requirement'){
+    check(scope===prior.scope&&value!==undefined,'REQUIREMENT_SCOPE_CONFLICT')
+    if(value!==prior.value&&!confirmation)return {blocked:true,prior,proposed:value}
+  }
+  if(value===undefined){
+    check(confirmation===undefined,'NO_DEFLECTION_CHECK')
+    return
+  }
+  const info={scope,field:'deflection_limit_mm',unit:'mm',value,revision}
+  if(confirmation!==undefined){
+    const receipt=authorization(confirmation,data.notes,revision)
+    check(confirmation.value_mm===value,'LIMIT_VALUE_MISMATCH')
+    if(prior)check(confirmation.previous_mm===prior.value,'LIMIT_BASE_MISMATCH')
+    return {...info,...receipt,source:'user_requirement'}
+  }
+  if(prior?.scope===scope&&prior.value===value)return prior
+  return {...info,source:'assumption'}
+}
+
+export function requestEffects(status,prior,revision,undo,restore,changed,chain){
   for(const [id,r] of Object.entries(status)){
     if(r.state!=='completed')continue
     const effect=(state,action)=>({state,revision,action})
     if(r.revision===revision)r.effect=effect('ACTIVE','complete')
     else if(undo===r.revision)r.effect=effect('REVERTED','undo')
-    else if(restore){
+    else if(chain?.at(-1)===r.revision){
+      // Follow the actual inverse, not a coincidental match of dimensions.
+      const known=r.effect?.revision===undo&&r.effect.action==='undo'
+      const state=known&&r.effect.state==='REVERTED'?'ACTIVE':known&&r.effect.state==='ACTIVE'?'REVERTED':'REVIEW_REQUIRED'
+      r.effect=effect(state,'undo')
+    }else if(restore){
       const previous=prior.request_status?.[id]
       const state=previous?.effect?.state??(r.revision>restore?'REVERTED':'REVIEW_REQUIRED')
       r.effect=effect(state,'restore')

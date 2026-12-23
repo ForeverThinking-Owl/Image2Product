@@ -15,7 +15,15 @@
 <h2 data-t="Edit dimensions (mm)|修改尺寸（mm）"></h2><div id="edit"></div>
 <div class="row"><button id="draft" data-t="Preview changes|预览变更"></button><button id="apply" class="primary" disabled data-t="Apply|应用"></button></div>
 <pre id="diff" hidden></pre><h2 data-t="Engineering checks|工程审核"></h2><div id="notes"></div><pre id="issue"></pre>
-<textarea id="request" rows="2" aria-label="Change request"></textarea><button id="share" data-t="Share part and request with agent|共享选件及修改要求给 Agent"></button>
+<textarea id="request" rows="2" aria-label="Change request"></textarea>
+<label><span data-t="Effect on drawing|对本版图纸的影响"></span>
+<select id="deliveryScope">
+<option value="" data-t="Unspecified · clarify if issued|未指定 · 已出图时先核对"></option>
+<option value="pause" data-t="Pause this drawing|暂停使用本版图纸"></option>
+<option value="future" data-t="Future change only|仅供下版考虑"></option>
+<option value="review" data-t="Clarify before use|使用前需澄清"></option>
+</select></label>
+<button id="share" data-t="Share part and request with agent|共享选件及修改要求给 Agent"></button>
 <hr><h2 data-t="Production drawing|生产图纸"></h2><p id="pdfState"></p><div id="actions" class="row"></div></aside></article>
 <section id="pdf" hidden aria-label="PDF"></section></main>
 <script type="importmap" nonce="i2pmap">{"imports":{"three":"./three.module.js"}}</script>

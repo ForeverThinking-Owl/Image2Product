@@ -11,6 +11,7 @@ export async function caseworkTest({dir,start,edit,ok,run,scope,url,post,send,r,
   await continuity({start,run,ok,scope,post,inputs,fabrication,dir})
   console.log('Casework stage: check identity and face gaps')
   await verifyContinuation({start,run,ok,scope,post,r,root,inputs,fabrication})
+  await verifyRevisionBoundary({start,run,ok,scope,post,send,url,inputs,fabrication})
   const setup={method:'panel.analyze',inputs,fabrication,protected:['S01']}
   console.log('Casework stage: drawing review')
   const first=await start(setup)
@@ -274,7 +275,13 @@ async function verifyContinuation({start,run,ok,scope,post,r,root,inputs,fabrica
   assert.deepEqual(state.blockers,rejected.blockers)
   assert.equal(state.pdf,null)
   const old=ok(await r.call('i2p_record',{...scope(a),action:'get',slot:'external_measurement'})).record
-  const revise={changes:{},revise_check:{slot:old.slot,previous_id:old.id,criterion:{...old.criterion,target_mm:250},reason:'Approved revised clearance'}}
+  const approval=id=>({kind:'decision',id,target:'model',text:'Synthetic user approved revised requirement '+id})
+  const revise={changes:{},notes:[approval('clearance250')],revise_check:{approved:true,source_ref:'clearance250',slot:old.slot,previous_id:old.id,criterion:{...old.criterion,target_mm:250},reason:'Approved revised clearance'}}
+  for(const approved of [undefined,false]){
+    const result=await send(a,{request_id:'reject',rebuild:{...revise,revise_check:{...revise.revise_check,approved},preview_only:true}})
+    assert.equal(result.error,'APPROVAL_REQUIRED')
+  }
+  assert.equal((await send(a,{request_id:'missing',rebuild:{...revise,notes:[],preview_only:true}})).error,'NEW_DECISION_REQUIRED')
   const preview=ok(await send(a,{request_id:'revise',rebuild:{...revise,preview_only:true}}))
   const b=ok(await send(a,{request_id:'revise',rebuild:{...revise,preview_sha256:preview.preview_sha256}}))
   const pending=ok(await summary(b))
@@ -292,8 +299,8 @@ async function verifyContinuation({start,run,ok,scope,post,r,root,inputs,fabrica
   assert.equal(issues.length,3)
   assert.deepEqual((await post('state',{project_id:b.project_id})).blockers,issues)
   const rerun=ok(await record(b,'strength',beam)).record
-  const revision={slot:'strength',previous_id:rerun.id,reason:'Synthetic requirement approved',limits:{max_deflection_mm:'3'}}
-  const attempt=(patch,pin={preview_only:true})=>send(b,{request_id:'amend',rebuild:{changes:{},revise_check:{...revision,...patch},...pin}})
+  const revision={slot:'strength',source_ref:'beam3',previous_id:rerun.id,reason:'Synthetic requirement approved',limits:{max_deflection_mm:'3'}}
+  const attempt=(patch,pin={preview_only:true})=>send(b,{request_id:'amend',rebuild:{changes:{},notes:[approval('beam3')],revise_check:{...revision,...patch},...pin}})
   assert.equal((await attempt({})).error,'LIMIT_APPROVAL_REQUIRED')
   assert.equal((await attempt({approved:true,limits:{total_load_N:'1'}})).error,'INVALID_LIMIT_CHANGE')
   assert.equal((await attempt({approved:true,previous_id:failed.id})).error,'INVALID_CHECK_REVISION')
@@ -313,4 +320,70 @@ async function verifyContinuation({start,run,ok,scope,post,r,root,inputs,fabrica
   assert.equal((await record(c,'strength',{...relaxed,previous_id:updated.id})).error,'SLOT_CONFLICT')
   console.log(JSON.stringify({approved:ok(await summary(c)).check_change,rerun:updated.assessment,stale:ref}))
   console.log(JSON.stringify({gap:span.assessment,required:pending.required_slots,revision:b.revision,remaining:issues.length}))
+}
+
+// Boundaries for confirmed limits
+async function verifyRevisionBoundary({start,run,ok,scope,post,send,url,inputs,fabrication}){
+  const decision=id=>({id,target:'model',kind:'decision',text:'Synthetic customer decision '+id})
+  const consent=(source_ref,value_mm,previous_mm)=>({approved:true,source_ref,value_mm,previous_mm})
+  const summary=async v=>ok(await run({project_id:v.project_id,reply:'summary'}))
+  const change=async(v,request_id,rebuild)=>{
+    const base={...scope(v),request_id}
+    const plan=ok(await run({...base,rebuild:{...rebuild,preview_only:true}}))
+    assert.deepEqual(plan.blockers,[])
+    return {...base,rebuild:{...rebuild,preview_sha256:plan.preview_sha256}}
+  }
+  const v=await start({method:'panel.analyze',inputs:{...inputs,deflection_limit_mm:.8},fabrication,
+    notes:[decision('initial08')],confirm_limit:consent('initial08',.8)})
+  const changes={width_mm:900,deflection_limit_mm:3}
+  for(const body of [{changes},{changes:{deflection_limit_mm:3}},{inputs:{...inputs,width_mm:900}}]){
+    const base={...scope(v),request_id:'denied'}
+    const plan=ok(await run({...base,rebuild:{...body,preview_only:true}}))
+    assert(plan.blockers.some(b=>b.metric==='LIMIT_APPROVAL_REQUIRED'))
+    assert.equal((await run({...base,rebuild:body})).error,'LIMIT_APPROVAL_REQUIRED')
+  }
+  assert.deepEqual(scope(await summary(v)),scope(v))
+  const approved={changes,notes:[decision('accept3')],confirm_limit:consent('accept3',3,.8)}
+  const apply=await change(v,'reviseLimit',approved)
+  assert.equal((await run({...apply,rebuild:{...apply.rebuild,changes:{...changes,width_mm:895}}})).error,'PREVIEW_CHANGED')
+  const w=ok(await run(apply))
+  assert.equal(ok(await run(apply)).replayed_revision,2)
+  assert.equal((await summary(w)).requirements.deflection_limit_mm.source_ref,'accept3')
+  const span=900-36+.2,force=45+span*300.2*18.2*680*9.80665/1e9
+  const expected=5*force*span**3/(384*4200*299.8*17.8**3/12)
+  const beam=JSON.parse(readFileSync(w.source)).assembly.boards.find(b=>b.id==='H03').beam
+  assert(Math.abs(expected-beam.deflection)<1e-9&&expected>.8&&expected<3)
+  const issue=async v=>{
+    const p=ok(await post('prepare',scope(v)))
+    const key=[v.project_id,v.revision,v.revision_sha256,p.ticket,p.sha256].join('/')
+    const confirm={...scope(v),request_id:'approve'+v.revision,handoff:{action:'confirm',ticket:p.ticket,sha256:p.sha256,approved:true}}
+    assert.equal((await fetch(url+'preview/'+key)).status,200)
+    ok(await post('confirm',confirm))
+    const download=()=>fetch(url+'download/'+key).then(x=>x.status)
+    assert.equal(await download(),200)
+    return {confirm,ticket:p.ticket,sha256:p.sha256,download}
+  }
+  const first=await issue(w)
+  const {id}=await post('share',{...scope(w),selection:{mesh:'S01',request:'Pause for a new check',delivery:'pause'}})
+  assert.equal(await first.download(),409)
+  assert.equal((await send('confirm',first.confirm)).status,409)
+  const update={id,state:'withdrawn',reason:'Synthetic recheck completed'}
+  assert.equal((await run({...scope(w),request_id:'unsafe',rebuild:{changes:{},request_updates:[update],preview_only:true}})).error,'APPROVAL_REQUIRED')
+  const x=ok(await run(await change(w,'clearHold',{changes:{load_N:44},notes:[decision('rechecked')],
+    request_updates:[{...update,approved:true,source_ref:'rechecked'}]})))
+  assert.equal((await summary(x)).delivery.state,'CLEAR')
+  const fresh=await issue(x)
+  assert.notEqual(first.ticket,fresh.ticket)
+  assert.notEqual(first.sha256,fresh.sha256)
+  assert.equal(await first.download(),409)
+  console.log(JSON.stringify({project:w.project_id,expected,first:first.sha256,fresh:fresh.sha256,scope:scope(x)}))
+  const req=await post('share',{...scope(x),selection:{mesh:'H03',request:'Change width',delivery:'future'}})
+  const y=ok(await run(await change(x,'changeWidth',{changes:{width_mm:800},request_updates:[{id:req.id,state:'completed',reason:'Width updated'}]})))
+  const z=ok(await run(await change(y,'undoWidth',{undo_revision:y.revision})))
+  assert.equal((await summary(z)).request_status[req.id].effect.state,'REVERTED')
+  const again=ok(await run(await change(z,'redoWidth',{undo_revision:z.revision})))
+  const current=await summary(again)
+  assert.equal(current.request_status[req.id].effect.state,'ACTIVE')
+  assert.equal(current.dimensions_mm[0],800)
+  assert.equal(current.requirements.deflection_limit_mm.source_ref,'accept3')
 }
