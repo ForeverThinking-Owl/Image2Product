@@ -26,6 +26,7 @@
     ]
   },
   "scripts": {
+    "check:offline": "node scripts/check-offline.mjs",
     "check:native": "node scripts/check-native.mjs",
     "check:solids": "node scripts/check-solids.mjs",
     "check:pdf": "node scripts/check-pdf.mjs",

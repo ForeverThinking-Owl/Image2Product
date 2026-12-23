@@ -58,6 +58,16 @@ function totals(rows){
 const recovery=r=>r.free_area_mm2?r.candidate_remnant_area_mm2/r.free_area_mm2:0
 
 // Reconstruct all cut rectangles from the untouched stock, independent of planner coordinates.
+// Preserve low-order area terms across offcuts before subtracting from the tree total.
+function remnantArea(rows){
+  let sum=0,error=0
+  for(const {u_mm,v_mm} of rows){
+    const a=u_mm*v_mm,next=sum+a
+    error+=Math.abs(sum)>=Math.abs(a)?(sum-next)+a:(a-next)+sum
+    sum=next
+  }
+  return sum+error
+}
 function replay({options,pieces,priced,currency_code},sheets){
   const ids=new Set(),found=new Map(),stats=new Map(),usage=new Map(),cuts=[],remnants=[]
   let count=0,newSheets=0,cost=0n
@@ -135,6 +145,7 @@ function replay({options,pieces,priced,currency_code},sheets){
     return {material_id,thickness_mm,...totals(rows),sheets:rows.reduce((s,r)=>s+r.sheets_used,0),...(priced?{total_cost:price(total)}:{})}
   }).sort((a,b)=>a.material_id===b.material_id?a.thickness_mm-b.thickness_mm:a.material_id<b.material_id?-1:1)
   const t=totals(metrics)
+  t.candidate_remnant_area_mm2=remnantArea(remnants)
   const report={ok:true,pieces:pieces.size,sheets:sheets.length,new_stock_sheets:newSheets,remnant_sheets_used:sheets.length-newSheets,
     cut_count:cuts.length,...(priced?{currency_code,total_material_cost:price(cost)}:{}),
     raw_stock_area_mm2:t.raw_area_mm2,usable_stock_area_mm2:t.usable_area_mm2,part_area_mm2:t.part_area_mm2,
