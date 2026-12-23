@@ -1,0 +1,127 @@
+import {implemented,dispatch} from './dispatch.mjs'
+import {createHash,randomUUID} from 'node:crypto'
+import {lstat,open,mkdir,mkdtemp,rename,rm,writeFile} from 'node:fs/promises'
+import {join} from 'node:path'
+import {requireValue as check} from './dimensions.mjs'
+
+const hash=data=>createHash('sha256').update(data).digest('hex')
+const canonical=v=>JSON.stringify(v,Array.isArray(v)?undefined:Object.keys(v).sort())
+const schema='i2p-open/1'
+const folders=['design','assets','outputs']
+const meta='.image2project'
+const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
+const identity=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v)
+
+async function stat(path){
+  try{return await lstat(path)}catch(e){if(e.code!=='ENOENT')throw e}
+}
+async function directory(path){
+  check((await stat(path))?.isDirectory(),'INVALID_PROJECT_DIRECTORY')
+  return path
+}
+async function read(file,limit,pin){
+  const info=await stat(file)
+  check(info?.isFile()&&info.nlink===1&&info.size<=limit,'INVALID_PROJECT_FILE')
+  const h=await open(file,'r')
+  try{
+    const opened=await h.stat()
+    check(opened.ino===info.ino&&opened.dev===info.dev&&opened.size===info.size,'PROJECT_FILE_CHANGED')
+    const bytes=await h.readFile()
+    check(bytes.length===info.size&&(!pin||hash(bytes)===pin),'PROJECT_DIGEST_MISMATCH')
+    return bytes
+  }finally{await h.close()}
+}
+const decode=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+export async function readHead(root,id){
+  check(identity(id),'INVALID_PROJECT_ID')
+  const folder=await directory(join(root,id))
+  const base=await directory(join(folder,meta))
+  const raw=await read(join(base,'project.json'),65536)
+  const doc=decode(raw)
+  check(doc.schema===schema&&doc.project_id===id&&Number.isInteger(doc.revision)&&doc.revision>=0&&doc.revision<=1000&&
+    typeof doc.brief==='string'&&(doc.revision?digest(doc.head):doc.head===null),'INVALID_PROJECT')
+  return {doc,base,folder,raw}
+}
+
+// Compare original manifest bytes before parsing. Re-encoding can change decimal formatting.
+export async function readHistory(head){
+  const {base,doc}=head
+  const history=await directory(join(base,'history'))
+  const rows=[]
+  let pin=doc.head
+  for(let i=doc.revision;i>0;i--){
+    check(digest(pin),'INVALID_HISTORY_DIGEST')
+    const dir=await directory(join(history,pin))
+    const bytes=await read(join(dir,'manifest.json'),512*1024,pin)
+    const row=decode(bytes)
+    check(row.revision===i&&row.project_id===doc.project_id&&digest(row.preview_sha256),'INVALID_OPEN_HISTORY')
+    rows.push({dir,pin,row})
+    pin=row.previous
+  }
+  check(pin===null,'INVALID_OPEN_HISTORY')
+  return rows
+}
+async function create(root,id,args){
+  const final=join(root,id)
+  const doc={schema,project_id:id,brief:args.brief,created:new Date().toISOString(),
+    start_sha256:hash(canonical(args)),revision:0,head:null}
+  if(!await stat(final)){
+    const stage=await mkdtemp(join(root,'.create-'))
+    let published=false
+    try{
+      for(const name of [...folders,meta,join(meta,'history')])await mkdir(join(stage,name),{mode:0o700})
+      await writeFile(join(stage,meta,'project.json'),canonical(doc),{flag:'wx',mode:0o600,flush:true})
+      try{await rename(stage,final);published=true}
+      catch(e){if(!await stat(final))throw e}
+    }finally{if(!published)await rm(stage,{recursive:true,force:true})}
+  }
+  const head=await readHead(root,id)
+  check(head.doc.start_sha256===doc.start_sha256,'REQUEST_ID_CONFLICT')
+  return head
+}
+export async function openRequest(root,start,args){
+  const marker=await read(join(await directory(root),'.image2project-journal'),64)
+  check(marker.equals(Buffer.from('Image2Project/1\n')),'INVALID_PROJECT_STORE')
+  if(!start&&args.project_id==='environment'&&Object.keys(args).length===1){
+    const probe=await mkdtemp(join(root,'.probe-'))
+    try{await writeFile(join(probe,'probe'),'ok',{flag:'wx',mode:0o600})}
+    finally{await rm(probe,{recursive:true,force:true})}
+    const methods=dispatch('i2p_discover',{}).methods.map(r=>r.method)
+    const pending=methods.filter(k=>!implemented.includes(k))
+    return {ok:true,execution:'local',schema_version:'i2p-project-environment/1.1',node:process.version,
+      storage:'local',workspace_writable:true,engineering:'local',production_release:'NONE',
+      calculation:{mode:'local',status:pending.length?'PARTIAL':'READY',native_methods:implemented,
+        pending_native:pending,scope:'STANDALONE_COMPUTE_ONLY'},
+      cad:{status:'NOT_PROBED',native_available:false},production_pdf:{status:'NOT_RELEASED'}}
+  }
+  let head
+  if(start){
+    check(Object.keys(args).every(k=>['brief','request_id'].includes(k))&&args.brief.trim()&&args.brief.isWellFormed(),'START_REQUIRES_BRIEF_ONLY')
+    const token=args.request_id
+    check(token===undefined||token.trim()&&token.isWellFormed(),'INVALID_REQUEST_ID')
+    const id=token?hash(canonical([schema,token])).slice(0,32):randomUUID().replaceAll('-','')
+    head=await create(root,id,args)
+  }else{
+    if(!identity(args.project_id)||!Object.keys(args).every(k=>['project_id','expected_revision','expected_revision_sha256','reply','request_id'].includes(k))||
+      !['','resume','history'].includes((args.reply??'').trim().toLowerCase()))return null
+    const folder=join(root,args.project_id)
+    if(!(await stat(folder))?.isDirectory()||!await stat(join(folder,meta)))return null
+    head=await readHead(root,args.project_id)
+  }
+  const {doc,folder}=head
+  if(doc.revision){
+    await readHistory(head)
+    return null
+  }
+  check(args.expected_revision===undefined||args.expected_revision===0,'STALE_REVISION')
+  check(args.expected_revision_sha256===undefined||args.expected_revision_sha256==='','REVISION_MISMATCH')
+  const result={ok:true,execution:'local',project_id:doc.project_id,revision:0,revision_sha256:null,brief:doc.brief,
+    created:doc.created,selection:{label:[...doc.brief].slice(0,80).join('')},review_state:'AWAITING_MODEL',
+    design_state:'AWAITING_MODEL',engineering_status:'NOT_EVALUATED',production_release:'NONE',folder,
+    guide:{resume:{project_id:doc.project_id,expected_revision:0,expected_revision_sha256:''}},
+    instruction:'Use host tools to design. Save opaque sources in design and GLB (metres), STL or triangulated OBJ in outputs. Submit guide.resume, a fresh request_id and design_result with relative paths, or a rebuild recipe. Inspect the actual model before review.'}
+  for(const k of folders)result[k]=await directory(join(folder,k))
+  if(args.reply?.trim().toLowerCase()==='history')result.history=[]
+  if(doc.imported_from)result.imported_from=doc.imported_from
+  return result
+}

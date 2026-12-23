@@ -154,7 +154,7 @@ async function folder(dir){
   if(!(await fs.lstat(marker)).isFile()||await fs.readFile(marker,'utf8')!=='Image2Project/1\n')throw Error('Invalid workspace')
 }
 
-async function prepareWorkspace({home,dir,runs,runtime,config,resources,knowledge}){
+export async function prepareWorkspace({home,dir,runs,runtime,config,resources,knowledge}){
   await fs.mkdir(home,{recursive:true,mode:0o700})
   if(!(await fs.lstat(home)).isDirectory())throw Error('Use a dedicated installation directory')
   await folder(dir)

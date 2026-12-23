@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto'
 
 export const desktop=JSON.parse(await fs.readFile(new URL('../skills/image2project/scripts/desktop.lock.json',import.meta.url)))
 const local = [
+  'native/store.mjs','native/compute-worker.mjs','native/execute.mjs','native/dispatch.mjs','native/dimensions.mjs','native/spatial.mjs','native/assembly.mjs','native/structure.mjs','native/nesting.mjs','native/layout.mjs','native/mechanics.mjs','native/catalog.json','native/workspace-search.json',
   'image2project.py','toolbox.py','tool_examples.json','engineering_tools.py','production_design.py','profile_design.py','profile_documents.py','design_rebuild.py','design_checks.py','model_views.py','delivery_check.py','handoff.py','project_archive.py','process_checks.py','fit_review.py','revision_review.py',
   'assembly_fit.py','assembly_views.py','visual_raster.py','visual_review.py','brief.py','brief_constraints.py','cad_checks.py','cad_tools.py','calculation_view.py',
   'candidate_geometry.py','candidates.py','client-digest.mjs',

@@ -4,8 +4,8 @@ import {writeFile,mkdir} from 'node:fs/promises'
 import {join} from 'node:path'
 import {createCanvas} from '@napi-rs/canvas'
 import {getDocument,OPS} from 'pdfjs-dist/legacy/build/pdf.mjs'
-import {proofSheets} from '../skills/image2project/scripts/native/sheet.mjs'
-import {inspectSolids} from '../skills/image2project/scripts/native/solid.mjs'
+import {proofSheets} from './validation/sheet.mjs'
+import {inspectSolids} from './validation/solid.mjs'
 
 const part={profile:{type:'box'},id:'P03',origin_mm:[0,0,0],size_mm:[100,80,18],thicknessTolerance:.2,
   holes:[20,80].map((x,i)=>({id:'H0'+(i+1),face:'A',x,y:20,diameter:6,depth:10,tolerance:.1,through:false,

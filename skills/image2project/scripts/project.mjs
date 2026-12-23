@@ -1,4 +1,6 @@
 // One desktop entry point for stdio, native hosts, the CLI and the loopback viewer.
+import {openRequest} from './native/store.mjs'
+import {execute} from './native/execute.mjs'
 import {execFile} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {pythonCandidates} from './local.mjs'
@@ -67,6 +69,9 @@ export async function engineeringCall(env,paths,tool,args,signal){
   try{
     const input=JSON.stringify({tool,args})
     if(Buffer.byteLength(input)>MiB)return failure('INPUT_LIMIT')
+    if(signal?.aborted)return failure('CANCELLED')
+    const result=await execute(tool,args,signal)
+    if(result)return result
     return await desktop(env,paths,input,signal,true)
   }catch{return failure(signal?.aborted?'CANCELLED':'ENGINEERING_EXECUTION_FAILED')}
 }
@@ -86,6 +91,13 @@ export async function project(env,paths,name,args,signal){
     if(search!==undefined&&(start||args.project_id!=='recent'||typeof search!=='string'||search.length>120))return failure('SEARCH_REQUIRES_RECENT')
     if(Buffer.byteLength(JSON.stringify(args))>MiB)return failure('INPUT_LIMIT')
     if(!validInput(tool,wire,start?[]:["source_sha256","visual_check","observation_id","recheck_notes","review_stage","host_review","correction_scope","concepts","concept_draft","construction","construction_edit"]))return failure('ENGINEERING_ARGUMENTS_REQUIRED')
+    if(signal?.aborted)return failure('CANCELLED')
+    try{
+      const native=await openRequest(paths.runs,start,args)
+      if(native)return native
+    }catch(error){
+      return failure(/^[A-Z0-9_]+$/.test(error.message)?error.message:'INVALID_OPEN_PROJECT')
+    }
     const response=await desktop(env,paths,JSON.stringify({start,args,node:process.version}),signal)
     return {execution:'local',...response}
   }catch(error){

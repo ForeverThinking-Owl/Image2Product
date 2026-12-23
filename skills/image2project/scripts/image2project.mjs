@@ -65,7 +65,7 @@ async function main() {
     await runtime.ready
     return
   }
-  if (command === 'tools') { print({ version: runtime.version, runs_root: runtime.runsRoot, workspace: runtime.workspaceRoot, index: runtime.initial.index, tools: runtime.list() }); return }
+  if (command === 'tools') { print({ version: runtime.version, runs_root: runtime.runsRoot, workspace: runtime.workspaceRoot, tools: runtime.list() }); return }
   let name, args = {}
   if (command === 'doctor' && rest.length === 0) { name='i2p_project_continue'; args={project_id:'environment'} }
   else if ((command === 'call'||command==='project') && rest.length) {

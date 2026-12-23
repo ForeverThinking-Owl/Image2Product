@@ -26,6 +26,7 @@
     ]
   },
   "scripts": {
+    "check:native": "node scripts/check-native.mjs",
     "check:solids": "node scripts/check-solids.mjs",
     "check:pdf": "node scripts/check-pdf.mjs",
     "build:channels": "python3 -IB scripts/channel-previews.py",

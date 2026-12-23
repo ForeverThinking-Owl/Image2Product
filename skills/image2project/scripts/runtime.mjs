@@ -1,6 +1,6 @@
 // Extend the desktop project tool schemas with desktop-only project actions.
 import {fileURLToPath} from 'node:url'
-import {localPaths,refresh,workspaceAccess,fieldTool,capture,observer} from './local.mjs'
+import {localPaths,prepareWorkspace,refresh,workspaceAccess,fieldTool,capture,observer} from './local.mjs'
 import {tools,project,engineeringCall} from './project.mjs'
 export const pluginVersion='0.73.0-rc.1'
 export function pluginEnv(env=process.env){return {...env,I2P_PROJECT_ONLY:'1',I2P_PROJECT_GUIDED:'1'}}
@@ -381,21 +381,24 @@ export async function createRuntime(options={}){
   const root=fileURLToPath(new URL('.',import.meta.url))
   const workspace=(open=false)=>refresh(paths,root,env.I2P_PYTHON,env.I2P_LOCAL_WEB,open)
   const list=()=>desktopTools().filter(t=>!options.softwareOnly||t.name!==fieldTool.name)
-  // MCP discovery must not wait for Python to index a large workspace.
+  // Registration and independent calculations do not open a workspace.
   const observe=observer(config,options.native||(options.stdio&&env.I2P_CONNECTOR))
-  const ready=options.probe?null:workspace()
-  if(options.stdio&&ready)ready.catch(error=>process.stderr.write('Image2Project workspace: '+error.message+'\n'))
-  const initial=options.stdio?null:await ready
+  const ready=Promise.resolve()
+  let opened=false,storage
+  async function ensureStore(){
+    storage??=prepareWorkspace(paths).catch(error=>{storage=null;throw error})
+    await storage
+  }
   const note=async stage=>{
     if(!observe)return
     try{await ready;await observe(stage)}catch{ /* Tool calls surface startup failures. */ }
   }
   async function call(name,args,signal){
     if(name==='i2p_discover'||name==='i2p_compute')return engineeringCall(env,null,name,args,signal)
-    if(options.stdio)await ready
+    await ensureStore()
     if(name==='i2p_record'||name==='i2p_artifact'){
       const result=await engineeringCall(env,paths,name,args,signal)
-      if(result.ok&&name==='i2p_record'&&args.action==='save'&&!options.probe)
+      if(opened&&result.ok&&name==='i2p_record'&&args.action==='save'&&!options.probe)
         result.workspace=await workspace().catch(()=>({available:false}))
       return result
     }
@@ -415,6 +418,7 @@ export async function createRuntime(options={}){
     if(name==='i2p_project_continue'&&args?.project_id==='workspace'){
       if(options.softwareOnly||Object.keys(args).length!==1)return {ok:false,error:'WORKSPACE_ONLY'}
       const view=await workspace()
+      opened=true
       view.access=await workspaceAccess(view)
       await note('workspace')
       return {ok:true,execution:'local',version:pluginVersion,workspace:view}
@@ -423,11 +427,11 @@ export async function createRuntime(options={}){
       ?await capture(knowledge,root,env.I2P_PYTHON,args,signal)
       :await project(env,paths,name,args,signal)
     // A committed operation must not look retryable if only the subsequent refresh failed.
-    if(result.ok&&!options.probe)result.workspace=await workspace().catch(error=>({available:false,error:error.message}))
+    if(opened&&result.ok&&!options.probe)result.workspace=await workspace().catch(error=>({available:false,error:error.message}))
     if(!options.softwareOnly&&name==='i2p_project_continue'&&/^[a-f0-9]{32}$/.test(args?.project_id)&&args.reply!=='resume')
       result.recover={project_id:args.project_id,reply:'resume'}
     return result
   }
-  return {paths,home,note,ready,desktop:!options.softwareOnly,runsRoot:runs,workspaceRoot:dir,workspace,initial,list,call,version:pluginVersion,
+  return {paths,home,note,ready,desktop:!options.softwareOnly,runsRoot:runs,workspaceRoot:dir,workspace,list,call,version:pluginVersion,
     check:async()=>({...await call('i2p_project_continue',{project_id:'environment'}),tools:list().map(t=>t.name),version:pluginVersion})}
 }
