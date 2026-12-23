@@ -1,14 +1,16 @@
-# Image2Project desktop setup
+# Image2Product desktop setup
 
 Verify the archive SHA-256 against the delivery receipt and extract the complete ZIP. Windows x64 users can start with Install.cmd below. For manual installation on any platform, use Node.js 20+ and Python 3.10+ with SQLite. Automated Codex configuration uses Python 3.11+ for TOML validation.
 
 The Windows x64 full kit includes CAD and drawing dependencies. For other systems and manual installs, set I2P_CAD_PYTHON to a trusted interpreter with CadQuery, ReportLab and ezdxf before connecting the host. The connector reports solids and drawings separately. Check both in a fresh session.
 
+Image2Product is the product name. This candidate retains the original package names, host identifiers and storage paths. Keep the existing workspace and connection when the installed label reads Image2Project.
+
 ## Windows x64 preview
 
 1. Download the Windows x64 ZIP. Select Extract All to a short local folder, then open Install.cmd. Keep the offline folder alongside the launcher. The full kit requires no development tools, downloads or administrator installation. Reserve at least 3 GiB of free system disk space in addition to the download.
 2. Press Y to prepare the workspace and CAD components. Wait for the solid-volume check. Choose 0 for a local workspace or choose one application to authorize a connection. Keep the client's own approval prompts enabled.
-3. Reopen the client and ask it to open Image2Project. Ask it to check solids and drawing support and generate a small review design. The model provider may require a network connection even when the engineering tools run offline. No automatic production release is granted.
+3. Reopen the client and ask it to open Image2Product. Ask it to check solids and drawing support and generate a small review design. The model provider may require a network connection even when the engineering tools run offline. No automatic production release is granted.
 4. To add a second client, repeat setup and choose that client. Keep your project folder. Repeating setup verifies and reuses the installed runtime. Existing alpha.2 users should connect each host to the new build. Close applications before switching builds.
 
 For a full offline kit, double-click Check-CAD.cmd after installation. It checks the installed engine and this kit in a temporary workspace. Look for PASS and the latest successful receipt in %LOCALAPPDATA%/Image2Project/CAD-check.json. An older receipt remains on failure. No host configuration or project data is required.
@@ -21,7 +23,7 @@ For maintainers, run npm run build then python scripts/windows-bundle.py --verif
 
 ## One-click setup
 
-Use the Windows x64 preview above or run Install.command on macOS with Node 20+ and Python 3.11+ installed. On Linux run `sh Install.command`. Choose the **application** in which you want Image2Project to appear. An asterisk indicates an existing profile directory. Selecting a host authorizes one profile update. Choose 0 to install locally without editing a host.
+Use the Windows x64 preview above or run Install.command on macOS with Node 20+ and Python 3.11+ installed. On Linux run `sh Install.command`. Choose the **application** in which you want Image2Product to appear. An asterisk indicates an existing profile directory. Selecting a host authorizes one profile update. Choose 0 to install locally without editing a host.
 
 | Application | Installer ID | First use |
 | --- | --- | --- |

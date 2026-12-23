@@ -1,6 +1,6 @@
 # Collaborative design review
 
-The local desktop combines three independent contributions for one immutable design revision. The host interprets the brief, proposes a design and evaluates use and risks. Image2Project owns workflow, completeness, revision binding and presentation. The local calculation layer supplies reproducible calculations and check results. Digital review never certifies a physical product.
+The local desktop combines three independent contributions for one immutable design revision. The host interprets the brief, proposes a design and evaluates use and risks. Image2Product owns workflow, completeness, revision binding and presentation. The local calculation layer supplies reproducible calculations and check results. Digital review never certifies a physical product.
 
 [Scoped edits](#scoped-edits)
 

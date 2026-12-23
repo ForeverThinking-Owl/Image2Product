@@ -6,7 +6,7 @@ Use Node 20+ and Python 3.10+ with SQLite. Build with the pinned Three.js packag
 
 After host approval and any required reload, call i2p_project_continue with project_id workspace. Explain workspace.access in the user’s language and show workspace.index as the offline fallback. Calling environment separately verifies workspace writes, evaluates the shelf-beam algorithm and probes a local test solid. This is a local test. A successful installer test cannot confirm registration in the current host session.
 
-Use project_id recent with optional search to find a name, label or ID. Review the selection, then pass guide.resume unchanged when editing. Changes require the current expected_revision. Keep request_id stable when retrying. Image2Project manages project identity, coordinates the host review and records the calculation identity with each revision. The local engine supplies reproducible checks. Only the user can approve the displayed design.
+Use project_id recent with optional search to find a name, label or ID. Review the selection, then pass guide.resume unchanged when editing. Changes require the current expected_revision. Keep request_id stable when retrying. Image2Product manages project identity, coordinates the host review and records the calculation identity with each revision. The local engine supplies reproducible checks. Only the user can approve the displayed design.
 
 ## Optional CAD
 

@@ -1,4 +1,6 @@
-# Local desktop workspace
+# Image2Product workspace
+
+Start in your agent’s chat with a photo or a description of what you want to make. The agent proposes the construction and uses its available modeling tools. Use the workspace to inspect geometry, compare revisions and return a precise change request to the same conversation. For a maker review, ask the agent to regenerate the affected documents and identify unverified dimensions, material properties and process limits.
 
 Use the installed desktop plugin or run the distributed installer with Node 20 or later.
 
@@ -19,7 +21,7 @@ Select **Chinese** or **English** at the top of the workspace or a project page.
 
 ## Open designs
 
-Start with i2p_project_start and {"brief":"Design a reading lamp","request_id":"lamp-01"}. The response includes project_id, revision 0 and the local design, assets and outputs directories. The host may use any authorized modeling tool or write its own program. Keep editable sources under design, supporting references under assets and the display model under outputs. Image2Project never runs those files.
+Start with i2p_project_start and {"brief":"Design a reading lamp","request_id":"lamp-01"}. The response includes project_id, revision 0 and the local design, assets and outputs directories. The host may use any authorized modeling tool or write its own program. Keep editable sources under design, supporting references under assets and the display model under outputs. Image2Product never runs those files.
 
 Call i2p_project_continue with the fields returned in guide.resume and a fresh request_id. Add design_result as in this example.
 
@@ -104,6 +106,14 @@ The drawing code alone denotes a local XY setup viewed from +Z. Z depth can be a
 See stock.csv and the matching -blank.dxf. The two remaining local axes in XYZ order form U and V. Thickness runs from min to max. For Y thickness, U cross V points toward negative Y. geometry.json records both bases, origins, normal sign, operations in world and blank coordinates and flip convention. An envelope flagged for review is a conservative rectangle. Z faces always refer to the setup. End drills stay off the blank DXF. No machine toolpath is certified.
 
 Plan for 16 local operations per part including generated joints. For dowels include position_error_mm as two radial error bounds and preinstall with part and exposed_mm measured from the selected end after nominal engagement. Check the derived exposure in connections.csv. Removing or replacing a joint on rebuild requires a new intent.reason. Repeat assembly and load checks afterwards.
+
+### Keep later decisions when undoing an edit
+
+Consider a bookcase with two full-height sides. The user narrows it to 900 mm, moves one shelf up 20 mm and then reports a measured side thickness of 17.6 mm. “Put the shelf back” preserves both the 900 mm width and the measured thickness. Resume the latest revision and use history to recover the original shelf position. Edit that position in the current source. A request to restore an entire earlier version has a different scope.
+
+With the horizontal boards between the sides and no rebates or allowances, the clear span changes from 900 − 2 × 18 = 864 mm to 900 − 2 × 17.6 = 864.8 mm. Moving the shelf back must preserve that revised span. Check the actual joint detail before deriving a cut length. Measure the two openings again and verify hole locations on both mating faces. Compare the drawing IDs, quantities and assembly steps with the current model.
+
+On a fresh chat, locate the saved project and read the latest guide.resume. Carry forward the current source and confirmed requirements. Reacquire picks for each revision. If two people have edited the same project, inspect the newer revision before reapplying a requested change. Tell the maker which prior files to set aside.
 
 ### Rebuild a revision
 

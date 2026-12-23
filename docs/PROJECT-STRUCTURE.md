@@ -22,7 +22,6 @@ The optional field note action has no project authority. See [runtime dispatch](
 
 All new project starts use open_design.py. toolbox.py shares local calculations with the Python SDK, CLI and MCP. engineering_tools.py handles projection of saved measurements, evidence and explicit artifact requests. production_design.py reuses panel placement, CAD verification, drawings and process schedules. A record links model identity and assumptions. Authority for an actual delivery or production remains separate.
 
-
 For open designs, project.py dispatches directly to open_design.py before entering the structured session. A per-project lock guards the expected revision. Each capture stages the declared files, generated viewer and manifest together, then advances .image2project/project.json atomically. open_mesh.py reads static geometry. mesh_scene.py and mesh-scene.js supply the shared mesh buffer and WebGL controls for open and engineering views. mesh-observe.js projects and selects visible surfaces. Open designs use the same mesh_observation.py routines for local Web and MCP measurements on hash-checked snapshots. The host owns source edits and regeneration.
 
 The historical panel journal below uses [local engineering calculations](#local-calculations). See [service boundaries](INDUSTRIAL-PLUGIN-ARCHITECTURE.md#service-boundaries).
@@ -94,7 +93,7 @@ The Windows x64 full kit selects a managed Python with CadQuery 2.7.0, ReportLab
 
 ### Candidate studies
 
-Use the existing project actions and [host instructions](../skills/image2project/SKILL.md#reference-inventory-and-draft-authority). `desktop_command.py` validates one action at a time. `candidates.py` binds each candidate to its generator and revision. Each support search uses one local implementation and reuses equal beam and sizing inputs within the search. Grid replay starts a fresh study. Every layout still gets a separate geometry check. A search winner is a recommendation. Only an eligible, replayed panel study can supply `concept_draft`. With a host construction active, horizontal support searches are comparative only.
+Use the existing project actions and [host instructions](../skills/image2project/SKILL.md#design-from-a-short-request). `desktop_command.py` validates one action at a time. `candidates.py` binds each candidate to its generator and revision. Each support search uses one local implementation and reuses equal beam and sizing inputs within the search. Grid replay starts a fresh study. Every layout still gets a separate geometry check. A search winner is a recommendation. Only an eligible, replayed panel study can supply `concept_draft`. With a host construction active, horizontal support searches are comparative only.
 
 - `concepts.py` searches and ranks support alternatives. `construction.py` stores the host's route choices, proposed stock, interfaces and process sequence. The journal stores each construction specification once. Rebuild projections from that revision's specification and Product IR and check the digest before use.
 - `design_target.py` resolves features, parts, connections and operations. `proposal.part_ids` identifies declared design intent. Only actual engineering links can support review. A study stays draft-only while engineering binding is pending.
@@ -176,16 +175,21 @@ The plugin owns transitions in `desktop_flow.py` and publication in `desktop_del
 
 ## Development baseline
 
-Before the first MVP release, both repositories use `main` only. The desktop builds and starts independently of the website. A matching product version cannot establish binary identity.
+Commit MVP work to `main` in Image2Product, Image2Product-Cloud and [Image2Product-Releases](https://github.com/ForeverThinking-Owl/Image2Product-Releases). Local Codex handles implementation and testing. Cloud review covers research, evidence, documentation and website content. The desktop builds and starts independently of the website. A matching product version cannot establish binary identity.
 
 | Checkout | Source of truth | Read-only check from the checkout root |
 | --- | --- | --- |
-| Image2Project | VERSION, RELEASE.json, host manifests and skills/image2project/scripts/desktop.lock.json | `npm run version:check` and `node scripts/sync-dsh-skill.mjs --check` |
-| Image2Project-Cloud (website) | package.json and the field release inventory | `python3 -IB ops/release.py check` |
+| Image2Product | VERSION, RELEASE.json, host manifests and skills/image2project/scripts/desktop.lock.json | `npm run version:check` and `node scripts/sync-dsh-skill.mjs --check` |
+| Image2Product-Cloud (website) | package.json and the field release inventory | `python3 -IB ops/release.py check` |
 
 Desktop identity comes from `desktop.lock.json`, the locally computed implementation digest and the method versions. The current evidence format is `i2p-local-evidence/1`. Earlier evidence is read only in its original revision. Desktop compatibility is checked locally.
 
 Use the build manifest and installer digest to identify a desktop build. A source checkout, a verified candidate and a host's active installation can differ. Changing the checkout never authorizes changing a running host, project or service.
+
+## Rename review for local Codex
+
+- Review the names shown in the host manifests, shared Skill, workspace and exported files. The native DSH instructions are generated from the shared Skill, workflow and the heading in `scripts/sync-dsh-skill.mjs`. Keep those sources and the generated copy in sync.
+- Preserve the ability to reopen a project created before the rename. Check the existing host registration, workspace location, project ID and latest revision before and after an upgrade. Verify that a new chat can resume the same design without duplicating the connection or starting a new store.
 
 ## Desktop build
 
