@@ -154,7 +154,7 @@ Use `i2p_discover` and `i2p_compute` without creating a project. The SDK support
 
 ## Who does what
 
-The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. The plugin includes [17 local engineering methods](docs/PROJECT-STRUCTURE.md#local-calculations) and their knowledge entries. All layouts come from explicit inputs. The Windows x64 kit includes CadQuery for [solid CAD operations](docs/PROJECT-STRUCTURE.md#local-solid-workers). Manual installations need a compatible Python environment. The desktop owns the journal, review orchestration and delivery packaging.
+The **host agent and Image2Project** lead the project. The host reasons about use, missing information and alternatives. The plugin manages the product model, revision history, review tasks, engineering tool calls, Web views and digital delivery. The plugin includes [17 local engineering methods](docs/PROJECT-STRUCTURE.md#local-calculations) and their knowledge entries. All layouts come from explicit inputs. The single-PDF migration is in progress. Existing kits still require the previous runtime and do not meet the new release gate. The desktop owns the journal, review orchestration and delivery packaging.
 
 ## Project organization and packaging
 
@@ -167,7 +167,7 @@ npm run verify
 npm run build:installer
 ~~~
 
-For an offline Windows kit, run `python scripts/windows-bundle.py` with Python 3.12 after building. On Windows x64 add `--verify` for a clean installation and CAD check.
+Release gate: build and verify every channel without a Python interpreter. The previous kit is a migration reference only.
 
 The build includes client records and the offline viewer. The live knowledge tab reads the bundled catalog. The desktop build produces four adapter packages in `dist/` and a desktop archive under `build/`. Use the generated DSH folder for native installation. Keep private project data, fixtures, logs and generated packages outside Git. Follow the [release procedure](docs/PROJECT-STRUCTURE.md#release-verification) for version changes and artifact verification.
 
@@ -188,6 +188,6 @@ The build includes client records and the offline viewer. The live knowledge tab
 
 ### 开发与提交
 
-`main` 冻结在已批准的基线。开发、验证和发布准备都在 `codex/develop` 进行。通过验收并获得发布授权后，才将已测试的提交合入 `main`。同步时保留本地工作和未推送的提交。
+首个 MVP 发布前在 `main` 实施和验证单份生产图纸 PDF 改造。后续行业扩展留在 `codex/develop`。保留未推送提交。发布仍需验收和单独授权。
 
-请先阅读[仓库约定](AGENTS.md)、[项目结构](docs/PROJECT-STRUCTURE.md)及[版本元数据](RELEASE.json)，区分插件版本、使用方锁定版本和实际安装版本。按[构建说明](#project-organization-and-packaging)准备离线查看器，执行版本、构建、校验与安装程序检查。Windows 离线包使用 Python 3.12 运行 `python scripts/windows-bundle.py`，在 Windows x64 上加 `--verify` 验证全新安装和 CAD。四套适配包位于 `dist/`，桌面归档位于 `build/`。原生 DSH 安装使用生成的目录。发布前按[发布检查](docs/PROJECT-STRUCTURE.md#release-verification)逐项验证。
+请先阅读[仓库约定](AGENTS.md)、[项目结构](docs/PROJECT-STRUCTURE.md)及[版本元数据](RELEASE.json)，区分插件版本、使用方锁定版本和实际安装版本。按[构建说明](#project-organization-and-packaging)准备离线查看器，执行版本、构建、校验与安装程序检查。发行前必须在无 Python 的环境验证构建、安装和实体回读。四套适配包位于 `dist/`，桌面归档位于 `build/`。原生 DSH 安装使用生成的目录。发布前按[发布检查](docs/PROJECT-STRUCTURE.md#release-verification)逐项验证。
