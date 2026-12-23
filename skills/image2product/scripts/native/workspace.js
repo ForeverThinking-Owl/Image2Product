@@ -10,7 +10,11 @@ const dims=v=>v.map(fmt).join(' × ')+' mm'
 const scope=()=>data.guide.resume
 const cache=()=>[data.project_id,data.revision_sha256].join('.')
 function term(k){
-  const words={TIP_N_MM:'倾覆力矩 N·mm',DEFLECTION_MM:'挠度 mm',RACK_N:'框架侧推 N',SLIDE_N:'滑移 N',BENDING_MPA:'弯曲应力 MPa',END_REACTION_N:'端反力 N',
+  const words={BLOCKED:'复核受阻',STALE_RECORD:'需重做必检',STALE_UPSTREAM_RECORD:'上游依据已变更',REVIEW_RECORD:'工程检查',
+    CHECK_IDENTITY_CONFLICT:'检查对象或方法冲突',REPLAY_MISMATCH:'复算不一致',MEASUREMENT_NOT_APPLIED:'实测尚未应用',
+    REBUILD_DRAWING_RULES_CHANGED:'出图规则已更新，请重建',UNSUPPORTED_DRAWING_SCOPE:'当前结构未覆盖出图要求',
+    WALL_CAPACITY_NOT_VERIFIED:'墙体承载待核',SUPPORT_NOT_VERIFIED:'支承待核',RECORDED:'仅记录',APPLIED:'已应用',REBUILD_REQUIRED:'待重建',
+    TIP_N_MM:'倾覆力矩 N·mm',DEFLECTION_MM:'挠度 mm',RACK_N:'框架侧推 N',SLIDE_N:'滑移 N',BENDING_MPA:'弯曲应力 MPa',END_REACTION_N:'端反力 N',
     AXIAL_CLOSURE:'圆榫闭合间隙',INCOMPLETE:'缺少依据',FAIL:'不满足',GEOMETRY_CHECKED:'已核对几何',WITHIN_ASSUMPTIONS:'条件内满足',
     project:'整体',max_deflection:'最大挠度',interface_variation:'接口配合公差',stock_match:'材料规格',features_exportable:'加工特征',
     installation_route:'安装路径',stock_layout:'排料',inspection_plan:'检验计划',deflection_limit_mm:'挠度限值',density_for_mass:'材料密度',
@@ -31,7 +35,8 @@ function failure(reason){
 }
 function issue(x){
   const detail=x.excess_mm!==undefined?t('Excess ','超限 ')+x.excess_mm+' mm':Number.isFinite(x.value)&&Number.isFinite(x.limit)?fmt(x.value)+' / '+t('limit ','限值 ')+fmt(x.limit):''
-  return [x.target??x.id,x.metric??x.code,x.status,detail].filter(Boolean).map(term).join(' · ')
+  const gap=Number.isFinite(x.gap_mm)?t('Gap ','差额 ')+fmt(x.gap_mm)+' mm':''
+  return [x.slot,x.target??x.id,x.metric??x.code,x.status,detail,gap].filter(Boolean).map(term).join(' · ')
 }
 function lang(){
   document.documentElement.lang=zh?'zh-CN':'en'
@@ -186,6 +191,12 @@ async function load(){
   }
   for(const n of data.notes??[])plan.push((n.kind==='question'?t('Pending','待确认'):t('Note','记录'))+' · '+n.target+' · '+n.text+(n.unit?' · '+n.value+' '+n.unit+' · '+n.batch:''))
   for(const [id,m] of Object.entries(data.fabrication?.measured_stock??{}))plan.push(id+' · '+t('Measured ','实测 ')+m.actual_mm+' mm · '+m.batch)
+  for(const n of data.feedback??[])plan.push(n.target+' · '+term(n.state)+' · '+n.value+' '+n.unit+' · '+n.source+' / '+n.batch)
+  for(const s of data.changes?.stock_changes??[])plan.push(s.id+' · '+t('Batch','批次')+' '+(s.before?.batch??'—')+' → '+(s.after?.batch??'—'))
+  for(const r of data.pending??[])plan.push(t('Open request','未结请求')+' R'+r.revision+' · '+r.mesh+' · '+r.request+(r.reselect?t(' · Select again',' · 需重新选取'):''))
+  if(data.changes?.moved_connections?.length)plan.push(t('Moved joints · ','位置变化的接头 · ')+data.changes.moved_connections.map(j=>j.id).join(', '))
+  if(data.changes?.changed_specs?.length)plan.push(t('Changed joint specifications · ','规格变化的接头 · ')+data.changes.changed_specs.join(', '))
+  if(data.blockers.some(x=>x.slot))plan.push(t('Ask the agent to recheck the named records against this revision.','请让宿主按本版重新核验列出的检查项。'))
   const changes=data.changes?.page_changes
   if(changes)plan.push(t('Affected pages · ','变更相关页 · ')+changes.changed.join(', '),t('Recheck · ','复核页 · ')+changes.recheck.join(', '),t('Renumbered · ','页码调整 · ')+changes.renumbered.map(p=>p.join('→')).join(', '))
   if(stock)plan.push(t('Trial selection · ','试配选型 · ')+stock.products.map(p=>p.id).join(' / '),t('Verify thickness on receipt · ','来料核厚 · ')+stock.lot_thickness_mm.join('–')+' mm')
@@ -207,6 +218,7 @@ function delivery(){
   const p=data.pdf,buttons=$('actions')
   buttons.replaceChildren()
   $('pdfState').textContent=!p?t('No verified PDF available','尚无可下载的已核验 PDF'):t('Review · ','核对 · ')+'R'+data.revision+' · '+p.pages+t(' pages',' 页')+' · '+p.sha256.slice(0,12)
+  if(data.blockers.length)$('pdfState').textContent=t('Resolve open checks before preparing a PDF','请先处理未完成的复核项，再生成图纸')
   if(!p&&data.fabrication&&!data.blockers.length){
     const prepare=document.createElement('button')
     prepare.textContent=t('Prepare and verify PDF','生成并核验图纸')

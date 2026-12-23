@@ -8,7 +8,7 @@ import {delimiter,join,resolve} from 'node:path'
 import {performance} from 'node:perf_hooks'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
-if(!process.argv[2]||!process.argv[3])throw Error('Usage: npm run check:offline -- <external-oracle> <new-report-directory>')
+if(!process.argv[2]||!process.argv[3])throw Error('Usage: npm run check:offline -- <external-oracle> <new-report-directory> [previous-installer expected-sha256]')
 const oracle=resolve(process.argv[2]),out=resolve(process.argv[3])
 mkdirSync(out)
 const home=mkdtempSync(join(tmpdir(),'i2p-offline-'))
@@ -72,6 +72,8 @@ try{
   if(!process.argv[4])blocks.push('UNVERIFIED_INSTALL_ROLLBACK')
   blocks.push('UNVERIFIED_REAL_HOSTS','UNVERIFIED_CROSS_PLATFORM','UNVERIFIED_PHYSICAL_PRINT','UNVERIFIED_FULL_FURNITURE_HANDOFF')
   const summary={schema:'i2p-migration-check/1',node:process.version,platform:process.platform,arch:process.arch,
+    rollback:{provided:!!process.argv[4],expected_sha256:/^[a-f0-9]{64}$/.test(process.argv[5]??'')?process.argv[5]:null,
+      verified:!!process.argv[4]&&results.some(r=>r.name==='installer'&&r.ok)},
     runtimePathEmpty:true,buildPath:'git directory only',workspace:'isolated',network:'not certified',results,blocks}
   writeFileSync(join(out,'summary.json'),JSON.stringify(summary,null,2))
   if(blocks.length){console.error('NOT RELEASE READY',blocks.join(', '));process.exitCode=1}

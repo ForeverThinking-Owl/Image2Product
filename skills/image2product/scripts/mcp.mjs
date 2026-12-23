@@ -35,7 +35,7 @@ function projectResults() {
       result_pages: { pages: fragments.length, read: { ...scope, reply: 'result page ' + token + ' 1' },
         detail: 'Partial response. Use reply summary or part ID for a focused read. For complete JSON call i2p_project_continue on this connection with read, increment the page number and concatenate snapshot fragments in order.' } }
     let used = bytes(summary)
-    const priority = ['notice','next','instruction','guide','production_release','engineering_status',
+    const priority = ['notice','next','instruction','guide','production_release','engineering_status','status','pending_requests','blockers','pending','feedback','measured_stock',
       'review_scope','engineering_review','audit','collaborative_review','repair','reference_design',
       'coordination','datum_issues','review','contacts','part','bindings','files','geometry_model']
     for (const key of new Set([...priority, ...Object.keys(result)])) {

@@ -1,4 +1,4 @@
-import {reverse,notes,pageChanges,judgment} from './revision.mjs'
+import {reverse,notes,pageChanges,judgment,checkIdentity,checkMatches,faceSpan,feedback} from './revision.mjs'
 import {readFileSync} from 'node:fs'
 import {bindStock,validateLocks} from './source-binding.mjs'
 import {casework,evaluateCasework} from './casework.mjs'
@@ -77,7 +77,7 @@ export async function describe(head,history=false){
   if(!data)return {...base,engineering_status:'NOT_EVALUATED',review_state:current?'HISTORICAL_READ_ONLY':'AWAITING_MODEL'}
   const {row,dir}=current
   return {...base,design:join(folder,'design'),assets:join(folder,'assets'),outputs:join(folder,'outputs'),
-    notes:(data.notes??[]).map(n=>({...n,recorded_at:rows.find(r=>r.row.revision===n.revision)?.row.created})),updated:row.created,
+    request_status:data.request_status,feedback:feedback(data),notes:(data.notes??[]).map(n=>({...n,recorded_at:rows.find(r=>r.row.revision===n.revision)?.row.created})),updated:row.created,
     source_type:data.source_type??'unknown',model:join(dir,'outputs','model.glb'),source:join(dir,'design','model.json'),observed:row.observed,changes:row.changes,
     adaptation:data.assembly?.adaptation,selection:data.selection,supply:data.assembly?.supply,assembly_path:data.assembly?.path,
     openings:data.assembly?.cells?.map(({id,span,height,result,support})=>({id,span,height,support,deflection_mm:result.max_deflection_mm})),
@@ -113,7 +113,18 @@ function changes(old,data){
   for(const op of data.operations)if(targets.has(op.values.joint)&&!affected.includes(op.id))affected.push(op.id)
   const removed_operations=[...previous.keys()].filter(k=>!next.has(k))
   const changed_connections=[...targets].filter(k=>digest(prev[k]??null)!==digest(now[k]??null))
-  return {parts,removed_operations,changed_connections,fabrication_changed:digest(old?.fabrication??null)!==digest(data.fabrication??null),connections:[...targets],operations:affected,before:metrics(old),after:metrics(data),previous_dimensions_mm:old?.dimensions_mm,dimensions_mm:data.dimensions_mm,
+  const fields=(a={},b={})=>[...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>digest(a[k]??null)!==digest(b[k]??null))
+  const stock=d=>d?.fabrication?.measured_stock??{}
+  const stock_changes=fields(stock(old),stock(data)).map(id=>({id,before:stock(old)[id],after:stock(data)[id]}))
+  const changed_fields=old?[...fields(old.inputs,data.inputs),...fields(old.fabrication,data.fabrication).map(k=>'fabrication.'+k)]:[]
+  const fits=d=>new Map((d?.operations??[]).filter(o=>o.values?.joint&&o.values.point).map(o=>[o.values.joint,o.values]))
+  const positions=d=>new Map([...Array.from(fits(d),([id,v])=>[id,v.point]),...(d?.interfaces??[]).filter(j=>j.point_mm).map(j=>[j.id,j.point_mm])])
+  const from=positions(old),to=positions(data)
+  const moved_connections=[...to].filter(([id,p])=>from.has(id)&&digest(from.get(id))!==digest(p)).map(([id,point])=>({id,from:from.get(id),to:point}))
+  const specs=d=>new Map([...Array.from(fits(d),([id,v])=>[id,v.spec]),...(d?.assembly?.interfaces??[]).map(j=>[j.id,{parts:j.parts,hardware:d.fabrication.hardware[j.hardware]}])])
+  const previousSpecs=specs(old)
+  const changed_specs=[...specs(data)].filter(([id,s])=>previousSpecs.has(id)&&digest(s)!==digest(previousSpecs.get(id))).map(([id])=>id)
+  return {stock_changes,changed_fields,moved_connections,changed_specs,parts,removed_operations,changed_connections,fabrication_changed:digest(old?.fabrication??null)!==digest(data.fabrication??null),connections:[...targets],operations:affected,before:metrics(old),after:metrics(data),previous_dimensions_mm:old?.dimensions_mm,dimensions_mm:data.dimensions_mm,
     invalidated:['evidence','picks','drawings','approval'],recalculation:'FULL'}
 }
 async function derive(head,rows,a,signal){
@@ -132,6 +143,7 @@ async function derive(head,rows,a,signal){
     try{engineered=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw))}catch{throw Error('INVALID_RECIPE_JSON')}
     check(engineered?.method&&engineered.inputs&&!engineered.assets&&clean(engineered),'ENGINEERING_RECIPE_REQUIRED')
   }
+  if(engineered)check(!['promote','revise_check','adapt','undo_revision'].some(k=>Object.hasOwn(engineered,k)),'USE_PREVIEWED_REBUILD')
   const undo=a.rebuild?.undo_revision
   let reversed
   if(undo!==undefined){
@@ -140,7 +152,7 @@ async function derive(head,rows,a,signal){
     reversed=reverse(await snapshot(rows[at+1]),await snapshot(rows[at]),old,undo)
   }
   const recipe=reversed??(engineered?{...engineered,assets:a.design_result.assets?.length?a.design_result.assets:null}:a.design_result?{method:'host.model',inputs:a.design_result,assets:a.design_result.assets?.length?a.design_result.assets:null}:a.rebuild??{})
-  check(Object.keys(recipe).every(k=>['method','inputs','changes','assets','protected','fabrication','locks','adapt','selection','notes'].includes(k)),'UNSUPPORTED_REBUILD_FIELD')
+  check(Object.keys(recipe).every(k=>['method','inputs','changes','assets','protected','fabrication','locks','adapt','selection','notes','revise_check','request_updates','promote'].includes(k)),'UNSUPPORTED_REBUILD_FIELD')
   if(!a.restore_revision)check(Number(!!recipe.inputs)+Number(!!recipe.changes)+Number(!!recipe.adapt)===1,'USE_INPUTS_OR_CHANGES')
   if(recipe.adapt)check(!recipe.fabrication&&!recipe.method&&!recipe.assets,'ISOLATE_ADAPTATION')
   const proposal=recipe.adapt?(await import('./profile-plan.mjs')).adaptOpening(prior,recipe.adapt):null
@@ -172,11 +184,22 @@ async function derive(head,rows,a,signal){
   }
   let stage,assembly,profiles
   const profiled=fabrication?.scope==='PROFILE_ASSEMBLY'
-  if(prior?.fabrication&&!a.restore_revision)check(prior.fabrication.scope===fabrication.scope,'SCOPE_MISMATCH')
+  let promotion
+  if(recipe.promote!==undefined){
+    const map=recipe.promote
+    check(prior?.fabrication?.scope==='PROFILE_PROPOSAL'&&profiled&&recipe.inputs&&recipe.fabrication&&
+      map&&typeof map==='object'&&!Array.isArray(map),'INVALID_PROMOTION')
+    const ids=Object.keys(prior.parts),mapped=Object.values(map)
+    check(ids.length===mapped.length&&new Set(mapped).size===ids.length&&ids.every(id=>Object.hasOwn(map,id)&&
+      typeof map[id]==='string'&&Object.hasOwn(inputs.panels??{},map[id])),'INCOMPLETE_PART_MAPPING')
+    promotion={from:prior.fabrication.support,mapping:map,added:Object.keys(inputs.panels).filter(id=>!mapped.includes(id)),
+      prior_revision:head.doc.revision,reference_sha256}
+  }
+  if(prior?.fabrication&&!a.restore_revision&&!promotion)check(prior.fabrication.scope===fabrication.scope,'SCOPE_MISMATCH')
   if(selection||proposal)check(profiled,'PROFILE_PLAN_REQUIRED')
   if(profiled){
     check(method==='profile.design','FABRICATION_METHOD_MISMATCH')
-    if(!a.restore_revision&&prior?.fabrication&&['material','density_kg_m3','elastic_modulus_MPa','thickness_mm'].some(k=>prior.fabrication[k]!==fabrication[k]))
+    if(!a.restore_revision&&!promotion&&prior?.fabrication&&['material','density_kg_m3','elastic_modulus_MPa','thickness_mm'].some(k=>prior.fabrication[k]!==fabrication[k]))
       check(prior.fabrication.basis!==fabrication.basis,'REFRESH_MATERIAL_BASIS')
     profiles=await import('./profile-assembly.mjs')
     if(selection){
@@ -262,27 +285,71 @@ async function derive(head,rows,a,signal){
   }
   const limits=Object.values(result.measurements).map(p=>p.bounds_mm)
   const dimensions_mm=[0,1,2].map(i=>Math.max(...limits.map(b=>b[i+3]))-Math.min(...limits.map(b=>b[i])))
-  const memo=notes(old,recipe.notes,parts,head.doc.revision+1)
+  const active=old?.notes?.filter(n=>!(undo&&n.revision===undo&&n.kind==='intent'&&!n.supersedes))
+    .map(n=>promotion&&Object.hasOwn(promotion.mapping,n.target)?{...n,target:promotion.mapping[n.target]}:n)
+  const memo=notes({notes:active},recipe.notes,parts,head.doc.revision+1)
   const data={notes:memo,undo_revision:undo,source_type:prior?.source_type??head.doc.source_type??'unknown',method,inputs,fabrication,selection,assembly,parts,interfaces:result.report.interfaces,bindings,operations,blockers,ir,dimensions_mm,measurements:result.measurements,
     reference_sha256,protected:protectedIds,status:result.report.collisions.length||result.failed_connections?.length?'FAIL':ir?.engineering_status??(blockers.length?'INCOMPLETE':'GEOMETRY_CHECKED')}
   if(proposal)check(dimensions_mm.every((x,i)=>Math.abs(x-prior.dimensions_mm[i])<.00001),'ENVELOPE_CHANGED')
+  data.request_status=await resolveRequests(head,rows,old,recipe.request_updates)
   data.source_link=source_link
   data.locks=validateLocks(old,data,recipe.locks??prior?.locks)
   const previousEvidence=current&&join(head.base,'evidence-'+current.pin)
   const oldSlots=previousEvidence?await readdir(previousEvidence).catch(e=>{if(e.code==='ENOENT')return [];throw e}):[]
   const required=new Set(old?.required_slots??[])
-  const criteria={...old?.criteria_by_slot}
+  const requirements={...old?.required_checks}
+  let priorCheck
   for(const file of oldSlots.filter(k=>k.endsWith('.json'))){
     const {id,...record}=JSON.parse(await read(join(previousEvidence,file),4*1024**2))
     check(id===digest(record)&&file===record.slot+'.json'&&record.revision_sha256===current.pin,'INVALID_EVIDENCE')
     if(judgment(record.receipt,record.criterion).status!=='MEASUREMENT'){
+      check(checkMatches(requirements[record.slot],record),'CHECK_IDENTITY_CONFLICT')
+      requirements[record.slot]={...checkIdentity(record),record_id:id}
       required.add(record.slot)
-      if(record.criterion)criteria[record.slot]={criterion:record.criterion,targets:record.targets}
+      if(recipe.revise_check?.slot===record.slot)priorCheck=record
+    }
+  }
+  if(promotion){
+    const map=id=>Object.hasOwn(promotion.mapping,id)?promotion.mapping[id]:id
+    for(const req of Object.values(requirements)){
+      req.targets=req.targets.map(map)
+      req.refs=req.refs.map(([type,id])=>[type,type==='part'?map(id):id]).sort()
+      for(const binding of Object.values(req.bindings)){
+        if(binding.mesh)binding.mesh=map(binding.mesh)
+        if(binding.picks)binding.picks=binding.picks.map(map)
+        if(binding.from)for(const endpoint of [binding.from,binding.to])endpoint.mesh=map(endpoint.mesh)
+      }
     }
   }
   data.required_slots=[...required]
-  data.criteria_by_slot=criteria
+  // Older snapshots stored slot names only. Recover identity from pinned evidence, never from a new submission.
+  const missing=new Set([...required].filter(slot=>!requirements[slot]))
+  for(const row of rows.slice(1)){
+    if(!missing.size)break
+    const dir=join(head.base,'evidence-'+row.pin)
+    const names=await readdir(dir).catch(e=>{if(e.code==='ENOENT')return [];throw e})
+    for(const slot of missing){
+      if(!safe(slot)||!names.includes(slot+'.json'))continue
+      await directory(dir)
+      const {id,...r}=JSON.parse(await read(join(dir,slot+'.json'),4*1024**2))
+      check(id===digest(r)&&r.slot===slot&&r.revision_sha256===row.pin,'INVALID_EVIDENCE')
+      if(judgment(r.receipt,r.criterion).status==='MEASUREMENT')continue
+      requirements[slot]={...checkIdentity(r),record_id:id}
+      missing.delete(slot)
+    }
+  }
+  if(recipe.revise_check){
+    const {slot,previous_id,criterion,reason}=recipe.revise_check
+    check(priorCheck?.criterion&&requirements[slot]?.record_id===previous_id&&criterion&&typeof reason==='string'&&reason.trim()&&reason.length<=240,'INVALID_CHECK_REVISION')
+    judgment(priorCheck.receipt,criterion)
+    data.check_change={slot,previous_id,reason,from:priorCheck.criterion,to:criterion}
+    requirements[slot]={...requirements[slot],criterion}
+  }
+  data.required_checks=requirements
   const diff=changes(old,data)
+  if(promotion)diff.promotion={...promotion,invalidated_slots:oldSlots.filter(k=>k.endsWith('.json')).map(k=>k.slice(0,-5))}
+  if(data.check_change)diff.check_change=data.check_change
+  if(recipe.request_updates)diff.request_updates=recipe.request_updates
   if(assembly){
     const {pageMap}=profiled?await import('./profile-book.mjs'):await import('./case-book.mjs')
     data.drawing_rules=drawingRules
@@ -315,10 +382,10 @@ export async function mutate(root,a,signal,{preview=false,previewHash}={}){
     guard(doc,a)
     check(doc.revision<1000,'REVISION_LIMIT')
     if(rows.length)check(rows[0].row.engine==='native/1','HISTORICAL_READ_ONLY')
-    if(a.rebuild?.adapt||a.rebuild?.undo_revision)check(preview||previewHash,'PREVIEW_REQUIRED')
+    if(a.rebuild?.adapt||a.rebuild?.undo_revision||a.rebuild?.promote||a.rebuild?.revise_check)check(preview||previewHash,'PREVIEW_REQUIRED')
     const {files,data,diff,restored_from}=await derive(head,rows,a,signal)
     const pin=digest({request:a,data})
-    if(preview)return {ok:true,preview_sha256:pin,changes:diff,blockers:data.blockers,status:data.status,
+    if(preview)return {ok:true,preview_sha256:pin,feedback:feedback(data),required_slots:data.required_slots,changes:diff,blockers:data.blockers,status:data.status,
       adaptation:data.assembly?.adaptation,supply:data.assembly?.supply,assembly_path:data.assembly?.path}
     if(data.assembly&&data.blockers.length)return {ok:false,error:'CASEWORK_REVIEW_FAILED',blockers:data.blockers,guide:{resume:resume(doc)}}
     if(previewHash!==undefined)check(previewHash===pin,'PREVIEW_CHANGED')
@@ -386,6 +453,7 @@ export async function evidence(root,a,signal){
     }
     for(const r of records)stale(r)
     if(a.action==='list')return {ok:true,records}
+    check(!records.some(r=>r.slot!==a.slot&&r.slot.toLowerCase()===a.slot.toLowerCase()),'SLOT_CONFLICT')
     const previous=records.find(r=>r.slot===a.slot)
     if(a.action==='get'){check(previous,'UNKNOWN_SLOT');return {ok:true,record:previous}}
     check(a.action==='save'&&previous?.id===a.previous_id,'SLOT_CONFLICT')
@@ -396,9 +464,15 @@ export async function evidence(root,a,signal){
     const refs=[]
     for(const [field,spec] of Object.entries(a.geometry_inputs??{})){
       check(field.endsWith('_mm')&&!Object.hasOwn(inputs,field),'INVALID_GEOMETRY_BINDING')
-      if(spec.picks){
+      if(spec.from||spec.to){
+        check(!spec.mesh&&!spec.picks,'INVALID_FACE_PAIR')
+        check(field==='span_mm'&&a.method==='geometry.even_openings'&&inputs.divider_count===0,'USE_SINGLE_FACE_SPAN')
+        inputs[field]=faceSpan(data,spec,a.targets)
+        refs.push(...a.targets.map(id=>({type:'part',id})))
+      }else if(spec.picks){
         const {observe}=await import('./observe.mjs')
         const measured=await observe(head,{...a,observation:{operation:'measure',picks:spec.picks}})
+        check(measured.picks.every((p,i)=>p.mesh===spec.picks[i].mesh),'PICK_MESH_MISMATCH')
         inputs[field]=measured.distance_mm
         refs.push(...measured.picks.map(p=>({type:'part',id:p.mesh})))
       }else{
@@ -434,13 +508,17 @@ export async function evidence(root,a,signal){
     const result=await execute('i2p_compute',{method:a.method,inputs},signal)
     check(result?.ok,'COMPUTE_FAILED')
     const rec={slot:a.slot,targets:a.targets,inputs,origins,dependencies,use:a.use??'operating',revision_sha256:item.pin,receipt:result.receipt}
-    const constraint=data.criteria_by_slot?.[a.slot]??(previous?.criterion?previous:null)
+    const constraint=data.criteria_by_slot?.[a.slot]
     if(constraint)check(digest(constraint.criterion)===digest(a.criterion??null)&&digest(constraint.targets)===digest(a.targets),'CRITERION_CONFLICT')
     if(a.source_ref!==undefined)check(safe(a.source_ref),'INVALID_SOURCE_REF')
     const assessment=judgment(rec.receipt,a.criterion)
     if(assessment.status==='MEASUREMENT')check(!data.required_slots?.includes(a.slot)&&
       (!previous||judgment(previous.receipt,previous.criterion).status==='MEASUREMENT'),'REQUIRED_CHECK_MISSING')
     Object.assign(rec,{criterion:a.criterion,source_ref:a.source_ref,previous_id:previous?.id,assessment})
+    const required=data.required_checks?.[a.slot]
+    if(previous&&judgment(previous.receipt,previous.criterion).status!=='MEASUREMENT')
+      check(checkMatches(checkIdentity(previous),rec),'CHECK_IDENTITY_CONFLICT')
+    if(data.required_slots?.includes(a.slot))check(required&&checkMatches(required,rec),'CHECK_IDENTITY_CONFLICT')
     check(encode(rec).length<4*1024**2,'EVIDENCE_LIMIT')
     const record={...rec,id:digest(rec)}
     await atomic(name,encode(record))
@@ -449,6 +527,43 @@ export async function evidence(root,a,signal){
 }
 export {bytesAt,resume,guard,digest,safe}
 
+
+// Requests carry text and identity across revisions, never an actionable old pick.
+export async function inbox(head,rows,data){
+  const batches=new Set(await readdir(head.base)),pending=[],past=[]
+  const closed=data.request_status??{}
+  const {shared}=await import('./observe.mjs')
+  let selection
+  for(const {pin,row} of rows){
+    const name='shared-'+pin+'.json'
+    if(!batches.has(name))continue
+    const batch=await shared(join(head.base,name))
+    check(batch?.revision_sha256===pin,'INVALID_SHARED_BATCH')
+    const stale=pin!==head.doc.head
+    if(stale)past.push(row.revision)
+    else selection=batch.mesh
+    for(const [index,r] of (batch.requests??[batch]).entries()){
+      const id=r.id??pin+'-'+index
+      if(!Object.hasOwn(closed,id))pending.push({id,mesh:r.mesh,request:r.request,revision:row.revision,reselect:stale})
+    }
+  }
+  return {pending_requests:pending.length,pending,selection,previous_request_batches:past}
+}
+async function resolveRequests(head,rows,old,updates){
+  const status={...old?.request_status}
+  if(updates===undefined)return status
+  check(old&&Array.isArray(updates)&&updates.length>0&&updates.length<=64,'INVALID_REQUEST_UPDATES')
+  const {pending}=await inbox(head,rows,old)
+  const ids=new Set(pending.map(p=>p.id))
+  for(const {id,state,replacement,reason} of updates){
+    check(ids.delete(id)&&['completed','withdrawn','superseded'].includes(state)&&
+      typeof reason==='string'&&reason.trim()&&reason.length<=240,'INVALID_REQUEST_UPDATE')
+    if(state==='superseded')check(ids.has(replacement)&&!updates.some(u=>u.id===replacement),'INVALID_REPLACEMENT')
+    else check(replacement===undefined,'UNEXPECTED_REPLACEMENT')
+    status[id]={state,reason,replacement,revision:head.doc.revision+1}
+  }
+  return status
+}
 export async function detail(head,args){
   const {reply}=args
   check(Object.keys(args).every(k=>['project_id','expected_revision','expected_revision_sha256','reply'].includes(k)),'READ_ONLY')
@@ -459,19 +574,17 @@ export async function detail(head,args){
   const base={ok:true,project_id:head.doc.project_id,revision:item.row.revision,revision_sha256:item.pin,guide:{resume:resume(head.doc)}}
   if(kind==='summary'){
     const {changes,created}=item.row
-    const {shared}=await import('./observe.mjs')
-    const history=await readHistory(head)
-    const earlier=[]
-    const batches=new Set(await readdir(head.base))
-    for(const {pin,row} of history.slice(1))if(batches.has('shared-'+pin+'.json'))earlier.push(row.revision)
-    const selection=await shared(join(head.base,'shared-'+item.pin+'.json'))
+    const {pdf,...review}=await (await import('./handoff.mjs')).reviewState(head,args)
+    const queue=await inbox(head,await readHistory(head),data)
     return {...base,brief:head.doc.brief,updated:created,dimensions_mm:data.dimensions_mm,method:data.method,
       locks:data.locks,protected:data.protected,source_type:data.source_type??'unknown',notes:data.notes,parts:Object.keys(data.parts),
-      previous_request_batches:earlier,selection:selection?.mesh,pending_requests:selection?.requests?.length??(selection?1:0),
+      ...queue,request_status:data.request_status,
       openings:data.assembly?.openings??data.assembly?.cells?.map(c=>[c.id,c.span,c.height]),
-      blockers:data.blockers,required_slots:data.required_slots,changed:changes.parts,connections:changes.changed_connections,
+      ...review,drawing:pdf?{sha256:pdf.sha256,confirmed:pdf.confirmed,pages:pdf.pages}:null,required_slots:data.required_slots,required_checks:data.required_checks,check_change:data.check_change,
+      changed:changes.parts,connections:changes.changed_connections,moved_connections:changes.moved_connections,changed_specs:changes.changed_specs,
+      feedback:feedback(data),measured_stock:data.fabrication?.measured_stock,stock_changes:changes.stock_changes,changed_fields:changes.changed_fields,
       removed_operations:changes.removed_operations,invalidated:changes.invalidated,page_changes:changes.page_changes,
-      next:'Read part ID, joint ID, chunk 1 or observe selection with guide.resume. Verify handoff before requesting drawings.'}
+      next:review.blockers.length?'Resolve listed blockers and recheck missing or stale evidence for this revision.':'Read part ID, joint ID, chunk 1 or observe selection with guide.resume. Verify handoff before requesting drawings.'}
   }
   check(key&&!extra,'INVALID_DETAIL')
   if(kind==='chunk'){
@@ -479,11 +592,19 @@ export async function detail(head,args){
     check(/^[1-9]\d*$/.test(key)&&Number(key)<=pieces.length,'INVALID_CHUNK')
     return {...base,index:Number(key),count:pieces.length,sha256:digest(data),fragment:pieces[Number(key)-1]}
   }
+  if(kind==='revision'){
+    const past=(await readHistory(head)).find(r=>r.row.revision===Number(key))
+    const saved=await snapshot(past)
+    check(saved,'UNKNOWN_BASE_REVISION')
+    return {...base,historical:past.pin!==item.pin,prior:{revision:past.row.revision,revision_sha256:past.pin,
+      method:saved.method,inputs:saved.inputs,fabrication:saved.fabrication,notes:saved.notes,reference_sha256:saved.reference_sha256,
+      blockers:saved.blockers,parts:Object.keys(saved.parts),changes:past.row.changes}}
+  }
   if(kind==='requests'){
     const past=(await readHistory(head)).find(r=>r.row.revision===Number(key))
     check(past,'UNKNOWN_BASE_REVISION')
     const {shared}=await import('./observe.mjs')
-    return {...base,historical:past.pin!==item.pin,selection:await shared(join(head.base,'shared-'+past.pin+'.json'))}
+    return {...base,historical:past.pin!==item.pin,request_status:data.request_status,selection:await shared(join(head.base,'shared-'+past.pin+'.json'))}
   }
   if(kind==='joint'){
     const joint=data.interfaces.find(j=>j.id===key)

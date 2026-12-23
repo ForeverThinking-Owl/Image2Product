@@ -14,6 +14,8 @@ Consider a bookcase with two full-height sides. The user narrows it to 900 mm, m
 
 With the horizontal boards between the sides and no rebates or allowances, the clear span changes from 900 − 2 × 18 = 864 mm to 900 − 2 × 17.6 = 864.8 mm. Moving the shelf back must preserve that revised span. Check the actual joint detail before deriving a cut length. Measure the two openings again and verify hole locations on both mating faces. Compare the drawing IDs, quantities and assembly steps with the current model.
 
+Open checks use the same evidence replay as drawing preparation. A changed upstream record, expired criterion or pending thickness observation can block an otherwise valid model. Refresh the workspace after the agent saves evidence. The summary separates moved joints from changed specifications, lists stock batch changes and carries unresolved requests forward. Re-select the target before acting on a request from a prior revision. A recorded measurement only affects geometry when it is explicitly applied to supported stock.
+
 On a fresh chat, locate the saved project and read the latest guide.resume. Carry forward the current source and confirmed requirements. Reacquire picks for each revision. If two people have edited the same project, inspect the newer revision before reapplying a requested change. Tell the maker which prior files to set aside.
 
 ## Prepare a design handoff

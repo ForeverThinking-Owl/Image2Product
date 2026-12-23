@@ -71,9 +71,9 @@ export async function project(env,paths,name,args,signal){
     const root=paths.runs
     if(args.project_id==='recent')return {ok:true,projects:(await recent(root)).filter(r=>!search||[r.project_id,r.brief,r.dimensions_mm?.join('x')].some(v=>v?.includes(search)))}
     const head=await readHead(root,args.project_id)
-    if(args.reply==='summary'||/^(part|joint|chunk|requests) /.test(args.reply)){
+    if(args.reply==='summary'||/^(part|joint|chunk|requests|revision) /.test(args.reply)){
       const {detail}=await import('./native/journal.mjs')
-      return await detail(head,args)
+      return args.reply==='summary'?await (await import('./native/journal.mjs')).locked(root,args.project_id,h=>detail(h,args)):await detail(head,args)
     }
     if(args.rebuild&&(args.rebuild.preview_only!==undefined||args.rebuild.preview_sha256!==undefined)){
       const {preview_only,preview_sha256,...rebuild}=args.rebuild

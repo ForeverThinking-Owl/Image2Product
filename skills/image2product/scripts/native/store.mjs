@@ -170,7 +170,7 @@ export async function openRequest(root,start,args){
     head=await create(root,id,args)
   }else{
     if(!identity(args.project_id)||!Object.keys(args).every(k=>['project_id','expected_revision','expected_revision_sha256','reply','request_id'].includes(k))||
-      !['','resume','history','audit'].includes((args.reply??'').trim().toLowerCase()))return null
+      !['','resume','history','audit','summary'].includes((args.reply??'').trim().toLowerCase()))return null
     const folder=join(root,args.project_id)
     if(!(await stat(folder))?.isDirectory()||!await stat((await storeEntry(folder)).file))return null
     head=await readHead(root,args.project_id)

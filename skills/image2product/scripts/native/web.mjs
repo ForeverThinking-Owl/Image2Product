@@ -5,10 +5,10 @@ import {join} from 'node:path'
 import {readFile} from 'node:fs/promises'
 import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
-import {readHead,read} from './store.mjs'
-import {atomic,recent,describe,pinned,bytesAt,mutate,locked} from './journal.mjs'
+import {readHead,read,readHistory} from './store.mjs'
+import {atomic,recent,describe,pinned,bytesAt,mutate,locked,inbox} from './journal.mjs'
 import {observe,share,meshes} from './observe.mjs'
-import {candidate,handoff} from './handoff.mjs'
+import {reviewState,handoff} from './handoff.mjs'
 import {clientDigest} from '../client-digest.mjs'
 import {requireValue as check} from './dimensions.mjs'
 
@@ -61,9 +61,14 @@ export async function listen(root,{timeout=1800000}={}){
       const a=JSON.parse(Buffer.concat(chunks))
       const head=await readHead(root,a.project_id)
       if(name==='state'){
-        const state=await describe(head,true)
-        const pdf=await candidate(head)
-        return send(200,{...state,pdf})
+        const state=await locked(root,a.project_id,async current=>{
+          const state=await describe(current,true)
+          if(!state.model)return state
+          const review=await reviewState(current,state.guide.resume)
+          const queue=await inbox(current,await readHistory(current),state)
+          return {...state,pending:queue.pending,...review,engineering_status:review.blockers.length?'BLOCKED':state.engineering_status}
+        })
+        return send(200,state)
       }
       if(name==='review'){
         const {review}=await import('./review.mjs')

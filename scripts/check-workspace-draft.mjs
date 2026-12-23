@@ -20,6 +20,10 @@ const run=a=>r.call('i2p_project_continue',a)
 const start=async rebuild=>{
   const args={brief:'Isolated regression',source_type:'simulation',request_id:randomUUID()}
   const v=ok(await r.call('i2p_project_start',args))
+  if(rebuild.fabrication?.scope==='PROFILE_PROPOSAL'){
+    writeFileSync(join(v.assets,'dot.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64'))
+    rebuild={...rebuild,assets:['dot.png']}
+  }
   const first=ok(await run({...scope(v),request_id:'initial',rebuild}))
   const retry=ok(await r.call('i2p_project_start',args))
   assert.deepEqual(retry.guide.resume,first.guide.resume)
@@ -46,6 +50,15 @@ try{
   assert.equal((await fetch(url)).status,200)
   assert.equal((await fetch(new URL(url).origin+'/projects')).status,403)
   assert.equal((await send('state',{},'https://invalid.example')).status,403)
+  const seed=ok(await r.call('i2p_project_start',{brief:'Large reference',source_type:'simulation'}))
+  assert.equal(ok(await run({project_id:seed.project_id,reply:'summary'})).review_state,'AWAITING_MODEL')
+  const imageBytes=Buffer.alloc(6*1024**2+1)
+  Buffer.from('89504e470d0a1a0a','hex').copy(imageBytes)
+  writeFileSync(join(seed.assets,'size.png'),imageBytes)
+  const large=ok(await run({...scope(seed),request_id:'start',rebuild:{method:'panel.analyze',inputs:examples['panel.analyze'],assets:['size.png']}}))
+  const view=ok(await r.call('i2p_observe',{...scope(large),observation:{operation:'view',render:true,reference:true}}))
+  assert.equal(view.reference_issue,'REFERENCE_VIEW_LIMIT')
+  assert.deepEqual(view.images.map(i=>i.kind),['MODEL'])
   const v=await start({method:'panel.analyze',inputs:examples['panel.analyze'],protected:['S01']})
   assert(Object.hasOwn(await post('mesh',scope(v)),'H03'))
   ok(await post('share',{...scope(v),selection:{mesh:'H03',request:'Keep left fixed'}}))
@@ -84,11 +97,22 @@ try{
   assert.equal((await record({...save,slot:'next',dependencies:[{type:'part',id:'missing'}]})).error,'DANGLING_REFERENCE')
   ok(await record({...save,slot:'width',previous_id:slot.id,inputs:{...param,divider_count:3}}))
   assert.equal(ok(await record({action:'get',slot:'spacing'})).record.stale,true)
-  const w=await edit(v,{rebuild:{changes:{width_mm:1300}}})
+  const [one,two]=queue.selection.requests
+  const w=await edit(v,{rebuild:{changes:{width_mm:1300},request_updates:[{id:one.id,state:'completed',reason:'Updated width'}]}})
+  const pending=ok(await run({project_id:w.project_id,reply:'summary'}))
+  assert.equal(pending.request_status[one.id].state,'completed')
+  assert.deepEqual(pending.pending.map(p=>[p.id,p.reselect]),[[two.id,true]])
+  const last=ok(await post('share',{...scope(w),selection:{mesh:'S01',request:'Updated finish'}}))
+  assert.equal((await run({...scope(w),request_id:'bad-id',rebuild:{changes:{},request_updates:[{id:one.id,state:'withdrawn',reason:'Old'}]}})).error,'INVALID_REQUEST_UPDATE')
   assert.equal((await send('share',{...scope(v),selection:{mesh:'H03',request:'stale'}})).status,409)
   assert.equal((await send('draft',{...scope(w),rebuild:{changes:{height_mm:1500}}})).status,409)
   assert.equal((await run({...scope(w),handoff:{action:'verify'}})).status,'BLOCKED')
   const z=await edit(w,{restore_revision:1})
+  const replaced=ok(await run({...scope(z),request_id:'replace',rebuild:{changes:{},request_updates:[
+    {id:two.id,state:'superseded',replacement:last.id,reason:'New finish'}]}}))
+  const closed=ok(await run({...scope(replaced),request_id:'close',rebuild:{changes:{},request_updates:[
+    {id:last.id,state:'withdrawn',reason:'Cancelled'}]}}))
+  assert.equal(ok(await run({...scope(closed),reply:'summary'})).pending_requests,0)
   const stats=[v,w,z].map(p=>[p.operations,p.calculations,p.engineering_status])
   assert.deepEqual(stats,[[134,127,'INCOMPLETE'],[146,134,'INCOMPLETE'],[134,127,'INCOMPLETE']])
   assert.deepEqual(v.inputs,z.inputs)
@@ -158,7 +182,7 @@ try{
   console.log('Static GLB, STL, OBJ, opaque source restoration, traversal and delivery guard passed')
   const dir=process.argv[2]
   const reviews=[]
-  for(const v of [z,next]){
+  for(const v of [closed,next]){
     const preview=await post('review',scope(v))
     assert.equal(preview.index.length,7)
     assert.equal(preview.status,'INTERNAL_REVIEW_ONLY')

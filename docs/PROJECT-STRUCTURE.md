@@ -26,7 +26,7 @@ Use Node 24+, Git, and npm ci --ignore-scripts on the target system before disco
 
 ## Release verification
 
-Run npm run check:offline -- ORACLE NEW_DIRECTORY against the independent reference capture. Missing checks must keep release blocked. Use npm run release and npm run release:verify for private ZIP generation and byte checks only. Commands never publish. Keep distinct directories per manifest digest and target. Test installation and recovery on each advertised system. Record the exact OS, architecture, digest, model, host and outcomes. Keep physical print, human review and real host acceptance separate from simulated tests.
+Run npm run check:offline -- ORACLE NEW_DIRECTORY against the independent reference capture. For isolated rollback verification append the previous installer path and its independently recorded SHA-256. The report records the expected digest and whether the installer check passed, without private paths. Missing checks must keep release blocked. Use npm run release and npm run release:verify for private ZIP generation and byte checks only. Commands never publish. Keep distinct directories per manifest digest and target. Test installation and recovery on each advertised system. Record the exact OS, architecture, digest, model, host and outcomes. Keep physical print, human review and real host acceptance separate from simulated tests.
 
 ### Rollout and recovery
 

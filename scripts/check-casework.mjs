@@ -8,6 +8,7 @@ export async function caseworkTest({dir,start,edit,ok,run,scope,url,post,send,r,
   const fabrication={scope:'OPEN_CASEWORK',code:'TEST-03',date:'2026-12-23',stock_mm:[2420,1200],pinMaterial:'TEST-PIN',pin_mm:6,side_depth_mm:10,end_depth_mm:20,radial_mm:.18,bottom_mm:1,tol_mm:.05,cut_tol_mm:.2,min_web_mm:3,push_N:6,margin:1.5,friction:.3,allow_MPa:5,end_rating_N:80,rack_N:20,
     basis:{stock:'TEST STOCK',hardware:'TEST FIT',stability:'TEST FRAME',strength:'TEST BENDING'},finish:'TEST SEAL',grain:'LONG',process:'CNC',tool:'CALIPER + GAUGE',bonding:'TEST ONLY 24H',fixture:'JIG-001',inspection:'ALL PARTS',failure:'REJECT AND RECHECK',conditions:'TEST ONLY'}
   await continuity({start,run,ok,scope,post,inputs,fabrication,dir})
+  await verifyContinuation({start,run,ok,scope,post,r,root,inputs,fabrication})
   const setup={method:'panel.analyze',inputs,fabrication,protected:['S01']}
   const first=await start(setup)
   const digest=v=>createHash('sha256').update(v).digest('hex')
@@ -143,8 +144,19 @@ export async function continuity({start,run,ok,scope,post,inputs,fabrication,dir
   assert.equal(span(narrow),864)
   const levels=narrow.levels_mm.slice()
   levels[1]=+(levels[1]+20).toFixed(3)
-  const raised=await save(narrow,{changes:{},fabrication:{...fabrication,levels_mm:levels}})
+  const raised=await save(narrow,{changes:{},notes:[{id:'raise',kind:'intent',target:'H04',text:'Increase clearance'}],fabrication:{...fabrication,levels_mm:levels}})
   assert.ok(Math.abs(raised.clear_heights_mm[1]-262.667)<.002)
+  assert.equal(raised.changes.moved_connections.length,4)
+  assert.equal(raised.changes.changed_specs.length,0)
+  const lower=[...levels]
+  lower[0]-=10
+  const lowered=await save(raised,{changes:{},fabrication:{...raised.fabrication,levels_mm:lower}})
+  const restore={...scope(lowered),request_id:'local-undo'}
+  const delta=ok(await run({...restore,rebuild:{undo_revision:raised.revision,preview_only:true}}))
+  const retained=ok(await run({...restore,rebuild:{undo_revision:raised.revision,preview_sha256:delta.preview_sha256}}))
+  assert.equal(retained.levels_mm[0],lower[0])
+  assert.equal(retained.levels_mm[1],narrow.levels_mm[1])
+  assert.deepEqual(retained.notes.map(n=>n.id),['use'])
   const measured={actual_mm:17.6,nominal_mm:18,batch:'A1',source:'trial',unit:'mm'}
   const stock=async(v,map)=>save(v,{changes:{},fabrication:{...v.fabrication,measured_stock:map}})
   for(const id of ['S01','S02']){
@@ -152,31 +164,99 @@ export async function continuity({start,run,ok,scope,post,inputs,fabrication,dir
     assert.equal(span(one),864.4)
     assert.equal(get(one).parts.H01.origin_mm[0],id==='S01'?17.6:18)
   }
-  const both=await stock(raised,{S01:measured,S02:measured})
+  const both=await stock(retained,{S01:measured,S02:measured})
   const received=await stock(both,{S01:{...measured,batch:'B1'},S02:measured})
   assert.notEqual(both.revision_sha256,received.revision_sha256)
+  assert.deepEqual(received.changes.stock_changes.map(s=>s.id),['S01'])
+  const sidePage=received.drawing_pages.find(p=>p.parts.length===1&&p.parts[0]==='S01').page
+  assert.ok(received.changes.page_changes.changed.includes(sidePage))
   assert.ok(Math.abs(span(received)-864.8)<1e-6)
   assert.equal(get(received).parts.H01.size_mm[1],18)
   const trial=ok(await write(received,{changes:{width_mm:901},preview_only:true}))
   assert.ok(Math.abs(trial.changes.after.spans.H01.span_mm-865.8)<.001)
   assert.equal((await write(received,{changes:{thickness_mm:17.6}})).ok,false)
   const request={...scope(received),request_id:'undo'}
-  const undo_revision=raised.revision
+  const undo_revision=lowered.revision
   const preview=ok(await run({...request,rebuild:{undo_revision,preview_only:true}}))
   const back=ok(await run({...request,rebuild:{undo_revision,preview_sha256:preview.preview_sha256}}))
   assert.equal(back.inputs.width_mm,900)
-  assert.deepEqual(back.clear_heights_mm,narrow.clear_heights_mm)
+  assert.ok(back.clear_heights_mm.every((h,i)=>Math.abs(h-narrow.clear_heights_mm[i])<1e-8))
   assert.deepEqual(back.fabrication.measured_stock,received.fabrication.measured_stock)
   assert.deepEqual(get(back).parts.S01.origin_mm,[0,0,0])
   assert.equal(get(back).parts.S02.origin_mm[0],882.4)
   assert.equal(get(back).parts.H01.size_mm[1],18)
   const pdf=ok(await post('prepare',scope(back)))
   assert.equal(pdf.pages,13)
+  const load=ok(await write(back,{changes:{load_N:22},preview_only:true}))
+  assert.ok(load.changes.changed_fields.includes('load_N')&&load.changes.page_changes.changed.length>0)
+  const process=ok(await write(back,{changes:{},fabrication:{...back.fabrication,tool:'NEW'},preview_only:true}))
+  assert.ok(process.changes.changed_fields.includes('fabrication.tool')&&process.changes.page_changes.changed.length>0)
   const decision=await save(back,{changes:{},fabrication:{...back.fabrication,levels_mm:[217,565]},
-    notes:[{id:'new',target:'model',kind:'decision',text:'Keep the new clearance',depends_on:raised.revision}]})
+    notes:[{id:'new',target:'model',kind:'decision',text:'Keep the new clearance',depends_on:lowered.revision}]})
   assert.match((await write(decision,{undo_revision,preview_only:true})).error,/UNDO_DECISION_CONFLICT/)
   assert.ok(Math.abs(decision.clear_heights_mm[1]-330)<.001)
   assert.equal(200+330+200-decision.clear_heights_mm.reduce((a,b)=>a+b),2)
   assert.equal((await run({...scope(back),reply:'summary'})).error,'STALE_REVISION')
+  const observed=await save(decision,{changes:{},notes:[{kind:'measurement',field:'thickness_mm',id:'side',
+    target:'S02',batch:'A1',source:'trial',unit:'mm',value:17.6,text:'Measured board'}]})
+  assert.equal(observed.feedback[0].state,'APPLIED')
+  const prior=ok(await run({...scope(observed),request_id:'earlier',restore_revision:narrow.revision}))
+  assert.equal(prior.feedback[0].state,'REBUILD_REQUIRED')
+  assert.equal(span(prior),864)
+  assert.ok(ok(await run({...scope(prior),handoff:{action:'verify'}})).blockers.some(b=>b.metric==='MEASUREMENT_NOT_APPLIED'))
   console.log(JSON.stringify({mixed:back.clear_heights_mm,width:span(back),side:back.fabrication.measured_stock,trial:trial.changes.after.spans.H01,revision:back.revision}))
+}
+
+// Evidence identity, physical faces and the handoff must agree even after an unrelated edit.
+async function verifyContinuation({start,run,ok,scope,post,r,root,inputs,fabrication}){
+  const a=await start({method:'panel.analyze',inputs:{...inputs,height_mm:800,width_mm:900},
+    fabrication:{...fabrication,levels_mm:[260.667,541.333]}})
+  const send=(v,body)=>run({...scope(v),...body})
+  const check=v=>send(v,{handoff:{action:'verify'}})
+  const summary=v=>run({project_id:v.project_id,reply:'summary'})
+  const record=(v,slot,args)=>r.call('i2p_record',{...scope(v),action:'save',slot,...args})
+  const gap={method:'geometry.even_openings',targets:['H03','H04'],inputs:{divider_count:0,thickness_mm:18},
+    inputs_origin:{divider_count:'host_proposal',thickness_mm:'user_requirement'},
+    geometry_inputs:{span_mm:{axis:'z',from:{mesh:'H03',face:'max'},to:{mesh:'H04',face:'min'}}},
+    criterion:{direction:'min',target_mm:320,tolerance_mm:0}}
+  const span=ok(await record(a,'space',gap)).record
+  assert.ok(Math.abs(span.assessment.actual_mm-262.666)<.002&&Math.abs(span.assessment.gap_mm-57.334)<.002)
+  for(const source of ['external_measurement','assumption']){
+    const entry=ok(await record(a,source,{...gap,geometry_inputs:{},inputs:{...gap.inputs,span_mm:252},
+      inputs_origin:{...gap.inputs_origin,span_mm:source},source_ref:'sample',criterion:{...gap.criterion,target_mm:260}})).record
+    assert.equal(entry.assessment.gap_mm,8)
+    assert.equal(entry.origins.span_mm,source)
+  }
+  const examples=JSON.parse(readFileSync(new URL('tool_examples.json',root)))
+  const native=(method,x)=>({method,inputs:x,targets:['H03'],inputs_origin:Object.fromEntries(Object.keys(x).map(k=>[k,'assumption']))})
+  const beam=native('mechanics.beam',{...examples['mechanics.beam'],max_deflection_mm:'0.001'})
+  const failed=ok(await record(a,'strength',beam)).record
+  assert.equal(failed.assessment.status,'FAIL')
+  const wrong=native('mechanics.rigid_stability',examples['mechanics.rigid_stability'])
+  for(const change of [wrong,{...beam,targets:['S01']},{...beam,dependencies:[{type:'part',id:'S02'}]}])
+    assert.equal((await record(a,'strength',{...change,previous_id:failed.id})).error,'CHECK_IDENTITY_CONFLICT')
+  const rejected=ok(await check(a))
+  assert.equal(rejected.blockers.length,4)
+  assert.deepEqual((await summary(a)).blockers,rejected.blockers)
+  const state=await post('state',{project_id:a.project_id})
+  assert.deepEqual(state.blockers,rejected.blockers)
+  assert.equal(state.pdf,null)
+  const old=ok(await r.call('i2p_record',{...scope(a),action:'get',slot:'external_measurement'})).record
+  const revise={changes:{},revise_check:{slot:old.slot,previous_id:old.id,criterion:{...old.criterion,target_mm:250},reason:'Approved revised clearance'}}
+  const preview=ok(await send(a,{request_id:'revise',rebuild:{...revise,preview_only:true}}))
+  const b=ok(await send(a,{request_id:'revise',rebuild:{...revise,preview_sha256:preview.preview_sha256}}))
+  const pending=ok(await summary(b))
+  assert.equal(pending.check_change.from.target_mm,260)
+  assert.equal(pending.check_change.to.target_mm,250)
+  assert.equal(pending.blockers.filter(x=>x.metric==='STALE_RECORD').length,4)
+  assert.equal((await record(b,'strength',wrong)).error,'CHECK_IDENTITY_CONFLICT')
+  assert.equal((await record(b,'space',{...gap,geometry_inputs:{},inputs:{...gap.inputs,span_mm:400},
+    inputs_origin:{...gap.inputs_origin,span_mm:'assumption'}})).error,'CHECK_IDENTITY_CONFLICT')
+  const corrected=ok(await record(b,old.slot,{method:old.receipt.algorithm,inputs:old.inputs,inputs_origin:old.origins,
+    criterion:revise.revise_check.criterion,targets:old.targets,source_ref:old.source_ref})).record
+  assert.equal(corrected.assessment.status,'PASS')
+  const issues=ok(await check(b)).blockers
+  assert.equal(issues.length,3)
+  assert.deepEqual((await post('state',{project_id:b.project_id})).blockers,issues)
+  console.log(JSON.stringify({gap:span.assessment,required:pending.required_slots,revision:b.revision,remaining:issues.length}))
 }

@@ -96,6 +96,9 @@
             "inputs": {
               "type": "object"
             },
+            "promote": {"type":"object","additionalProperties":{"type":"string"},"description":"Map every old proposal part ID to a distinct engineering panel ID with complete inputs and PROFILE_ASSEMBLY fabrication. Preview before applying."},
+            "revise_check": {"type":"object","description":"Preview an approved criterion change with slot, previous_id, criterion and reason. Recheck in the new revision."},
+            "request_updates": {"type":"array","items":{"type":"object"},"description":"Explicit id, state completed/withdrawn/superseded, reason and replacement ID for supersession. Pending items carry forward."},
             "undo_revision": {"type":"integer","minimum":2,"description":"Preview and invert a single compatible edit on the latest revision. Use alone with preview_only or preview_sha256."},
             "notes": {"type":"array","items":{"type":"object"},"description":"Short scoped decisions, proposals, intent, measurements or open questions. See workflow."},
             "preview_only": {"type":"boolean","description":"Return recalculated checks and preview_sha256 without saving. Use true only."},
@@ -109,7 +112,7 @@
             },
             "fabrication": {
               "type": "object",
-              "description": "Optional OPEN_CASEWORK plan for panel.analyze or PROFILE_ASSEMBLY for mapped perpendicular profiled panels, edge dowels and screws in profile.design. Retained on edits. See workflow."
+              "description": "Optional OPEN_CASEWORK plan for panel.analyze or PROFILE_PROPOSAL for a concept with support and no drawing eligibility, or PROFILE_ASSEMBLY for mapped perpendicular profiled panels, edge dowels and screws in profile.design. Retained on edits. See workflow."
             },
             "changes": {
               "type": "object"

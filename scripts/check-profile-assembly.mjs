@@ -72,6 +72,38 @@ export async function profileTest({dir,start,edit,run,scope,ok,url,post,send,r,r
     assert.equal(concept.openings,undefined)
     assert.ok(concept.blockers.some(b=>b.metric===(support==='wall'?'WALL_CAPACITY_NOT_VERIFIED':'SUPPORT_NOT_VERIFIED')))
     assert.equal((await run({...scope(concept),handoff:{action:'verify'}})).status,'BLOCKED')
+    const args={...scope(concept),request_id:'upgrade'}
+    const change=rebuild=>run({...args,rebuild})
+    const promoted={method:setup.method,inputs,fabrication,promote:{Shelf:'H',Side:'A'}}
+    assert.equal((await change(promoted)).error,'PREVIEW_REQUIRED')
+    assert.equal((await change({...promoted,preview_only:true,promote:{Side:'H'}})).error,'INCOMPLETE_PART_MAPPING')
+    assert.equal((await change({...promoted,preview_only:true,inputs:{...inputs,openings:[]}})).error,'OPENINGS_REQUIRED')
+    const unsafe=await run({...args,design_result:{model:'sample.glb',source:'recipe.txt',engineering:promoted}})
+    assert.equal(unsafe.error,'USE_PREVIEWED_REBUILD')
+    const record=ok(await r.call('i2p_record',{...scope(concept),action:'save',slot:'span',targets:['Shelf'],
+      method:'geometry.even_openings',inputs:{divider_count:0,thickness_mm:18,span_mm:400},
+      inputs_origin:{divider_count:'host_proposal',thickness_mm:'user_requirement',span_mm:'assumption'},
+      criterion:{direction:'min',target_mm:300,tolerance_mm:0}}))
+    assert.equal(record.record.assessment.status,'PASS')
+    const trial=ok(await change({...promoted,preview_only:true}))
+    assert.deepEqual(trial.changes.promotion.invalidated_slots,['span'])
+    assert.deepEqual(trial.changes.promotion.mapping,promoted.promote)
+    const next=ok(await change({...promoted,preview_sha256:trial.preview_sha256}))
+    assert.equal(next.project_id,concept.project_id)
+    assert.match(concept.reference_sha256,/^[a-f0-9]{64}$/)
+    assert.equal(next.reference_sha256,concept.reference_sha256)
+    assert.equal(next.fabrication.scope,'PROFILE_ASSEMBLY')
+    const handover=ok(await run({...scope(next),reply:'summary'}))
+    assert.deepEqual(handover.required_checks.span.targets,['H'])
+    assert.ok(handover.blockers.some(b=>b.slot==='span'&&b.metric==='STALE_RECORD'))
+    const past=ok(await run({...scope(next),reply:'revision 1'})).prior
+    assert.equal(past.fabrication.scope,'PROFILE_PROPOSAL')
+    assert.equal(past.revision_sha256,concept.revision_sha256)
+    const note={kind:'measurement',id:'trial',target:'H',value:17.6,unit:'mm',source:'sample',batch:'Batch-3',text:'Check thickness',field:'thickness_mm'}
+    const held=ok(await run({...scope(next),request_id:'measure',rebuild:{changes:{},notes:[note]}}))
+    assert.equal(held.feedback[0].state,'REBUILD_REQUIRED')
+    assert.equal(held.fabrication.thickness_mm,18)
+    assert.ok(ok(await run({...scope(held),handoff:{action:'verify'}})).blockers.some(b=>b.metric==='MEASUREMENT_NOT_APPLIED'))
   }
   const renamed=Object.fromEntries(Object.keys(panels).map((id,i)=>[id,'M'+(i+1)]))
   const alternate=profileAssembly({panels:Object.fromEntries(Object.entries(panels).reverse().map(([k,p])=>[renamed[k],p])),
@@ -86,6 +118,23 @@ export async function profileTest({dir,start,edit,run,scope,ok,url,post,send,r,r
     source:'source.json',model:'stock.glb',engineering:{recipe_name:'panels.json',sha256:'0'.repeat(64)}}})
   assert.equal(invalidSource.error,'PROJECT_DIGEST_MISMATCH')
   const data=v=>JSON.parse(readFileSync(v.source))
+  const screws=structuredClone(inputs)
+  for(const j of Object.values(screws.joints))j.hardware='S'
+  screws.sequence=['A','H','T','B','P']
+  for(const id of ['H','T'])screws.panels[id].outline_mm=[[0,0],[590,0],[590,300],[0,300]]
+  screws.panels.B.outline_mm=[[0,0],[300,0],[300,318],[0,318]]
+  for(const j of Object.values(screws.joints))if(j.edge==='B'){j.edge=j.face;j.face='B';j.side=-1}
+  const screwPlan={...fabrication,hardware:{S:fabrication.hardware.S}}
+  delete screwPlan.bonding
+  assert.equal(profileAssembly(screws,screwPlan).interfaces.length,12)
+  assert.throws(()=>profileAssembly(inputs,{...fabrication,bonding:undefined}),/BONDING_REQUIRED/)
+  const floating=structuredClone(inputs)
+  for(const p of Object.values(floating.panels)){
+    if(p.normal==='Z')p.offset_mm+=100
+    else p.outline_mm=p.outline_mm.map(([x,y])=>[x,y+100])
+  }
+  const unsupported=await run({...scope(await start({method:setup.method,inputs,fabrication})),request_id:'float',rebuild:{inputs:floating,fabrication,preview_only:true}})
+  assert.equal(unsupported.error,'FLOOR_SUPPORT_SCOPE')
   const original=data(v)
   assert.equal(original.ir.floor.result.status,'WITHIN_ASSUMPTIONS')
   assert.equal(v.openings[0].span,547)

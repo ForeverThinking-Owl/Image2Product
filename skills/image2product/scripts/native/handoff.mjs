@@ -1,4 +1,4 @@
-import {judgment} from './revision.mjs'
+import {judgment,checkMatches,faceSpan,feedback} from './revision.mjs'
 import {pairSpec} from './pair.mjs'
 import {join} from 'node:path'
 import {readdir,mkdir,lstat} from 'node:fs/promises'
@@ -19,6 +19,7 @@ async function inspect(head,a){
   const part=Object.values(data.parts)[0]
   const pair=!data.assembly&&data.method==='profile.design'?pairSpec(data):null
   const blockers=[...data.blockers]
+  for(const n of feedback(data))if(n.state==='REBUILD_REQUIRED')blockers.push({metric:'MEASUREMENT_NOT_APPLIED',target:n.target,id:n.id,status:'INCOMPLETE'})
   if(data.assembly&&data.drawing_rules!==rules)blockers.push({metric:'REBUILD_DRAWING_RULES_CHANGED',status:'INCOMPLETE'})
   if(!data.assembly&&!pair&&(data.method!=='profile.design'||Object.keys(data.parts).length!==1||part.profile?.type!=='box'||
     part.drills?.length||part.machining?.length||!part.holes?.length||part.holes.length>2||part.holes.some(h=>h.face!=='A'||h.through||h.y!==part.holes[0].y)))
@@ -39,8 +40,12 @@ async function inspect(head,a){
       const {engineering}=await import('./dispatch.mjs')
       const fresh=await engineering(r.receipt.algorithm,r.inputs)
       const assessment=judgment(fresh,r.criterion)
-      const valid=digest(fresh)===digest(r.receipt)
-      assessments.push({slot:r.slot,reproduced:valid,...assessment})
+      const required=data.required_checks?.[r.slot]
+      if(data.required_slots?.includes(r.slot)&&(!required||!checkMatches(required,r)))
+        blockers.push({metric:'CHECK_IDENTITY_CONFLICT',slot:r.slot,status:'INCOMPLETE'})
+      const spec=r.origins.span_mm?.spec
+      const valid=digest(fresh)===digest(r.receipt)&&(!spec?.from||r.inputs.span_mm===faceSpan(data,spec,r.targets))
+      assessments.push({slot:r.slot,method:r.receipt.algorithm,targets:r.targets,source_ref:r.source_ref,reproduced:valid,...assessment})
       if(!valid)blockers.push({metric:'REPLAY_MISMATCH',slot:r.slot,status:'INCOMPLETE'})
       if(!['PASS','WITHIN_ASSUMPTIONS','MEASUREMENT'].includes(assessment.status))
         blockers.push({metric:'REVIEW_RECORD',slot:r.slot,...assessment})
@@ -147,7 +152,12 @@ export async function handoff(root,a,{browser=false}={}){
     return {...result,...accepted}
   })
 }
-export async function candidate(head){
+export async function reviewState(head,a){
+  const fresh=await inspect(head,a)
+  const result=summary(fresh)
+  return {...result,pdf:await candidate(head,fresh)}
+}
+async function candidate(head,fresh){
   const dir=join(head.base,'drawings')
   if(!await exists(dir))return null
   await directory(dir)
@@ -155,6 +165,5 @@ export async function candidate(head){
   if(!await exists(path))return null
   const current=await get(path)
   if(current.revision!==head.doc.revision)return null
-  const fresh=await inspect(head,{project_id:head.doc.project_id,expected_revision:head.doc.revision,expected_revision_sha256:head.doc.head})
   return !fresh.blockers.length&&current.binding===fresh.binding?current:null
 }

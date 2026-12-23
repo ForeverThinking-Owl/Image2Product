@@ -49,9 +49,10 @@ export async function share(head,a){
   const previous=await shared(file)
   const requests=previous?.requests??(previous?[{mesh:previous.mesh,request:previous.request}]:[])
   check(requests.length<64,'SHARED_REQUEST_LIMIT')
-  requests.push({id:randomUUID(),mesh,request,revision_sha256:item.pin})
+  const id=randomUUID()
+  requests.push({id,mesh,request,revision_sha256:item.pin})
   await atomic(file,JSON.stringify({revision_sha256:item.pin,mesh,request,requests,protected:data.protected,locks:data.locks}))
-  return {ok:true}
+  return {ok:true,id}
 }
 export async function shared(file){
   const bytes=await read(file,1024*1024).catch(e=>{if(e.message==='INVALID_PROJECT_FILE')return null;throw e})
@@ -147,8 +148,8 @@ async function view(item,data,base,tris,request){
   const images=[]
   if(request.reference&&reference){
     const bytes=await bytesAt(item,'assets/reference.bin')
-    check(bytes.length<=6*1024**2,'REFERENCE_VIEW_LIMIT')
-    images.push({kind:'REFERENCE',mimeType:bytes[0]===137?'image/png':'image/jpeg',bytes})
+    if(bytes.length>6*1024**2)result.reference_issue='REFERENCE_VIEW_LIMIT'
+    else images.push({kind:'REFERENCE',mimeType:bytes[0]===137?'image/png':'image/jpeg',bytes})
   }
   try{
     images.push({kind:request.mesh?'ISOLATED_MESH':'MODEL',mimeType:'image/png',bytes:await projectImage(tris)})
