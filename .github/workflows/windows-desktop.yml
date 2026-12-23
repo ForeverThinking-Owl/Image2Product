@@ -8,6 +8,10 @@ on:
       - 'scripts/windows-*'
       - 'scripts/*.mjs'
       - 'VERSION'
+      - 'skills/image2product/**'
+      - 'platforms/**'
+      - 'package*.json'
+      - 'RELEASE.json'
 
 permissions:
   contents: read
@@ -32,5 +36,9 @@ jobs:
       - run: node scripts/check-solids.mjs
       - run: node scripts/check-book.mjs build/proofs
       - run: node scripts/check-workspace-draft.mjs build/proofs
+      - run: node scripts/check-workspace-draft.mjs build/proofs casework
+        if: success() || failure()
+      - run: node scripts/check-workspace-draft.mjs build/proofs profiles
+        if: success() || failure()
       - run: npm run release
       - run: npm run release:verify

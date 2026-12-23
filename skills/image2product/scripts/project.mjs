@@ -65,7 +65,8 @@ export async function project(env,paths,name,args,signal){
       const native=await openRequest(paths.runs,start,args)
       if(native)return native
     }catch(error){
-      return failure(/^[A-Z0-9_]+$/.test(error.message)?error.message:'INVALID_OPEN_PROJECT')
+      const code=/^[A-Z0-9_]+$/.test(error.message)?error.message:/^E[A-Z_]+$/.test(error.code)?'STORE_OPEN_'+error.code:'INVALID_OPEN_PROJECT'
+      return {...failure(code),...code.startsWith('STORE_')?{next:'Check that the project directory is writable and has free space. Retry the original request ID.'}:{}}
     }
     const root=paths.runs
     if(args.project_id==='recent')return {ok:true,projects:(await recent(root)).filter(r=>!search||r.brief.includes(search))}

@@ -98,20 +98,48 @@ async function snapshotAudit(root,head,args){
   return {ok:true,execution:'local',schema_version:'i2p-snapshot-audit/1',project_id:doc.project_id,
     scope:'IMMUTABLE_SOURCES_MODELS_ASSETS_AND_PREVIEWS',history,engineering_status:'NOT_EVALUATED',production_release:'NONE'}
 }
+// Some restricted Node versions permit a scoped file write but deny fsync.
+// Only that exact denial may use closed-file verification instead of a durable flush.
+export async function writeNew(file,value){
+  const bytes=Buffer.from(value)
+  const handle=await open(file,'wx',0o600)
+  let verify=false
+  try{
+    await handle.writeFile(bytes)
+    try{await handle.sync()}catch(e){
+      if(!process.permission||e.code!=='ERR_ACCESS_DENIED'||!e.message.startsWith('fsync API is disabled'))throw e
+      verify=true
+    }
+  }finally{await handle.close()}
+  if(verify)check((await read(file,bytes.length)).equals(bytes),'WRITE_READBACK_MISMATCH')
+}
 async function create(root,id,args){
+  let step='IDENTITY'
+  try{ return await createAt(root,id,args,v=>{step=v}) }
+  catch(e){
+    if(e.code&&/^E[A-Z_]+$/.test(e.code))throw Error('STORE_'+step+'_'+e.code)
+    throw e
+  }
+}
+async function createAt(root,id,args,at){
   const final=join(root,id)
   const doc={schema,project_id:id,brief:args.brief,created:new Date().toISOString(),
     start_sha256:hash(canonical(args)),revision:0,head:null}
   if(!await stat(final)){
+    at('STAGING')
     const stage=await mkdtemp(join(root,'.create-'))
     let published=false
     try{
+      at('DIRECTORIES')
       for(const name of [...folders,meta,join(meta,'history')])await mkdir(join(stage,name),{mode:0o700})
-      await writeFile(join(stage,meta,'project.json'),canonical(doc),{flag:'wx',mode:0o600,flush:true})
+      at('WRITE')
+      await writeNew(join(stage,meta,'project.json'),canonical(doc))
+      at('RENAME')
       try{await rename(stage,final);published=true}
       catch(e){if(!await stat(final))throw e}
     }finally{if(!published)await rm(stage,{recursive:true,force:true})}
   }
+  at('READBACK')
   const head=await readHead(root,id)
   check(head.doc.start_sha256===doc.start_sha256,'REQUEST_ID_CONFLICT')
   return head
@@ -149,6 +177,7 @@ export async function openRequest(root,start,args){
   if(args.reply?.trim().toLowerCase()==='audit')return snapshotAudit(root,head,args)
   const {doc,folder}=head
   if(doc.revision){
+    if(start)return {...await (await import('./journal.mjs')).describe(head),replayed_start:true}
     return null
   }
   check(args.expected_revision===undefined||args.expected_revision===0,'STALE_REVISION')

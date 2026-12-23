@@ -4,9 +4,9 @@ import {casework,evaluateCasework} from './casework.mjs'
 import {pairSpec} from './pair.mjs'
 import {join} from 'node:path'
 import {randomUUID} from 'node:crypto'
-import {mkdir,mkdtemp,readdir,rename,rm,writeFile,lstat} from 'node:fs/promises'
+import {mkdir,mkdtemp,readdir,rename,rm,lstat} from 'node:fs/promises'
 import {setTimeout as delay} from 'node:timers/promises'
-import {read,readHead,readHistory,directory} from './store.mjs'
+import {read,readHead,readHistory,directory,writeNew} from './store.mjs'
 import {requireValue as check} from './dimensions.mjs'
 import {compute} from './dispatch.mjs'
 import {execute} from './execute.mjs'
@@ -34,8 +34,7 @@ const safe=k=>typeof k==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,90}$/.test(k)&&
 const guard=(doc,a)=>check(doc.project_id===a.project_id&&doc.revision===a.expected_revision&&(doc.head??'')===a.expected_revision_sha256,'STALE_REVISION')
 export async function atomic(file,bytes){
   const tmp=file+'.'+randomUUID()
-  await writeFile(tmp,bytes,{flag:'wx',mode:0o600,flush:true})
-  try{await rename(tmp,file)}finally{await rm(tmp,{force:true})}
+  try{await writeNew(tmp,bytes);await rename(tmp,file)}finally{await rm(tmp,{force:true})}
 }
 export async function locked(root,id,work){
   const {base}=await readHead(root,id)
@@ -310,12 +309,12 @@ export async function mutate(root,a,signal,{preview=false,previewHash}={}){
         request_id:a.request_id,request_sha256:digest(a),files:{},preview_sha256:hash(previewPage),observed:{dimensions_mm:data.dimensions_mm}}
       for(const folder of ['assets','design','outputs'])await mkdir(join(stage,folder))
       for(const [key,value] of Object.entries(files)){
-        await writeFile(join(stage,key),value,{flag:'wx',flush:true})
+        await writeNew(join(stage,key),value)
         row.files[key]=hash(value)
       }
       const raw=encode(row),id=hash(raw)
-      await writeFile(join(stage,'preview.html'),previewPage,{flag:'wx',flush:true})
-      await writeFile(join(stage,'manifest.json'),raw,{flag:'wx',flush:true})
+      await writeNew(join(stage,'preview.html'),previewPage)
+      await writeNew(join(stage,'manifest.json'),raw)
       signal?.throwIfAborted()
       guard((await readHead(root,doc.project_id)).doc,a)
       await rename(stage,join(history,id))
