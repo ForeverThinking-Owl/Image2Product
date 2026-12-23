@@ -69,8 +69,12 @@ export async function project(env,paths,name,args,signal){
       return {...failure(code),...code.startsWith('STORE_')?{next:'Check that the project directory is writable and has free space. Retry the original request ID.'}:{}}
     }
     const root=paths.runs
-    if(args.project_id==='recent')return {ok:true,projects:(await recent(root)).filter(r=>!search||r.brief.includes(search))}
+    if(args.project_id==='recent')return {ok:true,projects:(await recent(root)).filter(r=>!search||[r.project_id,r.brief,r.dimensions_mm?.join('x')].some(v=>v?.includes(search)))}
     const head=await readHead(root,args.project_id)
+    if(args.reply==='summary'||/^(part|joint|chunk|requests) /.test(args.reply)){
+      const {detail}=await import('./native/journal.mjs')
+      return await detail(head,args)
+    }
     if(args.rebuild&&(args.rebuild.preview_only!==undefined||args.rebuild.preview_sha256!==undefined)){
       const {preview_only,preview_sha256,...rebuild}=args.rebuild
       if(preview_only===true&&preview_sha256===undefined)return await mutate(root,{...args,rebuild},signal,{preview:true})
@@ -86,6 +90,6 @@ export async function project(env,paths,name,args,signal){
        !['resume','history',''].includes(args.reply??''))return failure('UNSUPPORTED_PROJECT_ACTION')
     return await describe(head,args.reply==='history')
   }catch(error){
-    return failure(signal?.aborted?'CANCELLED':/^[A-Z0-9_. -]{1,90}$/.test(error.message)?error.message:'DESKTOP_EXECUTION_FAILED')
+    return failure(signal?.aborted?'CANCELLED':/^[A-Z][A-Z0-9_]*(?: [A-Za-z0-9_. -]{1,78})?$/.test(error.message)?error.message:'DESKTOP_EXECUTION_FAILED')
   }
 }

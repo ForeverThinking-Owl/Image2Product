@@ -10,12 +10,14 @@ The host interprets the reference, makes design decisions, and inspects the resu
 
 - For independent calculations use i2p_discover followed by i2p_compute. Read the method example, units, applicability and limitations before choosing inputs.
 - Check i2p_project_continue with project_id environment before promising CAD or drawings. To open the workspace use only project_id workspace. Give the user workspace.access locally. Never publish the session URL.
-- Find existing projects with project_id recent and optional search. Resume the right ID with reply resume or history. Never silently replace an unsupported project.
+- Find existing projects with project_id recent and optional search. Match identity, last activity, dimensions and revision. Read reply summary first, then resume or history as needed. Never edit the first match by default. Never silently replace an unsupported project.
 - For a new design identify the subject, visible facts, user requirements and proposed hidden structure. Resolve scope with the user if ambiguous. Start once with i2p_project_start and a brief. Keep technical choices with the host unless a decision needs the user.
 
 ## Design, check and revise
 
 Use [the workflow](references/workflow.md) for the exact request sequence. Prefer a rebuild recipe when geometry is representable. Use a static model with opaque host sources for other geometry. Keep one original image under assets when authorized. Preserve distinguishing contours, counts, working openings, movement and joints. Explain trade-offs and missing evidence.
+
+Separate visible facts, proposals, confirmed decisions and maker observations. Ask only when the answer affects function, appearance, cost or manufacturing feasibility. Before editing state the target, invariants and dependent changes. Afterward try to disprove the result with one independent observation. Report changes, expired documents, unresolved questions and next steps.
 
 For each write copy the full guide.resume and a new request_id. Inspect the actual geometry with i2p_observe. Before an edit read the explicitly shared selection, preserve protected parts and recheck the result against the original requirements. If a write fails, resume the project and correct the cause. Never retry a stale change against a different baseline without reviewing the differences.
 
@@ -34,6 +36,16 @@ Use the verified package for the current OS and architecture with Node 24 or lat
 Choose the subject in the original image and retain its source with permission. Describe visible features separately from design proposals. Compare the actual current geometry to that reference before and after engineering changes. Inspect each opening, support, outline and visible relationship. If the host cannot inspect an image, disclose that limitation. Never claim visual acceptance from a bounding box.
 
 ## Persistent projects
+
+For synthetic fixtures start with source_type simulation. Use project only for real work and unknown when uncertain. Saving updates geometry and review records. Generate the drawing book only when requested. Each page states its scope. Keep the superseded edition separate. Only the user can confirm the reviewed revision.
+
+Start with reply summary on an existing ID. For part ID, joint ID or chunk 1 copy guide.resume. Read all numbered fragments in order, require identical revision, count and checksum, then verify SHA-256 on the concatenated UTF-8 text. A result_pages cursor instead requires the same connection. Restart after a stale page. Read all shared requests with observation.operation selection. Read requests N with the current pin for a historical request batch from revision N. Earlier requests are historical after revision changes. Reacquire the actual object before acting.
+
+Use authorized rebuild.notes with changes or inputs. Each short note needs id, target (part ID or model), kind (intent, question, proposal, decision or measurement) and text. For measurements include value, unit, batch and source. For a replacement include supersedes and reason. Use depends_on for a later decision that requires a specific revision. Describe changes in terms of the actual model. A note does not change geometry or sign off on tests. If persistence is unavailable return an unsaved handoff summary. To reverse one compatible edit preview rebuild.undo_revision, then apply with its digest. Conflicting later decisions and topology changes need a fresh plan. Never replace this with a full restoration unless asked.
+
+Open casework accepts fabrication.measured_stock keyed only by the measured support IDs S01 or S02. Each needs nominal_mm, actual_mm, unit mm, batch and source. Keep density, modulus and joint limits independently substantiated. Retain every existing measurement when updating fabrication. Never spread a side reading across horizontal panels. For unsupported changes such as adding a back, preserve the last eligible model and record the proposal and lost checks first.
+
+For a non-deliverable structural proposal use profile.design, fabrication.scope PROFILE_PROPOSAL with support wall, floor or other, material, process and thickness_mm. Use inputs.panels as below and optional joints mapping IDs to parts (two IDs) and type. Keep mounting capacity and unspecified loads open. Do not invent floor support or closed openings. The proposal does not cover machining or a production drawing.
 
 Copy guide.resume from the latest response for every operation that needs a snapshot. A new write needs a stable request_id. Retry identical requests only. If stale, read history and resume. Restoring with restore_revision writes a new revision. Verify the new geometry and repeat all relevant checks. Historical open snapshots support read-only audit with reply audit. Keep historical files intact.
 
@@ -69,7 +81,11 @@ For fixed, perpendicular panels cut from the same sheet stock, use profile.desig
 
 ## Inspection and engineering
 
+A view defaults to paths only. Set render true to request an orthographic image of the current display mesh. Pass mesh for isolation and reference true to include the pinned reference if available. Verify the image blocks actually reached this host and state which views you inspected. On text-only hosts continue with sections and dimensions and report visual comparison pending.
+
 Use i2p_observe with observation.operation summary, view, section (normal and offset_mm), compare (base_revision), selection, ray (origin_mm and unit direction) or measure (two picks). Mesh values are approximate. Reacquire points on each revision. Selection is shared only at the user's request.
+
+A centered row or equal opening value alone is a measurement. For geometry.even_openings only, add criterion with direction min, max or equal, target_mm and tolerance_mm for an explicit check. Use source_ref to distinguish evidence batches. Recheck dependencies after a source change even if numbers are unchanged.
 
 Save a named i2p_record slot with action save, method, inputs, targets and inputs_origin for every supplied value. Optional geometry_inputs bind omitted millimetre values to a mesh and world axis or two current picks. Refer to existing part, parameter, feature, operation, connection or slot via dependencies entries with type and id. On replacement pass previous_id. Recheck stale downstream evidence. Never insert your own pass result.
 

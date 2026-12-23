@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/windows-desktop.yml'
       - 'scripts/windows-*'
+      - 'scripts/**/*.mjs'
       - 'scripts/*.mjs'
       - 'VERSION'
       - 'skills/image2product/**'

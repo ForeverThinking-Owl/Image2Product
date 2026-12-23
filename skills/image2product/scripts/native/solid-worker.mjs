@@ -226,5 +226,9 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
   }
   return {triangles,report,fits,sections:slices,contacts:contactAreas,collisions,motion_scope:'DISCRETE_TRANSLATION_ONLY',step:bytes}
 }
-run(workerData).then(value=>parentPort.postMessage({value},[value.step.buffer]))
+run(workerData).then(value=>{
+  // A small STEP can reside in a pooled Buffer which Node disallows transferring.
+  value.step=Uint8Array.from(value.step)
+  parentPort.postMessage({value},[value.step.buffer])
+})
   .catch(error=>parentPort.postMessage({error:String(error.message||'GEOMETRY_FAILED').slice(0,150)}))

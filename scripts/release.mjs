@@ -31,7 +31,7 @@ export async function verifyRelease(root, version) {
       const schema=tools.find(t=>t.name===tool)?.inputSchema
       if(schema?.type!=='object'||schema.additionalProperties!==false||!schema.required?.includes(field)||
          schema.properties?.[field]?.type!==type||
-         (tool==='i2p_project_start'&&Object.keys(schema.properties).some(k=>!['brief','request_id'].includes(k)))||
+         (tool==='i2p_project_start'&&Object.keys(schema.properties).some(k=>!['brief','request_id','source_type'].includes(k)))||
          (tool==='i2p_project_continue'&&schema.properties?.expected_revision?.type!=='integer')){
         throw Error('Invalid desktop project schema: '+tool)
       }

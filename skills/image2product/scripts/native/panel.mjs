@@ -47,13 +47,14 @@ function stock(groups,run,total){
   return plans
 }
 
-export function analyze(input,compute,pricing=false,levels){
+export function analyze(input,compute,pricing=false,levels,sides={}){
   check(input&&Object.keys(input).every(k=>fields.includes(k)),'UNSUPPORTED_PANEL_FIELD')
   const {width_mm:w,height_mm:h,depth_mm:d,thickness_mm:t,back_mm:b,dividers:n,band_mm:band,top,bottom,material}=input
   for(const x of [w,h,d,t])range(x,1,10000)
   integer(n,0,11);range(b,0,d-1);range(band,0,Math.min(20,d-b-1))
   check(input.sides===2&&[top,bottom].every(k=>typeof k==='boolean')&&typeof material==='string'&&material.trim()&&material.length<=100,'PANEL_REQUIREMENTS')
-  const span=w-2*t,depth=d-b,clear=h-t*(+top+ +bottom)
+  const left=sides.S01?.actual_mm??t,right=sides.S02?.actual_mm??t
+  const span=w-left-right,depth=d-b,clear=h-t*(+top+ +bottom)
   check(span>0&&clear>t*n&&n+top+bottom>0,'NO_CLEAR_SPACE')
   const parts={},bindings=[],results=new Map(),connections={},operations=[],checks=[],loads={},criteria=[],groups=new Map()
   function run(target,method,args){
@@ -75,10 +76,10 @@ export function analyze(input,compute,pricing=false,levels){
     const size_mm=vec(size),finished_mm=[...axes].map(k=>size_mm[k])
     parts[id]={id,role,origin_mm:vec(origin),size_mm,axes,finished_mm,material:role==='back'?'PENDING':material}
   }
-  add('S01','support',[0,0,0],[t,depth,h],'zyx')
-  add('S02','support',[w-t,0,0],[t,depth,h],'zyx')
+  add('S01','support',[0,0,0],[left,depth,h],'zyx')
+  add('S02','support',[w-right,0,0],[right,depth,h],'zyx')
   let index=0
-  const shelf=(role,z)=>add('H'+pad(++index),role,[t,0,z],[span,depth,t],'xyz')
+  const shelf=(role,z)=>add('H'+pad(++index),role,[left,0,z],[span,depth,t],'xyz')
   if(top)shelf('upper_span',h-t)
   if(bottom)shelf('lower_span',0)
   if(levels)check(Array.isArray(levels)&&levels.length===n&&levels.every(Number.isFinite),'INVALID_DIVIDER_LEVELS')

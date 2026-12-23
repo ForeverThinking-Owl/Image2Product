@@ -43,6 +43,7 @@ const programs = [
   'native/profile-assembly.mjs',
   'native/profile-book.mjs',
   'native/profile-plan.mjs',
+  'native/revision.mjs',
   'i2p_domain/supply_catalog.json',
   'native/pdf-deps.mjs',
   'native/read-book.mjs',

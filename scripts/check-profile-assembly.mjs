@@ -66,6 +66,20 @@ export async function profileTest({dir,start,edit,run,scope,ok,url,post,send,r,r
   delete prior.inputs.joints.PH430
   assert.throws(()=>adaptOpening(prior,goal),/INSUFFICIENT_SEATING/)
   const setup={method:'profile.design',inputs,fabrication,selection,locks:['outline:P','opening:C','width_mm']}
+  for(const support of ['wall','floor']){
+    const concept=await start({method:setup.method,inputs:{panels:{Shelf:panels.H,Side:panels.A},joints:{One:{parts:['Shelf','Side'],type:'bracket'}}},
+      fabrication:{scope:'PROFILE_PROPOSAL',support,material:'Plywood',process:'CNC',thickness_mm:18}})
+    assert.equal(concept.openings,undefined)
+    assert.ok(concept.blockers.some(b=>b.metric===(support==='wall'?'WALL_CAPACITY_NOT_VERIFIED':'SUPPORT_NOT_VERIFIED')))
+    assert.equal((await run({...scope(concept),handoff:{action:'verify'}})).status,'BLOCKED')
+  }
+  const renamed=Object.fromEntries(Object.keys(panels).map((id,i)=>[id,'M'+(i+1)]))
+  const alternate=profileAssembly({panels:Object.fromEntries(Object.entries(panels).reverse().map(([k,p])=>[renamed[k],p])),
+    joints:Object.fromEntries(Object.values(joints).reverse().map((j,i)=>['K'+i,{...j,face:renamed[j.face],edge:renamed[j.edge]}])),
+    mounts:{Hole:{...inputs.mounts.M,part:renamed.P}},openings:[{...openings[0],left:renamed.A,right:renamed.B,bottom:renamed.H,top:renamed.T,id:'Space'}],
+    sequence:inputs.sequence.map(k=>renamed[k])},fabrication)
+  assert.deepEqual(alternate.cells[0].args,stage.cells[0].args)
+  assert.deepEqual(alternate.interfaces.map(i=>i.point_mm).sort(),stage.interfaces.map(i=>i.point_mm).sort())
   const v=await start(setup)
   writeFileSync(join(v.folder,'design','panels.json'),JSON.stringify(setup))
   const invalidSource=await run({...scope(v),request_id:'source-pin',design_result:{
@@ -103,7 +117,7 @@ export async function profileTest({dir,start,edit,run,scope,ok,url,post,send,r,r
     assert.equal(preview.pages.length,pages)
     ok(await post('confirm',{...scope(v),request_id:'accept'+v.revision,handoff:{action:'confirm',ticket,sha256,approved:true}}))
     const bytes=Buffer.from(await (await fetch(link)).arrayBuffer())
-    assert.deepEqual(bytes,readFileSync(join(v.model,'..','case.pdf')))
+    assert.throws(()=>readFileSync(join(v.model,'..','case.pdf')), {code:'ENOENT'})
     writeFileSync(join(dir,'profile-R'+v.revision+'.pdf'),bytes)
     return {link,bytes}
   }
@@ -131,7 +145,7 @@ export async function profileTest({dir,start,edit,run,scope,ok,url,post,send,r,r
   assert.notDeepEqual(original.ir.floor.result.center_of_mass_mm,after.ir.floor.result.center_of_mass_mm)
   const next=await delivery(v2)
   const {auditBook}=await import(new URL('native/read-book.mjs',root))
-  await assert.rejects(auditBook(bytes,{revision:1,assembly:after.assembly,delta:original.delta},null,false),/MISSING_PAGE_CONTENT|PROFILE_/)
+  await assert.rejects(auditBook(bytes,{mark:'测试复核，禁止下料  mm',revision:1,assembly:after.assembly,delta:original.delta},null,false),/MISSING_PAGE_CONTENT|PROFILE_/)
   const restored=await edit(v2,{restore_revision:1})
   assert.deepEqual(data(restored).assembly,original.assembly)
   assert.equal((await fetch(next.link)).status,409)

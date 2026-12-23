@@ -2,7 +2,8 @@
 import {createServer} from 'node:http'
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
-import {writeFile,readFile,mkdtemp,lstat,rename} from 'node:fs/promises'
+import {writeNew} from '../../skills/image2product/scripts/native/store.mjs'
+import {readFile,mkdtemp,lstat,rename} from 'node:fs/promises'
 import {join} from 'node:path'
 import {auditBook,digest} from '../../skills/image2product/scripts/native/read-book.mjs'
 import {requireValue as check} from '../../skills/image2product/scripts/native/dimensions.mjs'
@@ -63,7 +64,7 @@ export async function openProofSession(root,status){
       const result={project:state.project,revision:state.input.revision,revision_sha256:state.revision_sha256,
         ticket,sha256,pages:audit.pages.length,scope:state.scope}
       const path=join(dir,ticket+'.pdf')
-      await writeFile(path,frozen,{flag:'wx',flush:true,mode:0o600})
+      await writeNew(path,frozen)
       check(digest(await readFile(path))===sha256&&sha(verify())===bound,'STALE_PROOF')
       current={...result,path,binding:bound,size:frozen.length,confirmed:false,previewed:false}
       return commit(Object.freeze(result))
@@ -81,7 +82,7 @@ export async function openProofSession(root,status){
     const receipt={request_id,ticket,scope:item.scope,project:item.project,revision_sha256,sha256,
       binding:item.binding,production_release:'NONE'}
     const tmp=join(dir,randomBytes(24).toString('hex')+'.tmp')
-    await writeFile(tmp,JSON.stringify(receipt),{flag:'wx',mode:0o600,flush:true})
+    await writeNew(tmp,JSON.stringify(receipt))
     await rename(tmp,join(dir,ticket+'.json'))
     valid(ticket)
     item.confirmed=true

@@ -9,6 +9,7 @@
         "brief"
       ],
       "properties": {
+        "source_type": {"type":"string","enum":["simulation","project","unknown"],"description":"Declare synthetic tests as simulation. Never infer from a name. Omitted means unknown."},
         "brief": {
           "type": "string",
           "maxLength": 4000
@@ -37,12 +38,12 @@
       "properties": {
         "project_id": {
           "type": "string",
-          "pattern": "^(?:[0-9a-f]{32}|recent|environment)$",
+          "pattern": "^(?:[0-9a-f]{32}|recent|environment|workspace)$",
           "description": "Use environment for local readiness, recent for saved project names or an exact project ID."
         },
         "reply": {
           "type": "string",
-          "description": "For a briefing use production guide alone. Use guide.resume and production guide calculation Vnnn to link a current calculation check to related parts, operations and review records. For an available profile, path with branches or comparison use production guide <curve|path|compare> Vnnn. Use view full for details. To focus the current revision, use production guide <face|datum|section|joint|inspect> <operation number>, production guide <assembly|pick|anchor|prefit|align|insert|seating|driver|verify|hold> <assembly step> from trial_assembly (seating requires seating_view), or production guide interference <conflict number starting at 1> with guide.resume.",
+          "description": "Use summary, resume, history, audit, part ID, joint ID or chunk 1. Pin detailed reads to guide.resume.",
           "maxLength": 4000
         },
         "expected_revision": {
@@ -95,6 +96,8 @@
             "inputs": {
               "type": "object"
             },
+            "undo_revision": {"type":"integer","minimum":2,"description":"Preview and invert a single compatible edit on the latest revision. Use alone with preview_only or preview_sha256."},
+            "notes": {"type":"array","items":{"type":"object"},"description":"Short scoped decisions, proposals, intent, measurements or open questions. See workflow."},
             "preview_only": {"type":"boolean","description":"Return recalculated checks and preview_sha256 without saving. Use true only."},
             "preview_sha256": {"type":"string","description":"Replace preview_only with this digest on the same request to apply the reviewed edit."},
             "adapt": {"type":"object","description":"Instead of inputs or changes, raise clear height by splitting a supported shared shelf. Supply opening and positive increase_mm."},

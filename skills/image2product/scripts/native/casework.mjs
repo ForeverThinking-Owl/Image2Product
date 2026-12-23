@@ -41,29 +41,36 @@ export function casework(input,f){
   check(input.sides===2&&input.top===true&&input.bottom===true&&input.back_mm===0&&input.band_mm===0&&
     Number.isInteger(input.dividers)&&input.dividers>=1&&input.dividers<=3&&d>=130&&d<=450&&w<=2400&&h<=2400&&
     t>=10&&t<=50&&w>2*t+100&&Object.keys(f.outlines??{}).every(k=>['S01','S02'].includes(k)&&Array.isArray(f.outlines[k])),'UNSUPPORTED_CASEWORK')
+  const sizes=f.measured_stock??{}
+  check(sizes&&typeof sizes==='object'&&!Array.isArray(sizes),'INVALID_MEASUREMENT')
+  for(const [id,m] of Object.entries(sizes)){
+    check(['S01','S02'].includes(id)&&m&&m.nominal_mm===t&&pos(m.actual_mm)&&m.actual_mm>=10&&m.actual_mm<=50&&
+      m.actual_mm===+m.actual_mm.toFixed(3)&&short(m.batch)&&short(m.source)&&m.unit==='mm','INVALID_MEASUREMENT '+id)
+  }
+  const left=sizes.S01?.actual_mm??t,right=sizes.S02?.actual_mm??t
   const {pin_mm:pin,side_depth_mm:side,end_depth_mm:end,radial_mm:radial,bottom_mm:bottom,tol_mm:e,
     cut_tol_mm:cut,min_web_mm:web,push_N:push,friction,margin,allow_MPa:allow,end_rating_N:rating,rack_N:rack}=f
   check([w,d,h,t,load,E,density,limit,pin,side,end,radial,bottom,e,cut,web,push,friction,margin,allow,rating,rack].every(pos)
     &&[w,d,h,t,pin,side,end,radial,bottom,e,cut,web].every(x=>Number(x.toFixed(3))===x)
     &&margin>=1&&friction<=1&&cut<1&&e<1&&radial>=3*e&&bottom>3*e&&side>2*e&&end>2*e&&
-    side+bottom+e+web+cut<t&&2*(end+bottom+e)+web+cut<w-2*t&&Array.isArray(f.stock_mm)&&f.stock_mm.length===2&&f.stock_mm.every(pos),
+    side+bottom+e+web+cut<Math.min(left,right)&&2*(end+bottom+e)+web+cut<w-left-right&&Array.isArray(f.stock_mm)&&f.stock_mm.length===2&&f.stock_mm.every(pos),
     'CASEWORK_LIMITS')
   check(end+bottom<72,'SECTION_OVERFLOW')
   if(f.levels_mm!==undefined)check(Array.isArray(f.levels_mm)&&f.levels_mm.every(pos),'INVALID_DIVIDER_LEVELS')
-  const {ir,bindings,checks}=analyze(input,compute,false,f.levels_mm)
+  const {ir,bindings,checks}=analyze(input,compute,false,f.levels_mm,sizes)
   const parts={},connections={},contacts=[],boards=[],operations=[],tests=checks.filter(c=>c.status==='FAIL')
   // Only replace known provisional checks with the scoped evaluations below.
   const covered=new Set(['interface_variation','stock_match','features_exportable','installation_route',
     'inspection_plan','fit_limits','fitting_qualification','stability','stock_specification'])
   for(const c of checks)if(c.status==='INCOMPLETE')check(covered.has(c.metric),'UNRESOLVED_PANEL_CHECK')
   check(ir.clear_height_mm>2*cut&&ir.layouts.every(l=>l.report),'NO_CLEAR_SPACE')
-  const span=w-2*t,diameter=pin+2*radial
+  const span=w-left-right,diameter=pin+2*radial
   check((t-cut)/2>(diameter+e)/2+e+web,'BORE_EDGE_CLEARANCE')
   for(const p of Object.values(ir.parts)){
     const {id,role,finished_mm:[length,depth,thick]}=p
     const upright=role==='support',outline=f.outlines?.[id]
     const profile=section(outline,d,length)
-    const size_mm=upright?[d,h,t]:[d,t,span]
+    const size_mm=upright?[d,h,thick]:[d,t,span]
     const origin_mm=Object.values(p.origin_mm)
     parts[id]={id,role,material,process:f.process,origin_mm,axes,size_mm,profile:outline?
       {type:'polygon',points_mm:profile.shape}:{type:'box'}}
@@ -110,7 +117,7 @@ export function evaluateCasework(stage,input,f,cad){
   for(const b of boards){
     const {id,finish:[length,depth,thick]}=b,side=b.role==='support',p=cad.parts[id]
     const [x,,z]=p.origin_mm
-    const box=[x,0,z,x+(side?t:length),d,z+(side?h:t)]
+    const box=[x,0,z,x+(side?thick:length),d,z+(side?h:t)]
     check(measurements[id].bounds_mm.every((v,i)=>Math.abs(v-box[i])<.01),'GEOMETRY_ENVELOPE_MISMATCH')
     let removed=0
     for(const op of p.machining){
@@ -131,7 +138,7 @@ export function evaluateCasework(stage,input,f,cad){
     const factor=density*9.80665/1e9
     weight+=actual*factor
     // Ignore dowels and payload as restoring weight. Bound the loss from holes at the far edge.
-    leverX+=(gross*(side?t/2:w/2)-removed*w)*factor
+    leverX+=(gross*Math.min(x+(side?thick:length)/2,w-x-(side?thick:length)/2)-removed*w)*factor
     leverY+=(gross*Math.min(b.center,d-b.center)-removed*d)*factor
     if(!side){
       const span=length+cut,depthNet=depth-cut,thickness=thick-cut

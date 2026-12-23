@@ -18,9 +18,10 @@ export function pageMap({boards,pins}){
   })
 }
 
-export async function caseBook({revision,assembly,delta}){
+export async function caseBook({mark,revision,assembly,delta}){
   const {plan:f,boards,pins,input,opening,tests}=assembly
   const {width_mm:w,height_mm:h,depth_mm:d,thickness_mm:t,material}=input
+  const lt=boards[0].finish[2],rt=boards[1].finish[2]
   const e=f.tol_mm,cut=f.cut_tol_mm
   const index=pageMap(assembly),total=index.length
   const refs=id=>boards.findIndex(b=>b.id===id)+4
@@ -50,7 +51,7 @@ export async function caseBook({revision,assembly,delta}){
       }
     }
     await text('Image2Product    /    '+f.code+'    /    R'+revision,18,279,12,155)
-    await text('单位 mm    以标注为准',302,279,11,66)
+    await text(mark??'单位 mm    以标注为准',302,279,11,66)
     await text(String(n).padStart(2,'0')+' / '+total,378,279)
     line(18,273,402,273,.55)
     await text(title,18,256,19)
@@ -69,12 +70,12 @@ export async function caseBook({revision,assembly,delta}){
       for(const [i,s] of rows.entries())await text(s,202,231-i*15,i===0?14:11)
     }else if(n===2){
       const k=scale(w+2*d,h+d,232,152)
-      await text('比例 1:'+k+'    完成外形 '+size([w,d,h])+'    净跨度 '+num(w-2*t)+'    最小净高 '+num(opening),18,239,11)
+      await text('比例 1:'+k+'    完成外形 '+size([w,d,h])+'    净跨度 '+num(w-lt-rt)+'    最小净高 '+num(opening),18,239,11)
       const y=45+(d/k)+16,x=26,u=x+w/k+28
       for(const b of boards){
         const [a,,z]=b.origin_mm
-        if(b.role==='support')rect(x+a/k,y,t/k,h/k)
-        else for(const at of [z,z+t])line(x+t/k,y+at/k,x+(w-t)/k,y+at/k,.32)
+        if(b.role==='support')rect(x+a/k,y,b.finish[2]/k,h/k)
+        else for(const at of [z,z+t])line(x+lt/k,y+at/k,x+(w-rt)/k,y+at/k,.32)
         if(b.role!=='support')await text(b.id,x+w/k+2,y+z/k,8,19)
       }
       await text('正视  XZ',x,y-8)
@@ -84,7 +85,7 @@ export async function caseBook({revision,assembly,delta}){
       outline(boards[0].shape.map(([a,b])=>[d-a,b]),left,y,k)
       await text('左视  -Y Z',left,y-8)
       rect(x,36,w/k,d/k)
-      for(const at of [t,w-t])line(x+at/k,36,x+at/k,36+d/k)
+      for(const at of [lt,w-rt])line(x+at/k,36,x+at/k,36+d/k)
       await text('俯视  XY',x,26)
       const right=321
       // Fixed projection origins let the reader measure the saved vectors independently.
@@ -107,12 +108,12 @@ export async function caseBook({revision,assembly,delta}){
       await text('A-A  水平剖面    Z = '+num(t/2)+'    比例 1:2',right,126,9)
       const [j]=pins.filter(p=>p.b==='H02'&&p.s==='S01')
       const yy=75
-      rect(right,yy-18,t/2,36)
-      rect(right+t/2,yy-18,36,36)
+      rect(right,yy-18,lt/2,36)
+      rect(right+lt/2,yy-18,36,36)
       const bore=(f.pin_mm+2*f.radial_mm)/2
-      rect(right+(t-f.side_depth_mm-f.bottom_mm)/2,yy-bore/2,(f.side_depth_mm+f.end_depth_mm+2*f.bottom_mm)/2,bore)
-      rect(right+(t-f.side_depth_mm)/2,yy-f.pin_mm/4,(f.side_depth_mm+f.end_depth_mm)/2,f.pin_mm/2,pale)
-      line(right+(t-f.side_depth_mm)/2,yy,right+(t+f.end_depth_mm)/2,yy,.6)
+      rect(right+(lt-f.side_depth_mm-f.bottom_mm)/2,yy-bore/2,(f.side_depth_mm+f.end_depth_mm+2*f.bottom_mm)/2,bore)
+      rect(right+(lt-f.side_depth_mm)/2,yy-f.pin_mm/4,(f.side_depth_mm+f.end_depth_mm)/2,f.pin_mm/2,pale)
+      line(right+(lt-f.side_depth_mm)/2,yy,right+(lt+f.end_depth_mm)/2,yy,.6)
       await text('S01   /   '+j.id+'   /   H02',right,103,9)
       await text('孔轴 Y = '+num(j.y)+'    详见第 '+(total-3)+' 页',right,44,9)
     }else if(n===3){
@@ -128,6 +129,8 @@ export async function caseBook({revision,assembly,delta}){
       const b=boards[n-4],side=b.role==='support'
       const [length,depth,thick]=b.finish,k=scale(depth,side?length:thick,107,128)
       await text('成品 '+size(b.finish)+'    外形 ±'+num(cut)+'    '+f.process+'    比例 1:'+k,18,240,11)
+      const measured=f.measured_stock?.[b.id]
+      if(measured)await text('批次 '+measured.batch+'    来源 '+measured.source+'    标称 '+num(measured.nominal_mm)+'    实测 '+num(measured.actual_mm)+' mm',18,76,9)
       const y=88
       if(side)outline(b.shape,24,y,k)
       else rect(24,y,depth/k,t/k)
@@ -153,7 +156,7 @@ export async function caseBook({revision,assembly,delta}){
     }else if(n===total-3){
       await table(18,244,[32,24,22,24,22,35,40,44,45,48,43],[['接头','横板','页','侧板','页','Y','Z','外露','接收孔深','极限间隙','允许'],
         ...pins.map(p=>[p.id,p.b,refs(p.b),p.s,refs(p.s),num(p.y),num(p.z),limit(f.side_depth_mm,e),limit(f.side_depth_mm+f.bottom_mm,e),p.axial.gap_mm,p.axial.allowed_mm])],9,9)
-      await text('先装横板端孔，控制外露。每个接头一枚圆榫，轴向无补偿。配合前确认两孔同轴。最小侧板余厚 '+num(t-cut-f.side_depth_mm-f.bottom_mm-e),18,41)
+      await text('先装横板端孔，控制外露。每个接头一枚圆榫，轴向无补偿。配合前确认两孔同轴。最小侧板余厚 '+num(Math.min(lt,rt)-cut-f.side_depth_mm-f.bottom_mm-e),18,41)
       await text('侧板及层板以实际定位基准分别找正。榫长 '+limit(f.side_depth_mm+f.end_depth_mm,e)+'    单边名义间隙 '+num(f.radial_mm)+'    孔底预留 '+num(f.bottom_mm),18,28)
     }else if(n===total-2){
       const steps=['01    核对材料批号、实厚和纹理。按第 3 页裁切，按各加工页闭合轮廓精修。',
@@ -178,11 +181,11 @@ export async function caseBook({revision,assembly,delta}){
       for(const [i,s] of notes.entries())await text(s,195,221-i*12,10)
     }else{
       const limits=(k,v,tol,method)=>[k,num(v),num(v-tol),num(v+tol),method]
-      const rows=[limits('板厚',t,cut,'测厚'),limits('榫径',f.pin_mm,e,'测径'),limits('榫长',f.side_depth_mm+f.end_depth_mm,e,'量长'),
+      const rows=[limits('横板厚',t,cut,'测厚'),limits('左板厚',lt,cut,'测厚'),limits('右板厚',rt,cut,'测厚'),limits('榫径',f.pin_mm,e,'测径'),limits('榫长',f.side_depth_mm+f.end_depth_mm,e,'量长'),
         limits('榫外露',f.side_depth_mm,e,'量深'),limits('孔径',f.pin_mm+2*f.radial_mm,e,'塞规'),
         limits('横板孔深',f.end_depth_mm+f.bottom_mm,e,'量深'),limits('侧板孔深',f.side_depth_mm+f.bottom_mm,e,'量深'),
-        limits('侧板长',h,cut,'量长'),limits('横板长',w-2*t,cut,'量长'),limits('板深',d,cut,'量长')]
-      await table(18,235,[36,36,36,36,31],[['项目','名义','下限','上限','测法'],...rows],12)
+        limits('侧板长',h,cut,'量长'),limits('横板长',w-lt-rt,cut,'量长'),limits('板深',d,cut,'量长')]
+      await table(18,235,[36,36,36,36,31],[['项目','名义','下限','上限','测法'],...rows],10)
       await text('全部孔心按各件 U、V 基准复测。径向偏差不得大于 '+num(e),18,88)
       await text('逐点核对异形轮廓坐标，单轴允许偏差 ±'+num(cut),18,73)
       await text('闭合间隙须为 0。检查翘曲、松动与胶层，任何异常均停止。',18,58)

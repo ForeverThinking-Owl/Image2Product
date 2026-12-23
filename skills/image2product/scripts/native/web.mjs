@@ -52,7 +52,7 @@ export async function listen(root,{timeout=1800000}={}){
           handoff:{action,ticket,sha256}},{browser:true})
         if(action==='preview')return send(200,{pages})
         return send(200,bytes,'application/pdf',{'Content-Disposition':(action==='preview'?'inline':'attachment')+
-          '; filename="I2P-R'+revision+'.pdf"; filename*=UTF-8'+ "''"+encodeURIComponent(project_id.slice(0,8)+'_生产图纸_R'+revision+'.pdf')})
+          '; filename="I2P-R'+revision+'.pdf"; filename*=UTF-8'+ "''"+encodeURIComponent(project_id.slice(0,8)+'_核对图纸_R'+revision+'.pdf')})
       }
       if(req.method!=='POST'||h.origin!==origin||h['content-type']!=='application/json'||h['transfer-encoding']||
         !(Number(h['content-length'])>0&&Number(h['content-length'])<=65536))return deny(403)

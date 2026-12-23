@@ -30,7 +30,7 @@ function panel(id,p,f){
     area+=(x*b-y*a)/2
     if(v===2&&y===0&&b===0)floor.push([i,w,t,Math.min(x,a),Math.max(x,a)])
   }
-  check(origin[2]>=0&&Math.abs(area)>1&&size.every((x,k)=>x+f.cut_tol_mm<=f.stock_mm[k]),'INVALID_BLANK '+id)
+  check(origin[2]>=0&&Math.abs(area)>1&&(f.scope==='PROFILE_PROPOSAL'||size.every((x,k)=>x+f.cut_tol_mm<=f.stock_mm[k])),'INVALID_BLANK '+id)
   const sign=i===1?-1:1,o=origin.slice()
   if(sign===-1)o[i]+=t
   const stock={id,role:p.role,material:f.material,process:f.process,origin_mm:o,axes:[axes[u],axes[v],axes[i].map(x=>sign*x)],
@@ -128,10 +128,11 @@ function strip(o,b,l,r,span,t,interfaces,byId){
 function specifications(f){
   const t=f.thickness_mm,e=f.tol_mm
   check([f.code].every(key)&&/^\d{4}-\d{2}-\d{2}$/.test(f.date)&&new Date(f.date).toISOString().slice(0,10)===f.date&&
-    ['material','grain','finish','process','tool','fixture','bonding','inspection','conditions','failure','restraint','basis'].every(k=>word(f[k]))&&
+    ['material','grain','finish','process','tool','fixture','inspection','conditions','failure','restraint','basis'].every(k=>word(f[k]))&&
     [t,e,f.cut_tol_mm,f.min_web_mm].every(x=>mm(x)&&pos(x))&&t>=9&&t<=60&&e<1&&f.cut_tol_mm<1&&
     [f.push_N,f.friction,f.margin_mm].every(pos)&&f.friction<=1&&[f.density_kg_m3,f.elastic_modulus_MPa,f.deflection_limit_mm].every(x=>Number.isFinite(x)&&x>0)&&
     Array.isArray(f.stock_mm)&&f.stock_mm.length===2&&f.stock_mm.every(pos),'PROFILE_PLAN_REQUIRED')
+  if(Object.values(f.hardware).some(s=>s.kind==='dowel'))check(word(f.bonding),'BONDING_REQUIRED')
   check(Object.keys(f.hardware).length<=2,'HARDWARE_LIMIT')
   for(const [id,s] of Object.entries(f.hardware)){
     const {kind,diameter:d,length:l,face_dia:a,edge_dia:b,edge_depth:h,exposure:g,head}=s
@@ -280,4 +281,24 @@ export function evaluateProfiles(stage,input,f,cad){
   cad.result.report.interfaces=interfaces
   cad.result.interfaces=interfaces
   return {drawing:{boards,interfaces,cells,floor,plan:f,sequence:stage.path.steps.map(s=>s.id),path:stage.path,supply:stage.supply,adaptation:stage.adaptation},blockers}
+}
+
+// Preserve an assembly concept without pretending that a machining plan exists.
+export function proposal(input,f){
+  only(input,['panels','joints'])
+  only(f,['scope','support','thickness_mm','material','process'])
+  check(['wall','floor','other'].includes(f.support)&&pos(f.thickness_mm)&&word(f.material)&&word(f.process),'INVALID_PROPOSAL')
+  const parts={},operations=[],entries=Object.entries(input.panels??{})
+  check(entries.length>=1&&entries.length<=32,'PANEL_LIMIT')
+  for(const [id,p] of entries)parts[id]=panel(id,p,f).stock
+  const connections=input.joints??{}
+  check(Object.keys(connections).length<=160,'JOINT_LIMIT')
+  for(const [id,j] of Object.entries(connections)){
+    only(j,['parts','type'])
+    check(key(id)&&word(j.type)&&Array.isArray(j.parts)&&j.parts.length===2&&j.parts[0]!==j.parts[1]&&
+      j.parts.every(k=>Object.hasOwn(parts,k)),'PROPOSAL_JOINT')
+    operations.push({id:'PROPOSE.'+id,part_ids:j.parts,kind:'PROPOSED_CONNECTION',values:j})
+  }
+  const blockers=['MACHINING_NOT_VERIFIED','CONNECTIONS_NOT_VERIFIED',f.support==='wall'?'WALL_CAPACITY_NOT_VERIFIED':'SUPPORT_NOT_VERIFIED']
+  return {job:{parts},operations,ir:{connections,engineering_status:'INCOMPLETE'},blockers:blockers.map(metric=>({metric,status:'INCOMPLETE'}))}
 }

@@ -10,6 +10,7 @@ const fmt=x=>Number(x.toFixed(6)).toString()
 const size=values=>values.map(fmt).join(' × ')+' mm'
 const headings=['图纸目录','三视图与剖面','材料与下料','零件加工','孔位与连接','加工顺序','检验与签收']
 export async function book(input,proof=true){
+  const {mark}=input
   const {revision,part,plan}=structuredClone(input)
   const {id,holes,size_mm:[w,h,d],thicknessTolerance:dt}=part
   const ratio=[1,2,5,10,20,50,100].find(k=>w/k<=125&&h/k<=85&&d/k<=25&&(h+d)/k<=98)
@@ -25,7 +26,7 @@ export async function book(input,proof=true){
     const gap=Math.abs(holes[0].x-holes[1].x)-holes.reduce((s,h)=>s+h.tolerance+(h.diameter+h.diameterTolerance)/2,0)
     check(gap>0,'HOLE_TOLERANCE_OVERLAP')
   }
-  const detail=await proofSheets({revision,parts:[part],book:true,proof})
+  const detail=await proofSheets({mark,revision,parts:[part],book:true,proof})
   const section={part:id,origin:[0,holes[0].y,0],normal:[0,1,0]}
   const result=await inspectSolids({parts:{[id]:part},sections:[section]})
   check(result.sections[0].edges>=4+holes.length*3,'SECTION_MISMATCH')
@@ -45,7 +46,7 @@ export async function book(input,proof=true){
     const line=(x,y,a,b,t=.25)=>page.drawLine({start:{x:x*pt,y:y*pt},end:{x:a*pt,y:b*pt},thickness:t*pt})
     const rect=(x,y,w,h)=>{line(x,y,x+w,y);line(x+w,y,x+w,y+h);line(x+w,y+h,x,y+h);line(x,y+h,x,y)}
     await text('Image2Product    /    '+plan.code+'    /    R'+revision,18,276,13,119)
-    await text(proof?'测试样张    禁止下料':'单位 mm    以标注为准',140,276,11)
+    await text(proof?'测试样张    禁止下料':mark??'单位 mm    以标注为准',140,276,11)
     line(18,270,192,270,.5)
     await text('0'+n+'    '+headings[n-1],18,253,18)
     await text(id+'    /    mm',147,254,11)

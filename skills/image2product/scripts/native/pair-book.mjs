@@ -6,7 +6,7 @@ const fmt=x=>String(Number(x.toFixed(6)))
 const vec=v=>v.map(fmt).join(' × ')
 const title=['版本与索引','总装与剖面','用料与下料','下板加工','上板加工','连接与配合','工序与定位','下板检验','上板检验','圆榫检验与签收']
 const safe=s=>typeof s==='string'&&s.trim()&&s.length<=42&&!/[\r\n]/.test(s)
-export async function pairBook({revision,pair,plan}){
+export async function pairBook({mark,revision,pair,plan}){
   const {plates:[a,b],js,interfaces}=pair
   const [w,h,d]=a.size_mm,e=b.size_mm[2],t=plan.xyTolerance
   const q=[1,2,5,10].find(n=>(w+h)/n<=158&&w/n<=118&&h/n<=86&&(d+e)/n<=32)
@@ -26,7 +26,7 @@ export async function pairBook({revision,pair,plan}){
   const index=title.map((name,i)=>({title:name,page:i+1,parts:[a.id,b.id],connections:js.map(j=>j.id)}))
   for(const {page:n,title:name} of index){
     if(n===4||n===5){
-      const bytes=await proofSheets({revision,parts:[pair.plates[n-4]],proof:false,book:true,number:n,total:10})
+      const bytes=await proofSheets({mark,revision,parts:[pair.plates[n-4]],proof:false,book:true,number:n,total:10})
       const [sheet]=await doc.copyPages(await lib.PDFDocument.load(bytes,{updateMetadata:false}),[0])
       doc.addPage(sheet)
       continue
@@ -36,7 +36,7 @@ export async function pairBook({revision,pair,plan}){
     const line=(x,y,u,v)=>page.drawLine({start:{x:x*pt,y:y*pt},end:{x:u*pt,y:v*pt},thickness:.28*pt})
     const rect=(x,y,u,v)=>page.drawRectangle({x:x*pt,y:y*pt,width:u*pt,height:v*pt,borderWidth:.27*pt,borderColor:lib.rgb(0,0,0)})
     await text('Image2Product    /    '+plan.code+'    /    R'+revision,18,276,12,118)
-    await text('单位 mm    以标注为准',140,276)
+    await text(mark??'单位 mm    以标注为准',140,276)
     line(18,270,192,270)
     await text(name,18,255,16)
     await text(a.id+' + '+b.id+'    /    mm',121,255)

@@ -2,6 +2,8 @@
 
 ## Windows x64 preview
 
+The host supplies reasoning and vision. Model projection and final PDF preview require the matching bundled native canvas. Ordinary saves do not render pages. No external CAD installation is required.
+
 Use the private candidate built for this OS and architecture. Verify the SHA-256 against the independent build receipt, extract the installer and use Node 24 or later. Run these commands only for an authorized local installation.
 
 ~~~sh

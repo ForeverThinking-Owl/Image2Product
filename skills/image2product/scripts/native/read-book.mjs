@@ -8,7 +8,7 @@ const clean=s=>s.replace(/\s/g,'')
 const number=n=>String(Number(n.toFixed(6)))
 const close=(a,b)=>Math.abs(a-b)<.001
 const scale=72/25.4
-export async function auditBook(bytes,{revision,part,plan,pair,assembly,delta},render,proof=true){
+export async function auditBook(bytes,{mark,revision,part,plan,pair,assembly,delta},render,proof=true){
   const {createCanvas,getDocument,OPS}=await reader()
   const parsed=await PDFDocument.load(bytes,{updateMetadata:false})
   check(!parsed.context.trailerInfo.Info&&!parsed.isEncrypted,'PRIVATE_METADATA')
@@ -22,7 +22,7 @@ export async function auditBook(bytes,{revision,part,plan,pair,assembly,delta},r
   }
   const task=getDocument({data:new Uint8Array(bytes),useSystemFonts:false,isEvalSupported:false,stopAtErrors:true})
   const pages=[]
-  const profile=assembly?.cells?await import('./profile-book.mjs'):null
+  const profile=assembly?.plan.scope==='PROFILE_ASSEMBLY'?await import('./profile-book.mjs'):null
   const index=profile?.pageMap(assembly)
   try{
     const pdf=await task.promise
@@ -35,7 +35,7 @@ export async function auditBook(bytes,{revision,part,plan,pair,assembly,delta},r
       const text=clean(items.map(i=>i.str).join(''))
       check(!/[\u0000\ufffd]|https?:\/\/|[A-Z]:[\\/]|\/Users\/|token=/i.test(text),'PRIVATE_OR_MISSING_TEXT')
       const has=t=>check(text.includes(clean(t)),'MISSING_PAGE_CONTENT '+n+' '+t)
-      has(proof?'测试样张禁止下料':'单位mm以标注为准')
+      has(proof?'测试样张禁止下料':mark??'单位mm以标注为准')
       has('R'+revision+'/'+n+'of'+pdf.numPages)
       const centers=[]
       if(index)await auditProfilePage(page,index[n-1],index,assembly,delta,has,centers,OPS)
@@ -144,6 +144,7 @@ export async function auditBook(bytes,{revision,part,plan,pair,assembly,delta},r
 async function auditCasePage(page,n,assembly,delta,has,centers,OPS){
   const {boards,pins,input,plan:f,opening,tests}=assembly
   const {width_mm:w,height_mm:h,depth_mm:d,thickness_mm:t}=input
+  const lt=boards[0].finish[2],rt=boards[1].finish[2]
   const total=boards.length+7
   const refs=id=>boards.findIndex(b=>b.id===id)+4
   const sizes=a=>a.map(number).join('×')
@@ -165,7 +166,7 @@ async function auditCasePage(page,n,assembly,delta,has,centers,OPS){
     for(const k of ['stock','hardware','strength','stability'])has(f.basis[k])
     boards.forEach(p=>has(p.id))
   }else if(n===2){
-    has(sizes([w,d,h]));has('净跨度'+number(w-2*t));has('净高'+number(opening))
+    has(sizes([w,d,h]));has('净跨度'+number(w-lt-rt));has('净高'+number(opening))
     const ratio=[1,2,4,5,8,10,15,20,25,30,40].find(k=>(w+2*d)/k<=232&&(h+d)/k<=152)
     const x=26,y=61+d/ratio,u=x+w/ratio+28,top=y+h/ratio
     const vector=(a,b,c,d)=>check(paths.some(p=>[p[1],p[2],p[4],p[5]].every((z,j)=>close(z,[a,b,c,d][j]))),'CASE_PROJECTION')
@@ -176,8 +177,8 @@ async function auditCasePage(page,n,assembly,delta,has,centers,OPS){
     for(const p of boards.slice(2)){
       has(p.id+number(p.origin_mm[2])+'页'+refs(p.id))
       const level=y+p.origin_mm[2]/ratio
-      vector(x+t/ratio,level,x+(w-t)/ratio,level)
-      vector(x+t/ratio,level+t/ratio,x+(w-t)/ratio,level+t/ratio)
+      vector(x+lt/ratio,level,x+(w-rt)/ratio,level)
+      vector(x+lt/ratio,level+t/ratio,x+(w-rt)/ratio,level+t/ratio)
     }
     const shape=boards[1].shape
     for(const [i,[a,b]] of shape.entries()){
@@ -190,13 +191,15 @@ async function auditCasePage(page,n,assembly,delta,has,centers,OPS){
       vector(u+16+(2*d-a)/ratio,y+b/ratio,u+16+(2*d-c)/ratio,y+z/ratio)
     }
     for(const word of ['左视','X'+number(w),'Y'+number(d),'Z'+number(h),'比例1:'+ratio])has(word)
-    for(const offset of [t,w-t])vector(x+offset/ratio,36,x+offset/ratio,36+d/ratio)
-    vector(321+(t-f.side_depth_mm)/2,75,321+(t+f.end_depth_mm)/2,75)
+    for(const offset of [lt,w-rt])vector(x+offset/ratio,36,x+offset/ratio,36+d/ratio)
+    vector(321+(lt-f.side_depth_mm)/2,75,321+(lt+f.end_depth_mm)/2,75)
     for(const word of ['A-A','俯视','右视','正视','J02LA'])has(word)
   }else if(n===3){
     has(input.material);has(f.grain);has(f.pinMaterial);has('共'+pins.length+'件')
     for(const p of boards){has(p.id);has(sizes(p.finish)+sizes(p.blank)+number(p.mass_kg)+refs(p.id)+p.bores.length)}
   }else if(b){
+    const measured=f.measured_stock?.[b.id]
+    if(measured)has('批次'+measured.batch+'来源'+measured.source+'标称'+number(measured.nominal_mm)+'实测'+number(measured.actual_mm)+'mm')
     const side=b.role==='support',height=side?h:t
     const k=[1,2,4,5,8,10,15,20,25,30,40].find(r=>d/r<=107&&height/r<=128)
     has('比例1:'+k);has(b.id);has('成品'+sizes(b.finish));has('孔径、孔深±'+number(f.tol_mm));has('平底盲孔')
@@ -219,6 +222,7 @@ async function auditCasePage(page,n,assembly,delta,has,centers,OPS){
   }else if(n===total-1){
     for(const r of tests)has(number(r.value)+number(r.limit))
   }else{
+    has('左板厚'+number(lt));has('右板厚'+number(rt));has('横板厚'+number(t))
     for(const word of [f.tool,f.inspection,f.failure,'签名','实测','判定'])has(word)
     for(const [id,val] of [['孔径',f.pin_mm+2*f.radial_mm],['横板孔深',f.end_depth_mm+f.bottom_mm],['侧板孔深',f.side_depth_mm+f.bottom_mm]])
       has(id+number(val)+number(val-f.tol_mm)+number(val+f.tol_mm))
@@ -319,7 +323,8 @@ async function auditProfilePage(page,row,index,assembly,delta,has,centers,OPS){
       has(String(index+1)+id+sheet(id)+step.direction+number(step.travel_mm))
     }
     if(assembly.path.driver_mm)has(assembly.path.tools.length+'处批头空间，包络宽×长'+assembly.path.driver_mm.join('×')+'mm')
-    has(f.bonding);has(f.fixture)
+    if(Object.values(f.hardware).some(h=>h.kind==='dowel'))has(f.bonding)
+    has(f.fixture)
   }else if(kind==='spec'){
     for(const [i,[id,s]] of Object.entries(f.hardware).entries()){
       const t=f.thickness_mm,k=ratio(t+s.edge_depth+5,t+6,104,52),x=30+t/k,y=199-i*85

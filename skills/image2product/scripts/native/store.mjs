@@ -123,7 +123,7 @@ async function create(root,id,args){
 }
 async function createAt(root,id,args,at){
   const final=join(root,id)
-  const doc={schema,project_id:id,brief:args.brief,created:new Date().toISOString(),
+  const doc={schema,project_id:id,brief:args.brief,source_type:args.source_type??'unknown',created:new Date().toISOString(),
     start_sha256:hash(canonical(args)),revision:0,head:null}
   if(!await stat(final)){
     at('STAGING')
@@ -162,7 +162,8 @@ export async function openRequest(root,start,args){
   }
   let head
   if(start){
-    check(Object.keys(args).every(k=>['brief','request_id'].includes(k))&&args.brief.trim()&&args.brief.isWellFormed(),'START_REQUIRES_BRIEF_ONLY')
+    check(Object.keys(args).every(k=>['brief','request_id','source_type'].includes(k))&&args.brief.trim()&&args.brief.isWellFormed(),'START_REQUIRES_BRIEF_ONLY')
+    check(['unknown','simulation','project'].includes(args.source_type??'unknown'),'INVALID_SOURCE_TYPE')
     const token=args.request_id
     check(token===undefined||token.trim()&&token.isWellFormed(),'INVALID_REQUEST_ID')
     const id=token?hash(canonical([schema,token])).slice(0,32):randomUUID().replaceAll('-','')
@@ -182,7 +183,7 @@ export async function openRequest(root,start,args){
   }
   check(args.expected_revision===undefined||args.expected_revision===0,'STALE_REVISION')
   check(args.expected_revision_sha256===undefined||args.expected_revision_sha256==='','REVISION_MISMATCH')
-  const result={ok:true,execution:'local',project_id:doc.project_id,revision:0,revision_sha256:null,brief:doc.brief,
+  const result={ok:true,execution:'local',project_id:doc.project_id,revision:0,revision_sha256:null,brief:doc.brief,source_type:doc.source_type??'unknown',
     created:doc.created,selection:{label:[...doc.brief].slice(0,80).join('')},review_state:'AWAITING_MODEL',
     design_state:'AWAITING_MODEL',engineering_status:'NOT_EVALUATED',production_release:'NONE',folder,
     guide:{resume:{project_id:doc.project_id,expected_revision:0,expected_revision_sha256:''}},

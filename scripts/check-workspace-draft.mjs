@@ -18,8 +18,13 @@ const ok=v=>{assert.equal(v.ok,true,JSON.stringify(v.error??v).slice(0,200));ret
 const scope=v=>v.guide.resume
 const run=a=>r.call('i2p_project_continue',a)
 const start=async rebuild=>{
-  const v=ok(await r.call('i2p_project_start',{brief:'Isolated regression',request_id:randomUUID()}))
-  return ok(await run({...scope(v),request_id:'initial',rebuild}))
+  const args={brief:'Isolated regression',source_type:'simulation',request_id:randomUUID()}
+  const v=ok(await r.call('i2p_project_start',args))
+  const first=ok(await run({...scope(v),request_id:'initial',rebuild}))
+  const retry=ok(await r.call('i2p_project_start',args))
+  assert.deepEqual(retry.guide.resume,first.guide.resume)
+  assert.equal(first.source_type,'simulation')
+  return first
 }
 const edit=async(v,body)=>{
   const project_id=v.project_id
@@ -47,10 +52,31 @@ try{
   const selected=ok(await r.call('i2p_observe',{...scope(v),observation:{operation:'selection'}}))
   assert.equal(selected.selection.mesh,'H03')
   assert.deepEqual(selected.selection.protected,['S01'])
+  ok(await post('share',{...scope(v),selection:{mesh:'S01',request:'Second independent request'}}))
+  const queue=ok(await r.call('i2p_observe',{...scope(v),observation:{operation:'selection'}}))
+  assert.equal(queue.selection.requests.length,2)
+  const observe=observation=>r.call('i2p_observe',{...scope(v),observation})
+  assert.equal(ok(await observe({operation:'view'})).delivery,'PATHS_ONLY')
+  const image=ok(await observe({operation:'view',mesh:'H03',render:true}))
+  assert.equal(image.images[0].kind,'ISOLATED_MESH')
+  assert.equal(Buffer.from(image.image_data[0],'base64').toString('ascii',1,4),'PNG')
   const record=changes=>r.call('i2p_record',{...scope(v),...changes})
   const param={thickness_mm:18,divider_count:2}
   const save={action:'save',method:'geometry.even_openings',targets:['H03'],inputs:param,
     inputs_origin:{thickness_mm:'user_requirement',divider_count:'host_proposal'},geometry_inputs:{span_mm:{mesh:'H03',axis:'x'}}}
+  const fact={action:'save',slot:'gap',method:save.method,targets:['model'],inputs:{...param,span_mm:792},
+    inputs_origin:{...save.inputs_origin,span_mm:'external_measurement'},source_ref:'trial-A'}
+  const measure=ok(await record(fact)).record
+  assert.equal(measure.assessment.status,'MEASUREMENT')
+  const verify=async()=>ok(await run({...scope(v),handoff:{action:'verify'}}))
+  assert.ok(!(await verify()).blockers.some(r=>r.slot==='gap'))
+  const criterion={direction:'min',target_mm:260,tolerance_mm:0}
+  const check=ok(await record({...fact,slot:'clearance',criterion,dependencies:[{type:'slot',id:'gap'}]})).record
+  assert.equal(check.assessment.gap_mm,8)
+  assert.equal((await verify()).blockers.find(b=>b.slot==='clearance').status,'FAIL')
+  ok(await record({...fact,slot:'dependent',dependencies:[{type:'slot',id:'clearance'}]}))
+  ok(await record({...fact,previous_id:measure.id,source_ref:'trial-B'}))
+  assert.equal((await verify()).blockers.filter(b=>b.metric==='STALE_UPSTREAM_RECORD').length,2)
   const slot=ok(await record({...save,slot:'width'})).record
   assert.equal(slot.inputs.span_mm,1164)
   ok(await record({...save,slot:'spacing',dependencies:[{type:'slot',id:'width'}]}))

@@ -52,6 +52,8 @@ In **Design review**, compare the silhouette with the reference. Inspect the ope
 
 In supported 3D views, use **Appearance** to try a finish. A saved preview stays separate from the material list. Share your choice explicitly if you want the assistant to apply it.
 
+The tutorial and independent digital bear fixtures have different parts and project histories. A test drawing cannot establish fit. Confirm the project ID and revision before editing. The host supplies vision. Node 24+ and a matching platform build provide the offline tools. Generate a PDF only when needed.
+
 ### Keep working on the same design
 
 For the three-tier bookcase below, start with a 1,200 × 800 × 300 mm case and 18 mm panels. In a new chat on the same computer, give the agent the project ID and check the latest revision together. Try these requests in sequence.
@@ -136,6 +138,8 @@ Image2Product 是 Codex、WorkBuddy 等 Agent 的插件。发一张图，或说�
 > 保留熊头轮廓，调整里面的隔板，复查支撑和连接。对比修改前后的书格净宽和底部承托宽度，按新版设计更新受影响的图纸和板件清单，标明未完成的检查。
 
 如果三维视图中提供「外观」工具，还可以试试不同的颜色和饰面。保存外观草稿不会改变用料清单。选好后，主动分享给助手，再说明是否要改动实际用料或工艺。
+
+教程中的白熊与独立数字测试样件有各自的零件和版本。测试图页不能证明实际配合。修改前核对项目编号和版本，按需生成图册。读图由宿主提供，本地工具需要 Node 24 以上及匹配平台的安装包。
 
 ### 换个对话，接着改同一个设计
 

@@ -54,7 +54,7 @@ export function pageMap({boards,interfaces,cells,sequence,supply}){
   check(pages.length<=96,'DRAWING_PAGE_LIMIT')
   return pages
 }
-export async function caseBook({revision,assembly,delta}){
+export async function caseBook({mark,revision,assembly,delta}){
   const {plan:f,boards,interfaces,cells,sequence}=assembly
   const index=pageMap(assembly),total=index.length
   const all=boards.flatMap(b=>b.shape.map(([x,y],i)=>[b.id,i+1,x,y]))
@@ -84,7 +84,7 @@ export async function caseBook({revision,assembly,delta}){
       }
     }
     await text('Image2Product    /    '+f.code+'    /    R'+revision,18,279,12,160)
-    await text('单位 mm    以标注为准',294,279,10,68)
+    await text(mark??'单位 mm    以标注为准',294,279,10,68)
     await text(f.date,371,279,10)
     line(18,272,402,272,.65,accent)
     await text(row.title,18,257,19,258)
@@ -192,7 +192,7 @@ export async function caseBook({revision,assembly,delta}){
       await table(18,238,[22,37,29,28,34,234],[['步骤','板号','加工首页','推入方向','行程 mm','已定位配对板件，按接头表逐组核销'],...rows],10)
       const path=assembly.path
       await text('BASE 为定位基准。按全局轴直线推入。'+(path.driver_mm?'已检查 '+path.tools.length+' 处批头空间，包络宽 × 长 '+path.driver_mm.join(' × ')+' mm。':'批头空间未核。')+'先无胶干装，核对夹紧及操作空间。',18,52)
-      await text('定位    '+f.fixture+'    胶接    '+f.bonding,18,38)
+      await text('定位    '+f.fixture+(Object.values(f.hardware).some(h=>h.kind==='dowel')?'    胶接    '+f.bonding:''),18,38)
       await text('固定后复测垂直度、净空、孔位与落地支承，未落实安装条件前不得加载。',18,25)
     }else if(kind==='spec'){
       const hardware=Object.entries(f.hardware)

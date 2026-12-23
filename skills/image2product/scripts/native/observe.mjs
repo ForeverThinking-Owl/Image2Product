@@ -1,3 +1,4 @@
+import {createHash,randomUUID} from 'node:crypto'
 import {join} from 'node:path'
 import {readHistory,read} from './store.mjs'
 import {snapshot,pinned,bytesAt,atomic} from './journal.mjs'
@@ -44,8 +45,17 @@ export async function share(head,a){
   const {item,data}=await pinned(head,a)
   const {mesh,request}=a.selection
   check(Object.hasOwn(data.parts,mesh)&&typeof request==='string'&&request.trim()&&request.length<=1600,'INVALID_SELECTION')
-  await atomic(join(head.base,'shared-'+item.pin+'.json'),JSON.stringify({revision_sha256:item.pin,mesh,request,protected:data.protected,locks:data.locks}))
+  const file=join(head.base,'shared-'+item.pin+'.json')
+  const previous=await shared(file)
+  const requests=previous?.requests??(previous?[{mesh:previous.mesh,request:previous.request}]:[])
+  check(requests.length<64,'SHARED_REQUEST_LIMIT')
+  requests.push({id:randomUUID(),mesh,request,revision_sha256:item.pin})
+  await atomic(file,JSON.stringify({revision_sha256:item.pin,mesh,request,requests,protected:data.protected,locks:data.locks}))
   return {ok:true}
+}
+export async function shared(file){
+  const bytes=await read(file,1024*1024).catch(e=>{if(e.message==='INVALID_PROJECT_FILE')return null;throw e})
+  return bytes?JSON.parse(bytes):null
 }
 export async function observe(head,a){
   const {item,data}=await pinned(head,a)
@@ -56,8 +66,7 @@ export async function observe(head,a){
   if(operation==='summary')return {...base,parts:data.parts,changes:item.row.changes}
   if(operation==='selection'||operation==='appearance'){
     const file=join(head.base,'shared-'+item.pin+'.json')
-    const shared=await read(file,8192).catch(e=>{if(e.message==='INVALID_PROJECT_FILE')return null;throw e})
-    return {...base,selection:shared?JSON.parse(shared):null}
+    return {...base,selection:await shared(file)}
   }
   if(operation==='compare'){
     const past=await snapshot((await readHistory(head)).find(v=>v.row.revision===base_revision))
@@ -66,7 +75,7 @@ export async function observe(head,a){
   }
   const values=meshes(await bytesAt(item,'outputs/model.glb'))
   const tris=mesh?{[mesh]:values[mesh]}:values
-  if(operation==='view')return {...base,model:join(item.dir,'outputs','model.glb'),reference:data.reference_sha256?join(item.dir,'assets','reference.bin'):null}
+  if(operation==='view')return view(item,data,base,tris,a.observation)
   if(operation==='ray')return {...base,pick:{...ray(tris,origin_mm,direction),origin_mm,direction,revision_sha256:item.pin}}
   if(operation==='measure'){
     check(picks?.length===2&&picks.every(p=>p.revision_sha256===item.pin),'STALE_PICK')
@@ -86,4 +95,68 @@ export async function observe(head,a){
     check(segments.length<=8192,'SECTION_LIMIT')
   }
   return {...base,segments}
+}
+
+// A bounded orthographic projection of the actual display triangles, without a browser.
+async function projectImage(tris){
+  const {canvas}=await import('./pdf-deps.mjs')
+  const n=640,surface=canvas().createCanvas(n,n),ctx=surface.getContext('2d')
+  const frame=ctx.createImageData(n,n),depth=new Float64Array(n*n).fill(-Infinity)
+  const project=(v,i)=>[.8*v[i]+.6*v[i+1],.24*v[i]-.32*v[i+1]-.916515*v[i+2],.549909*v[i]-.733212*v[i+1]+.4*v[i+2]]
+  let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity,budget=80000000
+  for(const v of Object.values(tris))for(let i=0;i<v.length;i+=3){
+    const [x,y]=project(v,i)
+    l=Math.min(l,x);r=Math.max(r,x);b=Math.min(b,y);t=Math.max(t,y)
+  }
+  const k=(n-32)/Math.max(r-l,t-b)
+  check(k>0&&Number.isFinite(k),'INVALID_VIEW')
+  const pixel=([x,y,z])=>[n/2+(x-(r+l)/2)*k,n/2+(y-(b+t)/2)*k,z*k]
+  frame.data.fill(255)
+  let count=0
+  for(const [id,v] of Object.entries(tris)){
+    const shade=Array.from(id).reduce((s,ch)=>(s*31+ch.charCodeAt(0))%43,0)
+    for(let i=0;i<v.length;i+=9){
+      const [a,u,w]=[0,3,6].map(j=>pixel(project(v,i+j)))
+      const e=sub(u,a),f=sub(w,a),normal=cross(e,f),d=normal[2]
+      if(Math.abs(d)<1e-8)continue
+      const tone=60+shade+95*Math.abs(d)/Math.hypot(...normal)
+      const low=Math.floor(Math.min(a[0],u[0],w[0])),high=Math.ceil(Math.max(a[0],u[0],w[0]))
+      for(let y=Math.floor(Math.min(a[1],u[1],w[1]));y<=Math.ceil(Math.max(a[1],u[1],w[1]));y++){
+        budget-=high-low+1
+        check(budget>=0,'VIEW_COMPLEXITY_LIMIT')
+        for(let x=low;x<=high;x++){
+          const s=((x-a[0])*f[1]-(y-a[1])*f[0])/d,h=((y-a[1])*e[0]-(x-a[0])*e[1])/d
+          if(s<0||h<0||s+h>1)continue
+          const z=a[2]+e[2]*s+f[2]*h,j=y*n+x
+          if(z<=depth[j])continue
+          depth[j]=z;count++
+          frame.data.set([tone-17,tone+12,tone+28,255],4*j)
+        }
+      }
+    }
+  }
+  check(count>0,'EMPTY_VIEW')
+  ctx.putImageData(frame,0,0)
+  return surface.toBuffer('image/png')
+}
+async function view(item,data,base,tris,request){
+  const reference=data.reference_sha256?join(item.dir,'assets','reference.bin'):null
+  const result={...base,model:join(item.dir,'outputs','model.glb'),reference,reference_sha256:data.reference_sha256,
+    mesh:request.mesh,visual_review:'NOT_CONFIRMED',delivery:'PATHS_ONLY',images:[]}
+  if(!request.render)return result
+  const images=[]
+  if(request.reference&&reference){
+    const bytes=await bytesAt(item,'assets/reference.bin')
+    check(bytes.length<=6*1024**2,'REFERENCE_VIEW_LIMIT')
+    images.push({kind:'REFERENCE',mimeType:bytes[0]===137?'image/png':'image/jpeg',bytes})
+  }
+  try{
+    images.push({kind:request.mesh?'ISOLATED_MESH':'MODEL',mimeType:'image/png',bytes:await projectImage(tris)})
+  }catch(e){result.render_issue=/^[A-Z_]+$/.test(e.message)?e.message:'RENDER_UNAVAILABLE'}
+  result.images=images.map(({kind,mimeType,bytes})=>({kind,mimeType,sha256:createHash('sha256').update(bytes).digest('hex')}))
+  if(images.length){
+    result.delivery='IMAGE_BLOCKS'
+    result.image_data=images.map(v=>v.bytes.toString('base64'))
+  }
+  return result
 }

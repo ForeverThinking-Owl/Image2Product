@@ -179,7 +179,15 @@ async function load(){
     (data.source_link?' · '+t('Matched stock meshes ','已关联毛坯网格 ')+Object.keys(data.source_link.links).length+
       (data.source_link.derived.length?t(' · Rebuilt ',' · 已重建 ')+data.source_link.derived.join(', '):''):'')
   const path=data.assembly_path,stock=data.supply
-  const plan=[]
+  const plan=[data.source_type==='simulation'?t('Test review only · do not cut','测试复核，禁止下料'):data.source_type==='project'?t('Design review · check actual fit','工程复核，须验证试配'):t('Source pending review','来源待复核')]
+  if(data.changes?.parts){
+    const changed=new Set(data.changes.parts)
+    plan.push(t('Changed · ','已变更 · ')+[...changed].join(', '),t('Unchanged · ','未变更 · ')+data.parts.filter(k=>!changed.has(k)).join(', '))
+  }
+  for(const n of data.notes??[])plan.push((n.kind==='question'?t('Pending','待确认'):t('Note','记录'))+' · '+n.target+' · '+n.text+(n.unit?' · '+n.value+' '+n.unit+' · '+n.batch:''))
+  for(const [id,m] of Object.entries(data.fabrication?.measured_stock??{}))plan.push(id+' · '+t('Measured ','实测 ')+m.actual_mm+' mm · '+m.batch)
+  const changes=data.changes?.page_changes
+  if(changes)plan.push(t('Affected pages · ','变更相关页 · ')+changes.changed.join(', '),t('Recheck · ','复核页 · ')+changes.recheck.join(', '),t('Renumbered · ','页码调整 · ')+changes.renumbered.map(p=>p.join('→')).join(', '))
   if(stock)plan.push(t('Trial selection · ','试配选型 · ')+stock.products.map(p=>p.id).join(' / '),t('Verify thickness on receipt · ','来料核厚 · ')+stock.lot_thickness_mm.join('–')+' mm')
   if(path)plan.push(t('Linear assembly steps · ','直线装配步骤 · ')+path.steps.length+(path.driver_mm?t(' · Driver checks ',' · 批头空间检查 ')+path.tools.length:t(' · Driver not checked',' · 未查批头空间')))
   $('issue').textContent=[...data.blockers.map(issue),...plan,...(data.openings??[]).map(c=>c.id+' · '+t('Clear width × height ','净宽 × 净高 ')+fmt(c.span)+' × '+fmt(c.height)+' mm')].join('\n')
@@ -201,8 +209,8 @@ function delivery(){
   $('pdfState').textContent=!p?t('No verified PDF available','尚无可下载的已核验 PDF'):t('Review · ','核对 · ')+'R'+data.revision+' · '+p.pages+t(' pages',' 页')+' · '+p.sha256.slice(0,12)
   if(!p&&data.fabrication&&!data.blockers.length){
     const prepare=document.createElement('button')
-    prepare.textContent=t('Check current PDF','核验本版图纸')
-    $('pdfState').textContent=t('Rebuilt for this revision · verify before preview','图纸已随本版重建，预览前请核验')
+    prepare.textContent=t('Prepare and verify PDF','生成并核验图纸')
+    $('pdfState').textContent=t('No book yet · prepare this revision on demand','本版未出图，可按需生成并核验。旧版离线副本请自行替换')
     prepare.onclick=run(async()=>{await post('prepare',scope());await load()})
     buttons.append(prepare)
     return
@@ -235,7 +243,7 @@ function delivery(){
     confirm.disabled=false
   })
   confirm.onclick=run(async()=>{
-    if(!window.confirm(t('Confirm review of this revision and enable download?','确认已核对本版图纸并开放下载？')))return
+    if(!window.confirm('R'+data.revision+' · '+p.sha256.slice(0,12)+'\n'+t('Confirm this review and enable download?','确认已核对本版图纸并开放下载？')))return
     await post('confirm',{...scope(),request_id:crypto.randomUUID(),handoff:{action:'confirm',approved:true,ticket:p.ticket,sha256:p.sha256}})
     await load()
   })
@@ -243,7 +251,7 @@ function delivery(){
   if(!p.confirmed)buttons.append(confirm)
   else{
     const link=document.createElement('a')
-    link.className='primary';link.href='download/'+uri;link.textContent=t('Download production PDF','下载生产图纸 PDF')
+    link.className='primary';link.href='download/'+uri;link.textContent=t('Download reviewed PDF','下载已核对图纸 PDF')
     buttons.append(link)
   }
 }
