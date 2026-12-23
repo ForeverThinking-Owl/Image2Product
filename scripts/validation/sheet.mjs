@@ -10,7 +10,7 @@ const ranges=Object.entries(require('@fontsource/noto-sans-sc/unicode.json')).ma
 const pt=72/25.4
 const mm=n=>Number(n.toFixed(6)).toString()
 const requireValue=(v,key)=>{if(!v)throw Error(key)}
-async function lettering(doc){
+export async function lettering(doc){
   doc.registerFontkit(fontkit)
   const fonts=new Map()
   async function fontFor(ch){
@@ -43,7 +43,7 @@ async function lettering(doc){
   }
 }
 
-export async function proofSheets({revision,parts}){
+export async function proofSheets({revision,parts,book=false}){
   requireValue(Number.isSafeInteger(revision)&&revision>0&&parts.length>0&&parts.length<=32,'INVALID_REVISION')
   const doc=await PDFDocument.create({updateMetadata:false})
   const label=await lettering(doc)
@@ -61,6 +61,7 @@ export async function proofSheets({revision,parts}){
     }
     requireValue(holes.every(p=>['A','B'].includes(p.face)),'UNKNOWN_FACE')
   }
+  if(book)requireValue(pages.length===1&&pages[0].rows.length<=3,'NEEDS_DETAIL_VIEW')
   for(const [index,{id,w,h,d,dt,rows,face,all}] of pages.entries()){
     const page=doc.addPage([210*pt,297*pt])
     const text=(...args)=>label(page,...args)
@@ -109,7 +110,7 @@ export async function proofSheets({revision,parts}){
     await text('按原始尺寸打印    校验线 50 mm',18,29)
     line(18,23,68,23,.4)
     for(const xx of [18,68])line(xx,21,xx,25)
-    await text('R'+revision+'     /     '+(index+1)+' of '+pages.length,147,23,10,48)
+    await text('R'+revision+'     /     '+(book?4:index+1)+' of '+(book?7:pages.length),147,23,10,48)
   }
   return doc.save({useObjectStreams:false})
 }
