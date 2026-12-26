@@ -12,17 +12,20 @@ export function execute(tool,args,signal){
     const stop=error=>finish({ok:false,execution:'local',error})
     const abort=()=>stop('CANCELLED')
     const timer=setTimeout(()=>stop('CALCULATION_TIMEOUT'),args.method.startsWith('cad.')||args.method==='profile.design'?70000:15000)
-    function finish(result){
+    function finish(result,exited=false){
       if(done)return
       done=true
       clearTimeout(timer)
       signal?.removeEventListener('abort',abort)
-      void worker.terminate()
+      if(!exited)void worker.terminate()
       resolve(result)
     }
     signal?.addEventListener('abort',abort,{once:true})
-    worker.once('message',result=>result?finish(result):stop('INVALID_NATIVE_RESPONSE'))
+    let reply
+    worker.once('message',result=>{reply=result})
     worker.once('error',()=>stop('CALCULATION_WORKER_FAILED'))
-    worker.once('exit',()=>stop('CALCULATION_WORKER_EXIT'))
+    worker.once('exit',code=>finish(code===0&&reply?reply:{
+      ok:false,execution:'local',error:code===0?'INVALID_NATIVE_RESPONSE':'CALCULATION_WORKER_EXIT'
+    },true))
   })
 }

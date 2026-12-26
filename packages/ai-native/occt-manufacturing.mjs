@@ -21,14 +21,8 @@ function runWorker(workerData, timeoutMs = 45000) {
       reject(new Error('OCCT_MFG_TIMEOUT'))
     }, timeoutMs)
 
-    worker.once('message', msg => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      worker.terminate().catch(() => {})
-      if (msg.error) reject(new Error(msg.error))
-      else resolve(msg.value)
-    })
+    let reply
+    worker.once('message', msg => { reply = msg })
     worker.once('error', err => {
       if (settled) return
       settled = true
@@ -39,6 +33,11 @@ function runWorker(workerData, timeoutMs = 45000) {
       if (settled) return
       settled = true
       clearTimeout(timer)
+      if (code === 0 && reply) {
+        if (reply.error) reject(new Error(reply.error))
+        else resolve(reply.value)
+        return
+      }
       reject(new Error(`OCCT_MFG_EXIT_${code}`))
     })
   })
