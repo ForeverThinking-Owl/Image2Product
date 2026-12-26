@@ -2,10 +2,12 @@ name: Windows offline desktop
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, ai-native/bootstrap-audit]
     paths:
       - '.github/workflows/windows-desktop.yml'
       - 'scripts/windows-*'
+      - 'packages/ai-native/**'
+      - 'benchmarks/opencode-deepseek/**'
       - 'scripts/**/*.mjs'
       - 'scripts/*.mjs'
       - 'VERSION'
@@ -32,6 +34,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node scripts/build.mjs
       - run: node scripts/build.mjs --verify
+      - run: npm run test:regression
       - run: node scripts/check-install.mjs
       - run: node scripts/check-stdio.mjs
       - run: node scripts/check-solids.mjs
