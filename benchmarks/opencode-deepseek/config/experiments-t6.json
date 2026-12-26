@@ -1,0 +1,76 @@
+{
+  "schema_version": "i2p-bench-experiments-t6/1.0",
+  "host": "opencode",
+  "benchmark_track": "T6_image_to_product",
+  "mcp_server": {
+    "id": "image2product",
+    "entrypoint": "packages/ai-native/mcp-server.mjs",
+    "transport": "stdio",
+    "expected_tool_count": 17,
+    "timeout_ms": 60000
+  },
+  "vision_pipeline": {
+    "native_provider": "deepseek",
+    "vision_model": "deepseek/deepseek-flash",
+    "pro_model_vision_supported": false,
+    "empirically_verified_date": "2026-12-26",
+    "verified_via": [
+      "direct DeepSeek /v1/chat/completions with 2 synthetic PNG probes (2/2 exact match)",
+      "OpenCode 1.19.6 `opencode run --file <png> -- <prompt>` with attachment=true & modalities.input=[text,image] (exact match)"
+    ]
+  },
+  "guardrails": {
+    "agent_count_is_not_success": true,
+    "mandatory_min_subagents_for_success": false,
+    "auto_pro_escalation_enabled": false,
+    "require_isolated_test_db": true,
+    "independent_db_audit": true,
+    "hard_must_requirement_gate": true,
+    "unknown_never_counts_as_pass": true,
+    "prefer_compact_state_summary": true
+  },
+  "arms": {
+    "T6-A": {
+      "id": "T6-A",
+      "name": "DeepSeek Flash Single Agent",
+      "description": "Single primary agent running DeepSeek Flash end-to-end (visual understanding, anti-template design, OCCT construction, CMF, edits, engineering/DFM checks, delivery).",
+      "topology": "single",
+      "default_model": "deepseek/deepseek-flash",
+      "primary_agent": "t6-single",
+      "subagents": [],
+      "escalation_enabled": false
+    },
+    "T6-B": {
+      "id": "T6-B",
+      "name": "DeepSeek Flash Builder + On-Demand Read-Only Verifier",
+      "description": "Primary Builder running DeepSeek Flash with an optional read-only Verifier subagent (DeepSeek Flash) invoked only when verification adds value; Verifier cannot edit, approve, or commit.",
+      "topology": "builder_plus_readonly_verifier",
+      "default_model": "deepseek/deepseek-flash",
+      "primary_agent": "t6-builder",
+      "subagents": ["t6-verifier"],
+      "escalation_enabled": false
+    },
+    "T6-C": {
+      "id": "T6-C",
+      "name": "DeepSeek Flash Dynamic Multi-Agent",
+      "description": "Dynamic multi-agent topology (Coordinator + Product, Geometry, Manufacturing, Verification), all running DeepSeek Flash with zero Pro escalation and zero forced subagent quota.",
+      "topology": "dynamic_multi_agent",
+      "default_model": "deepseek/deepseek-flash",
+      "primary_agent": "t6-coordinator",
+      "subagents": ["product", "geometry", "manufacturing", "verification"],
+      "escalation_enabled": false
+    }
+  },
+  "evaluation_metrics": [
+    "visual_fidelity",
+    "product_structure_quality",
+    "geometry_quality",
+    "requirement_fidelity",
+    "material_cmf_quality",
+    "dfm_correctness",
+    "revision_correctness",
+    "delivery_completeness",
+    "token_cost",
+    "human_intervention"
+  ]
+}

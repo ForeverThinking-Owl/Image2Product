@@ -1,0 +1,39 @@
+{
+  "brdf_file": "ibl-brdf.f32",
+  "brdf_size": 64,
+  "envs": [
+    {
+      "index": 0,
+      "key": "brown_photostudio_02",
+      "name": "摄影棚",
+      "irr_file": "env-0-irr.f32",
+      "irr_w": 32,
+      "irr_h": 16,
+      "pref_file": "env-0-pref.f32",
+      "pref_w": 64,
+      "pref_h": 160
+    },
+    {
+      "index": 1,
+      "key": "photo_studio_loft_hall",
+      "name": "室内",
+      "irr_file": "env-1-irr.f32",
+      "irr_w": 32,
+      "irr_h": 16,
+      "pref_file": "env-1-pref.f32",
+      "pref_w": 64,
+      "pref_h": 160
+    },
+    {
+      "index": 2,
+      "key": "kloofendal_overcast_puresky",
+      "name": "阴天",
+      "irr_file": "env-2-irr.f32",
+      "irr_w": 32,
+      "irr_h": 16,
+      "pref_file": "env-2-pref.f32",
+      "pref_w": 64,
+      "pref_h": 160
+    }
+  ]
+}

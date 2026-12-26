@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Image2Product — Workspace 2.0</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#f3f2ee;color:#22231f;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;-webkit-font-smoothing:antialiased;user-select:none;--pad:32px;--sh:0 6px 22px #2924180c,0 1px 4px #29241809;--hair:1px solid #25232014}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#ov{pointer-events:none}
+#gl.dragging{cursor:grabbing}
+button,input,select{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;background:none;padding:0;cursor:pointer;transition:background .16s,color .16s,transform .16s;border-radius:10px;white-space:nowrap;height:36px;min-width:36px}
+button:enabled:hover{background:#22231f0d}
+button:enabled:active{transform:scale(.96)}
+button:disabled{opacity:.27;cursor:default}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ae7c4e;outline-offset:3px}
+header,.row,.brand,footer,.tools,.mat,form,#actions{display:flex;align-items:center}
+header,footer{position:absolute;left:var(--pad);right:var(--pad);justify-content:space-between;pointer-events:none}
+header>*,footer>*{pointer-events:auto}
+header{top:24px}
+.brand{gap:10px;font:650 18px Arial,sans-serif;letter-spacing:-.75px}
+.brand svg{width:30px;height:32px;stroke:none;fill:currentColor}
+.sep{height:19px;width:1px;background:#26261f25;margin:0 17px}
+#title{font-size:15px;font-weight:550;padding:0 7px;gap:10px}
+#title span{border-radius:6px;font:500 11px/21px Arial;background:#2924180d;color:#65655f;padding:0 7px;letter-spacing:.1px}
+#title svg,#view svg:last-child,#export svg:last-child{width:14px;height:14px}
+#actions .sep{margin:0 17px 0 12px}
+.dark,button.on,#go{background:#232421;color:#fff}
+.dark:hover:enabled,button.on:hover:enabled,#go:hover:enabled{background:#444540}
+#export{height:38px;border-radius:20px;padding:0 16px;font-size:13px;font-weight:500}
+#export svg:first-child{width:17px;height:17px}
+.tools,.mat{position:absolute;top:48%;transform:translateY(-50%);flex-direction:column}
+.tools{left:var(--pad);border:1px solid #fff9;background:#ffffffd9;border-radius:18px;padding:6px;gap:6px;box-shadow:var(--sh)}
+.tools button{height:38px;width:38px;border-radius:12px}
+.tools svg{width:21px;height:21px}
+.tools .cut{width:24px;height:1px;background:#0001;margin:1px 0}
+.mat{right:calc(var(--pad) + 6px);gap:17px}
+.mat button{min-width:34px;width:34px;height:34px;border-radius:50%;position:relative;box-shadow:inset 0 0 0 1px #35231618,inset 1px 1px 3px #fff4,0 2px 5px #0f0b0614}
+.mat button[aria-pressed=true]:before{content:"";position:absolute;inset:-5px;border:1.7px solid #222;border-radius:50%}
+.mat button:hover{transform:scale(1.1)}
+[data-tip]{position:relative}
+[data-tip]:after{content:attr(data-tip);font:12px/28px sans-serif;color:#fff;position:absolute;left:calc(100% + 16px);padding:0 10px;border-radius:7px;background:#262723ee;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .16s;white-space:nowrap;z-index:4}
+.mat [data-tip]:after{right:calc(100% + 14px);left:auto}
+@media(hover:hover){[data-tip]:hover:after{opacity:1;visibility:visible;transition-delay:.2s}}
+footer{bottom:36px;font-size:13px;color:#41413b}
+#view{gap:9px;padding:0 6px}
+#view svg:first-child{width:21px;height:21px}
+#zoom{font:500 13px Arial;min-width:48px;font-variant-numeric:tabular-nums}
+footer .sep{margin:0 12px}
+footer svg{width:18px;height:18px}
+form{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);width:min(550px,48vw);padding:8px 9px 8px 19px;gap:12px;border-radius:32px;background:#fff;border:var(--hair);box-shadow:0 10px 36px #36291010,0 2px 5px #36291006}
+form:focus-within{border-color:#b6afa3}
+form>svg{width:22px;height:22px;color:#966239;fill:currentColor;stroke:none}
+#cmd{background:none;flex:1;border:0;outline:0;min-width:0;height:38px;font-size:14px;user-select:text}
+#cmd::placeholder{color:#878782}
+#go{width:39px;height:39px;border-radius:50%}
+#go svg{stroke-width:2}
+#selChip{font-size:11px;padding:2px 8px;border-radius:99px;background:#f3f1ec;color:#524b3f;border:var(--hair)}
+.pop{position:absolute;z-index:8;border:var(--hair);border-radius:18px;padding:18px;background:#fffffff7;box-shadow:0 14px 40px #30250e12,0 2px 5px #30250e07;max-height:calc(100% - 120px);overflow:auto;scrollbar-width:thin;backdrop-filter:blur(18px);font-size:13px;animation:show .17s ease}
+@keyframes show{from{opacity:0;translate:0 4px}}
+[hidden]{display:none!important}
+#panel{left:calc(var(--pad) + 64px);top:48%;transform:translateY(-50%);width:278px}
+#menu{padding:6px;border-radius:15px;min-width:190px}
+.pop h3{margin:0 0 14px;font-size:15px;display:flex;align-items:center;justify-content:space-between}
+.close{height:25px;min-width:25px}
+.close svg{width:17px}
+.pop button.item{padding:0 10px;width:100%;justify-content:flex-start;font-size:13px;gap:10px}
+.item svg{width:17px}
+.item strong{margin-left:auto;font-size:12px}
+.pop small{color:#787773;font-size:12px}
+.pop hr{border:none;border-top:var(--hair);margin:8px 0}
+.pop p{margin:7px 0 11px}
+.pop label{display:flex;align-items:center;justify-content:space-between;margin:10px 0 5px}
+.pop input[type=number]{width:72px;border:var(--hair);background:#f7f7f5;border-radius:7px;text-align:right;padding:3px 5px}
+.pop input[type=range]{accent-color:#383733;width:100%;height:5px;margin:6px 0 8px;cursor:pointer}
+.pop select{border:var(--hair);border-radius:9px;padding:6px 8px;background:#faf9f6;font-size:13px;max-width:165px}
+.apply-btn{margin-top:10px;width:100%;height:34px;border-radius:10px;font-size:13px;font-weight:500}
+#tip{position:absolute;bottom:94px;left:50%;transform:translateX(-50%);font-size:13px;border-radius:18px;background:#232421ed;padding:7px 16px;color:#fff;z-index:12;max-width:88vw;pointer-events:none;width:max-content}
+#list{max-height:33vh;overflow:auto;margin:8px -7px}
+#list button{justify-content:space-between;font-size:12px;gap:4px}
+#list small{font-size:11px;font-variant-numeric:tabular-nums}
+#list .on small{color:#eee}
+#problem{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);max-width:65%;text-align:center}
+@media screen{body.solo>*:not(canvas,#exit,#problem){display:none!important}}
+#exit{display:none;position:absolute;right:24px;top:22px;border:var(--hair);background:#ffffff90;border-radius:50%}
+.solo #exit{display:flex}
+@media(max-width:850px){body{--pad:18px}.brand span{display:none}header{top:16px}#actions .sep,.sep{margin:0 9px}form{bottom:16px;width:calc(100% - 36px)}footer{bottom:84px}#tip{bottom:84px}.tools,.mat{top:42%}.tools{padding:4px;gap:3px}#panel{top:44%}}
+@media(max-width:650px){body{--pad:14px}header{top:13px}.brand svg{width:24px}#title{padding:0;gap:6px;font-size:14px;max-width:52vw}#productName{max-width:108px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}#title span{font-size:10px;padding:0 4px}#actions .sep{margin:0 4px}#actions button{min-width:30px}#export{padding:0 11px;height:34px}#export svg{display:none}#actions .sep{opacity:0}.mat,.tools{transform:none;flex-direction:row;gap:6px;left:50%;transform:translateX(-50%)}.tools{top:67px;background:#ffffffac;gap:8px}.mat{top:auto;bottom:139px;gap:18px;width:max-content}.mat button{min-width:27px;width:27px;height:27px}#panel{top:123px;left:50%;transform:translateX(-50%);max-height:calc(100% - 218px);width:min(320px,92vw)}.tools .cut{height:19px;width:1px}#cmd{font-size:16px}#view{gap:5px}footer .sep{margin:0 4px}form{padding:6px 7px 6px 14px;gap:8px}.pop{background:#fffffff9}}
+@media(max-height:610px){.mat{gap:12px}.tools{gap:2px}.tools button{height:32px}header{top:8px}footer{bottom:14px}form{bottom:8px;width:44vw;padding:4px 5px 4px 12px}#tip{bottom:68px}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="三维产品视图，拖动旋转，滚轮缩放，双击复位"></canvas>
+<canvas id="ov"></canvas>
+
+<header>
+  <div class="row">
+    <div class="brand">
+      <svg viewBox="0 0 32 34"><path d="M1 8 15.4 0 30 8l-6 3.4-8.6-4.8-8.5 4.8V21l-5.9 3.3Z M9 12.6 15.4 9 22 12.6l-6.6 3.7Z M9 15l5.2 3v7.8L20 22.5v-6l10-5.6v15L15.4 34 2 26.5l6-3.3 1 .6Z"/></svg>
+      <span>Image2Product</span>
+    </div>
+    <i class="sep"></i>
+    <button id="title"><em id="productName" style="font-style:normal">加载中…</em><span id="rev">R0</span><i data-i="down"></i></button>
+  </div>
+  <div id="actions">
+    <button id="undo" title="查看上一版本" data-i="undo" disabled></button>
+    <button id="redo" title="查看下一版本" data-i="redo" disabled></button>
+    <i class="sep"></i>
+    <button id="export" class="dark"><i data-i="download"></i>导出<i data-i="down"></i></button>
+  </div>
+</header>
+
+<nav class="tools" aria-label="设计工具">
+  <button id="edit" data-tip="参数与工程状态" data-i="sliders"></button>
+  <button id="dimsToggle" data-tip="尺寸标注" data-i="ruler"></button>
+  <button id="structure" data-tip="零件结构与拆解" data-i="layers"></button>
+  <button id="light" data-tip="环境光" data-i="sun"></button>
+  <i class="cut"></i>
+  <button id="ref" data-tip="原始参考图" data-i="photo"></button>
+</nav>
+
+<div class="mat" role="group" aria-label="材质与颜色"></div>
+
+<footer>
+  <button id="view"><i data-i="box"></i><span id="viewName">透视图</span><i data-i="down"></i></button>
+  <div class="row">
+    <button id="minus" title="缩小" data-i="minus"></button>
+    <button id="zoom" title="重置缩放">100%</button>
+    <button id="plus" title="放大" data-i="plus"></button>
+    <i class="sep"></i>
+    <button id="full" title="专注模式 · F" data-i="full"></button>
+  </div>
+</footer>
+
+<form id="cmdForm">
+  <svg viewBox="0 0 24 24"><path d="M9.6 2.8C11.1 9.5 11.8 10.2 18 12c-6.2 1.6-7.2 2.8-8.4 9.3C8 14.8 7.5 13.6 1 12c6.3-1.7 7.2-2.7 8.6-9.2ZM18.9.1c.6 3.2 1.3 4 4.7 4.8-3.4.8-4.1 1.5-4.7 4.7-.8-3.1-1.5-4-4.6-4.7 3.1-.8 3.9-1.6 4.6-4.8Z"/></svg>
+  <span id="selChip" hidden></span>
+  <input id="cmd" aria-label="输入自然语言修改指令" placeholder="想怎么修改这件产品？" autocomplete="off">
+  <button id="go" title="应用修改" type="submit" data-i="arrow"></button>
+</form>
+
+<section id="panel" class="pop" hidden></section>
+<section id="menu" class="pop" hidden></section>
+<div id="tip" hidden role="status"></div>
+<div id="problem" hidden>当前浏览器未启用 WebGL 2，请在支持硬件加速的浏览器中打开。</div>
+<button id="exit" title="退出专注模式" data-i="close"></button>
+
+<script type="module" src="./living-workspace.js"></script>
+</body>
+</html>

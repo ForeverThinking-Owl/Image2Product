@@ -1,0 +1,66 @@
+{
+  "schema_version": "i2p-bench-experiments/1.0",
+  "host": "opencode",
+  "mcp_server": {
+    "id": "image2product",
+    "entrypoint": "packages/ai-native/mcp-server.mjs",
+    "transport": "stdio",
+    "expected_tool_count": 17,
+    "timeout_ms": 60000
+  },
+  "guardrails": {
+    "agent_count_is_not_success": true,
+    "dynamic_subagent_invocation": true,
+    "require_isolated_test_db": true,
+    "forbid_core_code_modification": true,
+    "independent_db_audit": true
+  },
+  "arms": {
+    "A": {
+      "id": "A",
+      "name": "DeepSeek Flash Single Agent",
+      "description": "Baseline: single OpenCode primary agent running DeepSeek Flash with full Image2Product MCP access and zero subagents.",
+      "topology": "single",
+      "default_model": "deepseek/deepseek-flash",
+      "primary_agent": "i2p-single",
+      "subagents": [],
+      "escalation_enabled": false
+    },
+    "B": {
+      "id": "B",
+      "name": "DeepSeek Flash Multi-Agent",
+      "description": "Dynamic multi-agent collaboration using the same DeepSeek Flash model across Coordinator, Product, Geometry, Manufacturing, and Verification.",
+      "topology": "multi",
+      "default_model": "deepseek/deepseek-flash",
+      "primary_agent": "coordinator",
+      "subagents": ["product", "geometry", "manufacturing", "verification"],
+      "escalation_enabled": false
+    },
+    "C": {
+      "id": "C",
+      "name": "DeepSeek Flash Multi-Agent + Pro Escalation",
+      "description": "Same dynamic multi-agent topology defaulting to DeepSeek Flash, with optional escalation to DeepSeek Pro strictly for hard tasks or unresolved DFM/verification failures.",
+      "topology": "multi_with_pro_escalation",
+      "default_model": "deepseek/deepseek-flash",
+      "escalation_model": "deepseek/deepseek-v4-pro",
+      "primary_agent": "coordinator",
+      "subagents": ["product", "geometry", "manufacturing", "verification"],
+      "escalation_enabled": true,
+      "escalation_policy": {
+        "escalate_on_difficulty": ["hard"],
+        "escalate_on_consecutive_failures": 2,
+        "escalatable_roles": ["geometry", "manufacturing", "verification"],
+        "coordinator_default_tier": "flash"
+      }
+    }
+  },
+  "metrics": [
+    "token_cost_usd",
+    "duration_ms",
+    "tool_calls_total",
+    "tool_failure_rate",
+    "geometry_quality_score",
+    "dfm_correctness_score",
+    "human_interventions_count"
+  ]
+}
