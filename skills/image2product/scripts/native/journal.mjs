@@ -410,7 +410,7 @@ async function derive(head,rows,a,signal){
   files['outputs/geometry.json']=encode(result)
   return {data,files,diff,restored_from:a.restore_revision}
 }
-export async function mutate(root,a,signal,{preview=false,previewHash}={}){
+export async function mutate(root,a,signal,{preview=false,previewHash,captureDelivery}={}){
   check(safe(a.request_id)&&Number(!!a.design_result)+Number(!!a.rebuild)+Number(!!a.restore_revision)===1,'REQUEST_AND_SINGLE_EDIT_REQUIRED')
   check(Object.keys(a).every(k=>['request_id','project_id','expected_revision','expected_revision_sha256','design_result','rebuild','restore_revision'].includes(k)),'UNSUPPORTED_EDIT_FIELD')
   return locked(root,a.project_id,async head=>{
@@ -427,7 +427,11 @@ export async function mutate(root,a,signal,{preview=false,previewHash}={}){
     if(rows.length)check(rows[0].row.engine==='native/1','HISTORICAL_READ_ONLY')
     if(a.rebuild?.adapt||a.rebuild?.undo_revision||a.rebuild?.promote||a.rebuild?.revise_check||(rows.length&&a.rebuild?.confirm_limit)||a.rebuild?.request_updates?.some?.(r=>r.approved===true))check(preview||previewHash,'PREVIEW_REQUIRED')
     const {files,data,diff,restored_from}=await derive(head,rows,a,signal)
-    const pin=digest({request:a,data})
+    // Capture under the same project lock as derive and publish. Bind preview to
+    // manufacturing metadata as well as geometry, even for color-only edits.
+    const delivery=captureDelivery ? await captureDelivery(head,data) : undefined
+    if(delivery)files['design/delivery.json']=encode(delivery)
+    const pin=digest(delivery ? {request:a,data,delivery} : {request:a,data})
     if(preview)return {ok:true,preview_sha256:pin,feedback:feedback(data),required_slots:data.required_slots,changes:diff,blockers:data.blockers,status:data.status,
       adaptation:data.assembly?.adaptation,supply:data.assembly?.supply,assembly_path:data.assembly?.path}
     if(data.blockers.some(b=>b.metric==='LIMIT_APPROVAL_REQUIRED'))return {ok:false,error:'LIMIT_APPROVAL_REQUIRED',blockers:data.blockers,guide:{resume:resume(doc)}}

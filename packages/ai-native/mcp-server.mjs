@@ -245,7 +245,7 @@ export function buildMcpToolDefinitions() {
     },
     {
       name: 'commit_revision',
-      description: 'Commit a previewed candidate as an immutable DesignRevision (requires explicit human authorization).',
+      description: 'Commit a previewed candidate as an immutable DesignRevision (confirm in the local workspace; model-supplied approval is ignored).',
       inputSchema: {
         type: 'object',
         required: ['project_id', 'candidate_id', 'request_id', 'preview_sha256', 'authorization'],
@@ -271,7 +271,7 @@ export function buildMcpToolDefinitions() {
           project_id: { type: 'string' },
           natural_language_edit: { type: 'string' },
           actor: { type: 'string' },
-          approve_commit: { type: 'boolean' }
+          selection_context: { type: 'object' }
         }
       },
       annotations: { readOnlyHint: false, openWorldHint: false }
@@ -286,6 +286,7 @@ export function buildMcpToolDefinitions() {
           project_id: { type: 'string' },
           output_dir: { type: 'string' },
           expected_revision: { type: 'integer' },
+          export_revision_sha256: { type: 'string' },
           expected_revision_sha256: { type: 'string' }
         }
       },
@@ -305,7 +306,7 @@ export function buildMcpToolDefinitions() {
   ]
 }
 
-export async function serveAiNativeMcp({ input = process.stdin, output = process.stdout, env = process.env } = {}) {
+export async function serveAiNativeMcp({ input = process.stdin, output = process.stdout, env = process.env, confirmPreview = null } = {}) {
   const coreRuntime = await createRuntime({ probe: true, env })
   const agentRuntime = createProductAgentRuntime({ coreRuntime, runsRoot: coreRuntime.paths.runs })
   const toolDefs = buildMcpToolDefinitions()
@@ -343,7 +344,13 @@ export async function serveAiNativeMcp({ input = process.stdin, output = process
       } else if (method === 'tools/list') {
         write({ jsonrpc: '2.0', id, result: { tools: toolDefs } })
       } else if (method === 'tools/call') {
-        const res = await agentRuntime.callTool(params.name, params.arguments ?? {})
+        const args = { ...params.arguments }
+        // MCP input is model-authored. A boolean or actor string is not user consent.
+        if (params.name === 'evolve_product') args.approve_commit = false
+        if (params.name === 'commit_revision' && !(await confirmPreview?.(args))) {
+          throw new Error('HUMAN_APPROVAL_REQUIRED: open_living_workspace and confirm the preview there')
+        }
+        const res = await agentRuntime.callTool(params.name, args)
         write({
           jsonrpc: '2.0',
           id,

@@ -1,6 +1,6 @@
 {
   "brdf_file": "ibl-brdf.f32",
-  "brdf_size": 64,
+  "brdf_size": 32,
   "envs": [
     {
       "index": 0,
@@ -10,8 +10,8 @@
       "irr_w": 32,
       "irr_h": 16,
       "pref_file": "env-0-pref.f32",
-      "pref_w": 64,
-      "pref_h": 160
+      "pref_w": 32,
+      "pref_h": 80
     },
     {
       "index": 1,
@@ -21,8 +21,8 @@
       "irr_w": 32,
       "irr_h": 16,
       "pref_file": "env-1-pref.f32",
-      "pref_w": 64,
-      "pref_h": 160
+      "pref_w": 32,
+      "pref_h": 80
     },
     {
       "index": 2,
@@ -32,8 +32,8 @@
       "irr_w": 32,
       "irr_h": 16,
       "pref_file": "env-2-pref.f32",
-      "pref_w": 64,
-      "pref_h": 160
+      "pref_w": 32,
+      "pref_h": 80
     }
   ]
 }

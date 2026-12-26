@@ -90,23 +90,21 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
         if (name.startsWith('download/')) {
           const [, pid, kind] = name.split('/')
           const head = await readHead(runsRoot, pid)
+          const requested = new URL(req.url, origin).searchParams.get('revision')
+          const item = (await readHistory(head)).find(row => row.pin === (requested ?? head.doc.head))
+          if (!item) return send(404, { ok: false, error: 'REVISION_NOT_FOUND' })
           if (kind === 'step' || kind === 'glb') {
-            const { item } = await pinned(head, {
-              project_id: pid,
-              expected_revision: head.doc.revision,
-              expected_revision_sha256: head.doc.head
-            })
             const data = await bytesAt(item, kind === 'step' ? 'outputs/assembly.step' : 'outputs/model.glb')
             return send(200, data, kind === 'step' ? 'application/step' : 'model/gltf-binary', {
-              'Content-Disposition': `attachment; filename="${pid.slice(0, 8)}-R${head.doc.revision}.${kind}"`
+              'Content-Disposition': `attachment; filename="${pid.slice(0, 8)}-R${item.row.revision}.${kind}"`
             })
           }
           if (kind === 'pdf') {
-            const exp = await agentRuntime.callTool('export_pdf_package', { project_id: pid })
+            const exp = await agentRuntime.callTool('export_pdf_package', { project_id: pid, export_revision_sha256: item.pin })
             if (!exp.ok || !existsSync(exp.pdf_path)) return send(500, { ok: false, error: 'PDF_EXPORT_FAILED' })
             const pdfBytes = await readFile(exp.pdf_path)
             return send(200, pdfBytes, 'application/pdf', {
-              'Content-Disposition': `attachment; filename="product-package-${pid.slice(0, 8)}-R${head.doc.revision}.pdf"`
+              'Content-Disposition': `attachment; filename="product-package-${pid.slice(0, 8)}-R${item.row.revision}.pdf"`
             })
           }
           return send(404, { ok: false, error: 'UNKNOWN_DOWNLOAD_KIND' })
@@ -187,21 +185,13 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
             })
           }
         }
-        // Optional historical revision view (real immutable DesignRevision)
-        if (body.revision_sha256 && body.revision_sha256 !== head.doc.head) {
-          const history = await readHistory(head)
-          const target = history.find(r => r.pin === body.revision_sha256)
-          if (!target) return send(404, { ok: false, error: 'REVISION_NOT_FOUND' })
-          const glbBytes = await bytesAt(target, 'outputs/model.glb')
-          return send(200, { ok: true, source: `revision:${target.row.revision}`, meshes: meshes(glbBytes) })
-        }
-        const { item } = await pinned(head, {
-          project_id: body.project_id,
-          expected_revision: head.doc.revision,
-          expected_revision_sha256: head.doc.head
-        })
-        const glbBytes = await bytesAt(item, 'outputs/model.glb')
-        return send(200, { ok: true, source: `revision:${head.doc.revision}`, meshes: meshes(glbBytes) })
+        const target = (await readHistory(head)).find(r => r.pin === (body.revision_sha256 ?? head.doc.head))
+        if (!target) return send(404, { ok: false, error: 'REVISION_NOT_FOUND' })
+        const glbBytes = await bytesAt(target, 'outputs/model.glb')
+        const frozen = target.row.files['design/delivery.json']
+          ? JSON.parse(await bytesAt(target, 'design/delivery.json')) : null
+        return send(200, { ok: true, source: 'revision:' + target.row.revision, meshes: meshes(glbBytes),
+          cmf_by_part: frozen?.cmf ?? {}, features_by_part: frozen ? extractAllFeaturesByPart(frozen) : {} })
       }
 
       if (name === 'chat') {
@@ -210,7 +200,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
           natural_language_edit: body.message,
           selection_context: body.selection_context ?? null,
           actor: 'workspace_user',
-          approve_commit: true
+          approve_commit: false
         })
         return send(resChat.ok ? 200 : 409, resChat)
       }
@@ -230,20 +220,14 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
           candidate_id: body.candidate_id,
           request_id: `${runId}-u`,
           changes: body.changes,
+          expected_draft_seq: body.expected_draft_seq,
+          expected_draft_digest: body.expected_draft_digest,
           user_confirmed: true,
           actor: 'workspace_user'
         })
         await agentRuntime.callTool('construct_geometry', { project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-g` })
         await agentRuntime.callTool('run_engineering_check', { project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-e` })
-        const prop = await agentRuntime.callTool('propose_revision', { project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-p` })
-        const committed = await agentRuntime.callTool('commit_revision', {
-          project_id: body.project_id,
-          candidate_id: body.candidate_id,
-          request_id: `${runId}-c`,
-          preview_sha256: prop.preview_sha256,
-          authorization: { approved: true, actor: 'workspace_user', decision_ref: prop.decision_id }
-        })
-        return send(200, { ok: true, commit: committed, state: await agentRuntime.enrichState(body.project_id) })
+        return send(200, { ok: true, draft: true, state: await agentRuntime.enrichState(body.project_id) })
       }
 
       if (name === 'local-edit') {
@@ -257,7 +241,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
           expected_draft_digest: body.expected_draft_digest ?? null,
           actor: body.actor ?? 'workspace_user',
           incremental_rebuild: body.incremental_rebuild !== false,
-          auto_commit: Boolean(body.auto_commit)
+          auto_commit: false
         })
         const st = await agentRuntime.enrichState(body.project_id)
         const candFull = st.active_candidate?.candidate_id
@@ -279,20 +263,23 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
         })
       }
 
-      if (name === 'commit-draft') {
-        const runId = `wsc-${randomUUID().slice(0, 6)}`
+      if (name === 'preview-draft' || name === 'commit-draft') {
         const st = await agentRuntime.enrichState(body.project_id)
-        const cid = body.candidate_id ?? st.active_candidate?.candidate_id
-        await agentRuntime.callTool('construct_geometry', { project_id: body.project_id, candidate_id: cid, request_id: `${runId}-g` })
-        await agentRuntime.callTool('run_engineering_check', { project_id: body.project_id, candidate_id: cid, request_id: `${runId}-e` })
-        const prop = await agentRuntime.callTool('propose_revision', { project_id: body.project_id, candidate_id: cid, request_id: `${runId}-p` })
-        const committed = await agentRuntime.callTool('commit_revision', {
-          project_id: body.project_id,
-          candidate_id: cid,
-          request_id: `${runId}-c`,
-          preview_sha256: prop.preview_sha256,
-          authorization: { approved: true, actor: body.actor ?? 'workspace_user', decision_ref: prop.decision_id }
-        })
+        const cid = st.active_candidate?.candidate_id
+        if (!cid || cid !== body.candidate_id) throw new Error('STALE_CANDIDATE')
+        const ask = (tool, extra = {}) => agentRuntime.callTool(tool, { project_id: body.project_id,
+          candidate_id: cid, request_id: 'ws-' + randomUUID(), ...extra })
+        if (name === 'preview-draft') {
+          const geometry = await ask('construct_geometry')
+          if (!geometry.ok || geometry.geometry?.status !== 'PASS') return send(409, { ok: false, error: 'GEOMETRY_NOT_VERIFIED' })
+          const eng = await ask('run_engineering_check')
+          const proposal = await ask('propose_revision')
+          return send(proposal.ok ? 200 : 409, { ...proposal, engineering_status: eng.overall_status, bounds_mm: geometry.geometry.bounds_mm })
+        }
+        if (!body.decision_id || !body.preview_sha256 || body.confirmed !== true) throw new Error('HUMAN_APPROVAL_REQUIRED')
+        const committed = await ask('commit_revision', { preview_sha256: body.preview_sha256,
+          authorization: { approved: true, actor: 'workspace_user', decision_ref: body.decision_id } })
+        if (!committed.ok) return send(409, committed)
         return send(200, { ok: true, commit: committed, state: await agentRuntime.enrichState(body.project_id) })
       }
 
@@ -322,15 +309,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
         }
         await agentRuntime.callTool('construct_geometry', { project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-g` })
         await agentRuntime.callTool('run_engineering_check', { project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-e` })
-        const prop = await agentRuntime.callTool('propose_revision', { project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-p` })
-        const committed = await agentRuntime.callTool('commit_revision', {
-          project_id: body.project_id,
-          candidate_id: body.candidate_id,
-          request_id: `${runId}-c`,
-          preview_sha256: prop.preview_sha256,
-          authorization: { approved: true, actor: 'workspace_user', decision_ref: prop.decision_id }
-        })
-        return send(200, { ok: true, commit: committed, elapsed_ms: +(performance.now() - t0).toFixed(2), state: await agentRuntime.enrichState(body.project_id) })
+        return send(200, { ok: true, draft: true, state: await agentRuntime.enrichState(body.project_id) })
       }
 
       if (name === 'export-pdf') {

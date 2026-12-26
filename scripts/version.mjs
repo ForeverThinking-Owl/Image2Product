@@ -16,7 +16,7 @@ const lockFile='skills/image2product/scripts/desktop.lock.json'
 if(release.calculations.lock!==lockFile)throw Error('Unexpected desktop lock path')
 const {calculations}=await metadata(lockFile)
 if(calculations.format!=='i2p-local-evidence/1' || calculations.format!==release.calculations.format ||
-   calculations.mode!=='local' || manifest.devDependencies.three!=='0.187.0') {
+   calculations.mode!=='local' || manifest.dependencies.three!=='0.187.0') {
   throw Error('Check the local evidence format and offline viewer dependency')
 }
 function parts(value) {

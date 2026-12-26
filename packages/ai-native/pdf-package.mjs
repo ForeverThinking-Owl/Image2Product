@@ -6,12 +6,12 @@ import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readHead, readHistory } from '../../skills/image2product/scripts/native/store.mjs'
-import { pinned, bytesAt, snapshot, locked } from '../../skills/image2product/scripts/native/journal.mjs'
+import { bytesAt, snapshot } from '../../skills/image2product/scripts/native/journal.mjs'
+import { listRevisionEvidenceSlots } from './state.mjs'
 import { meshes } from '../../skills/image2product/scripts/native/observe.mjs'
 import { lib as pdfLib, reader as pdfReader, canvas, fontkit } from '../../skills/image2product/scripts/native/pdf-deps.mjs'
 import { lettering } from '../../skills/image2product/scripts/native/sheet.mjs'
-import { loadCandidate } from './state.mjs'
-import { compileProductGraph, PRODUCT_FAMILIES, resolveAnyMaterial } from './construction-graph.mjs'
+import { evaluateCompletionState, compileProductGraph, PRODUCT_FAMILIES, resolveAnyMaterial } from './construction-graph.mjs'
 import { resolveCanonicalMaterialRecord } from './manufacturing-profiles.mjs'
 
 const sha256 = buf => createHash('sha256').update(buf).digest('hex')
@@ -116,7 +116,7 @@ function safeAscii(text) {
     .trim()
 }
 
-async function auditGeneratedPdf(pdfBytes, expectedTokens = []) {
+export async function auditGeneratedPdf(pdfBytes, expectedTokens = [], expectedBom = []) {
   const pjs = await pdfReader()
   const task = pjs.getDocument({ data: new Uint8Array(pdfBytes), useSystemFonts: false, disableFontFace: true, verbosity: 0 })
   const doc = await task.promise
@@ -142,9 +142,12 @@ async function auditGeneratedPdf(pdfBytes, expectedTokens = []) {
   else if (typeof doc.cleanup === 'function') await doc.cleanup()
 
   const missingTokens = expectedTokens.filter(tok => !extractedText.includes(tok))
+  const actualBom = extractedText.replace(/\s/g, '').match(/BOM\[[^\]]+\]/g) ?? []
+  const bomVerified = JSON.stringify(actualBom.sort()) === JSON.stringify([...expectedBom].sort())
   const blankPages = pagePngHashes.filter(p => p.bytes < 4000)
   return {
-    verified: pageCount >= 4 && missingTokens.length === 0 && blankPages.length === 0,
+    bom_verified: bomVerified, bom_rows: actualBom.length,
+    verified: bomVerified && pageCount >= 4 && missingTokens.length === 0 && blankPages.length === 0,
     page_count: pageCount,
     missing_tokens: missingTokens,
     page_renders: pagePngHashes
@@ -157,7 +160,8 @@ export async function exportPdfProductPackage({
   project_id,
   output_dir = null,
   expected_revision,
-  expected_revision_sha256
+  expected_revision_sha256,
+  export_revision_sha256
 }) {
   const head = await readHead(runsRoot, project_id)
   if (!head.doc.head || head.doc.revision < 1) {
@@ -170,25 +174,46 @@ export async function exportPdfProductPackage({
     throw new Error('STALE_REVISION_SHA256')
   }
 
-  const state = await agentRuntime.enrichState(project_id)
-  const revNum = head.doc.revision
-  const revSha = head.doc.head
-  const { item } = await pinned(head, { project_id, expected_revision: revNum, expected_revision_sha256: revSha })
+  const history = await readHistory(head)
+  const item = history.find(r => r.pin === (export_revision_sha256 ?? head.doc.head))
+  if (!item) throw new Error('REVISION_NOT_FOUND')
+  const revNum = item.row.revision
+  const revSha = item.pin
   const modelSnap = await snapshot(item)
+  if (!item.row.files['design/delivery.json']) throw new Error('LEGACY_REVISION_MISSING_DELIVERY_SNAPSHOT')
+  const activeCand = JSON.parse(await bytesAt(item, 'design/delivery.json'))
+  const checks = activeCand.engineering_checks
+  const state = {
+    current_revision: { revision: revNum, revision_sha256: revSha, dimensions_mm: modelSnap.dimensions_mm },
+    product_structure: { committed: { part_ids: Object.keys(modelSnap.parts) } },
+    unknowns: activeCand.unknowns, known_issues: modelSnap.blockers ?? [],
+    material_assignments: activeCand.material_assignments,
+    dfm_evidence_validity: { records: activeCand.dfm },
+    snapshot_id: revSha, state_digest: item.row.files['design/delivery.json'],
+    verification_status: {
+      active_candidate_geometry: modelSnap.status === 'FAIL' ? 'FAIL' : 'PASS',
+      active_candidate_engineering: checks.some(c => c.status === 'FAIL') ? 'FAIL' :
+        !checks.length || checks.some(c => !['PASS', 'PASS_WITHIN_ASSUMPTIONS'].includes(c.status)) ? 'INCOMPLETE' : 'PASS_WITHIN_ASSUMPTIONS',
+      active_candidate_stale: activeCand.checks_stale,
+      evidence_lifecycle: { current_revision_evidence_slots: await listRevisionEvidenceSlots(head, revSha) }
+    }
+  }
+  state.completion_state = evaluateCompletionState(state)
   const glbBytes = await bytesAt(item, 'outputs/model.glb')
   const stepBytes = await bytesAt(item, 'outputs/assembly.step')
   const glbSha = sha256(glbBytes)
   const stepSha = sha256(stepBytes)
   const trisByPart = meshes(glbBytes)
 
-  const activeCand = state.active_candidate
-    ? await locked(runsRoot, project_id, h => loadCandidate(h, state.active_candidate.candidate_id)).catch(() => null)
-    : null
-  const productType = activeCand?.construction_family ?? state.product_type ?? 'stepped_6_bay_bookcase'
+  const productType = activeCand.construction_family
   const family = PRODUCT_FAMILIES[productType]
-  const compiled = activeCand && family ? compileProductGraph(productType, activeCand.parameters) : null
-  const cmfByPart = compiled?.cmf_by_part ?? state.cmf_by_part ?? {}
-
+  const compiled = compileProductGraph(productType, activeCand.parameters)
+  const cmfByPart = activeCand.cmf
+  if (activeCand.max_width_mm != null && modelSnap.dimensions_mm[0] > activeCand.max_width_mm + 0.001)
+    throw new Error('MAX_WIDTH_EXCEEDED')
+  const ids = Object.keys(trisByPart)
+  if (!ids.length || ids.length !== Object.keys(modelSnap.measurements).length ||
+      ids.some(id => !modelSnap.measurements[id] || !cmfByPart[id]?.material_id)) throw new Error('INCOMPLETE_BOM')
   // Render real 3D Isometric + Orthographic Front / Side / Top PNGs from actual GLB triangles
   const isoPng = renderMeshProjectionPng(trisByPart, cmfByPart, 'iso', 440)
   const frontPng = renderMeshProjectionPng(trisByPart, cmfByPart, 'front', 360)
@@ -235,7 +260,10 @@ export async function exportPdfProductPackage({
   const warn = rgb(0.68, 0.35, 0.08)
   const lineCol = rgb(0.82, 0.84, 0.86)
 
-  const addHeaderFooter = (page, pageNum, totalPages, title) => {
+  const headers = []
+  const continuation = []
+  const addHeaderFooter = (page, pageNum, totalPages, title) => headers.push({ page, title })
+  const renderHeaderFooter = (page, pageNum, totalPages, title) => {
     page.drawText('IMAGE2PRODUCT  |  PRODUCT DESIGN & ENGINEERING PACKAGE', { x: 36, y: H - 28, size: 9, font: fontBold, color: accent })
     page.drawText(safeAscii(title), { x: 36, y: H - 46, size: 15, font: fontBold, color: dark })
     page.drawText(
@@ -252,7 +280,23 @@ export async function exportPdfProductPackage({
 
   const drawTextLines = async (page, x, startY, lines, { size = 9, leading = 13, color = dark, maxLines = 30 } = {}) => {
     let y = startY
-    for (const line of lines.slice(0, maxLines)) {
+    const fullLines = lines.flatMap(line => {
+      const limit = x > 400 ? 74 : 116
+      const chunks = []
+      let rest = String(line)
+      while (rest) {
+        let end = Math.min(limit, rest.length)
+        while (end > 1 && font.widthOfTextAtSize(safeAscii(rest.slice(0, end)), size) > W - x - 38) end--
+        chunks.push(rest.slice(0, end))
+        rest = rest.slice(end)
+      }
+      return chunks
+    })
+    const shown = Math.max(0, Math.min(maxLines, Math.floor((startY - 44) / leading)))
+    if (fullLines.length > shown) {
+      continuation.push({ title: headers.find(h => h.page === page).title, lines: fullLines.slice(shown) })
+    }
+    for (const line of fullLines.slice(0, shown)) {
       await drawSafeText(page, line, { x, y, size, color })
       y -= leading
     }
@@ -356,7 +400,7 @@ export async function exportPdfProductPackage({
   let y3 = H - 76
   p3.drawText('Parts List (Measured from Real OCCT B-Rep Solids)', { x: 36, y: y3, size: 11, font: fontBold, color: accent })
   y3 -= 15
-  const partHeader = 'Part ID       | Role               | Material           | Size (mm)                | Volume (cm3) | Est. Mass (kg)'
+  const partHeader = 'Part ID / Material                  | Role      | Size (mm)                | Volume (cm3) | Est. Mass (kg)'
   p3.drawText(partHeader, { x: 36, y: y3, size: 8, font: fontBold, color: dark })
   y3 -= 12
 
@@ -371,7 +415,7 @@ export async function exportPdfProductPackage({
     const mat = cmf.material_id ? resolveAnyMaterial(cmf.material_id) : null
     const massKg = mat && volMm3 ? (volMm3 / 1e9) * mat.density_kg_m3 : 0
     totalMassKg += massKg
-    return `${id.padEnd(13)} | ${String(cmf.role ?? 'PART').slice(0, 18).padEnd(18)} | ${String(cmf.material_id ?? '-').slice(0, 18).padEnd(18)} | ${`${sx}x${sy}x${sz}`.padEnd(24)} | ${r2(volMm3 / 1000).toString().padEnd(12)} | ${r2(massKg)}`
+    return `BOM[${id}|${cmf.material_id}] | ${String(cmf.role ?? 'PART')} | ${`${sx}x${sy}x${sz}`.padEnd(24)} | ${r2(volMm3 / 1000).toString().padEnd(12)} | ${r2(massKg)}`
   })
   y3 = await drawTextLines(p3, 36, y3, partRows, { size: 7.8, leading: 11, maxLines: 18 })
   p3.drawText(`Total Estimated Solid Mass: ${r2(totalMassKg)} kg (nominal material densities; verify physical weight on prototype)`, { x: 36, y: y3 - 2, size: 8.5, font: fontBold, color: dark })
@@ -395,7 +439,7 @@ export async function exportPdfProductPackage({
   y3 -= 14
   p3.drawText('Assembly Relationships & Interfaces', { x: 36, y: y3, size: 11, font: fontBold, color: accent })
   y3 -= 14
-  const ifLines = (compiled?.interfaces ?? []).slice(0, 12).map(j =>
+  const ifLines = (compiled?.interfaces ?? []).map(j =>
     `- ${j.id}: [${(j.parts ?? []).join(' <-> ')}] method=${j.method ?? j.hardware ?? 'interface'}${j.axial_reserve_mm !== undefined ? ` axial_reserve=${j.axial_reserve_mm} mm` : ''}`
   )
   await drawTextLines(p3, 36, y3, ifLines.length ? ifLines : ['- Single-body or unjoined prototype assembly'], { size: 8, leading: 11, maxLines: 10 })
@@ -432,11 +476,10 @@ export async function exportPdfProductPackage({
   y4 -= 12
   p4.drawText('Revision, Evidence & Independent Machine Files Index', { x: 36, y: y4, size: 11, font: fontBold, color: accent })
   y4 -= 14
-  const history = await readHistory(head)
   const evIdxLines = [
     `Committed Revision: R${revNum} | revision_sha256=${revSha}`,
     `LivingProductState Snapshot: ${state.snapshot_id} | state_digest=${state.state_digest}`,
-    `History Depth: ${history.length} immutable revision(s)`,
+    `History Depth: ${revNum} immutable revision(s)`,
     `Machine File 1 (B-Rep CAD): assembly.step | bytes=${stepBytes.length} | sha256=${stepSha}`,
     `Machine File 2 (3D Display): model.glb | bytes=${glbBytes.length} | sha256=${glbSha}`,
     `Machine File Note: DXF/CNC outputs are not claimed unless independently generated by a verified tool; PDF never substitutes for CAD/CAM.`,
@@ -468,6 +511,19 @@ export async function exportPdfProductPackage({
     }
   }
 
+  let extra, ey
+  for (const group of continuation) {
+    for (const line of [group.title, ...group.lines]) {
+      if (!extra || ey < 52) {
+        extra = pdfDoc.addPage([W, H])
+        headers.push({ page: extra, title: 'Continuation pages / full data' })
+        ey = H - 83
+      }
+      await drawSafeText(extra, line, { x: 36, y: ey, size: 8 })
+      ey -= 12
+    }
+  }
+  headers.forEach(({page, title}, i) => renderHeaderFooter(page, i + 1, headers.length, title))
   const pdfBytes = Buffer.from(await pdfDoc.save({ useObjectStreams: false }))
   const pdfSha = sha256(pdfBytes)
 
@@ -477,7 +533,7 @@ export async function exportPdfProductPackage({
     `R${revNum}`,
     revSha.slice(0, 24),
     completion.label
-  ])
+  ], ids.map(id => 'BOM[' + id + '|' + cmfByPart[id].material_id + ']'))
 
   const outDir = output_dir ?? join(head.base, 'ai-native', 'packages', `R${revNum}-${revSha.slice(0, 12)}`)
   await mkdir(outDir, { recursive: true })
@@ -494,6 +550,7 @@ export async function exportPdfProductPackage({
     revision: revNum,
     revision_sha256: revSha,
     state_digest: state.state_digest,
+    bom: ids.map(id => ({ id, material_id: cmfByPart[id].material_id, ...measurements[id] })),
     completion_state: completion,
     production_release: 'NONE',
     deliverables: {

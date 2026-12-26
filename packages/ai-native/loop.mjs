@@ -282,6 +282,7 @@ export function createGenerativeConstructionLoop({ runtime, runsRoot, agentTools
         note: `User approved committing ${selected_candidate_id}`
       }
     })
+    if (!commitRes.ok) return commitRes
     trace.push({ stage: 'Execute', revision: commitRes.revision, revision_sha256: commitRes.revision_sha256 })
 
     // Record revision-bound evidence slot on committed revision so future edits prove invalidation
@@ -313,7 +314,7 @@ export function createGenerativeConstructionLoop({ runtime, runsRoot, agentTools
     return {
       ok: true,
       run_id,
-      stop_reason: 'CONSTRUCTED_AND_VERIFIED',
+      stop_reason: revEngRes.overall_status === 'PASS' ? 'CONSTRUCTED_AND_VERIFIED' : 'PROTOTYPE_COMMITTED',
       trace,
       commit: commitRes,
       engineering: revEngRes,
@@ -331,14 +332,17 @@ export function createGenerativeConstructionLoop({ runtime, runsRoot, agentTools
     project_id,
     natural_language_edit,
     actor = 'user',
-    approve_commit = true,
+    approve_commit = false,
     start_workspace = false,
+    expected_candidate_id = null, guard = {},
     run_id = `evolve-${randomUUID().slice(0, 8)}`
   }) {
     const trace = []
     const beforeState = await deriveLivingProductState(runsRoot, project_id)
     const candidateId = beforeState.active_candidate?.candidate_id
     if (!candidateId) throw new Error('NO_ACTIVE_CANDIDATE_TO_EVOLVE')
+    if (expected_candidate_id && expected_candidate_id !== candidateId) throw new Error('STALE_CANDIDATE')
+    let version = { expected_draft_seq: guard.expected_draft_seq, expected_draft_digest: guard.expected_draft_digest }
 
     const parsed = parseModificationRequest(natural_language_edit)
     if (!Object.keys(parsed.changes).length && !parsed.material_id) {
@@ -350,14 +354,15 @@ export function createGenerativeConstructionLoop({ runtime, runsRoot, agentTools
     const baseSha = beforeState.current_revision.revision_sha256 ?? ''
 
     if (parsed.material_id) {
-      await tools.assign_material({
-        project_id,
+      const assigned = await tools.assign_material({
+        ...version, project_id,
         candidate_id: candidateId,
         request_id: `${run_id}-mat`,
         expected_revision: baseRev,
         expected_revision_sha256: baseSha,
         material_id: parsed.material_id
       })
+      version = { expected_draft_seq: assigned.draft_seq, expected_draft_digest: assigned.draft_digest }
     }
 
     const nonMaterialChanges = { ...parsed.changes }
@@ -369,7 +374,7 @@ export function createGenerativeConstructionLoop({ runtime, runsRoot, agentTools
         request_id: `${run_id}-param`,
         expected_revision: baseRev,
         expected_revision_sha256: baseSha,
-        changes: nonMaterialChanges,
+        ...version, changes: nonMaterialChanges,
         user_confirmed: true,
         actor
       })
@@ -423,6 +428,7 @@ export function createGenerativeConstructionLoop({ runtime, runsRoot, agentTools
         note: `User approved evolution: ${natural_language_edit}`
       }
     })
+    if (!commitRes.ok) return commitRes
     trace.push({
       stage: 'Execute',
       new_revision: commitRes.revision,
@@ -457,7 +463,7 @@ export function createGenerativeConstructionLoop({ runtime, runsRoot, agentTools
     return {
       ok: true,
       run_id,
-      stop_reason: 'EVOLVED_AND_VERIFIED',
+      stop_reason: engPost.overall_status === 'PASS' ? 'EVOLVED_AND_VERIFIED' : 'PROTOTYPE_COMMITTED',
       trace,
       commit: commitRes,
       prior_evidence_invalidation: postCommitStateBeforeReverify.verification_status.evidence_lifecycle,

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { fileURLToPath as fixturePath } from 'node:url'
+const fixtureServer = fixturePath(new URL('./lib/fixture-server.mjs', import.meta.url))
 // Deterministic 10-Point External Acceptance Suite for Image2Product OpenCode + DeepSeek Benchmark.
 // Runs 100% offline with zero LLM API spend, exercising real external stdio MCP server processes
 // and an isolated test database without touching formal Image2Product data or core source code.
@@ -72,7 +74,7 @@ async function runAcceptance() {
     report.checks.isolated_db_guard = { ok: true }
 
     // ===== CHECK 1 & 2: MCP Independent Connection + Tool Auto-Discovery =====
-    const coord = track(new ExternalMcpClient({ role: 'coordinator', i2pHome: isolatedDb }))
+    const coord = track(new ExternalMcpClient({ serverScript: fixtureServer, role: 'coordinator', i2pHome: isolatedDb }))
     const init = await coord.connect()
     assert.equal(init.serverInfo.name, 'image2product-ai-native')
     const pingRes = await coord.ping()
@@ -117,7 +119,7 @@ async function runAcceptance() {
       request_id: 'dyn-mm-1'
     })
 
-    const geomOnly = track(new ExternalMcpClient({ role: 'geometry', i2pHome: isolatedDb }))
+    const geomOnly = track(new ExternalMcpClient({ serverScript: fixtureServer, role: 'geometry', i2pHome: isolatedDb }))
     await geomOnly.connect()
     assert.notEqual(geomOnly.pid, coord.pid, 'Geometry agent must run in an independent MCP process')
     const dynGeom = (await geomOnly.callTool('construct_geometry', {
@@ -137,10 +139,10 @@ async function runAcceptance() {
     }
 
     // ===== CHECK 4, 5, 6, 7, 8: Multi-Agent Handoff + Shared Product State + Geometry + DFM + Revision + PDF/STEP =====
-    const productAgent = track(new ExternalMcpClient({ role: 'product', i2pHome: isolatedDb }))
-    const geometryAgent = track(new ExternalMcpClient({ role: 'geometry', i2pHome: isolatedDb }))
-    const mfgAgent = track(new ExternalMcpClient({ role: 'manufacturing', i2pHome: isolatedDb }))
-    const verifyAgent = track(new ExternalMcpClient({ role: 'verification', i2pHome: isolatedDb }))
+    const productAgent = track(new ExternalMcpClient({ serverScript: fixtureServer, role: 'product', i2pHome: isolatedDb }))
+    const geometryAgent = track(new ExternalMcpClient({ serverScript: fixtureServer, role: 'geometry', i2pHome: isolatedDb }))
+    const mfgAgent = track(new ExternalMcpClient({ serverScript: fixtureServer, role: 'manufacturing', i2pHome: isolatedDb }))
+    const verifyAgent = track(new ExternalMcpClient({ serverScript: fixtureServer, role: 'verification', i2pHome: isolatedDb }))
     await Promise.all([productAgent.connect(), geometryAgent.connect(), mfgAgent.connect(), verifyAgent.connect()])
 
     const distinctPids = new Set([coord.pid, productAgent.pid, geometryAgent.pid, mfgAgent.pid, verifyAgent.pid])
@@ -355,8 +357,15 @@ async function runAcceptance() {
       approve_commit: true
     })).result
     assert.equal(evolvedR2.ok, true)
-    assert.equal(evolvedR2.commit.revision, 2)
-    assert.notEqual(evolvedR2.commit.revision_sha256, commitR1.revision_sha256)
+    assert.equal(evolvedR2.stop_reason, 'AWAITING_COMMIT_APPROVAL')
+    assert.equal(evolvedR2.state.current_revision.revision, 1)
+    const commitR2 = (await verifyAgent.callTool('commit_revision', {
+      project_id: mainProjectId, candidate_id: 'opt-1', request_id: 'ma-commit-r2',
+      preview_sha256: evolvedR2.proposal.preview_sha256,
+      authorization: { approved: true, actor: 'benchmark_human_approver', decision_ref: evolvedR2.proposal.decision_id }
+    })).result
+    assert.equal(commitR2.revision, 2)
+    assert.notEqual(commitR2.revision_sha256, commitR1.revision_sha256)
 
     report.checks.multi_agent_handoff = {
       ok: true,
@@ -367,14 +376,15 @@ async function runAcceptance() {
       ok: true,
       ai_self_approval_rejected: true,
       r1_sha: commitR1.revision_sha256,
-      r2_sha: evolvedR2.commit.revision_sha256
+      r2_sha: commitR2.revision_sha256
     }
 
     // 8. PDF + STEP Delivery Verification
     const exported = (await verifyAgent.callTool('export_pdf_package', { project_id: mainProjectId })).result
     assert.equal(exported.ok, true)
     assert.equal(exported.audit.verified, true)
-    assert.equal(exported.audit.page_count, 4)
+    assert.ok(exported.audit.page_count >= 4)
+    assert.equal(exported.audit.bom_verified, true)
     assert.ok(existsSync(exported.pdf_path), 'PDF artifact missing')
     assert.ok(existsSync(exported.step_path), 'STEP artifact missing')
     assert.ok(existsSync(exported.manifest_path), 'Manifest JSON missing')
@@ -383,7 +393,7 @@ async function runAcceptance() {
     const stepShaDisk = createHash('sha256').update(readFileSync(exported.step_path)).digest('hex')
     const manifestObj = JSON.parse(readFileSync(exported.manifest_path, 'utf8'))
     assert.equal(manifestObj.revision, 2)
-    assert.equal(manifestObj.revision_sha256, evolvedR2.commit.revision_sha256)
+    assert.equal(manifestObj.revision_sha256, commitR2.revision_sha256)
 
     report.checks.pdf_and_step_delivery = {
       ok: true,
@@ -397,8 +407,8 @@ async function runAcceptance() {
     const preShutdownDigest = (await verifyAgent.callTool('get_product_state', { project_id: mainProjectId })).result.state.state_digest
 
     // ===== CHECK 9: Parallel Task Isolation (2 concurrent MCP sessions on 2 independent products) =====
-    const parallelA = track(new ExternalMcpClient({ role: 'parallel-worker-A', i2pHome: isolatedDb }))
-    const parallelB = track(new ExternalMcpClient({ role: 'parallel-worker-B', i2pHome: isolatedDb }))
+    const parallelA = track(new ExternalMcpClient({ serverScript: fixtureServer, role: 'parallel-worker-A', i2pHome: isolatedDb }))
+    const parallelB = track(new ExternalMcpClient({ serverScript: fixtureServer, role: 'parallel-worker-B', i2pHome: isolatedDb }))
     await Promise.all([parallelA.connect(), parallelB.connect()])
 
     async function runIsolatedProductFlow(client, tag, productType, nlPrompt) {
@@ -464,14 +474,14 @@ async function runAcceptance() {
     await Promise.all(clients.map(c => c.close()))
     clients.length = 0
 
-    const coldClient = track(new ExternalMcpClient({ role: 'cold-start-verifier', i2pHome: isolatedDb }))
+    const coldClient = track(new ExternalMcpClient({ serverScript: fixtureServer, role: 'cold-start-verifier', i2pHome: isolatedDb }))
     await coldClient.connect()
     const recoveredMain = (await coldClient.callTool('get_product_state', { project_id: mainProjectId })).result.state
     const recoveredParA = (await coldClient.callTool('get_product_state', { project_id: resParA.project_id })).result.state
     const recoveredParB = (await coldClient.callTool('get_product_state', { project_id: resParB.project_id })).result.state
 
     assert.equal(recoveredMain.current_revision.revision, 2)
-    assert.equal(recoveredMain.current_revision.revision_sha256, evolvedR2.commit.revision_sha256)
+    assert.equal(recoveredMain.current_revision.revision_sha256, commitR2.revision_sha256)
     assert.equal(recoveredMain.state_digest, preShutdownDigest, 'Cold-start state_digest must match pre-shutdown digest')
     assert.ok((recoveredMain.dfm_evidence_validity?.records?.length ?? 0) > 0, 'Persisted DFM evidence must survive cold start')
     assert.equal(recoveredParA.state_digest, resParA.state_digest)

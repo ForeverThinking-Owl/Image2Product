@@ -71,7 +71,7 @@ export async function buildPackages(dist) {
 
   const notice = await fs.readFile(path.join(root,'node_modules/three/LICENSE'),'utf8')
   for (const dir of [portable,dsh]) {
-    await fs.writeFile(path.join(dir,'THIRD-PARTY.txt'),'Three.js '+manifest.devDependencies.three+'\n'+notice)
+    await fs.writeFile(path.join(dir,'THIRD-PARTY.txt'),'Three.js '+manifest.dependencies.three+'\n'+notice)
   }
   const dshSource = path.join(root,'platforms','dsh')
   const dshAdapter = path.join(dsh,'platforms','dsh')

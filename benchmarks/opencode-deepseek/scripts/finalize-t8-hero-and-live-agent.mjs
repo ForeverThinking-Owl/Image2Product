@@ -2,6 +2,7 @@
 // same-revision PDF/STEP/GLB export & independent readback -> cold-start reopen)
 // AND runs 1 LIVE OpenCode V4-SINGLE (deepseek/deepseek-flash) local-edit equivalence +
 // strict permission-boundary audit on a separate isolated clone.
+import { execFileSync as gitOutput } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -19,7 +20,7 @@ import { parseOpenCodeJsonl, loadPricing } from './lib/metrics.mjs'
 import { runOpenCodeCommand } from './run-benchmark.mjs'
 import { detectOpenCodeBinary } from './setup-env.mjs'
 
-const V4_DIR = resolve('test-results/opencode-deepseek/v4-t7-t9-2026-12-26')
+const V4_DIR = resolve(process.env.I2P_V4_RESULTS || 'test-results/release')
 const HERO_HOME = join(V4_DIR, 't8-hero-demo-home')
 const CLONED_SRC = join(V4_DIR, 'cloned-t6a-home')
 const LIVE_AGENT_DIR = join(V4_DIR, 't8-live-agent')
@@ -120,7 +121,8 @@ async function runHeroDeliveryAudit() {
     const coldMs = +(performance.now() - tCold).toFixed(1)
 
     return {
-      ok: true,
+      ok: commit.ok === true && pdfRes.ok === true && stepAudit.roots === glbPartCount &&
+        stepAudit.solids?.[0]?.is_valid === true && stCold.current_revision?.revision_sha256 === commit.revision_sha256,
       project_id: PROJECT_ID,
       committed_revision: commit.revision,
       committed_revision_sha256: commit.revision_sha256,
@@ -141,7 +143,7 @@ async function runHeroDeliveryAudit() {
           rel: `hero-r4-package/${pdfRes.pdf_path.split(/[\\/]/).pop()}`,
           bytes: pdfBytes.length,
           sha256: sha256(pdfBytes),
-          readback_ok: pdfRes.readback?.ok ?? true
+          readback_ok: pdfRes.audit?.verified === true && pdfRes.audit?.bom_verified === true
         },
         step: {
           path: stepOutPath,
@@ -275,6 +277,7 @@ async function main() {
   const liveAgent = await runLiveSingleAgentEquivalence()
   const out = {
     schema: 'i2p-v4-t8-hero-and-live-agent/1.0',
+    source_revision: gitOutput('git', ['rev-parse','HEAD'], { encoding:'utf8' }).trim(),
     timestamp: new Date().toISOString(),
     hero_delivery: hero,
     live_single_agent_equivalence: liveAgent

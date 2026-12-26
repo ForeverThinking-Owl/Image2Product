@@ -179,7 +179,7 @@ export async function readRecentWorkLoopEntries(head, limit = 25) {
   }
 }
 
-async function listRevisionEvidenceSlots(head, revisionSha) {
+export async function listRevisionEvidenceSlots(head, revisionSha) {
   if (!revisionSha) return []
   const dir = join(head.base, `evidence-${revisionSha}`)
   let entries = []
@@ -192,7 +192,7 @@ async function listRevisionEvidenceSlots(head, revisionSha) {
   const slots = []
   for (const name of entries.filter(f => f.endsWith('.json')).sort()) {
     const rec = await readJsonOr(join(dir, name), null)
-    if (rec) {
+    if (rec?.revision_sha256 === revisionSha && rec.id) {
       slots.push({
         slot: rec.slot,
         id: rec.id,
@@ -511,4 +511,49 @@ export async function deriveLivingProductState(runsRoot, projectId) {
       }
     }
   })
+}
+
+// Only immutable, relevant facts may cross the preview/commit boundary.
+// Session timestamps, mutable status and pending approvals must not affect it.
+export function captureDelivery(candidateId, authorization, preview) {
+  return async (head, model) => {
+    const c = await loadCandidate(head, candidateId)
+    const { compileProductGraph } = await import('./construction-graph.mjs')
+    const graph = compileProductGraph(c.construction_family, c.parameters)
+    if (c.construction_family === 'stepped_6_bay_bookcase' && c.material_assignments?.color_hex) {
+      for (const cmf of Object.values(graph.cmf_by_part)) Object.assign(cmf, {
+        color_hex: c.material_assignments.color_hex, finish: c.material_assignments.finish ?? cmf.finish
+      })
+    }
+    const { assertAssemblySupported } = await import('./part-cache.mjs')
+    assertAssemblySupported(graph)
+    if (preview) {
+      const decisions = await loadDecisions(head)
+      const approved = decisions.pending.some(d => d.status === 'OPEN' &&
+        d.kind === 'COMMIT_REVISION_APPROVAL' && d.candidate_id === candidateId &&
+        d.decision_id === authorization?.decision_ref && d.preview_sha256 === preview)
+      if (!approved || !authorization?.approved || c.pending_proposal?.preview_sha256 !== preview)
+        throw new Error('HUMAN_APPROVAL_REQUIRED for this preview')
+    }
+    const intent = await loadIntent(head)
+    const limit = intent?.fields?.max_width_mm?.value
+    if (limit != null && model.dimensions_mm[0] > Number(limit) + 0.001) {
+      const t = c.parameters.thickness_mm
+      const alternative = c.construction_family === 'stepped_6_bay_bookcase'
+        ? ' proposed_bay_width_mm=' + Math.floor((limit - 4 * t) / 3) : ''
+      throw new Error('MAX_WIDTH_EXCEEDED measured_mm=' + model.dimensions_mm[0] +
+        ' max_mm=' + limit + alternative + ' confirmation_required')
+    }
+    return {
+      candidate_id: candidateId, construction_family: c.construction_family,
+      parameters: c.parameters, material_assignments: c.material_assignments ?? {},
+      engineering_checks: c.engineering_checks ?? [], checks_stale: Boolean(c.checks_stale),
+      cmf: graph.cmf_by_part,
+      unknowns: extractUnknowns(intent), max_width_mm: limit ?? null,
+      // The model is authoritative. A trial on another shape is never a release check.
+      dfm: (await loadAllDfmEvidence(head.base)).filter(r =>
+        r.revision_id === 'cand:' + candidateId && r.result?.geometry_ref &&
+        r.result.geometry_ref === c.geometry_check?.step_sha256).sort((a,b) => a.check_id.localeCompare(b.check_id))
+    }
+  }
 }

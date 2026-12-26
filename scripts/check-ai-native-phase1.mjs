@@ -231,7 +231,7 @@ try {
   // 9-11. Natural-language modification -> new Revision 2 + verify old R1 evidence invalidation
   const evolved = await loop.evolveFromNaturalLanguage({
     project_id,
-    natural_language_edit: '把每格净高加到 350 mm，换成 21 mm 桦木多层板',
+    natural_language_edit: '把每格净高加到 350 mm，每格净宽改为 292 mm，换成 21 mm 桦木多层板',
     actor: 'test_engineer',
     approve_commit: true,
     start_workspace: true,

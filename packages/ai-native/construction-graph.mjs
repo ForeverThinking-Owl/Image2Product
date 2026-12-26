@@ -1662,7 +1662,7 @@ export function runGenericEngineeringChecks(graph) {
 export function evaluateCompletionState(livingState) {
   const hasCommittedRev = (livingState?.current_revision?.revision ?? 0) > 0 && Boolean(livingState?.current_revision?.revision_sha256)
   const hasParts = (livingState?.product_structure?.committed?.part_ids?.length ?? 0) > 0
-  const geomPass = livingState?.verification_status?.active_candidate_geometry === 'PASS' || hasCommittedRev
+  const geomPass = livingState?.verification_status?.active_candidate_geometry === 'PASS'
   const engStatus = livingState?.verification_status?.active_candidate_engineering
   const blockingUnknowns = (livingState?.unknowns ?? []).filter(u => u.blocking)
   const blockingIssues = (livingState?.known_issues ?? []).filter(i => i.severity === 'BLOCKER' && i.status === 'FAIL')

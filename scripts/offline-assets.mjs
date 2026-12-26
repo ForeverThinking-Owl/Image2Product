@@ -9,7 +9,7 @@ const manifest=JSON.parse(await readFile(new URL('../package.json',import.meta.u
 const resources=new Map()
 for(const name of ['@fontsource/noto-sans-sc','pdf-lib','@pdf-lib/fontkit','@napi-rs/canvas','replicad-opencascadejs','pdfjs-dist']){
   const {version}=JSON.parse(await load(name+'/package.json'))
-  if(version!==manifest.devDependencies[name])throw Error('Dependency mismatch '+name)
+  if(version!==manifest.dependencies[name])throw Error('Dependency mismatch '+name)
   const license=name==='@pdf-lib/fontkit'?'README.md':(await list(name)).find(file=>/^license(\.txt|\.md)?$/i.test(file))
   if(!license)throw Error('Missing license '+name)
   resources.set(name.replaceAll(/[\/@]/g,'_')+'.LICENSE.txt',await load(name+'/'+license))
