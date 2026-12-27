@@ -15,6 +15,10 @@
 3. 工作区可记录选区和修改请求。回到原 Agent 对话让它读取记录，解释修改并执行。该记录不会唤起后台模型。
 4. 检查尺寸和风险，在工作区确认或拒绝预览。正式版本可下载 STEP、GLB，装有文档依赖时可交付 PDF。几何检查通过只说明已覆盖的项目通过。
 
+## 本地验证
+
+在独立副本中按下方 [Agent setup](#agent-setup) 安装。核心建模只依赖 `replicad-opencascadejs`。最小安装用 `node scripts/check-agent.mjs --minimal` 检查原型流程。完整安装后按[验证清单](#execution-checklist)检查建模、制造评估、实体与交付。实际宿主接入和实物性能需要单独验证。
+
 ## English
 
 Turn a reference image or an idea into an editable 3D prototype. Review it locally and continue with the same project ID in another session.
@@ -33,9 +37,18 @@ CLI JSON, optional MCP, Pi and DSH share one dispatcher. MCP clients may launch 
 
 ## Execution checklist
 
-- Read [the runtime map](docs/PROJECT-STRUCTURE.md) and [verification scope](TESTING.md).
-- Run `npm test` with the core package. Run `npm run test:release` and `npm run check:manufacturing` before claiming complete local verification.
-- Verify the user's actual host can discover the Skill, execute a tool and display the workspace before claiming integration on that host.
+Use a disposable checkout and synthetic project data. See [AGENTS.md](AGENTS.md) for the runtime structure and engineering boundaries. See the [shared Skill](skills/image2product/SKILL.md#structured-inputs) for request examples.
+
+| Environment | Command | Coverage |
+| --- | --- | --- |
+| Source | `node packages/ai-native/cli.mjs version` | Source version |
+| Core only | `node scripts/check-agent.mjs --minimal` | CLI, MCP, prototype, STEP and unavailable optional features |
+| Full | `npm test` | Version consistency, agent workflow and parametric studies |
+| Full | `npm run check:manufacturing` | OCCT, manufacturing evidence, invalidation and compatibility fixtures |
+| Full | `npm run check:solids` and `npm run check:pdf` | Solids, contacts, motion and drawings |
+| Full | `npm run test:release` | Revision history, PDF readback and artifact consistency |
+
+Before claiming integration, verify that the actual host can discover the Skill, execute a tool and display the workspace. Report untested constraints separately.
 
 ## What to commit
 

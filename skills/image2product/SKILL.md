@@ -22,5 +22,39 @@ Run `node packages/ai-native/cli.mjs tools` for actual schemas. Use `node packag
 - Write an explicit `parameters.parts_spec` for `create_candidate`. Use `custom_product` for new designs. Compatibility constructors require an explicit identifier. Do not choose a preset from a product name. Decide how many candidates are useful. Never run user-provided executable code in the engine.
 - Use `construct_geometry` for a build. Inspect actual geometry via `inspect_part`, the workspace, `i2p_observe` or optional `render_view`. Compare the model with reference images yourself. Report what was actually observed. Use `run_geometry_check` to independently read the built STEP. It does not construct a missing model.
 - Use `i2p_discover` and `i2p_compute` for engineering calculations. Use `run_engineering_check` for applicable constraints and manufacturing checks. Keep `i2p_record` evidence bound to its exact inputs, scope and revision. A separate study cannot certify the product.
-- For `update_parameter` and `assign_material` use current candidate IDs and draft guards. Address a feature by the actual part and feature IDs. Resolve ambiguous picks with the user. Reject stale context and preserve unrelated edits. See [structured examples](references/workflow.md).
+- For `update_parameter` and `assign_material` use current candidate IDs and draft guards. Address a feature by the actual part and feature IDs. Resolve ambiguous picks with the user. Reject stale context and preserve unrelated edits. See [structured examples](#structured-inputs).
 - Use `propose_revision` for a preview. Only the user may accept or reject a preview in the workspace. Never simulate clicks, post approval requests, supply approval flags or describe a draft as committed. Verify the resulting revision. Use `export_pdf_package` for a pinned revision with document dependencies installed. Report limitations, failed checks and unverified manufacturing risks.
+
+## Structured inputs
+
+Run the CLI from the checkout. Pass a single JSON object, without Markdown, on stdin. The following are fragments for the host to adapt. Replace capitalized placeholders and choose a fresh request ID for each change. Check stored state before retrying an ambiguous write. Use the same ID only for an identical retry on operations that support deduplication.
+
+### Record observations
+
+```json
+{"project_id":"PROJECT","natural_language":"最大宽度 100 mm","requirements":{"max_width_mm":{"status":"USER_STATED","value":100,"unit":"mm","quote":"最大宽度 100 mm"}},"visual_observations":[{"field":"surface","value":"matte","source":"host view of supplied photograph"}]}
+```
+
+Check the value, units and bound against the exact quote. Verify every observation against the supplied image. An observation or quote cannot authorize a commit. Pass PNG or JPEG files as `images` entries with a local `path`. For multiple images bind each observation to the corresponding `image_sha256`. Host proposals and inferences use `AI_PROPOSED` and `AI_INFERRED`. Preserve missing values as `UNKNOWN`.
+
+### Declare parts
+
+```json
+{"project_id":"PROJECT","candidate_id":"trial-a","request_id":"create-a","label":"Freeform trial","parameters":{"parts_spec":[{"id":"plate","shape":"rounded_box","corner_radius_mm":3,"origin_mm":[0,0,0],"size_mm":[80,50,5],"holes":[{"id":"VENT_042","x":40,"y":20,"diameter":4,"through":true}]}]}}
+```
+
+Use millimeters. Trim IDs before checking uniqueness. Specify both equal cylinder diameters and a height. Verify the constructed world dimensions after rotation or scaling. Supply positive local dimensions, optional orthonormal `axes` or `orientation`, and stable unique IDs. Supported shapes include `box`, `rounded_box`, `cylinder`, `polygon` with `points_mm`, and `bezier` with normalized cubic `profile.path`. Face A is local positive Z. For blind holes supply `through:false` and `depth`. A `hole_arrays` entry uses an ID, `origin_2d`, rows, cols, pitch_x, pitch_y and diameter_mm. Generated IDs append zero-based row and column. Limits are 128 parts and 128 hole instances per part. Advanced shell and arbitrary edge operations require separate studies. Supply interfaces, datums, process and material explicitly. Absence of constraints or a process check does not imply compliance.
+
+### Make a revision
+
+Fetch full state and validate `workspace_messages[].selection_context` against the current candidate, revision and draft. Use `detail_level:"local_compact"` to get the digest and feature neighborhood. A move uses the displayed local axes.
+
+```json
+{"project_id":"PROJECT","candidate_id":"trial-a","request_id":"edit-a","expected_draft_seq":0,"local_op":{"op":"move_feature","op_id":"shift-a","target":{"part_id":"plate","feature_id":"VENT_042"},"frame":"face_local","delta_mm":[0,5],"min_edge_margin_mm":2,"min_web_mm":2}}
+```
+
+Use `local_op.op` equal to `selective_undo` with `target_op_id` to undo a supported local operation. Other operations include `set_appearance` with an explicit part, `pin_parameter`, `unpin_parameter` and `add_note`. Use `changes` for parameter replacement. Include the merged `part_patches` map when replacing it. A new keyed part declaration adds a part and `{"_remove":true}` removes one. Inspect the resulting dimensions, effective material and process for each affected part. Check for projection errors and lost subsequent edits after undo. Rebuild, verify and obtain a new user decision. A failed operation does not grant permission to change a constraint.
+
+### Verification
+
+Record methods, quantities, units and assumptions. Use measured evidence over nominal sizes. Mark any untested fit, load, process, tolerance, appearance or regulatory requirement as unverified. Inspect the formal revision and its artifacts after approval. The model, direct downloads and document package must refer to the same revision hash.

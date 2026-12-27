@@ -22,13 +22,13 @@ Before distribution, record the candidate identity, offline checks, frozen-case 
 
 ## Engineering rules
 
-Read the execution checklist in README.md, VERSION, RELEASE.json, docs/PROJECT-STRUCTURE.md and the shared skills/image2product/SKILL.md before modifying the project. Prioritize industry-level engineering workflows before full project integration and public release, and continue focused module verification and resolve blocking integration defects as they arise. Keep README files, original research, the user-facing workspace and the public website available in English and Simplified Chinese. Use English everywhere else, including code, comments, agent instructions, installer output and internal documentation. Keep localized input vocabulary in the workspace or website layer. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
+Read the [execution checklist](README.md#execution-checklist), `VERSION`, `RELEASE.json` and the [shared Skill](skills/image2product/SKILL.md) before modifying the project. Resolve integration defects with focused module verification. Keep the README, user-facing workspace and public website available in English and Simplified Chinese. Use English for code, comments, technical guidance and agent instructions. Keep localized input vocabulary in the workspace or website layer. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
 
 ## Responsibilities across hosts
 
 Build a plugin for the existing agent. Start with the tools, reasoning, vision and code execution the host actually has. Let it drive the conversation, compare design routes, inspect outputs and revise the design. Add a plugin capability when the work needs repeatable checks, persistent revision state or verified delivery. Keep the workspace focused on inspecting results and communicating changes back to the agent.
 
-Follow the [industrial plugin architecture](docs/PROJECT-STRUCTURE.md) when adding a product, provider or host. The five participants have distinct responsibilities. Select only those needed for the task.
+The five participants have distinct responsibilities. Select only those needed for the task.
 
 - **Host agent.** Own conversation, intent, visual reasoning, design proposals, tool coordination and permission requests. Review requirements, use cases and risks. Treat findings as advisory and distinguish them from calculated results. Inspect the actual session's tools, schemas and access. Never assign a fixed capability level to Codex, Pi, WorkBuddy, DeepSeek Harness, Claude Code, QwenWork or Doubao.
 - **Image2Product.** Record the agent’s design choices and manage project state, product records, completeness checks, stage planning and evidence binding. Use the local engineering methods for desktop calculations and numerical provenance. Run optional solid computation only through the pinned local CAD workers. Use one current desktop project format and explicit host layouts. Do not introduce previous-format readers or implicit product defaults. Isolate platform differences in adapters. Reuse existing capabilities before introducing product-specific code. Apply the same review and validation criteria on every host.
@@ -40,15 +40,16 @@ Follow the [industrial plugin architecture](docs/PROJECT-STRUCTURE.md) when addi
 
 - For image-led desktop work only the host agent interprets the attachment. Preserve source and subject IDs and the new product acceptance brief. The host designs the hidden construction. Do not invoke another recognition route. Assess new function and engineering evidence separately from visual resemblance.
 - Exactly three delivery channels: Web appearance, 3D-print prototype and engineering documents. Digital checks do not constitute production release.
+
 ## Industry engineering review
 
 Use one set of rules for each manufacturing industry. Never register a new product, add a named layout, ask the user to supply a product template or infer construction from a name. The host proposes parts and interfaces from the brief, observations and existing components. Keep observed facts, hypotheses, engineering data and test results distinct. Preserve the source of every limit. Ask only for missing decisions that materially affect the design.
 
-Use the [industry review guidance](docs/MANUFACTURING-INTELLIGENCE.md) with the actual project tools. Inspect the complete report and identify missing checks before describing the scope of acceptance.
+Identify the part, material, process, load case, interface, method, units and applicability of each check. Separate unknown inputs, design suggestions and measured failures. A passing study applies only to the exact inputs it evaluated. Inspect the complete report and identify missing checks before describing the scope of acceptance.
 
 ## Host visual evidence
 
-Keep product discovery read-only. Separate declared host capabilities, provider readiness and actual user permissions. Validate subject-local evidence, source identity and selection. Follow the project guide returned by the active host tools. Never use a discovery result as proof of recognition, dimensions, a reviewed revision or permission to execute. See [subject selection](docs/PROJECT-STRUCTURE.md).
+Keep product discovery read-only. Separate declared host capabilities, provider readiness and actual user permissions. Validate subject-local evidence, source identity and selection. Follow the project guide returned by the active host tools. Never use a discovery result as proof of recognition, dimensions, a reviewed revision or permission to execute.
 
 - Separate image observation from structural design. If the host reports only partial evidence, use industry requirements and preflight findings to request the missing observations. If it cannot see the source, leave image recognition incomplete and request a visible attachment. Use user observations only on a supported path the user chose. Keep proposed parts and connections distinct from visible facts. Do not force an unsupported product into an existing profile.
 - Use the host multimodal model (or actual user observations) for recognition, semantic parts, and reliable pixel annotations. Do not introduce a required local detector, duplicate vision model, or OpenCV dependency. For cabinet reference fitting, provide annotation_context with original raster identity and limitations where supported; omit uncertain landmarks rather than fabricating coordinates. Numerical rectification checks are not visual recognition or measurement accuracy.
@@ -60,7 +61,7 @@ Keep product discovery read-only. Separate declared host capabilities, provider 
 - Retain the prior implementation until parity is established. Keep reproducible checks in scripts. Store private projects, fixtures, test outputs and logs outside the repository.
 
 ## Mathematics and parameter acquisition
-- Classify knowledge separately as theorem, mathematical formula, mathematical constant, exact conversion, empirical formula, engineering model, numerical algorithm, heuristic or numerical tolerance. Do not relabel empirical fits or software thresholds as universal laws. Record empirical evidence, calibration range and uncertainty. See [numerical policy](docs/PROJECT-STRUCTURE.md).
+- Classify knowledge separately as theorem, mathematical formula, mathematical constant, exact conversion, empirical formula, engineering model, numerical algorithm, heuristic or numerical tolerance. Do not relabel empirical fits or software thresholds as universal laws. Record empirical evidence, calibration range and uncertainty.
 - Read the validated knowledge catalog packaged with the local methods. New empirical entries require validated evidence; an empty category is acceptable.
 - Default human-readable numerical precision is at most eight fractional decimal places, without unnecessary zeros. Preserve exact symbolic definitions, unit conversions, input evidence and full precision in internal numerical calculations and machine interchange; use scientific notation for tiny nonzero values. Never round intermediate calculations or change engineering tolerances merely to meet a display rule.
 - Reuse reviewed local methods and document units, precision and applicability. The local calculation methods have a fixed receipt contract. Independent calculations can use other tools. Prefer reviewed standard-library functions or mature numerical/symbolic libraries when they fit the algorithm contract; choose C/C++ for specialized geometry, performance or native interoperability when justified by evidence. Preserve validated existing native kernels. Optional scientific libraries require a reviewed version, license, numerical-domain/error analysis, dependency lock and parity tests before registering an executable operation. Installed package metadata is not an available algorithm. Never install dependencies or change numerical backends during a user job.
@@ -83,13 +84,15 @@ Keep product discovery read-only. Separate declared host capabilities, provider 
 
 ## Repository maintenance
 
-- Use the [runtime map](docs/PROJECT-STRUCTURE.md), [shared Skill](skills/image2product/SKILL.md) and [verification plan](TESTING.md). Keep the existing research and original vision as historical sources. Current source-loading instructions take precedence over older distribution proposals.
+- Maintain setup and verification in README, engineering rules here and operating examples in the shared Skill.
+- The runtime in `packages/ai-native` owns tool dispatch, candidate state, construction, local edits, checks, review and delivery. The local methods and workers in `skills/image2product/scripts` supply deterministic calculations and geometric operations. Keep one authoritative edit and approval path. Check historical receipts and public method callers before removing a worker.
 - CLI JSON, optional MCP and native host adapters share one tool registry. DSH reads the shared Skill in place. Verify the schema and Skill together. Keep host-specific glue under platforms/ and preserve host-managed configuration.
 - Keep current product source, resources, current documentation and deterministic checks in Git. Keep obsolete experiments and private test runs outside the checkout. Preserve the previous store markers and read-only historical access.
 - Keep version metadata synchronized with `node scripts/version.mjs`. Record actual verification scope and limitations. Publishing and deploying require separate authorization.
 
 ### Review safeguards
 
+- Never load Base64 blobs, HDRI/IBL assets, large float arrays, binary artifacts, generated deliverables, or full large catalogs (`native/catalog.json`) into model context. Use git file lists, metadata scripts, symbol searches, and targeted line reads.
 - Keep panel furniture as a test object rather than an industry boundary, stay within `CREATION -> PROTOTYPE` (do not expand into a full production control system), and preserve offline engineering and single-PDF delivery.
 - Keep `Image2Product-Cloud` and release repositories separate. Record verification results with their scope. Preserve user work and avoid destructive cleanup of the checkout.
 
