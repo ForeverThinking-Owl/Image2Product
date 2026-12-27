@@ -139,6 +139,7 @@ function finalizeGenericGraph({
     extra_metrics: extraMetrics,
     summary: {
       part_count: partsList.length,
+      subassembly_count: parameters.subassemblies.length,
       declared_interfaces:interfaces.length, declared_connections:Object.keys(connections).length,
       envelope_mm,
       body_envelope_mm,
@@ -187,6 +188,7 @@ const defaults = {
   feature_mapping: [],
   parts_spec: [],
   part_patches: {},
+  subassemblies: [],
   interfaces: [],
   tolerances: [],
   datums: [],
@@ -203,10 +205,6 @@ export function compileDesign(raw = {}) {
   if (!rawSpecs.length) {
     throw new Error('PARTS_SPEC_REQUIRED: Provide at least one declarative OCCT part in parts_spec')
   }
-  if (rawSpecs.length > 128) {
-    throw new Error('MAX_128_PARTS_EXCEEDED')
-  }
-
   const defaultMat = resolveAnyMaterial(p.material_id || 'UNSPECIFIED')
   const patches = p.part_patches && typeof p.part_patches === 'object' ? p.part_patches : {}
 
@@ -221,6 +219,8 @@ export function compileDesign(raw = {}) {
     if (patch?.id && patch.id !== spec.id) throw new Error('IMMUTABLE_PART_ID')
     if (patch && patch._remove) continue
     const next = patch ? { ...spec, ...patch } : { ...spec }
+    if (patch?.cmf && (!patch.material_id || patch.material_id===(spec.material_id??defaultMat.id)))
+      next.cmf={...spec.cmf,...patch.cmf}
     seenIds.add(next.id)
     mergedSpecs.push(next)
   }
@@ -235,7 +235,6 @@ export function compileDesign(raw = {}) {
   }
   if (!mergedSpecs.length) throw new Error('EMPTY_AFTER_PATCHES')
 
-  if (mergedSpecs.length > 128) throw new Error('MAX_128_PARTS_EXCEEDED')
   for (const sp of mergedSpecs) {
     for (const key of Object.keys(sp)) if (!partFields.has(key)) throw Error('UNSUPPORTED_PART_FIELD '+key)
     if (sp.process && sp.process!=='UNSPECIFIED' && !getProcessProfile(sp.process)) throw Error('UNKNOWN_PROCESS '+sp.process)
@@ -243,6 +242,22 @@ export function compileDesign(raw = {}) {
       throw new Error('INVALID_PART_SIZE ' + sp.id)
     if (sp.origin_mm != null && (!Array.isArray(sp.origin_mm) || sp.origin_mm.length !== 3 || !sp.origin_mm.every(Number.isFinite)))
       throw new Error('INVALID_PART_ORIGIN ' + sp.id)
+  }
+
+  // One level of rigid translation. Keep member IDs stable for edits and verification.
+  if (!Array.isArray(p.subassemblies)) throw Error('INVALID_SUBASSEMBLY')
+  const offsets=new Map(),groupIds=new Set(),members=new Set(mergedSpecs.map(s=>s.id))
+  for (const group of p.subassemblies) {
+    const {id,part_ids,translation_mm:v}=group??{}
+    if (typeof id!=='string'||!/^[A-Za-z][\w-]{0,63}$/.test(id)||groupIds.has(id)||members.has(id)||
+        Object.keys(group).some(k=>!['id','part_ids','translation_mm'].includes(k))||
+        !Array.isArray(part_ids)||!part_ids.length||!Array.isArray(v)||v.length!==3||!v.every(Number.isFinite))
+      throw Error('INVALID_SUBASSEMBLY')
+    groupIds.add(id)
+    for (const part of part_ids) {
+      if (!members.has(part)||offsets.has(part)) throw Error('INVALID_SUBASSEMBLY_MEMBER')
+      offsets.set(part,v)
+    }
   }
 
   const scale=[p.width_scale,p.depth_scale,p.height_scale]
@@ -256,16 +271,16 @@ export function compileDesign(raw = {}) {
     const role = String(sp.role || 'PART').toUpperCase()
     const baseMatId = sp.material_id ?? defaultMat.id
     const resolvedMat = resolveAnyMaterial(baseMatId)
-    const rawPartPatchCmf = patches[id]?.cmf && typeof patches[id].cmf === 'object' ? patches[id].cmf : null
     const cmfOverride = {
       ...(p.default_cmf ?? {}),
-      ...(sp.cmf && typeof sp.cmf === 'object' ? sp.cmf : {}),
-      ...(rawPartPatchCmf ? rawPartPatchCmf : {})
+      ...(sp.cmf && typeof sp.cmf === 'object' ? sp.cmf : {})
     }
     const finalCmf = { ...resolvedMat, ...cmfOverride, material_id: resolvedMat.id }
 
     const axes = resolveOrientationAxes(sp.orientation, sp.axes)
-    const rawO = (sp.origin_mm ?? [0, 0, 0]).map(Number)
+    const offset=offsets.get(id)
+    if (offset && sp.drills?.length) throw Error('WORLD_DRILLS_IN_SUBASSEMBLY')
+    const rawO = (sp.origin_mm ?? [0, 0, 0]).map((x,i)=>offset?x+offset[i]:x)
     const rawS = (sp.size_mm).map(Number)
     const shape = String(sp.shape ?? '').toLowerCase()
     if (!shape) throw Error('PART_SHAPE_REQUIRED '+id)

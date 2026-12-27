@@ -166,7 +166,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
               geometry_status:cand.geometry_check?.status,engineering_checks:cand.engineering_checks,
               checks_stale:cand.checks_stale,
               source: `candidate:${cand.candidate_id}`,
-              rebuild_mode: inc.mode,
+              preview_scope:'VISUAL_ONLY',unique_shapes:inc.unique_shapes,rebuild_mode: inc.mode,
               rebuilt_parts: inc.rebuilt_parts,
               reused_parts: inc.reused_parts,
               rebuild_ms: inc.elapsed_ms,

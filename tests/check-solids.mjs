@@ -22,6 +22,10 @@ contact.contacts=[{a:'A',b:'B',area_mm2:100}]
 await assert.rejects(inspectSolids(contact),/CONTACT_LOST/)
 contact.parts.B.origin_mm[0]=10
 const touching=await inspectSolids(contact)
+assert.equal(touching.interference.exact,1)
+const embedded=structuredClone(contact)
+embedded.parts.B.origin_mm[0]=9.999
+await assert.rejects(inspectSolids(embedded),/INTERFERENCE/)
 assert.ok(Math.abs(touching.contacts[0].area_mm2-100)<1e-6)
 const design=catalog['profile.design']
 const before=await inspectSolids(design)

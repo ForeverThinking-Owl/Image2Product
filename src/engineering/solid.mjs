@@ -1,11 +1,22 @@
 import {Worker} from 'node:worker_threads'
 
-export function inspectSolids(input,{signal,timeout=60000}={}) {
+export const meshCoordinateBudget=1_200_000
+
+export function inspectSolids(input,options) {
+  return runWorker(input,false,options)
+}
+
+// A preview never produces STEP bytes or interference evidence.
+export function previewSolids(parts) {
+  return runWorker({parts},true)
+}
+
+function runWorker(input,preview,{signal,timeout=60000}={}) {
   signal?.throwIfAborted()
   if(!Number.isInteger(timeout)||timeout<1||timeout>120000||Buffer.byteLength(JSON.stringify(input))>2**20)
     throw Error('INVALID_SOLID_JOB')
   const worker=new Worker(new URL('./solid-worker.mjs',import.meta.url),{
-    workerData:input,resourceLimits:{maxOldGenerationSizeMb:256},execArgv:[],env:{}
+    workerData:{input,preview},resourceLimits:{maxOldGenerationSizeMb:256},execArgv:[],env:{}
   })
   return new Promise((resolve,reject)=>{
     const cancel=()=>finish(Error('CANCELLED'))

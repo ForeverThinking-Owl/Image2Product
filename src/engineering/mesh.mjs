@@ -35,7 +35,7 @@ export function meshes(b){
   const d=JSON.parse(b.toString('utf8',20,end))
   const size=d.buffers[0].byteLength
   check(d.asset.version==='2.0'&&d.buffers.length===1&&size<=u(end)&&!d.buffers[0].uri&&!d.images?.some(i=>i.uri)&&
-    !d.animations?.length&&!d.skins?.length&&!d.extensionsRequired?.length&&d.nodes.length<=512,'UNSUPPORTED_GLB')
+    !d.animations?.length&&!d.skins?.length&&!d.extensionsRequired?.length&&Array.isArray(d.nodes),'UNSUPPORTED_GLB')
   const nat=n=>Number.isSafeInteger(n)&&n>=0
   function accessor(i,xyz){
     const a=d.accessors[i],v=d.bufferViews[a.bufferView]
@@ -52,8 +52,8 @@ export function meshes(b){
   }
   const seen=new Set(),items=Object.create(null)
   let total=0
-  function visit(i,parent){
-    check(nat(i)&&!seen.has(i)&&d.nodes[i],'INVALID_SCENE')
+  function visit(i,parent,depth=0){
+    check(depth<=512&&nat(i)&&!seen.has(i)&&d.nodes[i],'INVALID_SCENE')
     seen.add(i)
     const n=d.nodes[i],m=compose(parent,localFrame(n))
     const [a,b,c,,e,f,g,,h,k,l]=m
@@ -74,9 +74,9 @@ export function meshes(b){
         /^[A-Za-z][\w-]{0,63}$/.test(n.name)&&!Object.hasOwn(items,n.name),'INVALID_MESH')
       items[n.name]=tri
     }
-    for(const child of n.children??[])visit(child,m)
+    for(const child of n.children??[])visit(child,m,depth+1)
   }
   for(const id of d.scenes[d.scene??0].nodes)visit(id,localFrame({}))
-  check(Object.keys(items).length>0&&Object.keys(items).length<=128,'MESH_LIMIT')
+  check(Object.keys(items).length>0,'MESH_LIMIT')
   return items
 }

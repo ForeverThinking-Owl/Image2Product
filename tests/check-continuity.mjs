@@ -99,6 +99,7 @@ try {
   const feature_id=holes[1].id
   const feature={part_id,feature_id}
   const part={id:part_id,shape:'rounded_box',corner_radius_mm:6,size_mm:[120,40,4],holes:holes.sort(()=>Math.random()-.5)}
+  part.cmf={roughness:0.23,metalness:0.72,finish:'brushed',color_hex:'#bbaa88'}
   await run('create_candidate',{label:'plate',parameters:{parts_spec:[part]}})
   const x=async()=> (await state()).features_by_part[part_id].features.find(f=>f.feature_id===feature_id).local_xy_mm[0]
   const coord=[await x()]
@@ -115,7 +116,9 @@ try {
   assert.ok((await undo('left')).ok)
   coord.push(await x())
   assert.deepEqual(coord,[60,55,60])
-  assert.equal((await state()).cmf_by_part[part_id].color_hex,'#ff0000')
+  const appearance=(await state()).cmf_by_part[part_id]
+  assert.equal(appearance.color_hex,'#ff0000')
+  for (const key of ['roughness','metalness','finish']) assert.equal(appearance[key],part.cmf[key])
   await assert.rejects(session.call('run_geometry_check',target()),/CONSTRUCT_GEOMETRY_REQUIRED/)
   await paint('blue','#0000ff')
   assert.equal((await undo('red')).error,'UNDO_APPEARANCE_CONFLICT')

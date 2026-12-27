@@ -39,6 +39,7 @@ try{
   await assert.rejects(readFile(join(dir,'Workspace','.image2product-workspace')),{code:'ENOENT'})
   const caps=cli(['call','inspect_product_capabilities'],'{}')
   assert.equal(caps.default_construction_family,undefined)
+  assert.equal(caps.general_construction_capabilities.max_parts,undefined)
   assert.ok(caps.environment.ok)
   assert.equal(caps.environment.storage,'not_probed')
   await assert.rejects(readFile(join(dir,'Workspace','.image2product-workspace')),{code:'ENOENT'})
@@ -94,8 +95,8 @@ try{
   const unsupported=compileDesign({parts_spec:[{...part,shell_spec:{wall_mm:1}}]})
   await assert.rejects(buildAssemblyIncremental(unsupported),/ASSEMBLY_FEATURE_UNSUPPORTED/)
   await assert.rejects(buildAssemblyIncremental(unsupported,{bypassCache:true}),/ASSEMBLY_FEATURE_UNSUPPORTED/)
-  const large=Array.from({length:33},(_,i)=>({id:'rail_'+i,shape:'box',size_mm:[4,2,2],origin_mm:[6*i,0,0]}))
-  assert.equal(compileDesign({parts_spec:large}).parts_manifest.length,33)
+  const large=Array.from({length:137},(_,i)=>({id:'rail_'+i,shape:'box',size_mm:[4,2,2],origin_mm:[6*i,0,0]}))
+  assert.equal(compileDesign({parts_spec:large}).parts_manifest.length,137)
   await call('ingest_multimodal_intent',{natural_language:'Width at most 80 mm',
     requirements:{max_width_mm:{status:'USER_STATED',value:80,unit:'mm',quote:'80 mm'}}})
   await call('create_candidate',{label:'Freeform',parameters})
@@ -216,7 +217,7 @@ try{
   await call('update_parameter',{changes:{parts_spec:[changed]}})
   assert.equal((await features()).find(f=>f.feature_id==='mesh_0_5').local_xy_mm[0],65)
   assert.deepEqual((await features())[0].local_xy_mm,[40,24])
-  const expanded=large.map((p,i)=>({...p,origin_mm:[(i%10)*6,Math.floor(i/10)*6,0]}))
+  const expanded=large.map((p,i)=>({...p,origin_mm:[(i%10)*6,Math.floor(i/10)*4,0]}))
   await call('update_parameter',{changes:{parts_spec:expanded,part_patches:{},depth_scale:1}})
   const patch={rail_1:{_remove:true},extra:{shape:'box',size_mm:[4,2,2],origin_mm:[6,0,0]}}
   await call('update_parameter',{changes:{part_patches:patch}})
@@ -224,7 +225,8 @@ try{
   assert.ok(parts.extra && !parts.rail_1)
   await assert.rejects(call('run_geometry_check'),/CONSTRUCT_GEOMETRY_REQUIRED/)
   const multi=await call('construct_geometry')
-  assert.equal(multi.geometry.step_solids,33)
+  assert.equal(multi.geometry.step_solids,137)
+  assert.deepEqual(multi.geometry.static_pairs,{total:9316,exact:0,culled:9316})
   const second='alt'
   await session.call('create_candidate',{project_id,candidate_id:second,label:'B',request_id:'second',activate:false,parameters:{parts_spec:[block]}})
   assert.equal((await post('mesh',{candidate_id:second,live_draft:true})).error,'STALE_CANDIDATE')
@@ -249,12 +251,13 @@ try{
     const renderer=createWebGL2StudioRenderer({glCanvas:canvas,ovCanvas:canvas,assetBaseUrl:new URL('assets',ws)})
     await background.promise
     const tri=alt.meshes[block.id], vertices=tri.length/3
-    for(const count of [65,128]){
+    for(const count of [65,128,193,513]){
       const ids=Array.from({length:count},(_,i)=>'piece_'+i)
       draws.length=0
       renderer.setMeshData({trisByPart:Object.fromEntries(ids.map(id=>[id,tri]))})
       renderer.assertRendered(ids)
-      assert.deepEqual(draws.slice(1),[[0,64*vertices],[64*vertices,(count-64)*vertices]])
+      assert.deepEqual(draws.slice(1),Array.from({length:Math.ceil(count/64)},(_,i)=>
+        [64*i*vertices,Math.min(64,count-64*i)*vertices]))
       assert.throws(()=>renderer.assertRendered(ids.with(-1,'missing')))
       assert.equal(renderer.selectedIndex,-1)
       renderer.setSelectedIndex(count-1)

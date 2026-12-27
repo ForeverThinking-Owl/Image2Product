@@ -274,6 +274,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           method: 'profile.design',
           engine: cad.result.report.engine,
           step_solids: cad.result.report.step_solids,
+          static_pairs: cad.result.report.static_pairs,
           expected_parts: ids.length,
           assembly: {
             declared_interfaces:compiled.interfaces.length,
@@ -397,7 +398,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
               nextCand.geometry_check = {
                 ...(nextCand.geometry_check ?? {}),
                 status: 'INCOMPLETE',
-                scope: 'AABB_PREVIEW_ONLY', bounds_source:'occt_step_brep',
+                scope: 'AABB_PREVIEW_ONLY', bounds_source:inc.cad?'occt_step_brep':'occt_preview_brep',
                 step_sha256: null, glb_sha256: null,
                 pairwise_status: pairwise.status,
                 bounds_mm: inc.bounds_mm,
@@ -842,17 +843,15 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
       if (candidate_id==='') throw Error('INVALID_CANDIDATE_ID')
       const id=candidate_id??(!head.doc.head?(await loadMeta(head)).active_candidate_id:null)
-      let glb,cmf,bounds,bodyBounds,candidate,intent,refs,frozen
+      let glb,cmf,bounds,bodyBounds,candidate,intent,refs,frozen,preview
       if(id){
         candidate=await loadCandidate(head,id)
         intent=await loadIntent(head)
         refs=intent?.media_attachments??[]
         const compiled=compileDesign(candidate.parameters)
-        assertAssemblySupported(compiled)
-        const cad=await buildCadArtifacts(compiled.method,compiled.inputs)
-        glb=cad.files['model.glb']
+        preview=await buildAssemblyIncremental(compiled)
         cmf=compiled.cmf_by_part
-        bounds=measuredBounds(cad.result.measurements,Object.keys(compiled.inputs.parts))
+        bounds=preview.bounds_mm
         bodyBounds=compiled.body_envelope_mm
       }else{
         const {item,data}=await pinned(head,{project_id,expected_revision:head.doc.revision,expected_revision_sha256:head.doc.head??''})
@@ -863,7 +862,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         bounds=data.dimensions_mm
         bodyBounds=frozen.declaration.body_envelope_mm
       }
-      const all=meshes(glb)
+      const all=preview?.triangles_by_part??meshes(glb)
       if(part_id!=null && !Object.hasOwn(all,part_id)) throw Error('PART_NOT_FOUND '+part_id)
       const tris=part_id?{[part_id]:all[part_id]}:all
       const png=await render(tris,cmf,view_preset)
@@ -891,6 +890,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         result.image_data=images.map(({bytes})=>bytes.toString('base64'))
       }
       if(id){
+        result.preview={scope:'VISUAL_ONLY',mode:preview.mode,unique_shapes:preview.unique_shapes,
+          rebuilt:preview.rebuilt_parts.length,reused:preview.reused_parts.length}
         const target=reviewTarget(project_id,candidate,intent)
         Object.assign(result,target)
         if(part_id==null && refs.length) {
@@ -1008,9 +1009,10 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
             connections: ['mortise_tenon','dowel'],
             primitives: ['box', 'rounded_box', 'cylinder', 'polygon', 'bezier'],
             orientations: ['Z', 'Y_NEG', 'Y_POS', 'X_POS', 'X_NEG', 'TILT_XZ:<deg>', 'TILT_YZ:<deg>'],
-            max_parts: 128,
+            assembly_limits: 'Input bytes, mesh coordinates, worker memory and runtime. No fixed part count.',
             supports_feature_mapping: true,
             supports_part_patches: true,
+            subassemblies: 'Disjoint groups of part_ids with an id and translation_mm [x,y,z] before scaling',
             supports_max_overall_height_mm: true,
             accepts: 'parameters.parts_spec[] with id, size_mm, shape, origin_mm, material_id, process, holes and hole_arrays'
           },

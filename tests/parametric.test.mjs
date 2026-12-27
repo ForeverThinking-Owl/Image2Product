@@ -1,9 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { buildParametricPart, inspectStepForManufacturing } from '../src/engineering/occt-manufacturing.mjs'
+import { candidatePairs } from '../src/engineering/broad-phase.mjs'
+import { glb } from '../src/engineering/cad.mjs'
+import { meshes } from '../src/engineering/mesh.mjs'
 import { compileDesign } from '../src/design/compile.mjs'
 import { applyLocalEditOnCandidate as edit, buildCompactLocalSummary as compact, validatePins } from '../src/design/local-edit.mjs'
-import { buildAssemblyIncremental as build } from '../src/engineering/part-cache.mjs'
+import { buildAssemblyIncremental as build, checkIncrementalPairwiseBounds } from '../src/engineering/part-cache.mjs'
 
 test('preflight, pins, cached and full STEP bounds agree on finished dimensions',async()=>{
   const tenon={kind:'tenon',face:'z_max',center_mm:[20,15],size_mm:[8,6],depth_mm:3}
@@ -184,4 +187,54 @@ test('M2-A: Real 3D BRepFilletAPI_MakeFillet (positive + oversized failure) and 
   })
   assert.equal(shellFail.ok, false)
   assert.equal(shellFail.error, 'OCCT_SHELL_WALL_EXCEEDS_PART_BOUNDS')
+})
+
+test('sweep covers every intersecting pair, including contact and nested boxes',()=>{
+  const rows=Array.from({length:100},(_,id)=>{
+    const x=id*17%29,y=id*37%51,z=id*9%7
+    return {id,bounds_mm:[x,y,z,x+id%8+1,y+10,z+9]}
+  })
+  rows.push({id:100,bounds_mm:[-1,-1,-1,100,100,100]})
+  const key=(a,b)=>[a.id,b.id].sort().join('/')
+  const expected=[]
+  for (const [i,a] of rows.entries()) for(const b of rows.slice(i+1)){
+    const x=a.bounds_mm,y=b.bounds_mm
+    if ([0,1,2].every(j=>Math.min(x[j+3],y[j+3])>=Math.max(x[j],y[j]))) expected.push(key(a,b))
+  }
+  assert.deepEqual(Array.from(candidatePairs(rows),([a,b])=>key(a,b)).sort(),expected.sort())
+})
+
+test('translated instances stay independent across cache hits, edits and GLB roundtrips',async()=>{
+  const parts_spec=Array.from({length:513},(_,i)=>({id:'p'+i,shape:'box',size_mm:[6,3,2],origin_mm:[i*8,0,0]}))
+  const first=await build(compileDesign({parts_spec}))
+  assert.equal(first.unique_shapes,1)
+  assert.equal(first.rebuilt_parts.length,1)
+  assert.equal(first.reused_parts.length,512)
+  assert.equal(Object.keys(meshes(glb(first.triangles_by_part))).length,513)
+  assert.deepEqual(first.measurements.p512.bounds_mm.map(Math.round),[4096,0,0,4102,3,2])
+  const change=compileDesign({parts_spec,part_patches:{p512:{size_mm:[7,3,2]}}})
+  const updated=await build(change)
+  assert.deepEqual(updated.rebuilt_parts,['p512'])
+  assert.deepEqual(updated.triangles_by_part.p0,first.triangles_by_part.p0)
+  assert.notDeepEqual(updated.triangles_by_part.p512,first.triangles_by_part.p512)
+  assert.equal((await build(change)).rebuilt_parts.length,0)
+})
+
+test('a subassembly translates only its members and still checks other groups',async()=>{
+  const parts_spec=[0,10,20].map(x=>({id:'piece'+x,shape:'box',size_mm:[4,3,2],origin_mm:[x,0,0]}))
+  const group={id:'pair',part_ids:['piece0','piece10'],translation_mm:[10,0,0]}
+  const before=await build(compileDesign({parts_spec}))
+  const graph=compileDesign({parts_spec,subassemblies:[group]})
+  const after=await build(graph)
+  assert.deepEqual(after.rebuilt_parts,[])
+  assert.deepEqual(after.measurements.piece20,before.measurements.piece20)
+  assert.deepEqual(after.measurements.piece0.bounds_mm,before.measurements.piece10.bounds_mm)
+  assert.equal(checkIncrementalPairwiseBounds(after.measurements).overlap_count,1)
+  await assert.rejects(build(graph,{bypassCache:true}),/INTERFERENCE/)
+  for(const part_ids of [['piece0','missing'],['piece0','piece0']])
+    assert.throws(()=>compileDesign({parts_spec,subassemblies:[{...group,part_ids}]}),/SUBASSEMBLY_MEMBER/)
+  const dense=Object.fromEntries(Array.from({length:150},(_,i)=>['p'+i,after.measurements.piece0]))
+  const review=checkIncrementalPairwiseBounds(dense)
+  assert.equal(review.overlap_count,11175)
+  assert.ok(review.details_truncated)
 })

@@ -2930,7 +2930,6 @@
         "parts": {
           "type": "object",
           "minProperties": 1,
-          "maxProperties": 64,
           "additionalProperties": {
             "type": "object",
             "required": [

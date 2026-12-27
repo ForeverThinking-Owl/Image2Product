@@ -46,7 +46,7 @@ export function glb(triangles){
 }
 function panelRequest(input){
   const {members,features=[],contacts=[]}=input
-  check(Array.isArray(members)&&members.length&&members.length<=128&&Array.isArray(features),'INVALID_MEMBERS')
+  check(Array.isArray(members)&&members.length&&Array.isArray(features),'INVALID_MEMBERS')
   const parts={}
   for(const p of members){
     check(p.primitive==='cut_box'&&typeof p.id==='string'&&/^[A-Za-z][\w-]{0,63}$/.test(p.id)&&!Object.hasOwn(parts,p.id),'INVALID_MEMBER')
@@ -66,7 +66,7 @@ export async function artifacts(method,input,signal,bored=false){
   if(method==='profile.design')for(const p of Object.values(job.parts))check(typeof p.material==='string'&&p.material.trim()&&typeof p.process==='string'&&p.process.trim(),'MATERIAL_AND_PROCESS_REQUIRED')
   if(!bored)check(!Object.values(job.parts).some(p=>p.drills),'USE_PROFILE_ASSEMBLY')
   const {parts}=machineAssembly(job)
-  const {triangles,step,report:members,contacts,fits,collisions,motion_scope,sections}=await inspectSolids(job,{signal})
+  const {triangles,step,report:members,interference,contacts,fits,collisions,motion_scope,sections}=await inspectSolids(job,{signal})
   const files={'assembly.step':Buffer.from(step),'model.glb':glb(triangles)}
   const measurements=Object.fromEntries(members.map(({id,bounds_mm,volume_mm3})=>[id,{bounds_mm,volume_mm3}]))
   const motions=(job.motions??[]).map(m=>{
@@ -76,7 +76,7 @@ export async function artifacts(method,input,signal,bored=false){
   const failed_connections=fits.filter(f=>f.axial?.status==='FAIL').map(f=>({target:f.id,metric:'AXIAL_CLOSURE',...f.axial}))
   const status=collisions.length?'MOTION_COLLISION':failed_connections.length?'FIT_CONFLICT':'CHECKED_WITHIN_SCOPE'
   const report={ok:true,engine:'OCCT_WASM',step_solids:members.length,members,contacts,interfaces:fits,
-    interference:[],motions,collisions,motion_scope,sections,status}
+    interference:[],static_pairs:interference,motions,collisions,motion_scope,sections,status}
   const result={report,measurements,artifacts:Object.fromEntries(Object.entries(files).map(([k,v])=>[k,{sha256:hash(v),bytes:v.length}]))}
   if(method==='profile.design')Object.assign(result,{status,parts:members.length,connections:job.connections??{},
     failed_connections,interfaces:fits,motions,design_sha256:hash(JSON.stringify(input)),production_release:'NONE',machine_execution:'NONE'})

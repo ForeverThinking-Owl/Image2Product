@@ -36,6 +36,10 @@
 
 Agent 负责读图、提出结构方案、区分已知尺寸和设计假设。Image2Product 在本机构建实体、测量尺寸，并打开三维工作区。读图需要宿主具备视觉能力。
 
+### 大装配与局部修改
+
+装配不再按零件数量截断。输入大小、网格规模、内存和运行时间仍有预算。工作区和草稿视图复用相同形状的预览网格，每件保留独立标识。局部修改后可检查重建和复用数量。正式构建会回读完整 STEP，根据实体包围盒排除分离的零件对，对剩余零件对做精确求交。预览不能替代完整验证。
+
 ### 对照原图修正
 
 让 Agent 逐项记录照片中需要保留的特征，查看同一草稿的两个整机视角，再根据偏差修改。工作区的参考图面板可切换来源并查看宿主的逐项判断。换图或修改草稿后需要重新复核。没有看图能力时保留未复核状态。外观复核不代表工程验证或生产许可。
@@ -101,6 +105,10 @@ The [three-hole regression test](tests/check-continuity.mjs) exercises these edi
 To pick up where you left off in a new chat, try this.
 
 > Open the three-hole panel I worked on last time. Tell me what changed and leave the model as it is for now.
+
+### Large assemblies and local edits
+
+There is no fixed part-count limit. Input size, mesh size, memory and runtime budgets still apply. Draft views and the workspace reuse equivalent translated geometry while preserving individual IDs. Inspect the rebuilt and reused counts after edits. Full construction reads the complete STEP back, excludes separated pairs using solid bounds and checks remaining pairs by exact intersection. Preview alone cannot verify an assembly.
 
 ### Compare against the reference
 

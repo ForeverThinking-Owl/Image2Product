@@ -1,4 +1,6 @@
 // Each job owns its OCCT heap and virtual filesystem. No host paths or scripts are accepted.
+import {meshCoordinateBudget} from './solid.mjs'
+import {candidatePairs,mayIntersect} from './broad-phase.mjs'
 import {machineAssembly} from './joints.mjs'
 import {brepBounds} from './cad.mjs'
 import {parentPort,workerData} from 'node:worker_threads'
@@ -14,7 +16,7 @@ const axis=[[1,0,0],[0,1,0],[0,0,1]]
 async function run({parts:raw,connections,contacts=[],motions=[],sections=[],readback}){
   const {parts,fits}=machineAssembly({parts:raw,connections})
   const ids=Object.keys(parts)
-  check(ids.length&&ids.length<=128&&ids.every(k=>/^[\w-]{1,64}$/.test(k)&&parts[k].id===k),'INVALID_SOLID_IDS')
+  check(ids.length&&ids.every(k=>/^[\w-]{1,64}$/.test(k)&&parts[k].id===k),'INVALID_SOLID_IDS')
   check(contacts.length<=64&&motions.length<=16,'JOB_LIMIT')
   const oc=await require(engine)({print:()=>{},printErr:()=>{}})
   const status=oc.IFSelect_ReturnStatus.IFSelect_RetDone
@@ -143,7 +145,40 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
     }
     return shape
   }
+  function tessellate(shapes){
+    const triangles={}
+    let budget=meshCoordinateBudget
+    for(const [id,s] of shapes){
+      new oc.BRepMesh_IncrementalMesh(s,.05,false,.22,false)
+      const points=[]
+      for(const face of children(s,'FACE')){
+        const loc=new oc.TopLoc_Location()
+        const mesh=oc.BRep_Tool.Triangulation(oc.TopoDS.Face(face),loc,0)
+        check(mesh&&mesh.NbTriangles()>0,'MISSING_TRIANGULATION')
+        const order=face.Orientation()===oc.TopAbs_Orientation.TopAbs_REVERSED?[1,3,2]:[1,2,3]
+        const tr=loc.Transformation()
+        for(let i=1;i<=mesh.NbTriangles();i++){
+          check((budget-=9)>=0,'MESH_LIMIT')
+          const triangle=mesh.Triangle(i)
+          for(const j of order){
+            const point=mesh.Node(triangle.Value(j)).Transformed(tr)
+            points.push(point.X(),point.Y(),point.Z())
+          }
+        }
+      }
+      triangles[id]=new Float64Array(points)
+    }
+    return triangles
+  }
   const originals=new Map(ids.map(k=>[k,build(parts[k])]))
+  if (workerData.preview) {
+    const report=ids.map(id=>{
+      const s=originals.get(id)
+      validate(s,id)
+      return {id,bounds_mm:brepBounds(oc,s),volume_mm3:mass(s)}
+    })
+    return {triangles:tessellate(originals),report}
+  }
   let bytes=readback
   if(!bytes){
     const writer=new oc.STEPControl_Writer()
@@ -169,7 +204,6 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
     validate(s,id)
     const volume=mass(a),area=mass(a,true),overlap=mass(common(a,s))
     check(near(volume,mass(s))&&near(area,mass(s,true))&&near(volume,overlap),'STEP_MISMATCH '+id)
-    for(const [other,b] of loaded)check(mass(common(s,b))<=1e-6,'INTERFERENCE '+id+' '+other)
     loaded.set(id,s)
     let center_mm
     if(parts[id].drills){
@@ -181,6 +215,13 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
     const bounds_mm=brepBounds(oc,s)
     report.push({id,center_mm,bounds_mm,volume_mm3:volume,read_mm3:mass(s),common_mm3:overlap,area_mm2:area})
   }
+  const total=ids.length*(ids.length-1)/2
+  let exact=0
+  for (const [a,b] of candidatePairs(report)) {
+    exact++
+    check(mass(common(loaded.get(a.id),loaded.get(b.id)))<=1e-6,'INTERFERENCE '+a.id+' '+b.id)
+  }
+  const interference={total,exact,culled:total-exact}
   const areas=new Map()
   function areaBetween(a,b){
     const key=[a,b].sort().join('/')
@@ -212,44 +253,29 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
     const section=new oc.BRepAlgoAPI_Section(loaded.get(part),plane,true).Shape()
     return {part,origin,normal,edges:children(section,'EDGE').length}
   })
+  const boxes=new Map(report.map(r=>[r.id,r.bounds_mm]))
   const collisions=[]
   for(const {id,parts:moving,delta_mm,steps} of motions){
     check(point(delta_mm)&&Number.isInteger(steps)&&steps>0&&steps<=128&&moving.length&&moving.every(k=>loaded.has(k)),'INVALID_MOTION')
+    const group=new Set(moving)
     for(let i=1;i<=steps;i++)for(const k of moving){
       const s=build(parts[k],delta_mm.map(x=>x*i/steps))
-      for(const [other,b] of loaded)if(!moving.includes(other)){
+      const box=brepBounds(oc,s)
+      for(const [other,b] of loaded)if(!group.has(other)&&mayIntersect(box,boxes.get(other))){
         const volume=mass(common(s,b))
         if(volume>1e-6)collisions.push({code:'MOTION_COLLISION',id,step:i,steps,k,other,volume_mm3:volume})
       }
     }
   }
-  const triangles={}
-  let budget=1200000
-  for(const [id,s] of loaded){
-    new oc.BRepMesh_IncrementalMesh(s,.05,false,.22,false)
-    const points=[]
-    for(const face of children(s,'FACE')){
-      const loc=new oc.TopLoc_Location()
-      const mesh=oc.BRep_Tool.Triangulation(oc.TopoDS.Face(face),loc,0)
-      check(mesh&&mesh.NbTriangles()>0,'MISSING_TRIANGULATION')
-      const order=face.Orientation()===oc.TopAbs_Orientation.TopAbs_REVERSED?[1,3,2]:[1,2,3]
-      const tr=loc.Transformation()
-      for(let i=1;i<=mesh.NbTriangles();i++){
-        check((budget-=9)>=0,'MESH_LIMIT')
-        const triangle=mesh.Triangle(i)
-        for(const j of order){
-          const point=mesh.Node(triangle.Value(j)).Transformed(tr)
-          points.push(point.X(),point.Y(),point.Z())
-        }
-      }
-    }
-    triangles[id]=new Float64Array(points)
-  }
-  return {triangles,report,fits,sections:slices,contacts:contactAreas,collisions,motion_scope:'DISCRETE_TRANSLATION_ONLY',step:bytes}
+  return {triangles:tessellate(loaded),report,interference,fits,sections:slices,contacts:contactAreas,collisions,motion_scope:'DISCRETE_TRANSLATION_ONLY',step:bytes}
 }
-run(workerData).then(value=>{
+run(workerData.input).then(value=>{
   // A small STEP can reside in a pooled Buffer which Node disallows transferring.
-  value.step=Uint8Array.from(value.step)
-  parentPort.postMessage({value},[value.step.buffer])
+  const buffers=Object.values(value.triangles).map(t=>t.buffer)
+  if(value.step){
+    value.step=Uint8Array.from(value.step)
+    buffers.push(value.step.buffer)
+  }
+  parentPort.postMessage({value},buffers)
 })
   .catch(error=>parentPort.postMessage({error:String(error.message||'GEOMETRY_FAILED').slice(0,150)}))

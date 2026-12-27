@@ -1,11 +1,7 @@
-// Content-Hashed Part-Level Incremental OCCT Geometry & Mesh Cache (P0-03).
-// Reuses the exact pinned OCCT WASM kernel (cad.mjs)
-// — zero second CAD kernel, zero fake geometry.
-//
-// Key covers: canonical part geometry spec, unit ('mm'), kernel version ('replicad-opencascadejs@1.2.1'),
-// and schema version. Pure appearance/color changes hit 100% of cached parts (0 ms OCCT);
-// local feature edits (e.g. moving a hole on 1 part) rebuild ONLY the affected part and reuse all
-// untouched parts, then re-verify affected margins, assembly bounds, and interference.
+// Preview geometry is scoped to the current process. Full validation always uses the complete assembly.
+import { machineAssembly } from './joints.mjs'
+import { meshCoordinateBudget,previewSolids } from './solid.mjs'
+import { candidatePairs } from './broad-phase.mjs'
 import { createHash } from 'node:crypto'
 import { artifacts as buildCadArtifacts } from './cad.mjs'
 import { meshes as parseGlbMeshes } from './mesh.mjs'
@@ -45,16 +41,19 @@ export function computePartGeometryCacheKey(partDef) {
   return createHash('sha256').update(canonicalStringify(geomOnly)).digest('hex').slice(0, 24)
 }
 
-// Process-wide bounded LRU cache (part key -> { triangles, measurement, build_ms, glb_bytes })
-const PART_CACHE = new Map()
-const MAX_CACHE_ENTRIES = 256
-
-function setCached(key, entry) {
-  if (PART_CACHE.size >= MAX_CACHE_ENTRIES) {
-    const oldest = PART_CACHE.keys().next().value
-    if (oldest) PART_CACHE.delete(oldest)
+// Bound the LRU by geometry volume so a large collection of simple instances can stay warm.
+const cache=new Map()
+let cachedCoordinates=0
+function remember(key,entry) {
+  cachedCoordinates-=cache.get(key)?.triangles.length??0
+  cache.delete(key)
+  cache.set(key,entry)
+  cachedCoordinates+=entry.triangles.length
+  while(cachedCoordinates>meshCoordinateBudget) {
+    const oldest=cache.keys().next().value
+    cachedCoordinates-=cache.get(oldest).triangles.length
+    cache.delete(oldest)
   }
-  PART_CACHE.set(key, entry)
 }
 
 export function measuredBounds(measurements, expectedIds) {
@@ -76,117 +75,88 @@ export function assertAssemblySupported(graph) {
 export async function buildAssemblyIncremental(compiledGraph, { bypassCache = false } = {}) {
   const t0 = performance.now()
 
-  const partEntries = Object.entries(compiledGraph.inputs.parts)
-  const parts = partEntries.map(([id, def]) => ({ ...def, id: def.id ?? id }))
-
   assertAssemblySupported(compiledGraph)
-  const coupled=Object.keys(compiledGraph.inputs.connections??{}).length>0
-  if (bypassCache || coupled) {
-    const cad = await buildCadArtifacts(compiledGraph.method, compiledGraph.inputs, compiledGraph.fabrication ?? null, false)
-    const tris = parseGlbMeshes(cad.files['model.glb'])
-    // Warm cache from full build measurements & meshes
-    for (const part of coupled ? [] : parts) {
-      const key = computePartGeometryCacheKey(part)
-      if (tris[part.id]) {
-        setCached(key, {
-          part_id: part.id,
-          key,
-          triangles: tris[part.id],
-          measurement: cad.result.measurements?.[part.id] ?? null
-        })
-      }
-    }
-    return {
-      ok: true,
-      mode: 'full_no_cache',
-      rebuilt_parts: parts.map(p => p.id),
-      reused_parts: [],
-      invalidated_parts: parts.map(p => p.id),
-      triangles_by_part: tris,
-      measurements: cad.result.measurements ?? {},
-      bounds_mm: measuredBounds(cad.result.measurements, compiledGraph.parts_manifest.map(p=>p.id)),
-      cad,
-      elapsed_ms: +(performance.now() - t0).toFixed(2)
-    }
+  const {inputs,method}=compiledGraph
+  if (bypassCache) {
+    const cad=await buildCadArtifacts(method,inputs)
+    const measurements=cad.result.measurements
+    const ids=compiledGraph.parts_manifest.map(p=>p.id)
+    return {ok:true,mode:'full_no_cache',rebuilt_parts:ids,reused_parts:[],invalidated_parts:ids,
+      triangles_by_part:parseGlbMeshes(cad.files['model.glb']),measurements,
+      bounds_mm:measuredBounds(measurements,ids),cad,elapsed_ms:performance.now()-t0}
   }
 
-  // Classify parts into cache hits vs cache misses
-  const hits = []
-  const misses = []
-  for (const part of parts) {
-    const key = computePartGeometryCacheKey(part)
-    const cached = PART_CACHE.get(key)
-    if (cached) hits.push({ part, key, cached })
-    else misses.push({ part, key })
-  }
-
-  // Preview and delivery must agree on supported geometry. Never substitute a box study.
-  if (misses.length) {
-    const subset = Object.fromEntries(misses.map(({part}) => [part.id,part]))
-    const cad = await buildCadArtifacts(compiledGraph.method, {parts:subset}, undefined, false)
-    const tris = parseGlbMeshes(cad.files['model.glb'])
-    for (const miss of misses) {
-      const id = miss.part.id
-      if (!tris[id]?.length || !cad.result.measurements?.[id]) throw Error('INCOMPLETE_PART_GEOMETRY ' + id)
-      miss.cached = {part_id:id, key:miss.key, triangles:tris[id], measurement:cad.result.measurements[id]}
-      setCached(miss.key,miss.cached)
+  // Resolve dependent cuts and pins before hashing. A joint edit invalidates all
+  // affected shapes, while unrelated subassemblies keep their cached geometry.
+  const {parts}=machineAssembly(inputs)
+  const groups=new Map(),pending={},rebuilt_parts=[],reused_parts=[]
+  const instances=Object.values(parts).map(part=>{
+    const {id,origin_mm}=part
+    if (!/^[A-Za-z][\w-]{0,63}$/.test(id)||!Array.isArray(origin_mm)||origin_mm.length!==3||
+        !origin_mm.every(x=>Number.isFinite(x)&&Math.abs(x)<=1e6)) throw Error('INVALID_PREVIEW_PART')
+    // Drill starts are world coordinates. Keep those jobs in the original frame.
+    const offset=part.drills?.length?[0,0,0]:origin_mm
+    const local=part.drills?.length?part:{...part,origin_mm:[0,0,0]}
+    const key=computePartGeometryCacheKey({...local,id:null})
+    let group=groups.get(key)
+    if (!group) {
+      group={id,key,entry:cache.get(key)}
+      groups.set(key,group)
+      if (!group.entry) {
+        pending[id]=local
+        rebuilt_parts.push(id)
+      } else remember(key,group.entry)
+    }
+    if (group.entry || group.id!==id) reused_parts.push(id)
+    return {id,offset,group}
+  })
+  if (rebuilt_parts.length) {
+    const {triangles,report}=await previewSolids(pending)
+    const byId=new Map(report.map(r=>[r.id,r]))
+    for (const group of groups.values()) if (!group.entry) {
+      const {id,key}=group
+      group.entry={triangles:triangles[id],measurement:byId.get(id)}
+      remember(key,group.entry)
     }
   }
 
-  // Keep references for this request even if another assembly evicts a cached part.
-  const entries = new Map([...hits,...misses].map(({ part,cached }) => [part.id,cached]))
-  const triangles_by_part = {}
-  const measurements = {}
-  for (const {id} of parts) {
-    const entry = entries.get(id)
-    triangles_by_part[id] = entry.triangles
-    measurements[id] = entry.measurement
+  let remaining=meshCoordinateBudget
+  const triangles_by_part={},measurements={}
+  for (const {id,offset,group} of instances) {
+    const {triangles,measurement}=group.entry
+    if ((remaining-=triangles.length)<0) throw Error('MESH_LIMIT')
+    triangles_by_part[id]=Array.from(triangles,(x,i)=>x+offset[i%3])
+    measurements[id]={...measurement,id,bounds_mm:measurement.bounds_mm.map((x,i)=>x+offset[i%3])}
   }
-  const bounds_mm = measuredBounds(measurements,parts.map(p=>p.id))
-
-  return {
-    ok: true,
-    mode: misses.length === 0 ? 'cache_hit_100pct' : (hits.length > 0 ? 'incremental_partial_rebuild' : 'cold_cache_fill'),
-    rebuilt_parts: misses.map(m => m.part.id),
-    reused_parts: hits.map(h => h.part.id),
-    invalidated_parts: misses.map(m => m.part.id),
-    triangles_by_part,
-    measurements,
-    bounds_mm,
-    elapsed_ms: +(performance.now() - t0).toFixed(2)
-  }
+  return {ok:true,mode:!rebuilt_parts.length?'cache_hit_100pct':groups.size===rebuilt_parts.length?'cold_cache_fill':'incremental_partial_rebuild',
+    rebuilt_parts,reused_parts,invalidated_parts:rebuilt_parts,unique_shapes:groups.size,
+    bounds_mm:measuredBounds(measurements,compiledGraph.parts_manifest.map(p=>p.id)),
+    measurements,triangles_by_part,elapsed_ms:+(performance.now()-t0).toFixed(2)}
 }
 
-/**
- * Deterministic AABB interference check between rebuilt parts and cached parts so incremental
- * edits always re-verify spatial conflicts against untouched neighbors.
- */
+// AABB screening is advisory. Include cached neighbors even on a complete cache hit.
 export function checkIncrementalPairwiseBounds(measurements, rebuiltPartIds = [], expectedIds = Object.keys(measurements ?? {})) {
-  const ids = [...new Set([...expectedIds, ...rebuiltPartIds])]
-  const missing = ids.filter(id => {
-    const b = measurements?.[id]?.bounds_mm
-    return !Array.isArray(b) || b.length !== 6 || !b.every(Number.isFinite)
-  })
-  let compared = 0
-  const overlaps = []
-  for (const [i, rId] of ids.entries()) {
-    const a = measurements[rId]?.bounds_mm
-    if (!a) continue
-    for (const oId of ids.slice(i + 1)) {
-      if (oId === rId) continue
-      const b = measurements[oId]?.bounds_mm
-      if (!b) continue
-      compared++
-      const ox = Math.min(a[3], b[3]) - Math.max(a[0], b[0])
-      const oy = Math.min(a[4], b[4]) - Math.max(a[1], b[1])
-      const oz = Math.min(a[5], b[5]) - Math.max(a[2], b[2])
-      // Strictly positive overlap beyond 0.5 mm seating contact
-      if (ox > 0.5 && oy > 0.5 && oz > 0.5) {
-        overlaps.push({ parts: [rId, oId], overlap_mm: [+ox.toFixed(3), +oy.toFixed(3), +oz.toFixed(3)] })
-      }
+  const ids=[...new Set([...expectedIds,...rebuiltPartIds])]
+  const rows=[],missing=[],overlaps=[]
+  for (const id of ids) {
+    const b=measurements?.[id]?.bounds_mm
+    if (!Array.isArray(b)||b.length!==6||!b.every(Number.isFinite)||[0,1,2].some(i=>b[i]>=b[i+3])) missing.push(id)
+    else rows.push({id,bounds_mm:b})
+  }
+  // Count every overlap but bound the detail retained in the project journal.
+  let overlap_count=0,remaining=256*1024
+  for (const [a,b] of candidatePairs(rows)) {
+    const overlap=[0,1,2].map(i=>Math.min(a.bounds_mm[i+3],b.bounds_mm[i+3])-Math.max(a.bounds_mm[i],b.bounds_mm[i]))
+    if (!overlap.every(n=>n>0.5)) continue
+    overlap_count++
+    if (remaining>0) {
+      const row={parts:[a.id,b.id],overlap_mm:overlap.map(n=>+n.toFixed(3))}
+      remaining-=Buffer.byteLength(JSON.stringify(row))+1
+      if (remaining>=0) overlaps.push(row)
     }
   }
+  const compared=rows.length*(rows.length-1)/2
   return { checked_rebuilt_parts: rebuiltPartIds, compared, expected_pairs: ids.length * (ids.length - 1) / 2,
-    missing, status: missing.length || !ids.length ? 'INCOMPLETE' : overlaps.length ? 'REVIEW_REQUIRED' : 'CLEAR_WITHIN_AABB_SCOPE',
-    overlap_count: overlaps.length, overlaps }
+    missing, status: missing.length || !ids.length ? 'INCOMPLETE' : overlap_count ? 'REVIEW_REQUIRED' : 'CLEAR_WITHIN_AABB_SCOPE',
+    overlap_count, details_truncated:overlap_count>overlaps.length, overlaps }
 }

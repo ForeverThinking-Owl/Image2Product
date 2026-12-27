@@ -573,9 +573,12 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     if (!targetPartId) return {ok:false,error:'TARGET_PART_REQUIRED'}
     const matId = operation.material_id ?? compiledBefore.cmf_by_part?.[targetPartId]?.material_id ?? cand.parameters?.material_id ?? 'UNSPECIFIED'
     const mat = resolveAnyMaterial(matId)
-    const nextColor = operation.color_hex ?? operation.cmf_color_hex ?? mat.color_hex
-    const nextFinish = operation.finish ?? mat.finish
-    const prevColor=compiledBefore.cmf_by_part[targetPartId].color_hex
+    const previous=compiledBefore.cmf_by_part[targetPartId]
+    const samePhysical=mat.id===previous.material_id
+    const base=samePhysical?previous:mat
+    const nextColor = operation.color_hex ?? operation.cmf_color_hex ?? base.color_hex
+    const nextFinish = operation.finish ?? base.finish
+    const prevColor=previous.color_hex
 
     const deltaRgb = colorRgbDelta(prevColor, nextColor)
     if (operation.require_distinct && deltaRgb===0) return {ok:false,error:'NO_OP_APPEARANCE_CHANGE'}
@@ -586,14 +589,14 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       part_patch_cmf: targetPartId ? structuredClone(cand.parameters?.part_patches?.[targetPartId]?.cmf ?? null) : null
     }
 
-    const samePhysical = mat.id === compiledBefore.cmf_by_part[targetPartId].material_id
     {
       cand.parameters.part_patches = cand.parameters.part_patches ?? {}
       const pp = cand.parameters.part_patches[targetPartId] ?? {}
       cand.parameters.part_patches[targetPartId] = {
         ...pp,
         material_id: mat.id,
-        cmf: { ...(pp.cmf ?? {}), color_hex: nextColor, finish: nextFinish, roughness: mat.roughness, metalness: mat.metalness }
+        cmf: { ...pp.cmf, color_hex: nextColor, finish: nextFinish,
+          ...(!samePhysical?{roughness:mat.roughness,metalness:mat.metalness}:{}) }
       }
       cand.part_manufacturing_overrides[targetPartId] = {
         ...(cand.part_manufacturing_overrides[targetPartId] ?? {}),
