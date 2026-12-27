@@ -109,7 +109,15 @@ form>svg{width:22px;height:22px;color:#966239;fill:currentColor;stroke:none}
 #decision button.reject{color:#a73c28}
 #collapse{position:absolute;left:50%;top:68px;transform:translateX(-50%);z-index:4}
 #decision [hidden],#collapse[hidden]{display:none}
-@media(max-width:650px){#panel{top:155px;max-height:min(32vh,calc(100% - 330px))}#collapse{top:117px;padding:6px 14px}}
+@media(max-width:650px){
+  header>.row,#title,#productName{min-width:0}
+  #actions,#rev{flex-shrink:0}
+  .tools [data-tip]:after{top:calc(100% + 10px);left:50%;transform:translateX(-50%)}
+  .tools [data-tip]:first-child:after{left:0;transform:none}
+  .tools [data-tip]:last-child:after{left:auto;right:0;transform:none}
+  #panel{top:155px;max-height:min(32vh,calc(100% - 330px))}
+  #collapse{top:117px;padding:6px 14px}
+}
 </style>
 </head>
 <body>

@@ -37,6 +37,16 @@ try:
    page.wait_for_function("()=>window.__I2P_WORKSPACE__?.getDiagnostics()?.part_count>0")
    wait(450)
   load()
+  # Effective CSS width at 125% browser zoom, then the same screen at 100%.
+  for width,height in [(312,675),(390,844)]:
+   page.set_viewport_size({'width':width,'height':height})
+   page.locator('#productName').evaluate("el=>el.textContent='Long project title for narrow workspace'")
+   page.locator('#ref').hover()
+   metrics=page.evaluate("""()=>[innerWidth,document.documentElement.scrollWidth,
+    document.querySelector('#export').getBoundingClientRect().right]""")
+   assert max(metrics)<=width,metrics
+  page.set_viewport_size({'width':950,'height':760})
+  load()
   def diag():return page.evaluate("window.__I2P_WORKSPACE__.getDiagnostics()")
   def button(label):page.get_by_role('button',name=label,exact=True).first.click()
   def title():return page.locator('#decisionTitle').text_content()
