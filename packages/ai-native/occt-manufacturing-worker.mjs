@@ -7,10 +7,11 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
 const offlineEngine = new URL('../../skills/image2product/scripts/offline/replicad_single.cjs', import.meta.url)
-const enginePath = existsSync(offlineEngine) ? offlineEngine : 'replicad-opencascadejs'
+const enginePath = existsSync(offlineEngine) ? fileURLToPath(offlineEngine) : 'replicad-opencascadejs'
 
 const r4 = v => (Number.isFinite(v) ? +v.toFixed(4) : 0)
 const norm3 = v => {
@@ -812,7 +813,7 @@ function runBuildParametricPart(oc, { spec, meshDeflection = 0.12 }) {
   if (spec.fillet && Number(spec.fillet.radius_mm) > 0) {
     const r = Number(spec.fillet.radius_mm)
     const selection = spec.fillet.selection ?? 'vertical'
-    const minHalf = Math.min(size[0], size[1], size[2]) * 0.49
+    const minHalf = (selection === 'vertical' ? Math.min(size[0], size[1]) : Math.min(size[0], size[1], size[2])) * 0.49
     if (r >= minHalf) {
       return {
         ok: false,
@@ -948,10 +949,35 @@ function runBuildParametricPart(oc, { spec, meshDeflection = 0.12 }) {
     }
   }
 
-  // 3. Optional 2D Parametric Hole Arrays (supports 32, 33, 64+ real through-holes with stable instance IDs)
   const holeInstances = []
   const webCheckPoints = []
   let expectedRemovedVol = 0
+
+  // 3a. Optional explicit individual holes (supports arbitrary local x, y, diameter/d, depth, through)
+  for (let idx = 0; idx < (spec.holes ?? []).length; idx++) {
+    const h = spec.holes[idx]
+    const lx = Number(h.x ?? 0)
+    const ly = Number(h.y ?? 0)
+    const dia = Number(h.diameter ?? h.d ?? h.diameter_mm ?? 6)
+    const isThrough = h.through !== false && !(Number.isFinite(Number(h.depth ?? h.depth_mm)) && Number(h.depth ?? h.depth_mm) < size[2] - 1e-6)
+    const depth = isThrough ? size[2] : Number(h.depth ?? h.depth_mm ?? size[2])
+    if (!(dia > 0 && depth > 0)) {
+      return { ok: false, error: 'INVALID_HOLE_PARAMETERS', hole_id: h.id ?? `H${idx + 1}` }
+    }
+    holeInstances.push({
+      instance_id: String(h.id ?? `H${idx + 1}`),
+      array_id: 'EXPLICIT_HOLES',
+      row: 0,
+      col: idx,
+      local_xy_mm: [r4(lx), r4(ly)],
+      world_xy_mm: [r4(origin[0] + lx), r4(origin[1] + ly)],
+      diameter_mm: dia,
+      depth_mm: depth,
+      through: isThrough
+    })
+  }
+
+  // 3b. Optional 2D Parametric Hole Arrays (supports 32, 33, 64+ real through-holes with stable instance IDs)
 
   for (const arr of spec.hole_arrays ?? []) {
     const arrId = String(arr.id || 'ARR')

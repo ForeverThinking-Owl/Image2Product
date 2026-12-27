@@ -339,6 +339,58 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
             const compiled = compileSteppedBookcaseRecipe(nextParams, {
               basisTag: `U-${candidate.candidate_id.slice(-6)}`
             })
+            // Enforce user-pinned envelope constraints (e.g. overall_width_mm <= 960 mm) without mutating candidate
+            const pinW = candidate.pinned_parameters?.overall_width_mm
+            const dims = compiled.envelope_mm ?? compiled.summary?.envelope_mm ?? []
+            if (pinW?.locked && pinW.max != null && dims[0] > Number(pinW.max) + 1e-3) {
+              const maxW = Number(pinW.max)
+              const tMm = Number(nextParams.thickness_mm ?? 18)
+              const feasibleBayW = Math.floor((maxW - 4 * tMm) / 3)
+              const alternatives = []
+              if (feasibleBayW >= 180) {
+                alternatives.push({
+                  description: `Reduce bay_width_mm from ${nextParams.bay_width_mm} mm to ${feasibleBayW} mm to keep overall_width_mm <= ${maxW} mm with thickness_mm=${tMm} mm`,
+                  changes: { ...changes, bay_width_mm: feasibleBayW },
+                  resulting_overall_width_mm: +(3 * feasibleBayW + 4 * tMm).toFixed(3)
+                })
+              }
+              alternatives.push({
+                description: `Keep current thickness_mm=${before.thickness_mm} mm (overall_width_mm=${+(3 * before.bay_width_mm + 4 * before.thickness_mm).toFixed(3)} mm)`,
+                changes: { thickness_mm: before.thickness_mm },
+                resulting_overall_width_mm: +(3 * before.bay_width_mm + 4 * before.thickness_mm).toFixed(3)
+              })
+              return {
+                ok: false,
+                blocked: true,
+                tool: 'update_parameter',
+                error: 'PINNED_PARAMETER_VIOLATION',
+                parameter: 'overall_width_mm',
+                pinned_limit_mm: maxW,
+                measured_overall_width_mm: dims[0],
+                overflow_mm: +(dims[0] - maxW).toFixed(3),
+                reason: `Requested change expands overall_width_mm to ${dims[0]} mm, exceeding locked max ${maxW} mm by ${+(dims[0] - maxW).toFixed(3)} mm. Candidate preserved without mutating bay_width_mm.`,
+                feasible_alternatives: alternatives,
+                preserved_parameters: before,
+                head_revision: head.doc.revision
+              }
+            }
+            const pinH = candidate.pinned_parameters?.overall_height_mm
+            if (pinH?.locked && pinH.max != null && dims[2] > Number(pinH.max) + 1e-3) {
+              const maxH = Number(pinH.max)
+              return {
+                ok: false,
+                blocked: true,
+                tool: 'update_parameter',
+                error: 'PINNED_PARAMETER_VIOLATION',
+                parameter: 'overall_height_mm',
+                pinned_limit_mm: maxH,
+                measured_overall_height_mm: dims[2],
+                overflow_mm: +(dims[2] - maxH).toFixed(3),
+                reason: `Requested change expands overall_height_mm to ${dims[2]} mm, exceeding locked max ${maxH} mm. Candidate preserved.`,
+                preserved_parameters: before,
+                head_revision: head.doc.revision
+              }
+            }
             candidate.parameters = nextParams
             candidate.compiled_summary = compiled.summary
             candidate.checks_stale = true
@@ -413,11 +465,41 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
           async () => {
             const candidate = await loadCandidate(head, candidate_id)
             const beforeMaterial = candidate.material_assignments?.default_material_id ?? null
-            candidate.parameters.material_id = mat.id
-            candidate.parameters.thickness_mm = mat.thickness_mm
-            const compiled = compileSteppedBookcaseRecipe(candidate.parameters, {
+            const beforeParams = structuredClone(candidate.parameters)
+            const nextParams = { ...beforeParams, material_id: mat.id, thickness_mm: mat.thickness_mm }
+            const compiled = compileSteppedBookcaseRecipe(nextParams, {
               basisTag: `M-${mat.id.slice(-6)}`
             })
+            const pinW = candidate.pinned_parameters?.overall_width_mm
+            const dims = compiled.envelope_mm ?? compiled.summary?.envelope_mm ?? []
+            if (pinW?.locked && pinW.max != null && dims[0] > Number(pinW.max) + 1e-3) {
+              const maxW = Number(pinW.max)
+              const tMm = Number(mat.thickness_mm)
+              const feasibleBayW = Math.floor((maxW - 4 * tMm) / 3)
+              const alternatives = feasibleBayW >= 180
+                ? [{
+                    description: `Explicitly confirm reducing bay_width_mm from ${beforeParams.bay_width_mm} mm to ${feasibleBayW} mm to fit ${mat.id} (${tMm} mm) within ${maxW} mm`,
+                    changes: { material_id: mat.id, thickness_mm: tMm, bay_width_mm: feasibleBayW },
+                    resulting_overall_width_mm: +(3 * feasibleBayW + 4 * tMm).toFixed(3)
+                  }]
+                : []
+              return {
+                ok: false,
+                blocked: true,
+                tool: 'assign_material',
+                error: 'PINNED_PARAMETER_VIOLATION',
+                parameter: 'overall_width_mm',
+                pinned_limit_mm: maxW,
+                measured_overall_width_mm: dims[0],
+                overflow_mm: +(dims[0] - maxW).toFixed(3),
+                reason: `Material ${mat.id} (${tMm} mm) expands overall_width_mm to ${dims[0]} mm, exceeding locked max ${maxW} mm. Candidate preserved.`,
+                feasible_alternatives: alternatives,
+                preserved_parameters: beforeParams,
+                head_revision: head.doc.revision
+              }
+            }
+            candidate.parameters.material_id = mat.id
+            candidate.parameters.thickness_mm = mat.thickness_mm
             candidate.material_assignments = {
               default_material_id: mat.id,
               manufacturer: mat.manufacturer,

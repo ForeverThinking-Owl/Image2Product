@@ -21,6 +21,7 @@ import {
   extractPartManufacturingSpecs,
   listAllMaterials,
   listProductFamilies,
+  normalizeProductType,
   PRODUCT_FAMILIES,
   proposeProductCandidates,
   resolveAnyMaterial,
@@ -190,10 +191,11 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
   async function startProduct({ brief, product_type = null, source_type = 'project', request_id = `start-${randomUUID().slice(0, 8)}` }) {
     const started = await coreRuntime.call('i2p_project_start', { brief, source_type, request_id })
     if (!started.ok) return started
-    if (product_type && !PRODUCT_FAMILIES[product_type]) {
+    const resolvedType = product_type ? normalizeProductType(product_type) : null
+    if (resolvedType && !PRODUCT_FAMILIES[resolvedType]) {
       throw new Error(`UNSUPPORTED_PRODUCT_TYPE ${product_type}`)
     }
-    return { ok: true, tool: 'start_product', project_id: started.project_id, assets_dir: started.assets, product_type }
+    return { ok: true, tool: 'start_product', project_id: started.project_id, assets_dir: started.assets, product_type: resolvedType }
   }
 
   async function ingestMultimodal({
@@ -222,7 +224,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
       registry: visionRegistry
     })
 
-    const resolvedType = product_type || mm.inferred_product_type || 'stepped_6_bay_bookcase'
+    const resolvedType = normalizeProductType(product_type) || mm.inferred_product_type || 'stepped_6_bay_bookcase'
 
     await locked(runsRoot, project_id, async head => {
       await saveIntent(head, mm.intent)
@@ -313,9 +315,9 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
   }
 
   async function createMultiIndustryCandidate(args) {
-    const family = args.construction_family ?? 'stepped_6_bay_bookcase'
+    const family = normalizeProductType(args.construction_family ?? 'stepped_6_bay_bookcase')
     if (family === 'stepped_6_bay_bookcase') {
-      return phase1Tools.tools.create_candidate(args)
+      return phase1Tools.tools.create_candidate({ ...args, construction_family: family })
     }
     if (!PRODUCT_FAMILIES[family]) throw new Error(`UNSUPPORTED_CONSTRUCTION_FAMILY ${family}`)
     const { project_id, request_id, candidate_id = null, label, summary = '', tradeoffs = [], parameters = {}, activate = true } = args
@@ -1234,6 +1236,71 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
 
     if (cand.construction_family === 'stepped_6_bay_bookcase') {
       try {
+        // Pre-check pinned or inline max width/height caps before mutating candidate/HEAD
+        const nlEdit = String(natural_language_edit ?? '')
+        const inlineMaxWMatch = /(?:总宽(?:度)?(?:上限|不超过|<=|≤)|max(?:imum)?\s*(?:overall\s*)?width\s*(?:<=|of|:)?)\s*(\d+(?:\.\d+)?)\s*(?:mm|毫米)?/i.exec(nlEdit)
+        const pinW = cand.pinned_parameters?.overall_width_mm
+        const effectiveMaxW = pinW?.locked && pinW.max != null
+          ? Number(pinW.max)
+          : (inlineMaxWMatch ? Number(inlineMaxWMatch[1]) : null)
+        const thickMatch = /(?:板厚|立板厚度|厚度|thickness)[^0-9]{0,8}(\d+(?:\.\d+)?)\s*(?:mm|毫米)?/i.exec(nlEdit)
+        const bayWMatch = /(?:格宽|每格宽|bay_width)[^0-9]{0,8}(\d+(?:\.\d+)?)\s*(?:mm|毫米)?/i.exec(nlEdit)
+        const nextThick = thickMatch ? Number(thickMatch[1]) : Number(cand.parameters?.thickness_mm ?? 18)
+        const nextBayW = bayWMatch ? Number(bayWMatch[1]) : Number(cand.parameters?.bay_width_mm ?? 296)
+        const predictedW = +(3 * nextBayW + 4 * nextThick).toFixed(3)
+        if (effectiveMaxW != null && predictedW > effectiveMaxW + 1e-3) {
+          const feasibleBayW = Math.floor((effectiveMaxW - 4 * nextThick) / 3)
+          const feasibleAlternatives = []
+          if (feasibleBayW >= 180) {
+            feasibleAlternatives.push({
+              description: `Reduce bay_width_mm from ${nextBayW} mm to ${feasibleBayW} mm so 3*${feasibleBayW} + 4*${nextThick} = ${+(3 * feasibleBayW + 4 * nextThick).toFixed(3)} mm <= ${effectiveMaxW} mm`,
+              changes: { thickness_mm: nextThick, bay_width_mm: feasibleBayW },
+              resulting_overall_width_mm: +(3 * feasibleBayW + 4 * nextThick).toFixed(3)
+            })
+          }
+          const conflict = {
+            parameter: 'overall_width_mm',
+            pinned_limit_mm: effectiveMaxW,
+            measured_overall_width_mm: predictedW,
+            overflow_mm: +(predictedW - effectiveMaxW).toFixed(3),
+            reason: `Requested thickness ${nextThick} mm expands overall_width_mm to ${predictedW} mm, exceeding limit <= ${effectiveMaxW} mm by ${+(predictedW - effectiveMaxW).toFixed(3)} mm. Preserved valid candidate without auto-shrinking bay_width_mm.`
+          }
+          const decisionId = `DEC_CONFLICT_${randomUUID().slice(0, 6)}`
+          await locked(runsRoot, project_id, async head => {
+            const decisions = await loadDecisions(head)
+            decisions.pending.push({
+              decision_id: decisionId,
+              kind: 'CONSTRAINT_CONFLICT',
+              status: 'OPEN',
+              question: conflict.reason,
+              failed_input: natural_language_edit,
+              error_code: 'PINNED_PARAMETER_VIOLATION',
+              conflict,
+              feasible_alternatives: feasibleAlternatives,
+              created_at: nowIso()
+            })
+            await saveDecisions(head, decisions)
+            await appendWorkLoopEntry(head, {
+              stage: 'Evaluate',
+              tool: 'evolve_product',
+              error: 'PINNED_PARAMETER_VIOLATION',
+              conflict,
+              outcome: 'CONSTRAINT_CONFLICT_BLOCKED'
+            })
+          })
+          return {
+            ok: false,
+            blocked: true,
+            recovered: true,
+            stop_reason: 'CONFLICT_BLOCKED',
+            error: 'PINNED_PARAMETER_VIOLATION',
+            conflict,
+            feasible_alternatives: feasibleAlternatives,
+            decision_id: decisionId,
+            head_preserved_at_revision: state.current_revision.revision,
+            state: await enrichState(project_id)
+          }
+        }
         const res = await phase1Loop.evolveFromNaturalLanguage({
           project_id,
           natural_language_edit,

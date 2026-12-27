@@ -179,6 +179,7 @@ export async function buildAssemblyIncremental(compiledGraph, { bypassCache = fa
     for (const m of advMisses) {
       const res = await buildParametricPart({
         base: { type: 'box', origin: m.part.origin_mm, size: m.part.size_mm },
+        holes: m.part.holes ?? [],
         hole_arrays: m.part.hole_arrays ?? [],
         fillet: m.part.fillet_mm ? { selection: 'vertical', radius_mm: Number(m.part.fillet_mm) } : null,
         shell: m.part.shell_spec ?? null

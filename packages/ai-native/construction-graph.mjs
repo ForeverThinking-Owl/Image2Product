@@ -1394,11 +1394,16 @@ export const PRODUCT_FAMILIES = Object.freeze({
         }
 
         let profile
+        let roundedBoxFilletMm = null
         if (shape === 'rounded_box' || shape === 'bezier') {
           const rr = Number(sp.corner_radius_ratio ?? 0.22)
           profile = sp.profile?.type === 'bezier' && Array.isArray(sp.profile.path)
             ? sp.profile
             : { type: 'bezier', path: bezierRoundedRectPath(rr) }
+          if (shape === 'rounded_box' && rr > 0) {
+            const maxR = Math.min(s[0], s[1]) * 0.48
+            roundedBoxFilletMm = r3(Math.min(Math.min(s[0], s[1]) * rr, maxR))
+          }
         } else if (shape === 'cylinder') {
           profile = { type: 'cylinder' }
           if (s[0] !== s[1]) s[1] = s[0]
@@ -1450,6 +1455,7 @@ export const PRODUCT_FAMILIES = Object.freeze({
         if (Array.isArray(sp.hole_arrays) && sp.hole_arrays.length) partObj.hole_arrays = sp.hole_arrays
         if (Array.isArray(sp.fillet_edges) && sp.fillet_edges.length) partObj.fillet_edges = sp.fillet_edges
         if (sp.fillet_mm != null && Number(sp.fillet_mm) > 0) partObj.fillet_mm = Number(sp.fillet_mm)
+        else if (roundedBoxFilletMm != null && roundedBoxFilletMm > 0) partObj.fillet_mm = roundedBoxFilletMm
         if (sp.shell_spec && typeof sp.shell_spec === 'object') partObj.shell_spec = sp.shell_spec
         if (Array.isArray(sp.machining) && sp.machining.length) partObj.machining = sp.machining
         if (Array.isArray(sp.drills) && sp.drills.length) partObj.drills = sp.drills
@@ -1514,8 +1520,28 @@ export function listProductFamilies({ includeCustom = false } = {}) {
     }))
 }
 
+const INDUSTRY_PRODUCT_TYPE_ALIASES = Object.freeze({
+  panel_furniture: 'stepped_6_bay_bookcase',
+  bookcase: 'stepped_6_bay_bookcase',
+  consumer_electronics: 'wireless_speaker',
+  lighting: 'desk_lamp',
+  drinkware: 'insulated_tumbler',
+  small_appliances: 'coffee_machine',
+  power_tools: 'power_tool_housing',
+  industrial_instruments: 'industrial_enclosure'
+})
+
+export function normalizeProductType(productType) {
+  if (!productType) return productType
+  const key = String(productType).trim()
+  if (PRODUCT_FAMILIES[key]) return key
+  const mapped = INDUSTRY_PRODUCT_TYPE_ALIASES[key.toLowerCase()]
+  return mapped || key
+}
+
 export function compileProductGraph(productType, params = {}, opts = {}) {
-  const family = PRODUCT_FAMILIES[productType]
+  const resolved = normalizeProductType(productType)
+  const family = PRODUCT_FAMILIES[resolved]
   if (!family) throw new Error(`UNSUPPORTED_PRODUCT_TYPE ${productType}`)
   return family.compile(params, opts)
 }

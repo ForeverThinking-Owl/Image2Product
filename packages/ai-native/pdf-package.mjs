@@ -13,6 +13,7 @@ import { lettering } from '../../skills/image2product/scripts/native/sheet.mjs'
 import { loadCandidate } from './state.mjs'
 import { compileProductGraph, PRODUCT_FAMILIES, resolveAnyMaterial } from './construction-graph.mjs'
 import { resolveCanonicalMaterialRecord } from './manufacturing-profiles.mjs'
+import { buildParametricPart } from './occt-manufacturing.mjs'
 
 const sha256 = buf => createHash('sha256').update(buf).digest('hex')
 const r2 = v => (Number.isFinite(v) ? +v.toFixed(2) : 0)
@@ -176,9 +177,8 @@ export async function exportPdfProductPackage({
   const { item } = await pinned(head, { project_id, expected_revision: revNum, expected_revision_sha256: revSha })
   const modelSnap = await snapshot(item)
   const glbBytes = await bytesAt(item, 'outputs/model.glb')
-  const stepBytes = await bytesAt(item, 'outputs/assembly.step')
+  let stepBytes = await bytesAt(item, 'outputs/assembly.step')
   const glbSha = sha256(glbBytes)
-  const stepSha = sha256(stepBytes)
   const trisByPart = meshes(glbBytes)
 
   const activeCand = state.active_candidate
@@ -188,6 +188,32 @@ export async function exportPdfProductPackage({
   const family = PRODUCT_FAMILIES[productType]
   const compiled = activeCand && family ? compileProductGraph(productType, activeCand.parameters) : null
   const cmfByPart = compiled?.cmf_by_part ?? state.cmf_by_part ?? {}
+
+  // When a single-body custom_product uses real 3D fillets (e.g. rounded_box) or >32 hole_arrays,
+  // build the authoritative STEP B-Rep via occt-manufacturing-worker (MakeFillet -> real CYLINDRICAL_SURFACE fillets).
+  const compiledPartEntries = compiled?.inputs?.parts && !Array.isArray(compiled.inputs.parts)
+    ? Object.values(compiled.inputs.parts)
+    : []
+  if (productType === 'custom_product' && compiledPartEntries.length === 1) {
+    const singlePart = compiledPartEntries[0]
+    const hasFilletOrArray = Boolean(
+      (singlePart?.fillet_mm && Number(singlePart.fillet_mm) > 0) ||
+      (Array.isArray(singlePart?.hole_arrays) && singlePart.hole_arrays.length > 0)
+    )
+    if (hasFilletOrArray) {
+      const paramRes = await buildParametricPart({
+        base: { type: 'box', origin: singlePart.origin_mm, size: singlePart.size_mm },
+        fillet: singlePart.fillet_mm ? { selection: 'vertical', radius_mm: Number(singlePart.fillet_mm) } : null,
+        shell: singlePart.shell_spec ?? null,
+        holes: singlePart.holes ?? [],
+        hole_arrays: singlePart.hole_arrays ?? []
+      }).catch(() => null)
+      if (paramRes?.ok && paramRes.step?.length > 0) {
+        stepBytes = Buffer.from(paramRes.step)
+      }
+    }
+  }
+  const stepSha = sha256(stepBytes)
 
   // Render real 3D Isometric + Orthographic Front / Side / Top PNGs from actual GLB triangles
   const isoPng = renderMeshProjectionPng(trisByPart, cmfByPart, 'iso', 440)
