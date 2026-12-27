@@ -2,7 +2,7 @@
 // Feasibility/Conflict Diagnostics, and Selective Undo Engine (P0-01, P0-04, P0-05).
 // Single authoritative write path shared by Workspace UI and MCP Product Agent.
 import { createHash, randomUUID } from 'node:crypto'
-import { compileDesign } from './compile.mjs'
+import { compileDesign, edgeClearance } from './compile.mjs'
 import { resolveAnyMaterial } from '../engineering/materials.mjs'
 
 const r3 = v => +Number(v).toFixed(3)
@@ -62,15 +62,7 @@ function resolveAxesForPart(part) {
  * Derive stable, deterministic feature descriptors (holes, hole arrays, fillets) from a compiled
  * part & its raw spec so screen picks, UI controls, and Agent patches share exact IDs and frames.
  */
-function edgeClearance(profile,size,x,y,r){
-  if (profile?.type!=='box') return null
-  const radius=profile.corner_radius_mm ?? 0
-  const qx=Math.abs(x-size[0]/2)-size[0]/2+radius
-  const qy=Math.abs(y-size[1]/2)-size[1]/2+radius
-  return radius-Math.hypot(Math.max(qx,0),Math.max(qy,0))-Math.min(Math.max(qx,qy),0)-r
-}
-
-export function extractPartFeatures(partSpec, compiledPart = null) {
+export function extractPartFeatures(partSpec, compiledPart = null, compact=false) {
   const src = compiledPart ?? partSpec ?? {}
   const partId = src.id ?? partSpec?.id
   const origin = (src.origin_mm ?? partSpec?.origin_mm ?? [0, 0, 0]).map(Number)
@@ -97,12 +89,12 @@ export function extractPartFeatures(partSpec, compiledPart = null) {
     const zEntry = face === 'A' ? size[2] : 0
     const zMid = face === 'A' ? size[2] - depth / 2 : depth / 2
 
-    const edgeMargins = {
+    const edgeMargins = src.profile?.type==='box' && !src.profile.corner_radius_mm ? {
       left_mm: r3(x - r),
       right_mm: r3(size[0] - (x + r)),
       bottom_mm: r3(y - r),
       top_mm: r3(size[1] - (y + r))
-    }
+    } : null
     const minEdge=edgeClearance(src.profile,size,x,y,r)
 
     features.push({
@@ -136,19 +128,21 @@ export function extractPartFeatures(partSpec, compiledPart = null) {
   for (let i = 0; i < features.length; i++) {
     const fi = features[i]
     const siblings = []
+    let minWeb=Infinity
     for (let j = 0; j < features.length; j++) {
       if (i === j) continue
       const fj = features[j]
       const c2c = Math.hypot(fi.local_xy_mm[0] - fj.local_xy_mm[0], fi.local_xy_mm[1] - fj.local_xy_mm[1])
       const web = c2c - (fi.diameter_mm + fj.diameter_mm) / 2
-      siblings.push({
+      minWeb=Math.min(minWeb,web)
+      if(!compact)siblings.push({
         feature_id: fj.feature_id,
         center_distance_mm: r3(c2c),
         web_clearance_mm: r3(web)
       })
     }
-    fi.sibling_clearances = siblings
-    fi.min_sibling_web_mm = siblings.length ? r3(Math.min(...siblings.map(s => s.web_clearance_mm))) : null
+    if(!compact)fi.sibling_clearances = siblings
+    fi.min_sibling_web_mm = Number.isFinite(minWeb)?r3(minWeb):null
   }
 
   return features
@@ -158,19 +152,9 @@ export function extractAllFeaturesByPart(candidate, compiledGraph = null, partId
   const compiled = compiledGraph ?? (candidate ? compileDesign(candidate.parameters) : null)
   if (!compiled) return {}
   const out = {}
-  const rawParts = new Map()
-  if (candidate) {
-    const patches = candidate.parameters?.part_patches ?? {}
-    for (const sp of candidate.parameters?.parts_spec ?? []) {
-      const p = patches[sp.id]
-      if (p?._remove) continue
-      rawParts.set(sp.id, p ? { ...sp, ...p } : sp)
-    }
-  }
   for (const part of compiled.parts_manifest ?? []) {
     if(partIds&&!partIds.has(part.id))continue
-    const raw = rawParts.get(part.id) ?? part
-    const feats = extractPartFeatures(raw, part)
+    const feats = extractPartFeatures(part, null, Boolean(partIds))
     const axes = resolveAxesForPart(part)
     out[part.id] = {
       part_id: part.id,
@@ -190,26 +174,38 @@ export function extractAllFeaturesByPart(candidate, compiledGraph = null, partId
  * sends ONLY focus part, adjacent/connected neighbors, active MUST constraints,
  * pinned parameters, recent edit log, and allowed declarative local operations.
  */
-export function localPartScope(compiled,focus_part_id){
+export function localPartScope(compiled,focus_part_id,focus_feature_id){
+  const all=compiled?.parts_manifest??[]
+  if(focus_feature_id){
+    const matches=all.filter(p=>(!focus_part_id||focus_part_id===p.id) &&
+      p.holes?.some(h=>h.id===focus_feature_id||p.id+'::'+h.id===focus_feature_id))
+    if(matches.length!==1)throw Error(matches.length?'AMBIGUOUS_FEATURE_ID':'FEATURE_NOT_FOUND')
+    focus_part_id=matches[0].id
+  }
   const ids=new Set()
   if(focus_part_id){
+    if(!all.some(p=>p.id===focus_part_id))throw Error('PART_NOT_FOUND')
     ids.add(focus_part_id)
     for(const iface of [...(compiled?.interfaces??[]),...Object.values(compiled?.inputs.connections??{})]){
       const parts=iface.parts??[]
       if(parts.includes(focus_part_id))for(const part of parts)ids.add(part)
     }
-  }else for(const p of (compiled?.parts_manifest??[]).slice(0,6))ids.add(p.id)
-  return ids
+  }else for(const p of all)ids.add(p.id)
+  return new Set([...ids].slice(0,6))
 }
 
 export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_id = null, focus_feature_id = null } = {}, compiled = fullCandidate ? compileDesign(fullCandidate.parameters) : null) {
-  const featuresByPart=fullState.features_by_part
   const allParts=compiled?.parts_manifest??[]
-  const neighborIds=localPartScope(compiled,focus_part_id)
-
-  const partsCompact = allParts
-    .filter(p => neighborIds.has(p.id))
-    .map(p => ({
+  const neighborIds=localPartScope(compiled,focus_part_id,focus_feature_id)
+  const featuresByPart=fullState.features_by_part??extractAllFeaturesByPart(fullCandidate,compiled,neighborIds)
+  if(focus_feature_id)focus_part_id=neighborIds.values().next().value
+  const target=featuresByPart[focus_part_id]?.features.find(f=>f.feature_id===focus_feature_id||f.global_id===focus_feature_id)
+  const distance=f=>Math.hypot(...f.world_center_mm.map((x,i)=>x-target.world_center_mm[i]))
+  const partsCompact = [...neighborIds].map(id=>{
+    const p=allParts.find(p=>p.id===id)
+    const features=featuresByPart[id]?.features??[]
+    const nearest=target?features.toSorted((a,b)=>a===target?-1:b===target?1:distance(a)-distance(b)):features
+    return {
       part_id: p.id,
       role: p.role,
       material_id: p.material,
@@ -217,18 +213,25 @@ export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_
       origin_mm: p.origin_mm,
       size_mm: p.size_mm,
       face_frame: featuresByPart[p.id]?.face_frame ?? null,
-      features: (featuresByPart[p.id]?.features ?? []).map(f => ({
+      feature_count: features.length,
+      features: nearest.slice(0,5).map(f => ({
         feature_id: f.feature_id,
         kind: f.kind,
         local_xy_mm: f.local_xy_mm,
         world_center_mm: f.world_center_mm,
         diameter_mm: f.diameter_mm,
+        face:f.face,
+        through:f.through,
+        depth_mm:f.depth_mm,
         min_edge_margin_mm: f.min_edge_margin_mm,
         min_sibling_web_mm: f.min_sibling_web_mm
       }))
-    }))
+    }
+  })
 
   const editLog = Array.isArray(fullCandidate?.edit_log) ? fullCandidate.edit_log : []
+  const check=fullCandidate?.geometry_check
+  const measured=check?.bounds_source==='occt_step_brep' && check.bounds_mm
   return {
     schema: 'i2p-compact-local-context/1.0',
     project_id: fullState.product_id,
@@ -237,16 +240,19 @@ export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_
     expected_revision_sha256: fullState.current_revision?.revision_sha256 ?? '',
     draft_seq: Number(fullCandidate?.draft_seq ?? 0),
     draft_digest: computeDraftDigest(fullCandidate),
-    envelope_mm: compiled?.envelope_mm ?? fullCandidate?.geometry_check?.bounds_mm ?? null,
+    envelope_mm: measured || compiled?.envelope_mm || null,
+    bounds_source: measured ? check.bounds_source : 'profile_projection',
     body_envelope_mm: compiled?.body_envelope_mm ?? null,
     workspace_messages: (fullState.workspace_messages??[]).slice(-5),
     workspace_message_count:fullState.workspace_messages?.length??0,
     must_constraints: fullState.confirmed_requirements ?? [],
+    dimension_limits:fullCandidate?.dimension_limits??{},
+    parameter_limits:Object.fromEntries(Object.entries(fullCandidate?.parameters??{}).filter(([k,v])=>k.startsWith('max_overall_')&&v!=null)),
     pinned_parameters: fullCandidate?.pinned_parameters ?? {},
     notes: (fullCandidate?.notes ?? []).slice(-5),
     focus: {
       part_id: focus_part_id,
-      feature_id: focus_feature_id
+      feature_id: target?.feature_id??focus_feature_id
     },
     part_count_total: allParts.length,
     focused_parts: partsCompact,
@@ -272,7 +278,7 @@ export function evaluateHoleMoveFeasibility(partSpec, compiledPart, featureId, {
   min_edge_margin_mm = 0,
   min_web_mm = 0
 } = {}) {
-  const feats = extractPartFeatures(partSpec, compiledPart)
+  const feats = extractPartFeatures(partSpec, compiledPart, true)
   const target = feats.find(f => f.feature_id === featureId || f.global_id === featureId)
   if (!target) {
     return {
@@ -285,25 +291,25 @@ export function evaluateHoleMoveFeasibility(partSpec, compiledPart, featureId, {
   }
   const axes = target.face_frame
   const size = (compiledPart?.size_mm ?? partSpec.size_mm).map(Number)
-  let dx = Number(delta_mm[0] ?? 0)
-  let dy = Number(delta_mm[1] ?? 0)
-  if (frame === 'world') {
-    const wd = [Number(delta_mm[0] ?? 0), Number(delta_mm[1] ?? 0), Number(delta_mm[2] ?? 0)]
-    dx = wd[0] * axes.u_x[0] + wd[1] * axes.u_x[1] + wd[2] * axes.u_x[2]
-    dy = wd[0] * axes.u_y[0] + wd[1] * axes.u_y[1] + wd[2] * axes.u_y[2]
-  }
+  if (!Array.isArray(delta_mm)||![2,3].includes(delta_mm.length)||!delta_mm.every(Number.isFinite)||
+      !['face_local','world'].includes(frame))return {ok:false,error:'INVALID_MOVE'}
+  const [a,b,c=0]=delta_mm
+  const project=u=>a*u[0]+b*u[1]+c*u[2]
+  const [dx,dy,dn]=frame==='world'?[axes.u_x,axes.u_y,axes.u_n].map(project):[a,b,c]
+  if(Math.abs(dn)>1e-9)return {ok:false,error:'MOVE_OUT_OF_PLANE'}
   const curX = target.local_xy_mm[0]
   const curY = target.local_xy_mm[1]
   const newX = r3(curX + dx)
   const newY = r3(curY + dy)
+  if(newX===curX && newY===curY)return {ok:false,error:'NO_OP_MOVE'}
   const r = target.diameter_mm / 2
 
-  const edgeMargins = {
+  const edgeMargins = target.edge_margins_mm ? {
     left_mm: r3(newX - r),
     right_mm: r3(size[0] - (newX + r)),
     bottom_mm: r3(newY - r),
     top_mm: r3(size[1] - (newY + r))
-  }
+  } : null
   if (![newX,newY,min_edge_margin_mm,min_web_mm].every(Number.isFinite) || min_edge_margin_mm<0 || min_web_mm<0)
     return {ok:false,error:'INVALID_MOVE_LIMIT'}
   const minEdge=edgeClearance(compiledPart?.profile,size,newX,newY,r)
@@ -378,7 +384,7 @@ function mergedPartSpec(candidate, partId) {
   const patch = candidate.parameters?.part_patches?.[partId]
   if (!raw && !patch) return null
   if (patch?._remove) return null
-  return { ...(raw ?? {}), ...(patch ?? {}) }
+  return { ...raw, ...patch, id:partId }
 }
 
 /**
@@ -388,8 +394,7 @@ function mergedPartSpec(candidate, partId) {
 export function applyLocalEditOnCandidate(candidateIn, operation, {
   expected_draft_seq = null,
   expected_draft_digest = null,
-  actor = 'user',
-  allow_override_pinned = false
+  actor = 'user'
 } = {}) {
   const curSeq = Number(candidateIn.draft_seq ?? 0)
   const curDigest = candidateIn.draft_digest ?? computeDraftDigest(candidateIn)
@@ -431,19 +436,20 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     if (cand.pinned_parameters[key]?.source==='intent') return {ok:false,error:'USER_CONSTRAINT_LOCKED'}
     if (op==='pin_parameter') {
       if (cand.pinned_parameters[key]?.locked) return {ok:false,error:'UNPIN_BEFORE_REPLACING_LIMIT'}
-      if (![operation.min,operation.max,operation.value].some(Number.isFinite)) return { ok: false, error: 'PIN_LIMIT_REQUIRED' }
+      if (![operation.min,operation.max,operation.value].some(v=>v!==undefined)) return { ok: false, error: 'PIN_LIMIT_REQUIRED' }
       cand.pinned_parameters[key] = {
         locked: true,
         ...(operation.value !== undefined ? { value: operation.value } : {}),
-        ...(operation.max !== undefined ? { max: Number(operation.max) } : {}),
-        ...(operation.min !== undefined ? { min: Number(operation.min) } : {}),
+        ...(operation.max !== undefined ? { max: operation.max } : {}),
+        ...(operation.min !== undefined ? { min: operation.min } : {}),
         actor,
         pinned_at: new Date().toISOString()
       }
     } else {
       if (cand.pinned_parameters[key]) cand.pinned_parameters[key].locked = false
     }
-    const invalid = validatePins(cand,compiledBefore)
+    const invalid = validatePins(cand,compiledBefore) ??
+      (cand.geometry_check?.status==='PASS' && validatePins(cand,{envelope_mm:cand.geometry_check.bounds_mm}))
     if (invalid) return invalid
     advanceDraft(cand)
     return {
@@ -481,10 +487,6 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     if (!partId || !featureId) {
       return { ok: false, error: 'TARGET_PART_AND_FEATURE_REQUIRED', available_parts: (compiledBefore.parts_manifest ?? []).map(p => p.id) }
     }
-    if (!Array.isArray(operation.delta_mm) || ![2,3].includes(operation.delta_mm.length) ||
-        !operation.delta_mm.every(Number.isFinite) || !['face_local','world'].includes(operation.frame??'face_local') ||
-        ![operation.min_edge_margin_mm??2,operation.min_web_mm??2].every(v=>Number.isFinite(v)&&v>=0))
-      return {ok:false,error:'INVALID_MOVE'}
     const partSpec = mergedPartSpec(cand, partId)
     const compiledPart = (compiledBefore.parts_manifest ?? []).find(p => p.id === partId)
     if (!partSpec || !compiledPart) {
@@ -511,11 +513,11 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     }
     // Store only the exception in unscaled coordinates. Arrays remain parametric.
     const patch=(cand.parameters.part_patches ??= {})[partId] ??= {}
-    const positions=patch.hole_positions ??= {}
-    const previous=positions[featureId]
+    const positions=patch.hole_positions ??= {...partSpec.hole_positions}
+    const previous=positions[feas.feature_id]
     const [sx,sy]=compiledPart.size_mm.map((x,i)=>x/partSpec.size_mm[i])
     const position={x:feas.after_local_xy_mm[0]/sx,y:feas.after_local_xy_mm[1]/sy}
-    positions[featureId]=position
+    positions[feas.feature_id]=position
     let compiledAfter
     try { compiledAfter=compileDesign(cand.parameters) }
     catch(e) {
@@ -534,7 +536,7 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       op: 'move_feature',
       target: { part_id: partId, feature_id: feas.feature_id, hole_index: feas.hole_index },
       actor,
-      before_slice:{part_id:partId,feature_id:featureId,previous:previous??null},
+      before_slice:{part_id:partId,feature_id:feas.feature_id,previous:previous??null},
       after_slice:{part_id:partId,...position},
       summary: `Moved ${partId}::${feas.feature_id} by face_local [${feas.face_local_delta_mm.join(', ')}] mm (world [${feas.world_delta_mm.join(', ')}] mm)`,
       applied_at: new Date().toISOString(),
@@ -756,6 +758,10 @@ export function validatePins(candidate,graph){
       return {ok:false,error:'PINNED_PARAMETER_VIOLATION',key,actual:graph.envelope_mm?.[i]}
     const pin=candidate.pinned_parameters?.[key]
     if(!pin?.locked) continue
+    const values=[pin.value,pin.min,pin.max].filter(v=>v!==undefined)
+    if(!values.length || values.some(v=>!Number.isFinite(v)||v<0) || pin.value===0 || pin.max===0 ||
+       pin.min>pin.max || pin.value<pin.min || pin.value>pin.max)
+      return {ok:false,error:'INVALID_PIN_LIMIT',key}
     const actual=graph.envelope_mm?.[i]
     if(!Number.isFinite(actual) || (pin.max!=null && !(actual<=pin.max+0.001)) ||
       (pin.min!=null && !(actual>=pin.min-0.001)) ||

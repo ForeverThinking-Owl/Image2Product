@@ -72,9 +72,11 @@ async function fixtureRevision(recover=false){
   assert.ok(pkg.ok,JSON.stringify(pkg).slice(0,300))
   const manifest=JSON.parse(await readFile(pkg.manifest_path))
   const files=manifest.deliverables
+  assert.ok(pkg.audit.dfm_verified)
+  assert.equal(pkg.audit.dfm_rows,manifest.manufacturing_evidence.length)
   return {revision:manifest.revision,sha:manifest.revision_sha256,dimensions:manifest.dimensions_mm,
     output_dir:pkg.output_dir,material:manifest.bom[0].material_id,step:files.machine_files.step_brep.sha256,
-    glb:files.machine_files.glb_mesh.sha256,pdf:files.pdf_document.sha256,dfm:manifest.manufacturing_evidence.map(({check_id,validity,material_id})=>({check_id,validity,material_id}))}
+    glb:files.machine_files.glb_mesh.sha256,pdf:files.pdf_document.sha256,dfm:manifest.manufacturing_evidence.map(({check_id,validity,material_id,result})=>({check_id,validity,material_id,status:result.status}))}
 }
 async function start(){
   project_id=(await session.call('start_product',{brief:'Synthetic continuity test'})).project_id
@@ -87,6 +89,7 @@ try {
   await start()
   await run('create_candidate',{candidate_id:'inactive',label:'Inactive',activate:false,parameters:{parts_spec:[{id:'block',shape:'box',size_mm:[10,10,10]}]}})
   assert.equal((await state()).active_candidate,null)
+  assert.equal((await session.call('inspect_part',{project_id,candidate_id:'inactive',part_id:'block'})).source,'inactive_candidate')
   const inactive=await post('mesh',{candidate_id:'inactive',preview_candidate:true})
   assert.ok((await post('select-candidate',{candidate_id:'inactive',previous_candidate_id:null,expected_revision:inactive.revision,expected_revision_sha256:inactive.revision_sha256,expected_draft_seq:inactive.draft_seq,expected_draft_digest:inactive.draft_digest})).ok)
   assert.equal((await state()).active_candidate.candidate_id,'inactive')
@@ -141,11 +144,49 @@ try {
   assert.deepEqual(compact.focused_parts.map(p=>p.part_id),['array'])
   const arrayStamp=await guard()
   assert.equal(compact.draft_digest,arrayStamp.expected_draft_digest)
+  const byFeature=(await session.call('get_product_state',{project_id,detail_level:'local_compact',focus_feature_id:'row_0_1'})).state
+  assert.equal(byFeature.focused_parts[0].features[0].feature_id,'row_0_1')
   const tooClose=await edit({op:'move_feature',target:{part_id:'array',feature_id:'row_0_0'},delta_mm:[5,0]})
   assert.equal(tooClose.error,'HOLE_ARRAY_WEB')
   assert.deepEqual(await guard(),arrayStamp)
   await assert.rejects(run('construct_geometry',{expected_draft_seq:arrayStamp.expected_draft_seq+1,expected_draft_digest:arrayStamp.expected_draft_digest}),/STALE_DRAFT/)
   await assert.rejects(run('propose_revision',{expected_draft_digest:arrayStamp.expected_draft_digest}),/DRAFT_VERSION_REQUIRED/)
+  await start()
+  await run('create_candidate',{label:'pending edits',parameters:{parts_spec:[part]}})
+  const stamp={expected_revision:0,expected_revision_sha256:'',...await guard()}
+  const propose=()=>run('propose_revision',{request_id:'retry-preview'})
+  const prepared=await propose()
+  assert.ok(prepared.ok && (await propose()).replayed)
+  assert.equal((await edit({...move,delta_mm:[999,0]})).ok,false)
+  assert.equal((await state()).active_candidate.pending_preview_sha256,null)
+  assert.equal((await post('commit-draft',{...stamp,confirmed:true,decision_id:prepared.decision_id,
+    preview_sha256:prepared.preview_sha256})).error,'STALE_OR_MISSING_PROPOSAL')
+  await assert.rejects(propose(),/UNRESOLVED_LOCAL_EDIT/)
+  assert.ok((await edit({...move,target:{feature_id,part_id}})).ok)
+  assert.equal((await state()).active_candidate.last_local_failure,null)
+  await assert.rejects(propose(),/STALE_OR_MISSING_PROPOSAL/)
+  const accepted=await preview()
+  assert.ok((await post('commit-draft',{...accepted,confirmed:true})).ok)
+  for(const [name,extra] of [['assign_material',{material_id:'ABS'}],['update_parameter',{changes:{width_scale:2}}],
+    ['update_parameter',{local_op:{op:'add_note',text:'late'}}]]) {
+    await assert.rejects(run(name,{...stamp,...await guard(),...extra}),/STALE_REVISION/)
+  }
+  assert.equal((await state()).active_candidate.status,'COMMITTED')
+  await start()
+  const tenon={id:'base',shape:'box',size_mm:[40,30,5],
+    machining:[{kind:'tenon',center_mm:[20,15],size_mm:[8,6],face:'z_max',depth_mm:3}]}
+  await run('create_candidate',{label:'tenon',parameters:{parts_spec:[tenon]}})
+  await run('construct_geometry')
+  for(const detail_level of ['summary','local_compact']){
+    const {state:s}=await session.call('get_product_state',{project_id,detail_level})
+    assert.deepEqual(s.envelope_mm??s.active_candidate.compiled_summary.envelope_mm,[40,30,8])
+  }
+  const tighter=await session.call('ingest_multimodal_intent',{project_id,natural_language:'Height at most 6 mm',
+    requirements:{max_height_mm:{status:'USER_STATED',value:6,unit:'mm',quote:'6 mm'}}})
+  assert.equal(tighter.pending_review.affected[0].exceeds_limit,true)
+  assert.ok((await post('review-limits',{review_id:tighter.pending_review.id,accept:true})).applied)
+  assert.equal((await session.call('run_geometry_check',target())).status,'FAIL')
+  assert.equal((await state()).verification_status.active_candidate_geometry,'FAIL')
   await start()
   await limit(96)
   const frame=(t,w)=>({parts_spec:Array.from({length:4},(_,i)=>({id:'upright'+i,shape:'box',
@@ -155,7 +196,7 @@ try {
   for(const manual of [false,true]){
     if (manual) assert.ok((await edit({op:'pin_parameter',key:'overall_width_mm',max:960})).ok)
     const before=await snapshot()
-    const input={...target(),request_id:randomUUID(),...await guard(),changes:frame(21,296)}
+    const input={...target(),request_id:randomUUID(),expected_revision:0,expected_revision_sha256:'',...await guard(),changes:frame(21,296)}
     const cli=spawnSync(process.execPath,['src/cli.mjs','call','update_parameter'],{env,input:JSON.stringify(input),encoding:'utf8'})
     assert.match(cli.stdout,/PINNED_PARAMETER_VIOLATION/)
     const mcp=spawnSync(process.execPath,['src/cli.mjs','mcp'],{env,encoding:'utf8',
@@ -163,7 +204,7 @@ try {
     assert.match(mcp.stdout,/PINNED_PARAMETER_VIOLATION/)
     assert.match((await post('update-param',input)).error,/PINNED_PARAMETER_VIOLATION/)
     assert.deepEqual(await snapshot(),before)
-    const ok=await post('update-param',{...await guard(),changes:frame(21,292)})
+    const ok=await post('update-param',{expected_revision:0,expected_revision_sha256:'',...await guard(),changes:frame(21,292)})
     assert.ok(ok.ok,JSON.stringify(ok).slice(0,300))
     assert.deepEqual((await post('state')).active_candidate_full.geometry_check.bounds_mm,[960,50,100])
   }
@@ -181,6 +222,19 @@ try {
     assert.equal((await state()).active_candidate.dimension_limits.max_width_mm.value,expected)
   }
   await assert.rejects(update({width_scale:1.1}),/PINNED/)
+  await start()
+  await run('create_candidate',{label:'bend risk',parameters:{parts_spec:[
+    {...piece,size_mm:[91,41,2],material_id:'AL_6061_T6'}]}})
+  await material({part_id:'unit',process_id:'sheet_metal',manufacturing_constraints:{
+    sheet_thickness_mm:2,bends:[{angle_deg:177,inner_radius_mm:5}]}})
+  await run('construct_geometry')
+  const checkBend=()=>run('run_engineering_check',{scope:'all',part_id:'unit'})
+  await checkBend()
+  await material({part_id:'unit',material_id:'SS_304'})
+  await run('construct_geometry')
+  await assert.rejects(run('propose_revision'),/DFM_RECHECK_REQUIRED unit/)
+  await checkBend()
+  assert.ok((await run('propose_revision')).dfm_failures.some(f=>f.check_id==='dfm.sm.bend_interference'))
   if (process.argv.includes('--pdf')){
     await start()
     await limit(8,'AI_PROPOSED')
@@ -233,6 +287,33 @@ try {
     const response=await fetch(new URL('download/'+project_id+'/step?revision='+one.sha,ws))
     assert.equal(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex'),one.step)
     evidence.revisions=[one,two].map(({output_dir,...r})=>r)
+    await start()
+    const longIds=['A'.repeat(56),'B'.repeat(58),'C'.repeat(58)]
+    const ids=['unit',...longIds]
+    await run('create_candidate',{label:'CNC risk',parameters:{parts_spec:ids.map((id,i)=>({
+      ...piece,id,origin_mm:[i*100,0,0],material_id:'AL_6061_T6'}))}})
+    await material({process_id:'cnc_machining',temper:'T6',surface_treatment:'anodized',coating_thickness_um:12,
+      manufacturing_constraints:{pockets:[{width_mm:10,depth_mm:9}],min_tool_diameter_mm:1}})
+    await run('construct_geometry')
+    const original=await fixtureRevision()
+    assert.equal(original.dfm.length,0)
+    const spec=(await formal()).manufacturing_spec.canonical_material
+    assert.deepEqual([spec.temper,spec.surface_treatment,spec.coating_thickness_um],['T6','anodized',12])
+    const cnc=await run('run_engineering_check',{scope:'all',part_id:'unit'})
+    for(const id of longIds)await run('run_engineering_check',{scope:'dfm',part_id:id})
+    const failed=cnc.dfm.dfm_report.checks.find(c=>c.status==='FAIL').check_id
+    const summary=(await session.call('get_product_state',{project_id,detail_level:'summary'})).state
+    assert.equal(summary.verification_status.active_candidate_engineering,'FAIL')
+    assert.ok(summary.dfm_summary.statuses.some(c=>c.check_id===failed&&c.status==='FAIL'&&c.validity==='VALID'))
+    const review=await post('preview-draft',{...await guard(),expected_revision:1,expected_revision_sha256:original.sha})
+    assert.ok(review.dfm_failures.some(f=>f.check_id===failed))
+    assert.equal(review.engineering_status,'FAIL')
+    const withRisk=await fixtureRevision()
+    assert.equal(withRisk.revision,2)
+    assert.equal(withRisk.dfm.length,ids.length*cnc.dfm.dfm_report.checks.length)
+    assert.equal(JSON.parse(await readFile(join(original.output_dir,'package-manifest.json'))).manufacturing_evidence.length,0)
+    assert.ok(withRisk.dfm.some(c=>c.check_id===failed&&c.status==='FAIL'&&c.validity==='VALID'))
+    assert.equal((await state()).verification_status.active_candidate_engineering,'FAIL')
   }
   console.log(JSON.stringify(evidence))
 } finally {

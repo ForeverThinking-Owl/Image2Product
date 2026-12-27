@@ -1,6 +1,99 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildParametricPart } from '../src/engineering/occt-manufacturing.mjs'
+import { buildParametricPart, inspectStepForManufacturing } from '../src/engineering/occt-manufacturing.mjs'
+import { compileDesign } from '../src/design/compile.mjs'
+import { applyLocalEditOnCandidate as edit, buildCompactLocalSummary as compact, validatePins } from '../src/design/local-edit.mjs'
+import { buildAssemblyIncremental as build } from '../src/engineering/part-cache.mjs'
+
+test('preflight, pins, cached and full STEP bounds agree on finished dimensions',async()=>{
+  const tenon={kind:'tenon',face:'z_max',center_mm:[20,15],size_mm:[8,6],depth_mm:3}
+  const part={id:'piece',shape:'box',size_mm:[40,30,5],machining:[tenon]}
+  const parameters={parts_spec:[part]}
+  const g=compileDesign(parameters)
+  assert.deepEqual(g.envelope_mm,[40,30,8])
+  assert.deepEqual(compact({},{parameters}).envelope_mm,g.envelope_mm)
+  assert.throws(()=>compileDesign({...parameters,max_overall_height_mm:6}),/ENVELOPE_LIMIT/)
+  assert.equal(validatePins({dimension_limits:{max_height_mm:{value:6}}},g).error,'PINNED_PARAMETER_VIOLATION')
+  const pin=values=>edit({parameters},{op:'pin_parameter',key:'overall_height_mm',...values})
+  assert.equal(pin({max:6}).error,'PINNED_PARAMETER_VIOLATION')
+  assert.ok(pin({value:8}).ok)
+  for(const values of [{min:0,max:'9'},{max:9,min:null},{max:Infinity,min:1},{min:8.0001,max:8},{value:'8',max:10}])
+    assert.equal(pin(values).error,'INVALID_PIN_LIMIT')
+  const full=await build(g,{bypassCache:true})
+  assert.deepEqual(full.bounds_mm,g.envelope_mm)
+  assert.deepEqual((await build(g)).bounds_mm,g.envelope_mm)
+  const c=Math.SQRT1_2
+  const disk={id:'disk',shape:'cylinder',size_mm:[100,100,10],axes:[[c,c,0],[-c,c,0],[0,0,1]]}
+  const rotated=compileDesign({parts_spec:[disk],max_overall_width_mm:100})
+  const measured=await build(rotated,{bypassCache:true})
+  const {solids}=await inspectStepForManufacturing(measured.cad.files['assembly.step'])
+  assert.deepEqual(solids[0].bounds_mm,measured.measurements.disk.bounds_mm)
+  const pinned={pinned_parameters:{overall_width_mm:{locked:true,value:100}}}
+  for(const envelope_mm of [rotated.envelope_mm,measured.bounds_mm]){
+    assert.deepEqual(envelope_mm,[100,100,10])
+    assert.equal(validatePins(pinned,{envelope_mm}),null)
+  }
+  const curved={id:'curve',shape:'bezier',size_mm:[60,60,5],profile:{path:[[0,0],[1,0],[1,1],[.5,1],[.1,1],[0,1],[0,0]]}}
+  const graph=compileDesign({parts_spec:[curved]})
+  const actual=(await build(graph)).bounds_mm
+  assert.ok(actual[0]<50 && actual.every((x,i)=>Math.abs(x-graph.envelope_mm[i])<1e-6))
+  assert.throws(()=>compileDesign({parts_spec:[{...curved,hole_arrays:[{id:'a',origin_2d:[20,20],diameter_mm:2}]}]}),/EDGE_MARGIN_UNVERIFIED/)
+})
+
+test('array margins use final coordinates and real circular, polygon and rounded boundaries',()=>{
+  for(const [profile,origin,invalid] of [
+    [{shape:'cylinder'},[50,50],[18,18]],
+    [{shape:'polygon',points_mm:[[0,0],[100,0],[0,100]]},[25,25],[47,47]],
+    [{shape:'rounded_box',corner_radius_mm:30},[50,50],[12,12]]
+  ]){
+    const part={id:'p',size_mm:[100,100,5],...profile}
+    const arr={id:'a',diameter_mm:4,min_margin_mm:6}
+    const at=origin_2d=>({...part,hole_arrays:[{...arr,origin_2d}]})
+    const parameters={parts_spec:[at(origin)]}
+    const [x,y]=invalid
+    assert.throws(()=>compileDesign({parts_spec:[at(invalid)]}),/HOLE_ARRAY_MARGIN/)
+    assert.throws(()=>compileDesign({...parameters,part_patches:{p:{hole_positions:{a_0_0:{x,y}}}}}),/HOLE_ARRAY_MARGIN/)
+    const moved=edit({parameters},{op:'move_feature',target:{part_id:'p',feature_id:'a_0_0'},delta_mm:[x-origin[0],y-origin[1]]})
+    assert.equal(moved.error,'HOLE_ARRAY_MARGIN')
+    assert.ok(moved.model_preserved)
+  }
+  const plate={id:'p',shape:'box',size_mm:[60,30,5],orientation:'Y_NEG',
+    hole_arrays:[{id:'a',cols:2,pitch_x:20,origin_2d:[10,15],diameter_mm:4,min_margin_mm:5}],
+    hole_positions:{a_0_1:{x:38,y:15}}}
+  const shift=dx=>edit({parameters:{parts_spec:[plate]}},{op:'move_feature',frame:'world',
+    target:{part_id:'p',feature_id:'p::a_0_0'},delta_mm:[dx,0,1]})
+  assert.equal(shift(-7).error,'HOLE_ARRAY_MARGIN')
+  const {candidate}=shift(-3)
+  assert.deepEqual(compileDesign(candidate.parameters).inputs.parts.p.holes.map(h=>[h.x,h.y]),[[7,16],[38,15]])
+})
+
+test('compact context targets an arbitrary feature and rejects no-op and normal-axis moves',()=>{
+  const parts_spec=Array.from({length:9},(_,i)=>({id:'part'+i,shape:'box',size_mm:[160,40,5],origin_mm:[0,0,10*i]}))
+  const last=parts_spec.at(-1)
+  last.hole_arrays=[{id:'r',origin_2d:[10,20],diameter_mm:3,cols:15,pitch_x:10}]
+  const candidate={parameters:{parts_spec,interfaces:[{parts:parts_spec.map(p=>p.id)}],max_overall_width_mm:160},
+    dimension_limits:{max_height_mm:{value:90}},pinned_parameters:{overall_depth_mm:{locked:true,value:40}}}
+  const target={part_id:last.id,feature_id:'r_0_14'}
+  const state={confirmed_requirements:[{field:'max_height_mm',value:90}]}
+  const summary=compact(state,candidate,{focus_feature_id:target.feature_id})
+  assert.deepEqual(summary.focus,target)
+  assert.equal(summary.focused_parts.length,6)
+  const focus=summary.focused_parts[0]
+  assert.equal(focus.feature_count,15)
+  assert.deepEqual(focus.features.map(f=>f.feature_id),['r_0_14','r_0_13','r_0_12','r_0_11','r_0_10'])
+  assert.deepEqual(summary.must_constraints,state.confirmed_requirements)
+  assert.deepEqual(summary.dimension_limits,candidate.dimension_limits)
+  assert.deepEqual(summary.pinned_parameters,candidate.pinned_parameters)
+  assert.equal(summary.parameter_limits.max_overall_width_mm,160)
+  const move=(delta_mm,frame='world')=>edit(candidate,{op:'move_feature',target,frame,delta_mm})
+  assert.equal(move([1,0,2]).error,'MOVE_OUT_OF_PLANE')
+  assert.equal(move([0,0,5]).error,'MOVE_OUT_OF_PLANE')
+  assert.equal(move([0,0,5],'face_local').error,'MOVE_OUT_OF_PLANE')
+  assert.equal(move([0,0]).error,'NO_OP_MOVE')
+  assert.equal(move([.0001,0]).error,'NO_OP_MOVE')
+  assert.equal(move([1,0,0]).ok,true)
+  assert.equal(candidate.draft_seq,undefined)
+})
 
 test('M2-A: 2D Parametric Hole Array verifies 32, 33-boundary, and 64 real OCCT through-holes with ray penetration + STEP roundtrip', async () => {
   const cases = [

@@ -127,17 +127,22 @@ try{
   assert.ok((await edit({op:'pin_parameter',key:'overall_depth_mm',max:60})).ok)
   await assert.rejects(call('update_parameter',{changes:{depth_scale:2}}),/PINNED/)
   const current=await state()
-  const ctx={candidate_id,draft_seq:current.active_candidate.draft_seq,revision_sha256:current.current_revision.revision_sha256,
+  const ctx={candidate_id,draft_digest:current.active_candidate.draft_digest,draft_seq:current.active_candidate.draft_seq,revision_sha256:current.current_revision.revision_sha256,
     part_id:part.id,feature_id:'VENT_042'}
   const chat=await post('chat',{message:'移动这个孔',selection_context:ctx})
   assert.ok(chat.ok,JSON.stringify(chat))
   assert.equal((await state()).workspace_messages.at(-1).selection_context.feature_id,'VENT_042')
   assert.equal((await post('chat',{message:'stale',selection_context:{...ctx,draft_seq:-1}})).ok,false)
+  for(const bad of [{part_id:'missing'},{feature_id:'missing'},{draft_digest:'missing'},{revision:99},{status:'AMBIGUOUS'}])
+    assert.equal((await post('chat',{message:'stale',selection_context:{...ctx,...bad}})).error,'STALE_SELECTION')
   const mesh=await post('mesh',{live_draft:true})
   const guard={expected_revision:mesh.revision,expected_revision_sha256:mesh.revision_sha256,
     expected_draft_seq:mesh.draft_seq,expected_draft_digest:mesh.draft_digest}
   assert.equal((await post('preview-draft',{...guard,expected_draft_seq:0})).ok,false)
-  const pr=await post('preview-draft',guard)
+  assert.equal((await post('preview-draft',guard)).error,'UNRESOLVED_LOCAL_EDIT')
+  assert.equal((await post('preview-draft',{...guard,discard_failure_request_id:'wrong'})).error,'STALE_FAILURE')
+  const pr=await post('preview-draft',{...guard,discard_failure_request_id:current.active_candidate.last_local_failure.request_id})
+  assert.deepEqual(pr.part_ids,[part.id])
   assert.ok(pr.preview_sha256,JSON.stringify(pr).slice(0,400))
   const key=({decision_id,preview_sha256})=>({decision_id,preview_sha256,...guard})
   const checked=await call('run_geometry_check')
@@ -215,6 +220,7 @@ try{
   assert.equal(multi.geometry.step_solids,33)
   const second='alt'
   await session.call('create_candidate',{project_id,candidate_id:second,label:'B',request_id:'second',activate:false,parameters:{parts_spec:[block]}})
+  assert.equal((await post('mesh',{candidate_id:second,live_draft:true})).error,'STALE_CANDIDATE')
   const alt=await post('mesh',{candidate_id:second,preview_candidate:true})
   const choose={...revision,candidate_id:second,previous_candidate_id:candidate_id,
     expected_draft_seq:alt.draft_seq,expected_draft_digest:alt.draft_digest}
@@ -222,6 +228,31 @@ try{
   assert.equal((await post('select-candidate',choose)).ok,true)
   assert.equal((await state()).active_candidate.candidate_id,second)
   assert.equal((await post('select-candidate',choose)).ok,false)
+  // Replay a workspace mesh through the renderer and record WebGL draw ranges, without a browser.
+  const {createWebGL2StudioRenderer}=await import('../src/workspace/workspace-webgl2.js')
+  const draws=[], background=Promise.withResolvers()
+  const gl=new Proxy({
+    NO_ERROR:0,getError:()=>0,isContextLost:()=>false,getExtension:()=>null,
+    getShaderParameter:()=>true,getProgramParameter:()=>true,
+    drawArrays:(_,first,count)=>{draws.push([first,count]); background.resolve()}
+  },{get:(api,key)=>api[key]??(()=>{})})
+  const canvas={getContext:()=>gl,dataset:{},clientWidth:800,clientHeight:600}
+  globalThis.window={devicePixelRatio:1}
+  try {
+    const renderer=createWebGL2StudioRenderer({glCanvas:canvas,ovCanvas:canvas,assetBaseUrl:new URL('assets',ws)})
+    await background.promise
+    const tri=alt.meshes[block.id], vertices=tri.length/3
+    for(const count of [65,128]){
+      const ids=Array.from({length:count},(_,i)=>'piece_'+i)
+      draws.length=0
+      renderer.setMeshData({trisByPart:Object.fromEntries(ids.map(id=>[id,tri]))})
+      renderer.assertRendered(ids)
+      assert.deepEqual(draws.slice(1),[[0,64*vertices],[64*vertices,(count-64)*vertices]])
+      assert.throws(()=>renderer.assertRendered(ids.with(-1,'missing')))
+      assert.equal(renderer.selectedIndex,-1)
+      renderer.setSelectedIndex(count-1)
+    }
+  } finally { delete globalThis.window }
   console.log(JSON.stringify({ok:true,tools:defs.length,solids:checked.solids,roundtrip_step:digest}))
 }finally{
   await session.close()

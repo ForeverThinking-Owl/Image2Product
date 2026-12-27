@@ -1,5 +1,6 @@
 // Each job owns its OCCT heap and virtual filesystem. No host paths or scripts are accepted.
 import {machineAssembly} from './joints.mjs'
+import {brepBounds} from './cad.mjs'
 import {parentPort,workerData} from 'node:worker_threads'
 import {createRequire} from 'node:module'
 const require=createRequire(import.meta.url)
@@ -177,7 +178,8 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
       const c=props.CentreOfMass()
       center_mm=[c.X(),c.Y(),c.Z()]
     }
-    report.push({id,center_mm,volume_mm3:volume,read_mm3:mass(s),common_mm3:overlap,area_mm2:area})
+    const bounds_mm=brepBounds(oc,s)
+    report.push({id,center_mm,bounds_mm,volume_mm3:volume,read_mm3:mass(s),common_mm3:overlap,area_mm2:area})
   }
   const areas=new Map()
   function areaBetween(a,b){

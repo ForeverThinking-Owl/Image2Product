@@ -1,5 +1,6 @@
 import {resolveAnyMaterial} from '../engineering/materials.mjs'
 import {machineAssembly} from '../engineering/joints.mjs'
+import {measuredBounds} from '../engineering/part-cache.mjs'
 import { compute } from '../engineering/dispatch.mjs'
 import { createPartManufacturingSpec, getProcessProfile } from '../engineering/processes.mjs'
 
@@ -43,6 +44,46 @@ function resolveOrientationAxes(orientation, explicitAxes) {
   return AXES
 }
 
+// Extrema of a projected cubic are its endpoints and interior zeros of its derivative.
+function cubicMax(a,b,c,d) {
+  const u=d-3*c+3*b-a, v=2*(c-2*b+a), w=b-a
+  let max=Math.max(a,d)
+  const disc=v*v-4*u*w
+  if(disc<0)return max
+  const q=-(v+(v<0?-1:1)*Math.sqrt(disc))/2
+  for(const t of [q/u,w/q])if(t>0&&t<1){
+    const s=1-t
+    max=Math.max(max,a*s**3+3*b*s*s*t+3*c*s*t*t+d*t**3)
+  }
+  return max
+}
+
+// Project the extruded profile and added material onto each signed world axis.
+// This preflight works before loading OCCT. Final checks measure the STEP solid.
+function profileBounds({size_mm:[w,h,d],axes,origin_mm,profile,machining=[]}) {
+  return [0,1,2,0,1,2].map((axis,i)=>{
+    const sign=i<3?-1:1
+    const [x,y,z]=axes.map(v=>v[axis]*sign)
+    let xy
+    if(profile.type==='polygon')xy=Math.max(...profile.points_mm.map(([a,b])=>a*x+b*y))
+    else if(profile.type==='bezier'){
+      const p=profile.path.map(([a,b])=>a*w*x+b*h*y)
+      xy=-Infinity
+      for(let k=0;k+3<p.length;k+=3)xy=Math.max(xy,cubicMax(p[k],p[k+1],p[k+2],p[k+3]))
+    }else{
+      const r=profile.type==='cylinder'?w/2:profile.corner_radius_mm??0
+      xy=(x*w+y*h)/2+Math.abs(x)*(w/2-r)+Math.abs(y)*(h/2-r)+r*Math.hypot(x,y)
+    }
+    let end=xy+Math.max(0,z*d)
+    for(const op of machining)if(op.kind==='tenon'){
+      const [a,b]=op.center_mm,[u,v]=op.size_mm
+      const zEnd=op.face==='z_max'?z*d+Math.max(0,z*op.depth_mm):Math.max(0,-z*op.depth_mm)
+      end=Math.max(end,x*a+y*b+(Math.abs(x*u)+Math.abs(y*v))/2+zEnd)
+    }
+    return origin_mm[axis]+sign*end
+  })
+}
+
 function finalizeGenericGraph({
   display_name,
   parameters,
@@ -70,50 +111,15 @@ function finalizeGenericGraph({
       Object.entries(connections).some(([id,c])=>!/^[A-Za-z][\w-]{0,58}$/.test(id) || !c || !Array.isArray(c.parts) || !Array.isArray(c.faces)))
     throw Error('INVALID_CONNECTIONS')
   const job = { parts, connections }
-  if (Object.keys(connections).length) {
-    const built=machineAssembly(job)
-    for(const [id,p] of Object.entries(built.parts)) if(!Object.hasOwn(parts,id)){
-      cmfMap[id]={...resolveAnyMaterial(p.material),material_id:p.material}
-      partsList.push({...p,cmf:cmfMap[id]})
-    }
+  const built=Object.keys(connections).length?machineAssembly(job).parts:parts
+  for(const [id,p] of Object.entries(built)) if(!Object.hasOwn(parts,id)){
+    cmfMap[id]={...resolveAnyMaterial(p.material),material_id:p.material}
+    partsList.push({...p,cmf:cmfMap[id]})
   }
-
-  // Compute approximate overall & body-only envelopes + mass from part specs for pre-OCCT preview
-  let minX = Infinity, minY = Infinity, minZ = Infinity
-  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
-  let bMinX = Infinity, bMinY = Infinity, bMinZ = Infinity
-  let bMaxX = -Infinity, bMaxY = -Infinity, bMaxZ = -Infinity
-  for (const p of partsList) {
-    const ux = p.axes[0], uy = p.axes[1], uz = p.axes[2]
-    const corners = []
-    for (const a of [0, p.size_mm[0]]) {
-      for (const b of [0, p.size_mm[1]]) {
-        for (const c of [0, p.size_mm[2]]) {
-          corners.push([
-            p.origin_mm[0] + a * ux[0] + b * uy[0] + c * uz[0],
-            p.origin_mm[1] + a * ux[1] + b * uy[1] + c * uz[1],
-            p.origin_mm[2] + a * ux[2] + b * uy[2] + c * uz[2]
-          ])
-        }
-      }
-    }
-    const loX = Math.min(...corners.map(c => c[0])), hiX = Math.max(...corners.map(c => c[0]))
-    const loY = Math.min(...corners.map(c => c[1])), hiY = Math.max(...corners.map(c => c[1]))
-    const loZ = Math.min(...corners.map(c => c[2])), hiZ = Math.max(...corners.map(c => c[2]))
-    minX = Math.min(minX, loX); maxX = Math.max(maxX, hiX)
-    minY = Math.min(minY, loY); maxY = Math.max(maxY, hiY)
-    minZ = Math.min(minZ, loZ); maxZ = Math.max(maxZ, hiZ)
-    if (!p.is_protrusion) {
-      bMinX = Math.min(bMinX, loX); bMaxX = Math.max(bMaxX, hiX)
-      bMinY = Math.min(bMinY, loY); bMaxY = Math.max(bMaxY, hiY)
-      bMinZ = Math.min(bMinZ, loZ); bMaxZ = Math.max(bMaxZ, hiZ)
-    }
-  }
-
-  const envelope_mm = [r3(maxX - minX), r3(maxY - minY), r3(maxZ - minZ)]
-  const body_envelope_mm = Number.isFinite(bMinX)
-    ? [r3(bMaxX - bMinX), r3(bMaxY - bMinY), r3(bMaxZ - bMinZ)]
-    : [...envelope_mm]
+  const projected=Object.fromEntries(partsList.map(p=>[p.id,{bounds_mm:profileBounds(built[p.id])}]))
+  const body=Object.fromEntries(partsList.filter(p=>!p.is_protrusion).map(p=>[p.id,projected[p.id]]))
+  const envelope_mm=measuredBounds(projected,Object.keys(built))
+  const body_envelope_mm=Object.keys(body).length?measuredBounds(body,Object.keys(body)):envelope_mm
 
   return {
     schema_version: CONSTRUCTION_GRAPH_SCHEMA,
@@ -140,6 +146,28 @@ function finalizeGenericGraph({
       ...extraMetrics
     }
   }
+}
+
+// Signed distance to the actual outer contour, less the cutter radius.
+export function edgeClearance(profile,[w,h],x,y,r) {
+  if(profile?.type==='polygon'){
+    let inside=false, nearest=Infinity
+    const pts=profile.points_mm
+    for(let i=0;i<pts.length;i++){
+      const [a,b]=pts[i],[c,d]=pts[(i+1)%pts.length]
+      const dx=c-a,dy=d-b,len2=dx*dx+dy*dy
+      if(!len2)continue
+      const t=Math.min(1,Math.max(0,((x-a)*dx+(y-b)*dy)/len2))
+      nearest=Math.min(nearest,Math.hypot(x-a-t*dx,y-b-t*dy))
+      if((b>y)!==(d>y) && x<a+(y-b)*dx/dy)inside=!inside
+    }
+    return (inside?nearest:-nearest)-r
+  }
+  if(profile?.type==='cylinder')return w/2-Math.hypot(x-w/2,y-h/2)-r
+  if(profile?.type!=='box')return null
+  const radius=profile.corner_radius_mm??0
+  const qx=Math.abs(x-w/2)-w/2+radius,qy=Math.abs(y-h/2)-h/2+radius
+  return radius-Math.hypot(Math.max(qx,0),Math.max(qy,0))-Math.min(Math.max(qx,qy),0)-r
 }
 
 const defaults = {
@@ -252,17 +280,20 @@ export function compileDesign(raw = {}) {
     let profile
     if (shape === 'rounded_box') {
       const radius = sp.corner_radius_mm ?? (Math.min(s[0],s[1]) * sp.corner_radius_ratio)
-      if (!(radius > 0 && radius < Math.min(s[0],s[1])/2)) throw new Error('INVALID_CORNER_RADIUS')
+      if (!Number.isFinite(radius) || !(radius > 0 && radius < Math.min(s[0],s[1])/2)) throw new Error('INVALID_CORNER_RADIUS')
       profile = { type: 'box', corner_radius_mm: radius }
     } else if (shape === 'bezier') {
-      if (!Array.isArray(sp.profile?.path)) throw new Error('BEZIER_PATH_REQUIRED')
-      profile = { type: 'bezier', path: sp.profile.path }
+      const path=sp.profile?.path
+      if (!Array.isArray(path)||path.length<7||path.length>64||path.length%3!==1||
+          !path.every(p=>Array.isArray(p)&&p.length===2&&p.every(x=>Number.isFinite(x)&&x>=0&&x<=1))||
+          !path.at(-1).every((x,j)=>x===path[0][j])) throw new Error('BEZIER_PATH_REQUIRED')
+      profile = { type: 'bezier', path }
     } else if (shape === 'cylinder') {
       profile = { type: 'cylinder' }
       if (rawS[0]!==rawS[1] || s[0]!==s[1]) throw Error('CYLINDER_DIAMETERS_MUST_MATCH '+id)
     } else if (shape === 'polygon') {
       const pts = sp.points_mm ?? sp.profile?.points_mm
-      if (!Array.isArray(pts) || pts.length < 3) throw new Error(`INVALID_POLYGON_PART ${id}`)
+      if (!Array.isArray(pts) || pts.length < 3 || pts.length>1024) throw new Error(`INVALID_POLYGON_PART ${id}`)
       if (!pts.every(v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite))) throw Error('INVALID_POLYGON_PART '+id)
       const normPts=pts.map(v=>v.map((x,i)=>r3(x*factors[i])))
       for (const i of [0,1]) {
@@ -293,13 +324,11 @@ export function compileDesign(raw = {}) {
       if (!arr.id || ![rows,cols].every(v => Number.isInteger(v) && v>0) || rows*cols>128 ||
           !Array.isArray(origin_2d) || origin_2d.length!==2 || !origin_2d.every(Number.isFinite) ||
           ![arr.min_web_mm??0,arr.min_margin_mm??0].every(v=>Number.isFinite(v)&&v>=0) ||
-          (rows>1 && pitch_y < diameter_mm + (arr.min_web_mm ?? 0)) ||
-          (cols>1 && pitch_x < diameter_mm + (arr.min_web_mm ?? 0))) throw new Error('INVALID_HOLE_ARRAY')
+          ![pitch_x,pitch_y,diameter_mm].every(Number.isFinite)||diameter_mm<=0||
+          (rows>1 && pitch_y<=0) || (cols>1 && pitch_x<=0)) throw new Error('INVALID_HOLE_ARRAY')
       for (let row=0; row<rows; row++) for (let col=0; col<cols; col++) {
         const x=origin_2d[0]+col*pitch_x, y=origin_2d[1]+row*pitch_y
         if (arr.skip_regions?.some(b=>x>=b.x_min && x<=b.x_max && y>=b.y_min && y<=b.y_max)) continue
-        if (Math.min(x,y,rawS[0]-x,rawS[1]-y)-diameter_mm/2 < (arr.min_margin_mm ?? 0))
-          throw new Error('HOLE_ARRAY_MARGIN')
         const generatedId=`${arr.id}_${row}_${col}`
         arrayLimits.set(generatedId,{margin:arr.min_margin_mm??0,web:arr.min_web_mm??0})
         holes.push({id: generatedId, x,y,diameter: diameter_mm,
@@ -312,8 +341,10 @@ export function compileDesign(raw = {}) {
       const hx=s[0]/rawS[0], hy=s[1]/rawS[1]
       partObj.holes = holes.map((h,i) => {
         const id=String(h.id ?? 'H'+(i+1)), diameter=h.diameter ?? h.d ?? h.diameter_mm
-        const pos=sp.hole_positions?.[id]
-        if (pos) h={...h,x:pos.x,y:pos.y}
+        if (Object.hasOwn(sp.hole_positions??{},id)) {
+          const pos=sp.hole_positions[id]
+          h={...h,x:pos?.x,y:pos?.y}
+        }
         const through=h.through ?? (h.depth == null && h.depth_mm == null)
         const depth=through ? s[2] : r3((h.depth ?? h.depth_mm)*s[2]/rawS[2])
         if (!id || ids.has(id) || ![h.x,h.y,diameter,depth].every(Number.isFinite) || diameter<=0 ||
@@ -325,9 +356,8 @@ export function compileDesign(raw = {}) {
     for(const h of partObj.holes??[]){
       const limits=arrayLimits.get(h.id)
       if(!limits)continue
-      const radius=profile.type==='box'?profile.corner_radius_mm??0:0
-      const qx=Math.abs(h.x-s[0]/2)-s[0]/2+radius,qy=Math.abs(h.y-s[1]/2)-s[1]/2+radius
-      const edge=radius-Math.hypot(Math.max(qx,0),Math.max(qy,0))-Math.min(Math.max(qx,qy),0)-h.diameter/2
+      const edge=edgeClearance(profile,s,h.x,h.y,h.diameter/2)
+      if(edge==null)throw Error('EDGE_MARGIN_UNVERIFIED '+h.id)
       if(edge+0.001<limits.margin)throw Error('HOLE_ARRAY_MARGIN '+h.id)
       if((partObj.holes??[]).some(other=>other.id!==h.id &&
         Math.hypot(h.x-other.x,h.y-other.y)-(h.diameter+other.diameter)/2+0.001<limits.web))

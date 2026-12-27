@@ -3,12 +3,13 @@
 // Supports:
 //   - 3 real Poly Haven CC0 studio IBL environments + GGX BRDF LUT
 //   - Per-part PBR materials (wood, anodized/brushed metal, acoustic grille, matte polymer/silicone, glass, emissive)
-//   - Smooth arbitrary-part explode animation (up to 64 parts)
+//   - Smooth arbitrary-part explode animation
 //   - Exact triangle picking with revision-bound SelectionContext
 //   - 2D Dimension Overlay Canvas (#ov) with overall & body dimensions
 //   - Real GPU/Software WebGL2 diagnostics and p50/p95 frame time telemetry.
 
-const MAX_PARTS = 64
+// Three material arrays share the WebGL 2 fragment uniform budget. Keep IDs global across draws.
+const BATCH_SIZE = 64
 
 const VS = `#version 300 es
 precision highp float;
@@ -19,7 +20,7 @@ in vec3 aBit;
 in vec2 aUV;
 in float aPart;
 uniform mat4 uMvp;
-uniform vec3 uShift[${MAX_PARTS}];
+uniform vec3 uShift[${BATCH_SIZE}];
 out vec3 vPos;
 out vec3 vNor;
 out vec3 vTan;
@@ -28,14 +29,13 @@ out vec3 vWp;
 out vec2 vUV;
 flat out int vPart;
 void main() {
-  int idx = clamp(int(aPart + 0.5), 0, ${MAX_PARTS - 1});
-  vPart = idx;
+  vPart = int(aPart + 0.5);
   vPos = aPos;
   vNor = aNor;
   vTan = aTan;
   vBit = aBit;
   vUV = aUV;
-  vWp = aPos + uShift[idx];
+  vWp = aPos + uShift[vPart % ${BATCH_SIZE}];
   gl_Position = uMvp * vec4(vWp, 1.0);
 }
 `
@@ -53,9 +53,9 @@ flat in int vPart;
 uniform vec3 uEye;
 uniform vec3 uMinB;
 uniform vec3 uMaxB;
-uniform vec4 uColor[${MAX_PARTS}];    // rgb + opacity
-uniform vec4 uPbr[${MAX_PARTS}];      // roughness, metalness, patternType, clearcoat
-uniform vec4 uEmissive[${MAX_PARTS}]; // rgb + intensity
+uniform vec4 uColor[${BATCH_SIZE}];    // rgb + opacity
+uniform vec4 uPbr[${BATCH_SIZE}];      // roughness, metalness, patternType, clearcoat
+uniform vec4 uEmissive[${BATCH_SIZE}]; // rgb + intensity
 uniform sampler2D uWoodTex;
 uniform sampler2D uNormTex;
 uniform sampler2D uRoughTex;
@@ -88,9 +88,10 @@ void main() {
   vec3 T = normalize(vTan);
   vec3 B = normalize(vBit);
 
-  vec4 colInfo = uColor[vPart];
-  vec4 pbr = uPbr[vPart];
-  vec4 emi = uEmissive[vPart];
+  int slot = vPart % ${BATCH_SIZE};
+  vec4 colInfo = uColor[slot];
+  vec4 pbr = uPbr[slot];
+  vec4 emi = uEmissive[slot];
 
   vec3 baseSrgb = colInfo.rgb;
   float rough = clamp(pbr.x, 0.06, 0.96);
@@ -498,6 +499,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
   let cpuPart = new Float32Array(0)
   let minB = [0, 0, 0]
   let maxB = [100, 100, 100]
+  let overallEnvelope = null
   let bodyEnvelope = null
   let currentOffsets = []
   let lastCamMat = null
@@ -513,11 +515,16 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0)
   }
 
-  function setMeshData({ trisByPart, cmfByPart = {}, state = null }) {
-    const entries = Object.entries(trisByPart || {}).slice(0, MAX_PARTS)
+  function setMeshData({ trisByPart, cmfByPart = {}, boundsMm = null, bodyEnvelopeMm = null }) {
+    const entries = Object.entries(trisByPart || {})
     let totalFloats = 0
-    for (const [, arr] of entries) totalFloats += arr.length
-    const totalVerts = Math.floor(totalFloats / 3)
+    for (const [id, arr] of entries) {
+      if (!Array.isArray(arr) || !arr.length || arr.length % 9 || !arr.every(Number.isFinite)) {
+        throw Error(`零件 ${id} 三角网格不完整，请刷新模型`)
+      }
+      totalFloats += arr.length
+    }
+    const totalVerts = totalFloats / 3
 
     const posArr = new Float32Array(totalVerts * 3)
     const norArr = new Float32Array(totalVerts * 3)
@@ -534,8 +541,8 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     entries.forEach(([partId, rawArr], pIdx) => {
       let pMinX = Infinity, pMinY = Infinity, pMinZ = Infinity
       let pMaxX = -Infinity, pMaxY = -Infinity, pMaxZ = -Infinity
-      const len = rawArr.length - (rawArr.length % 9)
-      for (let i = 0; i < len; i += 9) {
+      const firstVertex = vCursor
+      for (let i = 0; i < rawArr.length; i += 9) {
         const ax = rawArr[i], ay = rawArr[i + 1], az = rawArr[i + 2]
         const bx = rawArr[i + 3], by = rawArr[i + 4], bz = rawArr[i + 5]
         const cx = rawArr[i + 6], cy = rawArr[i + 7], cz = rawArr[i + 8]
@@ -589,6 +596,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       partsMeta.push({
         id: partId,
         index: pIdx,
+        firstVertex,
         minB: [pMinX, pMinY, pMinZ],
         maxB: [pMaxX, pMaxY, pMaxZ],
         size: [+(pMaxX - pMinX).toFixed(1), +(pMaxY - pMinY).toFixed(1), +(pMaxZ - pMinZ).toFixed(1)],
@@ -620,8 +628,12 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     vertexCount = vCursor
     cpuPos = posArr
     cpuPart = partArr
-    bodyEnvelope = state?.active_candidate?.compiled_summary?.body_envelope_mm ?? null
-    if (selectedIndex >= partList.length) selectedIndex = -1
+    overallEnvelope = boundsMm ?? maxB.map((v, i) => v - minB[i])
+    bodyEnvelope = bodyEnvelopeMm
+    selectedIndex = -1
+    selectedFeature = null
+    ambiguousFeatures = []
+    lastCamMat = null
 
     gl.bindVertexArray(vao)
     bindAttr('aPos', posArr, 3)
@@ -787,7 +799,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       octx.restore()
     }
 
-    const W = maxB[0] - minB[0], D = maxB[1] - minB[1], H = maxB[2] - minB[2]
+    const [W, D, H] = overallEnvelope
     drawDim(P(minB[0], minB[1], minB[2]), P(maxB[0], minB[1], minB[2]), 0, 1, 36, `W ${fmt(W)}`, true)
     drawDim(P(minB[0], minB[1], minB[2]), P(minB[0], minB[1], maxB[2]), -1, 0, 42, `H ${fmt(H)}`, true)
     drawDim(P(maxB[0], minB[1], minB[2]), P(maxB[0], maxB[1], minB[2]), 0, 1, 32, `D ${fmt(D)}`, true)
@@ -839,10 +851,10 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       gl.bindVertexArray(vao)
       const ul = n => gl.getUniformLocation(prog, n)
 
-      const shiftFlat = new Float32Array(MAX_PARTS * 3)
-      const colorFlat = new Float32Array(MAX_PARTS * 4)
-      const pbrFlat = new Float32Array(MAX_PARTS * 4)
-      const emiFlat = new Float32Array(MAX_PARTS * 4)
+      const shiftFlat = new Float32Array(partList.length * 3)
+      const colorFlat = new Float32Array(partList.length * 4)
+      const pbrFlat = new Float32Array(partList.length * 4)
+      const emiFlat = new Float32Array(partList.length * 4)
       currentOffsets = []
 
       for (let i = 0; i < partList.length; i++) {
@@ -862,10 +874,6 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
         emiFlat[i * 4] = eRgb[0]; emiFlat[i * 4 + 1] = eRgb[1]; emiFlat[i * 4 + 2] = eRgb[2]; emiFlat[i * 4 + 3] = Number(p.cmf?.emissive_intensity ?? 0)
       }
 
-      gl.uniform3fv(ul('uShift[0]'), shiftFlat)
-      gl.uniform4fv(ul('uColor[0]'), colorFlat)
-      gl.uniform4fv(ul('uPbr[0]'), pbrFlat)
-      gl.uniform4fv(ul('uEmissive[0]'), emiFlat)
       gl.uniformMatrix4fv(ul('uMvp'), false, mvp)
       gl.uniform3fv(ul('uEye'), eye)
       gl.uniform3fv(ul('uMinB'), minB)
@@ -881,7 +889,16 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
         gl.bindTexture(gl.TEXTURE_2D, texList[idx])
         gl.uniform1i(ul(name), idx)
       })
-      gl.drawArrays(gl.TRIANGLES, 0, vertexCount)
+      for (let start = 0; start < partList.length; start += BATCH_SIZE) {
+        const end = start + BATCH_SIZE
+        const first = partList[start].firstVertex
+        const last = partList[end]?.firstVertex ?? vertexCount
+        gl.uniform3fv(ul('uShift[0]'), shiftFlat.subarray(start * 3, end * 3))
+        gl.uniform4fv(ul('uColor[0]'), colorFlat.subarray(start * 4, end * 4))
+        gl.uniform4fv(ul('uPbr[0]'), pbrFlat.subarray(start * 4, end * 4))
+        gl.uniform4fv(ul('uEmissive[0]'), emiFlat.subarray(start * 4, end * 4))
+        gl.drawArrays(gl.TRIANGLES, first, last - first)
+      }
       gl.bindVertexArray(null)
     }
 
@@ -1059,7 +1076,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       is_software_renderer: isSoftwareRenderer,
       triangle_count: Math.floor(vertexCount / 3),
       part_count: partList.length,
-      draw_calls_per_frame: vertexCount > 0 ? 2 : 1,
+      draw_calls_per_frame: 1 + Math.ceil(partList.length / BATCH_SIZE),
       frame_time_ms: { p50, p95, samples: sorted.length },
       assets_ready: assetsReady
     }
@@ -1087,8 +1104,14 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     get dimsOn() { return dimsOn },
     get selectedIndex() { return selectedIndex },
     get selectedFeature() { return selectedFeature },
-    get bounds() { return { minB, maxB, size: [+(maxB[0] - minB[0]).toFixed(1), +(maxB[1] - minB[1]).toFixed(1), +(maxB[2] - minB[2]).toFixed(1)] } },
+    get bounds() { return { minB, maxB, size: overallEnvelope } },
     setMeshData,
+    assertRendered(ids) {
+      const expected = new Set(Array.isArray(ids) ? ids : [])
+      if (!expected.size || !lastCamMat || gl.isContextLost() || gl.getError() !== gl.NO_ERROR ||
+          !partList.length || expected.size !== ids.length || expected.size !== partList.length ||
+          partList.some(p => !expected.has(p.id))) throw Error('三维预览不完整，请刷新模型')
+    },
     updateCmfOnly,
     setEnv(i) { envIndex = i; render() },
     setExplode(v) { explode = clamp(v, 0, 1); render() },

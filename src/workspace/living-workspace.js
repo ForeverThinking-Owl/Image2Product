@@ -55,12 +55,10 @@ let currentProjectId = null
 let livingState = null
 let activeCandidateFull = null
 let featuresByPart = {}
-let draftSeq = 0
-let draftDigest = null
 let selectedFeatureCtx = null
 let lastTimingTelemetry = {}
 let revisionHistory = []
-let historyCursor = 0 // 0 = latest HEAD
+let historyCursor = -1 // -1 = no revision selected, 0 = latest HEAD
 let referenceImages = []
 let allMaterials = []
 let currentPanel = ''
@@ -86,10 +84,6 @@ async function apiGet(path) {
 
 async function apiPost(path, payload) {
   if (!['state', 'mesh', 'select-candidate', 'review-limits'].includes(path) && (!viewed || viewed.readOnly)) throw new Error('预览只读，请先返回当前设计')
-  if (path === 'local-edit' || path === 'update-param') {
-    payload.expected_draft_seq ??= draftSeq
-    payload.expected_draft_digest ??= draftDigest
-  }
   const r = await fetch(`./${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -98,6 +92,19 @@ async function apiPost(path, payload) {
   const data = await r.json()
   if (!r.ok || data.ok === false) throw new Error(data.error || `HTTP_${r.status}`)
   return data
+}
+
+async function applyEdit(path, changes) {
+  const source = viewed
+  if (!source || source.readOnly) throw Error('预览只读，请先返回当前设计')
+  try {
+    return await apiPost(path, {
+      ...changes, ...source.stamp, project_id: currentProjectId, candidate_id: source.candidateId
+    })
+  } finally {
+    // Failed edits can also change the pending review without moving the draft.
+    if (source === viewed) await loadProject(currentProjectId, { liveDraft: true })
+  }
 }
 
 function stopMotion() {
@@ -126,6 +133,7 @@ function animateExplode(target) {
 }
 
 function closePanel() {
+  selectedFeatureCtx = null
   $('panel').hidden = true
   currentPanel = ''
   all('.tools button:not(#dimsToggle)').forEach(b => b.classList.remove('on'))
@@ -133,6 +141,7 @@ function closePanel() {
     renderer.setPanelOpen(false)
     renderer.setSelectedIndex(-1)
     updateSelectionChip()
+    renderMaterialSwatches()
     if (renderer.explode > 0.01) animateExplode(0)
   }
 }
@@ -200,6 +209,7 @@ function updateZoomLabel() {
 function renderMaterialSwatches() {
   const box = q('.mat')
   box.innerHTML = ''
+  if (!viewed || viewed.readOnly) return
   const colors = new Set()
   const palette = [], repeats = []
   for (const mat of allMaterials) {
@@ -224,21 +234,21 @@ function renderMaterialSwatches() {
       const t0 = performance.now()
       const selPart = renderer && renderer.selectedIndex >= 0 ? renderer.partList[renderer.selectedIndex] : null
       if (!selPart) return showTip('请先选择要修改的零件',3000)
-      showTip(`正在应用材质 ${mat.name}${selPart ? ` (${selPart.id})` : ''}…`, 4000)
+      const {parts_spec,part_patches}=activeCandidateFull.parameters
+      if(!parts_spec.some(p=>p.id===selPart.id) && !part_patches?.[selPart.id])
+        return showTip('此零件由连接自动生成，请通过宿主 Agent 修改连接定义。',4000)
+      showTip(`正在应用材质 ${mat.name} (${selPart.id})…`,4000)
       try {
-        const res = await apiPost('local-edit', {
-          project_id: currentProjectId,
-          candidate_id: livingState.active_candidate.candidate_id,
+        const res = await applyEdit('local-edit', {
           local_op: {
             op: 'set_appearance',
-            target: selPart ? { part_id: selPart.id } : {},
+            target: { part_id: selPart.id },
             material_id: mat.id,
             color_hex: mat.color_hex,
             finish: mat.finish
           }
         })
-        if (res.ok && res.state) {
-          await loadProject(currentProjectId,{liveDraft:true})
+        if (res.ok) {
           const dt = +(performance.now() - t0).toFixed(1)
           lastTimingTelemetry.last_appearance_ms = dt
           showTip(`已更新外观 · ${mat.name} (${dt} ms)`)
@@ -252,25 +262,35 @@ function renderMaterialSwatches() {
 }
 
 function updateHeader() {
-  const name =
-    activeCandidateFull?.parameters?.display_name ||
-    activeCandidateFull?.label ||
-    'Image2Product'
+  const name = viewed?.name || 'Image2Product'
   $('productName').textContent = name.slice(0, 32)
-  const revRow = revisionHistory[historyCursor]
-  const revNum = revRow ? revRow.revision : (livingState?.current_revision?.revision ?? 0)
-  $('rev').textContent = `R${revNum}`
-  $('undo').disabled = historyCursor >= revisionHistory.length - 1
+  $('rev').textContent = !viewed ? '未预览' : viewed.previewCandidateId ? '候选预览' : viewed.draft ? '草稿' : 'R' + viewed.revision
+  $('undo').disabled = !viewed || historyCursor >= revisionHistory.length - 1
   $('redo').disabled = historyCursor <= 0
-  document.title = `${name} · Image2Product`
+  $('cmd').disabled = $('go').disabled = !viewed || viewed.readOnly
+  $('cmd').placeholder = viewed?.readOnly ? '预览只读，请先返回当前设计' : '记录修改请求，交给宿主 Agent 处理'
+  document.title = name === 'Image2Product' ? name : `${name} · Image2Product`
 }
 
 async function loadProject(projectId, { revisionSha = null, previewCandidateId = null, liveDraft = false } = {}) {
   if (!projectId) return
-  viewed=null
   const epoch = ++loadingEpoch
+  // Never carry a hit or an array index across meshes, even when their IDs match.
   viewed = null
+  selectedFeatureCtx = null
+  pressPt = null
+  livingState = activeCandidateFull = null
+  featuresByPart = {}
+  referenceImages = []
+  revisionHistory = []
+  historyCursor = -1
   currentProjectId = projectId
+  hideMenu()
+  renderer?.setMeshData({})
+  updateSelectionChip()
+  updateHeader()
+  renderMaterialSwatches()
+  if (currentPanel) $('panel').hidden = true
   const stRes = await apiPost('state', { project_id: projectId })
   if (epoch !== loadingEpoch) return
   if (!revisionSha && !previewCandidateId && stRes.pending_limits) {
@@ -279,63 +299,57 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
     const affected=review.affected.map(c=>`${c.id}  ${c.dimensions_mm.join(' × ')} mm ${c.exceeds_limit?'需调整尺寸':''}`)
     const accept=window.confirm(['确认修改尺寸上限？','将作废旧预览，保留已提交版本。',...summary,...affected].join('\n'))
     await apiPost('review-limits',{project_id:projectId,review_id:review.id,accept})
-    return loadProject(projectId)
+    if (epoch === loadingEpoch) return loadProject(projectId)
+    return
   }
   livingState = stRes.state
   activeCandidateFull = stRes.active_candidate_full
-  featuresByPart = stRes.features_by_part || {}
-  draftSeq = Number(stRes.draft_seq ?? 0)
-  draftDigest = stRes.draft_digest ?? null
   revisionHistory = stRes.history || []
   referenceImages = stRes.reference_images || []
   allMaterials = stRes.materials || []
-  if (!revisionSha) historyCursor = 0
-
-  // Re-anchor selected feature after rebuild only while a part is actively selected!
-  if (renderer && renderer.selectedIndex >= 0 && selectedFeatureCtx?.part_id && selectedFeatureCtx?.feature_id) {
-    const refreshed = (featuresByPart[selectedFeatureCtx.part_id]?.features ?? []).find(
-      f => f.feature_id === selectedFeatureCtx.feature_id
-    )
-    if (refreshed) {
-      selectedFeatureCtx = { ...selectedFeatureCtx, feature: refreshed, status: 'RESOLVED' }
-      if (renderer) renderer.setSelectedFeature(selectedFeatureCtx)
-    } else {
-      selectedFeatureCtx = { ...selectedFeatureCtx, feature: null, status: 'UNRESOLVED' }
-      if (renderer) renderer.setSelectedFeature(null)
-    }
-  }
-
-  updateHeader()
-  renderMaterialSwatches()
 
   const head = livingState.current_revision
   const useDraftMesh = !revisionSha && !previewCandidateId && activeCandidateFull &&
-    (liveDraft || activeCandidateFull.status !== 'COMMITTED' || activeCandidateFull.committed_revision_sha256 !== head?.revision_sha256)
+    (liveDraft || activeCandidateFull.last_local_failure?.blocking || activeCandidateFull.status !== 'COMMITTED' || activeCandidateFull.committed_revision_sha256 !== head?.revision_sha256)
+  const candidateId = previewCandidateId || (useDraftMesh && activeCandidateFull.candidate_id)
   const pin = revisionSha || head?.revision_sha256
-  const entry = revisionHistory.find(row => row.sha256 === pin)
-  if (renderer && (livingState.current_revision?.revision > 0 || previewCandidateId || useDraftMesh)) {
-    const meshRes = await apiPost('mesh', {
+  if (renderer && (pin || candidateId)) {
+    const mesh = await apiPost('mesh', {
       project_id: projectId,
-      ...(!useDraftMesh && !previewCandidateId ? { revision_sha256: pin } : {}),
-      ...(previewCandidateId ? { candidate_id: previewCandidateId, preview_candidate: true } : {}),
-      ...(!revisionSha && !previewCandidateId && useDraftMesh ? { candidate_id: livingState.active_candidate.candidate_id, live_draft: true } : {})
+      ...(candidateId ? { candidate_id: candidateId, preview_candidate: !!previewCandidateId, live_draft: !!useDraftMesh }
+                      : { revision_sha256: pin })
     })
     if (epoch !== loadingEpoch) return
-    if (useDraftMesh && (meshRes.candidate_id!==activeCandidateFull.candidate_id ||
-        meshRes.draft_seq!==draftSeq || meshRes.draft_digest!==draftDigest ||
-        meshRes.revision!==(head?.revision??0) || meshRes.revision_sha256!==(head?.revision_sha256??''))) {
-      viewed=null
-      throw Error('草稿已变化，请刷新模型')
+    const sameDraft = mesh.candidate_id === activeCandidateFull?.candidate_id &&
+      mesh.draft_seq === stRes.draft_seq && mesh.draft_digest === stRes.draft_digest
+    if (candidateId ? mesh.candidate_id !== candidateId || mesh.revision !== head.revision ||
+        mesh.revision_sha256 !== (head.revision_sha256 ?? '') || (useDraftMesh && !sameDraft)
+      : mesh.revision_sha256 !== pin) throw Error('设计已变化，请刷新模型')
+    const partIds = Object.keys(mesh.cmf_by_part ?? {})
+    try {
+      renderer.setMeshData({
+        trisByPart: mesh.meshes, cmfByPart: mesh.cmf_by_part,
+        boundsMm: mesh.bounds_mm, bodyEnvelopeMm: mesh.body_envelope_mm
+      })
+      renderer.assertRendered(partIds)
+    } catch (err) {
+      renderer.setMeshData({})
+      throw err
     }
-    viewed = { previewCandidateId, stamp: {expected_revision:meshRes.revision,expected_revision_sha256:meshRes.revision_sha256,expected_draft_seq:meshRes.draft_seq,expected_draft_digest:meshRes.draft_digest}, draft: Boolean(useDraftMesh || previewCandidateId), readOnly: Boolean(previewCandidateId || revisionSha), pin, revision: entry?.revision }
-    if(previewCandidateId) $('productName').textContent=previewCandidateId
-    $('rev').textContent = previewCandidateId ? '候选预览' : viewed.draft ? '草稿' : 'R' + viewed.revision
-    if (meshRes.features_by_part) featuresByPart = meshRes.features_by_part
-    renderer.setMeshData({
-      trisByPart: meshRes.meshes,
-      cmfByPart: meshRes.cmf_by_part || livingState.cmf_by_part || {},
-      state: livingState
-    })
+    featuresByPart = mesh.features_by_part || {}
+    viewed = {
+      previewCandidateId, candidateId: mesh.candidate_id, partIds, pin, revision: mesh.revision,
+      name: previewCandidateId || mesh.display_name || mesh.candidate_id,
+      bodyEnvelope: mesh.body_envelope_mm,
+      draft: !!candidateId, readOnly: !!(previewCandidateId || revisionSha || !sameDraft),
+      stamp: {
+        expected_revision: mesh.revision, expected_revision_sha256: mesh.revision_sha256,
+        expected_draft_seq: mesh.draft_seq, expected_draft_digest: mesh.draft_digest
+      }
+    }
+    if (!candidateId) historyCursor = revisionHistory.findIndex(row => row.sha256 === pin)
+    updateHeader()
+    renderMaterialSwatches()
     updateZoomLabel()
   }
   if (currentPanel) showPanel(currentPanel)
@@ -346,7 +360,10 @@ function makeMenuItem(target, label, fn, ic = null, active = false) {
   b.className = 'item' + (active ? ' on' : '')
   if (ic) b.innerHTML = icon(ic)
   b.append(document.createTextNode(label))
-  b.onclick = () => { hideMenu(); fn() }
+  b.onclick = async () => {
+    hideMenu()
+    try { await fn() } catch (err) { showTip(err.message, 6000) }
+  }
   target.append(b)
   return b
 }
@@ -378,15 +395,23 @@ function showPanel(kind) {
     edit: '参数与工程状态',
     structure: '零件结构与拆解',
     light: '场景光照',
-    ref: '原始参考图'
+    ref: '项目参考图'
   }
   panel.innerHTML = `<h3>${titles[kind]}<button id="closePanel" class="close" aria-label="关闭">${icon('close')}</button></h3><div id="inner"></div>`
   $('closePanel').onclick = closePanel
   const root = $('inner')
 
   if (kind === 'edit') {
-    const dims = renderer ? renderer.bounds.size.join(' × ') + ' mm' : '-'
-    const bodyEnv = activeCandidateFull?.compiled_summary?.body_envelope_mm
+    if (!viewed) {
+      root.textContent = '请先载入三维预览'
+      return
+    }
+    const dims = renderer.bounds.size.join(' × ') + ' mm'
+    const bodyEnv = viewed.bodyEnvelope
+    if (viewed.readOnly) {
+      root.textContent = `${$('rev').textContent} · 只读 · 整体包络 ${dims}`
+      return
+    }
     const comp = livingState?.completion_state?.label || 'In Progress'
     const numericParams = Object.entries(activeCandidateFull?.parameters ?? {})
       .filter(([k,v])=>Number.isFinite(v) && (/_(mm|scale)$/.test(k)))
@@ -395,7 +420,7 @@ function showPanel(kind) {
       <small>整体包络 (W × D × H)</small>
       <p style="font-weight:600;margin-top:2px">${dims}</p>
       ${bodyEnv ? `<small>主体包络 (不含突出件): ${bodyEnv.join(' × ')} mm</small><br>` : ''}
-      <small>状态: ${comp} · R${livingState?.current_revision?.revision ?? 0}</small>
+      <small>状态: ${comp} · ${$('rev').textContent}</small>
       <hr>
       <div id="paramFields"></div>
       <button id="applyParams" class="dark apply-btn">应用并重建几何</button>
@@ -429,12 +454,7 @@ function showPanel(kind) {
         busy = true
         showTip('正在通过 OCCT WASM 重建草稿…', 10000)
         try {
-          await apiPost('update-param', {
-            project_id: currentProjectId,
-            candidate_id: livingState.active_candidate.candidate_id,
-            changes
-          })
-          await loadProject(currentProjectId, { liveDraft: true })
+          await applyEdit('update-param', { changes })
           showTip("已更新草稿，请在导出菜单确认提交")
         } catch (err) {
           showTip(`参数更新失败: ${err.message}`, 4000)
@@ -517,22 +537,22 @@ $('title').onclick = () => openMenu($('title'), m => {
   if (revisionHistory.length) {
     revisionHistory.forEach((r, i) => {
       makeMenuItem(m, `R${r.revision}  ${r.sha256.slice(0, 8)}`, async () => {
-        historyCursor = i
         await loadProject(currentProjectId, { revisionSha: r.sha256 })
         showTip(`查看历史版本 R${r.revision}`)
       }, i === historyCursor ? 'check' : null, i === historyCursor)
     })
   }
   const cands = livingState?.candidates_summary ?? []
-  if (viewed?.readOnly) makeMenuItem(m, '返回当前设计', () => loadProject(currentProjectId))
+  if (!viewed || viewed.readOnly) makeMenuItem(m, '返回当前设计', () => loadProject(currentProjectId))
   if (viewed?.previewCandidateId) {
     const preview=viewed
     const project_id=currentProjectId
     makeMenuItem(m,'选用候选 '+preview.previewCandidateId,async()=>{
       if (viewed!==preview || currentProjectId!==project_id) return
+      renderer.assertRendered(preview.partIds)
       await apiPost('select-candidate',{project_id,candidate_id:preview.previewCandidateId,
         previous_candidate_id:livingState.active_candidate?.candidate_id??null,...preview.stamp})
-      await loadProject(project_id)
+      if (viewed === preview) await loadProject(project_id)
     })
   }
   if (cands.length > 1 || (cands.length && !livingState.active_candidate)) {
@@ -554,38 +574,56 @@ $('title').onclick = () => openMenu($('title'), m => {
 })
 
 // Undo / Redo across real immutable Revision History
-$('undo').onclick = async () => {
-  if (historyCursor < revisionHistory.length - 1) {
-    historyCursor++
-    await loadProject(currentProjectId, { revisionSha: revisionHistory[historyCursor].sha256 })
-    showTip(`查看上一版本 R${revisionHistory[historyCursor].revision}`)
-  }
+function showRevision(index) {
+  const row = revisionHistory[index]
+  if (row) loadProject(currentProjectId, { revisionSha: row.sha256 }).catch(err => showTip(err.message, 6000))
 }
-$('redo').onclick = async () => {
-  if (historyCursor > 0) {
-    historyCursor--
-    await loadProject(currentProjectId, { revisionSha: revisionHistory[historyCursor].sha256 })
-    showTip(`查看版本 R${revisionHistory[historyCursor].revision}`)
-  }
-}
+$('undo').onclick = () => showRevision(historyCursor + 1)
+$('redo').onclick = () => showRevision(historyCursor - 1)
 
 async function confirmDraft() {
+  if (!viewed?.draft || viewed.readOnly) throw Error('请刷新当前草稿')
   const project_id = currentProjectId
-  const candidate_id = livingState.active_candidate.candidate_id
-  if (!viewed?.draft || viewed.readOnly || !viewed.stamp) throw Error('请刷新当前草稿')
-  const stamp=viewed.stamp
-  const preview = await apiPost('preview-draft', { project_id, candidate_id,...stamp })
-  if (stamp!==viewed?.stamp || project_id !== currentProjectId || !viewed?.draft || viewed.readOnly) throw new Error('视图已改变')
+  const { stamp, candidateId: candidate_id, partIds } = viewed
+  renderer.assertRendered(partIds)
+  const failure = activeCandidateFull.last_local_failure
+  if (failure?.blocking) {
+    const target = [failure.target?.part_id, failure.target?.feature_id].filter(Boolean).join(' / ')
+    if (!failure.request_id) throw Error('请先修复失败的修改')
+    if (!window.confirm([`修改失败 · ${failure.op} ${target}`, failure.reason || failure.error,
+      '本次修改未生效。放弃这次失败的修改并继续预览现有草稿？'].join('\n'))) return { ok: false, cancelled: true }
+  }
+  let preview
+  try {
+    preview = await apiPost('preview-draft', {
+      project_id, candidate_id, ...stamp,
+      ...(failure?.blocking ? { discard_failure_request_id: failure.request_id } : {})
+    })
+  } catch (err) {
+    if (stamp === viewed?.stamp) await loadProject(project_id)
+    if (err.message === 'UNRESOLVED_LOCAL_EDIT') throw Error('仍有失败的修改，请修复或重新预览并逐条确认')
+    throw err
+  }
+  if (stamp !== viewed?.stamp || candidate_id !== preview.candidate_id) throw Error('视图已改变')
+  renderer.assertRendered(preview.part_ids)
+  if (!Array.isArray(preview.bounds_mm) || preview.bounds_mm.length !== 3 ||
+      !preview.bounds_mm.every((v, i) => Number.isFinite(v) && Math.abs(v - renderer.bounds.size[i]) <= 1e-5)) {
+    throw Error('预览和 STEP 复核的整体包络不一致，请刷新模型')
+  }
+  if (failure?.blocking) activeCandidateFull.last_local_failure = null
+  const failures = preview.dfm_failures ?? []
   const prompt = ['确认将草稿提交为正式设计版本？', candidate_id,
     preview.bounds_mm.join(' × ') + ' mm', '工程校核 ' + preview.engineering_status,
+    ...(failures.length ? [`警告：${failures.length} 项制造可行性检查（DFM）未通过，请在生产前解决。`,
+      ...failures.slice(0, 5).map(f => `${f.part_id} · ${f.check_id}`)] : []),
     '预览 ' + preview.preview_sha256.slice(0, 12), '仅保存设计，不授权生产。'].join('\n')
   if (!window.confirm(prompt)) {
-    await apiPost('reject-draft',{project_id,candidate_id,decision_id:preview.decision_id,preview_sha256:preview.preview_sha256})
+    await apiPost('reject-draft',{project_id,candidate_id,...stamp,decision_id:preview.decision_id,preview_sha256:preview.preview_sha256})
     return { ok:false,cancelled:true }
   }
   const res = await apiPost('commit-draft', { project_id, candidate_id,...stamp, confirmed: true,
     preview_sha256: preview.preview_sha256, decision_id: preview.decision_id })
-  await loadProject(project_id)
+  if (stamp === viewed?.stamp) await loadProject(project_id)
   return res
 }
 
@@ -612,10 +650,11 @@ $('export').onclick = () => openMenu($('export'), m => {
   m.insertAdjacentHTML('beforeend', '<hr>')
   makeMenuItem(m, '导出当前视图 PNG', () => {
     if (!renderer) return
+    const revision = viewed.revision
     renderer.captureSnapshotCanvas().toBlob(blob => {
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
-      a.download = `image2product-R${viewed.revision}.png`
+      a.download = `image2product-R${revision}.png`
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 5000)
     })
@@ -654,34 +693,40 @@ $('zoom').onclick = () => { if (renderer) { renderer.cam.zoom = 1.0; renderer.re
 $('full').onclick = toggleSolo
 $('exit').onclick = toggleSolo
 
+function selectionVersion() {
+  const stamp = viewed?.stamp
+  return {
+    candidate_id: viewed?.candidateId, draft_seq: stamp?.expected_draft_seq,
+    draft_digest: stamp?.expected_draft_digest, revision: stamp?.expected_revision, revision_sha256: stamp?.expected_revision_sha256
+  }
+}
+
 // Save an annotated request for the host agent.
 $('cmdForm').onsubmit = async e => {
   e.preventDefault()
   const text = $('cmd').value.trim()
-  if (!text || !currentProjectId) return
+  if (!text || !viewed || viewed.readOnly) return
+  const part = renderer.partList[renderer.selectedIndex]
+  const hit = selectedFeatureCtx
+  const ctx = selectionVersion()
+  if (hit && (hit.part_id !== part?.id || !['PART_ONLY', 'RESOLVED'].includes(hit.status) ||
+      Object.keys(ctx).some(k => hit[k] !== ctx[k]) ||
+      (hit.status === 'RESOLVED' && (hit.feature_id !== hit.feature?.feature_id ||
+        !featuresByPart[part.id]?.features?.includes(hit.feature))))) {
+    return showTip('选区不明确或已变化，请重新选择目标')
+  }
+  if (part) ctx.part_id = part.id
+  if (hit) {
+    ctx.feature_id = hit.feature_id
+    ctx.face_frame = hit.face_frame
+    ctx.hit_world_mm = hit.hit_model_mm
+    ctx.hit_normal = hit.hit_normal
+  }
   $('cmd').blur()
-  $('cmd').value = ''
   showTip('正在记录请求…', 3000)
-  const selPart = renderer && renderer.selectedIndex >= 0 ? renderer.partList[renderer.selectedIndex] : null
-  const featureCtx=selectedFeatureCtx?.part_id===selPart?.id?selectedFeatureCtx:null
-  const selCtx = selPart
-    ? {
-        part_id: selPart.id,
-        feature_id: featureCtx?.feature_id ?? null,
-        face_frame: featureCtx?.face_frame ?? null,
-        hit_world_mm: featureCtx?.hit_world_mm ?? null,
-        hit_normal: featureCtx?.hit_normal ?? null,
-        draft_seq: draftSeq,
-        draft_digest: draftDigest,
-        revision_sha256: livingState?.current_revision?.revision_sha256
-      }
-    : null
   try {
-    await apiPost('chat', {
-      project_id: currentProjectId,
-      message: text,
-      selection_context: { ...selCtx, candidate_id: livingState.active_candidate?.candidate_id, draft_seq: draftSeq, draft_digest: draftDigest, revision_sha256: livingState.current_revision?.revision_sha256 }
-    })
+    await apiPost('chat', { project_id: currentProjectId, message: text, selection_context: ctx })
+    if ($('cmd').value.trim() === text) $('cmd').value = ''
     showTip('请求和选区已记录。请在宿主 Agent 中继续处理。', 5000)
   } catch (err) {
     showTip(`记录失败 ${err.message}`, 4500)
@@ -730,44 +775,26 @@ const endPtr = e => {
   if (pointers.size === 0) glc.classList.remove('dragging')
 }
 glc.addEventListener('pointerup', e => {
-  if (pressPt && e.detail < 2 && !document.body.classList.contains('solo') && renderer) {
+  if (pressPt && viewed && e.detail < 2 && !document.body.classList.contains('solo') && renderer) {
     const picked = renderer.pickAt(e.clientX, e.clientY, featuresByPart)
     if (picked) {
       renderer.setSelectedIndex(picked.index)
+      selectedFeatureCtx = {
+        ...selectionVersion(), status: picked.feature_status, part_id: picked.id,
+        feature_id: picked.feature?.feature_id ?? null, global_id: picked.feature?.global_id,
+        feature: picked.feature, face_frame: picked.face_frame,
+        hit_world_mm: picked.hit_world_mm, hit_model_mm: picked.hit_model_mm, hit_normal: picked.hit_normal,
+        css_px: picked.css_px, dpr: picked.dpr, exploded: picked.exploded
+      }
       if (picked.feature_status === 'RESOLVED' && picked.feature) {
-        selectedFeatureCtx = {
-          status: 'RESOLVED',
-          part_id: picked.id,
-          feature_id: picked.feature.feature_id,
-          global_id: picked.feature.global_id,
-          feature: picked.feature,
-          face_frame: picked.face_frame,
-          hit_world_mm: picked.hit_world_mm,
-          hit_normal: picked.hit_normal,
-          css_px: picked.css_px,
-          dpr: picked.dpr,
-          exploded: picked.exploded,
-          draft_seq: draftSeq,
-          revision_sha256: livingState?.current_revision?.revision_sha256
-        }
         renderer.setSelectedFeature(selectedFeatureCtx)
         showTip(`已选中特征 · ${picked.id}::${picked.feature.feature_id} (Ø${picked.feature.diameter_mm} mm · 局部横轴已高亮)`)
       } else if (picked.feature_status === 'AMBIGUOUS') {
-        selectedFeatureCtx = { status: 'AMBIGUOUS', part_id: picked.id, candidates: picked.feature_candidates }
+        selectedFeatureCtx.candidates = picked.feature_candidates
         renderer.setSelectedFeature(null)
         renderer.setAmbiguousFeatures(picked.feature_candidates)
         showTip(`存在多个对称候选特征 (${picked.feature_candidates.map(f => f.feature_id).join(', ')})，请精确点击目标孔`, 4000)
       } else {
-        selectedFeatureCtx = {
-          status: 'PART_ONLY',
-          part_id: picked.id,
-          feature_id: null,
-          face_frame: picked.face_frame,
-          hit_world_mm: picked.hit_world_mm,
-          hit_normal: picked.hit_normal,
-          draft_seq: draftSeq,
-          revision_sha256: livingState?.current_revision?.revision_sha256
-        }
         renderer.setSelectedFeature(null)
         showTip(`已选中零件 · ${picked.id} (${picked.size.join('×')} mm)`)
       }
@@ -811,7 +838,7 @@ window.__I2P_WORKSPACE__ = {
   getState: () => livingState,
   getFeaturesByPart: () => featuresByPart,
   getSelectionContext: () => selectedFeatureCtx,
-  getDraftMeta: () => ({ draft_seq: draftSeq, draft_digest: draftDigest, timing: lastTimingTelemetry }),
+  getDraftMeta: () => ({ ...selectionVersion(), timing: lastTimingTelemetry }),
   projectWorldToClient: (worldPt, partId = null) => renderer ? renderer.projectWorldToClient(worldPt, partId) : null,
   pickAtClient: (x, y) => renderer ? renderer.pickAt(x, y, featuresByPart) : null,
   pickBoxClient: (x0, y0, x1, y1) => renderer ? renderer.pickBox(x0, y0, x1, y1, featuresByPart) : null,
@@ -831,16 +858,7 @@ window.__I2P_WORKSPACE__ = {
   setDims: v => { if (renderer && renderer.dimsOn !== v) toggleDims() },
   selectPart: i => selectPart(i),
   loadProject: (id, opts) => loadProject(id, opts),
-  applyLocalEdit: async (local_op, opts = {}) => {
-    const res = await apiPost('local-edit', {
-      project_id: currentProjectId,
-      candidate_id: livingState?.active_candidate?.candidate_id,
-      local_op,
-      ...opts
-    })
-    if (res.ok) await loadProject(currentProjectId,{liveDraft:true})
-    return res
-  },
+  applyLocalEdit: (local_op, opts = {}) => applyEdit('local-edit', { local_op, ...opts }),
   commitDraft: confirmDraft
 }
 

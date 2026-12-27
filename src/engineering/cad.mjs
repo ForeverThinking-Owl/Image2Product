@@ -6,6 +6,14 @@ export const solidMethods=['profile.design','cad.panel','cad.profile']
 export const hash=x=>createHash('sha256').update(x).digest('hex')
 const xyz=({x,y,z})=>[x,y,z]
 const axes=[[1,0,0],[0,1,0],[0,0,1]]
+// Never infer finished dimensions from a tessellation, which can miss arc extrema.
+export function brepBounds(oc,shape){
+  const box=new oc.Bnd_Box()
+  oc.BRepBndLib.AddOptimal(shape,box,false,false)
+  const result=[box.CornerMin(),box.CornerMax()].flatMap(p=>[p.X(),p.Y(),p.Z()])
+  check(result.every(Number.isFinite),'INVALID_SOLID_BOUNDS')
+  return result
+}
 export function bounds(values){
   const lo=[Infinity,Infinity,Infinity],hi=lo.map(v=>-v)
   check(values.length>0&&values.length%9===0,'INVALID_MESH')
@@ -60,7 +68,7 @@ export async function artifacts(method,input,signal,bored=false){
   const {parts}=machineAssembly(job)
   const {triangles,step,report:members,contacts,fits,collisions,motion_scope,sections}=await inspectSolids(job,{signal})
   const files={'assembly.step':Buffer.from(step),'model.glb':glb(triangles)}
-  const measurements=Object.fromEntries(members.map(p=>[p.id,{bounds_mm:bounds(triangles[p.id]),volume_mm3:p.volume_mm3}]))
+  const measurements=Object.fromEntries(members.map(({id,bounds_mm,volume_mm3})=>[id,{bounds_mm,volume_mm3}]))
   const motions=(job.motions??[]).map(m=>{
     const first=collisions.find(r=>r.id===m.id)
     return {...m,status:first?'COLLISION':'NO_SAMPLED_COLLISION',...(first?{pair:[first.k,first.other],fraction:first.step/m.steps,volume_mm3:first.volume_mm3}:{})}

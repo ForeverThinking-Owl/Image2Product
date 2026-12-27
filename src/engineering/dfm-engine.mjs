@@ -945,7 +945,7 @@ function runInjectionMoldingChecks(ctx) {
       },
       limitations: ['Automatic freeform rib/boss extraction from unlabeled mesh is not claimed; declare parametric rib_specs/boss_specs for exact ratio checks.'],
       source: imParams ? mat.source : processProfile.source,
-      dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs']
+      dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs', 'nominal_wall_mm']
     }))
   } else if (!imParams || !nominalWall) {
     results.push(buildDfmResult({
@@ -965,7 +965,7 @@ function runInjectionMoldingChecks(ctx) {
       limitations: ['Material resin limits or nominal wall thickness missing; cannot evaluate rib/boss ratios.'],
       source: processProfile.source,
       missing_parameters: [!imParams ? 'material_id' : null, !nominalWall ? 'nominal_wall_mm' : null].filter(Boolean),
-      dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs']
+      dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs', 'nominal_wall_mm']
     }))
   } else {
     const violations = []
@@ -1011,7 +1011,7 @@ function runInjectionMoldingChecks(ctx) {
       },
       limitations: ['Empirical ratios mitigate sink marks and short-shots; structural stiffness or screw pull-out strength must be verified separately.'],
       source: mat.source,
-      dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs']
+      dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs', 'nominal_wall_mm']
     }))
   }
 
@@ -1034,7 +1034,7 @@ function runInjectionMoldingChecks(ctx) {
       limitations: ['Missing material shrinkage sensitivity (material_id). Even with material_id, this is an empirical risk heuristic and NOT a packing simulation.'],
       source: processProfile.source,
       missing_parameters: ['material_id'],
-      dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs']
+      dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs', 'nominal_wall_mm', 'cosmetic_class_a']
     }))
   } else {
     const maxSphereRatio = (wallField.max_mm && wallField.nominal_mm) ? r4(wallField.max_mm / wallField.nominal_mm) : 1.0
@@ -1093,7 +1093,7 @@ function runInjectionMoldingChecks(ctx) {
       ],
       source: mat.source,
       hotspots,
-      dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs']
+      dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs', 'nominal_wall_mm', 'cosmetic_class_a']
     }))
   }
 
@@ -1191,7 +1191,7 @@ function runInjectionMoldingChecks(ctx) {
         'NOT VERIFIED: Gate location, weld-line strength, air traps, cooling layout, and warpage CANNOT be verified geometrically and require independent physical moldflow CAE (SIMULATED).'
       ],
       source: processProfile.source,
-      dependency_keys: ['geometry_sha256', 'material_id']
+      dependency_keys: ['geometry_sha256', 'material_id', 'include_cae_candidates']
     }))
   }
 
@@ -1393,7 +1393,7 @@ function runCncMachiningChecks(ctx) {
       limitations: ['Missing material_id; metal vs polymer minimum machinable wall thickness differs significantly.'],
       source: processProfile.source,
       missing_parameters: ['material_id'],
-      dependency_keys: ['geometry_sha256', 'material_id', 'pockets']
+      dependency_keys: ['geometry_sha256', 'material_id', 'pockets', 'min_tool_diameter_mm']
     }))
   } else {
     const maxRatio = cncParams.max_pocket_depth_to_tool_dia ?? 4.0
@@ -1433,7 +1433,7 @@ function runCncMachiningChecks(ctx) {
       },
       limitations: ['High aspect-ratio pockets risk tool deflection and chatter; dynamic stability requires CAM/spindle modal analysis.'],
       source: mat.source,
-      dependency_keys: ['geometry_sha256', 'material_id', 'pockets']
+      dependency_keys: ['geometry_sha256', 'material_id', 'pockets', 'min_tool_diameter_mm']
     }))
   }
 
@@ -1612,7 +1612,7 @@ function runSheetMetalChecks(ctx) {
     },
     limitations: ['Does not simulate full press-brake gooseneck punch and V-die dynamic bend sequence collisions.'],
     source: processProfile.source,
-    dependency_keys: ['geometry_sha256', 'bends', 'flanges']
+    dependency_keys: ['geometry_sha256', 'sheet_thickness_mm', 'bends', 'flanges']
   }))
 
   // --- SM-4: Flat Pattern Unfold Conditions & Bend Allowance ---
@@ -1653,7 +1653,7 @@ function runSheetMetalChecks(ctx) {
     limitations: ['K-factor is nominal empirical baseline; calibrate actual flat blank length via press-brake test bend.'],
     source: smParams ? mat.source : processProfile.source,
     affected_faces: compoundCurvedFaces.map(f => f.face_id),
-    dependency_keys: ['geometry_sha256', 'material_id', 'sheet_thickness_mm', 'bends', 'flanges']
+    dependency_keys: ['geometry_sha256', 'material_id', 'sheet_thickness_mm', 'bends', 'flanges', 'k_factor']
   }))
 
   return results
@@ -2110,7 +2110,8 @@ export function evaluatePartDfm({ partSpec, inspection = null }) {
           product_id: partSpec?.product_id ?? null,
           revision_id: partSpec?.revision_id ?? null,
           part_id: partSpec?.part_id ?? 'UNKNOWN_PART',
-          process_id: partSpec?.process_id ?? 'UNKNOWN',
+          process_id: partSpec?.process_id ?? null,
+          geometry_ref: partSpec?.geometry_ref ?? null,
           status: 'UNKNOWN',
           severity: 'HIGH',
           measured_value: null,
@@ -2150,6 +2151,7 @@ export function evaluatePartDfm({ partSpec, inspection = null }) {
     return summarizePartDfm(partSpec, compatibility, [
       buildDfmResult({
         check_id: `dfm.${processProfile.process_id}.geometry_required`,
+        geometry_ref: partSpec.geometry_ref,
         product_id: partSpec.product_id,
         revision_id: partSpec.revision_id,
         part_id: partSpec.part_id,

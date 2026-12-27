@@ -15,7 +15,6 @@ import { lib as pdfLib, reader as pdfReader, canvas, fontkit } from './pdf-deps.
 import { lettering } from './lettering.mjs'
 import { evaluateCompletionState } from '../design/compile.mjs'
 import { resolveAnyMaterial } from '../engineering/materials.mjs'
-import { resolveCanonicalMaterialRecord } from '../engineering/processes.mjs'
 
 const sha256 = buf => createHash('sha256').update(buf).digest('hex')
 const r2 = v => (Number.isFinite(v) ? +v.toFixed(2) : 0)
@@ -29,7 +28,7 @@ function safeAscii(text) {
     .trim()
 }
 
-export async function auditGeneratedPdf(pdfBytes, expectedTokens = [], expectedBom = []) {
+export async function auditGeneratedPdf(pdfBytes, expectedTokens = [], expectedBom = [], expectedDfm = []) {
   const pjs = await pdfReader()
   const task = pjs.getDocument({ data: new Uint8Array(pdfBytes), useSystemFonts: false, disableFontFace: true, verbosity: 0 })
   const doc = await task.promise
@@ -55,12 +54,17 @@ export async function auditGeneratedPdf(pdfBytes, expectedTokens = [], expectedB
   else if (typeof doc.cleanup === 'function') await doc.cleanup()
 
   const missingTokens = expectedTokens.filter(tok => !extractedText.includes(tok))
-  const actualBom = extractedText.replace(/\s/g, '').match(/BOM\[[^\]]+\]/g) ?? []
-  const bomVerified = JSON.stringify(actualBom.sort()) === JSON.stringify([...expectedBom].sort())
+  const text=extractedText.replace(/\s/g,'')
+  const actualBom=text.match(/BOM\[[^\]]+\]/g)??[]
+  const actualDfm=text.match(/DFM\[[^\]]+\]/g)??[]
+  const match=(actual,expected)=>JSON.stringify(actual.sort())===JSON.stringify([...expected].sort())
+  const bomVerified=match(actualBom,expectedBom)
+  const dfmVerified=match(actualDfm,expectedDfm)
   const blankPages = pagePngHashes.filter(p => p.bytes < 4000)
   return {
     bom_verified: bomVerified, bom_rows: actualBom.length,
-    verified: bomVerified && pageCount >= 4 && missingTokens.length === 0 && blankPages.length === 0,
+    dfm_verified:dfmVerified, dfm_rows:actualDfm.length,
+    verified: bomVerified && dfmVerified && pageCount >= 4 && missingTokens.length === 0 && blankPages.length === 0,
     page_count: pageCount,
     missing_tokens: missingTokens,
     page_renders: pagePngHashes
@@ -105,7 +109,7 @@ export async function exportPdfProductPackage({
     snapshot_id: revSha, state_digest: item.row.files['design/delivery.json'],
     verification_status: {
       active_candidate_geometry: modelSnap.status === 'FAIL' ? 'FAIL' : 'PASS',
-      active_candidate_engineering: checks.some(c => c.status === 'FAIL') ? 'FAIL' :
+      active_candidate_engineering: activeCand.dfm.some(r=>r.result.status==='FAIL') || checks.some(c => c.status === 'FAIL') ? 'FAIL' :
         !checks.length || checks.some(c => !['PASS', 'PASS_WITHIN_ASSUMPTIONS'].includes(c.status)) ? 'INCOMPLETE' : 'PASS_WITHIN_ASSUMPTIONS',
       active_candidate_stale: activeCand.checks_stale,
       evidence_lifecycle: { current_revision_evidence_slots: await listRevisionEvidenceSlots(head, revSha) }
@@ -155,7 +159,10 @@ export async function exportPdfProductPackage({
         // Fallback to ASCII-safe rendering if glyph or width overflows
       }
     }
-    page.drawText(safeAscii(clean).slice(0, 125), { x, y, size, font: useBold ? fontBold : font, color })
+    const face=useBold?fontBold:font
+    const text=safeAscii(clean)
+    const fit=Math.min(size,maxWidthPt/face.widthOfTextAtSize(text,1))
+    page.drawText(text,{x,y,size:fit,font:face,color})
   }
 
   const isoImg = await pdfDoc.embedPng(isoPng)
@@ -192,6 +199,8 @@ export async function exportPdfProductPackage({
   const drawTextLines = async (page, x, startY, lines, { size = 9, leading = 13, color = dark, maxLines = 30 } = {}) => {
     let y = startY
     const fullLines = lines.flatMap(line => {
+      // Keep a complete evidence token together across continuation pages.
+      if(line.startsWith('DFM['))return [line]
       const limit = x > 400 ? 74 : 116
       const chunks = []
       let rest = String(line)
@@ -219,6 +228,7 @@ export async function exportPdfProductPackage({
   const displayName=compiled.display_name
   const completion = state.completion_state
   const dfmRecords = state.dfm_evidence_validity?.records ?? []
+  const dfmLines=dfmRecords.map(r=>`DFM[${r.part_id}|${r.process_id}|${r.check_id}|${r.result.status}|${r.validity}]`)
   const featureMapping = compiled?.feature_mapping ?? activeCand?.parameters?.feature_mapping ?? []
   const hasPage5 = dfmRecords.length > 0 || featureMapping.length > 0
   const totalPages = hasPage5 ? 5 : 4
@@ -329,18 +339,12 @@ export async function exportPdfProductPackage({
   y3 -= 24
   p3.drawText('Materials & CMF Specifications', { x: 36, y: y3, size: 11, font: fontBold, color: accent })
   y3 -= 14
-  const uniqueMats = [...new Set(Object.values(cmfByPart).map(c => c.material_id).filter(Boolean))]
-  const matLines = uniqueMats.map(id => {
-    const m = resolveAnyMaterial(id)
-    const sampleCmf = Object.values(cmfByPart).find(c => c.material_id === id) ?? {}
-    const canon = resolveCanonicalMaterialRecord(id, {
-      surface_treatment: sampleCmf.surface_treatment ?? m.surface_treatment ?? null,
-      coating_thickness_um: sampleCmf.coating_thickness_um ?? m.coating_thickness_um ?? null,
-      appearance_color_hex: sampleCmf.color_hex ?? m.color_hex ?? null
-    })
-    return `- ${m.id}: ${m.name} | alloy=${canon.base_alloy} temper=${canon.temper} | finish=${sampleCmf.finish ?? m.finish} (${canon.surface_treatment}) | color=${sampleCmf.color_hex ?? m.color_hex}`
+  const matLines = ids.map(id => {
+    const m=activeCand.manufacturing_specs[id].canonical_material
+    const cmf=cmfByPart[id]
+    return `- ${id} | ${cmf.material_id} | alloy=${m.base_alloy??'UNKNOWN'} temper=${m.temper} | treatment=${m.surface_treatment??'UNKNOWN'} | coating (um)=${m.coating_thickness_um??'UNKNOWN'} | finish=${cmf.finish??'UNKNOWN'} | color=${cmf.color_hex??'UNKNOWN'}`
   })
-  y3 = await drawTextLines(p3, 36, y3, matLines.length ? matLines : ['- No material specification bound'], { size: 8, leading: 11, maxLines: 8 })
+  y3 = await drawTextLines(p3, 36, y3, matLines, { size: 8, leading: 11, maxLines: 8 })
 
   y3 -= 14
   p3.drawText('Assembly Relationships & Interfaces', { x: 36, y: y3, size: 11, font: fontBold, color: accent })
@@ -413,9 +417,6 @@ export async function exportPdfProductPackage({
     if (dfmRecords.length > 0) {
       p5.drawText('Manufacturing DFM Evidence (Bound to Current Geometry, Material & Process)', { x: 36, y: y5, size: 11, font: fontBold, color: accent })
       y5 -= 15
-      const dfmLines = dfmRecords.map(r =>
-        `- [${r.status ?? r.result?.status ?? 'RECORDED'}/${r.validity}] ${r.part_id} :: ${r.check_id} (${r.process_id ?? 'N/A'})`
-      )
       await drawTextLines(p5, 36, y5, dfmLines, { size: 8, leading: 11.5, maxLines: 22 })
     }
   }
@@ -442,7 +443,7 @@ export async function exportPdfProductPackage({
     `R${revNum}`,
     revSha.slice(0, 24),
     completion.label
-  ], ids.map(id => 'BOM[' + id + '|' + cmfByPart[id].material_id + ']'))
+  ], ids.map(id => 'BOM[' + id + '|' + cmfByPart[id].material_id + ']'), dfmLines)
 
   if(!audit.verified)return {ok:false,tool:'export_pdf_package',error:'PDF_READBACK_FAILED',revision:revNum,revision_sha256:revSha,audit}
   const parent=join(output_dir??join(head.base,'ai-native','packages'),`R${revNum}-${revSha}`)

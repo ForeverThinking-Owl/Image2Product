@@ -58,25 +58,11 @@ function setCached(key, entry) {
 }
 
 export function measuredBounds(measurements, expectedIds) {
-  if (!expectedIds.length || expectedIds.some(id => {
-    const bounds = measurements?.[id]?.bounds_mm
-    return !Array.isArray(bounds) || bounds.length !== 6 || !bounds.every(Number.isFinite)
-  })) throw new Error('INCOMPLETE_PART_MEASUREMENTS')
-  return computeAssemblyBoundsFromMeasurements(measurements,undefined,false)
-}
-
-function computeAssemblyBoundsFromMeasurements(measurements, fallback,round=true) {
-  let minX = Infinity, minY = Infinity, minZ = Infinity
-  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
-  for (const m of Object.values(measurements ?? {})) {
-    const b = m?.bounds_mm
-    if (!Array.isArray(b) || b.length !== 6) continue
-    if (b[0] < minX) minX = b[0]; if (b[1] < minY) minY = b[1]; if (b[2] < minZ) minZ = b[2]
-    if (b[3] > maxX) maxX = b[3]; if (b[4] > maxY) maxY = b[4]; if (b[5] > maxZ) maxZ = b[5]
-  }
-  return Number.isFinite(minX)
-    ? [maxX-minX,maxY-minY,maxZ-minZ].map(v=>round?+v.toFixed(3):v)
-    : fallback
+  const all=Object.values(measurements??{}).map(m=>m?.bounds_mm)
+  if (!expectedIds.length || expectedIds.some(id=>!measurements?.[id]) ||
+      all.some(b=>!Array.isArray(b)||b.length!==6||!b.every(Number.isFinite)||[0,1,2].some(i=>b[i+3]<=b[i])))
+    throw new Error('INCOMPLETE_PART_MEASUREMENTS')
+  return [0,1,2].map(i=>+(Math.max(...all.map(b=>b[i+3]))-Math.min(...all.map(b=>b[i]))).toFixed(8))
 }
 
 export function assertAssemblySupported(graph) {
@@ -118,7 +104,7 @@ export async function buildAssemblyIncremental(compiledGraph, { bypassCache = fa
       invalidated_parts: parts.map(p => p.id),
       triangles_by_part: tris,
       measurements: cad.result.measurements ?? {},
-      bounds_mm: computeAssemblyBoundsFromMeasurements(cad.result.measurements, compiledGraph.envelope_mm),
+      bounds_mm: measuredBounds(cad.result.measurements, compiledGraph.parts_manifest.map(p=>p.id)),
       cad,
       elapsed_ms: +(performance.now() - t0).toFixed(2)
     }

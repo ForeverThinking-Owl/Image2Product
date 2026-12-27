@@ -14,8 +14,7 @@ import { meshes } from '../engineering/mesh.mjs'
 import { compileDesign } from '../design/compile.mjs'
 import { listAllMaterials } from '../engineering/materials.mjs'
 import { dimensionLimits } from '../design/intent.mjs'
-import { listCandidates,saveDraft,saveIntent,loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from '../design/state.mjs'
-import { checkDraftVersion, assertExpectedRevision } from '../design/guards.mjs'
+import { checkDraftVersion,assertExpectedRevision,appendWorkLoopEntry,listCandidates,saveDraft,saveIntent,loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from '../design/state.mjs'
 import { computeDraftDigest, extractAllFeaturesByPart } from '../design/local-edit.mjs'
 import { buildAssemblyIncremental } from '../engineering/part-cache.mjs'
 
@@ -158,11 +157,12 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
       }
 
       if (name === 'mesh') {
-        const head = await readHead(runsRoot, body.project_id)
         // Optional candidate / live draft preview (uses part-level incremental OCCT cache for fast local edits!)
         if (body.candidate_id && (body.preview_candidate || body.live_draft)) {
-          const {cand,rev,sha}=await locked(runsRoot,body.project_id,async h=>({
-            cand:await loadCandidate(h,body.candidate_id),rev:h.doc.revision,sha:h.doc.head??''}))
+          const {cand,rev,sha}=await locked(runsRoot,body.project_id,async h=>{
+            if(body.live_draft && (await loadMeta(h)).active_candidate_id!==body.candidate_id)throw Error('STALE_CANDIDATE')
+            return {cand:await loadCandidate(h,body.candidate_id),rev:h.doc.revision,sha:h.doc.head??''}
+          })
           if (cand) {
             const compiled = compileDesign(cand.parameters)
             const inc = await buildAssemblyIncremental(compiled)
@@ -175,12 +175,14 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
               rebuilt_parts: inc.rebuilt_parts,
               reused_parts: inc.reused_parts,
               rebuild_ms: inc.elapsed_ms,
-              cmf_by_part: compiled.cmf_by_part ?? {},
+              display_name:compiled.display_name,body_envelope_mm:compiled.body_envelope_mm,
+              bounds_mm:inc.bounds_mm,cmf_by_part: compiled.cmf_by_part ?? {},
               features_by_part: extractAllFeaturesByPart(cand, compiled),
               meshes: inc.triangles_by_part
             })
           }
         }
+        const head=await readHead(runsRoot,body.project_id)
         const target = (await readHistory(head)).find(r => r.pin === (body.revision_sha256 ?? head.doc.head))
         if (!target) return send(404, { ok: false, error: 'REVISION_NOT_FOUND' })
         const glbBytes = await bytesAt(target, 'outputs/model.glb')
@@ -188,7 +190,8 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         return send(200, { ok: true, source: 'revision:' + target.row.revision, meshes: meshes(glbBytes),
           candidate_id:frozen?.candidate_id,draft_seq:frozen?.draft_seq,draft_digest:frozen?.draft_digest,
           revision:target.row.revision,revision_sha256:target.pin,
-          cmf_by_part:frozen.cmf,features_by_part:extractAllFeaturesByPart(frozen) })
+          display_name:frozen.declaration.display_name,body_envelope_mm:frozen.declaration.body_envelope_mm,
+          bounds_mm:target.row.observed.dimensions_mm,cmf_by_part:frozen.cmf,features_by_part:extractAllFeaturesByPart(frozen) })
       }
 
       if (name === 'chat') {
@@ -198,13 +201,22 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         await locked(runsRoot, body.project_id, async head => {
           const meta = await loadMeta(head)
           const ctx = body.selection_context ?? {}
-          if ((ctx.revision_sha256 ?? '') !== (head.doc.head ?? '') ||
+          if ((ctx.revision!=null && ctx.revision!==head.doc.revision) ||
+              (ctx.status!=null && !['RESOLVED','PART_ONLY'].includes(ctx.status)) ||
+              (ctx.revision_sha256 ?? '') !== (head.doc.head ?? '') ||
               (ctx.candidate_id ?? null) !== (meta.active_candidate_id ?? null)) throw new Error('STALE_SELECTION')
           if (ctx.candidate_id) {
             const cand = await loadCandidate(head, ctx.candidate_id)
-            if (Number(ctx.draft_seq) !== Number(cand.draft_seq ?? 0) ||
-                (ctx.draft_digest && ctx.draft_digest !== computeDraftDigest(cand))) throw new Error('STALE_SELECTION')
-          }
+            if (ctx.draft_seq!==(cand.draft_seq??0) || ctx.draft_digest!==computeDraftDigest(cand))
+              throw Error('STALE_SELECTION')
+            if(ctx.part_id!=null || ctx.feature_id!=null) {
+              const graph=compileDesign(cand.parameters)
+              if(!Object.hasOwn(graph.cmf_by_part,ctx.part_id))throw Error('STALE_SELECTION')
+              const part=extractAllFeaturesByPart(cand,graph,new Set([ctx.part_id]))[ctx.part_id]
+              if(ctx.feature_id!=null && !part?.features.some(f=>f.feature_id===ctx.feature_id))
+                throw Error('STALE_SELECTION')
+            }
+          } else if(ctx.part_id!=null || ctx.feature_id!=null)throw Error('STALE_SELECTION')
           const item = { request_id, message, selection_context: ctx, created_at: new Date().toISOString() }
           await saveMeta(head, { ...meta, workspace_messages: [...(meta.workspace_messages ?? []), item] })
         })
@@ -224,52 +236,41 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         return send(200, { ok: true, state: await agentRuntime.enrichState(body.project_id) })
       }
 
+      const {expected_revision,expected_revision_sha256}=body
+      const revision={expected_revision,expected_revision_sha256}
+      if (['update-param','local-edit','reject-draft','preview-draft','commit-draft'].includes(name) &&
+          (!Number.isSafeInteger(expected_revision)||typeof expected_revision_sha256!=='string'))throw Error('MESH_VERSION_REQUIRED')
       if (name === 'update-param') {
         const runId = `ws-${randomUUID().slice(0, 6)}`
         const changed=await agentRuntime.callTool('update_parameter', {
           project_id: body.project_id,
           candidate_id: body.candidate_id,
           request_id: `${runId}-u`,
-          changes: body.changes,
+          ...revision,changes: body.changes,
           expected_draft_seq: body.expected_draft_seq,
           expected_draft_digest: body.expected_draft_digest,
           actor: 'workspace_user'
         })
         if (!changed.ok || changed.blocked) return send(409,{...changed,ok:false})
-        const guard={expected_draft_seq:changed.draft_seq,expected_draft_digest:changed.draft_digest}
+        const guard={...revision,expected_draft_seq:changed.draft_seq,expected_draft_digest:changed.draft_digest}
         const built=await agentRuntime.callTool('construct_geometry', { ...guard, project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-g` })
         if (!built.ok || built.geometry?.status!=='PASS') return send(409,{ok:false,error:'GEOMETRY_NOT_VERIFIED'})
         await agentRuntime.callTool('run_engineering_check', { ...guard, project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-e` })
-        return send(200, { ok: true, draft: true, state: await agentRuntime.enrichState(body.project_id) })
+        return send(200,changed)
       }
 
       if (name === 'local-edit') {
-        const t0 = performance.now()
         const resEdit = await agentRuntime.applyLocalEdit({
           project_id: body.project_id,
           candidate_id: body.candidate_id ?? null,
           request_id: body.request_id ?? `wsl-${randomUUID().slice(0, 8)}`,
-          local_op: body.local_op,
+          ...revision,local_op: body.local_op,
           expected_draft_seq: body.expected_draft_seq ?? null,
           expected_draft_digest: body.expected_draft_digest ?? null,
           actor: 'workspace_user',
-          incremental_rebuild: body.incremental_rebuild !== false,
-          auto_commit: false
+          incremental_rebuild: body.incremental_rebuild !== false
         })
-        const {state:st,candidate:candFull,compiled}=await agentRuntime.readProductState(body.project_id)
-        let liveMeshes = null
-        if (resEdit.ok && resEdit.rebuild_required && candFull) {
-          const inc = await buildAssemblyIncremental(compiled)
-          liveMeshes = inc.triangles_by_part
-        }
-        return send(resEdit.ok ? 200 : 409, {
-          ...resEdit,
-          state: st,
-          active_candidate_full: candFull,
-          features_by_part: st.features_by_part,
-          ...(liveMeshes ? { meshes: liveMeshes } : {}),
-          total_roundtrip_ms: +(performance.now() - t0).toFixed(2)
-        })
+        return send(resEdit.ok ? 200 : 409,resEdit)
       }
 
       if (name === 'review-limits') {
@@ -302,7 +303,9 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
 
       if (name === 'reject-draft') {
         await locked(runsRoot,body.project_id,async head=>{
+          assertExpectedRevision(head,expected_revision,expected_revision_sha256)
           const cand=await loadCandidate(head,body.candidate_id)
+          await checkDraftVersion(head,cand,body.expected_draft_seq,body.expected_draft_digest)
           const decisions=await loadDecisions(head)
           const decision=decisions.pending.find(d=>d.status==='OPEN' && d.decision_id===body.decision_id &&
             d.candidate_id===body.candidate_id && d.preview_sha256===body.preview_sha256)
@@ -318,15 +321,23 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
 
       if (name === 'preview-draft' || name === 'commit-draft') {
         const cid=body.candidate_id
-        const {expected_draft_seq,expected_draft_digest,expected_revision,expected_revision_sha256}=body
-        const guard={expected_draft_seq,expected_draft_digest,expected_revision,expected_revision_sha256}
-        if (!Number.isInteger(expected_revision)||typeof expected_revision_sha256!=='string') throw Error('MESH_VERSION_REQUIRED')
+        const {expected_draft_seq,expected_draft_digest}=body
+        const guard={...revision,expected_draft_seq,expected_draft_digest}
         const ask = (tool, extra = {}) => agentRuntime.callTool(tool, { project_id: body.project_id,
           candidate_id: cid, request_id: 'ws-' + randomUUID(), ...guard, ...extra })
         if (name === 'preview-draft') {
           await locked(runsRoot,body.project_id,async h=>{
             assertExpectedRevision(h,expected_revision,expected_revision_sha256)
-            await checkDraftVersion(h,await loadCandidate(h,cid),expected_draft_seq,expected_draft_digest)
+            const candidate=await loadCandidate(h,cid)
+            await checkDraftVersion(h,candidate,expected_draft_seq,expected_draft_digest)
+            if(body.discard_failure_request_id!=null){
+              const failure=candidate.failed_edits?.at(-1)
+              if(!failure || failure.request_id!==body.discard_failure_request_id)throw Error('STALE_FAILURE')
+              candidate.failed_edits.pop()
+              await saveCandidate(h,candidate)
+              await appendWorkLoopEntry(h,{tool:'discard_failed_edit',actor:'workspace_user',candidate_id:cid,failure})
+            }
+            if(candidate.failed_edits?.length)throw Error('UNRESOLVED_LOCAL_EDIT')
           })
           let verified=await ask('run_geometry_check').catch(e=>{
             if(e.message==='CONSTRUCT_GEOMETRY_REQUIRED'||e.code==='ENOENT')return null
@@ -341,7 +352,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           if(!verified.ok)return send(409,{ok:false,error:'GEOMETRY_NOT_VERIFIED'})
           const eng=await ask('run_engineering_check')
           const proposal=await ask('propose_revision')
-          return send(proposal.ok ? 200 : 409, { ...proposal, engineering_status: eng.overall_status,
+          return send(proposal.ok ? 200 : 409, { ...proposal, engineering_status: proposal.dfm_failures?.length ? 'FAIL' : eng.overall_status,
             bounds_mm:verified.bounds_mm,geometry_reused })
         }
         if (!body.decision_id || !body.preview_sha256 || body.confirmed !== true) throw new Error('HUMAN_APPROVAL_REQUIRED')

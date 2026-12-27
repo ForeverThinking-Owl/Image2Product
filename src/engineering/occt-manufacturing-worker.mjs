@@ -6,6 +6,7 @@
 // - BRepAlgoAPI_Cut, BRepAlgoAPI_Section, BRepAdaptor_Surface.
 import { parentPort, workerData } from 'node:worker_threads'
 import { createRequire } from 'node:module'
+import { brepBounds } from './cad.mjs'
 const require = createRequire(import.meta.url)
 
 const enginePath = 'replicad-opencascadejs'
@@ -99,8 +100,7 @@ function getOcHelpers(oc) {
     const positions = []
     const triNormals = []
     const triFaceIds = []
-    let minX = Infinity, minY = Infinity, minZ = Infinity
-    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
+    const bounds_mm=brepBounds(oc,shape)
 
     // Map edge key -> adjacent planar faces for concave internal corner detection (CNC)
     const edgeAdjacency = new Map()
@@ -200,9 +200,6 @@ function getOcHelpers(oc) {
             if (x < fMinX) fMinX = x; if (x > fMaxX) fMaxX = x
             if (y < fMinY) fMinY = y; if (y > fMaxY) fMaxY = y
             if (z < fMinZ) fMinZ = z; if (z > fMaxZ) fMaxZ = z
-            if (x < minX) minX = x; if (x > maxX) maxX = x
-            if (y < minY) minY = y; if (y > maxY) maxY = y
-            if (z < minZ) minZ = z; if (z > maxZ) maxZ = z
           }
           const e1 = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]]
           const e2 = [pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]]
@@ -357,16 +354,12 @@ function getOcHelpers(oc) {
       is_closed: isClosed,
       volume_mm3: r4(volume_mm3),
       area_mm2: r4(area_mm2),
-      bounds_mm: Number.isFinite(minX)
-        ? [r4(minX), r4(minY), r4(minZ), r4(maxX), r4(maxY), r4(maxZ)]
-        : null,
-      bbox_mm: Number.isFinite(minX)
-        ? {
-            min: [r4(minX), r4(minY), r4(minZ)],
-            max: [r4(maxX), r4(maxY), r4(maxZ)],
-            size: [r4(maxX - minX), r4(maxY - minY), r4(maxZ - minZ)]
-          }
-        : null,
+      bounds_mm,
+      bbox_mm: {
+        min: bounds_mm.slice(0,3).map(r4),
+        max: bounds_mm.slice(3).map(r4),
+        size: [0,1,2].map(i=>r4(bounds_mm[i+3]-bounds_mm[i]))
+      },
       face_count: faces.length,
       faces,
       sharp_concave_edges: sharpConcaveEdges,

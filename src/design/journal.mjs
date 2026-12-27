@@ -9,6 +9,7 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {read,readHead,readHistory,directory,writeNew} from './store.mjs'
 import {requireValue as check} from '../engineering/dimensions.mjs'
 import {execute} from '../engineering/execute.mjs'
+import {measuredBounds} from '../engineering/part-cache.mjs'
 import {artifacts,hash} from '../engineering/cad.mjs'
 
 // No local paths, attachments, transcripts or credentials in nested open records.
@@ -90,8 +91,7 @@ async function derive(rows,a,signal){
   const status=blockers.length?'FAIL':'GEOMETRY_CHECKED'
   const diff={parts:[...new Set([...Object.keys(prior?.parts??{}),...Object.keys(parts)])]
     .filter(id=>digest(prior?.parts[id]??null)!==digest(parts[id]??null))}
-  const limits=Object.values(result.measurements).map(p=>p.bounds_mm)
-  const dimensions_mm=[0,1,2].map(i=>Math.max(...limits.map(b=>b[i+3]))-Math.min(...limits.map(b=>b[i])))
+  const dimensions_mm=measuredBounds(result.measurements,Object.keys(parts))
   const data={method,inputs,implementation,parts,dimensions_mm,operations,measurements:result.measurements,
     interfaces:result.report.interfaces,blockers,status}
   files['design/model.json']=encode(data)
@@ -99,9 +99,6 @@ async function derive(rows,a,signal){
   files['outputs/model.glb']=cad['model.glb']
   files['outputs/geometry.json']=encode(result)
   return {data,files,diff}
-}
-export async function mutate(root,a,signal,options){
-  return locked(root,a.project_id,head=>mutateLocked(root,head,a,signal,options))
 }
 export async function mutateLocked(root,head,a,signal,{preview=false,previewHash,captureDelivery,approval}={}){
   check(safe(a.request_id)&&a.rebuild&&captureDelivery&&(preview||previewHash),'PREVIEW_REQUIRED')
@@ -114,10 +111,12 @@ export async function mutateLocked(root,head,a,signal,{preview=false,previewHash
   const {files,data,diff}=await derive(rows,a,signal)
   // Capture under the same project lock as derive and publish. Bind preview to
   // manufacturing metadata as well as geometry, even for color-only edits.
-  const delivery=await captureDelivery(head,data)
+  const delivery=await captureDelivery(head,data,rows[0],hash(files['outputs/assembly.step']))
   files['design/delivery.json']=encode(delivery)
   const pin=digest({request:a,data,delivery})
-  if(preview)return {ok:data.status!=='FAIL',error:data.status==='FAIL'?'GEOMETRY_FAILED':undefined,preview_sha256:pin,changes:diff,blockers:data.blockers,status:data.status}
+  if(preview)return {ok:data.status!=='FAIL',error:data.status==='FAIL'?'GEOMETRY_FAILED':undefined,preview_sha256:pin,
+    changes:diff,blockers:data.blockers,status:data.status,part_ids:Object.keys(data.parts),
+    dfm_failures:delivery.dfm.filter(r=>r.result.status==='FAIL').map(({part_id,check_id})=>({part_id,check_id}))}
   check(approval?.approved===true&&approval.actor==='workspace_user','HUMAN_APPROVAL_REQUIRED')
   check(previewHash===pin,'PREVIEW_CHANGED')
   check(data.status!=='FAIL','GEOMETRY_FAILED')

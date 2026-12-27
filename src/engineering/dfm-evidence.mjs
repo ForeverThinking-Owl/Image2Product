@@ -1,17 +1,10 @@
-// Independent Per-Check DFM Evidence Store & Selective Invalidation Engine (M1).
-// Strict architectural rules:
-// - NO single linear global DFM state machine.
-// - Each check result is stored independently per (part_id, check_id) bound to
-//   product_id, revision_id, geometry_ref, material_id, process_id, and check method.
-// - When geometry or material/process inputs change, ONLY checks whose declared
-//   dependency_keys changed become STALE; unaffected checks remain VALID!
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveCanonicalMaterialRecord } from './processes.mjs'
 
 export const DFM_EVIDENCE_SCHEMA = 'i2p-dfm-evidence-slot/1.0'
-export const DFM_METHOD_VERSION = 'dfm-engine/1.1'
+export const DFM_METHOD_VERSION = 'dfm-engine/1.2'
 
 function canonicalStringify(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value)
@@ -21,6 +14,28 @@ function canonicalStringify(value) {
 }
 
 const hashVal = v => createHash('sha256').update(canonicalStringify(v ?? null)).digest('hex').slice(0, 16)
+
+export function dfmInputFingerprint(spec) {
+  const { appearance_color_hex, ...material } = spec.canonical_material ?? {}
+  return createHash('sha256').update(canonicalStringify([DFM_METHOD_VERSION, {...spec, canonical_material: material}])).digest('hex')
+}
+
+// Derive open risks from current evidence. A rerun, study or candidate switch
+// must never leave a second, independent queue of decisions to reconcile.
+export function dfmRiskDecisions(records) {
+  const decisions = new Map()
+  for (const r of records) {
+    if (r.validity !== 'VALID' || r.result?.status !== 'FAIL' || r.revision_id?.startsWith('study:')) continue
+    const { part_id, process_id, revision_id, input_fingerprint } = r
+    if (!decisions.has(input_fingerprint)) decisions.set(input_fingerprint, {
+      decision_id: 'DEC_DFM_' + input_fingerprint, kind: 'DFM_RISK_MITIGATION_APPROVAL',
+      status: 'OPEN', part_id, process_id, revision_id, input_fingerprint,
+      check_ids: [], created_at: r.recorded_at
+    })
+    decisions.get(input_fingerprint).check_ids.push(r.check_id)
+  }
+  return [...decisions.values()]
+}
 
 /**
  * Extract channel-decomposed input fingerprints for a PartManufacturingSpec so each DFM
@@ -35,7 +50,7 @@ export function buildPartInputChannels(partSpec) {
   // appearance-only color edits do NOT falsely invalidate mechanical/CNC DFM evidence,
   // while base alloy, temper, and coating thickness changes DO invalidate affected checks.
   const engineeringMaterialKey = cm
-    ? `${cm.base_alloy ?? partSpec?.material_id ?? ''}|temper:${cm.temper ?? 'UNKNOWN'}|coat_um:${cm.coating_thickness_um ?? 'UNKNOWN'}`
+    ? canonicalStringify([cm.base_alloy, cm.temper, cm.surface_treatment, cm.coating_thickness_um])
     : (partSpec?.material_id ?? null)
   return {
     geometry_sha256: partSpec?.geometry_ref ?? null,
@@ -43,21 +58,25 @@ export function buildPartInputChannels(partSpec) {
     raw_material_id: partSpec?.material_id ?? null,
     base_alloy: cm?.base_alloy ?? null,
     temper: cm?.temper ?? 'UNKNOWN',
-    surface_treatment: cm?.surface_treatment ?? 'NONE',
-    coating_thickness_um: cm?.coating_thickness_um ?? 0,
+    surface_treatment: cm?.surface_treatment ?? null,
+    coating_thickness_um: cm?.coating_thickness_um ?? null,
     dfm_method_version: DFM_METHOD_VERSION,
     process_id: partSpec?.process_id ?? null,
     pull_direction: hashVal(mc.pull_direction ?? null),
     build_direction: hashVal(mc.build_direction ?? null),
     extrusion_axis: hashVal(mc.extrusion_axis ?? null),
     surface_texture_class: mc.surface_texture_class ?? null,
-    texture_depth_mm: mc.texture_depth_mm ?? 0,
+    texture_depth_mm: mc.texture_depth_mm ?? null,
+    nominal_wall_mm: mc.nominal_wall_mm ?? null,
+    cosmetic_class_a: Boolean(mc.cosmetic_class_a),
+    include_cae_candidates: Boolean(mc.include_cae_candidates),
     rib_specs: hashVal(mc.rib_specs ?? []),
     boss_specs: hashVal(mc.boss_specs ?? []),
     setup_directions: hashVal(mc.setup_directions ?? [[0, 0, 1]]),
     min_tool_diameter_mm: mc.min_tool_diameter_mm ?? null,
     pockets: hashVal(mc.pockets ?? []),
     sheet_thickness_mm: mc.sheet_thickness_mm ?? null,
+    k_factor: mc.k_factor ?? null,
     bends: hashVal(mc.bends ?? []),
     flanges: hashVal(mc.flanges ?? []),
     holes_near_bends: hashVal(mc.holes_near_bends ?? []),
@@ -88,7 +107,7 @@ async function atomicWriteJson(file, data) {
 /**
  * Persist every DFM check result independently under .image2product/ai-native/dfm-evidence/.
  */
-export async function savePartDfmEvidence(baseDir, partSpec, dfmReport, inputFingerprint=null) {
+export async function savePartDfmEvidence(baseDir, partSpec, dfmReport, inputFingerprint=dfmInputFingerprint(partSpec)) {
   const {checks,...summary}=dfmReport
   const dir = dfmEvidenceDir(baseDir)
   await mkdir(dir, { recursive: true })
@@ -96,9 +115,9 @@ export async function savePartDfmEvidence(baseDir, partSpec, dfmReport, inputFin
   const saved = []
   const recordedAt = new Date().toISOString()
 
-  for (const check of dfmReport.checks ?? []) {
-    const depKeys = check.dependency_keys?.length ? check.dependency_keys : ['geometry_sha256', 'material_id', 'process_id']
-    const boundInputs = {}
+  for (const check of checks) {
+    const depKeys = check.dependency_keys
+    const boundInputs = { dfm_method_version: DFM_METHOD_VERSION }
     for (const key of depKeys) boundInputs[key] = channels[key] ?? null
     const record = {
       schema: DFM_EVIDENCE_SCHEMA,
@@ -106,6 +125,7 @@ export async function savePartDfmEvidence(baseDir, partSpec, dfmReport, inputFin
       input_fingerprint:inputFingerprint,
       report_summary:summary,
       report_size:checks.length,
+      report_index:saved.length,
       evidence_ref: check.evidence_ref,
       product_id: check.product_id,
       revision_id: check.revision_id,
@@ -146,7 +166,15 @@ export async function loadAllDfmEvidence(baseDir) {
       // ignore corrupted partial file
     }
   }
-  return [...records.values()]
+  // Conditional checks can disappear. Supersede their old slots only once
+  // the replacement report is complete, without deleting the evidence.
+  const reports = Object.groupBy(records.values(), r =>
+    JSON.stringify([r.product_id,r.revision_id,r.part_id,r.process_id]))
+  return Object.values(reports).flatMap(rows => {
+    const latest = rows.reduce((a,b) => a.recorded_at > b.recorded_at ? a : b)
+    const current = rows.filter(r => r.input_fingerprint === latest.input_fingerprint)
+    return current.length === latest.report_size ? current : rows
+  })
 }
 
 /**
@@ -174,7 +202,7 @@ export function evaluateSelectiveEvidenceValidity(records, currentPartSpecsById)
     }
     if (rec.result?.geometry_ref!==currentSpec.geometry_ref) changedKeys.push('geometry_ref')
 
-    for (const key of rec.dependency_keys ?? []) {
+    for (const key of ['dfm_method_version', ...(rec.dependency_keys ?? [])]) {
       const beforeVal = rec.bound_inputs?.[key] ?? null
       const afterVal = currentChannels[key] ?? null
       if (canonicalStringify(beforeVal) !== canonicalStringify(afterVal)) {

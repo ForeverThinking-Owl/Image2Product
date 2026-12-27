@@ -559,10 +559,6 @@ export const MANUFACTURING_PROCESS_PROFILES = Object.freeze({
 })
 
 /**
- * Resolve a material_id (or catalog alias like ABS_MATTE_CHARCOAL, AL_6061_ANODIZED, METSA_BIRCH_18)
- * to its processability catalog entry. Returns null if unknown (NEVER fabricates defaults).
- */
-/**
  * Canonical traceable material/temper/treatment/appearance record.
  * Strictly prevents appearance/finish IDs (e.g. AL_6061_ANODIZED_DARK_GREY) from silently
  * fabricating heat-treatment temper claims (e.g. T6): temper stays UNKNOWN unless explicitly
@@ -578,10 +574,8 @@ export function resolveCanonicalMaterialRecord(materialId, {
   const key = typeof materialId === 'string' ? materialId.trim() : ''
   const dfmEntry = resolveMaterialProcessability(key)
 
-  const resolvedTemper = temper?.trim().toUpperCase() || 'UNKNOWN'
-  const temperEvidence = temper ? 'DECLARED' : 'UNKNOWN'
-  const resolvedTreatment = surface_treatment
-  const resolvedCoatingUm = coating_thickness_um
+  const declaredTemper = dfmEntry?.material_id === key ? dfmEntry.explicit_temper : null
+  const resolvedTemper = temper?.trim().toUpperCase() || declaredTemper || 'UNKNOWN'
   const baseAlloy = dfmEntry?.family ?? (key || 'UNKNOWN')
 
   const requiresTemperForRef = Boolean(dfmEntry?.explicit_temper) && resolvedTemper === 'UNKNOWN'
@@ -589,10 +583,10 @@ export function resolveCanonicalMaterialRecord(materialId, {
     material_id: key || null,
     base_alloy: baseAlloy,
     temper: resolvedTemper,
-    temper_evidence: temperEvidence,
-    surface_treatment: resolvedTreatment,
-    coating_thickness_um: resolvedCoatingUm,
-    affects_interface_tolerance: resolvedCoatingUm==null ? null : resolvedCoatingUm>0,
+    temper_evidence: resolvedTemper === 'UNKNOWN' ? 'UNKNOWN' : 'DECLARED',
+    surface_treatment,
+    coating_thickness_um,
+    affects_interface_tolerance: coating_thickness_um == null ? null : coating_thickness_um > 0,
     appearance_color_hex: appearance_color_hex ?? null,
     process_id,
     dfm_catalog_ref: dfmEntry?.material_id ?? null,
@@ -639,19 +633,15 @@ export function createPartManufacturingSpec({
   dimensional_constraints = {},
   manufacturing_constraints = {},
   functional_role = null,
-  temper = null,
-  surface_treatment = null,
-  coating_thickness_um = null,
-  appearance_color_hex = null
+  canonical_material: prior,
+  ...materialFields
 } = {}) {
   if (!part_id || typeof part_id !== 'string') {
     throw new Error('PART_ID_REQUIRED')
   }
   const canonical_material = resolveCanonicalMaterialRecord(material_id, {
-    temper,
-    surface_treatment,
-    coating_thickness_um,
-    appearance_color_hex,
+    ...(prior?.material_id === material_id ? prior : {}),
+    ...materialFields,
     process_id
   })
   return {

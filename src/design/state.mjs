@@ -1,5 +1,4 @@
-import { dimensionLimits } from './intent.mjs'
-import { extractPartManufacturingSpecs } from './compile.mjs'
+import { compileDesign, extractPartManufacturingSpecs } from './compile.mjs'
 // Derived Product Working State (LivingProductState) backed by immutable DesignRevision
 // records (store.mjs / journal.mjs) plus non-invasive exploration sidecar (.image2product/ai-native/).
 import { advanceDraft,computeDraftDigest,validatePins } from './local-edit.mjs'
@@ -9,7 +8,7 @@ import { join } from 'node:path'
 import { readHistory } from './store.mjs'
 import { describe, locked, digest, bytesAt } from './journal.mjs'
 import {
-  extractConfirmedRequirements,
+  dimensionLimits, extractConfirmedRequirements,
   extractProposedParameters,
   extractUnknowns,
   nowIso,
@@ -87,6 +86,22 @@ export async function loadCandidate(head, candidateId) {
   return data
 }
 
+// Called inside the project write lock, after replay detection.
+export async function checkDraftVersion(head, candidate, seq, digest) {
+  if (!Number.isSafeInteger(seq) || !digest) throw Error('DRAFT_VERSION_REQUIRED')
+  if ((await loadMeta(head)).active_candidate_id !== candidate.candidate_id) throw new Error('STALE_CANDIDATE')
+  if (seq!==(candidate.draft_seq??0) || digest!==computeDraftDigest(candidate))
+    throw Error('STALE_DRAFT_CONFLICT')
+}
+export function assertExpectedRevision(head, expected_revision, expected_revision_sha256) {
+  if (expected_revision !== undefined && expected_revision !== head.doc.revision) {
+    throw new Error(`STALE_REVISION expected=${expected_revision} actual=${head.doc.revision}`)
+  }
+  if (expected_revision_sha256 !== undefined && expected_revision_sha256 !== (head.doc.head ?? '')) {
+    throw new Error('STALE_REVISION_SHA256')
+  }
+}
+
 export async function saveDraft(head,candidate,{invalidateGeometry=false,invalidateEngineering=true}={}){
   if (invalidateGeometry) candidate.geometry_check=null
   if (invalidateEngineering) {
@@ -146,7 +161,6 @@ export async function reconcileCommit(head,item,candidate,decisions) {
     candidate.committed_revision=row.revision
     candidate.committed_revision_sha256=pin
     candidate.pending_proposal=null
-    candidate.last_local_failure=null
     candidate.updated_at=nowIso()
     await saveCandidate(head,candidate)
   }
@@ -257,8 +271,16 @@ export async function listRevisionEvidenceSlots(head, revisionSha) {
  *   3. Structured ProductIntent, decisions, visual interface state, and recent workloop entries.
  * Never mutates HEAD or treats temporary exploration as an official DesignRevision.
  */
-export async function deriveLivingProductState(runsRoot, projectId) {
+export async function deriveLivingProductState(runsRoot, projectId, args={}) {
   return locked(runsRoot, projectId, async head => {
+    assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
+    if (args.detail_level==='local_compact') {
+      const [meta,intent]=await Promise.all([loadMeta(head),loadIntent(head)])
+      const candidate=meta.active_candidate_id ? await loadCandidate(head,meta.active_candidate_id) : null
+      return {candidate,state:{product_id:projectId,
+        current_revision:{revision:head.doc.revision,revision_sha256:head.doc.head},
+        workspace_messages:meta.workspace_messages,confirmed_requirements:extractConfirmedRequirements(intent)}}
+    }
     const history = await readHistory(head)
     const formal = await describe(head, false, history)
     const currentRevSha = head.doc.head
@@ -286,6 +308,15 @@ export async function deriveLivingProductState(runsRoot, projectId) {
       candidates.find(c => c.candidate_id === meta.active_candidate_id) ??
       null
 
+    if(activeCandidate){
+      activeCandidate.last_local_failure=activeCandidate.failed_edits?.at(-1)??null
+      const geometry=activeCandidate.geometry_check
+      if(geometry?.bounds_mm) {
+        const violation=validatePins(activeCandidate,{envelope_mm:geometry.bounds_mm})
+        if(violation)activeCandidate.geometry_check={...geometry,status:'FAIL',violation}
+        activeCandidate.compiled_summary.envelope_mm=geometry.bounds_mm
+      }
+    }
     const confirmed_requirements = extractConfirmedRequirements(intent)
     const proposed_parameters = extractProposedParameters(intent, activeCandidate)
     const unknowns = extractUnknowns(intent)
@@ -390,7 +421,7 @@ export async function deriveLivingProductState(runsRoot, projectId) {
       production_release: 'NONE'
     }
 
-    const pending_decisions = (decisions.pending ?? []).filter(d => d.status === 'OPEN' &&
+    const pending_decisions = (decisions.pending ?? []).filter(d => d.status === 'OPEN' && d.kind!=='DFM_RISK_MITIGATION_APPROVAL' &&
       (d.kind!=='COMMIT_REVISION_APPROVAL' || candidates.some(c=>c.candidate_id===d.candidate_id &&
         c.pending_proposal?.preview_sha256===d.preview_sha256 && c.pending_proposal?.expected_revision===currentRevNum)))
 
@@ -413,7 +444,9 @@ export async function deriveLivingProductState(runsRoot, projectId) {
             base_revision: activeCandidate.base_revision,
             base_revision_sha256: activeCandidate.base_revision_sha256,
             checks_stale: Boolean(activeCandidate.checks_stale),
-            pending_preview_sha256: activeCandidate.pending_proposal?.preview_sha256 ?? null,
+            pending_preview_sha256: activeCandidate.pending_proposal?.expected_revision===currentRevNum
+              ? activeCandidate.pending_proposal.preview_sha256 : null,
+            last_local_failure: activeCandidate.last_local_failure,
             dimension_limits:activeCandidate.dimension_limits,
             pinned_parameters:activeCandidate.pinned_parameters,
             draft_seq: activeCandidate.draft_seq ?? 0,
@@ -448,10 +481,7 @@ export async function deriveLivingProductState(runsRoot, projectId) {
     }
 
     const state_digest = createHash('sha256').update(JSON.stringify(core)).digest('hex')
-    const committed = history[0] && activeCandidate?.status==='COMMITTED' && activeCandidate.committed_revision_sha256===currentRevSha
-    const frozen = committed ? JSON.parse(await bytesAt(history[0],'design/delivery.json')) : null
-    const report = committed ? JSON.parse(await bytesAt(history[0],'outputs/geometry.json')) : null
-    return { candidate: activeCandidate, frozen, report, pendingLimits:meta.pending_limits?.review, history, state:{
+    return { candidate: activeCandidate, pendingLimits:meta.pending_limits?.review, history, state:{
       ...core,
       dfm_evidence_records: dfmEvidenceRecords,
       snapshot_id: `lp-${state_digest.slice(0, 16)}`,
@@ -467,12 +497,45 @@ export async function deriveLivingProductState(runsRoot, projectId) {
   })
 }
 
+// Approval binds the design, even when a new preview temporarily changes its status.
+// Post-commit checks belong to that exact revision. Never rewrite its delivery snapshot.
+export async function manufacturingSnapshot(projectId,candidate,graph,item,evidence) {
+  const approval=item?.row.approval
+  const sameRevision=approval && approval.candidate_id===candidate?.candidate_id &&
+    approval.draft_seq===(candidate.draft_seq??0) && approval.draft_digest===computeDraftDigest(candidate)
+  const revision_id=sameRevision?item.pin:'cand:'+candidate?.candidate_id
+  const frozen=sameRevision?JSON.parse(await bytesAt(item,'design/delivery.json')):null
+  const specs=frozen?.manufacturing_specs ?? (graph ? extractPartManufacturingSpecs(graph,{
+    product_id:projectId,revision_id,geometry_ref:candidate.geometry_check?.step_sha256??null,
+    part_overrides:candidate.part_manufacturing_overrides??{}
+  }).parts : {})
+  if(frozen){
+    const geometry=JSON.parse(await bytesAt(item,'outputs/geometry.json'))
+    for(const [i,member] of geometry.report.members.entries()){
+      const spec=specs[member.id]
+      spec.revision_id=revision_id
+      spec.geometry_ref=item.row.files['outputs/assembly.step']+':solid'+i
+    }
+  }
+  const records=evidence.filter(r=>r.product_id===projectId && r.revision_id===revision_id)
+  const validity=evaluateSelectiveEvidenceValidity(records,specs)
+  for(const rec of frozen?.dfm??[]){
+    if(validity.records.some(r=>r.validity==='VALID' && r.part_id===rec.part_id &&
+        r.process_id===rec.process_id && r.check_id===rec.check_id))continue
+    validity.records.push(rec)
+    validity.total++
+    validity.valid_count++
+    validity.valid_check_ids.push(rec.part_id+':'+rec.check_id)
+  }
+  return {specs,validity,cmf:frozen?.cmf??graph?.cmf_by_part??{}}
+}
+
 // Only immutable, relevant facts may cross the preview/commit boundary.
 // Session timestamps, mutable status and pending approvals must not affect it.
 export function captureDelivery(candidateId, authorization, preview) {
-  return async (head, model) => {
+  return async (head, model, item, stepSha) => {
     const c = await loadCandidate(head, candidateId)
-    const { compileDesign } = await import('./compile.mjs')
+    if(c.failed_edits?.length) throw Error('UNRESOLVED_LOCAL_EDIT')
     const graph = compileDesign(c.parameters)
     const { assertAssemblySupported } = await import('../engineering/part-cache.mjs')
     assertAssemblySupported(graph)
@@ -491,13 +554,13 @@ export function captureDelivery(candidateId, authorization, preview) {
     const limits=dimensionLimits(intent)
     const violation=validatePins({...c,dimension_limits:limits},{envelope_mm:model.dimensions_mm})
     if (violation) throw Error(violation.error+' '+violation.key)
-    const specs=extractPartManufacturingSpecs(graph,{product_id:head.doc.project_id,
-      revision_id:'cand:'+candidateId,geometry_ref:c.geometry_check?.step_sha256??null,
-      part_overrides:c.part_manufacturing_overrides??{}}).parts
-    const records=(await loadAllDfmEvidence(head.base)).filter(r=>r.revision_id==='cand:'+candidateId &&
-      r.result?.geometry_ref && r.result.geometry_ref===c.geometry_check?.step_sha256)
-    const dfm=evaluateSelectiveEvidenceValidity(records,specs).records
-      .filter(r=>r.validity==='VALID' && r.material_id===specs[r.part_id]?.material_id).sort((a,b)=>a.check_id.localeCompare(b.check_id))
+    if(c.geometry_check?.step_sha256 && c.geometry_check.step_sha256!==stepSha)throw Error('STEP_HASH_MISMATCH')
+    const {specs,validity}=await manufacturingSnapshot(head.doc.project_id,c,graph,item,await loadAllDfmEvidence(head.base))
+    const dfm=validity.records.filter(r=>r.validity==='VALID' && r.material_id===specs[r.part_id]?.material_id &&
+      r.process_id===specs[r.part_id].process_id && r.result.geometry_ref?.split(':')[0]===stepSha)
+      .sort((a,b)=>a.part_id.localeCompare(b.part_id)||a.check_id.localeCompare(b.check_id))
+    const missing=validity.records.find(r=>r.validity==='VALID' && r.result.status==='FAIL' && !dfm.includes(r))
+    if(missing)throw Error('DFM_RECHECK_REQUIRED '+missing.part_id)
     return {
       draft_seq:c.draft_seq??0,draft_digest:computeDraftDigest(c),
       candidate_id: candidateId,

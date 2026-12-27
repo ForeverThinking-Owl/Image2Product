@@ -570,6 +570,14 @@ try {
   assert.ok(valAfterMat.stale_check_ids.includes('IM_SHELL_GOOD:dfm.im.wall_thickness'), 'Wall thickness must become STALE after material change')
   assert.ok(valAfterMat.stale_check_ids.includes('IM_SHELL_GOOD:dfm.im.sink_mark_risk'), 'Sink mark risk must become STALE after material change')
   assert.ok(valAfterMat.stale_check_ids.includes('IM_SHELL_GOOD:dfm.im.rib_boss_geometry'), 'Rib/boss ratio must become STALE after material change')
+  const changedWall = evaluateSelectiveEvidenceValidity(loadedEv, {
+    IM_SHELL_GOOD:{...imGoodSpec, manufacturing_constraints:{...imGoodSpec.manufacturing_constraints,nominal_wall_mm:1.2}}
+  })
+  assert.ok(changedWall.stale_check_ids.includes('IM_SHELL_GOOD:dfm.im.rib_boss_geometry'))
+  assert.ok(changedWall.stale_check_ids.includes('IM_SHELL_GOOD:dfm.im.sink_mark_risk'))
+  const noAdvisory = {...imGoodSpec,manufacturing_constraints:{...imGoodSpec.manufacturing_constraints,include_cae_candidates:false}}
+  await savePartDfmEvidence(evDir,noAdvisory,evaluatePartDfm({partSpec:noAdvisory,inspection:imGoodInsp}))
+  assert.equal((await loadAllDfmEvidence(evDir)).length,loadedEv.length - 1)
 
   // Multi-part independence: modify PART_A geometry while PART_B stays untouched -> PART_B remains 100% VALID!
   const partBSpec = createPartManufacturingSpec({
@@ -581,7 +589,17 @@ try {
     geometry_ref: cncGoodInsp.geometry_sha256,
     manufacturing_constraints: { setup_directions: [[0, 0, 1], [0, 0, -1]] }
   })
-  await savePartDfmEvidence(evDir, partBSpec, evaluatePartDfm({partSpec:partBSpec,inspection:cncGoodInsp}))
+  assert.equal(partBSpec.canonical_material.temper, 'T6')
+  const coated = createPartManufacturingSpec({...partBSpec,material_id:'AL_6061_ANODIZED',coating_thickness_um:15})
+  assert.equal(coated.canonical_material.temper, 'UNKNOWN')
+  assert.deepEqual(createPartManufacturingSpec(coated),coated)
+  assert.equal(createPartManufacturingSpec({...coated,material_id:'ABS'}).canonical_material.coating_thickness_um,null)
+  const partBRecords = await savePartDfmEvidence(evDir, partBSpec, evaluatePartDfm({partSpec:partBSpec,inspection:cncGoodInsp}))
+  const changedTool = evaluateSelectiveEvidenceValidity(partBRecords, {
+    CNC_BRACKET_B: {...partBSpec,manufacturing_constraints:{...partBSpec.manufacturing_constraints,min_tool_diameter_mm:2}}
+  })
+  assert.ok(changedTool.stale_check_ids.includes('CNC_BRACKET_B:dfm.cnc.deep_pocket_slender_feature'))
+  assert.ok(changedTool.valid_check_ids.includes('CNC_BRACKET_B:dfm.cnc.tool_accessibility'))
   const loadedMulti = await loadAllDfmEvidence(evDir)
   const valMulti = evaluateSelectiveEvidenceValidity(loadedMulti, {
     IM_SHELL_GOOD: { ...imGoodSpec, geometry_ref: 'new-geom-sha-after-edit' },
@@ -621,64 +639,72 @@ assert.equal(caps.product_domain_profiles,undefined)
   const rev1=(await response.json()).commit
   assert.equal(rev1.revision, 1)
 
-  // Step 3-6: Run deterministic DFM on an injection-molded enclosure shell WITH side undercut + 0 deg draft -> detects FAIL, explains risk, proposes fix, opens human confirmation DecisionRequest!
-  const dfmBefore = await agentRuntime.callTool('run_engineering_check', {
-    project_id: spId,
-    candidate_id: 'opt-1',
-    request_id: 'm1-dfm-before',
-    scope: 'dfm',
-    part_id: 'test_plate',
-    process_id: 'injection_molding',
-    material_id: 'ABS',
-    pull_direction: [0, 0, 1],
-    geometry_spec: {
-      base: { type: 'box', origin: [0, 0, 0], size: [80, 60, 30] },
-      shell: { wall_mm: 2.0, open_face_normal: [0, 0, -1] },
-      cuts: [{ type: 'box', origin: [70, 22, 10], size: [15, 16, 8] }]
-    }
+  const target = {project_id:spId, candidate_id:'opt-1', part_id:'test_plate'}
+  const check = (request_id, options={}) => agentRuntime.callTool('run_engineering_check', {
+    ...target, request_id, scope:'dfm', ...options
   })
-  assert.equal(dfmBefore.ok, true)
-  assert.equal(dfmBefore.dfm_report.overall_status, 'FAIL')
-  assert.ok(dfmBefore.risk_summary.blocker_count >= 2)
-assert.ok(dfmBefore.risk_summary.risk_explanations.length >= 2)
-  assert.ok(dfmBefore.decision_id, 'Blocking DFM risk must open a human confirmation DecisionRequest')
-
-  // Step 7-10: After human confirms design change (add 2 deg draft + move side opening to parting line),
-  // rerun deterministic DFM -> before/after comparison shows resolved risks & PASS!
-  const dfmAfter = await agentRuntime.callTool('run_engineering_check', {
-    project_id: spId,
-    candidate_id: 'opt-1',
-    request_id: 'm1-dfm-after',
-    scope: 'dfm',
-    part_id: 'test_plate',
-    process_id: 'injection_molding',
-    material_id: 'ABS',
-    pull_direction: [0, 0, 1],
-    geometry_spec: {
-      base: { type: 'box', origin: [0, 0, 0], size: [80, 60, 30] },
-      draft: { angle_deg: 2.0, pull_direction: [0, 0, 1], neutral_z: 0 },
-      shell: { wall_mm: 2.0, open_face_normal: [0, 0, -1] }
-    }
+  const risks = state => state.pending_decisions.filter(d => d.kind === 'DFM_RISK_MITIGATION_APPROVAL')
+  const shell = {
+    base: { type: 'box', origin: [0, 0, 0], size: [80, 60, 30] },
+    shell: { wall_mm: 2.0, open_face_normal: [0, 0, -1] }
+  }
+  const badShell = {...shell, cuts:[{type:'box',origin:[70,22,10],size:[15,16,8]}]}
+  const study = (request_id, geometry_spec) => check(request_id, {
+    process_id:'injection_molding', material_id:'ABS', pull_direction:[0,0,1], geometry_spec
   })
-  assert.equal(dfmAfter.dfm_report.overall_status, 'PASS')
-  assert.ok(dfmAfter.before_after_comparison.resolved_risks.some(r => r.check_id === 'dfm.im.undercut'))
-  assert.ok(dfmAfter.before_after_comparison.resolved_risks.some(r => r.check_id === 'dfm.im.draft_angle'))
-  assert.deepEqual(dfmAfter.before_after_comparison.new_risks, [])
+  const before = await study('m1-before', badShell)
+  assert.equal(before.dfm_report.overall_status, 'FAIL')
+  assert.ok(before.risk_summary.blocker_count >= 2)
+  assert.ok(before.risk_summary.risk_explanations.length >= 2)
+  assert.equal(before.decision_id, null)
+  const after = await study('m1-after', {...shell, draft:{angle_deg:2, pull_direction:[0,0,1], neutral_z:0}})
+  assert.equal(after.dfm_report.overall_status, 'PASS')
+  assert.ok(after.before_after_comparison.resolved_risks.some(r => r.check_id === 'dfm.im.undercut'))
+  assert.ok(after.before_after_comparison.resolved_risks.some(r => r.check_id === 'dfm.im.draft_angle'))
+  assert.deepEqual(after.before_after_comparison.new_risks, [])
+  const again = await study('m1-again', badShell)
+  assert.equal(again.before_after_comparison.before_overall, 'PASS')
+  assert.equal(again.before_after_comparison.after_overall, 'FAIL')
+  assert.ok(again.before_after_comparison.regressed_checks.some(r => r.check_id === 'dfm.im.undercut'))
+  const original = await agentRuntime.enrichState(spId)
+  assert.ok(original.independent_study_records.some(r => r.part_id === 'test_plate'))
+  assert.equal(original.dfm_evidence_validity.total, 0)
+  assert.deepEqual(risks(original), [])
+  const unknown = await check('m1-no-process')
+  assert.equal(unknown.dfm_report.overall_status, 'UNKNOWN')
+  assert.equal((await agentRuntime.enrichState(spId)).dfm_evidence_validity.stale_count, 0)
 
-  // Now change ONLY material ABS -> PP via assign_material and run only_stale=true -> ONLY material-dependent checks re-execute!
+  // A declared CNC failure must survive state reads, cache hits and hypothetical tool changes.
+  const constraints = {pockets:[{width_mm:10,depth_mm:7}], min_tool_diameter_mm:1}
   await agentRuntime.callTool('assign_material', {
-    project_id: spId,
-    candidate_id: 'opt-1',
-    request_id: 'm1-mat-pp',expected_draft_seq:stamp.draft_seq,expected_draft_digest:stamp.draft_digest,
-    part_id: 'test_plate',
-    material_id: 'PP',
-    process_id: 'injection_molding'
+    ...target, request_id:'m1-mat', expected_draft_seq:stamp.draft_seq, expected_draft_digest:stamp.draft_digest,
+    material_id:'AL_6061_T6', process_id:'cnc_machining', manufacturing_constraints:constraints
   })
-  const stateAfterMat = await agentRuntime.callTool('get_product_state', { project_id: spId })
-  // Study results stay available for comparison but never certify the live part.
-  assert.ok(stateAfterMat.state.independent_study_records.some(r=>r.part_id==='test_plate'))
-  assert.ok(!stateAfterMat.state.dfm_evidence_validity.valid_check_ids.includes('test_plate:dfm.im.undercut'))
-  assert.ok(!stateAfterMat.state.part_manufacturing_specs.test_plate.revision_id.startsWith('study:'))
+  await agentRuntime.callTool('construct_geometry', {project_id:spId,candidate_id:'opt-1',request_id:'m1-sp-g2'})
+  const {dfm} = await check('m1-live', {scope:'all'})
+  const pocket = 'dfm.cnc.deep_pocket_slender_feature'
+  assert.equal(byId(dfm.dfm_report, pocket).status, 'FAIL')
+  assert.equal(dfm.independent_study, false)
+  assert.ok(dfm.decision_id)
+  const cached = await check('m1-cached', {only_stale:true, manufacturing_constraints:constraints})
+  assert.deepEqual(cached.dfm_report, dfm.dfm_report)
+  assert.equal(cached.saved_evidence_count, 0)
+  assert.deepEqual(cached.selective_invalidation.reexecuted_check_ids, [])
+  assert.equal(cached.decision_id, dfm.decision_id)
+  const alternative = await check('m1-alt', {manufacturing_constraints:{min_tool_diameter_mm:8}})
+  assert.equal(alternative.independent_study, true)
+  assert.equal(byId(alternative.dfm_report, pocket).status, 'PASS')
+  const active = await agentRuntime.enrichState(spId)
+  assert.deepEqual(active.part_manufacturing_specs.test_plate, dfm.part_spec)
+  assert.equal(active.dfm_evidence_validity.stale_count, 0)
+  assert.equal(active.dfm_evidence_validity.valid_count, dfm.dfm_report.checks.length)
+  assert.equal(active.dfm_evidence_validity.records.find(r=>r.check_id===pocket).result.status, 'FAIL')
+  assert.deepEqual(risks(active).map(d=>d.decision_id), [dfm.decision_id])
+  await agentRuntime.callTool('create_candidate', {
+    project_id:spId, candidate_id:'opt-2', request_id:'m1-other', label:'Independent plate',
+    parameters:{parts_spec:[{id:'test_plate',size_mm:[60,40,8],shape:'box',material_id:'ABS'}]}
+  })
+  assert.deepEqual(risks(await agentRuntime.enrichState(spId)), [])
 
   console.log(JSON.stringify({
     ok: true,
@@ -692,7 +718,7 @@ assert.ok(dfmBefore.risk_summary.risk_explanations.length >= 2)
       additive_manufacturing: ['good_45deg_chamfer', 'overhang_90deg_fail_and_reorient', 'thin_wall_0_4_fail'],
       aluminum_extrusion: ['good_constant_u_channel', 'variable_section_wall_jump_tongue_fail'],
       selective_invalidation: ['material_only_invalidation', 'multi_part_isolation'],
-      ai_native_closed_loop: ['detect_explain_propose_decision_fix_compare_selective_rerun']
+      ai_native_closed_loop: ['study_regression', 'cache_consistency', 'tool_override_isolation', 'risk_isolation']
     }
   }, null, 2))
 } finally {
