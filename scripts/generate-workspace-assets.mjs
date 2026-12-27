@@ -130,7 +130,7 @@ function generateWoodPbrMaps(size = 512) {
   writeFileSync(join(OUT_DIR, 'wood-rough.jpg'), roughCanvas.toBuffer('image/jpeg', 90))
 }
 
-// Analytical GGX split-sum BRDF integration LUT (Karis 2013, RGB32F layout for makeFloatTex)
+// Analytical GGX split-sum BRDF integration LUT (Karis 2013, RG32F layout for makeFloatTex)
 function radicalInverseVdC(bits) {
   bits = ((bits << 16) | (bits >>> 16)) >>> 0
   bits = (((bits & 0x55555555) << 1) | ((bits & 0xaaaaaaaa) >>> 1)) >>> 0
@@ -146,7 +146,7 @@ function geometrySchlickGGX(nDotV, roughness) {
 }
 
 function generateBrdfLut(size = 32) {
-  const out = new Float32Array(size * size * 3)
+  const out = new Float32Array(size * size * 2)
   const SAMPLES = 128
   for (let y = 0; y < size; y++) {
     const rough = Math.max(0.02, (y + 0.5) / size)
@@ -176,10 +176,9 @@ function generateBrdfLut(size = 32) {
           bias += fc * gVis
         }
       }
-      const idx = (y * size + x) * 3
+      const idx = (y * size + x) * 2
       out[idx] = scale / SAMPLES
       out[idx + 1] = bias / SAMPLES
-      out[idx + 2] = 0
     }
   }
   writeFileSync(join(OUT_DIR, 'ibl-brdf.f32'), Buffer.from(out.buffer))

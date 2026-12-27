@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Agent-Agnostic CLI for Image2Product Phase 2: install, upgrade, diagnose, uninstall, hosts, mcp, workspace, version.
+import { realpathSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import {
@@ -95,13 +96,15 @@ export async function runCli(argv = process.argv.slice(2)) {
     const coreRuntime = await createRuntime({ probe: true, env: process.env })
     const agentRuntime = createProductAgentRuntime({ coreRuntime, runsRoot: coreRuntime.paths.runs })
     const started = await startLivingWorkspaceServer({ agentRuntime, runsRoot: coreRuntime.paths.runs })
-    console.log(JSON.stringify({ ok: true, workspace_url: started.url, project_id: values.project ?? null }))
+    const url = new URL(started.url)
+    if (values.project) url.searchParams.set('project', values.project)
+    console.log(JSON.stringify({ ok: true, workspace_url: url.href, project_id: values.project ?? null }))
     return
   }
   throw new Error(`UNKNOWN_COMMAND ${cmd}`)
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   try {
     await runCli()
   } catch (err) {

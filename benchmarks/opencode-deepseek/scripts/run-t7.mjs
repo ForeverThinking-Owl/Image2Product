@@ -8,6 +8,7 @@
 // - Hard constraints evaluated FIRST; any violation rejects the candidate regardless of visual gain.
 // - Strict cumulative budget cap ($0.25) reserved BEFORE every live API call; API key never logged.
 // - Terse stderr progress logging while preserving structured JSON output.
+import { execFileSync as gitOutput } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -17,11 +18,12 @@ import { buildAssemblyIncremental, clearPartGeometryCache } from '../../../packa
 import { renderMeshProjectionPng } from '../../../packages/ai-native/pdf-package.mjs'
 import { evaluateVisualAgainstReference, decideRefinementAcceptance } from './lib/visual-metrics.mjs'
 
-const OUT_DIR = resolve('test-results/opencode-deepseek/v4-t7-t9-2026-12-26/t7-controlled')
+const V4_DIR = resolve(process.env.I2P_V4_RESULTS || 'test-results/release')
+const OUT_DIR = join(V4_DIR, 't7-controlled')
 const IMG_DIR = join(OUT_DIR, 'images')
-const REF_PHOTO_SRC = resolve(homedir(), 'Desktop/I2PTEMP/T6-01.jpg')
-const CLONED_T6A_CAND = resolve('test-results/opencode-deepseek/v4-t7-t9-2026-12-26/cloned-t6a-home/Workspace/Projects/aabbbfd221debc21ae0d0e936b1065bf/.image2product/ai-native/candidates/cand-a.json')
-const API_KEY_PATH = resolve(homedir(), 'Desktop/deepseek-apikey.txt')
+const REF_PHOTO_SRC = resolve(process.env.I2P_T7_REFERENCE || join(OUT_DIR, 'reference.jpg'))
+const CLONED_T6A_CAND = resolve(process.env.I2P_T7_CANDIDATE || join(V4_DIR, 'cloned-t6a-home/Workspace/Projects/aabbbfd221debc21ae0d0e936b1065bf/.image2product/ai-native/candidates/cand-a.json'))
+const API_KEY_PATH = resolve(process.env.I2P_T7_KEY_FILE || join(homedir(), '.config/image2product/deepseek.key'))
 
 const HARD_BUDGET_USD = 0.25
 const FLASH_INPUT_PER_M = 0.07
@@ -418,6 +420,7 @@ async function main() {
   }
 
   const summary = {
+    source_revision: gitOutput('git', ['rev-parse','HEAD'], { encoding:'utf8' }).trim(),
     schema: 'i2p-t7-controlled-experiment/1.0',
     timestamp: new Date().toISOString(),
     sample_disclosure: {

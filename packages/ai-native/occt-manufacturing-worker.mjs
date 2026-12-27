@@ -360,6 +360,9 @@ function getOcHelpers(oc) {
       is_closed: isClosed,
       volume_mm3: r4(volume_mm3),
       area_mm2: r4(area_mm2),
+      bounds_mm: Number.isFinite(minX)
+        ? [r4(minX), r4(minY), r4(minZ), r4(maxX), r4(maxY), r4(maxZ)]
+        : null,
       bbox_mm: Number.isFinite(minX)
         ? {
             min: [r4(minX), r4(minY), r4(minZ)],

@@ -1,3 +1,4 @@
+import { captureDelivery } from './state.mjs'
 // Unified Main Product Agent Runtime (Phase 2):
 // Wraps Phase 1 tools (preserving stepped_6_bay_bookcase 100%) and adds:
 // - Real multimodal intake (single/multi image, sketch, NL, pluggable vision providers)
@@ -13,7 +14,7 @@ import { observe, meshes } from '../../skills/image2product/scripts/native/obser
 import { artifacts as buildCadArtifacts } from '../../skills/image2product/scripts/native/cad.mjs'
 import { evaluateProfiles } from '../../skills/image2product/scripts/native/profile-assembly.mjs'
 import { compute, implemented } from '../../skills/image2product/scripts/native/dispatch.mjs'
-import { createProductAgentTools, AUTONOMY_POLICY } from './tools.mjs'
+import { createProductAgentTools, AUTONOMY_POLICY, checkDraftVersion } from './tools.mjs'
 import { createGenerativeConstructionLoop } from './loop.mjs'
 import {
   compileProductGraph,
@@ -77,6 +78,8 @@ import {
   extractAllFeaturesByPart
 } from './local-edit.mjs'
 import {
+  assertAssemblySupported,
+  measuredBounds,
   buildAssemblyIncremental,
   checkIncrementalPairwiseBounds
 } from './part-cache.mjs'
@@ -149,7 +152,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
     const completion = evaluateCompletionState(base)
     const activeCand = base.active_candidate
     let cmfByPart = {}
-    let productType = activeCand?.construction_family ?? base.user_intent?.fields?.product_type?.value ?? 'stepped_6_bay_bookcase'
+    let productType = activeCand?.construction_family ?? base.user_intent?.fields?.product_type?.value ?? null
     let partManufacturing = { domain_id: null, parts: {} }
     try {
       const fullCand = await locked(runsRoot, projectId, async head =>
@@ -224,7 +227,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
       registry: visionRegistry
     })
 
-    const resolvedType = normalizeProductType(product_type) || mm.inferred_product_type || 'stepped_6_bay_bookcase'
+    const resolvedType = normalizeProductType(product_type) || mm.inferred_product_type || null
 
     await locked(runsRoot, project_id, async head => {
       await saveIntent(head, mm.intent)
@@ -296,6 +299,8 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
       ok: true,
       tool: 'ingest_multimodal_intent',
       product_type: resolvedType,
+      needs_clarification: !resolvedType,
+      question: resolvedType ? null : 'Which product should be modeled? Supply a product type or visual observations.',
       vision_provider: mm.vision_provider,
       vision_inference_executed: mm.vision_inference_executed,
       vision_status: mm.vision_status,
@@ -384,13 +389,14 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
       return checkOrRecordIdempotency(head, 'construct_geometry', request_id, { project_id, candidate_id }, async () => {
         const candidate = await loadCandidate(head, candidate_id)
         const compiled = compileProductGraph(candidate.construction_family, candidate.parameters)
+        assertAssemblySupported(compiled)
         const cad = await buildCadArtifacts('profile.design', compiled.inputs, null, false)
         const stepSha = sha256(cad.files['assembly.step'])
         const glbSha = sha256(cad.files['model.glb'])
         const parsedMeshes = meshes(cad.files['model.glb'])
         const triangleCount = Object.values(parsedMeshes).reduce((acc, arr) => acc + arr.length / 9, 0)
         const geomSummary = {
-          status: cad.result.report.collisions.length ? 'FAIL' : 'PASS',
+          status: cad.result.report.collisions.length || cad.result.failed_connections?.length ? 'FAIL' : 'PASS',
           method: 'profile.design',
           engine: cad.result.report.engine,
           step_solids: cad.result.report.step_solids,
@@ -398,7 +404,9 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
           step_sha256: stepSha,
           glb_sha256: glbSha,
           triangle_count: triangleCount,
-          bounds_mm: compiled.envelope_mm,
+          bounds_mm: measuredBounds(cad.result.measurements, Object.keys(compiled.inputs.parts)),
+          declared_bounds_mm: compiled.envelope_mm,
+          bounds_source: 'occt_mesh',
           design_sha256: cad.result.design_sha256 ?? null,
           blockers: [],
           verified_at: nowIso()
@@ -435,8 +443,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
     expected_draft_digest = null,
     actor = 'user',
     incremental_rebuild = true,
-    bypass_cache = false,
-    auto_commit = false
+    bypass_cache = false
   }) {
     const t0 = performance.now()
     const stateBefore = await enrichState(project_id)
@@ -450,6 +457,8 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
         request_id,
         { project_id, candidate_id: targetCandId, local_op, expected_draft_seq, expected_draft_digest },
         async () => {
+          const meta = await loadMeta(head)
+          if (meta.active_candidate_id && meta.active_candidate_id !== targetCandId) throw new Error('STALE_CANDIDATE')
           const cand = await loadCandidate(head, targetCandId)
           const applied = applyLocalEditOnCandidate(cand, local_op, {
             expected_draft_seq,
@@ -498,7 +507,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
             const compiled = compileProductGraph(nextCand.construction_family, nextCand.parameters)
             try {
               const inc = await buildAssemblyIncremental(compiled, { bypassCache: bypass_cache })
-              const pairwise = checkIncrementalPairwiseBounds(inc.measurements, inc.rebuilt_parts)
+              const pairwise = checkIncrementalPairwiseBounds(inc.measurements, inc.rebuilt_parts, Object.keys(compiled.inputs.parts))
               rebuildInfo = {
                 mode: inc.mode,
                 rebuilt_parts: inc.rebuilt_parts,
@@ -510,7 +519,10 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
               }
               nextCand.geometry_check = {
                 ...(nextCand.geometry_check ?? {}),
-                status: pairwise.overlap_count > 0 ? 'FAIL' : 'PASS',
+                status: 'INCOMPLETE',
+                scope: 'AABB_PREVIEW_ONLY',
+                step_sha256: null, glb_sha256: null,
+                pairwise_status: pairwise.status,
                 bounds_mm: inc.bounds_mm,
                 incremental_mode: inc.mode,
                 rebuilt_parts: inc.rebuilt_parts,
@@ -575,23 +587,6 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
       )
     })
 
-    if (res.ok && auto_commit) {
-      const prop = await proposeMultiIndustryRevision({
-        project_id,
-        candidate_id: targetCandId,
-        request_id: `${request_id}-pr`
-      })
-      if (prop.ok) {
-        const committed = await commitMultiIndustryRevision({
-          project_id,
-          candidate_id: targetCandId,
-          request_id: `${request_id}-cm`,
-          preview_sha256: prop.preview_sha256,
-          authorization: { approved: true, actor, decision_ref: prop.decision_id, note: local_op?.op }
-        })
-        return { ...res, commit: committed }
-      }
-    }
     return res
   }
 
@@ -613,8 +608,9 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
       return phase1Tools.tools.update_parameter(args)
     }
     return locked(runsRoot, project_id, async head => {
-      return checkOrRecordIdempotency(head, 'update_parameter', request_id, { project_id, candidate_id, changes }, async () => {
+      return checkOrRecordIdempotency(head, 'update_parameter', request_id, { project_id, candidate_id, changes, expected_draft_seq, expected_draft_digest }, async () => {
         const candidate = await loadCandidate(head, candidate_id)
+        await checkDraftVersion(head, candidate, expected_draft_seq, expected_draft_digest)
         const before = structuredClone(candidate.parameters)
         const nextParams = { ...before, ...changes }
         const compiled = compileProductGraph(candidate.construction_family, nextParams)
@@ -839,6 +835,8 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
   }) {
     const state = await enrichState(project_id)
     const targetCandidateId = candidate_id ?? state.active_candidate?.candidate_id ?? null
+    if (!geometry_spec && part_id && state.current_revision?.revision_sha256 &&
+        !state.product_structure?.committed?.part_ids?.includes(part_id)) throw new Error('PART_NOT_FOUND ' + part_id)
     const targetPartId = part_id ?? Object.keys(state.part_manufacturing_specs ?? {})[0] ?? 'PART_1'
     const basePartSpec = state.part_manufacturing_specs?.[targetPartId] ?? createPartManufacturingSpec({
       part_id: targetPartId,
@@ -870,18 +868,29 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
         expected_revision_sha256: head.doc.head
       })
       const stepBytes = await bytesAt(item, 'outputs/assembly.step')
-      const partIds = state.product_structure?.committed?.part_ids ?? []
-      const solidIdx = Math.max(0, partIds.indexOf(targetPartId))
+      if (head.doc.head !== state.current_revision.revision_sha256) throw new Error('STALE_REVISION')
+      // report.members is emitted in transfer order after OCCT has reread and
+      // intersected every STEP root with its source solid. Object keys can reorder.
+      const evidence = JSON.parse(await bytesAt(item, 'outputs/geometry.json'))
+      const members = evidence.report?.members ?? []
+      const solidIdx = members.findIndex(m => m.id === targetPartId)
+      if (solidIdx < 0) throw new Error('PART_NOT_FOUND ' + targetPartId)
       const stepInfo = await inspectStepForManufacturing(stepBytes, { solidIndex: solidIdx })
-      inspection = stepInfo.solids[0] ?? null
-      geometryRef = `${stepInfo.step_sha256.slice(0, 16)}:solid${solidIdx}`
+      inspection = stepInfo.solids[0]
+      const expected = members[solidIdx].read_mm3
+      if (stepInfo.step_sha256 !== evidence.artifacts?.['assembly.step']?.sha256 ||
+          stepInfo.roots !== members.length || new Set(members.map(m => m.id)).size !== members.length ||
+          inspection?.solid_index !== solidIdx || !Number.isFinite(expected) || !Number.isFinite(inspection.volume_mm3) ||
+          Math.abs(inspection.volume_mm3 - expected) > Math.max(0.001, expected * 1e-6))
+        throw new Error('STEP_PART_MAPPING_UNVERIFIED')
+      geometryRef = stepInfo.step_sha256 + ':solid' + solidIdx
     }
 
     const partSpec = createPartManufacturingSpec({
       ...basePartSpec,
       part_id: targetPartId,
       product_id: project_id,
-      revision_id: state.current_revision?.revision_sha256 ?? (targetCandidateId ? `cand:${targetCandidateId}` : 'uncommitted'),
+      revision_id: geometry_spec ? 'study:' + geometryRef : state.current_revision?.revision_sha256 ?? (targetCandidateId ? `cand:${targetCandidateId}` : 'uncommitted'),
       material_id: material_id !== undefined && material_id !== null ? material_id : basePartSpec.material_id,
       process_id: resolvedProcessId,
       geometry_ref: geometryRef,
@@ -1079,6 +1088,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
     const prep = await locked(runsRoot, project_id, async head => {
       const candidate = await loadCandidate(head, candidate_id)
       const compiled = compileProductGraph(candidate.construction_family, candidate.parameters)
+      assertAssemblySupported(compiled)
       const commitRequestId = `commit-${candidate.candidate_id}-r${head.doc.revision + 1}-${request_id}`
       return {
         rev: head.doc.revision,
@@ -1093,7 +1103,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
         }
       }
     })
-    const preview = await mutate(runsRoot, prep.editPayload, null, { preview: true })
+    const preview = await mutate(runsRoot, prep.editPayload, null, { preview: true, captureDelivery: captureDelivery(candidate_id) })
     if (!preview.ok) return { ok: false, tool: 'propose_revision', error: preview.error, blockers: preview.blockers }
     return locked(runsRoot, project_id, async head => {
       return checkOrRecordIdempotency(head, 'propose_revision', request_id, { project_id, candidate_id, rev: prep.rev }, async () => {
@@ -1112,7 +1122,10 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
         await saveCandidate(head, candidate)
         const decisions = await loadDecisions(head)
         const decisionId = `DEC_COMMIT_${candidate.candidate_id}_R${head.doc.revision + 1}`
-        if (!decisions.pending.some(d => d.decision_id === decisionId && d.status === 'OPEN')) {
+        for (const d of decisions.pending) {
+              if (d.decision_id === decisionId && d.status === 'OPEN' && d.preview_sha256 !== preview.preview_sha256) d.status = 'SUPERSEDED'
+            }
+            if (!decisions.pending.some(d => d.decision_id === decisionId && d.status === 'OPEN')) {
           decisions.pending.push({
             decision_id: decisionId,
             kind: 'COMMIT_REVISION_APPROVAL',
@@ -1153,7 +1166,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
         }
       }
     })
-    const committed = await mutate(runsRoot, prep.editPayload, null, { previewHash: preview_sha256 })
+    const committed = await mutate(runsRoot, prep.editPayload, null, { previewHash: preview_sha256, captureDelivery: captureDelivery(candidate_id, authorization, preview_sha256) })
     if (!committed.ok) return { ok: false, tool: 'commit_revision', error: committed.error, blockers: committed.blockers }
     return locked(runsRoot, project_id, async newHead => {
       const history = await readHistory(newHead)
@@ -1210,7 +1223,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
    * - If parameter update or OCCT build fails, preserves last valid HEAD & candidate state,
    *   logs structured failure, and returns a recovery DecisionRequest instead of crashing.
    */
-  async function evolveProduct({ project_id, natural_language_edit, selection_context = null, actor = 'user', approve_commit = true }) {
+  async function evolveProduct({ project_id, natural_language_edit, selection_context = null, actor = 'user', approve_commit = false }) {
     const state = await enrichState(project_id)
     if (
       selection_context?.revision_sha256 &&
@@ -1220,6 +1233,8 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
       throw new Error('STALE_VISUAL_SELECTION')
     }
     const activeId = state.active_candidate?.candidate_id
+    if (selection_context?.candidate_id && selection_context.candidate_id !== activeId) throw new Error('STALE_CANDIDATE')
+    const guard = { expected_draft_seq: selection_context?.draft_seq ?? null, expected_draft_digest: selection_context?.draft_digest ?? null }
     if (!activeId) throw new Error('NO_ACTIVE_CANDIDATE_TO_EVOLVE')
     const cand = await locked(runsRoot, project_id, h => loadCandidate(h, activeId))
     if (selection_context?.part_id) {
@@ -1306,6 +1321,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
           natural_language_edit,
           actor,
           approve_commit,
+          expected_candidate_id: activeId, guard,
           start_workspace: false
         })
         return { ...res, state: await enrichState(project_id) }
@@ -1346,6 +1362,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
     const nl = String(natural_language_edit || '').trim()
     if (/撤回.*移孔|只撤回.*孔|undo.*hole|undo.*move/i.test(nl)) {
       const undoRes = await applyLocalEdit({
+          ...guard,
         project_id,
         candidate_id: activeId,
         request_id: `ev-undo-${randomUUID().slice(0, 6)}`,
@@ -1368,6 +1385,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
       const targetFeatureId = selection_context?.feature_id ?? (/中间孔|H2/i.test(nl) ? 'H2' : /H1/i.test(nl) ? 'H1' : /H3/i.test(nl) ? 'H3' : null)
       if (targetPartId && targetFeatureId) {
         const moveRes = await applyLocalEdit({
+          ...guard,
           project_id,
           candidate_id: activeId,
           request_id: `ev-move-${randomUUID().slice(0, 6)}`,
@@ -1392,6 +1410,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
     // Fast appearance-only natural-language path (zero OCCT rebuild!)
     if (!Object.keys(parsed.changes).length && parsed.material_id && cand.construction_family === 'custom_product') {
       const appRes = await applyLocalEdit({
+          ...guard,
         project_id,
         candidate_id: activeId,
         request_id: `ev-app-${randomUUID().slice(0, 6)}`,
@@ -1412,11 +1431,13 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
         await assignMultiIndustryMaterial({ project_id, candidate_id: activeId, request_id: `${runId}-m`, material_id: parsed.material_id })
       }
       if (Object.keys(parsed.changes).length) {
-        await updateMultiIndustryParameter({ project_id, candidate_id: activeId, request_id: `${runId}-p`, changes: parsed.changes, user_confirmed: true, actor })
+        await updateMultiIndustryParameter({ ...guard, project_id, candidate_id: activeId, request_id: `${runId}-p`, changes: parsed.changes, user_confirmed: true, actor })
       }
-      await constructMultiIndustryGeometry({ project_id, candidate_id: activeId, request_id: `${runId}-g` })
-      await runMultiIndustryEngineeringCheck({ project_id, candidate_id: activeId, request_id: `${runId}-e` })
+      const geometry = await constructMultiIndustryGeometry({ project_id, candidate_id: activeId, request_id: `${runId}-g` })
+      if (!geometry.ok || geometry.geometry?.status !== 'PASS') return { ok: false, error: 'GEOMETRY_NOT_VERIFIED', geometry }
+      const engineering = await runMultiIndustryEngineeringCheck({ project_id, candidate_id: activeId, request_id: `${runId}-e` })
       const prop = await proposeMultiIndustryRevision({ project_id, candidate_id: activeId, request_id: `${runId}-pr` })
+      if (!prop.ok) return prop
       if (!approve_commit) {
         return { ok: true, stop_reason: 'AWAITING_COMMIT_APPROVAL', proposal: prop, state: await enrichState(project_id) }
       }
@@ -1427,7 +1448,9 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
         preview_sha256: prop.preview_sha256,
         authorization: { approved: true, actor, decision_ref: prop.decision_id, note: natural_language_edit }
       })
-      return { ok: true, stop_reason: 'EVOLVED_AND_VERIFIED', commit: committed, state: await enrichState(project_id) }
+      if (!committed.ok) return committed
+      return { ok: true, stop_reason: engineering.overall_status === 'PASS' ? 'EVOLVED_AND_VERIFIED' : 'PROTOTYPE_COMMITTED',
+        engineering_status: engineering.overall_status, commit: committed, state: await enrichState(project_id) }
     } catch (err) {
       return {
         ok: false,
@@ -1448,6 +1471,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
     if (targetCandId) {
       const cand = await locked(runsRoot, project_id, h => loadCandidate(h, targetCandId))
       const compiled = compileProductGraph(cand.construction_family, cand.parameters)
+      assertAssemblySupported(compiled)
       const cad = await buildCadArtifacts(compiled.method, compiled.inputs, compiled.fabrication ?? null, false)
       const tris = meshes(cad.files['model.glb'])
       const png = renderMeshProjectionPng(tris, compiled.cmf_by_part ?? {}, view_preset, 640)
@@ -1481,7 +1505,7 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
     return {
       ok: true,
       tool: 'open_living_workspace',
-      workspace_url: livingUrl,
+      workspace_url: project_id ? livingUrl + '?project=' + encodeURIComponent(project_id) : livingUrl,
       project_id
     }
   }
@@ -1657,7 +1681,23 @@ export function createProductAgentRuntime({ coreRuntime, runsRoot } = {}) {
       case 'update_parameter': return updateMultiIndustryParameter(args)
       case 'assign_material': return assignMultiIndustryMaterial(args)
       case 'inspect_part': {
-        const basePart = await phase1Tools.tools.inspect_part(args).catch(() => ({ ok: true, tool: 'inspect_part', part_id: args.part_id }))
+        if (!args.candidate_id) {
+          const state = await enrichState(args.project_id)
+          if (!state.current_revision?.revision && state.active_candidate?.candidate_id)
+            args = { ...args, candidate_id: state.active_candidate.candidate_id }
+        }
+        let basePart
+        if (args.candidate_id) {
+          const cand = await locked(runsRoot, args.project_id, h => loadCandidate(h, args.candidate_id))
+          if (cand.construction_family !== 'stepped_6_bay_bookcase') {
+            const graph = compileProductGraph(cand.construction_family, cand.parameters)
+            const part = graph.parts_manifest.find(p => p.id === args.part_id)
+            if (!part) throw new Error('PART_NOT_FOUND ' + args.part_id)
+            return { ok: true, tool: 'inspect_part', source: 'active_candidate', candidate_id: cand.candidate_id,
+              draft_digest: computeDraftDigest(cand), part, cmf: graph.cmf_by_part[part.id] }
+          }
+        }
+        basePart = await phase1Tools.tools.inspect_part(args)
         const st = await enrichState(args.project_id)
         return {
           ...basePart,

@@ -71,6 +71,14 @@ export function getPartGeometryCacheStats() {
  * per-part OCCT caching. When `bypassCache = true`, runs a clean full multi-part OCCT build
  * (used for exact parity verification!).
  */
+export function measuredBounds(measurements, expectedIds) {
+  if (!expectedIds.length || expectedIds.some(id => {
+    const bounds = measurements?.[id]?.bounds_mm
+    return !Array.isArray(bounds) || bounds.length !== 6 || !bounds.every(Number.isFinite)
+  })) throw new Error('INCOMPLETE_PART_MEASUREMENTS')
+  return computeAssemblyBoundsFromMeasurements(measurements)
+}
+
 function computeAssemblyBoundsFromMeasurements(measurements, fallback) {
   let minX = Infinity, minY = Infinity, minZ = Infinity
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
@@ -93,12 +101,29 @@ function hasAdvancedParametricFeatures(partDef) {
   )
 }
 
+// The single-part worker supports more operations than the assembly STEP writer.
+// Never let a successful study masquerade as a feature-preserving assembly.
+export function assertAssemblySupported(graph) {
+  const partEntries = Object.entries(graph.inputs?.parts ?? {})
+  // A one-part custom_product study is backed by the parametric single-part worker,
+  // which does generate real fillets and hole arrays. Multi-part assemblies still
+  // require a separate part study for these advanced features.
+  if (graph.product_type === 'custom_product' && partEntries.length === 1 &&
+      partEntries[0][1].profile?.type === 'bezier' && !partEntries[0][1].fillet_edges?.length) return
+  for (const [id, spec] of partEntries) {
+    if (hasAdvancedParametricFeatures(spec) || spec.fillet_edges?.length || spec.shell_spec)
+      throw new Error('ASSEMBLY_FEATURE_UNSUPPORTED ' + id + ': hole arrays, edge fillets and shells require a separate part study')
+  }
+}
+
 export async function buildAssemblyIncremental(compiledGraph, { bypassCache = false } = {}) {
   const t0 = performance.now()
 
   // Support all non-bookcase multi-part object graphs (compiledGraph.inputs.parts as object map)
   if (compiledGraph.use_profile_assembly || !compiledGraph.inputs?.parts || typeof compiledGraph.inputs.parts !== 'object' || Array.isArray(compiledGraph.inputs.parts)) {
-    const cad = await buildCadArtifacts(compiledGraph.method, compiledGraph.inputs, compiledGraph.fabrication ?? null, false)
+    const job = compiledGraph.use_profile_assembly ? compiledGraph.stage?.job : compiledGraph.inputs
+    const cad = await buildCadArtifacts(compiledGraph.use_profile_assembly ? 'profile.design' : compiledGraph.method,
+      job, undefined, Boolean(compiledGraph.use_profile_assembly))
     const tris = parseGlbMeshes(cad.files['model.glb'])
     return {
       ok: true,
@@ -107,8 +132,8 @@ export async function buildAssemblyIncremental(compiledGraph, { bypassCache = fa
       reused_parts: [],
       invalidated_parts: Object.keys(tris),
       triangles_by_part: tris,
-      measurements: cad.measurements ?? {},
-      bounds_mm: computeAssemblyBoundsFromMeasurements(cad.measurements, compiledGraph.envelope_mm),
+      measurements: cad.result.measurements ?? {},
+      bounds_mm: computeAssemblyBoundsFromMeasurements(cad.result.measurements, compiledGraph.envelope_mm),
       cad,
       elapsed_ms: +(performance.now() - t0).toFixed(2)
     }
@@ -118,6 +143,7 @@ export async function buildAssemblyIncremental(compiledGraph, { bypassCache = fa
   const parts = partEntries.map(([id, def]) => ({ ...def, id: def.id ?? id }))
 
   if (bypassCache) {
+    assertAssemblySupported(compiledGraph)
     const cad = await buildCadArtifacts(compiledGraph.method, compiledGraph.inputs, compiledGraph.fabrication ?? null, false)
     const tris = parseGlbMeshes(cad.files['model.glb'])
     // Warm cache from full build measurements & meshes
@@ -128,7 +154,7 @@ export async function buildAssemblyIncremental(compiledGraph, { bypassCache = fa
           part_id: part.id,
           key,
           triangles: tris[part.id],
-          measurement: cad.measurements?.[part.id] ?? null
+          measurement: cad.result.measurements?.[part.id] ?? null
         })
       }
     }
@@ -139,8 +165,8 @@ export async function buildAssemblyIncremental(compiledGraph, { bypassCache = fa
       reused_parts: [],
       invalidated_parts: parts.map(p => p.id),
       triangles_by_part: tris,
-      measurements: cad.measurements ?? {},
-      bounds_mm: computeAssemblyBoundsFromMeasurements(cad.measurements, compiledGraph.envelope_mm),
+      measurements: cad.result.measurements ?? {},
+      bounds_mm: computeAssemblyBoundsFromMeasurements(cad.result.measurements, compiledGraph.envelope_mm),
       cad,
       elapsed_ms: +(performance.now() - t0).toFixed(2)
     }
@@ -171,7 +197,7 @@ export async function buildAssemblyIncremental(compiledGraph, { bypassCache = fa
           part_id: m.part.id,
           key: m.key,
           triangles: subTris[m.part.id] ?? [],
-          measurement: subCad.measurements?.[m.part.id] ?? null
+          measurement: subCad.result.measurements?.[m.part.id] ?? null
         })
       }
     }
@@ -238,16 +264,22 @@ export async function buildAssemblyIncremental(compiledGraph, { bypassCache = fa
  * Deterministic AABB interference check between rebuilt parts and cached parts so incremental
  * edits always re-verify spatial conflicts against untouched neighbors.
  */
-export function checkIncrementalPairwiseBounds(measurements, rebuiltPartIds = []) {
-  const ids = Object.keys(measurements ?? {})
+export function checkIncrementalPairwiseBounds(measurements, rebuiltPartIds = [], expectedIds = Object.keys(measurements ?? {})) {
+  const ids = [...new Set([...expectedIds, ...rebuiltPartIds])]
+  const missing = ids.filter(id => {
+    const b = measurements?.[id]?.bounds_mm
+    return !Array.isArray(b) || b.length !== 6 || !b.every(Number.isFinite)
+  })
+  let compared = 0
   const overlaps = []
-  for (const rId of rebuiltPartIds) {
+  for (const [i, rId] of ids.entries()) {
     const a = measurements[rId]?.bounds_mm
     if (!a) continue
-    for (const oId of ids) {
+    for (const oId of ids.slice(i + 1)) {
       if (oId === rId) continue
       const b = measurements[oId]?.bounds_mm
       if (!b) continue
+      compared++
       const ox = Math.min(a[3], b[3]) - Math.max(a[0], b[0])
       const oy = Math.min(a[4], b[4]) - Math.max(a[1], b[1])
       const oz = Math.min(a[5], b[5]) - Math.max(a[2], b[2])
@@ -257,5 +289,7 @@ export function checkIncrementalPairwiseBounds(measurements, rebuiltPartIds = []
       }
     }
   }
-  return { checked_rebuilt_parts: rebuiltPartIds, overlap_count: overlaps.length, overlaps }
+  return { checked_rebuilt_parts: rebuiltPartIds, compared, expected_pairs: ids.length * (ids.length - 1) / 2,
+    missing, status: missing.length || !ids.length ? 'INCOMPLETE' : overlaps.length ? 'REVIEW_REQUIRED' : 'CLEAR_WITHIN_AABB_SCOPE',
+    overlap_count: overlaps.length, overlaps }
 }

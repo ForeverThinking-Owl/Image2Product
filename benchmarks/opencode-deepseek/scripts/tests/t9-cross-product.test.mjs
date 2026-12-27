@@ -17,6 +17,8 @@ test('T9 Cross-Product: Stepped 6-Bay Bookcase <= 960 mm constraint catches 18->
   try {
     const started = await rt.callTool('start_product', { brief: 'Stepped 6-bay bookcase max width 960 mm' })
     const pid = started.project_id
+    await rt.callTool('ingest_multimodal_intent', { project_id: pid, auto_create_candidates: false,
+      natural_language: '阶梯六格书架，总宽不超过 960 mm，厚度 18 mm' })
     const c = await rt.callTool('create_candidate', {
       project_id: pid,
       request_id: 't9-book-c1',
@@ -39,6 +41,9 @@ test('T9 Cross-Product: Stepped 6-Bay Bookcase <= 960 mm constraint catches 18->
     const g2 = await rt.callTool('construct_geometry', { project_id: pid, candidate_id: cid, request_id: 't9-book-g2' })
     assert.equal(g2.geometry.bounds_mm[0], 972)
 
+    await assert.rejects(rt.callTool('propose_revision', { project_id: pid, candidate_id: cid, request_id: 'too-wide' }),
+      /MAX_WIDTH_EXCEEDED.*972.*960.*292/)
+    assert.equal((await rt.enrichState(pid)).current_revision.revision, 0)
     // Requirement Fidelity evaluator MUST fail the historical max_width <= 960 mm MUST requirement!
     const reqs = [{
       requirement_id: 'REQ_MAX_W_960',
@@ -69,6 +74,7 @@ test('T9 Cross-Product: Stepped 6-Bay Bookcase <= 960 mm constraint catches 18->
     })
     const g3 = await rt.callTool('construct_geometry', { project_id: pid, candidate_id: cid, request_id: 't9-book-g3' })
     assert.equal(g3.geometry.bounds_mm[0], 960)
+    assert.equal((await rt.callTool('propose_revision', { project_id: pid, candidate_id: cid, request_id: 'width-ok' })).ok, true)
     const st960 = await rt.enrichState(pid)
     const cand960 = await locked(core.paths.runs, pid, h => loadCandidate(h, cid))
     const eval960 = evaluateRequirementFidelity({ requirements: reqs, state: st960, candidate: cand960 })

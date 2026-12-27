@@ -28,7 +28,7 @@ try {
   assert.equal(manifest.license, 'MIT')
   assert.equal(manifest.provenance, 'first-party-procedural')
   assert.equal(manifest.third_party_assets, false)
-  assert.equal(statSync(join(assetDir, manifest.brdf_file)).size, manifest.brdf_size * manifest.brdf_size * 12)
+  assert.equal(statSync(join(assetDir, manifest.brdf_file)).size, 8 * manifest.brdf_size * manifest.brdf_size)
   for (const e of manifest.envs) {
     assert.equal(statSync(join(assetDir, e.irr_file)).size, e.irr_w * e.irr_h * 12)
     assert.equal(statSync(join(assetDir, e.pref_file)).size, e.pref_w * e.pref_h * 12)

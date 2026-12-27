@@ -85,7 +85,6 @@ export function extractMeasuredDimensions(state, candidate = null) {
 
   const rawBounds =
     geomCheck?.bounds_mm ??
-    candSummary?.envelope_mm ??
     latestGeomOp?.bounds_mm ??
     state?.product_structure?.committed?.bounds_mm ??
     null

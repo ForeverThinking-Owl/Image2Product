@@ -12,17 +12,23 @@ export function inspectSolids(input,{signal,timeout=60000}={}) {
     const timer=setTimeout(()=>finish(Error('GEOMETRY_TIMEOUT')),timeout)
     signal?.addEventListener('abort',cancel,{once:true})
     let done=false
-    function finish(err,value){
+    function finish(err,value,exited=false){
       if(done)return
       done=true
       clearTimeout(timer)
       signal?.removeEventListener('abort',cancel)
-      void worker.terminate()
+      if(!exited)void worker.terminate()
       if(err)reject(err)
       else resolve(value)
     }
+    // Wait for the one-shot worker's natural exit before handing its result
+    // back. A forced termination can overlap V8's WASM code cleanup.
+    let reply
+    worker.once('message',msg=>{reply=msg})
     worker.once('error',finish)
-    worker.once('exit',()=>finish(Error('GEOMETRY_WORKER_EXIT')))
-    worker.once('message',({error,value})=>finish(error?Error(error):null,value))
+    worker.once('exit',code=>{
+      if(code!==0||!reply)return finish(Error('GEOMETRY_WORKER_EXIT'),null,true)
+      finish(reply.error?Error(reply.error):null,reply.value,true)
+    })
   })
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createRuntime } from '../../../../skills/image2product/scripts/runtime.mjs'
@@ -12,21 +12,42 @@ import { locked } from '../../../../skills/image2product/scripts/native/journal.
 import { loadCandidate } from '../../../../packages/ai-native/state.mjs'
 
 const CLONED_T6A_SRC = resolve('test-results/opencode-deepseek/v4-t7-t9-2026-12-26/cloned-t6a-home')
-const T6A_PROJECT_ID = 'aabbbfd221debc21ae0d0e936b1065bf'
+const ORIGINAL_ID = 'aabbbfd221debc21ae0d0e936b1065bf'
 
 function makeIsolatedClone() {
   const dir = mkdtempSync(join(tmpdir(), 'i2p-p0-t6a-'))
-  cpSync(CLONED_T6A_SRC, dir, { recursive: true })
+  if (existsSync(CLONED_T6A_SRC)) cpSync(CLONED_T6A_SRC, dir, { recursive: true })
   const env = { ...process.env, I2P_HOME: dir, I2P_RUNS_ROOT: join(dir, 'Workspace', 'Projects'), I2P_OFFLINE: '1' }
   return { dir, env }
 }
 
-test('P0-01 + P0-03 + P0-05: Compact local context, 5mm H2 move, incremental cache parity, color-only 0ms OCCT, selective undo & stale guard on cloned T6-A R3', async () => {
+async function makePortableFixture(rt) {
+  const { project_id } = await rt.callTool('start_product', { brief: '19-part local edit regression fixture' })
+  const parts_spec = [
+    { id: 'MAIN_HOUSING', role: 'MAIN_HOUSING', shape: 'box', origin_mm: [0, 0, 0], size_mm: [206, 70, 93.8] },
+    { id: 'REAR_IO_MODULE', role: 'PORT', shape: 'box', origin_mm: [120, 70, 15],
+      size_mm: [80, 34, 4], orientation: 'Y_POS', holes: [20, 40, 60].map((x,i) => ({
+        id: 'H' + (i + 1), x, y: 17, diameter: 8, depth: 4, face: 'A', through: true
+      })) },
+    ...Array.from({length:17}, (_,i) => ({ id: 'KEY_' + i, role: 'CONTROL', shape: 'box',
+      origin_mm: [10*i, -4, 40], size_mm: [6, 4, 6] }))
+  ]
+  const args = { project_id, candidate_id: 'editable', construction_family: 'custom_product',
+    parameters: { material_id: 'AL_6061_ANODIZED_DARK_GREY', parts_spec } }
+  await rt.callTool('create_candidate', { ...args, label: 'Portable fixture', activate: true, request_id: 'create-fixture' })
+  await rt.callTool('construct_geometry', { ...args, request_id: 'measure-fixture' })
+  return project_id
+}
+
+test('Compact context, H2 move, cache, color, undo and draft guards / ' +
+  (existsSync(CLONED_T6A_SRC) ? 'original T6-A' : 'portable 19-part fixture'), async () => {
   clearPartGeometryCache()
   const { dir, env } = makeIsolatedClone()
   const core = await createRuntime({ probe: true, env })
   const rt = createProductAgentRuntime({ coreRuntime: core, runsRoot: core.paths.runs })
   try {
+    const original = existsSync(CLONED_T6A_SRC)
+    const T6A_PROJECT_ID = original ? ORIGINAL_ID : await makePortableFixture(rt)
     // 1. P0-01: Compare state payload sizes (full vs summary vs local_compact)
     const stFull = await rt.callTool('get_product_state', { project_id: T6A_PROJECT_ID, detail_level: 'full' })
     const stSummary = await rt.callTool('get_product_state', { project_id: T6A_PROJECT_ID, detail_level: 'summary' })
@@ -39,8 +60,9 @@ test('P0-01 + P0-03 + P0-05: Compact local context, 5mm H2 move, incremental cac
     const bytesFull = Buffer.byteLength(JSON.stringify(stFull.state))
     const bytesSummary = Buffer.byteLength(JSON.stringify(stSummary.state))
     const bytesLocal = Buffer.byteLength(JSON.stringify(stLocal.state))
-    assert.ok(bytesLocal < bytesSummary * 0.35, `Expected local_compact (${bytesLocal} B) << summary (${bytesSummary} B)`)
-    assert.ok(bytesLocal < bytesFull * 0.08, `Expected local_compact (${bytesLocal} B) << full (${bytesFull} B)`)
+    if (!original) assert.ok(bytesLocal < bytesSummary && bytesLocal < bytesFull)
+    if (original) assert.ok(bytesLocal < bytesSummary * 0.35, `Expected local_compact (${bytesLocal} B) << summary (${bytesSummary} B)`)
+    if (original) assert.ok(bytesLocal < bytesFull * 0.08, `Expected local_compact (${bytesLocal} B) << full (${bytesFull} B)`)
 
     const cid = stSummary.state.active_candidate.candidate_id
     const rearPart = stLocal.state.focused_parts.find(p => p.part_id === 'REAR_IO_MODULE')
@@ -80,6 +102,11 @@ test('P0-01 + P0-03 + P0-05: Compact local context, 5mm H2 move, incremental cac
     })
     assert.equal(moveRes.ok, true)
     assert.equal(moveRes.draft_seq, 2)
+    assert.equal(moveRes.rebuild.pairwise_check.compared, 171)
+    assert.deepEqual(moveRes.rebuild.pairwise_check.missing, [])
+    const staleChat = await rt.callTool('evolve_product', { project_id: T6A_PROJECT_ID,
+      natural_language_edit: '向左移动 5 mm', selection_context: { part_id: 'REAR_IO_MODULE', feature_id: 'H2', draft_seq: 1 } })
+    assert.equal(staleChat.error, 'STALE_DRAFT_CONFLICT')
     assert.deepEqual(moveRes.diff.before_local_xy_mm, [40, 17])
     assert.deepEqual(moveRes.diff.after_local_xy_mm, [35, 17])
     assert.deepEqual(moveRes.diff.world_delta_mm, [5, 0, 0])

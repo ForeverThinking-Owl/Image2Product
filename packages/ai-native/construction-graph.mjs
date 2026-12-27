@@ -1400,7 +1400,7 @@ export const PRODUCT_FAMILIES = Object.freeze({
           profile = sp.profile?.type === 'bezier' && Array.isArray(sp.profile.path)
             ? sp.profile
             : { type: 'bezier', path: bezierRoundedRectPath(rr) }
-          if (shape === 'rounded_box' && rr > 0) {
+          if (shape === 'rounded_box' && rr > 0 && mergedSpecs.length === 1) {
             const maxR = Math.min(s[0], s[1]) * 0.48
             roundedBoxFilletMm = r3(Math.min(Math.min(s[0], s[1]) * rr, maxR))
           }
@@ -1688,7 +1688,7 @@ export function runGenericEngineeringChecks(graph) {
 export function evaluateCompletionState(livingState) {
   const hasCommittedRev = (livingState?.current_revision?.revision ?? 0) > 0 && Boolean(livingState?.current_revision?.revision_sha256)
   const hasParts = (livingState?.product_structure?.committed?.part_ids?.length ?? 0) > 0
-  const geomPass = livingState?.verification_status?.active_candidate_geometry === 'PASS' || hasCommittedRev
+  const geomPass = livingState?.verification_status?.active_candidate_geometry === 'PASS'
   const engStatus = livingState?.verification_status?.active_candidate_engineering
   const blockingUnknowns = (livingState?.unknowns ?? []).filter(u => u.blocking)
   const blockingIssues = (livingState?.known_issues ?? []).filter(i => i.severity === 'BLOCKER' && i.status === 'FAIL')

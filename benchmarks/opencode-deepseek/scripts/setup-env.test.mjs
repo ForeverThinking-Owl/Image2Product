@@ -8,17 +8,17 @@ import {
 
 test('selectWindowsOpenCodeCandidates prioritizes .cmd, excludes .ps1 and extensionless shims', () => {
   const stdout = [
-    'C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode',
-    'C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.ps1',
+    'C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode',
+    'C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.ps1',
     'C:\\Tools\\opencode.bat',
     'C:\\Tools\\opencode.exe',
-    'C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.cmd',
-    'c:\\users\\lizx\\appdata\\roaming\\npm\\opencode.cmd',
+    'C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.cmd',
+    'c:\\users\\test-user\\appdata\\roaming\\npm\\opencode.cmd',
     'C:\\Tools\\opencode.com'
   ].join('\r\n')
 
   assert.deepEqual(selectWindowsOpenCodeCandidates(stdout), [
-    'C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.cmd',
+    'C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.cmd',
     'C:\\Tools\\opencode.exe',
     'C:\\Tools\\opencode.bat',
     'C:\\Tools\\opencode.com'
@@ -27,8 +27,8 @@ test('selectWindowsOpenCodeCandidates prioritizes .cmd, excludes .ps1 and extens
 
 test('buildWindowsCmdCommand wraps binary path and full cmd line in quotes', () => {
   assert.equal(
-    buildWindowsCmdCommand('C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.cmd', ['--version']),
-    '""C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.cmd" --version"'
+    buildWindowsCmdCommand('C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.cmd', ['--version']),
+    '""C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.cmd" --version"'
   )
   assert.equal(
     buildWindowsCmdCommand('C:\\Program Files (x86)\\Open Code\\opencode.cmd', ['--version', 'arg with space']),
@@ -44,9 +44,9 @@ test('Windows: prefers opencode.cmd from where.exe, skips extensionless shim and
       return {
         status: 0,
         stdout: [
-          'C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode',
-          'C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.ps1',
-          'C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.cmd'
+          'C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode',
+          'C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.ps1',
+          'C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.cmd'
         ].join('\r\n'),
         stderr: ''
       }
@@ -60,7 +60,7 @@ test('Windows: prefers opencode.cmd from where.exe, skips extensionless shim and
   const res = detectOpenCodeBinary({ platform: 'win32', spawnSyncImpl })
   assert.deepEqual(res, {
     installed: true,
-    command: 'C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.cmd',
+    command: 'C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.cmd',
     version: '1.19.6'
   })
   assert.equal(calls.length, 2)
@@ -71,7 +71,7 @@ test('Windows: prefers opencode.cmd from where.exe, skips extensionless shim and
     '/d',
     '/s',
     '/c',
-    '""C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.cmd" --version"'
+    '""C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.cmd" --version"'
   ])
   assert.equal(calls[1].opts.windowsVerbatimArguments, true)
 })
@@ -112,7 +112,7 @@ test('Windows: prefers opencode.cmd over opencode.exe and falls back to .exe whe
     if (cmd === 'where.exe') {
       return {
         status: 0,
-        stdout: 'C:\\Tools\\opencode.exe\r\nC:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.cmd\r\n',
+        stdout: 'C:\\Tools\\opencode.exe\r\nC:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.cmd\r\n',
         stderr: ''
       }
     }
@@ -145,8 +145,8 @@ test('Windows: never executes opencode.ps1 even if no other executable candidate
       return {
         status: 0,
         stdout: [
-          'C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode',
-          'C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.ps1'
+          'C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode',
+          'C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.ps1'
         ].join('\r\n'),
         stderr: ''
       }
@@ -171,7 +171,7 @@ test('Windows: returns installed=false when where.exe fails or version probe err
     platform: 'win32',
     spawnSyncImpl: cmd => {
       if (cmd === 'where.exe') {
-        return { status: 0, stdout: 'C:\\Users\\lizx\\AppData\\Roaming\\npm\\opencode.cmd\r\n', stderr: '' }
+        return { status: 0, stdout: 'C:\\Users\\test-user\\AppData\\Roaming\\npm\\opencode.cmd\r\n', stderr: '' }
       }
       return { status: null, stdout: '', stderr: '', error: new Error('ETIMEDOUT') }
     }

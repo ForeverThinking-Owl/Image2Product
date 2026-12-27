@@ -1,10 +1,26 @@
 # Image2Product
 
-**From Image to Product — 从一张图片、一个创意，到真正可以生产的产品。**
+**From Image to Product — 从一张图片、一个创意，到可修改、可交给制作方复核的三维原型。**
 
-[English](#english) · [中文](#中文) · [Installation / 安装](docs/INSTALL.md) · [Website / 官网](https://foreverthinking.cn/manufacturing/) · [Agent setup / Agent 安装](https://github.com/ForeverThinking-Owl/Image2Product-Releases#agent-setup) · [MIT + NO CLAUDE · MITNC-1.0](LICENSE)
+[English](#english) · [中文](#中文) · [Installation / 安装](docs/INSTALL.md) · [Agent setup / Agent 安装](https://github.com/ForeverThinking-Owl/Image2Product-Releases#agent-setup) · [MIT](LICENSE)
 
 `0.73.0-rc.1` · Agent plugin preview for panel furniture / 板式家具设计 Agent 插件预览版
+
+## Editable prototype preview / 可编辑原型预览
+
+From a clean checkout with Node.js 24+, run the following commands. Use a stable location for the installation. A host with image understanding supplies visual observations. Without them, the plugin asks for the product type.
+
+在安装 Node.js 24 或更新版本的机器上，从本分支源码根目录运行以下命令。宿主提供图像观察；没有可靠观察时请指定产品类型。
+
+```sh
+npm ci --ignore-scripts
+npm install --global --ignore-scripts "./$(npm pack --ignore-scripts --silent)"
+i2p version
+```
+
+Use command `i2p` with argument `mcp` for the editable prototype MCP server. Start with `start_product` and `ingest_multimodal_intent`. Use `open_living_workspace` to inspect a draft locally, or run `i2p workspace --project PROJECT_ID`. Confirm a preview from the export menu before downloading the committed design. A saved prototype does not authorize production. Offline desktop packages below use the separate legacy panel workflow.
+
+在 Agent 的本地 MCP 配置中填写命令 `i2p`、参数 `["mcp"]`。创建项目后用 `open_living_workspace` 打开本地工作区。修改保存在草稿中，从导出菜单预览并确认后才能下载正式设计。原型仅供工程复核，不能据此授权生产。下方传统桌面安装包仍使用板式家具流程。
 
 | Outline / 轮廓示意 | Model / 模型示意 | Exploded view / 拆解示意 |
 | :---: | :---: | :---: |
@@ -63,7 +79,7 @@ For the three-tier bookcase below, start with a 1,200 × 800 × 300 mm case and 
 3. “The maker measured 17.6 mm side panels instead of 18 mm. Keep the outer width. Show what needs to change before we cut.” Compare the new model, drawings and parts list. Flag any unverified fit.
 4. “Keep the thinner stock but undo the shelf move.” This is a selective edit. Restoring an entire earlier revision could also undo the stock change.
 
-The [website example](https://foreverthinking.cn/manufacturing/#resize) gives you a way to check the answer. The 800 mm case has four horizontal boards, each 18 mm thick. Three equal openings have (800 − 4 × 18) ÷ 3 ≈ 242.7 mm of clear height each. The move leaves about 262.7 mm in the middle. A 320 mm binder still will not fit upright. Ask the agent to compare changing the shelf spacing with making the cabinet taller before choosing a layout.
+The 800 mm case has four horizontal boards, each 18 mm thick. Three equal openings have (800 − 4 × 18) ÷ 3 ≈ 242.7 mm of clear height each. The move leaves about 262.7 mm in the middle. A 320 mm binder still will not fit upright. Ask the agent to compare changing the shelf spacing with making the cabinet taller before choosing a layout.
 
 Each request builds on the last saved design. Ask for a comparison and a fresh review of affected files before sending them to the maker. See [revision checks](docs/WORKSPACE.md#check-the-revision-and-the-design).
 
@@ -89,7 +105,7 @@ The assistant chooses the calculation method, states its assumptions and recalcu
 
 ### License
 
-[MIT + NO CLAUDE (MITNC-1.0)](LICENSE) excludes Anthropic, PBC and the other parties defined in Section 2. Independent users can choose their own tools under Section 2(c). Redistributors must preserve the notices and exclusion. Third-party components retain their own licenses.
+[MIT License](LICENSE) for original project code. Third-party software, fonts and assets retain their respective licenses.
 
 ## 中文
 
@@ -150,7 +166,7 @@ Image2Product 是 Codex、WorkBuddy 等 Agent 的插件。发一张图，或说�
 3. 「师傅实测侧板厚度是 17.6 毫米，原来按 18 毫米画的。外宽不变，下料前哪些尺寸要改？」对照新模型、图纸和清单，列明还没核实的配合。
 4. 「保留实测板厚，只撤销刚才的层板移动。」让 Agent 从最新版改回层板位置。整版恢复可能把板厚也退回去。
 
-可以用[官网书柜示例](https://foreverthinking.cn/manufacturing/#resize)验算。柜高 800 毫米，四块横板各厚 18 毫米，三格等分时，每格净高为（800 − 4 × 18）÷ 3 ≈ 242.7 毫米。上层隔板上移 20 毫米后，中间一格约高 262.7 毫米，仍放不下竖放的 320 毫米文件夹。可以请 Agent 比较重新分配层高和加高柜体两种方案，再决定怎么改。
+以三格书柜为例。柜高 800 毫米，四块横板各厚 18 毫米，三格等分时，每格净高为（800 − 4 × 18）÷ 3 ≈ 242.7 毫米。上层隔板上移 20 毫米后，中间一格约高 262.7 毫米，仍放不下竖放的 320 毫米文件夹。可以请 Agent 比较重新分配层高和加高柜体两种方案，再决定怎么改。
 
 交给制作者前，让 Agent 说明哪些要求保留了、哪些零件受影响、哪些文件已经更新。旧版留作对照，新版重新核验。
 
@@ -176,7 +192,7 @@ Image2Product 是 Codex、WorkBuddy 等 Agent 的插件。发一张图，或说�
 
 ### 许可证
 
-[MIT + NO CLAUDE（MITNC-1.0）](LICENSE) 排除 Anthropic, PBC 及第 2 条定义的其他主体。独立用户可按第 2(c) 条自行选择工具。再分发时须保留许可声明和排除条款。第三方组件沿用各自的许可证。
+[MIT 许可证](LICENSE) 适用于本项目原创代码。第三方库、字体与素材保留各自许可。
 
 <details>
 <summary>Developer guide and acceptance checks / 开发指南与验收清单</summary>
@@ -217,7 +233,7 @@ The build includes client records and the offline viewer. The desktop build prod
 | Review a change / 核对变更 | [Review protocol](docs/COLLABORATIVE-REVIEW.md) · [Scoped edits](docs/COLLABORATIVE-REVIEW.md#scoped-edits) |
 | Trace or extend the implementation / 架构与扩展 | [Architecture](docs/INDUSTRIAL-PLUGIN-ARCHITECTURE.md) · [Source layout and releases](docs/PROJECT-STRUCTURE.md) |
 
-[MIT + NO CLAUDE License](LICENSE)
+[MIT License](LICENSE)
 
 ### 工程计算与职责
 

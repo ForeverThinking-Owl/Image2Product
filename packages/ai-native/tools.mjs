@@ -1,3 +1,15 @@
+import { computeDraftDigest } from './local-edit.mjs'
+
+// Called inside the project write lock, after replay detection.
+export async function checkDraftVersion(head, candidate, seq, digest) {
+  if (seq == null && digest == null) return
+  if ((await loadMeta(head)).active_candidate_id !== candidate.candidate_id) throw new Error('STALE_CANDIDATE')
+  if ((seq != null && Number(seq) !== Number(candidate.draft_seq ?? 0)) ||
+      (digest != null && digest !== computeDraftDigest(candidate))) throw new Error('STALE_DRAFT_CONFLICT')
+}
+
+import { captureDelivery } from './state.mjs'
+import { measuredBounds } from './part-cache.mjs'
 // Product Agent Tool API (12 real tools) wrapping existing deterministic capabilities
 // with parameter validation, AutonomyPolicy checks, revision guards, and request_id idempotency.
 import { createHash, randomUUID } from 'node:crypto'
@@ -267,7 +279,9 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
               step_sha256: stepSha,
               glb_sha256: glbSha,
               triangle_count: triangleCount,
-              bounds_mm: compiled.envelope_mm,
+              bounds_mm: measuredBounds(cad.result.measurements, Object.keys(compiled.stage.job.parts)),
+              bounds_source: 'occt_mesh',
+              declared_bounds_mm: compiled.envelope_mm,
               design_sha256: cad.result.design_sha256 ?? null,
               assembly_steps: compiled.stage.path.steps.length,
               blockers: evaluation.blockers,
@@ -312,6 +326,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       request_id,
       expected_revision,
       expected_revision_sha256,
+      expected_draft_seq = null, expected_draft_digest = null,
       changes,
       user_confirmed = false,
       actor = 'user'
@@ -330,9 +345,10 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
           head,
           'update_parameter',
           request_id,
-          { project_id, candidate_id, changes, user_confirmed, actor },
+          { project_id, candidate_id, expected_draft_seq, expected_draft_digest, changes, user_confirmed, actor },
           async () => {
             const candidate = await loadCandidate(head, candidate_id)
+            await checkDraftVersion(head, candidate, expected_draft_seq, expected_draft_digest)
             const before = structuredClone(candidate.parameters)
             const nextParams = { ...before, ...changes }
             // Validate immediately by compiling real parametric recipe
@@ -396,6 +412,8 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
             candidate.checks_stale = true
             candidate.pending_proposal = null
             candidate.status = 'EXPLORING'
+            candidate.draft_seq = Number(candidate.draft_seq ?? 0) + 1
+            candidate.draft_digest = computeDraftDigest(candidate)
             candidate.updated_at = nowIso()
             await saveCandidate(head, candidate)
 
@@ -449,6 +467,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       request_id,
       expected_revision,
       expected_revision_sha256,
+      expected_draft_seq = null, expected_draft_digest = null,
       material_id,
       finish = 'CLEAR-MATTE',
       part_scope = 'all'
@@ -461,9 +480,10 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
           head,
           'assign_material',
           request_id,
-          { project_id, candidate_id, material_id, finish, part_scope },
+          { project_id, candidate_id, expected_draft_seq, expected_draft_digest, material_id, finish, part_scope },
           async () => {
             const candidate = await loadCandidate(head, candidate_id)
+            await checkDraftVersion(head, candidate, expected_draft_seq, expected_draft_digest)
             const beforeMaterial = candidate.material_assignments?.default_material_id ?? null
             const beforeParams = structuredClone(candidate.parameters)
             const nextParams = { ...beforeParams, material_id: mat.id, thickness_mm: mat.thickness_mm }
@@ -517,6 +537,8 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
             candidate.checks_stale = true
             candidate.pending_proposal = null
             candidate.status = 'EXPLORING'
+            candidate.draft_seq = Number(candidate.draft_seq ?? 0) + 1
+            candidate.draft_digest = computeDraftDigest(candidate)
             candidate.updated_at = nowIso()
             await saveCandidate(head, candidate)
 
@@ -534,6 +556,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
               ok: true,
               tool: 'assign_material',
               candidate_id,
+              draft_seq: candidate.draft_seq, draft_digest: candidate.draft_digest,
               material_assignments: candidate.material_assignments,
               compiled_summary: compiled.summary,
               checks_stale: true
@@ -892,7 +915,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       })
 
       // Call journal.mjs:mutate(..., {preview:true}) outside locked() to avoid nested SQLite lock
-      const preview = await mutate(runsRoot, prep.editPayload, null, { preview: true })
+      const preview = await mutate(runsRoot, prep.editPayload, null, { preview: true, captureDelivery: captureDelivery(candidate_id) })
       if (!preview.ok) {
         return { ok: false, tool: 'propose_revision', error: preview.error, blockers: preview.blockers }
       }
@@ -921,6 +944,9 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
 
             const decisions = await loadDecisions(head)
             const decisionId = `DEC_COMMIT_${candidate.candidate_id}_R${head.doc.revision + 1}`
+            for (const d of decisions.pending) {
+              if (d.decision_id === decisionId && d.status === 'OPEN' && d.preview_sha256 !== preview.preview_sha256) d.status = 'SUPERSEDED'
+            }
             if (!decisions.pending.some(d => d.decision_id === decisionId && d.status === 'OPEN')) {
               decisions.pending.push({
                 decision_id: decisionId,
@@ -1001,7 +1027,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       })
 
       // Commit immutable DesignRevision outside locked() because mutate() acquires its own SQLite lock
-      const committed = await mutate(runsRoot, prep.editPayload, null, { previewHash: preview_sha256 })
+      const committed = await mutate(runsRoot, prep.editPayload, null, { previewHash: preview_sha256, captureDelivery: captureDelivery(candidate_id, authorization, preview_sha256) })
       if (!committed.ok) {
         return { ok: false, tool: 'commit_revision', error: committed.error, blockers: committed.blockers }
       }

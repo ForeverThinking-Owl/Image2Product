@@ -49,6 +49,8 @@ try {
 
 // Authoritative state mirror (never invents local revisions)
 let projects = []
+let viewed = null
+let loadingEpoch = 0
 let currentProjectId = null
 let livingState = null
 let activeCandidateFull = null
@@ -78,18 +80,23 @@ function showTip(msg, ms = 2600) {
 async function apiGet(path) {
   const r = await fetch(`./${path}`)
   const data = await r.json()
-  if (!r.ok) throw new Error(data.error || `HTTP_${r.status}`)
+  if (!r.ok || data.ok === false) throw new Error(data.error || `HTTP_${r.status}`)
   return data
 }
 
 async function apiPost(path, payload) {
+  if (!['state', 'mesh', 'select-candidate'].includes(path) && (!viewed || viewed.readOnly)) throw new Error('预览只读，请先返回当前设计')
+  if (path === 'local-edit' || path === 'update-param') {
+    payload.expected_draft_seq ??= draftSeq
+    payload.expected_draft_digest ??= draftDigest
+  }
   const r = await fetch(`./${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   })
   const data = await r.json()
-  if (!r.ok) throw new Error(data.error || `HTTP_${r.status}`)
+  if (!r.ok || data.ok === false) throw new Error(data.error || `HTTP_${r.status}`)
   return data
 }
 
@@ -250,6 +257,8 @@ function renderMaterialSwatches() {
           }
         })
         if (res.ok && res.state) {
+          viewed.draft = true
+          $('rev').textContent = '草稿'
           livingState = res.state
           activeCandidateFull = res.active_candidate_full ?? activeCandidateFull
           featuresByPart = res.features_by_part ?? featuresByPart
@@ -288,8 +297,11 @@ function updateHeader() {
 
 async function loadProject(projectId, { revisionSha = null, previewCandidateId = null, liveDraft = false } = {}) {
   if (!projectId) return
+  const epoch = ++loadingEpoch
+  viewed = null
   currentProjectId = projectId
   const stRes = await apiPost('state', { project_id: projectId })
+  if (epoch !== loadingEpoch) return
   livingState = stRes.state
   activeCandidateFull = stRes.active_candidate_full
   featuresByPart = stRes.features_by_part || {}
@@ -317,14 +329,21 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
   updateHeader()
   renderMaterialSwatches()
 
-  const useDraftMesh = liveDraft || (draftSeq > 0 && !revisionSha && livingState.active_candidate?.candidate_id)
+  const head = livingState.current_revision
+  const useDraftMesh = !revisionSha && !previewCandidateId && activeCandidateFull &&
+    (liveDraft || activeCandidateFull.status !== 'COMMITTED' || activeCandidateFull.committed_revision_sha256 !== head?.revision_sha256)
+  const pin = revisionSha || head?.revision_sha256
+  const entry = revisionHistory.find(row => row.sha256 === pin)
   if (renderer && (livingState.current_revision?.revision > 0 || previewCandidateId || useDraftMesh)) {
     const meshRes = await apiPost('mesh', {
       project_id: projectId,
-      ...(revisionSha ? { revision_sha256: revisionSha } : {}),
+      ...(!useDraftMesh && !previewCandidateId ? { revision_sha256: pin } : {}),
       ...(previewCandidateId ? { candidate_id: previewCandidateId, preview_candidate: true } : {}),
       ...(!revisionSha && !previewCandidateId && useDraftMesh ? { candidate_id: livingState.active_candidate.candidate_id, live_draft: true } : {})
     })
+    if (epoch !== loadingEpoch) return
+    viewed = { draft: Boolean(useDraftMesh || previewCandidateId), readOnly: Boolean(previewCandidateId || (revisionSha && revisionSha !== head.revision_sha256)), pin, revision: entry?.revision }
+    $('rev').textContent = viewed.draft ? '草稿' : 'R' + viewed.revision
     if (meshRes.features_by_part) featuresByPart = meshRes.features_by_part
     renderer.setMeshData({
       trisByPart: meshRes.meshes,
@@ -416,15 +435,15 @@ function showPanel(kind) {
           if (Number.isFinite(val)) changes[inp.dataset.key] = val
         })
         busy = true
-        showTip('正在通过 OCCT WASM 重建几何并提交新版本…', 10000)
+        showTip('正在通过 OCCT WASM 重建草稿…', 10000)
         try {
           await apiPost('update-param', {
             project_id: currentProjectId,
             candidate_id: livingState.active_candidate.candidate_id,
             changes
           })
-          await loadProject(currentProjectId)
-          showTip(`已提交新版本 R${livingState.current_revision.revision}`)
+          await loadProject(currentProjectId, { liveDraft: true })
+          showTip("已更新草稿，请在导出菜单确认提交")
         } catch (err) {
           showTip(`参数更新失败: ${err.message}`, 4000)
         } finally {
@@ -545,18 +564,40 @@ $('redo').onclick = async () => {
   }
 }
 
+async function confirmDraft() {
+  const project_id = currentProjectId
+  const candidate_id = livingState.active_candidate.candidate_id
+  const preview = await apiPost('preview-draft', { project_id, candidate_id })
+  if (project_id !== currentProjectId || !viewed?.draft || viewed.readOnly) throw new Error('视图已改变')
+  const prompt = ['确认将草稿提交为正式设计版本？', candidate_id,
+    preview.bounds_mm.join(' × ') + ' mm', '工程校核 ' + preview.engineering_status,
+    '预览 ' + preview.preview_sha256.slice(0, 12), '仅保存设计，不授权生产。'].join('\n')
+  if (!window.confirm(prompt)) return { ok: false, cancelled: true }
+  const res = await apiPost('commit-draft', { project_id, candidate_id, confirmed: true,
+    preview_sha256: preview.preview_sha256, decision_id: preview.decision_id })
+  await loadProject(project_id)
+  return res
+}
+
 // Export dropdown: Real PDF Package, STEP, GLB, PNG, BOM CSV
 $('export').onclick = () => openMenu($('export'), m => {
   if (!currentProjectId) return
+  if (!viewed) return
+  if (viewed.readOnly) makeMenuItem(m, '返回当前设计', () => loadProject(currentProjectId))
+  if (viewed.draft) {
+    if (!viewed.readOnly) makeMenuItem(m, '预览并确认提交草稿', () => confirmDraft().catch(e => showTip(e.message, 6000)))
+    return
+  }
+  const suffix = '?revision=' + encodeURIComponent(viewed.pin)
   makeMenuItem(m, '下载 PDF 产品包', () => {
-    window.open(`./download/${encodeURIComponent(currentProjectId)}/pdf`, '_blank')
+    window.open(`./download/${encodeURIComponent(currentProjectId)}/pdf` + suffix, '_blank')
     showTip('正在生成并下载经审计的 PDF 产品包…')
   }, 'sheet')
   makeMenuItem(m, '下载 STEP 工程实体', () => {
-    window.open(`./download/${encodeURIComponent(currentProjectId)}/step`, '_blank')
+    window.open(`./download/${encodeURIComponent(currentProjectId)}/step` + suffix, '_blank')
   }, 'download')
   makeMenuItem(m, '下载 GLB 三维模型', () => {
-    window.open(`./download/${encodeURIComponent(currentProjectId)}/glb`, '_blank')
+    window.open(`./download/${encodeURIComponent(currentProjectId)}/glb` + suffix, '_blank')
   }, 'box')
   m.insertAdjacentHTML('beforeend', '<hr>')
   makeMenuItem(m, '导出当前视图 PNG', () => {
@@ -564,7 +605,7 @@ $('export').onclick = () => openMenu($('export'), m => {
     renderer.captureSnapshotCanvas().toBlob(blob => {
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
-      a.download = `image2product-R${livingState?.current_revision?.revision ?? 0}.png`
+      a.download = `image2product-R${viewed.revision}.png`
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 5000)
     })
@@ -574,7 +615,7 @@ $('export').onclick = () => openMenu($('export'), m => {
     const blob = new Blob(['\ufeffPartID,Material,Size_mm\r\n' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `bom-R${livingState?.current_revision?.revision ?? 0}.csv`
+    a.download = `bom-R${viewed.revision}.csv`
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 5000)
   }, 'layers')
@@ -631,7 +672,7 @@ $('cmdForm').onsubmit = async e => {
     const res = await apiPost('chat', {
       project_id: currentProjectId,
       message: text,
-      selection_context: selCtx
+      selection_context: { ...selCtx, candidate_id: livingState.active_candidate?.candidate_id, draft_seq: draftSeq, draft_digest: draftDigest, revision_sha256: livingState.current_revision?.revision_sha256 }
     })
     // Guard against late out-of-order responses overwriting newer edits on canvas!
     if (myEpoch < clientReqEpoch && (res.draft_seq ?? 0) < draftSeq) {
@@ -642,6 +683,8 @@ $('cmdForm').onsubmit = async e => {
     if (res.draft_seq != null) draftSeq = res.draft_seq
     if (res.draft_digest) draftDigest = res.draft_digest
     if (res.appearance_only && res.state?.cmf_by_part && renderer) {
+      viewed.draft = true
+      $('rev').textContent = '草稿'
       livingState = res.state
       renderer.updateCmfOnly(res.state.cmf_by_part)
       renderMaterialSwatches()
@@ -829,11 +872,7 @@ window.__I2P_WORKSPACE__ = {
     }
     return res
   },
-  commitDraft: async () => {
-    const res = await apiPost('commit-draft', { project_id: currentProjectId })
-    await loadProject(currentProjectId)
-    return res
-  }
+  commitDraft: confirmDraft
 }
 
 // Bootstrap from URL query `?project=<id>` or latest project

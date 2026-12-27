@@ -25,7 +25,7 @@ export const THREE_JS_VIEWER_AUDIT = Object.freeze({
     { path: 'scripts/viewer.mjs', coupling: 'packs Three.js files into viewer.json and verifies SHA-256 against desktop.lock.json' },
     { path: 'scripts/offline-assets.mjs', coupling: 'copies three.core.js to offline/math.mjs and three LICENSE' },
     { path: 'skills/image2product/scripts/desktop.lock.json', coupling: 'SHA-256 lock for viewer.json' },
-    { path: 'scripts/version.mjs', coupling: 'hard assert manifest.devDependencies.three === "0.187.0"' }
+    { path: 'scripts/version.mjs', coupling: 'hard assert manifest.dependencies.three === "0.187.0"' }
   ],
   current_capabilities: [
     'Perspective 3D rendering via THREE.WebGLRenderer (WebGL 2 default in r187)',

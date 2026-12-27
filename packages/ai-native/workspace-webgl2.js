@@ -451,10 +451,11 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([r, g, b, a]))
     return tx
   }
-  const makeFloatTex = (f32, w, h, repeat) => {
+  const makeFloatTex = (f32, w, h, repeat, rg = false) => {
+    if (f32.length !== w * h * (rg ? 2 : 3)) throw new Error('IBL_SIZE_MISMATCH')
     const tx = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, tx)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB32F, w, h, 0, gl.RGB, gl.FLOAT, f32)
+    gl.texImage2D(gl.TEXTURE_2D, 0, rg ? gl.RG32F : gl.RGB32F, w, h, 0, rg ? gl.RG : gl.RGB, gl.FLOAT, f32)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE)
@@ -471,22 +472,31 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
   let assetsReady = false
 
   async function loadStudioAssets() {
-    const loadImgTex = url => new Promise((resolve, reject) => {
-      const img = new Image()
-      img.onload = () => {
-        const tx = gl.createTexture()
-        gl.bindTexture(gl.TEXTURE_2D, tx)
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
-        gl.generateMipmap(gl.TEXTURE_2D)
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT)
-        resolve(tx)
+    // Tileable grain maps generated locally, without external photo assets.
+    const size = 256
+    const maps = Array.from({ length: 3 }, () => new Uint8ClampedArray(size * size * 4))
+    for (let y = 0; y < size; y++) {
+      const v = y * Math.PI * 2 / size
+      for (let x = 0; x < size; x++) {
+        const u = x * Math.PI * 2 / size
+        const phase = 17 * u + 1.4 * Math.sin(2 * u + v) + 0.6 * Math.cos(3 * u - 2 * v)
+        const pore = Math.sin(5 * phase + Math.sin(4 * v))
+        const grain = 8 * Math.cos(phase) + 4 * pore + 3 * Math.cos(37 * u + v)
+        const i = 4 * (y * size + x)
+        maps[0].set([228 + grain, 214 + grain, 196 + grain, 255], i)
+        maps[1].set([128 + pore * 13, 128 + 2 * Math.cos(v), 254, 255], i)
+        maps[2].set([184 - grain, 184 - grain, 184 - grain, 255], i)
       }
-      img.onerror = () => reject(new Error(`ASSET_LOAD_FAILED ${url}`))
-      img.src = url
+    }
+    const textures = maps.map(data => {
+      const tx = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, tx)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(data.buffer))
+      gl.generateMipmap(gl.TEXTURE_2D)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+      return tx
     })
+    ;[texWood, texNorm, texRough] = textures
 
     const hasFloatLinear = Boolean(gl.getExtension('OES_texture_float_linear'))
     const loadF32 = async url => {
@@ -496,19 +506,10 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     }
 
     try {
-      const [wAlb, wNor, wRou, manifestRes] = await Promise.all([
-        loadImgTex(`${assetBaseUrl}/wood-albedo.jpg`),
-        loadImgTex(`${assetBaseUrl}/wood-normal.jpg`),
-        loadImgTex(`${assetBaseUrl}/wood-rough.jpg`),
-        fetch(`${assetBaseUrl}/ibl-manifest.json`).then(r => r.json())
-      ])
-      texWood = wAlb
-      texNorm = wNor
-      texRough = wRou
-
+      const manifestRes = await fetch(`${assetBaseUrl}/ibl-manifest.json`).then(r => r.json())
       if (hasFloatLinear) {
         const brdfF32 = await loadF32(`${assetBaseUrl}/${manifestRes.brdf_file}`)
-        texBrdf = makeFloatTex(brdfF32, manifestRes.brdf_size, manifestRes.brdf_size, false)
+        texBrdf = makeFloatTex(brdfF32, manifestRes.brdf_size, manifestRes.brdf_size, false, true)
         const loadedEnvs = []
         for (const e of manifestRes.envs) {
           const [irr, pref] = await Promise.all([
@@ -526,7 +527,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       assetsReady = true
     } catch (err) {
       console.warn('Studio IBL fallback active:', err.message)
-      assetsReady = true
+      assetsReady = false
     }
     render()
   }
