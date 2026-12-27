@@ -199,9 +199,16 @@ try{
     assert.ok(exported.ok,JSON.stringify(exported.audit))
     assert.equal(exported.step_sha256,digest)
   }
+  const rendered=cli(['mcp'],JSON.stringify({jsonrpc:'2.0',id:3,method:'tools/call',
+    params:{name:'render_view',arguments:{project_id,candidate_id,view_preset:'front',include_images:true}}})+'\n').result.content
+  assert.deepEqual(rendered.map(c=>c.type),['text','image'])
+  const metadata=JSON.parse(rendered[0].text)
+  assert.equal(metadata.image_data,undefined)
+  assert.equal(rendered[1].mimeType,'image/png')
+  assert.equal(createHash('sha256').update(Buffer.from(rendered[1].data,'base64')).digest('hex'),metadata.image_sha256)
   if(process.argv.includes('--minimal')){
     await assert.rejects(call('export_pdf_package'),/OPTIONAL_PDF_COMPONENTS_REQUIRED/)
-    await assert.rejects(call('render_view'),/OPTIONAL_CANVAS_REQUIRED/)
+    assert.ok((await call('render_view')).image_bytes>0)
   }
   assert.ok((await session.call('get_product_state',{project_id:'recent'})).projects.some(p=>p.project_id===project_id))
   const changed=structuredClone(part)

@@ -1,3 +1,4 @@
+import {reviewState} from './visual-review.mjs'
 import { compileDesign, extractPartManufacturingSpecs } from './compile.mjs'
 // Derived Product Working State (LivingProductState) backed by immutable DesignRevision
 // records (store.mjs / journal.mjs) plus non-invasive exploration sidecar (.image2product/ai-native/).
@@ -462,8 +463,10 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
         label: c.label,
         status: c.status,
         tradeoffs: c.tradeoffs ?? [],
-        parameters: c.parameters
+        parameters: c.parameters,
+        visual_review:reviewState(head.doc.project_id,c,intent)
       })),
+      visual_review: reviewState(head.doc.project_id,activeCandidate,intent),
       user_intent: intent,
       confirmed_requirements,
       proposed_parameters,
@@ -566,6 +569,7 @@ export function captureDelivery(candidateId, authorization, preview) {
       candidate_id: candidateId,
       parameters: c.parameters, material_assignments: c.material_assignments ?? {},
       engineering_checks: c.engineering_checks ?? [], checks_stale: Boolean(c.checks_stale),
+      visual_review:reviewState(head.doc.project_id,c,intent),geometry_status:c.geometry_check?.status,
       references:(intent?.media_attachments??[]).map(({stored_name,sha256})=>({stored_name,sha256})),
       cmf: graph.cmf_by_part,
       declaration:{display_name:graph.display_name,body_envelope_mm:graph.body_envelope_mm,

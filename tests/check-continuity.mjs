@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {randomUUID,createHash} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
-import {createSession} from '../src/agent/session.mjs'
+import {createSession,hostResult} from '../src/agent/session.mjs'
 
 const dir=await mkdtemp(join(tmpdir(),'i2p-continuity-'))
 const env={...process.env,I2P_HOME:dir,I2P_RUNS_ROOT:join(dir,'Workspace','Projects'),I2P_OFFLINE:'1'}
@@ -315,8 +315,94 @@ try {
     assert.ok(withRisk.dfm.some(c=>c.check_id===failed&&c.status==='FAIL'&&c.validity==='VALID'))
     assert.equal((await state()).verification_status.active_candidate_engineering,'FAIL')
   }
+  await visualLoop()
   console.log(JSON.stringify(evidence))
 } finally {
   await session.close()
   await rm(dir,{recursive:true,force:true})
+}
+
+async function visualLoop(){
+  await start()
+  const ingest=args=>session.call('ingest_multimodal_intent',{project_id,request_id:randomUUID(),...args})
+  const view=(view_preset,options={})=>session.call('render_view',{...target(),view_preset,...options})
+  const parameters={parts_spec:[{id:'unit',shape:'box',size_mm:[44,18,7]}]}
+  await run('create_candidate',{label:'Draft',parameters})
+  const front=await view('front'),iso=await view('iso')
+  assert.equal(front.visual_review.status,'NO_REFERENCE')
+  const observations=[{field:'finish',target:'one',scope:'outside',value:'brushed'},
+    {field:'finish',target:'two',scope:'inside',value:'matte'}]
+  const first=await ingest({images:[{path:front.image_path}],visual_observations:observations,
+    natural_language:'polished',requirements:{finish:{value:'polished',quote:'polished',status:'USER_STATED'}}})
+  const obs=first.intent.observations
+  assert.deepEqual(obs.map(o=>o.value),['brushed','matte'])
+  assert.equal(first.intent.fields.finish.value,'polished')
+  assert.equal(first.conflicts.length,2)
+  const retry=await ingest({images:[{path:front.image_path}],visual_observations:observations.toReversed()})
+  assert.deepEqual(retry.intent.observations,obs)
+  assert.equal(retry.intent.media_attachments.length,1)
+  const reference_sha256=front.image_sha256
+  const firstView=await view('front',{include_images:true,reference_sha256})
+  assert.deepEqual(firstView.images.map(i=>i.kind),['REFERENCE','MODEL'])
+  const content=hostResult('render_view',firstView).content
+  assert.deepEqual(content.map(c=>c.type),['text','image','image'])
+  assert.ok(!content[0].text.includes('image_data'))
+  const secondView=await view('iso')
+  const before=await guard()
+  const ids=[firstView.view_id,secondView.view_id]
+  const findings=obs.map(o=>({observation_id:o.id,part_ids:['unit'],status:'MATCH',difference:'No visible gap',action:'Retain'}))
+  const review=(rows=findings,views=ids)=>ingest({visual_review:{candidate_id,view_ids:views,findings:rows}})
+  const isolated=await view('side',{part_id:'unit'})
+  assert.equal(isolated.view_id,undefined)
+  await assert.rejects(review(findings,[ids[0],ids[0]]),/DISTINCT/)
+  await assert.rejects(review(findings,[ids[0],isolated.image_sha256]),/STALE_OR_UNKNOWN/)
+  await assert.rejects(review(findings.slice(1)),/REVIEW_EACH/)
+  await assert.rejects(review([findings[0],findings[0]]),/REVIEW_EACH/)
+  await assert.rejects(review([{...findings[0],status:'ACCEPTED'},findings[1]]),/INVALID_VISUAL/)
+  await assert.rejects(review([{...findings[0],part_ids:['absent']},findings[1]]),/INVALID_FEATURE_PARTS/)
+  await assert.rejects(update({feature_mapping:[{part_ids:['absent']}]}),/INVALID_FEATURE_PARTS/)
+  await assert.rejects(update({feature_mapping:[{observation_id:'absent',part_ids:['unit']}]}),/UNKNOWN_OBSERVATION/)
+  await assert.rejects(update({feature_mapping:[{source_status:'OBSERVED',part_ids:['unit']}]}),/OBSERVATION_REQUIRED/)
+  const gap={...findings[1],part_ids:[],status:'UNMODELED',difference:'Missing surface',action:'Refine'}
+  const submission={request_id:'review',visual_review:{candidate_id,view_ids:ids,findings:[findings[0],gap]}}
+  assert.equal((await ingest(submission)).visual_review.open,1)
+  assert.ok((await ingest(submission)).replayed)
+  await ingest({images:[{path:front.image_path}],visual_observations:observations})
+  await reopen()
+  assert.deepEqual(await guard(),before)
+  assert.equal((await state()).visual_review.status,'HOST_REVIEW_WITH_GAPS')
+  await update({parts_spec:[{...parameters.parts_spec[0],shape:'rounded_box',corner_radius_mm:3}]})
+  assert.equal((await state()).visual_review.status,'STALE')
+  await assert.rejects(review(),/STALE_OR_UNKNOWN/)
+  await assert.rejects(ingest(submission),/STALE_VISUAL_REVIEW/)
+  const newIds=[(await view('front')).view_id,(await view('iso')).view_id]
+  await assert.rejects(review(findings,[newIds[0],ids[1]]),/STALE_OR_UNKNOWN/)
+  const imageFile=(await view('front')).image_path
+  const actual=await readFile(imageFile)
+  await writeFile(imageFile,'tampered')
+  await assert.rejects(review(findings,newIds),/DIGEST_MISMATCH/)
+  await writeFile(imageFile,actual)
+  assert.equal((await review(findings,newIds)).visual_review.status,'HOST_REVIEWED')
+  await run('construct_geometry')
+  const accepted=await post('commit-draft',{...await preview(),confirmed:true})
+  assert.ok(accepted.ok,JSON.stringify(accepted).slice(0,300))
+  const revision_sha256=accepted.commit.revision_sha256
+  const added=await ingest({images:[{path:iso.image_path}],visual_observations:[observations[0]]})
+  assert.equal(added.intent.observations.length,3)
+  assert.equal((await state()).visual_review.status,'STALE')
+  const r1=await post('mesh',{candidate_id:null,revision_sha256})
+  assert.equal(r1.references.length,1)
+  assert.equal(r1.visual_review.status,'HOST_REVIEWED')
+  const pinned=await session.call('render_view',{project_id,reference_sha256})
+  assert.equal(pinned.revision_sha256,revision_sha256)
+  assert.equal(pinned.view_id,undefined)
+  await assert.rejects(session.call('render_view',{project_id,reference_sha256:iso.image_sha256}),/INVALID_REFERENCE/)
+  await run('create_candidate',{candidate_id:'other',label:'Other',parameters})
+  const inactive=await post('mesh',{preview_candidate:true})
+  assert.equal(inactive.references.length,2)
+  assert.equal(inactive.visual_review.status,'STALE')
+  const a=await view('front'),b=await view('iso',{candidate_id:'other'})
+  await assert.rejects(review([...findings,{...gap,observation_id:added.intent.observations.at(-1).id}],[a.view_id,b.view_id]),/STALE_OR_UNKNOWN/)
+  assert.equal((await state()).active_candidate.candidate_id,'other')
+  assert.equal((await state()).visual_review.status,'NOT_REVIEWED')
 }

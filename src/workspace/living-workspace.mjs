@@ -1,3 +1,4 @@
+import { reviewState,referenceBytes } from '../design/visual-review.mjs'
 // Local loopback Living Product Workspace 2.0 HTTP Server (127.0.0.1, secret prefix, strict CSP).
 // Serves zero-dependency Native WebGL 2 studio renderer + real LivingProductState, OCCT GLB meshes,
 // revision history, candidate comparison, reference images, host requests, and PDF/STEP/GLB delivery.
@@ -14,7 +15,7 @@ import { meshes } from '../engineering/mesh.mjs'
 import { compileDesign } from '../design/compile.mjs'
 import { listAllMaterials } from '../engineering/materials.mjs'
 import { dimensionLimits } from '../design/intent.mjs'
-import { checkDraftVersion,assertExpectedRevision,appendWorkLoopEntry,listCandidates,saveDraft,saveIntent,loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from '../design/state.mjs'
+import { checkDraftVersion,assertExpectedRevision,appendWorkLoopEntry,loadIntent,listCandidates,saveDraft,saveIntent,loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from '../design/state.mjs'
 import { computeDraftDigest, extractAllFeaturesByPart } from '../design/local-edit.mjs'
 import { buildAssemblyIncremental } from '../engineering/part-cache.mjs'
 
@@ -83,10 +84,8 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           const fname = parts[1]
           if (!pid || !fname || !/^[A-Za-z0-9._-]+$/.test(fname)) return send(400, { ok: false, error: 'INVALID_REF_IMAGE' })
           const head = await readHead(runsRoot, pid)
-          const full = join(head.folder, 'assets', fname)
-          if (!existsSync(full)) return send(404, { ok: false, error: 'REF_IMAGE_NOT_FOUND' })
-          const ext = fname.slice(fname.lastIndexOf('.')).toLowerCase()
-          return send(200, await readFile(full), MIME_BY_EXT[ext] || 'image/jpeg')
+          const ref={stored_name:fname,sha256:fname.slice(4,68)}
+          return send(200,await referenceBytes(head,ref),fname.endsWith('.png')?'image/png':'image/jpeg')
         }
         if (name.startsWith('download/')) {
           const [, pid, kind] = name.split('/')
@@ -125,14 +124,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
 
       if (name === 'state') {
         const {state,candidate:activeCandidateFull,history,pendingLimits:review}=await agentRuntime.readProductState(body.project_id)
-        const refImages = (state.user_intent?.media_attachments ?? []).map(m => ({
-          stored_name: m.stored_name,
-          original_name: m.original_name,
-          width_px: m.width_px,
-          height_px: m.height_px,
-          sha256: m.sha256,
-          url: `./reference-image/${encodeURIComponent(body.project_id)}/${encodeURIComponent(m.stored_name)}`
-        }))
+        const refImages = state.user_intent?.media_attachments ?? []
         const featuresByPart = state.features_by_part
         return send(200, {
           ok: true,
@@ -159,9 +151,9 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
       if (name === 'mesh') {
         // Optional candidate / live draft preview (uses part-level incremental OCCT cache for fast local edits!)
         if (body.candidate_id && (body.preview_candidate || body.live_draft)) {
-          const {cand,rev,sha}=await locked(runsRoot,body.project_id,async h=>{
+          const {cand,rev,sha,intent}=await locked(runsRoot,body.project_id,async h=>{
             if(body.live_draft && (await loadMeta(h)).active_candidate_id!==body.candidate_id)throw Error('STALE_CANDIDATE')
-            return {cand:await loadCandidate(h,body.candidate_id),rev:h.doc.revision,sha:h.doc.head??''}
+            return {cand:await loadCandidate(h,body.candidate_id),intent:await loadIntent(h),rev:h.doc.revision,sha:h.doc.head??''}
           })
           if (cand) {
             const compiled = compileDesign(cand.parameters)
@@ -170,6 +162,9 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
               ok: true,
               candidate_id:cand.candidate_id,draft_seq:cand.draft_seq??0,draft_digest:computeDraftDigest(cand),
               revision:rev,revision_sha256:sha,
+              references:intent?.media_attachments??[],visual_review:reviewState(body.project_id,cand,intent),
+              geometry_status:cand.geometry_check?.status,engineering_checks:cand.engineering_checks,
+              checks_stale:cand.checks_stale,
               source: `candidate:${cand.candidate_id}`,
               rebuild_mode: inc.mode,
               rebuilt_parts: inc.rebuilt_parts,
@@ -190,6 +185,8 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         return send(200, { ok: true, source: 'revision:' + target.row.revision, meshes: meshes(glbBytes),
           candidate_id:frozen?.candidate_id,draft_seq:frozen?.draft_seq,draft_digest:frozen?.draft_digest,
           revision:target.row.revision,revision_sha256:target.pin,
+          references:frozen.references??[],visual_review:frozen.visual_review,
+          geometry_status:frozen.geometry_status,engineering_checks:frozen.engineering_checks,checks_stale:frozen.checks_stale,
           display_name:frozen.declaration.display_name,body_envelope_mm:frozen.declaration.body_envelope_mm,
           bounds_mm:target.row.observed.dimensions_mm,cmf_by_part:frozen.cmf,features_by_part:extractAllFeaturesByPart(frozen) })
       }

@@ -63,7 +63,11 @@ form>svg{width:22px;height:22px;color:#966239;fill:currentColor;stroke:none}
 .pop{position:absolute;z-index:8;border:var(--hair);border-radius:18px;padding:18px;background:#fffffff7;box-shadow:0 14px 40px #30250e12,0 2px 5px #30250e07;max-height:calc(100% - 120px);overflow:auto;scrollbar-width:thin;backdrop-filter:blur(18px);font-size:13px;animation:show .17s ease}
 @keyframes show{from{opacity:0;translate:0 4px}}
 [hidden]{display:none!important}
-#panel{left:calc(var(--pad) + 64px);top:48%;transform:translateY(-50%);width:278px}
+#panel .finding{padding:10px 0;border-top:var(--hair)}
+#panel .finding summary{font-weight:600;cursor:pointer}
+#panel .finding[open] summary{color:#855022;margin-bottom:6px}
+#panel .finding p{margin:5px 0}
+#panel{left:calc(var(--pad) + 64px);max-height:calc(100% - 190px);top:49%;transform:translateY(-50%);width:278px}
 #menu{padding:6px;border-radius:15px;min-width:190px}
 .pop h3{margin:0 0 14px;font-size:15px;display:flex;align-items:center;justify-content:space-between}
 .close{height:25px;min-width:25px}

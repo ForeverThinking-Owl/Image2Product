@@ -1,5 +1,5 @@
 // Pi tool bridge. Use the same validated schemas, cancellation and storage as MCP.
-import {createSession} from './session.mjs'
+import {createSession,hostResult} from './session.mjs'
 
 export default async function image2product(pi) {
   const runtime=await createSession({env:{...process.env}})
@@ -11,9 +11,8 @@ export default async function image2product(pi) {
       parameters:tool.inputSchema,
       async execute(_id,args,signal) {
         const value=await runtime.call(tool.name,args,signal)
-        const text=JSON.stringify(value)
-        if(value?.ok===false)throw new Error(text)
-        return {content:[{type:'text',text}],details:value}
+        if(value?.ok===false)throw new Error(JSON.stringify(value))
+        return hostResult(tool.name,value)
       }
     })
   }

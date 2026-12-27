@@ -62,7 +62,7 @@ export function buildMcpToolDefinitions() {
     },
     {
       name: 'ingest_multimodal_intent',
-      description: 'Ingest natural language, single/multiple reference images, sketches, and structured host visual observations into 6-state ProductIntent.',
+      description: 'Record reference images and scoped visual_observations. Separately send visual_review alone with request_id, candidate_id inside visual_review, two whole view_ids and one finding per observation. No approval.',
       inputSchema: {
         type: 'object',
         required: ['project_id'],
@@ -70,6 +70,13 @@ export function buildMcpToolDefinitions() {
           project_id: { type: 'string' },
           natural_language: { type: 'string' },
           images: { type: 'array', items: { type: 'object' } },
+          visual_review: {type:'object',required:['candidate_id','view_ids','findings'],properties:{
+            candidate_id:{type:'string'},view_ids:{type:'array',items:{type:'string'},minItems:2,uniqueItems:true},
+            findings:{type:'array',items:{type:'object',required:['observation_id','part_ids','status','difference','action'],
+              properties:{observation_id:{type:'string'},part_ids:{type:'array',items:{type:'string'}},
+                status:{type:'string',enum:['MATCH','DEVIATION','UNMODELED','UNCERTAIN']},
+                difference:{type:'string'},action:{type:'string'}}}}
+          }},
           visual_observations: { type: 'array', items: { type: 'object' } },
           requirements: { type: 'object' },
           sketch_notes: { type:'array', items:{type:'string'} },
@@ -206,7 +213,7 @@ export function buildMcpToolDefinitions() {
     },
     {
       name: 'render_view',
-      description: 'Render real geometry projection (supports both committed revisions and uncommitted candidate_id) and return PNG path + ProductVisualInterface state for visual observation and self-refinement.',
+      description: 'For a draft always specify candidate_id. Render two distinct whole views, inspect the actual images, then submit view_ids in ingest_multimodal_intent.visual_review. Set include_images for native images, reference_sha256 to select a source. Omitting candidate_id prefers a committed revision.',
       inputSchema: {
         type: 'object',
         required: ['project_id'],
@@ -215,6 +222,8 @@ export function buildMcpToolDefinitions() {
           candidate_id: { type: 'string' },
           part_id: { type: 'string' },
           view_preset: { type: 'string', enum: ['iso', 'front', 'side', 'top'] },
+          include_images: { type:'boolean' },
+          reference_sha256: { type:'string' },
           expected_revision: { type: 'integer' },
           expected_revision_sha256: { type: 'string' }
         }
@@ -350,11 +359,20 @@ export async function createSession({env=process.env}={}) {
       return await runtime.callTool(name,args)
     } catch (error) {
       if (error.code==='ERR_MODULE_NOT_FOUND' || error.code==='MODULE_NOT_FOUND') {
-        if(name==='render_view') throw Error('OPTIONAL_CANVAS_REQUIRED',{cause:error})
         if(name==='export_pdf_package') throw Error('OPTIONAL_PDF_COMPONENTS_REQUIRED',{cause:error})
       }
       throw error
     }
   }
   return {list:()=>definitions,call,close:()=>runtime.close()}
+}
+
+// Both host transports support native images. Keep binary data out of the text and details.
+export function hostResult(name,value) {
+  const {image_data,...details}=value
+  const content=[{type:'text',text:JSON.stringify(details)}]
+  if ((name==='render_view'||name==='i2p_observe') && image_data) {
+    for (const [i,data] of image_data.entries()) content.push({type:'image',mimeType:value.images[i].mimeType,data})
+  }
+  return {content,details}
 }

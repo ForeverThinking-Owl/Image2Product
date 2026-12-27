@@ -79,10 +79,16 @@ export async function ingestMultimodalCreativeInput({
     if ((id!=null && (!/^[a-f0-9]{64}$/.test(id) || !knownImages.some(x=>x.sha256===id))) ||
         (!id && storedImages.length)) throw Error('OBSERVATION_IMAGE_REQUIRED')
     if (!obs.field || obs.value===undefined || (!id&&!obs.source)) throw Error('OBSERVATION_SOURCE_REQUIRED')
-    return {...obs,source:id?'host:'+id:obs.source}
+    return {...obs,image_sha256:id,source:id?'host:'+id:obs.source}
   })
-  const intent=buildProductIntent({natural_language,visual_observations:observations,sketch_notes,requirements,existing_intent})
-  intent.media_attachments=[...(existing_intent?.media_attachments??[]), ...storedImages.map(m=>({...m,recorded_at:ts}))]
+  let intent=buildProductIntent({natural_language,visual_observations:observations,sketch_notes,requirements,existing_intent})
+  const media=new Map((existing_intent?.media_attachments??[]).map(m=>[m.sha256,m]))
+  for(const m of storedImages) if(!media.has(m.sha256))media.set(m.sha256,{...m,recorded_at:ts})
+  intent.media_attachments=[...media.values()]
+  // An identical retry with a fresh request ID must not age out valid views.
+  if (existing_intent && !natural_language && !sketch_notes.length && !Object.keys(requirements).length &&
+      intent.observations.length===existing_intent.observations?.length &&
+      media.size===(existing_intent.media_attachments??[]).length) intent=existing_intent
   const conflicts=observations.flatMap(o=>{
     const field=intent.fields[o.field]
     return ['USER_STATED','USER_CONFIRMED'].includes(field?.status) && JSON.stringify(o.value)!==JSON.stringify(field.value)

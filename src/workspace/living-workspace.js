@@ -337,8 +337,10 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
       throw err
     }
     featuresByPart = mesh.features_by_part || {}
+    referenceImages = mesh.references ?? []
     viewed = {
       previewCandidateId, candidateId: mesh.candidate_id, partIds, pin, revision: mesh.revision,
+      review:mesh.visual_review,geometry:mesh.geometry_status,engineering:mesh.engineering_checks,stale:mesh.checks_stale,
       name: previewCandidateId || mesh.display_name || mesh.candidate_id,
       bodyEnvelope: mesh.body_envelope_mm,
       draft: !!candidateId, readOnly: !!(previewCandidateId || revisionSha || !sameDraft),
@@ -409,7 +411,19 @@ function showPanel(kind) {
     const dims = renderer.bounds.size.join(' × ') + ' mm'
     const bodyEnv = viewed.bodyEnvelope
     if (viewed.readOnly) {
-      root.textContent = `${$('rev').textContent} · 只读 · 整体包络 ${dims}`
+      root.textContent = `${ $('rev').textContent } · 只读 · 整体包络 ${dims}`
+      const checks=viewed.engineering??[]
+      panelLine(root,'p',`${viewed.candidateId} · #${viewed.stamp.expected_draft_seq} · ${viewed.stamp.expected_draft_digest}`)
+      panelLine(root,'p',`几何 ${viewed.geometry??'未检查'} · 工程 ${!checks.length?'未检查':viewed.stale?'已过期':checks.length+' 项'}`)
+      for (const check of checks) {
+        panelLine(root,'p',[check.target,check.check_id,check.status].join(' · '))
+        if (check.note) panelLine(root,'small',check.note)
+        if (check.declared_connections!=null) panelLine(root,'small',`已检查连接 ${check.checked_connections} / ${check.declared_connections}`)
+        for (const failure of check.failures??[]) panelLine(root,'p',`${failure.target} · ${failure.metric} · ${failure.status}`)
+        for (const [id,value] of Object.entries(check.load_cases??{}))
+          panelLine(root,'p',`${id} · ${value.status} · ${value.min_edge_mm} mm`)
+      }
+      reviewPanel(root)
       return
     }
     const comp = livingState?.completion_state?.label || 'In Progress'
@@ -427,6 +441,7 @@ function showPanel(kind) {
       <hr>
       <small>工程验证: 几何 ${livingState?.verification_status?.active_candidate_geometry ?? '-'} · 工程 ${livingState?.verification_status?.active_candidate_engineering ?? '-'}</small>
     `
+    reviewPanel(root)
     const pf = $('paramFields')
     if (!numericParams.length) {
       pf.innerHTML = '<small>当前为特征驱动自定义产品，下方可记录选区和请求，请由宿主 Agent 处理。</small>'
@@ -494,15 +509,59 @@ function showPanel(kind) {
     })
   } else if (kind === 'ref') {
     if (referenceImages.length > 0) {
-      const img = referenceImages[0]
-      root.innerHTML = `
-        <img src="${img.url}" alt="原始参考图片" style="width:100%;border-radius:10px;border:var(--hair)">
-        <p style="font-size:12px;margin:8px 0 4px">${img.original_name} (${img.width_px}×${img.height_px})</p>
-        <small>SHA-256: ${img.sha256.slice(0, 16)}… · 单图未注明尺寸及内部结构保留为 UNKNOWN 或设计提案。</small>
-      `
+      const picker=document.createElement('select')
+      picker.setAttribute('aria-label','参考图 / Reference')
+      picker.style.maxWidth='100%'
+      referenceImages.forEach((m,i)=>picker.add(new Option((i+1)+' · '+(m.original_name??m.sha256.slice(0,12)),i)))
+      picker.hidden=referenceImages.length===1
+      root.append(picker)
+      const details=document.createElement('div')
+      root.append(details)
+      picker.onchange=()=>{
+        const ref=referenceImages[picker.selectedIndex]
+        const img=document.createElement('img')
+        img.style.width='100%'
+        img.alt='参考图不可用 / Reference unavailable'
+        img.src=`./reference-image/${encodeURIComponent(currentProjectId)}/${encodeURIComponent(ref.stored_name)}`
+        details.replaceChildren(img)
+        panelLine(details,'small','SHA-256 · '+ref.sha256.slice(0,16))
+        reviewPanel(details,ref.sha256)
+      }
+      picker.onchange()
     } else {
       root.innerHTML = '<small>当前项目未附加原始参考图片。</small>'
     }
+  }
+}
+
+function panelLine(root,tag,text) {
+  const el=document.createElement(tag)
+  el.textContent=text
+  el.style.overflowWrap='anywhere'
+  root.append(el)
+}
+
+function reviewPanel(root,sha) {
+  if (!referenceImages.length) return
+  const review=viewed?.review
+  const labels={HOST_REVIEWED:'宿主已复核 / Host reviewed',HOST_REVIEW_WITH_GAPS:'有差异 / Open findings',
+    STALE:'已过期，请重新对照 / Stale',MATCH:'吻合',DEVIATION:'偏差',UNMODELED:'未建模',UNCERTAIN:'不确定'}
+  root.append(document.createElement('hr'))
+  panelLine(root,'strong',labels[review?.status]??'视觉未复核 / Not reviewed')
+  if (review?.findings) panelLine(root,'p',`共 ${review.findings.length} 项 · 待处理 ${review.open} 项`)
+  else if (review?.next==='OBSERVE_REFERENCES') panelLine(root,'p','请让宿主查看原图并记录特征。')
+  else panelLine(root,'p','请让宿主对照原图和当前草稿的两个整机视角。')
+  const rows=(review?.findings??[]).toSorted((a,b)=>Number(a.status==='MATCH')-Number(b.status==='MATCH'))
+  for (const row of rows) {
+    if (sha && row.image_sha256!==sha) continue
+    const item=document.createElement('details')
+    item.open=row.status!=='MATCH'
+    item.className='finding'
+    panelLine(item,'summary',[labels[row.status],row.target,row.feature||row.field].filter(Boolean).join(' · '))
+    panelLine(item,'small',typeof row.observed==='string'?row.observed:JSON.stringify(row.observed))
+    panelLine(item,'p',row.difference+' → '+row.action)
+    if(row.part_ids.length) panelLine(item,'small',row.part_ids.join(', '))
+    root.append(item)
   }
 }
 

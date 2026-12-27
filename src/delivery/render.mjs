@@ -1,4 +1,28 @@
-import * as canvas from '@napi-rs/canvas'
+import { crc32, deflateSync } from 'node:zlib'
+
+// The projection is already rasterized. Encode RGBA scanlines without a document runtime.
+function pngChunk(type,data) {
+  const chunk=Buffer.alloc(12+data.length)
+  chunk.writeUInt32BE(data.length)
+  chunk.write(type,4,'ascii')
+  data.copy(chunk,8)
+  chunk.writeUInt32BE(crc32(chunk.subarray(4,-4)),chunk.length-4)
+  return chunk
+}
+
+function encodePng(size,rgba) {
+  const header=Buffer.alloc(13)
+  header.writeUInt32BE(size,0)
+  header.writeUInt32BE(size,4)
+  header[8]=8
+  header[9]=6
+  const width=size*4
+  const rows=Buffer.alloc((width+1)*size) // filter 0
+  for(let y=0;y<size;y++) rows.set(rgba.subarray(y*width,(y+1)*width),y*(width+1)+1)
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),pngChunk('IHDR',header),
+    pngChunk('IDAT',deflateSync(rows)),pngChunk('IEND',Buffer.alloc(0))])
+}
+
 function hexToRgb(hex = '#c7aa84') {
   const clean = String(hex).replace('#', '')
   if (!/^[a-fA-F0-9]{6}$/.test(clean)) return [199, 170, 132]
@@ -6,14 +30,11 @@ function hexToRgb(hex = '#c7aa84') {
 }
 
 /**
- * Software-renders real GLB triangle meshes into PNG using @napi-rs/canvas with per-part CMF tint.
+ * Software-renders real GLB triangle meshes into PNG with per-part CMF tint.
  * Supports isometric, front (XZ), side (YZ), and top (XY) orthographic projections.
  */
 export function renderMeshProjectionPng(trisByPart, cmfByPart, mode = 'iso', size = 480) {
-  const cMod = canvas
-  const surf = cMod.createCanvas(size, size)
-  const ctx = surf.getContext('2d')
-  const frame = ctx.createImageData(size, size)
+  const rgba = new Uint8ClampedArray(size*size*4)
   const depth = new Float64Array(size * size).fill(-Infinity)
 
   const project = (x, y, z) => {
@@ -42,8 +63,8 @@ export function renderMeshProjectionPng(trisByPart, cmfByPart, mode = 'iso', siz
   }
 
   // Light warm studio background (#f7f7f4)
-  for (let i = 0; i < frame.data.length; i += 4) {
-    frame.data[i] = 247; frame.data[i + 1] = 247; frame.data[i + 2] = 244; frame.data[i + 3] = 255
+  for (let i = 0; i < rgba.length; i += 4) {
+    rgba[i] = 247; rgba[i + 1] = 247; rgba[i + 2] = 244; rgba[i + 3] = 255
   }
 
   for (const [partId, arr] of Object.entries(trisByPart)) {
@@ -78,14 +99,13 @@ export function renderMeshProjectionPng(trisByPart, cmfByPart, mode = 'iso', siz
           const idx = y * size + x
           if (z <= depth[idx]) continue
           depth[idx] = z
-          frame.data[4 * idx] = cr
-          frame.data[4 * idx + 1] = cg
-          frame.data[4 * idx + 2] = cb
-          frame.data[4 * idx + 3] = 255
+          rgba[4 * idx] = cr
+          rgba[4 * idx + 1] = cg
+          rgba[4 * idx + 2] = cb
+          rgba[4 * idx + 3] = 255
         }
       }
     }
   }
-  ctx.putImageData(frame, 0, 0)
-  return surf.toBuffer('image/png')
+  return encodePng(size,rgba)
 }

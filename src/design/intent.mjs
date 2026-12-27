@@ -85,17 +85,12 @@ export function buildProductIntent({
     })
   }
 
+  // fields is only a short summary. Never discard scoped or conflicting evidence.
+  const observations = new Map((existing_intent?.observations ?? []).map(o=>[o.id,o]))
   for (const obs of visual_observations) {
-    if (!obs || typeof obs !== 'object' || !obs.field) continue
-    sources.push({
-      kind: obs.modality === 'sketch' ? 'sketch' : 'image',
-      ref: obs.source ?? 'host_visual_observation',
-      excerpt: String(obs.summary ?? obs.field).slice(0, 240),
-      recorded_at: ts
-    })
-    if (Object.hasOwn(Object.prototype,obs.field)) throw Error('INVALID_OBSERVATION')
-    if (isConfirmedRequirement(fields[obs.field])) continue
-    fields[obs.field] = createIntentField({
+    if (typeof obs?.field!=='string'||!obs.field.trim()||Object.hasOwn(Object.prototype,obs.field)||
+        obs.value===undefined) throw Error('INVALID_OBSERVATION')
+    const field = createIntentField({
       value: obs.value,
       status: 'VISUALLY_OBSERVED',
       source: obs.source ?? 'host_visual_observation',
@@ -105,6 +100,15 @@ export function buildProductIntent({
       note: obs.note ?? null,
       updated_at: ts
     })
+    const {updated_at,...evidence}=field
+    const item={field:obs.field,target:obs.target??null,feature:obs.feature??null,
+      image_sha256:obs.image_sha256??null,...evidence}
+    const id=stableHash(item)
+    if (observations.has(id)) continue
+    observations.set(id,{id,...item,updated_at})
+    sources.push({kind:obs.modality==='sketch'?'sketch':'image',ref:field.source,
+      observation_id:id,excerpt:String(obs.summary??obs.field).slice(0,240),recorded_at:ts})
+    if (!isConfirmedRequirement(fields[obs.field])) fields[obs.field]=field
   }
 
   for (const note of sketch_notes) {
@@ -151,7 +155,7 @@ export function buildProductIntent({
     intent_version: version,
     updated_at: ts,
     summary: text || existing_intent?.summary || 'Product intent',
-    sources,
+    sources, observations:[...observations.values()],
     fields
   }
 }

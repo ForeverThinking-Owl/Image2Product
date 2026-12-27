@@ -372,7 +372,13 @@ export function compileDesign(raw = {}) {
     return partObj
   })
 
-  const featureMapping = Array.isArray(p.feature_mapping) ? p.feature_mapping : []
+  if (!Array.isArray(p.feature_mapping)) throw Error('INVALID_FEATURE_MAPPING')
+  const featureMapping = p.feature_mapping.map(m=>{
+    const ids=m?.part_ids ?? (m?.part_id?[m.part_id]:[])
+    if (!Array.isArray(ids)||!ids.length||ids.some(id=>!partIds.has(id))||
+        (m.part_id!=null&&(!ids.includes(m.part_id)||ids.length!==1))) throw Error('INVALID_FEATURE_PARTS')
+    return {...m,part_ids:ids}
+  })
   const { interfaces, tolerances, datums } = p
   if (!Array.isArray(interfaces)||interfaces.some(v=>!Array.isArray(v?.parts)||v.parts.length<2||
       new Set(v.parts).size!==v.parts.length||v.parts.some(id=>!partIds.has(id)))) throw Error('INVALID_INTERFACE_PARTS')

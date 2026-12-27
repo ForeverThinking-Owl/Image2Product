@@ -1,3 +1,4 @@
+import { reviewTarget, checkMapping, registerView, recordReview, referenceBytes, reviewState } from './visual-review.mjs'
 import {prepareWorkspace} from './storage.mjs'
 import { recordStep, verifyStep, inspectDraftPart } from './geometry-evidence.mjs'
 import { createHash, randomUUID } from 'node:crypto'
@@ -108,7 +109,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     if(detail_level==='local_compact'){
       const compiled=fullCand && compileDesign(fullCand.parameters)
       const state=buildCompactLocalSummary({...base,cmf_by_part:compiled?.cmf_by_part},fullCand,args,compiled)
-      return {state:{...state,last_local_failure:fullCand?.failed_edits?.at(-1)??null}}
+      return {state:{...state,visual_review:base.visual_review,last_local_failure:fullCand?.failed_edits?.at(-1)??null}}
     }
     let compiled = null
     let features = {}, projectionError = null
@@ -150,6 +151,17 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     return locked(runsRoot, project_id, async head => {
       const record = async () => {
       assertExpectedRevision(head,input.expected_revision,input.expected_revision_sha256)
+      if (input.visual_review) {
+        if (!request_id || Object.keys(input).length!==1) throw Error('SEPARATE_VISUAL_REVIEW_REQUIRED')
+        const candidate=await loadCandidate(head,input.visual_review.candidate_id)
+        const intent=await loadIntent(head)
+        const review=await recordReview(head,candidate,intent,input.visual_review,compileDesign(candidate.parameters))
+        candidate.visual_review=review
+        await saveCandidate(head,candidate)
+        await appendWorkLoopEntry(head,{tool:'ingest_multimodal_intent',stage:'Compare',request_id,
+          ...review.target,status:review.status,open:review.open,view_ids:input.visual_review.view_ids})
+        return {ok:true,tool:'ingest_multimodal_intent',visual_review:review}
+      }
       const result = await ingestMultimodalCreativeInput({
         projectAssetsDir: join(head.folder, 'assets'), existing_intent: await loadIntent(head),
         natural_language, images, visual_observations, sketch_notes, requirements
@@ -173,7 +185,13 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       await appendWorkLoopEntry(head, { tool: 'ingest_multimodal_intent', vision_status: result.vision_status })
       return { ok: true, tool: 'ingest_multimodal_intent', needs_clarification: result.vision_status === 'HOST_OBSERVATIONS_REQUIRED', ...result }
       }
-      return request_id == null ? record() : checkOrRecordIdempotency(head,'ingest_multimodal_intent',request_id,input,record)
+      const result=await (request_id == null ? record() : checkOrRecordIdempotency(head,'ingest_multimodal_intent',request_id,input,record))
+      if (result.replayed && input.visual_review) {
+        const candidate=await loadCandidate(head,input.visual_review.candidate_id)
+        const current=reviewState(project_id,candidate,await loadIntent(head))
+        if (current.recorded_at!==result.visual_review.recorded_at) throw Error('STALE_VISUAL_REVIEW')
+      }
+      return result
     })
   }
 
@@ -187,6 +205,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         const compiled = compileDesign(parameters)
         const pinned_parameters = {}
         const intent = await loadIntent(head)
+        checkMapping(compiled,intent)
         const dimension_limits=dimensionLimits(intent)
         checkDimensions(dimension_limits,compiled.envelope_mm)
         const mat = resolveAnyMaterial(compiled.default_material_id)
@@ -453,6 +472,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         const before = structuredClone(candidate.parameters)
         const nextParams = { ...before, ...changes }
         const compiled = compileDesign(nextParams)
+        checkMapping(compiled,await loadIntent(head))
         const violation = validatePins({...candidate,parameters:compiled.parameters}, compiled)
         if (violation) throw Error(violation.error + ' ' + violation.key)
         candidate.parameters = compiled.parameters
@@ -820,10 +840,13 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     if (!['iso','front','side','top'].includes(view_preset)) throw Error('INVALID_VIEW')
     return locked(runsRoot,project_id,async head=>{
       assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
+      if (candidate_id==='') throw Error('INVALID_CANDIDATE_ID')
       const id=candidate_id??(!head.doc.head?(await loadMeta(head)).active_candidate_id:null)
-      let glb,cmf,bounds,bodyBounds
+      let glb,cmf,bounds,bodyBounds,candidate,intent,refs,frozen
       if(id){
-        const candidate=await loadCandidate(head,id)
+        candidate=await loadCandidate(head,id)
+        intent=await loadIntent(head)
+        refs=intent?.media_attachments??[]
         const compiled=compileDesign(candidate.parameters)
         assertAssemblySupported(compiled)
         const cad=await buildCadArtifacts(compiled.method,compiled.inputs)
@@ -834,7 +857,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       }else{
         const {item,data}=await pinned(head,{project_id,expected_revision:head.doc.revision,expected_revision_sha256:head.doc.head??''})
         glb=await bytesAt(item,'outputs/model.glb')
-        const frozen=JSON.parse(await bytesAt(item,'design/delivery.json'))
+        frozen=JSON.parse(await bytesAt(item,'design/delivery.json'))
+        refs=frozen.references??[]
         cmf=frozen.cmf
         bounds=data.dimensions_mm
         bodyBounds=frozen.declaration.body_envelope_mm
@@ -851,11 +875,37 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       const result={ok:true,tool:'render_view',source:id?'candidate:'+id:'revision:'+head.doc.head,
         candidate_id:id,part_id,view_preset,image_path,image_sha256,image_bytes:png.length,
         bounds_mm:bounds,body_envelope_mm:bodyBounds,part_count:Object.keys(tris).length}
-      if(!id){
+      result.revision=head.doc.revision
+      result.revision_sha256=head.doc.head??''
+      const images=[]
+      if (args.reference_sha256!=null) {
+        const ref=refs.find(r=>r.sha256===args.reference_sha256)
+        const bytes=await referenceBytes(head,ref)
+        result.reference_sha256=ref.sha256
+        result.reference_path=join(head.folder,'assets',ref.stored_name)
+        if (args.include_images) images.push({kind:'REFERENCE',mimeType:bytes[0]===137?'image/png':'image/jpeg',sha256:ref.sha256,bytes})
+      }
+      if (args.include_images) {
+        images.push({kind:part_id?'ISOLATED_MESH':'MODEL',mimeType:'image/png',sha256:image_sha256,bytes:png})
+        result.images=images.map(({bytes,...item})=>item)
+        result.image_data=images.map(({bytes})=>bytes.toString('base64'))
+      }
+      if(id){
+        const target=reviewTarget(project_id,candidate,intent)
+        Object.assign(result,target)
+        if(part_id==null && refs.length) {
+          result.view_id=registerView(candidate,target,view_preset,image_sha256)
+          await saveCandidate(head,candidate)
+        }
+        result.visual_review=reviewState(project_id,candidate,intent)
+      }else{
+        result.draft_seq=frozen.draft_seq
+        result.draft_digest=frozen.draft_digest
+        result.visual_review=frozen.visual_review??null
         result.visual_interface=visualState(head.doc,result,sha256(glb),cmf[part_id]?.material_id)
         await saveVisualState(head,result.visual_interface)
       }
-      await appendWorkLoopEntry(head,{tool:'render_view',source:result.source,view_preset,part_id,image_sha256})
+      await appendWorkLoopEntry(head,{tool:'render_view',source:result.source,view_preset,part_id,image_sha256,view_id:result.view_id,draft_seq:result.draft_seq,draft_digest:result.draft_digest})
       return result
     })
   }
@@ -883,6 +933,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       state_digest: fullState.state_digest,
       current_revision: fullState.current_revision,
       completion_state: fullState.completion_state,
+      visual_review: fullState.visual_review,
       active_candidate: fullState.active_candidate
         ? {
             ...fullState.active_candidate,

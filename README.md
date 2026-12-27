@@ -36,6 +36,10 @@
 
 Agent 负责读图、提出结构方案、区分已知尺寸和设计假设。Image2Product 在本机构建实体、测量尺寸，并打开三维工作区。读图需要宿主具备视觉能力。
 
+### 对照原图修正
+
+让 Agent 逐项记录照片中需要保留的特征，查看同一草稿的两个整机视角，再根据偏差修改。工作区的参考图面板可切换来源并查看宿主的逐项判断。换图或修改草稿后需要重新复核。没有看图能力时保留未复核状态。外观复核不代表工程验证或生产许可。
+
 ### 想改哪里，接着说
 
 在浏览器里选中零件或孔，回到原对话继续。也可以在工作区记下要求，再请 Agent 读取并处理。
@@ -98,6 +102,10 @@ To pick up where you left off in a new chat, try this.
 
 > Open the three-hole panel I worked on last time. Tell me what changed and leave the model as it is for now.
 
+### Compare against the reference
+
+Ask your agent to record distinctive visible features, inspect two whole views of the same draft and correct observed differences. The reference panel switches sources and shows the host's findings. Changes invalidate the review. Without image access, leave the draft unreviewed. Visual review grants no engineering or production approval.
+
 ### Review and export
 
 Accept or reject the preview in the workspace. Only your confirmation creates a revision. After you save R2, you can still return to R1 and download its files.
@@ -141,7 +149,7 @@ node src/cli.mjs tools
 2. Use the Skill in place or run `node src/cli.mjs link-skill <authorized-skills-directory>` where supported. Preserve other host settings. `unlink-skill` removes only a link to this checkout.
 3. Verify discovery in a fresh host session. Report local modeling and persistent host access separately. If either is unavailable, name the missing permission or capability.
 
-The only required third-party package is `replicad-opencascadejs`. For PDF and PNG projection, run `npm ci --include=optional --ignore-scripts --no-audit --no-fund` in the dedicated checkout and repeat verification.
+The only required third-party package is `replicad-opencascadejs`. PNG projection uses built-in Node.js modules. For PDF, run `npm ci --include=optional --ignore-scripts --no-audit --no-fund` in the dedicated checkout and repeat verification.
 
 CLI, MCP, Pi, and DSH share one tool registry. Pass a UTF-8 JSON object on stdin to `node src/cli.mjs call TOOL`, or use `node src/cli.mjs mcp` for MCP. See [structured inputs](skills/image2product/SKILL.md#structured-inputs). Keep the workspace process running while the user reviews the model. Only the user can confirm a revision.
 

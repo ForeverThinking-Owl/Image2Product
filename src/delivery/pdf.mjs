@@ -409,7 +409,7 @@ export async function exportPdfProductPackage({
       p5.drawText('Visual Feature -> Product Feature -> Construction Operation Traceability', { x: 36, y: y5, size: 11, font: fontBold, color: accent })
       y5 -= 15
       const fmLines = featureMapping.map((fm, i) =>
-        `${i + 1}. [${fm.source_status ?? 'OBSERVED'}] ${fm.visual_feature ?? '-'} -> ${fm.product_feature ?? '-'} (${fm.construction_op ?? 'OCCT'}) => parts=[${(fm.part_ids ?? []).join(', ')}]`
+        `${i + 1}. [${fm.source_status ?? 'UNKNOWN'}] ${fm.visual_feature ?? fm.feature ?? fm.observation_id ?? '-'} -> ${fm.product_feature ?? '-'} (${fm.construction_op ?? 'UNKNOWN'}) => parts=[${(fm.part_ids ?? []).join(', ')}]`
       )
       y5 = await drawTextLines(p5, 36, y5, fmLines, { size: 8, leading: 12, maxLines: 16 })
       y5 -= 14
