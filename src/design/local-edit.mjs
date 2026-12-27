@@ -27,6 +27,14 @@ export function computeDraftDigest(candidate) {
     .slice(0, 16)
 }
 
+export function advanceDraft(candidate) {
+  candidate.draft_seq=(candidate.draft_seq??0)+1
+  candidate.draft_digest=computeDraftDigest(candidate)
+  candidate.pending_proposal=null
+  candidate.status='EXPLORING'
+  return candidate
+}
+
 function hexToRgb255(hex) {
   const s = String(hex || '').replace('#', '')
   if (!/^[0-9a-fA-F]{6}$/.test(s)) return null
@@ -85,6 +93,7 @@ export function extractPartFeatures(partSpec, compiledPart = null) {
     const r = d / 2
     const depth = Number(h.depth ?? size[2])
     const face = String(h.face || 'A').toUpperCase()
+    const through = Boolean(h.through ?? depth >= size[2] - 0.01)
     const zEntry = face === 'A' ? size[2] : 0
     const zMid = face === 'A' ? size[2] - depth / 2 : depth / 2
 
@@ -106,10 +115,11 @@ export function extractPartFeatures(partSpec, compiledPart = null) {
       local_xy_mm: [r3(x), r3(y)],
       diameter_mm: r3(d),
       depth_mm: r3(depth),
-      through: Boolean(h.through ?? depth >= size[2] - 0.01),
+      through,
       world_center_mm: localToWorld(x, y, zMid),
       world_entry_mm: localToWorld(x, y, zEntry),
-      world_exit_mm: localToWorld(x, y, face === 'B' ? 0 : size[2]),
+      world_exit_mm: through ? localToWorld(x, y, face === 'A' ? 0 : size[2]) : null,
+      world_bottom_mm: through ? null : localToWorld(x,y,face==='A'?size[2]-depth:depth),
       face_frame: {
         origin_mm: origin,
         u_x: axes[0],
@@ -433,8 +443,7 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     }
     const invalid = validatePins(cand,compiledBefore)
     if (invalid) return invalid
-    cand.draft_seq = curSeq + 1
-    cand.draft_digest = computeDraftDigest(cand)
+    advanceDraft(cand)
     return {
       ok: true,
       op,
@@ -450,8 +459,7 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
 
   if (op === 'add_note') {
     cand.notes.push({ text: String(operation.text ?? ''), actor, at: new Date().toISOString() })
-    cand.draft_seq = curSeq + 1
-    cand.draft_digest = computeDraftDigest(cand)
+    advanceDraft(cand)
     return {
       ok: true,
       op,
@@ -506,14 +514,18 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     const [sx,sy]=compiledPart.size_mm.map((x,i)=>x/partSpec.size_mm[i])
     const position={x:feas.after_local_xy_mm[0]/sx,y:feas.after_local_xy_mm[1]/sy}
     positions[featureId]=position
-    const compiledAfter = compileDesign(cand.parameters)
+    let compiledAfter
+    try { compiledAfter=compileDesign(cand.parameters) }
+    catch(e) {
+      if (!/^HOLE_ARRAY_(MARGIN|WEB)/.test(e.message)) throw e
+      return {ok:false,error:e.message.split(' ')[0],reason:e.message,model_preserved:true}
+    }
     const guard = checkPinnedGuards(compiledAfter)
     if (guard) return { ...guard, model_preserved: true }
 
     cand.compiled_summary = compiledAfter.summary
     cand.checks_stale = true
-    cand.draft_seq = curSeq + 1
-    cand.draft_digest = computeDraftDigest(cand)
+    advanceDraft(cand)
     const logEntry = {
       op_id: opId,
       seq: cand.draft_seq,
@@ -589,8 +601,7 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     const compiledAfter = compileDesign(cand.parameters)
     cand.compiled_summary = compiledAfter.summary
     if (!samePhysical) cand.checks_stale = true
-    cand.draft_seq = curSeq + 1
-    cand.draft_digest = computeDraftDigest(cand)
+    advanceDraft(cand)
 
     const logEntry = {
       op_id: opId,
@@ -696,8 +707,7 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     targetEntry.undone_at = new Date().toISOString()
     const compiledAfter = compileDesign(cand.parameters)
     cand.compiled_summary = compiledAfter.summary
-    cand.draft_seq = curSeq + 1
-    cand.draft_digest = computeDraftDigest(cand)
+    advanceDraft(cand)
     cand.edit_log.push({
       op_id: opId,
       seq: cand.draft_seq,
@@ -738,9 +748,10 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
 
 export function validatePins(candidate,graph){
   for(const [i,key] of ['overall_width_mm','overall_depth_mm','overall_height_mm'].entries()){
-    const limit=candidate.dimension_limits?.[['max_width_mm','max_depth_mm','max_height_mm'][i]]
-    if (limit && graph.envelope_mm[i]>limit.value+0.001)
-      return {ok:false,error:'PINNED_PARAMETER_VIOLATION',key,actual:graph.envelope_mm[i]}
+    const name=['width','depth','height'][i]
+    const limits=[candidate.dimension_limits?.['max_'+name+'_mm']?.value,candidate.parameters?.['max_overall_'+name+'_mm']].filter(v=>v!=null)
+    if (limits.some(limit=>!Number.isFinite(limit)||!Number.isFinite(graph.envelope_mm?.[i])||graph.envelope_mm[i]>limit+0.001))
+      return {ok:false,error:'PINNED_PARAMETER_VIOLATION',key,actual:graph.envelope_mm?.[i]}
     const pin=candidate.pinned_parameters?.[key]
     if(!pin?.locked) continue
     const actual=graph.envelope_mm?.[i]

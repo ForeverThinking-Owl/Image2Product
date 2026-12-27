@@ -1,8 +1,8 @@
-import { dimensionLimits,checkDimensions } from './intent.mjs'
+import { dimensionLimits } from './intent.mjs'
 import { extractPartManufacturingSpecs } from './compile.mjs'
 // Derived Product Working State (LivingProductState) backed by immutable DesignRevision
 // records (store.mjs / journal.mjs) plus non-invasive exploration sidecar (.image2product/ai-native/).
-import { computeDraftDigest } from './local-edit.mjs'
+import { advanceDraft,computeDraftDigest,validatePins } from './local-edit.mjs'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, unlink, writeFile, appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -93,10 +93,7 @@ export async function saveDraft(head,candidate,{invalidateGeometry=false,invalid
     candidate.engineering_checks=[]
     candidate.checks_stale=true
   }
-  candidate.pending_proposal=null
-  candidate.status='EXPLORING'
-  candidate.draft_seq=(candidate.draft_seq??0)+1
-  candidate.draft_digest=computeDraftDigest(candidate)
+  advanceDraft(candidate)
   candidate.updated_at=nowIso()
   return saveCandidate(head,candidate)
 }
@@ -151,20 +148,20 @@ export async function loadIdempotency(head) {
   return (await readJsonOr(join(aiNativeDir(head), 'idempotency.json'), null)) ?? {}
 }
 
+export async function readIdempotentResult(head,toolName,requestId,inputPayload,table) {
+  if (typeof requestId !== 'string' || !/^[A-Za-z0-9._:-]{3,96}$/.test(requestId))
+    throw Error('VALID_REQUEST_ID_REQUIRED')
+  const key=`${toolName}:${requestId}`
+  const prior=(table??await loadIdempotency(head))[key]
+  if(!prior)return null
+  if(prior.input_sha256!==stableHash(inputPayload))throw Error('IDEMPOTENCY_CONFLICT '+key)
+  return {...prior.result,replayed:true}
+}
 export async function checkOrRecordIdempotency(head, toolName, requestId, inputPayload, executor) {
-  if (typeof requestId !== 'string' || !/^[A-Za-z0-9._:-]{3,96}$/.test(requestId)) {
-    throw new Error('VALID_REQUEST_ID_REQUIRED')
-  }
-  const key = `${toolName}:${requestId}`
-  const inputSha = stableHash(inputPayload)
-  const table = await loadIdempotency(head)
-  if (Object.hasOwn(table, key)) {
-    const prior = table[key]
-    if (prior.input_sha256 !== inputSha) {
-      throw new Error(`IDEMPOTENCY_CONFLICT ${key}`)
-    }
-    return { ...prior.result, replayed: true }
-  }
+  const table=await loadIdempotency(head)
+  const replay=await readIdempotentResult(head,toolName,requestId,inputPayload,table)
+  if(replay)return replay
+  const key=`${toolName}:${requestId}`, inputSha=stableHash(inputPayload)
   const result = await executor()
   await ensureAiNativeStore(head)
   table[key] = {
@@ -459,15 +456,8 @@ export function captureDelivery(candidateId, authorization, preview) {
     }
     const intent = await loadIntent(head)
     const limits=dimensionLimits(intent)
-    checkDimensions(limits,model.dimensions_mm)
-    for (const [i,name] of ['width','depth','height'].entries()){
-      const f=intent?.fields?.[`max_${name}_mm`]
-      const actual=model.dimensions_mm[i]
-      const pin=c.pinned_parameters?.[`overall_${name}_mm`]
-      if (pin?.locked && ((pin.max!=null && actual>Number(pin.max)+0.001) ||
-        (pin.min!=null && actual<Number(pin.min)-0.001) || (pin.value!=null && Math.abs(actual-pin.value)>0.001)))
-        throw Error('PINNED_PARAMETER_VIOLATION '+name)
-    }
+    const violation=validatePins({...c,dimension_limits:limits},{envelope_mm:model.dimensions_mm})
+    if (violation) throw Error(violation.error+' '+violation.key)
     const specs=extractPartManufacturingSpecs(graph,{product_id:head.doc.project_id,
       revision_id:'cand:'+candidateId,geometry_ref:c.geometry_check?.step_sha256??null,
       part_overrides:c.part_manufacturing_overrides??{}}).parts

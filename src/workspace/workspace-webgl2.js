@@ -690,7 +690,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       const f = selectedFeature.feature
       const pIdx = partList.findIndex(p => p.id === f.part_id)
       const off = pIdx >= 0 ? (currentOffsets[pIdx] || [0, 0, 0]) : [0, 0, 0]
-      const wc = f.world_exit_mm || f.world_center_mm
+      const wc = f.world_entry_mm || f.world_center_mm
       if (!wc) return
       const centerW = [wc[0] + off[0], wc[1] + off[1], wc[2] + off[2]]
       const ux = f.face_frame?.u_x || [1, 0, 0]

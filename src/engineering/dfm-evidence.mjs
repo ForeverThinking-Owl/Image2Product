@@ -67,9 +67,8 @@ export function buildPartInputChannels(partSpec) {
   }
 }
 
-function safeFileSegment(s) {
-  return String(s ?? 'unknown').replace(/[^A-Za-z0-9._-]/g, '_')
-}
+const slotKey=r=>createHash('sha256').update(JSON.stringify(
+  [r.product_id,r.revision_id,r.part_id,r.process_id,r.check_id])).digest('hex')
 
 export function dfmEvidenceDir(baseDir) {
   return join(baseDir, 'ai-native', 'dfm-evidence')
@@ -118,8 +117,7 @@ export async function savePartDfmEvidence(baseDir, partSpec, dfmReport, inputFin
       result: check,
       recorded_at: recordedAt
     }
-    const prefix=check.revision_id?.startsWith('study:') ? 'study.' : ''
-    const file = join(dir, `${prefix}${safeFileSegment(check.part_id)}--${safeFileSegment(check.check_id)}.json`)
+    const file = join(dir,slotKey(record)+'.json')
     await atomicWriteJson(file, record)
     saved.push(record)
   }
@@ -138,16 +136,17 @@ export async function loadAllDfmEvidence(baseDir) {
     if (err.code === 'ENOENT') return []
     throw err
   }
-  const records = []
+  const records = new Map()
   for (const f of files.filter(x => x.endsWith('.json')).sort()) {
     try {
       const raw = JSON.parse(await readFile(join(dir, f), 'utf8'))
-      records.push(raw)
+      const key=slotKey(raw)
+      if(!records.has(key)||raw.recorded_at>records.get(key).recorded_at)records.set(key,raw)
     } catch {
       // ignore corrupted partial file
     }
   }
-  return records
+  return [...records.values()]
 }
 
 /**

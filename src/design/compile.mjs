@@ -287,11 +287,12 @@ export function compileDesign(raw = {}) {
       cmf: finalCmf,
       is_protrusion: Boolean(sp.is_protrusion)
     }
-    const holes = [...(sp.holes ?? [])]
+    const holes = [...(sp.holes ?? [])], arrayLimits=new Map()
     for (const arr of sp.hole_arrays ?? []) {
       const { rows=1, cols=1, pitch_x=0, pitch_y=0, origin_2d, diameter_mm } = arr
       if (!arr.id || ![rows,cols].every(v => Number.isInteger(v) && v>0) || rows*cols>128 ||
-          !Array.isArray(origin_2d) || !origin_2d.every(Number.isFinite) ||
+          !Array.isArray(origin_2d) || origin_2d.length!==2 || !origin_2d.every(Number.isFinite) ||
+          ![arr.min_web_mm??0,arr.min_margin_mm??0].every(v=>Number.isFinite(v)&&v>=0) ||
           (rows>1 && pitch_y < diameter_mm + (arr.min_web_mm ?? 0)) ||
           (cols>1 && pitch_x < diameter_mm + (arr.min_web_mm ?? 0))) throw new Error('INVALID_HOLE_ARRAY')
       for (let row=0; row<rows; row++) for (let col=0; col<cols; col++) {
@@ -299,7 +300,9 @@ export function compileDesign(raw = {}) {
         if (arr.skip_regions?.some(b=>x>=b.x_min && x<=b.x_max && y>=b.y_min && y<=b.y_max)) continue
         if (Math.min(x,y,rawS[0]-x,rawS[1]-y)-diameter_mm/2 < (arr.min_margin_mm ?? 0))
           throw new Error('HOLE_ARRAY_MARGIN')
-        holes.push({id: `${arr.id}_${row}_${col}`, x,y,diameter: diameter_mm,
+        const generatedId=`${arr.id}_${row}_${col}`
+        arrayLimits.set(generatedId,{margin:arr.min_margin_mm??0,web:arr.min_web_mm??0})
+        holes.push({id: generatedId, x,y,diameter: diameter_mm,
           face:arr.face, through: arr.through ?? true, depth: arr.depth_mm})
       }
     }
@@ -318,6 +321,17 @@ export function compileDesign(raw = {}) {
         ids.add(id)
         return { ...h,id,x:r3(h.x*hx),y:r3(h.y*hy),diameter:r3(diameter*Math.min(1,hx,hy)),depth,through,face:h.face ?? 'A' }
       })
+    }
+    for(const h of partObj.holes??[]){
+      const limits=arrayLimits.get(h.id)
+      if(!limits)continue
+      const radius=profile.type==='box'?profile.corner_radius_mm??0:0
+      const qx=Math.abs(h.x-s[0]/2)-s[0]/2+radius,qy=Math.abs(h.y-s[1]/2)-s[1]/2+radius
+      const edge=radius-Math.hypot(Math.max(qx,0),Math.max(qy,0))-Math.min(Math.max(qx,qy),0)-h.diameter/2
+      if(edge+0.001<limits.margin)throw Error('HOLE_ARRAY_MARGIN '+h.id)
+      if((partObj.holes??[]).some(other=>other.id!==h.id &&
+        Math.hypot(h.x-other.x,h.y-other.y)-(h.diameter+other.diameter)/2+0.001<limits.web))
+        throw Error('HOLE_ARRAY_WEB '+h.id)
     }
     if (Object.keys(sp.hole_positions??{}).some(id=>!ids.has(id))) throw Error('MISSING_MOVED_HOLE '+id)
     if (Array.isArray(sp.fillet_edges) && sp.fillet_edges.length) partObj.fillet_edges = sp.fillet_edges

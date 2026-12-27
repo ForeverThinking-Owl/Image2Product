@@ -106,6 +106,22 @@ try {
   assert.equal(bad.conflicts[0].min_edge_margin_mm,.929)
   evidence.corner=bad.conflicts[0]
   await start()
+  await run('create_candidate',{label:'array constraints',parameters:{parts_spec:[{
+    id:'array',shape:'box',size_mm:[80,50,10],holes:[{id:'blind',x:65,y:35,diameter:4,depth:3,through:false,face:'B'}],
+    hole_arrays:[{id:'row',rows:1,cols:3,pitch_x:12,origin_2d:[20,20],diameter_mm:4,min_web_mm:6,min_margin_mm:5}]
+  }]}})
+  const arrayState=await state()
+  const features=arrayState.features_by_part.array.features
+  assert.deepEqual(features.find(h=>h.feature_id==='row_0_0').world_exit_mm,[20,20,0])
+  assert.deepEqual(features.find(h=>h.feature_id==='blind').world_bottom_mm,[65,35,3])
+  assert.equal(features.find(h=>h.feature_id==='blind').world_exit_mm,null)
+  const arrayStamp=await guard()
+  const tooClose=await edit({op:'move_feature',target:{part_id:'array',feature_id:'row_0_0'},delta_mm:[5,0]})
+  assert.equal(tooClose.error,'HOLE_ARRAY_WEB')
+  assert.deepEqual(await guard(),arrayStamp)
+  await assert.rejects(run('construct_geometry',{expected_draft_seq:arrayStamp.expected_draft_seq+1,expected_draft_digest:arrayStamp.expected_draft_digest}),/STALE_DRAFT/)
+  await assert.rejects(run('propose_revision',{expected_draft_digest:arrayStamp.expected_draft_digest}),/DRAFT_VERSION_REQUIRED/)
+  await start()
   await limit(96)
   const frame=(t,w)=>({parts_spec:Array.from({length:4},(_,i)=>({id:'upright'+i,shape:'box',
     origin_mm:[(w+t)*i,0,0],size_mm:[t,50,100]}))})
@@ -146,7 +162,16 @@ try {
     await run('create_candidate',{label:'revisions',parameters:{parts_spec:[piece]}})
     await material({part_id:'unit',process_id:'cnc_machining'})
     await run('construct_geometry')
-    const proof=await run('run_engineering_check',{scope:'dfm',part_id:'unit'})
+    const dfmArgs={scope:'dfm',part_id:'unit',request_id:'dfm-replay'}
+    const proof=await run('run_engineering_check',dfmArgs)
+    const replay=await run('run_engineering_check',dfmArgs)
+    assert.equal(replay.replayed,true)
+    assert.deepEqual(replay.dfm_report,proof.dfm_report)
+    await assert.rejects(run('run_engineering_check',{...dfmArgs,scope:'all'}),/IDEMPOTENCY_CONFLICT/)
+    const allArgs={scope:'all',part_id:'unit',request_id:'dfm-all-replay'}
+    const combined=await run('run_engineering_check',allArgs)
+    assert.ok(combined.dfm.dfm_report)
+    assert.deepEqual((await run('run_engineering_check',allArgs)).dfm,combined.dfm)
     assert.ok(proof.saved_evidence_count>0)
     const one=await fixtureRevision()
     assert.ok(one.dfm.length>0 && one.dfm.every(r=>r.material_id==='ABS' && r.validity==='VALID'))

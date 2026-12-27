@@ -43,7 +43,7 @@ import {
 import {
   ingestMultimodalCreativeInput
 } from './references.mjs'
-import { appendWorkLoopEntry, checkOrRecordIdempotency, deriveLivingProductState, listCandidates, loadCandidate, loadDecisions, loadIntent, loadMeta, saveCandidate, saveDraft, saveDecisions, saveIntent, saveMeta } from './state.mjs'
+import { appendWorkLoopEntry, checkOrRecordIdempotency, readIdempotentResult, deriveLivingProductState, listCandidates, loadCandidate, loadDecisions, loadIntent, loadMeta, saveCandidate, saveDraft, saveDecisions, saveIntent, saveMeta } from './state.mjs'
 import { nowIso, dimensionLimits, checkDimensions } from './intent.mjs'
 import {
   applyLocalEditOnCandidate, validatePins,
@@ -248,15 +248,18 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
   async function constructGeometry(args) {
     const { project_id, candidate_id, request_id } = args
     return locked(runsRoot, project_id, async head => {
-      return checkOrRecordIdempotency(head, 'construct_geometry', request_id, { project_id, candidate_id }, async () => {
+      return checkOrRecordIdempotency(head, 'construct_geometry', request_id, args, async () => {
+        assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
         const candidate = await loadCandidate(head, candidate_id)
-        if (args.expected_draft_digest!=null) await checkDraftVersion(head,candidate,args.expected_draft_seq,args.expected_draft_digest)
+        if (args.expected_draft_digest!=null||args.expected_draft_seq!=null) await checkDraftVersion(head,candidate,args.expected_draft_seq,args.expected_draft_digest)
         const compiled = compileDesign(candidate.parameters)
         assertAssemblySupported(compiled)
         const cad = await buildCadArtifacts('profile.design', compiled.inputs, null, false)
         const stepSha = sha256(cad.files['assembly.step'])
         const glbSha = sha256(cad.files['model.glb'])
-        checkDimensions(candidate.dimension_limits,compiled.envelope_mm)
+        const bounds=measuredBounds(cad.result.measurements,Object.keys(compiled.inputs.parts))
+        const violation=validatePins(candidate,{envelope_mm:bounds})
+        if (violation) throw Error(violation.error+' '+violation.key)
         const parsedMeshes = meshes(cad.files['model.glb'])
         const ids=compiled.parts_manifest.map(p=>p.id)
         if (cad.result.report.step_solids!==ids.length || Object.keys(parsedMeshes).length!==ids.length ||
@@ -281,7 +284,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           step_sha256: stepSha,
           glb_sha256: glbSha,
           triangle_count: triangleCount,
-          bounds_mm: measuredBounds(cad.result.measurements, Object.keys(compiled.inputs.parts)),
+          bounds_mm: bounds,
           declared_bounds_mm: compiled.envelope_mm,
           bounds_source: 'occt_mesh',
           design_sha256: cad.result.design_sha256 ?? null,
@@ -307,7 +310,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           glb_sha256: glbSha,
           outcome: geomSummary.status
         })
-        return { ok: true, tool: 'construct_geometry', candidate_id, geometry: geomSummary, head_revision: head.doc.revision }
+        return { ok: true, tool: 'construct_geometry', candidate_id, geometry: geomSummary, draft_seq:candidate.draft_seq??0,draft_digest:computeDraftDigest(candidate),head_revision: head.doc.revision }
       })
     })
   }
@@ -377,7 +380,9 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
             nextCand.engineering_checks = []
             nextCand.checks_stale = true
           }
-          nextCand.last_local_failure = null
+          if (nextCand.last_local_failure?.op===local_op?.op &&
+              JSON.stringify(nextCand.last_local_failure.target)===JSON.stringify(local_op?.target??null))
+            nextCand.last_local_failure=null
           nextCand.updated_at = nowIso()
 
           let rebuildInfo = {
@@ -393,6 +398,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
             const compiled = compileDesign(nextCand.parameters)
             try {
               const inc = await buildAssemblyIncremental(compiled, { bypassCache: bypass_cache })
+              const violation=validatePins(nextCand,{envelope_mm:measuredBounds(inc.measurements,Object.keys(compiled.inputs.parts))})
+              if(violation)throw Error(violation.error+' '+violation.key)
               const pairwise = checkIncrementalPairwiseBounds(inc.measurements, inc.rebuilt_parts, Object.keys(compiled.inputs.parts))
               rebuildInfo = {
                 mode: inc.mode,
@@ -501,7 +508,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         const before = structuredClone(candidate.parameters)
         const nextParams = { ...before, ...changes }
         const compiled = compileDesign(nextParams)
-        const violation = validatePins(candidate, compiled)
+        const violation = validatePins({...candidate,parameters:compiled.parameters}, compiled)
         if (violation) throw Error(violation.error + ' ' + violation.key)
         candidate.parameters = compiled.parameters
         candidate.material_assignments = materialSummary(resolveAnyMaterial(compiled.default_material_id),compiled.parameters)
@@ -581,7 +588,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     }))
   }
 
-  async function runManufacturingDfmCheck({
+  async function runManufacturingDfmCheck(args) {
+    const {
     project_id,
     candidate_id = null,
     request_id = `dfm-${randomUUID().slice(0, 8)}`,
@@ -593,7 +601,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     expected_draft_seq,expected_draft_digest,
     geometry_spec = null,
     only_stale = false
-  }) {
+    } = args
     const state = await enrichState(project_id)
     if ((expected_draft_seq!=null||expected_draft_digest!=null) &&
         (expected_draft_seq!==state.active_candidate?.draft_seq || expected_draft_digest!==state.active_candidate?.draft_digest))
@@ -675,8 +683,10 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
 
     const discovery = discoverApplicableDfmChecks(partSpec)
     const priorRecords=await locked(runsRoot,project_id,h=>loadAllDfmEvidence(h.base))
-    const priorForPart = priorRecords.filter(r=>r.part_id===targetPartId && r.process_id===partSpec.process_id &&
-      (geometry_spec ? r.revision_id?.startsWith('study:') : r.revision_id===partSpec.revision_id))
+    const scoped=priorRecords.filter(r=>r.product_id===project_id && r.part_id===targetPartId && r.process_id===partSpec.process_id)
+    const studyRevision=geometry_spec && (scoped.find(r=>r.revision_id===partSpec.revision_id)?.revision_id ??
+      scoped.filter(r=>r.revision_id?.startsWith('study:')).sort((a,b)=>b.recorded_at.localeCompare(a.recorded_at))[0]?.revision_id)
+    const priorForPart=scoped.filter(r=>r.revision_id===(studyRevision||partSpec.revision_id))
     const priorValidity = evaluateSelectiveEvidenceValidity(priorForPart, { [targetPartId]: partSpec })
 
     const fingerprint=sha256(JSON.stringify(partSpec))
@@ -700,8 +710,9 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     const beforeAfter = beforeReport ? compareDfmReports(beforeReport, dfmReport) : null
     const riskSummary = buildDfmRiskSummary(dfmReport)
 
-    const savedRecords = await locked(runsRoot, project_id, async head => {
-      if(!geometry_spec) await current(head)
+    return locked(runsRoot,project_id,head=>checkOrRecordIdempotency(head,'run_engineering_check',request_id,args,async()=>{
+      assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
+      if(!geometry_spec||args.scope==='all') await current(head)
       const saved=cached?[]:await savePartDfmEvidence(head.base,partSpec,dfmReport,fingerprint)
 
       // Evidence storage must never rewrite the design parameters or material bindings.
@@ -735,26 +746,28 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         decision_id: decisionId,
         outcome: dfmReport.overall_status
       })
-      return { saved, decisionId }
-    })
-
-    return {
-      ok: true,
-      tool: 'run_engineering_check',
-      scope: 'dfm',
-      part_spec: partSpec,
-      discovery,
-      dfm_report: dfmReport,
-      risk_summary: riskSummary,
-      before_after_comparison: beforeAfter,
-      selective_invalidation: {
-        prior_valid_checks: priorValidity.valid_check_ids,
-        prior_stale_checks: priorValidity.stale_check_ids,
-        reexecuted_check_ids: reexecutedCheckIds
-      },
-      decision_id: savedRecords.decisionId,
-      saved_evidence_count: savedRecords.saved.length
-    }
+      const dfm = {
+        ok: true,
+        tool: 'run_engineering_check',
+        scope: 'dfm',
+        part_spec: partSpec,
+        discovery,
+        dfm_report: dfmReport,
+        risk_summary: riskSummary,
+        before_after_comparison: beforeAfter,
+        selective_invalidation: {
+          prior_valid_checks: priorValidity.valid_check_ids,
+          prior_stale_checks: priorValidity.stale_check_ids,
+          reexecuted_check_ids: reexecutedCheckIds
+        },
+        decision_id: decisionId,
+        saved_evidence_count: saved.length
+      }
+      if(args.scope!=='all')return dfm
+      const eng=await engineeringChecks(head,await current(head))
+      const statuses=[eng.overall_status,dfmReport.overall_status]
+      return {...eng,overall_status:statuses.includes('FAIL')?'FAIL':statuses.every(s=>s==='PASS')?'PASS':'INCOMPLETE',dfm}
+    }))
   }
 
   function buildExtrusionSectionPlanes(geometrySpec, axis) {
@@ -769,46 +782,35 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     })
   }
 
+  async function engineeringChecks(head,candidate) {
+    const compiled=compileDesign(candidate.parameters)
+    const checks=runGenericEngineeringChecks(compiled,candidate.geometry_check?.assembly)
+    candidate.engineering_checks=checks
+    candidate.checks_stale=false
+    candidate.updated_at=nowIso()
+    await saveCandidate(head,candidate)
+    const statuses=checks.map(c=>c.status)
+    const overall=statuses.includes('FAIL')?'FAIL':statuses.every(s=>s==='PASS')?'PASS':'INCOMPLETE'
+    return {ok:true,tool:'run_engineering_check',candidate_id:candidate.candidate_id,overall_status:overall,checks}
+  }
   async function runEngineeringCheck(args) {
-    const { project_id, candidate_id, request_id, scope = 'engineering' } = args
-    if (!['engineering','all','dfm'].includes(scope)) throw Error('INVALID_SCOPE')
-    if (scope === 'dfm') return runManufacturingDfmCheck(args)
-    if (scope === 'all' && !args.part_id) throw Error('DFM_PART_ID_REQUIRED')
-    const cand=await locked(runsRoot,project_id,async h=>{
-      const active=(await loadMeta(h)).active_candidate_id
-      if (!active) throw Error('NO_CANDIDATE_FOR_ENGINEERING_CHECK')
-      if (candidate_id && candidate_id!==active) throw Error('STALE_CANDIDATE')
-      return loadCandidate(h,active)
-    })
-    const digest=computeDraftDigest(cand)
-    if (args.expected_draft_digest && (args.expected_draft_digest!==digest || args.expected_draft_seq!==(cand.draft_seq??0)))
-      throw Error('STALE_DRAFT_CONFLICT')
-    const dfm=scope==='all' ? await runManufacturingDfmCheck({...args,candidate_id:cand.candidate_id,request_id:request_id+'-dfm'}) : null
-    const engRes=await locked(runsRoot, project_id, async head => {
-      return checkOrRecordIdempotency(head,'run_engineering_check',request_id,{...args,candidate_id:cand.candidate_id},async()=>{
-          await checkDraftVersion(head,await loadCandidate(head,cand.candidate_id),cand.draft_seq??0,digest)
-          const candidate = await loadCandidate(head, cand.candidate_id)
-          const compiled = compileDesign(candidate.parameters)
-          const checks = runGenericEngineeringChecks(compiled,candidate.geometry_check?.assembly)
-          candidate.engineering_checks = checks
-          candidate.checks_stale = false
-          candidate.updated_at = nowIso()
-          await saveCandidate(head, candidate)
-          const statuses=checks.map(c=>c.status)
-          if(dfm)statuses.push(dfm.dfm_report.overall_status)
-          const overall=statuses.includes('FAIL')?'FAIL':statuses.every(s=>s==='PASS')?'PASS':'INCOMPLETE'
-          await appendWorkLoopEntry(head, {
-            stage: 'Evaluate',
-            tool: 'run_engineering_check',
-            request_id,
-            candidate_id: candidate.candidate_id,
-            overall_status: overall,
-            outcome: overall
-          })
-          return { ok: true, tool: 'run_engineering_check', candidate_id: candidate.candidate_id, overall_status: overall, checks }
-        })
-      })
-    return dfm ? {...engRes,dfm} : engRes
+    const {project_id,candidate_id,request_id,scope='engineering'}=args
+    if(!['engineering','all','dfm'].includes(scope))throw Error('INVALID_SCOPE')
+    if(scope!=='engineering'){
+      const replay=await locked(runsRoot,project_id,head=>readIdempotentResult(head,'run_engineering_check',request_id,args))
+      if(replay)return replay
+      return runManufacturingDfmCheck(args)
+    }
+    return locked(runsRoot,project_id,head=>checkOrRecordIdempotency(head,'run_engineering_check',request_id,args,async()=>{
+      assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
+      const active=(await loadMeta(head)).active_candidate_id
+      if(!active)throw Error('NO_CANDIDATE_FOR_ENGINEERING_CHECK')
+      if(candidate_id && candidate_id!==active)throw Error('STALE_CANDIDATE')
+      const candidate=await loadCandidate(head,active)
+      if(args.expected_draft_seq!=null||args.expected_draft_digest!=null)
+        await checkDraftVersion(head,candidate,args.expected_draft_seq,args.expected_draft_digest)
+      return engineeringChecks(head,candidate)
+    }))
   }
 
   // Carry the same design inputs and fabrication settings through both journal phases.
@@ -823,7 +825,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     const prep = await locked(runsRoot, project_id, async head => {
       assertExpectedRevision(head, args.expected_revision, args.expected_revision_sha256)
       const candidate = await loadCandidate(head, candidate_id)
-      if (args.expected_draft_digest) await checkDraftVersion(head,candidate,args.expected_draft_seq,args.expected_draft_digest)
+      if (args.expected_draft_digest!=null||args.expected_draft_seq!=null) await checkDraftVersion(head,candidate,args.expected_draft_seq,args.expected_draft_digest)
       const rev = head.doc.revision
       const sha = head.doc.head ?? ''
       const commitRequestId = `commit-${candidate_id}-r${rev + 1}-${request_id}`
@@ -962,7 +964,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         const cad=await buildCadArtifacts(compiled.method,compiled.inputs)
         glb=cad.files['model.glb']
         cmf=compiled.cmf_by_part
-        bounds=compiled.envelope_mm
+        bounds=measuredBounds(cad.result.measurements,Object.keys(compiled.inputs.parts))
         bodyBounds=compiled.body_envelope_mm
       }else{
         const {item,data}=await pinned(head,{project_id,expected_revision:head.doc.revision,expected_revision_sha256:head.doc.head??''})

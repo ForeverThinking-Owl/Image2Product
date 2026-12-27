@@ -135,6 +135,8 @@ export function buildMcpToolDefinitions() {
           project_id: { type: 'string' },
           candidate_id: { type: 'string' },
           request_id: { type: 'string' },
+          expected_draft_seq: { type: 'integer' },
+          expected_draft_digest: { type: 'string' },
           expected_revision: { type: 'integer' },
           expected_revision_sha256: { type: 'string' }
         }
@@ -268,6 +270,8 @@ export function buildMcpToolDefinitions() {
           project_id: { type: 'string' },
           candidate_id: { type: 'string' },
           request_id: { type: 'string' },
+          expected_draft_seq: { type: 'integer' },
+          expected_draft_digest: { type: 'string' },
           expected_revision: { type: 'integer' },
           expected_revision_sha256: { type: 'string' }
         }

@@ -488,6 +488,8 @@ function showPanel(kind) {
 
 function selectPart(idx) {
   if (!renderer) return
+  selectedFeatureCtx=null
+  renderer.setSelectedFeature(null)
   renderer.setSelectedIndex(renderer.selectedIndex === idx ? -1 : idx)
   updateSelectionChip()
   renderMaterialSwatches()
@@ -661,13 +663,14 @@ $('cmdForm').onsubmit = async e => {
   $('cmd').value = ''
   showTip('正在记录请求…', 3000)
   const selPart = renderer && renderer.selectedIndex >= 0 ? renderer.partList[renderer.selectedIndex] : null
+  const featureCtx=selectedFeatureCtx?.part_id===selPart?.id?selectedFeatureCtx:null
   const selCtx = selPart
     ? {
         part_id: selPart.id,
-        feature_id: selectedFeatureCtx?.feature_id ?? null,
-        face_frame: selectedFeatureCtx?.face_frame ?? null,
-        hit_world_mm: selectedFeatureCtx?.hit_world_mm ?? null,
-        hit_normal: selectedFeatureCtx?.hit_normal ?? null,
+        feature_id: featureCtx?.feature_id ?? null,
+        face_frame: featureCtx?.face_frame ?? null,
+        hit_world_mm: featureCtx?.hit_world_mm ?? null,
+        hit_normal: featureCtx?.hit_normal ?? null,
         draft_seq: draftSeq,
         draft_digest: draftDigest,
         revision_sha256: livingState?.current_revision?.revision_sha256

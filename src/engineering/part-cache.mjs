@@ -62,10 +62,10 @@ export function measuredBounds(measurements, expectedIds) {
     const bounds = measurements?.[id]?.bounds_mm
     return !Array.isArray(bounds) || bounds.length !== 6 || !bounds.every(Number.isFinite)
   })) throw new Error('INCOMPLETE_PART_MEASUREMENTS')
-  return computeAssemblyBoundsFromMeasurements(measurements)
+  return computeAssemblyBoundsFromMeasurements(measurements,undefined,false)
 }
 
-function computeAssemblyBoundsFromMeasurements(measurements, fallback) {
+function computeAssemblyBoundsFromMeasurements(measurements, fallback,round=true) {
   let minX = Infinity, minY = Infinity, minZ = Infinity
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
   for (const m of Object.values(measurements ?? {})) {
@@ -75,7 +75,7 @@ function computeAssemblyBoundsFromMeasurements(measurements, fallback) {
     if (b[3] > maxX) maxX = b[3]; if (b[4] > maxY) maxY = b[4]; if (b[5] > maxZ) maxZ = b[5]
   }
   return Number.isFinite(minX)
-    ? [+(maxX - minX).toFixed(3), +(maxY - minY).toFixed(3), +(maxZ - minZ).toFixed(3)]
+    ? [maxX-minX,maxY-minY,maxZ-minZ].map(v=>round?+v.toFixed(3):v)
     : fallback
 }
 
