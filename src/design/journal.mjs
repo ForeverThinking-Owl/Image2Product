@@ -66,9 +66,9 @@ export async function snapshot(item){
 function resume(doc){
   return {project_id:doc.project_id,expected_revision:doc.revision,expected_revision_sha256:doc.head??''}
 }
-export async function describe(head,history=false){
+export async function describe(head,history=false,rows=null){
   const {doc,folder}=head
-  const rows=await readHistory(head)
+  rows ??= await readHistory(head)
   const current=rows[0],data=await snapshot(current)
   const base={ok:true,execution:'local',project_id:doc.project_id,folder,brief:doc.brief,revision:doc.revision,
     revision_sha256:doc.head,guide:{resume:resume(doc)},production_release:'NONE'}

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, unlink, writeFile, appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readHistory } from './store.mjs'
-import { describe, locked, digest } from './journal.mjs'
+import { describe, locked, digest, bytesAt } from './journal.mjs'
 import {
   extractConfirmedRequirements,
   extractProposedParameters,
@@ -232,8 +232,8 @@ export async function listRevisionEvidenceSlots(head, revisionSha) {
  */
 export async function deriveLivingProductState(runsRoot, projectId) {
   return locked(runsRoot, projectId, async head => {
-    const formal = await describe(head, true)
     const history = await readHistory(head)
+    const formal = await describe(head, false, history)
     const currentRevSha = head.doc.head
     const currentRevNum = head.doc.revision
 
@@ -254,7 +254,6 @@ export async function deriveLivingProductState(runsRoot, projectId) {
 
     const activeCandidate =
       candidates.find(c => c.candidate_id === meta.active_candidate_id) ??
-      candidates.find(c => c.status !== 'DISCARDED') ??
       null
 
     const confirmed_requirements = extractConfirmedRequirements(intent)
@@ -419,7 +418,10 @@ export async function deriveLivingProductState(runsRoot, projectId) {
     }
 
     const state_digest = createHash('sha256').update(JSON.stringify(core)).digest('hex')
-    return {
+    const committed = history[0] && activeCandidate?.status==='COMMITTED' && activeCandidate.committed_revision_sha256===currentRevSha
+    const frozen = committed ? JSON.parse(await bytesAt(history[0],'design/delivery.json')) : null
+    const report = committed ? JSON.parse(await bytesAt(history[0],'outputs/geometry.json')) : null
+    return { candidate: activeCandidate, frozen, report, pendingLimits:meta.pending_limits?.review, history, state:{
       ...core,
       dfm_evidence_records: dfmEvidenceRecords,
       snapshot_id: `lp-${state_digest.slice(0, 16)}`,
@@ -431,7 +433,7 @@ export async function deriveLivingProductState(runsRoot, projectId) {
         recent_operations_loaded: recentOps.length,
         dfm_evidence_loaded: dfmEvidenceRecords.length
       }
-    }
+    }}
   })
 }
 

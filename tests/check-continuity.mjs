@@ -64,6 +64,12 @@ const limit=(v,status='USER_STATED')=>session.call('ingest_multimodal_intent',{p
 const evidence={}
 try {
   await start()
+  await run('create_candidate',{candidate_id:'inactive',label:'Inactive',activate:false,parameters:{parts_spec:[{id:'block',shape:'box',size_mm:[10,10,10]}]}})
+  assert.equal((await state()).active_candidate,null)
+  const inactive=await post('mesh',{candidate_id:'inactive',preview_candidate:true})
+  assert.ok((await post('select-candidate',{candidate_id:'inactive',previous_candidate_id:null,expected_revision:inactive.revision,expected_revision_sha256:inactive.revision_sha256,expected_draft_seq:inactive.draft_seq,expected_draft_digest:inactive.draft_digest})).ok)
+  assert.equal((await state()).active_candidate.candidate_id,'inactive')
+  await start()
   const part_id='p_'+randomUUID().slice(0,8)
   const holes=[20,60,100].map(x=>({id:randomUUID().slice(0,8),x,y:20,diameter:4}))
   const feature_id=holes[1].id
@@ -145,10 +151,15 @@ try {
     const one=await fixtureRevision()
     assert.ok(one.dfm.length>0 && one.dfm.every(r=>r.material_id==='ABS' && r.validity==='VALID'))
     assert.equal(one.material,'ABS')
+    assert.ok((await state()).dfm_evidence_validity.records.some(r=>r.validity==='VALID'))
+    const formal=()=>session.call('inspect_part',{project_id,part_id:'unit'})
+    assert.equal((await formal()).manufacturing_spec.material_id,'ABS')
     await material({part_id:'unit',material_id:'PP'})
     await reopen()
     assert.equal((await state()).active_candidate.status,'EXPLORING')
     assert.equal((await state()).part_manufacturing_specs.unit.material_id,'PP')
+    assert.equal((await formal()).manufacturing_spec.material_id,'ABS')
+    assert.ok((await formal()).dfm_evidence.every(r=>r.material_id==='ABS'&&r.validity==='VALID'))
     assert.equal((await post('mesh',{live_draft:true})).cmf_by_part.unit.material_id,'PP')
     assert.equal((await post('mesh',{revision_sha256:one.sha})).cmf_by_part.unit.material_id,'ABS')
     assert.ok((await post('reject-draft',await preview())).rejected)

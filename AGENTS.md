@@ -16,7 +16,7 @@ Follow [What to commit](README.md#what-to-commit). Stage explicit paths for one 
 
 ## Engineering verification
 
-Preserve existing methods, revision safeguards, the WebGL 2 workspace, verified PDF delivery and offline execution after local dependency setup. Keep the scope of supported processes explicit, grant production approval or publish automatically.
+Preserve existing methods, revision safeguards, the WebGL 2 workspace, verified PDF delivery and offline execution after local dependency setup. Keep the scope of supported processes explicit. Never grant production approval or publish automatically.
 
 Before distribution, record the candidate identity, offline checks, frozen-case replay and one independent host run. Report untested items separately. A correct warning can pass a reporting check while the underlying design still fails. Never infer production readiness from file integrity or local measurements.
 

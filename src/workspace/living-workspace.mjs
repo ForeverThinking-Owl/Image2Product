@@ -125,16 +125,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
 
       if (name === 'state') {
-        const state = await agentRuntime.enrichState(body.project_id)
-        const head = await readHead(runsRoot, body.project_id)
-        const history = await readHistory(head)
-        let activeCandidateFull = null
-        if (state.active_candidate?.candidate_id) {
-          activeCandidateFull = await locked(runsRoot, body.project_id, h =>
-            loadCandidate(h, state.active_candidate.candidate_id)
-          ).catch(() => null)
-        }
-        const review=(await loadMeta(head)).pending_limits?.review
+        const {state,candidate:activeCandidateFull,history,pendingLimits:review}=await agentRuntime.readProductState(body.project_id)
         const refImages = (state.user_intent?.media_attachments ?? []).map(m => ({
           stored_name: m.stored_name,
           original_name: m.original_name,
@@ -143,9 +134,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           sha256: m.sha256,
           url: `./reference-image/${encodeURIComponent(body.project_id)}/${encodeURIComponent(m.stored_name)}`
         }))
-        const featuresByPart = activeCandidateFull
-          ? extractAllFeaturesByPart(activeCandidateFull)
-          : {}
+        const featuresByPart = state.features_by_part
         return send(200, {
           ok: true,
           state,
@@ -267,13 +256,9 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           incremental_rebuild: body.incremental_rebuild !== false,
           auto_commit: false
         })
-        const st = await agentRuntime.enrichState(body.project_id)
-        const candFull = st.active_candidate?.candidate_id
-          ? await locked(runsRoot, body.project_id, h => loadCandidate(h, st.active_candidate.candidate_id)).catch(() => null)
-          : null
+        const {state:st,candidate:candFull,compiled}=await agentRuntime.readProductState(body.project_id)
         let liveMeshes = null
         if (resEdit.ok && resEdit.rebuild_required && candFull) {
-          const compiled = compileDesign(candFull.parameters)
           const inc = await buildAssemblyIncremental(compiled)
           liveMeshes = inc.triangles_by_part
         }
@@ -281,7 +266,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           ...resEdit,
           state: st,
           active_candidate_full: candFull,
-          features_by_part: candFull ? extractAllFeaturesByPart(candFull) : {},
+          features_by_part: st.features_by_part,
           ...(liveMeshes ? { meshes: liveMeshes } : {}),
           total_roundtrip_ms: +(performance.now() - t0).toFixed(2)
         })

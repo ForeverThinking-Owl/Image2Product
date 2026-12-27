@@ -82,7 +82,11 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           expected_revision_sha256: head.doc.head ?? '',
           reply: `part ${part_id}`
         })
+        const {item}=await pinned(head,{project_id,expected_revision:head.doc.revision,expected_revision_sha256:head.doc.head})
+        const frozen=JSON.parse(await bytesAt(item,'design/delivery.json'))
         return {
+          manufacturing_spec:frozen.manufacturing_specs[part_id]??null,
+          dfm_evidence:frozen.dfm.filter(r=>r.part_id===part_id),
           ok: true,
           tool: 'inspect_part',
           source: 'committed_revision',
@@ -98,32 +102,28 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
   let livingServer = null
   let livingUrl = null
 
-  async function enrichState(projectId) {
-    const base = await deriveLivingProductState(runsRoot, projectId)
+  async function readProductState(projectId) {
+    const {state:base,candidate:fullCand,frozen,report,pendingLimits,history} = await deriveLivingProductState(runsRoot, projectId)
+    let compiled = null
     const completion = evaluateCompletionState(base)
-    const activeCand = base.active_candidate
     let features = {}, projectionError = null
     let cmfByPart = {}
     let partManufacturing = { parts: {} }
     try {
-      const fullCand = await locked(runsRoot, projectId, async head =>
-        activeCand ? loadCandidate(head, activeCand.candidate_id) : null
-      )
       if (fullCand) {
-        const compiled = compileDesign(fullCand.parameters)
+        compiled = compileDesign(fullCand.parameters)
         features = extractAllFeaturesByPart(fullCand, compiled)
         cmfByPart = compiled.cmf_by_part ?? {}
         partManufacturing = extractPartManufacturingSpecs(compiled, {
           product_id: projectId,
-          revision_id: fullCand.status==='COMMITTED' ? fullCand.committed_revision_sha256 : `cand:${fullCand.candidate_id}`,
+          revision_id: frozen ? base.current_revision.revision_sha256 : `cand:${fullCand.candidate_id}`,
           geometry_ref: fullCand.geometry_check?.step_sha256 ?? null,
           part_overrides: fullCand.part_manufacturing_overrides ?? {}
         })
-        if (fullCand.status==='COMMITTED' && fullCand.committed_revision_sha256===base.current_revision?.revision_sha256) {
-          const head=await readHead(runsRoot,projectId)
-          const {item}=await pinned(head,{project_id:projectId,expected_revision:fullCand.committed_revision,
-            expected_revision_sha256:fullCand.committed_revision_sha256})
-          const report=JSON.parse(await bytesAt(item,'outputs/geometry.json'))
+        if (frozen) {
+          partManufacturing.parts=structuredClone(frozen.manufacturing_specs)
+          cmfByPart=frozen.cmf
+          for(const spec of Object.values(partManufacturing.parts)) spec.revision_id=base.current_revision.revision_sha256
           for(const [i,member] of (report.report?.members??[]).entries()){
             const spec=partManufacturing.parts[member.id]
             if(spec) spec.geometry_ref=report.artifacts['assembly.step'].sha256+':solid'+i
@@ -136,8 +136,16 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     }
     const evidence = base.dfm_evidence_records ?? []
     const studies = evidence.filter(r=>r.revision_id?.startsWith('study:'))
-    const dfmValidity = evaluateSelectiveEvidenceValidity(evidence.filter(r=>!r.revision_id?.startsWith('study:')), partManufacturing.parts)
-    return {
+    const records=fullCand?evidence.filter(r=>r.revision_id===(frozen?base.current_revision.revision_sha256:'cand:'+fullCand.candidate_id)):[]
+    const dfmValidity = evaluateSelectiveEvidenceValidity(records, partManufacturing.parts)
+    if(frozen){
+      const retained=frozen.dfm.filter(r=>!records.some(x=>x.part_id===r.part_id&&x.process_id===r.process_id&&x.check_id===r.check_id))
+      dfmValidity.records.push(...retained)
+      dfmValidity.total+=retained.length
+      dfmValidity.valid_count+=retained.length
+      for(const r of retained) dfmValidity.valid_check_ids.push(r.part_id+':'+r.check_id)
+    }
+    return {candidate:fullCand,compiled,pendingLimits,history,state:{
       ...base,
       features_by_part: features,
       projection_error: projectionError,
@@ -146,8 +154,9 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       independent_study_records: studies,
       completion_state: completion,
       cmf_by_part: cmfByPart,
-    }
+    }}
   }
+  async function enrichState(projectId){return (await readProductState(projectId)).state}
 
   async function startProduct({brief,source_type='project',request_id=`start-${randomUUID().slice(0,8)}`}) {
     await prepareWorkspace({runs:runsRoot})
@@ -1070,32 +1079,12 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       case 'ingest_multimodal_intent': return ingestMultimodal(args)
       case 'get_product_state': {
         if(args.project_id==='recent') return {ok:true,projects:await recent(runsRoot)}
-        const full = await enrichState(args.project_id)
+        const {state:full,candidate,compiled} = await readProductState(args.project_id)
         if (args.detail_level === 'local_compact') {
-          let fullCand = null
-          if (full.active_candidate?.candidate_id) {
-            try {
-              fullCand = await locked(runsRoot, args.project_id, h => loadCandidate(h, full.active_candidate.candidate_id))
-            } catch {}
-          }
-          return {
-            ok: true,
-            tool: 'get_product_state',
-            state: buildCompactLocalSummary(full, fullCand, {
-              focus_part_id: args.focus_part_id ?? null,
-              focus_feature_id: args.focus_feature_id ?? null
-            })
-          }
+          return {ok:true,tool:'get_product_state',state:buildCompactLocalSummary(full,candidate,args,compiled)}
         }
-        if (args.detail_level === 'summary') {
-          let fullCand = null
-          if (full.active_candidate?.candidate_id) {
-            try {
-              fullCand = await locked(runsRoot, args.project_id, h => loadCandidate(h, full.active_candidate.candidate_id))
-            } catch {}
-          }
-          return { ok: true, tool: 'get_product_state', state: summarizeState(full, fullCand) }
-        }
+        if (args.detail_level === 'summary')
+          return {ok:true,tool:'get_product_state',state:summarizeState(full,candidate)}
         return { ok: true, tool: 'get_product_state', state: full }
       }
       case 'inspect_product_capabilities': {
@@ -1137,7 +1126,6 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           if (!state.current_revision?.revision && state.active_candidate?.candidate_id)
             args = { ...args, candidate_id: state.active_candidate.candidate_id }
         }
-        let basePart
         if (args.candidate_id) {
           const cand = await locked(runsRoot, args.project_id, h => loadCandidate(h, args.candidate_id))
             const graph = compileDesign(cand.parameters)
@@ -1146,13 +1134,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
             return { ok: true, tool: 'inspect_part', source: 'active_candidate', candidate_id: cand.candidate_id,
               draft_digest: computeDraftDigest(cand), part, cmf: graph.cmf_by_part[part.id] }
           }
-        basePart = await helpers.inspect_part(args)
-        const st = await enrichState(args.project_id)
-        return {
-          ...basePart,
-          manufacturing_spec: st.part_manufacturing_specs?.[args.part_id] ?? null,
-          dfm_evidence: (st.dfm_evidence_validity?.records ?? []).filter(r => r.part_id === args.part_id)
-        }
+        return helpers.inspect_part(args)
       }
       case 'render_view': return renderProductView(args)
       case 'run_geometry_check': return locked(runsRoot, args.project_id, async head =>
@@ -1187,8 +1169,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
   const api = {
     runsRoot,
     enrichState,
+    readProductState,
     applyLocalEdit,
-    extractAllFeaturesByPart,
     callTool,
     async close() {
       if (livingServer) {

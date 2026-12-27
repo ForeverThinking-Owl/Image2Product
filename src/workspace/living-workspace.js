@@ -533,7 +533,7 @@ $('title').onclick = () => openMenu($('title'), m => {
       await loadProject(project_id)
     })
   }
-  if (cands.length > 1) {
+  if (cands.length > 1 || (cands.length && !livingState.active_candidate)) {
     m.insertAdjacentHTML('beforeend', '<hr>')
     cands.forEach(c => {
       makeMenuItem(m, `候选: ${c.candidate_id}`, async () => {

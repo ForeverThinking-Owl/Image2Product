@@ -179,15 +179,14 @@ export function extractAllFeaturesByPart(candidate, compiledGraph = null) {
  * sends ONLY focus part, adjacent/connected neighbors, active MUST constraints,
  * pinned parameters, recent edit log, and allowed declarative local operations.
  */
-export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_id = null, focus_feature_id = null } = {}) {
-  const compiled = fullCandidate ? compileDesign(fullCandidate.parameters) : null
-  const featuresByPart = extractAllFeaturesByPart(fullCandidate, compiled)
+export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_id = null, focus_feature_id = null } = {}, compiled = fullCandidate ? compileDesign(fullCandidate.parameters) : null) {
+  const featuresByPart = fullState.features_by_part
   const allParts = compiled?.parts_manifest ?? []
 
   let neighborIds = new Set()
   if (focus_part_id) {
     neighborIds.add(focus_part_id)
-    for (const iface of compiled?.interfaces ?? []) {
+    for (const iface of [...(compiled?.interfaces ?? []),...Object.values(compiled?.inputs.connections ?? {})]) {
       const pts = iface.parts ?? []
       if (pts.includes(focus_part_id)) {
         for (const p of pts) neighborIds.add(p)
@@ -229,6 +228,7 @@ export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_
     draft_digest: fullCandidate?.draft_digest ?? computeDraftDigest(fullCandidate),
     envelope_mm: compiled?.envelope_mm ?? fullCandidate?.geometry_check?.bounds_mm ?? null,
     body_envelope_mm: compiled?.body_envelope_mm ?? null,
+    workspace_messages: fullState.workspace_messages,
     must_constraints: fullState.confirmed_requirements ?? [],
     pinned_parameters: fullCandidate?.pinned_parameters ?? {},
     notes: (fullCandidate?.notes ?? []).slice(-5),
