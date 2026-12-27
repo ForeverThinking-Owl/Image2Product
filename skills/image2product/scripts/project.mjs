@@ -1,4 +1,4 @@
-// One desktop entry point for stdio, native hosts, the CLI and the loopback viewer.
+// Private journal and calculation operations for the shared host dispatcher.
 import {openRequest,readHead} from './native/store.mjs'
 import {execute} from './native/execute.mjs'
 import {mutate,describe,recent,evidence,clean} from './native/journal.mjs'

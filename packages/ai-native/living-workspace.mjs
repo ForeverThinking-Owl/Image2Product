@@ -1,6 +1,6 @@
 // Local loopback Living Product Workspace 2.0 HTTP Server (127.0.0.1, secret prefix, strict CSP).
 // Serves zero-dependency Native WebGL 2 studio renderer + real LivingProductState, OCCT GLB meshes,
-// revision history, candidate comparison, reference images, live AI chat evolution, and PDF/STEP/GLB delivery.
+// revision history, candidate comparison, reference images, host requests, and PDF/STEP/GLB delivery.
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -13,7 +13,7 @@ import { recent, pinned, bytesAt, locked } from '../../skills/image2product/scri
 import { meshes } from '../../skills/image2product/scripts/native/observe.mjs'
 import { artifacts as buildCadArtifacts } from '../../skills/image2product/scripts/native/cad.mjs'
 import { compileProductGraph, listAllMaterials, PRODUCT_FAMILIES } from './construction-graph.mjs'
-import { loadCandidate, loadMeta, saveMeta } from './state.mjs'
+import { loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from './state.mjs'
 import { computeDraftDigest, extractAllFeaturesByPart } from './local-edit.mjs'
 import { buildAssemblyIncremental } from './part-cache.mjs'
 
@@ -34,7 +34,7 @@ const MIME_BY_EXT = {
   '.f32': 'application/octet-stream'
 }
 
-export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeout = 1800000 } = {}) {
+export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commit, timeout = 1800000 } = {}) {
   const prefix = '/' + randomBytes(24).toString('hex') + '/'
   let timer = null
 
@@ -195,19 +195,29 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
       }
 
       if (name === 'chat') {
-        const resChat = await agentRuntime.callTool('evolve_product', {
-          project_id: body.project_id,
-          natural_language_edit: body.message,
-          selection_context: body.selection_context ?? null,
-          actor: 'workspace_user',
-          approve_commit: false
+        const message = String(body.message ?? '').trim()
+        if (!message || message.length > 8000) throw new Error('INVALID_MESSAGE')
+        const request_id = randomUUID()
+        await locked(runsRoot, body.project_id, async head => {
+          const meta = await loadMeta(head)
+          const ctx = body.selection_context ?? {}
+          if ((ctx.revision_sha256 ?? '') !== (head.doc.head ?? '') ||
+              (ctx.candidate_id ?? null) !== (meta.active_candidate_id ?? null)) throw new Error('STALE_SELECTION')
+          if (ctx.candidate_id) {
+            const cand = await loadCandidate(head, ctx.candidate_id)
+            if (Number(ctx.draft_seq) !== Number(cand.draft_seq ?? 0) ||
+                (ctx.draft_digest && ctx.draft_digest !== computeDraftDigest(cand))) throw new Error('STALE_SELECTION')
+          }
+          const item = { request_id, message, selection_context: ctx, created_at: new Date().toISOString() }
+          await saveMeta(head, { ...meta, workspace_messages: [...(meta.workspace_messages ?? []), item] })
         })
-        return send(resChat.ok ? 200 : 409, resChat)
+        return send(200, { ok: true, request_id })
       }
 
       if (name === 'select-candidate') {
         await locked(runsRoot, body.project_id, async head => {
           const meta = await loadMeta(head)
+          await loadCandidate(head, body.candidate_id)
           await saveMeta(head, { ...meta, active_candidate_id: body.candidate_id })
         })
         return send(200, { ok: true, state: await agentRuntime.enrichState(body.project_id) })
@@ -222,7 +232,6 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
           changes: body.changes,
           expected_draft_seq: body.expected_draft_seq,
           expected_draft_digest: body.expected_draft_digest,
-          user_confirmed: true,
           actor: 'workspace_user'
         })
         await agentRuntime.callTool('construct_geometry', { project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-g` })
@@ -239,7 +248,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
           local_op: body.local_op,
           expected_draft_seq: body.expected_draft_seq ?? null,
           expected_draft_digest: body.expected_draft_digest ?? null,
-          actor: body.actor ?? 'workspace_user',
+          actor: 'workspace_user',
           incremental_rebuild: body.incremental_rebuild !== false,
           auto_commit: false
         })
@@ -263,6 +272,22 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
         })
       }
 
+      if (name === 'reject-draft') {
+        await locked(runsRoot,body.project_id,async head=>{
+          const cand=await loadCandidate(head,body.candidate_id)
+          const decisions=await loadDecisions(head)
+          const decision=decisions.pending.find(d=>d.status==='OPEN' && d.decision_id===body.decision_id &&
+            d.candidate_id===body.candidate_id && d.preview_sha256===body.preview_sha256)
+          if (!decision || cand.pending_proposal?.preview_sha256!==body.preview_sha256) throw Error('STALE_PROPOSAL')
+          decision.status='REJECTED'
+          cand.pending_proposal=null
+          cand.status='EXPLORING'
+          await saveCandidate(head,cand)
+          await saveDecisions(head,decisions)
+        })
+        return send(200,{ok:true,rejected:true})
+      }
+
       if (name === 'preview-draft' || name === 'commit-draft') {
         const st = await agentRuntime.enrichState(body.project_id)
         const cid = st.active_candidate?.candidate_id
@@ -277,7 +302,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, timeo
           return send(proposal.ok ? 200 : 409, { ...proposal, engineering_status: eng.overall_status, bounds_mm: geometry.geometry.bounds_mm })
         }
         if (!body.decision_id || !body.preview_sha256 || body.confirmed !== true) throw new Error('HUMAN_APPROVAL_REQUIRED')
-        const committed = await ask('commit_revision', { preview_sha256: body.preview_sha256,
+        const committed = await commit({ project_id:body.project_id, candidate_id:cid, request_id:'ws-'+randomUUID(), preview_sha256: body.preview_sha256,
           authorization: { approved: true, actor: 'workspace_user', decision_ref: body.decision_id } })
         if (!committed.ok) return send(409, committed)
         return send(200, { ok: true, commit: committed, state: await agentRuntime.enrichState(body.project_id) })

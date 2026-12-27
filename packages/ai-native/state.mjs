@@ -386,66 +386,9 @@ export async function deriveLivingProductState(runsRoot, projectId) {
       production_release: 'NONE'
     }
 
-    const pending_decisions = (decisions.pending ?? []).filter(d => d.status === 'OPEN')
-
-    // Derive deterministic next_actions from current state
-    const next_actions = []
-    if (pending_decisions.length) {
-      next_actions.push({
-        action_kind: 'RESOLVE_DECISION',
-        autonomy: 'HUMAN_APPROVAL_REQUIRED',
-        why_now: `${pending_decisions.length} open user decision(s) require explicit resolution`,
-        target_refs: pending_decisions.map(d => d.decision_id)
-      })
-    }
-    if (!intent) {
-      next_actions.push({
-        action_kind: 'CAPTURE_INTENT',
-        autonomy: 'AUTO',
-        why_now: 'No structured Product Intent recorded yet'
-      })
-    } else if (!candidates.length) {
-      next_actions.push({
-        action_kind: 'CREATE_CANDIDATES',
-        autonomy: 'AUTO',
-        why_now: 'Generate >=2 parametric candidate options from intent'
-      })
-    } else if (activeCandidate && (!activeCandidate.geometry_check || activeCandidate.checks_stale)) {
-      next_actions.push({
-        action_kind: 'CONSTRUCT_AND_CHECK_GEOMETRY',
-        autonomy: 'AUTO',
-        why_now: 'Active candidate geometry is unbuilt or stale after parameter/material edits',
-        target_refs: [activeCandidate.candidate_id]
-      })
-    } else if (activeCandidate && !(activeCandidate.engineering_checks ?? []).length) {
-      next_actions.push({
-        action_kind: 'RUN_ENGINEERING_CHECK',
-        autonomy: 'AUTO',
-        why_now: 'Run applicable deterministic beam and floor stability checks on constructed candidate',
-        target_refs: [activeCandidate.candidate_id]
-      })
-    } else if (activeCandidate && !activeCandidate.pending_proposal && activeCandidate.status !== 'COMMITTED') {
-      next_actions.push({
-        action_kind: 'PROPOSE_REVISION',
-        autonomy: 'AUTO',
-        why_now: 'Compute two-phase preview_sha256 and impact diff before user commit approval',
-        target_refs: [activeCandidate.candidate_id]
-      })
-    } else if (activeCandidate?.pending_proposal && activeCandidate.status === 'PROPOSED_REVISION') {
-      next_actions.push({
-        action_kind: 'COMMIT_REVISION',
-        autonomy: 'HUMAN_APPROVAL_REQUIRED',
-        why_now: 'Preview verified; commit requires explicit human authorization',
-        target_refs: [activeCandidate.candidate_id, activeCandidate.pending_proposal.preview_sha256]
-      })
-    } else if (currentRevNum > 0) {
-      next_actions.push({
-        action_kind: 'RENDER_OR_EVOLVE',
-        autonomy: 'AUTO',
-        why_now: 'Committed revision is ready for visual inspection, additional checks, or natural-language evolution',
-        target_refs: [currentRevSha]
-      })
-    }
+    const pending_decisions = (decisions.pending ?? []).filter(d => d.status === 'OPEN' &&
+      (d.kind!=='COMMIT_REVISION_APPROVAL' || candidates.some(c=>c.candidate_id===d.candidate_id &&
+        c.pending_proposal?.preview_sha256===d.preview_sha256 && c.pending_proposal?.expected_revision===currentRevNum)))
 
     const core = {
       schema_version: LIVING_PRODUCT_SCHEMA,
@@ -468,6 +411,8 @@ export async function deriveLivingProductState(runsRoot, projectId) {
             base_revision_sha256: activeCandidate.base_revision_sha256,
             checks_stale: Boolean(activeCandidate.checks_stale),
             pending_preview_sha256: activeCandidate.pending_proposal?.preview_sha256 ?? null,
+            draft_seq: activeCandidate.draft_seq ?? 0,
+            committed_revision_sha256: activeCandidate.committed_revision_sha256 ?? null,
             committed_revision: activeCandidate.committed_revision ?? null,
             updated_at: activeCandidate.updated_at
           }
@@ -491,9 +436,10 @@ export async function deriveLivingProductState(runsRoot, projectId) {
       pending_decisions,
       decision_records: decisions.records ?? [],
       workspace_pending_requests: workspaceQueue.pending ?? [],
+      workspace_messages: meta.workspace_messages ?? [],
+      history: history.map(({row,pin})=>({revision:row.revision,revision_sha256:pin})),
       visual_interface: visualState,
       recent_operations: recentOps,
-      next_actions
     }
 
     const state_digest = createHash('sha256').update(JSON.stringify(core)).digest('hex')
@@ -537,7 +483,17 @@ export function captureDelivery(candidateId, authorization, preview) {
     }
     const intent = await loadIntent(head)
     const limit = intent?.fields?.max_width_mm?.value
-    if (limit != null && model.dimensions_mm[0] > Number(limit) + 0.001) {
+    for (const [i,name] of ['width','depth','height'].entries()){
+      const f=intent?.fields?.[`max_${name}_mm`]
+      const actual=model.dimensions_mm[i]
+      const pin=c.pinned_parameters?.[`overall_${name}_mm`]
+      if (pin?.locked && ((pin.max!=null && actual>Number(pin.max)+0.001) ||
+        (pin.min!=null && actual<Number(pin.min)-0.001) || (pin.value!=null && Math.abs(actual-pin.value)>0.001)))
+        throw Error('PINNED_PARAMETER_VIOLATION '+name)
+      if (i && ['USER_STATED','USER_CONFIRMED'].includes(f?.status) && actual>Number(f.value)+0.001)
+        throw Error('MAX_DIMENSION_EXCEEDED '+name)
+    }
+    if (['USER_STATED','USER_CONFIRMED'].includes(intent?.fields?.max_width_mm?.status) && limit != null && model.dimensions_mm[0] > Number(limit) + 0.001) {
       const t = c.parameters.thickness_mm
       const alternative = c.construction_family === 'stepped_6_bay_bookcase'
         ? ' proposed_bay_width_mm=' + Math.floor((limit - 4 * t) / 3) : ''

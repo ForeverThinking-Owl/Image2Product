@@ -1,6 +1,6 @@
 // Image2Product Workspace 2.0 Client — Product-First Minimalist UI + Generalized Native WebGL 2 Studio PBR.
 // Strictly connected to real LivingProductState, OCCT WASM GLB meshes, immutable DesignRevisions,
-// candidates, reference images, live AI evolution, and revision-bound PDF/STEP/GLB downloads.
+// candidates, reference images, host requests, and revision-bound PDF/STEP/GLB downloads.
 import { CAMERA_VIEWS, createWebGL2StudioRenderer } from './workspace-webgl2.js'
 
 const $ = id => document.getElementById(id)
@@ -211,16 +211,7 @@ function pickPaletteForProduct() {
     ]
     return presetFinishes
   }
-  const preferred = [
-    'AL_6061_ANODIZED_DARK_GREY',
-    'AL_6061_ANODIZED_TITANIUM_GREY',
-    'AL_6061_ANODIZED_OBSIDIAN',
-    'AL_6061_ANODIZED',
-    'SS_304_BRUSHED',
-    'BRUSHED_BRASS_ACCENT'
-  ]
-  const out = preferred.map(id => allMaterials.find(m => m.id === id)).filter(Boolean)
-  return out.length ? out : allMaterials.slice(0, 6)
+  return allMaterials
 }
 
 function renderMaterialSwatches() {
@@ -242,7 +233,7 @@ function renderMaterialSwatches() {
       if (!currentProjectId || !livingState?.active_candidate?.candidate_id) return
       const t0 = performance.now()
       const selPart = renderer && renderer.selectedIndex >= 0 ? renderer.partList[renderer.selectedIndex] : null
-      // Instant optimistic local UI feedback (< 5 ms)
+      if (livingState.product_type === 'custom_product' && !selPart) return showTip('请先选择要修改的零件',3000)
       showTip(`正在应用材质 ${mat.name}${selPart ? ` (${selPart.id})` : ''}…`, 4000)
       try {
         const res = await apiPost('local-edit', {
@@ -419,7 +410,7 @@ function showPanel(kind) {
     `
     const pf = $('paramFields')
     if (!numericParams.length) {
-      pf.innerHTML = '<small>当前为特征驱动自定义产品，可通过下方自然语言修改尺寸与局部结构。</small>'
+      pf.innerHTML = '<small>当前为特征驱动自定义产品，下方可记录选区和请求，请由宿主 Agent 处理。</small>'
       $('applyParams').hidden = true
     } else {
       for (const [k, v] of numericParams) {
@@ -572,7 +563,10 @@ async function confirmDraft() {
   const prompt = ['确认将草稿提交为正式设计版本？', candidate_id,
     preview.bounds_mm.join(' × ') + ' mm', '工程校核 ' + preview.engineering_status,
     '预览 ' + preview.preview_sha256.slice(0, 12), '仅保存设计，不授权生产。'].join('\n')
-  if (!window.confirm(prompt)) return { ok: false, cancelled: true }
+  if (!window.confirm(prompt)) {
+    await apiPost('reject-draft',{project_id,candidate_id,decision_id:preview.decision_id,preview_sha256:preview.preview_sha256})
+    return { ok:false,cancelled:true }
+  }
   const res = await apiPost('commit-draft', { project_id, candidate_id, confirmed: true,
     preview_sha256: preview.preview_sha256, decision_id: preview.decision_id })
   await loadProject(project_id)
@@ -644,17 +638,14 @@ $('zoom').onclick = () => { if (renderer) { renderer.cam.zoom = 1.0; renderer.re
 $('full').onclick = toggleSolo
 $('exit').onclick = toggleSolo
 
-// Bottom AI natural language form -> non-blocking concurrent local edit / evolve_product with monotonic draft_seq guard
-let clientReqEpoch = 0
+// Save an annotated request for the host agent.
 $('cmdForm').onsubmit = async e => {
   e.preventDefault()
   const text = $('cmd').value.trim()
   if (!text || !currentProjectId) return
   $('cmd').blur()
   $('cmd').value = ''
-  const myEpoch = ++clientReqEpoch
-  const t0 = performance.now()
-  showTip(`正在执行: ${text.slice(0, 28)}…`, 8000)
+  showTip('正在记录请求…', 3000)
   const selPart = renderer && renderer.selectedIndex >= 0 ? renderer.partList[renderer.selectedIndex] : null
   const selCtx = selPart
     ? {
@@ -669,37 +660,14 @@ $('cmdForm').onsubmit = async e => {
       }
     : null
   try {
-    const res = await apiPost('chat', {
+    await apiPost('chat', {
       project_id: currentProjectId,
       message: text,
       selection_context: { ...selCtx, candidate_id: livingState.active_candidate?.candidate_id, draft_seq: draftSeq, draft_digest: draftDigest, revision_sha256: livingState.current_revision?.revision_sha256 }
     })
-    // Guard against late out-of-order responses overwriting newer edits on canvas!
-    if (myEpoch < clientReqEpoch && (res.draft_seq ?? 0) < draftSeq) {
-      return
-    }
-    const dt = +(performance.now() - t0).toFixed(1)
-    lastTimingTelemetry.last_chat_edit_ms = dt
-    if (res.draft_seq != null) draftSeq = res.draft_seq
-    if (res.draft_digest) draftDigest = res.draft_digest
-    if (res.appearance_only && res.state?.cmf_by_part && renderer) {
-      viewed.draft = true
-      $('rev').textContent = '草稿'
-      livingState = res.state
-      renderer.updateCmfOnly(res.state.cmf_by_part)
-      renderMaterialSwatches()
-      showTip(`已更新外观 (${dt} ms · 零重建)`, 3500)
-      return
-    }
-    await loadProject(currentProjectId, { liveDraft: true })
-    showTip(
-      res.ok
-        ? `${res.stop_reason || '已更新'} (${dt} ms · draft #${draftSeq})`
-        : `已保护原模型 (${res.error || 'Recovered'})`,
-      4200
-    )
+    showTip('请求和选区已记录。请在宿主 Agent 中继续处理。', 5000)
   } catch (err) {
-    showTip(`修改失败: ${err.message}`, 4500)
+    showTip(`记录失败 ${err.message}`, 4500)
   }
 }
 

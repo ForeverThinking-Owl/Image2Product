@@ -60,7 +60,7 @@ export function extractPartFeatures(partSpec, compiledPart = null) {
   const origin = (src.origin_mm ?? partSpec?.origin_mm ?? [0, 0, 0]).map(Number)
   const size = (src.size_mm ?? partSpec?.size_mm ?? [20, 20, 20]).map(Number)
   const axes = resolveAxesForPart(src)
-  const holes = Array.isArray(partSpec?.holes) ? partSpec.holes : (Array.isArray(src.holes) ? src.holes : [])
+  const holes = src.holes ?? partSpec?.holes ?? []
 
   const localToWorld = (lx, ly, lz) => [
     r3(origin[0] + axes[0][0] * lx + axes[1][0] * ly + axes[2][0] * lz),
@@ -77,8 +77,8 @@ export function extractPartFeatures(partSpec, compiledPart = null) {
     const r = d / 2
     const depth = Number(h.depth ?? size[2])
     const face = String(h.face || 'A').toUpperCase()
-    const zEntry = face === 'B' ? size[2] : 0
-    const zMid = face === 'B' ? size[2] - depth / 2 : depth / 2
+    const zEntry = face === 'A' ? size[2] : 0
+    const zMid = face === 'A' ? size[2] - depth / 2 : depth / 2
 
     const edgeMargins = {
       left_mm: r3(x - r),
@@ -239,7 +239,7 @@ export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_
       summary: e.summary,
       undone: Boolean(e.undone)
     })),
-    allowed_ops: ['move_feature', 'resize_feature', 'set_appearance', 'pin_parameter', 'unpin_parameter', 'add_note', 'selective_undo']
+    allowed_ops: ['move_feature', 'set_appearance', 'pin_parameter', 'unpin_parameter', 'add_note', 'selective_undo']
   }
 }
 
@@ -459,37 +459,14 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
   const opId = operation?.op_id ?? `op-${curSeq + 1}-${randomUUID().slice(0, 6)}`
   const compiledBefore = compileProductGraph(cand.construction_family, cand.parameters)
 
-  // Check pinned overall_height_mm constraint helper
-  const checkPinnedGuards = (compiledNext) => {
-    const pinH = cand.pinned_parameters?.overall_height_mm
-    if (pinH?.locked && pinH.max != null && compiledNext.envelope_mm?.[2] > Number(pinH.max) + 1e-3) {
-      return {
-        ok: false,
-        error: 'PINNED_PARAMETER_VIOLATION',
-        parameter: 'overall_height_mm',
-        pinned_limit_mm: Number(pinH.max),
-        measured_overall_height_mm: compiledNext.envelope_mm[2],
-        reason: `Overall height ${compiledNext.envelope_mm[2]} mm (including protrusions) exceeds user-locked limit <= ${pinH.max} mm.`
-      }
-    }
-    const pinW = cand.pinned_parameters?.overall_width_mm
-    if (pinW?.locked && pinW.max != null && compiledNext.envelope_mm?.[0] > Number(pinW.max) + 1e-3) {
-      return {
-        ok: false,
-        error: 'PINNED_PARAMETER_VIOLATION',
-        parameter: 'overall_width_mm',
-        pinned_limit_mm: Number(pinW.max),
-        measured_overall_width_mm: compiledNext.envelope_mm[0],
-        reason: `Overall width ${compiledNext.envelope_mm[0]} mm exceeds user-locked limit <= ${pinW.max} mm.`
-      }
-    }
-    return { ok: true }
-  }
+  const checkPinnedGuards = graph => validatePins(cand, graph)
 
   if (op === 'pin_parameter' || op === 'unpin_parameter') {
     const key = operation.key
-    if (!key) return { ok: false, error: 'PIN_KEY_REQUIRED' }
+    if (!['overall_width_mm','overall_depth_mm','overall_height_mm'].includes(key)) return { ok: false, error: 'PIN_KEY_REQUIRED' }
+    if (cand.pinned_parameters[key]?.source==='intent') return {ok:false,error:'USER_CONSTRAINT_LOCKED'}
     if (op === 'pin_parameter') {
+      if (![operation.min,operation.max,operation.value].some(Number.isFinite)) return {ok:false,error:'PIN_LIMIT_REQUIRED'}
       cand.pinned_parameters[key] = {
         locked: true,
         ...(operation.value !== undefined ? { value: operation.value } : {}),
@@ -501,6 +478,8 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     } else {
       if (cand.pinned_parameters[key]) cand.pinned_parameters[key].locked = false
     }
+    const invalid = validatePins(cand,compiledBefore)
+    if (invalid) return invalid
     cand.draft_seq = curSeq + 1
     cand.draft_digest = computeDraftDigest(cand)
     return {
@@ -542,6 +521,10 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     if (cand.construction_family !== 'custom_product') {
       return { ok: false, error: 'LOCAL_FEATURE_MOVE_REQUIRES_DECLARATIVE_PART_SPEC', construction_family: cand.construction_family }
     }
+    if (!Array.isArray(operation.delta_mm) || ![2,3].includes(operation.delta_mm.length) ||
+        !operation.delta_mm.every(Number.isFinite) || !['face_local','world'].includes(operation.frame??'face_local') ||
+        ![operation.min_edge_margin_mm??2,operation.min_web_mm??2].every(v=>Number.isFinite(v)&&v>=0))
+      return {ok:false,error:'INVALID_MOVE'}
     const partSpec = getMergedCustomPartSpec(cand, partId)
     const compiledPart = (compiledBefore.parts_manifest ?? []).find(p => p.id === partId)
     if (!partSpec || !compiledPart) {
@@ -566,21 +549,24 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
         current_draft_digest: curDigest
       }
     }
-    const beforeHoles = structuredClone(partSpec.holes ?? [])
+    // Expand arrays for individual editing. Persist unscaled coordinates.
+    const [sx,sy,sz] = compiledPart.size_mm.map((v,i)=>v/partSpec.size_mm[i])
+    const beforeHoles = compiledPart.holes.map(h=>({...h,x:h.x/sx,y:h.y/sy,
+      diameter:h.diameter/Math.min(1,sx,sy),depth:h.depth/sz}))
     const afterHoles = structuredClone(beforeHoles)
     afterHoles[feas.hole_index] = {
       ...afterHoles[feas.hole_index],
-      x: feas.after_local_xy_mm[0],
-      y: feas.after_local_xy_mm[1]
+      x: feas.after_local_xy_mm[0]/sx,
+      y: feas.after_local_xy_mm[1]/sy
     }
     cand.parameters.part_patches = cand.parameters.part_patches ?? {}
     cand.parameters.part_patches[partId] = {
       ...(cand.parameters.part_patches[partId] ?? {}),
-      holes: afterHoles
+      hole_arrays: [], holes: afterHoles
     }
     const compiledAfter = compileProductGraph(cand.construction_family, cand.parameters)
     const guard = checkPinnedGuards(compiledAfter)
-    if (!guard.ok) return { ...guard, model_preserved: true }
+    if (guard) return { ...guard, model_preserved: true }
 
     cand.compiled_summary = compiledAfter.summary
     cand.checks_stale = true
@@ -592,8 +578,8 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       op: 'move_feature',
       target: { part_id: partId, feature_id: feas.feature_id, hole_index: feas.hole_index },
       actor,
-      before_slice: { part_id: partId, hole_index: feas.hole_index, x: feas.before_local_xy_mm[0], y: feas.before_local_xy_mm[1] },
-      after_slice: { part_id: partId, hole_index: feas.hole_index, x: feas.after_local_xy_mm[0], y: feas.after_local_xy_mm[1] },
+      before_slice: { part_id: partId, hole_index: feas.hole_index, x: beforeHoles[feas.hole_index].x, y: beforeHoles[feas.hole_index].y, feature_id: featureId },
+      after_slice: { part_id: partId, hole_index: feas.hole_index, x: afterHoles[feas.hole_index].x, y: afterHoles[feas.hole_index].y },
       summary: `Moved ${partId}::${feas.feature_id} by face_local [${feas.face_local_delta_mm.join(', ')}] mm (world [${feas.world_delta_mm.join(', ')}] mm)`,
       applied_at: new Date().toISOString(),
       undone: false
@@ -625,13 +611,13 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
 
   if (op === 'set_appearance') {
     const targetPartId = operation.target?.part_id ?? null
-    const matId = operation.material_id ?? cand.parameters?.material_id ?? 'AL_6061_ANODIZED_DARK_GREY'
+    if (targetPartId && !Object.hasOwn(compiledBefore.cmf_by_part,targetPartId)) return {ok:false,error:'PART_NOT_FOUND'}
+    if (!targetPartId && cand.construction_family==='custom_product') return {ok:false,error:'TARGET_PART_REQUIRED'}
+    const matId = operation.material_id ?? compiledBefore.cmf_by_part?.[targetPartId]?.material_id ?? cand.parameters?.material_id ?? 'UNSPECIFIED'
     const mat = resolveAnyMaterial(matId)
     const nextColor = operation.color_hex ?? operation.cmf_color_hex ?? mat.color_hex
     const nextFinish = operation.finish ?? mat.finish
-    const housingCmfEntry = Object.entries(compiledBefore.cmf_by_part ?? {}).find(
-      ([pid, c]) => /HOUSING|BODY|SHELL|CHASSIS/i.test(pid) || /HOUSING|BODY|SHELL|CHASSIS/i.test(String(c?.role ?? ''))
-    )?.[1] ?? Object.values(compiledBefore.cmf_by_part ?? {})[0] ?? null
+    const housingCmfEntry = cand.material_assignments
     const prevColor = targetPartId
       ? (compiledBefore.cmf_by_part?.[targetPartId]?.color_hex ?? null)
       : (cand.parameters?.housing_cmf_override?.color_hex ?? housingCmfEntry?.color_hex ?? cand.material_assignments?.color_hex ?? null)
@@ -649,6 +635,8 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
 
     const beforeSlice = {
       target_part_id: targetPartId,
+      previous_override: structuredClone(cand.part_manufacturing_overrides[targetPartId]),
+      patch_material: cand.parameters.part_patches?.[targetPartId]?.material_id,
       material_id: targetPartId ? (cand.part_manufacturing_overrides?.[targetPartId]?.material_id ?? null) : (cand.parameters?.material_id ?? null),
       housing_cmf_override: structuredClone(cand.parameters?.housing_cmf_override ?? null),
       material_assignments: structuredClone(cand.material_assignments ?? null),
@@ -689,12 +677,6 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
           finish: nextFinish,
           roughness: mat.roughness,
           metalness: mat.metalness
-        }
-        // Propagate whole-housing color update cleanly past any legacy part_patches.*.cmf on housing parts
-        for (const [pId, patch] of Object.entries(cand.parameters.part_patches ?? {})) {
-          if (patch?.cmf && /HOUSING|SHELL|CHASSIS|BODY|PLINTH|BEZEL/i.test(pId)) {
-            patch.cmf = { ...patch.cmf, color_hex: nextColor, finish: nextFinish }
-          }
         }
       }
       cand.material_assignments = {
@@ -788,6 +770,10 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       if (!partSpec || !Array.isArray(partSpec.holes) || !partSpec.holes[hole_index]) {
         return { ok: false, error: 'UNDO_TARGET_FEATURE_MISSING', part_id, hole_index }
       }
+      const current = partSpec.holes[hole_index]
+      if (targetEntry.before_slice.feature_id && (current.id !== targetEntry.before_slice.feature_id ||
+          Math.abs(current.x-targetEntry.after_slice.x)>0.001 || Math.abs(current.y-targetEntry.after_slice.y)>0.001))
+        return {ok:false,error:'UNDO_TARGET_CHANGED'}
       const nextHoles = structuredClone(partSpec.holes)
       nextHoles[hole_index] = { ...nextHoles[hole_index], x, y }
       cand.parameters.part_patches = cand.parameters.part_patches ?? {}
@@ -803,7 +789,9 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       if (b.target_part_id) {
         if (cand.parameters.part_patches?.[b.target_part_id]) {
           cand.parameters.part_patches[b.target_part_id].cmf = b.part_patch_cmf ?? undefined
-          if (b.material_id) cand.parameters.part_patches[b.target_part_id].material_id = b.material_id
+          cand.parameters.part_patches[b.target_part_id].material_id = b.patch_material
+          if (b.previous_override) cand.part_manufacturing_overrides[b.target_part_id] = b.previous_override
+          else delete cand.part_manufacturing_overrides[b.target_part_id]
         }
       } else {
         if (b.material_id) cand.parameters.material_id = b.material_id
@@ -858,4 +846,17 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
   }
 
   return { ok: false, error: `UNSUPPORTED_LOCAL_OP ${op}` }
+}
+
+export function validatePins(candidate,graph){
+  for(const [i,key] of ['overall_width_mm','overall_depth_mm','overall_height_mm'].entries()){
+    const pin=candidate.pinned_parameters?.[key]
+    if(!pin?.locked) continue
+    const actual=graph.envelope_mm?.[i]
+    if(!Number.isFinite(actual) || (pin.max!=null && !(actual<=pin.max+0.001)) ||
+      (pin.min!=null && !(actual>=pin.min-0.001)) ||
+      (pin.value!=null && !(Math.abs(actual-pin.value)<=0.001)))
+      return {ok:false,error:'PINNED_PARAMETER_VIOLATION',key,actual,reason:'Locked dimension '+key+' violated'}
+  }
+  return null
 }

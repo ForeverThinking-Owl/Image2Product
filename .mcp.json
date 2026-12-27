@@ -3,8 +3,8 @@
     "image2product": {
       "command": "node",
       "args": [
-        "${CLAUDE_PLUGIN_ROOT}/skills/image2product/scripts/image2product.mjs",
-        "project-mcp"
+        "${CLAUDE_PLUGIN_ROOT}/packages/ai-native/cli.mjs",
+        "mcp"
       ]
     }
   }

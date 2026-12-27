@@ -1,114 +1,63 @@
 #!/usr/bin/env node
-// Agent-Agnostic CLI for Image2Product Phase 2: install, upgrade, diagnose, uninstall, hosts, mcp, workspace, version.
-import { realpathSync } from 'node:fs'
-import { parseArgs } from 'node:util'
-import { fileURLToPath } from 'node:url'
-import {
-  checkVersionCompatibility,
-  detectHosts,
-  diagnoseHost,
-  installHost,
-  listSupportedHosts,
-  uninstallHost,
-  upgradeHost
-} from './installer.mjs'
-import { serveAiNativeMcp } from './mcp-server.mjs'
-import { createRuntime } from '../../skills/image2product/scripts/runtime.mjs'
-import { createProductAgentRuntime } from './runtime.mjs'
-import { startLivingWorkspaceServer } from './living-workspace.mjs'
+import {readFile,realpath,mkdir,symlink,lstat,unlink} from 'node:fs/promises'
+import {fileURLToPath} from 'node:url'
+import {resolve,join} from 'node:path'
+import {createRequire} from 'node:module'
 
-export function formatCliHelp() {
-  return [
-    'Image2Product AI-Native CLI',
-    '',
-    'Usage:',
-    '  node packages/ai-native/cli.mjs <command> [options]',
-    '',
-    'Commands:',
-    '  version                       Show version and compatibility info',
-    '  hosts                         List supported agent hosts and detected profiles',
-    '  install --host <name>         Install MCP/skill configuration for a host',
-    '  upgrade --host <name>         Upgrade an existing host installation',
-    '  uninstall --host <name>       Remove host configuration (preserves projects)',
-    '  diagnose [--host <name>]      Run offline installation and MCP diagnostics',
-    '  mcp                           Start the 17-tool JSON-RPC 2.0 stdio MCP server',
-    '  workspace [--project <id>]    Start the local Living Product Workspace 2.0 server',
-    '  help, --help, -h              Show this usage summary',
-    '',
-    'Options:',
-    '  --host <name>                 Host adapter (opencode, gemini, codex, claude, dsh, pi, doubao, mcp)',
-    '  --profile-dir <path>          Override host profile directory',
-    '  --offline                     Keep offline mode enabled (default: true)',
-    '  --project <id>                Project ID to open in workspace'
-  ].join('\n')
+const root=fileURLToPath(new URL('../../', import.meta.url))
+const read=path=>readFile(join(root,path),'utf8')
+const require=createRequire(import.meta.url)
+const print=value=>process.stdout.write(JSON.stringify(value)+'\n')
+
+async function linkSkill(dir,remove){
+  if (!dir) throw Error('HOST_SKILLS_DIRECTORY_REQUIRED')
+  const target=join(resolve(dir),'image2product')
+  const source=await realpath(join(root,'skills','image2product'))
+  const entry=await lstat(target).catch(e=>{if(e.code!=='ENOENT')throw e})
+  if(entry){
+    if(!entry.isSymbolicLink() || await realpath(target)!==source) throw Error('EXISTING_SKILL_PROTECTED')
+    if(remove) await unlink(target)
+  } else if(!remove) {
+    await mkdir(resolve(dir),{recursive:true})
+    await symlink(source,target,process.platform==='win32'?'junction':'dir')
+  }
+  return {ok:true,source,target,linked:!remove}
 }
 
-export async function runCli(argv = process.argv.slice(2)) {
-  const cmd = argv[0] || 'version'
-  if (cmd === '--help' || cmd === '-h' || cmd === 'help' || argv.includes('--help') || argv.includes('-h')) {
-    console.log(formatCliHelp())
-    return
+async function main([action,name,data]){
+  const pkg=JSON.parse(await read('package.json'))
+  const version=(await read('VERSION')).trim()
+  if(version!==pkg.version) throw Error('VERSION_MISMATCH')
+  if(['version','--version','-v'].includes(action)) return print({version})
+  if(Number(process.versions.node.split('.')[0])<24) throw Error('NODE_24_REQUIRED')
+  if(action==='link-skill'||action==='unlink-skill') return print(await linkSkill(name,action==='unlink-skill'))
+  if(action==='diagnose'){
+    const available=key=>{try{require.resolve(key);return true}catch{return false}}
+    return print({version,node:process.version,occt:available('replicad-opencascadejs'),
+      optional:Object.fromEntries(Object.keys(pkg.optionalDependencies).map(k=>[k,available(k)]))})
   }
-  const { values } = parseArgs({
-    args: argv.slice(1),
-    allowPositionals: true,
-    strict: false,
-    options: {
-      host: { type: 'string' },
-      'profile-dir': { type: 'string' },
-      offline: { type: 'boolean', default: true },
-      project: { type: 'string' }
-    }
-  })
-
-  if (cmd === 'version') {
-    console.log(JSON.stringify(checkVersionCompatibility()))
-    return
+  const {createSession,serveAiNativeMcp,buildMcpToolDefinitions}=await import('./mcp-server.mjs')
+  if(action==='mcp') return serveAiNativeMcp()
+  if(action==='tools') return print(buildMcpToolDefinitions())
+  if(action!=='call'||!name) throw Error('Expected version | diagnose | tools | call TOOL [JSON] | mcp | link-skill DIR | unlink-skill DIR')
+  let json=data ?? ''
+  if(data===undefined && !process.stdin.isTTY){
+    process.stdin.setEncoding('utf8')
+    for await(const chunk of process.stdin) json+=chunk
   }
-  if (cmd === 'hosts') {
-    console.log(JSON.stringify({ ok: true, hosts: listSupportedHosts(), detected: detectHosts({ profileDir: values['profile-dir'] }) }))
-    return
-  }
-  if (cmd === 'install') {
-    const host = values.host || 'mcp'
-    console.log(JSON.stringify(await installHost(host, { profileDir: values['profile-dir'], offline: values.offline !== false })))
-    return
-  }
-  if (cmd === 'upgrade') {
-    const host = values.host || 'mcp'
-    console.log(JSON.stringify(await upgradeHost(host, { profileDir: values['profile-dir'], offline: values.offline !== false })))
-    return
-  }
-  if (cmd === 'uninstall') {
-    const host = values.host || 'mcp'
-    console.log(JSON.stringify(await uninstallHost(host, { profileDir: values['profile-dir'] })))
-    return
-  }
-  if (cmd === 'diagnose') {
-    console.log(JSON.stringify(await diagnoseHost(values.host || null, { profileDir: values['profile-dir'] })))
-    return
-  }
-  if (cmd === 'mcp') {
-    await serveAiNativeMcp()
-    return
-  }
-  if (cmd === 'workspace') {
-    const coreRuntime = await createRuntime({ probe: true, env: process.env })
-    const agentRuntime = createProductAgentRuntime({ coreRuntime, runsRoot: coreRuntime.paths.runs })
-    const started = await startLivingWorkspaceServer({ agentRuntime, runsRoot: coreRuntime.paths.runs })
-    const url = new URL(started.url)
-    if (values.project) url.searchParams.set('project', values.project)
-    console.log(JSON.stringify({ ok: true, workspace_url: url.href, project_id: values.project ?? null }))
-    return
-  }
-  throw new Error(`UNKNOWN_COMMAND ${cmd}`)
-}
-
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
-  try {
-    await runCli()
-  } catch (err) {
-    console.error(JSON.stringify({ ok: false, error: err.message }))
-    process.exit(1)
+  const session=await createSession()
+  let keepAlive=false
+  try{
+    const result=await session.call(name,JSON.parse(json.trim()||'{}'))
+    print(result)
+    if(result?.ok===false)process.exitCode=1
+    keepAlive=name==='open_living_workspace' && result.ok
+  }finally{
+    if(!keepAlive)await session.close()
   }
 }
+
+main(process.argv.slice(2)).catch(error=>{
+  print({ok:false,error:error.message})
+  process.exitCode=1
+})

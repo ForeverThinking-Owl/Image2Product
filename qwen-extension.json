@@ -4,7 +4,7 @@
   "mcpServers": {
     "image2product": {
       "command": "node",
-      "args": ["${extensionPath}/skills/image2product/scripts/image2product.mjs", "project-mcp"],
+      "args": ["${extensionPath}/packages/ai-native/cli.mjs", "mcp"],
       "timeout": 520000
     }
   }

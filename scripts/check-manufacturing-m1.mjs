@@ -623,22 +623,17 @@ try {
     request_id: 'm1-sp-start'
   })
   const spId = spStart.project_id
-  await agentRuntime.callTool('ingest_multimodal_intent', {
-    project_id: spId,
-    natural_language: '设计一个无线音箱，高度 196 mm，直径 116 mm',
-    product_type: 'wireless_speaker',
-    request_id: 'm1-sp-mm'
+  await agentRuntime.callTool('create_candidate', {
+    project_id: spId, candidate_id:'opt-1', label:'Legacy fixture',
+    construction_family:'wireless_speaker', request_id:'m1-sp-create'
   })
   await agentRuntime.callTool('construct_geometry', { project_id: spId, candidate_id: 'opt-1', request_id: 'm1-sp-g1' })
   await agentRuntime.callTool('run_engineering_check', { project_id: spId, candidate_id: 'opt-1', request_id: 'm1-sp-e1' })
   const prop1 = await agentRuntime.callTool('propose_revision', { project_id: spId, candidate_id: 'opt-1', request_id: 'm1-sp-p1' })
-  const rev1 = await agentRuntime.callTool('commit_revision', {
-    project_id: spId,
-    candidate_id: 'opt-1',
-    request_id: 'm1-sp-c1',
-    preview_sha256: prop1.preview_sha256,
-    authorization: { approved: true, actor: 'human_engineer', decision_ref: prop1.decision_id }
-  })
+  const ws=new URL((await agentRuntime.callTool('open_living_workspace',{project_id:spId})).workspace_url)
+  const response=await fetch(new URL('commit-draft',ws),{method:'POST',headers:{Origin:ws.origin,'Content-Type':'application/json'},
+    body:JSON.stringify({project_id:spId,candidate_id:'opt-1',confirmed:true,preview_sha256:prop1.preview_sha256,decision_id:prop1.decision_id})})
+  const rev1=(await response.json()).commit
   assert.equal(rev1.revision, 1)
 
   // Step 3-6: Run deterministic DFM on an injection-molded enclosure shell WITH side undercut + 0 deg draft -> detects FAIL, explains risk, proposes fix, opens human confirmation DecisionRequest!
@@ -647,7 +642,7 @@ try {
     candidate_id: 'opt-1',
     request_id: 'm1-dfm-before',
     scope: 'dfm',
-    part_id: 'ACOUSTIC_BODY',
+    part_id: 'GRILLE_WRAP',
     process_id: 'injection_molding',
     material_id: 'ABS',
     pull_direction: [0, 0, 1],
@@ -670,7 +665,7 @@ try {
     candidate_id: 'opt-1',
     request_id: 'm1-dfm-after',
     scope: 'dfm',
-    part_id: 'ACOUSTIC_BODY',
+    part_id: 'GRILLE_WRAP',
     process_id: 'injection_molding',
     material_id: 'ABS',
     pull_direction: [0, 0, 1],
@@ -690,13 +685,15 @@ try {
     project_id: spId,
     candidate_id: 'opt-1',
     request_id: 'm1-mat-pp',
-    part_id: 'ACOUSTIC_BODY',
+    part_id: 'GRILLE_WRAP',
     material_id: 'PP',
     process_id: 'injection_molding'
   })
   const stateAfterMat = await agentRuntime.callTool('get_product_state', { project_id: spId })
-  assert.ok(stateAfterMat.state.dfm_evidence_validity.valid_check_ids.includes('ACOUSTIC_BODY:dfm.im.undercut'))
-  assert.ok(stateAfterMat.state.dfm_evidence_validity.stale_check_ids.includes('ACOUSTIC_BODY:dfm.im.wall_thickness'))
+  // Study results stay available for comparison but never certify the live part.
+  assert.ok(stateAfterMat.state.independent_study_records.some(r=>r.part_id==='GRILLE_WRAP'))
+  assert.ok(!stateAfterMat.state.dfm_evidence_validity.valid_check_ids.includes('GRILLE_WRAP:dfm.im.undercut'))
+  assert.ok(!stateAfterMat.state.part_manufacturing_specs.GRILLE_WRAP.revision_id.startsWith('study:'))
 
   // Also verify Woodworking / Panel Processing direct reuse on stepped_6_bay_bookcase!
   const bkStart = await agentRuntime.callTool('start_product', {
@@ -706,11 +703,9 @@ try {
     request_id: 'm1-bk-start'
   })
   const bkId = bkStart.project_id
-  await agentRuntime.callTool('ingest_multimodal_intent', {
-    project_id: bkId,
-    natural_language: '创建一个阶梯书架，3-2-1 格局，每格净高 330 mm，18 mm 桦木多层板',
-    product_type: 'stepped_6_bay_bookcase',
-    request_id: 'm1-bk-mm'
+  await agentRuntime.callTool('create_candidate', {
+    project_id: bkId, candidate_id:'opt-1', label:'Legacy fixture',
+    construction_family:'stepped_6_bay_bookcase', request_id:'m1-bk-create'
   })
   await agentRuntime.callTool('construct_geometry', { project_id: bkId, candidate_id: 'opt-1', request_id: 'm1-bk-g1' })
   await agentRuntime.callTool('run_engineering_check', { project_id: bkId, candidate_id: 'opt-1', request_id: 'm1-bk-e1' })

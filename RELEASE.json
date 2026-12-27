@@ -1,50 +1,20 @@
 {
-  "schema_version": "i2p-release/1.0",
   "version": "0.73.0-rc.1",
   "channel": "rc",
-  "default_access": {"mode": "local", "workspace": "local", "engineering_parameters": "local", "project_upload": false, "paid_services": false},
+  "default_access": {
+    "mode": "local",
+    "workspace": "local",
+    "engineering_parameters": "local",
+    "project_upload": false,
+    "paid_services": false
+  },
   "calculations": {
     "format": "i2p-local-evidence/1",
-    "lock": "skills/image2product/scripts/desktop.lock.json"
+    "mode": "local"
   },
-  "tools": 8,
-  "software_tools": 7,
-  "contribution_tool": "i2p_experience_capture",
   "projects": {
     "schema_version": "i2p-open/1",
-    "historical_schema": "i2p-project/1.0",
-    "tools": ["i2p_project_start", "i2p_project_continue", "i2p_discover", "i2p_compute", "i2p_observe", "i2p_record", "i2p_artifact"],
-    "model": "i2p-product/2.0",
-    "guide": "i2p-project-guide/1.0",
-    "intent": "i2p-project-intent/1.0",
-    "coverage": ["connections", "loads", "tolerances", "operations", "criteria"],
-    "environment": "i2p-project-environment/1.0",
-    "transports": ["native", "mcp-stdio", "cli-json"],
-    "views": ["guided", "full"],
-    "fittings": "i2p-fittings/1.0",
-    "audit": "i2p-project-audit/1.0",
-    "audit_files": ["audit.html", "audit.json", "risks.csv", "traceability.csv"],
-    "quality": "i2p-inspection-plan/1.0",
-    "quality_files": ["quality.html", "quality-plan.json", "inspection-plan.csv", "measurements.csv"],
-    "inspection": "i2p-inspection/1.0",
-    "inspection_records": ["inspection.html", "inspection-record.json", "inspection-results.csv", "findings.csv"],
-    "installation": "i2p-installation/1.0",
-    "installation_files": ["assembly.html", "assembly.json", "assembly-order.svg", "assembly-steps.csv", "assembly-checks.csv"],
-    "materials": "i2p-stock/1.0",
-    "material_files": ["materials.html", "materials.json", "stock.csv", "blanks.csv", "cuts.csv", "remnants.csv", "cost.csv"],
-    "drawings": "i2p-drawings/1.0",
-    "drawing_formats": ["PDF_A3", "SVG_A3", "DXF_MM_1_TO_1"],
-    "drawing_files": ["drawings.html", "drawings.pdf", "drawing-index.json", "bom.csv", "datums.csv", "operations.csv"],
-    "appearance": "i2p-appearance/1.0",
-    "appearance_files": ["appearance.glb", "appearance.json", "surfaces.csv"],
-    "appearance_authority": "ILLUSTRATIVE",
-    "feature_schedules": ["hardware.csv", "placements.csv", "features.csv"],
-    "motion_scope": ["SWEPT_BOX", "SAMPLED_REAR_EDGE_PIVOT_0_TO_90_DEG"],
-    "scope": "PANEL_FURNITURE",
-    "delivery": "i2p-project-delivery/1.0",
-    "automatic_vision": false,
-    "production_release": "NONE",
-    "machine_execution": "DISABLED"
+    "historical_schema": "i2p-project/1.0"
   },
-  "production_release": false
+  "tools": "node packages/ai-native/cli.mjs tools"
 }

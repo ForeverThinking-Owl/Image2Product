@@ -105,11 +105,6 @@ function hasAdvancedParametricFeatures(partDef) {
 // Never let a successful study masquerade as a feature-preserving assembly.
 export function assertAssemblySupported(graph) {
   const partEntries = Object.entries(graph.inputs?.parts ?? {})
-  // A one-part custom_product study is backed by the parametric single-part worker,
-  // which does generate real fillets and hole arrays. Multi-part assemblies still
-  // require a separate part study for these advanced features.
-  if (graph.product_type === 'custom_product' && partEntries.length === 1 &&
-      partEntries[0][1].profile?.type === 'bezier' && !partEntries[0][1].fillet_edges?.length) return
   for (const [id, spec] of partEntries) {
     if (hasAdvancedParametricFeatures(spec) || spec.fillet_edges?.length || spec.shell_spec)
       throw new Error('ASSEMBLY_FEATURE_UNSUPPORTED ' + id + ': hole arrays, edge fillets and shells require a separate part study')

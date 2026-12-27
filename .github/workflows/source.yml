@@ -1,0 +1,24 @@
+name: Source verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node packages/ai-native/cli.mjs version
+      - run: npm ci --ignore-scripts --omit=optional
+      - run: npm test
+      - run: node scripts/check-agent.mjs --minimal
+      - run: npm ci --ignore-scripts --include=optional
+      - run: npm run check:solids
+      - run: npm run check:manufacturing
+      - run: npm run test:release
+      - run: npm run check:pdf

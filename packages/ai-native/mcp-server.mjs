@@ -2,17 +2,17 @@
 // for Gemini / Antigravity, Codex, Claude Code, WorkBuddy, Qwen, and any MCP-compatible host.
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { createRuntime } from '../../skills/image2product/scripts/runtime.mjs'
+import { createRuntime, pluginVersion, engineeringTools } from '../../skills/image2product/scripts/runtime.mjs'
 import { createProductAgentRuntime } from './runtime.mjs'
-import { getPackageVersion } from './installer.mjs'
 
 const SUPPORTED_PROTOCOLS = new Set(['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'])
 
 export function buildMcpToolDefinitions() {
   return [
+    ...engineeringTools(),
     {
       name: 'start_product',
-      description: 'Start a new Image2Product project from natural language, images, or sketches.',
+      description: 'Start a project with a brief. Record host observations through ingest_multimodal_intent.',
       inputSchema: {
         type: 'object',
         required: ['brief'],
@@ -36,10 +36,8 @@ export function buildMcpToolDefinitions() {
           natural_language: { type: 'string' },
           images: { type: 'array', items: { type: 'object' } },
           visual_observations: { type: 'array', items: { type: 'object' } },
-          sketch_notes: { type: 'array', items: { type: 'string' } },
-          vision_provider: { type: 'string' },
-          auto_create_candidates: { type: 'boolean' },
-          product_type: { type: 'string' },
+          requirements: { type: 'object' },
+          sketch_notes: { type:'array', items:{type:'string'} },
           request_id: { type: 'string' }
         }
       },
@@ -47,7 +45,7 @@ export function buildMcpToolDefinitions() {
     },
     {
       name: 'get_product_state',
-      description: 'Derive the current LivingProductState projection from formal DesignRevisions, active candidate, intent, and decisions. Pass detail_level="summary" or "local_compact" (with optional focus_part_id / focus_feature_id) for low-token neighborhood context.',
+      description: 'Use project_id=recent for projects. Otherwise derive LivingProductState from formal DesignRevisions, active candidate, intent, and decisions. Pass detail_level="summary" or "local_compact" (with optional focus_part_id / focus_feature_id) for low-token neighborhood context.',
       inputSchema: {
         type: 'object',
         required: ['project_id'],
@@ -62,7 +60,7 @@ export function buildMcpToolDefinitions() {
     },
     {
       name: 'inspect_product_capabilities',
-      description: 'Inspect local deterministic calculation methods, OCCT WASM status, supported multi-industry product families, orthogonal Product Domain & Manufacturing Process Profiles, materials, and visual backend audit.',
+      description: 'Inspect local deterministic calculation methods, OCCT WASM status, general CAD limits, explicit compatibility families, manufacturing process profiles and materials.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -123,8 +121,6 @@ export function buildMcpToolDefinitions() {
           local_op: { type: 'object' },
           expected_draft_seq: { type: 'integer' },
           expected_draft_digest: { type: 'string' },
-          user_confirmed: { type: 'boolean' },
-          actor: { type: 'string' },
           expected_revision: { type: 'integer' },
           expected_revision_sha256: { type: 'string' }
         }
@@ -144,6 +140,8 @@ export function buildMcpToolDefinitions() {
           material_id: { type: 'string' },
           finish: { type: 'string' },
           cmf_color_hex: { type: 'string' },
+          expected_draft_seq: { type:'integer' },
+          expected_draft_digest: { type:'string' },
           part_scope: { type: 'string' },
           part_id: { type: 'string' },
           process_id: { type: 'string' },
@@ -179,7 +177,6 @@ export function buildMcpToolDefinitions() {
           candidate_id: { type: 'string' },
           part_id: { type: 'string' },
           view_preset: { type: 'string', enum: ['iso', 'front', 'side', 'top'] },
-          start_workspace: { type: 'boolean' },
           expected_revision: { type: 'integer' },
           expected_revision_sha256: { type: 'string' }
         }
@@ -188,10 +185,10 @@ export function buildMcpToolDefinitions() {
     },
     {
       name: 'run_geometry_check',
-      description: 'Run independent OCCT WASM solid check (STEP round-trip, interference, volume, bounds).',
+      description: 'Run independent OCCT WASM solid check (sealed STEP digest, solid count, closure, validity and volume).',
       inputSchema: {
         type: 'object',
-        required: ['project_id', 'candidate_id', 'request_id'],
+        required: ['project_id', 'candidate_id'],
         properties: {
           project_id: { type: 'string' },
           candidate_id: { type: 'string' },
@@ -200,7 +197,7 @@ export function buildMcpToolDefinitions() {
           expected_revision_sha256: { type: 'string' }
         }
       },
-      annotations: { readOnlyHint: false, openWorldHint: false }
+      annotations: { readOnlyHint: true, openWorldHint: false }
     },
     {
       name: 'run_engineering_check',
@@ -244,39 +241,6 @@ export function buildMcpToolDefinitions() {
       annotations: { readOnlyHint: false, openWorldHint: false }
     },
     {
-      name: 'commit_revision',
-      description: 'Commit a previewed candidate as an immutable DesignRevision (confirm in the local workspace; model-supplied approval is ignored).',
-      inputSchema: {
-        type: 'object',
-        required: ['project_id', 'candidate_id', 'request_id', 'preview_sha256', 'authorization'],
-        properties: {
-          project_id: { type: 'string' },
-          candidate_id: { type: 'string' },
-          request_id: { type: 'string' },
-          preview_sha256: { type: 'string' },
-          authorization: { type: 'object' },
-          expected_revision: { type: 'integer' },
-          expected_revision_sha256: { type: 'string' }
-        }
-      },
-      annotations: { readOnlyHint: false, openWorldHint: false }
-    },
-    {
-      name: 'evolve_product',
-      description: 'Apply natural-language modification with automatic failure recovery, re-verification, and controlled new DesignRevision commit.',
-      inputSchema: {
-        type: 'object',
-        required: ['project_id', 'natural_language_edit'],
-        properties: {
-          project_id: { type: 'string' },
-          natural_language_edit: { type: 'string' },
-          actor: { type: 'string' },
-          selection_context: { type: 'object' }
-        }
-      },
-      annotations: { readOnlyHint: false, openWorldHint: false }
-    },
-    {
       name: 'export_pdf_package',
       description: 'Generate revision-bound PDF Product Package + independent machine file manifest (STEP/GLB) + readback verification.',
       inputSchema: {
@@ -285,6 +249,7 @@ export function buildMcpToolDefinitions() {
         properties: {
           project_id: { type: 'string' },
           output_dir: { type: 'string' },
+          allow_previous_valid_revision: {type:'boolean'},
           expected_revision: { type: 'integer' },
           export_revision_sha256: { type: 'string' },
           expected_revision_sha256: { type: 'string' }
@@ -306,11 +271,41 @@ export function buildMcpToolDefinitions() {
   ]
 }
 
-export async function serveAiNativeMcp({ input = process.stdin, output = process.stdout, env = process.env, confirmPreview = null } = {}) {
-  const coreRuntime = await createRuntime({ probe: true, env })
-  const agentRuntime = createProductAgentRuntime({ coreRuntime, runsRoot: coreRuntime.paths.runs })
-  const toolDefs = buildMcpToolDefinitions()
-  const version = getPackageVersion()
+// Every model-facing transport uses exactly this allowlist and approval boundary.
+export async function createSession({env=process.env}={}) {
+  const core = await createRuntime({probe:true, env})
+  const runtime = createProductAgentRuntime({coreRuntime:core, runsRoot:core.paths.runs})
+  const definitions = buildMcpToolDefinitions()
+  async function call(name,args={},signal){
+    if (!args || Array.isArray(args) || typeof args !== 'object') throw Error('JSON_OBJECT_REQUIRED')
+    if (name === 'commit_revision' ||
+        ['actor','user_confirmed','approve_commit','confirmed','authorization'].some(k=>Object.hasOwn(args,k)))
+      throw Error('HUMAN_APPROVAL_REQUIRED: confirm the preview in open_living_workspace')
+    const def=definitions.find(t=>t.name===name)
+    if (!def) throw Error('UNKNOWN_TOOL ' + name)
+    for (const key of def.inputSchema.required ?? []) if (args[key]==null) throw Error('MISSING_INPUT ' + key)
+    if (name.startsWith('i2p_')) return core.call(name,args,signal)
+    if (Object.hasOwn(args,'runsRoot') || Object.hasOwn(args,'agentRuntime')) throw Error('RESERVED_INPUT')
+    for (const key of Object.keys(args)) {
+      if (!Object.hasOwn(def.inputSchema.properties,key)) throw Error('UNSUPPORTED_INPUT '+key)
+    }
+    try {
+      return await runtime.callTool(name,args)
+    } catch (error) {
+      if (error.code==='ERR_MODULE_NOT_FOUND' || error.code==='MODULE_NOT_FOUND') {
+        if(name==='render_view') throw Error('OPTIONAL_CANVAS_REQUIRED',{cause:error})
+        if(name==='export_pdf_package') throw Error('OPTIONAL_PDF_COMPONENTS_REQUIRED',{cause:error})
+      }
+      throw error
+    }
+  }
+  return {list:()=>definitions,call,close:()=>runtime.close()}
+}
+
+export async function serveAiNativeMcp({ input = process.stdin, output = process.stdout, env = process.env } = {}) {
+  const session=await createSession({env})
+  const toolDefs=session.list()
+  const version=pluginVersion
 
   const write = msg => output.write(JSON.stringify(msg) + '\n')
   const rl = createInterface({ input, crlfDelay: Infinity })
@@ -344,13 +339,7 @@ export async function serveAiNativeMcp({ input = process.stdin, output = process
       } else if (method === 'tools/list') {
         write({ jsonrpc: '2.0', id, result: { tools: toolDefs } })
       } else if (method === 'tools/call') {
-        const args = { ...params.arguments }
-        // MCP input is model-authored. A boolean or actor string is not user consent.
-        if (params.name === 'evolve_product') args.approve_commit = false
-        if (params.name === 'commit_revision' && !(await confirmPreview?.(args))) {
-          throw new Error('HUMAN_APPROVAL_REQUIRED: open_living_workspace and confirm the preview there')
-        }
-        const res = await agentRuntime.callTool(params.name, args)
+        const res = await session.call(params.name,params.arguments)
         write({
           jsonrpc: '2.0',
           id,
@@ -373,7 +362,7 @@ export async function serveAiNativeMcp({ input = process.stdin, output = process
       })
     }
   }
-  await agentRuntime.close()
+  await session.close()
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

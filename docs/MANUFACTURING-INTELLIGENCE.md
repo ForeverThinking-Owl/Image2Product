@@ -12,7 +12,7 @@ Manufacturing Intelligence is **not** a standalone mold-CAD program and **not** 
 - **OCCT WASM Reuse (`packages/ai-native/occt-manufacturing.mjs`, `occt-manufacturing-worker.mjs`)**: Isolated `worker_threads` reuse of the pinned `replicad-opencascadejs@1.2.1` module without recompiling WASM.
 - **Deterministic DFM Engine (`packages/ai-native/dfm-engine.mjs`)**: Pure-JS Mesh-BVH + exact B-Rep normal/edge/section evaluators returning unified structured `i2p-dfm-result/1.0` records.
 - **Per-Check Evidence & Selective Invalidation (`packages/ai-native/dfm-evidence.mjs`)**: Independent per-`(part_id, check_id)` evidence slots under `.image2product/ai-native/dfm-evidence/` with channel-decomposed dependency keys (no single linear global DFM state machine).
-- **Unified Agent Tool Surface (`packages/ai-native/runtime.mjs`, `mcp-server.mjs`)**: Integrated directly into the existing **17 MCP tools** (`inspect_product_capabilities`, `assign_material`, `inspect_part`, `run_engineering_check`, `get_product_state`) without creating duplicate manufacturing tool interfaces.
+- **Unified Agent Tool Surface (`packages/ai-native/runtime.mjs`, `mcp-server.mjs`)**: Integrated directly into the shared source tool registry (`inspect_product_capabilities`, `assign_material`, `inspect_part`, `run_engineering_check`, `get_product_state`) without creating duplicate manufacturing tool interfaces.
 
 ### Legacy `process_catalog.json` Audit
 
@@ -80,3 +80,7 @@ Every DFM check outputs `i2p-dfm-result/1.0` containing all 14 mandatory fields:
 - Each slot records `dependency_keys` and exact `bound_inputs` (e.g., `dfm.im.undercut` depends on `['geometry_sha256', 'pull_direction']`, while `dfm.im.wall_thickness` depends on `['geometry_sha256', 'material_id', 'process_id']`).
 - Changing `material_id` (e.g., `ABS -> PP`) invalidates material-dependent checks (`wall_thickness`, `rib_boss_geometry`, `sink_mark_risk`) while leaving pure-geometry checks (`undercut`, `parting_line`, `ejection_feasibility`) `VALID`.
 - Editing Part A's geometry invalidates only Part A's evidence while Part B's evidence remains `VALID`.
+
+## Evidence scope
+
+An explicit `geometry_spec` creates an independent study. Its records are separated from the design and cannot certify a production release. For a committed STEP, use the member order in the revision geometry report and verify the exact STEP hash, solid count, index and volume. A change that makes a binding uncertain requires rechecking.

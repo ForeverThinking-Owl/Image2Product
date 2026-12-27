@@ -1,14 +1,12 @@
-// Public entry point for Phase 1 AI-Native Product Creation Loop modules.
+// Public engineering modules and host adapters.
 export {
   INTENT_STATUSES,
   createIntentField,
   isConfirmedRequirement,
-  confirmIntentField,
   buildProductIntent,
   extractConfirmedRequirements,
   extractProposedParameters,
   extractUnknowns,
-  parseModificationRequest
 } from './intent.mjs'
 
 export {
@@ -16,12 +14,10 @@ export {
   listCatalogMaterials,
   getCatalogMaterial,
   compileSteppedBookcaseRecipe,
-  proposeSteppedCandidates
 } from './construction.mjs'
 
 export {
   VISUAL_INTERFACE_SCHEMA,
-  THREE_JS_VIEWER_AUDIT,
   buildVisualInterfaceState,
   validateSelectionNotStale
 } from './visual-interface.mjs'
@@ -31,33 +27,9 @@ export {
   deriveLivingProductState
 } from './state.mjs'
 
-export {
-  AUTONOMY_POLICY,
-  createProductAgentTools
-} from './tools.mjs'
-
-export {
-  LOOP_STAGES,
-  createGenerativeConstructionLoop
-} from './loop.mjs'
-
-// Phase 2 exports (additive; Phase 1 exports above preserved verbatim)
-export {
-  HOST_ADAPTERS,
-  checkVersionCompatibility,
-  listSupportedHosts,
-  detectHosts,
-  installHost,
-  upgradeHost,
-  uninstallHost,
-  diagnoseHost,
-  probeMcpServer
-} from './installer.mjs'
 
 export {
   inspectImageLocally,
-  createVisionProviderRegistry,
-  inferProductTypeFromMultimodal,
   ingestMultimodalCreativeInput
 } from './multimodal.mjs'
 
@@ -70,15 +42,13 @@ export {
   listProductFamilies,
   compileProductGraph,
   extractPartManufacturingSpecs,
-  proposeProductCandidates,
   runGenericEngineeringChecks,
   evaluateCompletionState
 } from './construction-graph.mjs'
 
-export { exportPdfProductPackage } from './pdf-package.mjs'
-export { startLivingWorkspaceServer } from './living-workspace.mjs'
+export async function exportPdfProductPackage(args) { return (await import('./pdf-package.mjs')).exportPdfProductPackage(args) }
 export { createProductAgentRuntime } from './runtime.mjs'
-export { buildMcpToolDefinitions, serveAiNativeMcp } from './mcp-server.mjs'
+export { createSession, buildMcpToolDefinitions, serveAiNativeMcp } from './mcp-server.mjs'
 
 // Manufacturing Intelligence M1 exports
 export {

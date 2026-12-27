@@ -1,7 +1,7 @@
 // Universal Product Construction Graph (i2p-construction-graph/1.0) & Multi-Industry Builders.
 // Preserves stepped_6_bay_bookcase (construction.mjs) as Phase 1 regression baseline and adds
 // 6 representative multi-industry products compiling to real OCCT WASM B-Rep solids (STEP + GLB).
-import { compileSteppedBookcaseRecipe, proposeSteppedCandidates, listCatalogMaterials } from './construction.mjs'
+import { compileSteppedBookcaseRecipe, listCatalogMaterials } from './construction.mjs'
 import { compute } from '../../skills/image2product/scripts/native/dispatch.mjs'
 import { createPartManufacturingSpec, getProductDomainProfile } from './manufacturing-profiles.mjs'
 
@@ -268,7 +268,8 @@ export const MULTI_INDUSTRY_MATERIALS = Object.freeze({
 })
 
 export function resolveAnyMaterial(materialId) {
-  if (MULTI_INDUSTRY_MATERIALS[materialId]) return MULTI_INDUSTRY_MATERIALS[materialId]
+  if (materialId === 'UNSPECIFIED') return { id: materialId, name: 'Unspecified', density_kg_m3: null, source: 'UNKNOWN', color_hex: '#aaaaaa' }
+  if (Object.hasOwn(MULTI_INDUSTRY_MATERIALS, materialId)) return MULTI_INDUSTRY_MATERIALS[materialId]
   const wood = listCatalogMaterials().find(m => m.id === materialId)
   if (wood) {
     return {
@@ -321,6 +322,7 @@ function resolveOrientationAxes(orientation, explicitAxes) {
   if (mXZ) return axesTiltedXZ(Number(mXZ[1]))
   const mYZ = /^TILT_YZ:(-?\d+(?:\.\d+)?)$/.exec(o)
   if (mYZ) return axesTiltedYZ(Number(mYZ[1]))
+  if (o !== 'Z') throw new Error('UNSUPPORTED_ORIENTATION')
   return AXES
 }
 
@@ -527,7 +529,7 @@ function finalizeGenericGraph({
   const topPushPoint = [String(r3((minX + maxX) / 2)), String(r3((minY + maxY) / 2)), String(r3(maxZ))]
 
   // Deterministic floor equilibrium check inputs (reusing real engineering.floor_equilibrium!)
-  const floorCheckInputs = supports.length >= 3
+  const floorCheckInputs = supports.length >= 3 && [floor_push_N, floor_friction, floor_margin_mm].every(Number.isFinite) && partsList.every(p => resolveAnyMaterial(p.material).density_kg_m3 > 0)
     ? {
         bodies: bodiesForBalance,
         supports: supports.slice(0, 16),
@@ -625,9 +627,6 @@ export const PRODUCT_FAMILIES = Object.freeze({
         summary: compiled.summary
       }
     },
-    proposeCandidates(intent) {
-      return proposeSteppedCandidates(intent).map(c => ({ ...c, construction_family: 'stepped_6_bay_bookcase' }))
-    }
   },
 
   wireless_speaker: {
@@ -724,24 +723,6 @@ export const PRODUCT_FAMILIES = Object.freeze({
         extraMetrics: { estimated_acoustic_volume_cc: internalVolCc, seam_count: 2 }
       })
     },
-    proposeCandidates() {
-      return [
-        {
-          label: 'Soft-Squircle Desktop Speaker (116 × 196 mm, Anodized + Brass)',
-          summary: 'Chamfered anodized aluminum plinth, acoustic mesh body, dual parting seams, and brass rotary volume dial.',
-          tradeoffs: ['Compact desk footprint', 'Balanced ~1.18 L provisional acoustic chamber'],
-          construction_family: 'wireless_speaker',
-          parameters: { ...this.default_params }
-        },
-        {
-          label: 'Studio Tall Acoustic Speaker (132 × 236 mm, Extended Chamber)',
-          summary: 'Wider soft-squircle housing with deeper acoustic bass volume and larger tactile dial.',
-          tradeoffs: ['~1.95 L provisional internal acoustic volume', 'Heavier anodized housing and larger footprint'],
-          construction_family: 'wireless_speaker',
-          parameters: { ...this.default_params, diameter_mm: 132, height_mm: 236 }
-        }
-      ]
-    }
   },
 
   desk_lamp: {
@@ -865,24 +846,6 @@ export const PRODUCT_FAMILIES = Object.freeze({
         extraMetrics: { head_clearance_mm: zDiffBot, articulated_joints: 2 }
       })
     },
-    proposeCandidates() {
-      return [
-        {
-          label: 'Articulated Architect Lamp (340 mm Stem, Brass Joints)',
-          summary: 'Weighted steel base with brass rotary dimmer, tilted anodized arms, brass friction elbow, and stepped matte shade.',
-          tradeoffs: ['Balanced overhang & tipping margin', 'Compact 230 mm cantilever reach'],
-          construction_family: 'desk_lamp',
-          parameters: { ...this.default_params }
-        },
-        {
-          label: 'Studio Wide-Reach Task Lamp (400 mm Stem, 280 mm Arm)',
-          summary: 'Extended articulated reach with enlarged Ø196 mm weighted base for large drafting/studio desks.',
-          tradeoffs: ['Wider illuminated work zone', 'Larger Ø196 mm base footprint'],
-          construction_family: 'desk_lamp',
-          parameters: { ...this.default_params, base_diameter_mm: 196, stem_height_mm: 400, arm_length_mm: 280 }
-        }
-      ]
-    }
   },
 
   insulated_tumbler: {
@@ -940,24 +903,6 @@ export const PRODUCT_FAMILIES = Object.freeze({
         extraMetrics: { estimated_capacity_ml: estCapacityMl }
       })
     },
-    proposeCandidates() {
-      return [
-        {
-          label: 'Commuter 500 mL Tumbler (Ø78 × 195 mm)',
-          summary: 'Fits standard 80 mm cupholders with brushed 304 stainless shell and matte sip lid.',
-          tradeoffs: ['Cupholder compatible', '~500 mL provisional capacity'],
-          construction_family: 'insulated_tumbler',
-          parameters: { ...this.default_params }
-        },
-        {
-          label: 'Desktop 680 mL Wide Tumbler (Ø86 × 215 mm)',
-          summary: 'Higher capacity wide-mouth vessel for extended desk hydration.',
-          tradeoffs: ['~680 mL provisional capacity', 'May exceed narrow car cupholders'],
-          construction_family: 'insulated_tumbler',
-          parameters: { ...this.default_params, diameter_mm: 86, height_mm: 215 }
-        }
-      ]
-    }
   },
 
   coffee_machine: {
@@ -1057,24 +1002,6 @@ export const PRODUCT_FAMILIES = Object.freeze({
         extraMetrics: { cup_clearance_mm: cupH, portafilter_mm: 58, grate_slots: 3 }
       })
     },
-    proposeCandidates() {
-      return [
-        {
-          label: 'Slim Italian Espresso (188 × 308 × 300 mm, 58 mm Portafilter)',
-          summary: 'Brushed 304 stainless chassis, smoked reservoir, slotted drip grate, analog pressure gauge, steam wand & walnut portafilter.',
-          tradeoffs: ['Fits narrow kitchen counters', 'Commercial 58 mm group compatibility'],
-          construction_family: 'coffee_machine',
-          parameters: { ...this.default_params }
-        },
-        {
-          label: 'Dual-Cup Barista Espresso (228 × 330 × 325 mm)',
-          summary: 'Wider stainless platform for dual-spout simultaneous shots and larger removable water tank.',
-          tradeoffs: ['Wider cup warmer and reservoir', '+40 mm countertop width'],
-          construction_family: 'coffee_machine',
-          parameters: { ...this.default_params, width_mm: 228, depth_mm: 330, height_mm: 325, cup_clearance_mm: 130 }
-        }
-      ]
-    }
   },
 
   power_tool_housing: {
@@ -1135,24 +1062,6 @@ export const PRODUCT_FAMILIES = Object.freeze({
         extraMetrics: { overall_tool_length_mm: r3(12 + Lb + 46) }
       })
     },
-    proposeCandidates() {
-      return [
-        {
-          label: 'Compact Brushless 12V Housing (155 mm Barrel)',
-          summary: 'Short head length for cabinet/tight-space driving with overmolded grip.',
-          tradeoffs: ['Compact tight-space clearance', 'Smaller battery base'],
-          construction_family: 'power_tool_housing',
-          parameters: { ...this.default_params }
-        },
-        {
-          label: 'Heavy-Duty 18V Hammer Housing (185 mm Barrel)',
-          summary: 'Longer gearbox barrel and larger battery foot for higher torque stability.',
-          tradeoffs: ['Higher torque envelope', '+30 mm head length'],
-          construction_family: 'power_tool_housing',
-          parameters: { ...this.default_params, barrel_length_mm: 185, barrel_diameter_mm: 64, battery_length_mm: 126 }
-        }
-      ]
-    }
   },
 
   industrial_enclosure: {
@@ -1213,24 +1122,6 @@ export const PRODUCT_FAMILIES = Object.freeze({
         extraMetrics: { internal_volume_liters: internalVolL }
       })
     },
-    proposeCandidates() {
-      return [
-        {
-          label: 'Benchtop Compact Enclosure (240 × 180 × 95 mm)',
-          summary: 'Powder-coated 5052 aluminum chassis with front bezel and bolted mounting ears.',
-          tradeoffs: ['Compact benchtop footprint (~3.5 L internal)', 'Tighter thermal envelope'],
-          construction_family: 'industrial_enclosure',
-          parameters: { ...this.default_params }
-        },
-        {
-          label: 'Half-Rack High-Volume Enclosure (280 × 220 × 130 mm)',
-          summary: 'Expanded internal PCB/power-supply volume (~7.2 L) with wider mounting base.',
-          tradeoffs: ['Generous internal clearance for power modules', 'Larger panel/bench footprint'],
-          construction_family: 'industrial_enclosure',
-          parameters: { ...this.default_params, width_mm: 280, depth_mm: 220, height_mm: 130 }
-        }
-      ]
-    }
   },
 
   custom_product: {
@@ -1239,11 +1130,11 @@ export const PRODUCT_FAMILIES = Object.freeze({
     display_name: 'Feature-Driven Custom Product',
     default_params: {
       product_category: 'custom_product',
-      industry: 'consumer_electronics',
+      industry: 'general',
       display_name: 'Feature-Driven Custom Product',
       design_intent: '',
       form_style: 'custom',
-      material_id: 'AL_6061_ANODIZED',
+      material_id: 'UNSPECIFIED',
       housing_cmf_override: null,
       max_overall_height_mm: null,
       max_overall_width_mm: null,
@@ -1251,7 +1142,7 @@ export const PRODUCT_FAMILIES = Object.freeze({
       height_scale: 1.0,
       width_scale: 1.0,
       depth_scale: 1.0,
-      push_N: 2.5,
+      push_N: null,
       feature_mapping: [],
       parts_spec: [],
       part_patches: {},
@@ -1265,11 +1156,11 @@ export const PRODUCT_FAMILIES = Object.freeze({
       if (!rawSpecs.length) {
         throw new Error('CUSTOM_PRODUCT_PARTS_SPEC_REQUIRED: Provide at least one declarative OCCT part in parts_spec')
       }
-      if (rawSpecs.length > 32) {
-        throw new Error('CUSTOM_PRODUCT_MAX_32_PARTS_EXCEEDED')
+      if (rawSpecs.length > 128) {
+        throw new Error('CUSTOM_PRODUCT_MAX_128_PARTS_EXCEEDED')
       }
 
-      const defaultMat = resolveAnyMaterial(p.material_id || 'AL_6061_ANODIZED')
+      const defaultMat = resolveAnyMaterial(p.material_id || 'UNSPECIFIED')
       const patches = p.part_patches && typeof p.part_patches === 'object' ? p.part_patches : {}
 
       // Apply part-level patches (modify/remove/add parts cleanly across natural-language edits)
@@ -1277,7 +1168,10 @@ export const PRODUCT_FAMILIES = Object.freeze({
       const seenIds = new Set()
       for (const spec of rawSpecs) {
         if (!spec || !spec.id) throw new Error('CUSTOM_PART_ID_REQUIRED')
+        if (seenIds.has(spec.id) || Object.hasOwn(Object.prototype, spec.id)) throw new Error('INVALID_OR_DUPLICATE_PART_ID')
+        seenIds.add(spec.id)
         const patch = patches[spec.id]
+        if (patch?.id && patch.id !== spec.id) throw new Error('IMMUTABLE_PART_ID')
         if (patch && patch._remove) continue
         const next = patch ? { ...spec, ...patch } : { ...spec }
         seenIds.add(next.id)
@@ -1286,17 +1180,26 @@ export const PRODUCT_FAMILIES = Object.freeze({
       for (const [patchId, patch] of Object.entries(patches)) {
         if (!patch || patch._remove || seenIds.has(patchId)) continue
         if (patch.shape || patch.size_mm) {
-          mergedSpecs.push({ id: patchId, ...patch })
+          if (Object.hasOwn(Object.prototype, patchId) || (patch.id && patch.id !== patchId)) throw new Error('INVALID_PATCH_ID')
+          mergedSpecs.push({ ...patch, id: patchId })
           seenIds.add(patchId)
         }
       }
       if (!mergedSpecs.length) throw new Error('CUSTOM_PRODUCT_EMPTY_AFTER_PATCHES')
 
+      if (mergedSpecs.length > 128) throw new Error('CUSTOM_PRODUCT_MAX_128_PARTS_EXCEEDED')
+      for (const sp of mergedSpecs) {
+        if (!Array.isArray(sp.size_mm) || sp.size_mm.length !== 3 || !sp.size_mm.every(v => Number.isFinite(v) && v > 0))
+          throw new Error('INVALID_PART_SIZE ' + sp.id)
+        if (sp.origin_mm != null && (!Array.isArray(sp.origin_mm) || sp.origin_mm.length !== 3 || !sp.origin_mm.every(Number.isFinite)))
+          throw new Error('INVALID_PART_ORIGIN ' + sp.id)
+      }
+
       // Compute raw Z bounds and protrusion height to support exact max_overall_height_mm constraint
       const computePartZ = sp => {
         const axes = resolveOrientationAxes(sp.orientation, sp.axes)
         const o = sp.origin_mm ?? [0, 0, 0]
-        const s = sp.size_mm ?? [20, 20, 20]
+        const s = sp.size_mm
         let loZ = Infinity, hiZ = -Infinity
         for (const a of [0, s[0]]) for (const b of [0, s[1]]) for (const c of [0, s[2]]) {
           const z = o[2] + a * axes[0][2] + b * axes[1][2] + c * axes[2][2]
@@ -1344,16 +1247,11 @@ export const PRODUCT_FAMILIES = Object.freeze({
         throw new Error('INVALID_CUSTOM_PRODUCT_SCALE')
       }
 
-      const housingRoles = new Set([
-        'MAIN_HOUSING', 'HOUSING', 'SHELL', 'CHASSIS', 'BODY', 'LOWER_PLINTH',
-        'UPPER_CHASSIS', 'TOP_BEZEL', 'FRONT_FRAME', 'REAR_SHELL', 'ENCLOSURE'
-      ])
-
       const partsList = mergedSpecs.map(sp => {
         const id = String(sp.id).trim()
         if (!/^[\w-]{1,64}$/.test(id)) throw new Error(`INVALID_CUSTOM_PART_ID ${id}`)
         const role = String(sp.role || 'PART').toUpperCase()
-        const isHousingPart = Boolean(sp.is_housing) || housingRoles.has(role) || /HOUSING|SHELL|CHASSIS|BODY|PLINTH|BEZEL/i.test(id)
+        const isHousingPart = sp.is_housing === true
         const baseMatId = isHousingPart && p.override_housing_material
           ? p.material_id
           : (sp.material_id || sp.material || p.material_id || defaultMat.id)
@@ -1368,7 +1266,7 @@ export const PRODUCT_FAMILIES = Object.freeze({
 
         const axes = resolveOrientationAxes(sp.orientation, sp.axes)
         const rawO = (sp.origin_mm ?? [0, 0, 0]).map(Number)
-        const rawS = (sp.size_mm ?? [20, 20, 20]).map(Number)
+        const rawS = (sp.size_mm).map(Number)
         const shape = String(sp.shape || sp.profile?.type || 'box').toLowerCase()
         const isTopProtrusion = Boolean(sp.is_protrusion) && computePartZ(sp).loZ >= bodyMaxZ - 0.5
 
@@ -1394,16 +1292,13 @@ export const PRODUCT_FAMILIES = Object.freeze({
         }
 
         let profile
-        let roundedBoxFilletMm = null
-        if (shape === 'rounded_box' || shape === 'bezier') {
-          const rr = Number(sp.corner_radius_ratio ?? 0.22)
-          profile = sp.profile?.type === 'bezier' && Array.isArray(sp.profile.path)
-            ? sp.profile
-            : { type: 'bezier', path: bezierRoundedRectPath(rr) }
-          if (shape === 'rounded_box' && rr > 0 && mergedSpecs.length === 1) {
-            const maxR = Math.min(s[0], s[1]) * 0.48
-            roundedBoxFilletMm = r3(Math.min(Math.min(s[0], s[1]) * rr, maxR))
-          }
+        if (shape === 'rounded_box') {
+          const radius = sp.corner_radius_mm ?? sp.fillet_mm ?? (Math.min(s[0],s[1]) * sp.corner_radius_ratio)
+          if (!(radius > 0 && radius < Math.min(s[0],s[1])/2)) throw new Error('INVALID_CORNER_RADIUS')
+          profile = { type: 'box', corner_radius_mm: radius }
+        } else if (shape === 'bezier') {
+          if (!Array.isArray(sp.profile?.path)) throw new Error('BEZIER_PATH_REQUIRED')
+          profile = { type: 'bezier', path: sp.profile.path }
         } else if (shape === 'cylinder') {
           profile = { type: 'cylinder' }
           if (s[0] !== s[1]) s[1] = s[0]
@@ -1418,6 +1313,7 @@ export const PRODUCT_FAMILIES = Object.freeze({
           s[1] = r3(Math.max(...normPts.map(pt => pt[1])))
           profile = { type: 'polygon', points_mm: normPts }
         } else {
+          if (shape !== 'box') throw new Error('UNSUPPORTED_SHAPE ' + shape)
           profile = { type: 'box' }
         }
 
@@ -1425,7 +1321,7 @@ export const PRODUCT_FAMILIES = Object.freeze({
           id,
           role,
           material: resolvedMat.id,
-          process: sp.process || 'CNC_MILL',
+          process: sp.process || 'UNSPECIFIED',
           origin_mm: o,
           size_mm: s,
           axes,
@@ -1433,29 +1329,38 @@ export const PRODUCT_FAMILIES = Object.freeze({
           cmf: finalCmf,
           is_protrusion: Boolean(sp.is_protrusion)
         }
-        if (Array.isArray(sp.holes) && sp.holes.length) {
-          const zAlignedPart = Math.abs(axes[2][2]) > 0.9
-          const hxScale = s[0] / Math.max(1e-6, rawS[0])
-          const hyScale = s[1] / Math.max(1e-6, rawS[1])
-          const hdScale = Math.min(hxScale, hyScale)
-          partObj.holes = sp.holes.map(h => {
-            const isThrough = Boolean(h.through)
-            const nextDepth = isThrough ? s[2] : Math.min(s[2] - 0.1, r3(Number(h.depth ?? s[2]) * (zAlignedPart ? bodyZScale : sy)))
-            const rawDia = Number(h.diameter ?? h.d ?? 6)
-            return {
-              ...h,
-              x: r3(Number(h.x) * hxScale),
-              y: r3(Number(h.y) * hyScale),
-              ...(h.diameter !== undefined ? { diameter: r3(rawDia * Math.min(1, hdScale)) } : {}),
-              ...(h.d !== undefined && h.diameter === undefined ? { d: r3(rawDia * Math.min(1, hdScale)) } : {}),
-              depth: nextDepth
-            }
+        const holes = [...(sp.holes ?? [])]
+        for (const arr of sp.hole_arrays ?? []) {
+          const { rows=1, cols=1, pitch_x=0, pitch_y=0, origin_2d, diameter_mm } = arr
+          if (!arr.id || ![rows,cols].every(v => Number.isInteger(v) && v>0) || rows*cols>128 ||
+              !Array.isArray(origin_2d) || !origin_2d.every(Number.isFinite) ||
+              (rows>1 && pitch_y < diameter_mm + (arr.min_web_mm ?? 0)) ||
+              (cols>1 && pitch_x < diameter_mm + (arr.min_web_mm ?? 0))) throw new Error('INVALID_HOLE_ARRAY')
+          for (let row=0; row<rows; row++) for (let col=0; col<cols; col++) {
+            const x=origin_2d[0]+col*pitch_x, y=origin_2d[1]+row*pitch_y
+            if (arr.skip_regions?.some(b=>x>=b.x_min && x<=b.x_max && y>=b.y_min && y<=b.y_max)) continue
+            if (Math.min(x,y,rawS[0]-x,rawS[1]-y)-diameter_mm/2 < (arr.min_margin_mm ?? 0))
+              throw new Error('HOLE_ARRAY_MARGIN')
+            holes.push({id: `${arr.id}_${row}_${col}`, x,y,diameter: diameter_mm,
+              face:arr.face, through: arr.through ?? true, depth: arr.depth_mm})
+          }
+        }
+        if (holes.length > 128) throw new Error('HOLE_LIMIT')
+        const ids = new Set()
+        if (holes.length) {
+          const hx=s[0]/rawS[0], hy=s[1]/rawS[1]
+          partObj.holes = holes.map((h,i) => {
+            const id=String(h.id ?? 'H'+(i+1)), diameter=h.diameter ?? h.d ?? h.diameter_mm
+            const through=h.through ?? (h.depth == null && h.depth_mm == null)
+            const depth=through ? s[2] : r3((h.depth ?? h.depth_mm)*s[2]/rawS[2])
+            if (!id || ids.has(id) || ![h.x,h.y,diameter,depth].every(Number.isFinite) || diameter<=0 ||
+                depth<=0 || (!through && depth>=s[2])) throw new Error('INVALID_HOLE ' + id)
+            ids.add(id)
+            return { ...h,id,x:r3(h.x*hx),y:r3(h.y*hy),diameter:r3(diameter*Math.min(1,hx,hy)),depth,through,face:h.face ?? 'A' }
           })
         }
-        if (Array.isArray(sp.hole_arrays) && sp.hole_arrays.length) partObj.hole_arrays = sp.hole_arrays
         if (Array.isArray(sp.fillet_edges) && sp.fillet_edges.length) partObj.fillet_edges = sp.fillet_edges
-        if (sp.fillet_mm != null && Number(sp.fillet_mm) > 0) partObj.fillet_mm = Number(sp.fillet_mm)
-        else if (roundedBoxFilletMm != null && roundedBoxFilletMm > 0) partObj.fillet_mm = roundedBoxFilletMm
+        if (shape !== 'rounded_box' && sp.fillet_mm) partObj.fillet_mm = sp.fillet_mm
         if (sp.shell_spec && typeof sp.shell_spec === 'object') partObj.shell_spec = sp.shell_spec
         if (Array.isArray(sp.machining) && sp.machining.length) partObj.machining = sp.machining
         if (Array.isArray(sp.drills) && sp.drills.length) partObj.drills = sp.drills
@@ -1463,26 +1368,10 @@ export const PRODUCT_FAMILIES = Object.freeze({
       })
 
       const featureMapping = Array.isArray(p.feature_mapping) ? p.feature_mapping : []
-      const interfaces = Array.isArray(p.interfaces) && p.interfaces.length
-        ? p.interfaces
-        : partsList.slice(1).map((pt, idx) => ({
-            id: `IF_${idx + 1}`,
-            parts: [partsList[idx].id, pt.id],
-            method: 'STRUCTURAL_INTERFACE',
-            axis: 'Z'
-          }))
-
-      const tolerances = Array.isArray(p.tolerances) && p.tolerances.length
-        ? p.tolerances
-        : [{ scope: 'general_prototype', nominal: 'nominal_parts', tolerance_mm: '±0.15', basis: 'Provisional prototype tolerance (confirm before tooling)' }]
-
-      const datums = Array.isArray(p.datums) && p.datums.length
-        ? p.datums
-        : [{ id: 'A', feature: `${partsList[0].id} bottom plane (Z=0)`, role: 'Primary resting datum' }]
-
+      const { interfaces, tolerances, datums } = p
       const graph = finalizeGenericGraph({
         product_type: 'custom_product',
-        industry: p.industry || 'consumer_electronics',
+        industry: p.industry || 'general',
         display_name: p.display_name || 'Feature-Driven Custom Product',
         parameters: p,
         default_material_id: defaultMat.id,
@@ -1490,9 +1379,9 @@ export const PRODUCT_FAMILIES = Object.freeze({
         interfaces,
         tolerances,
         datums,
-        floor_push_N: Number(p.push_N ?? 2.5),
-        floor_friction: 0.55,
-        floor_margin_mm: 4,
+        floor_push_N: p.push_N,
+        floor_friction: p.floor_friction ?? null,
+        floor_margin_mm: p.floor_margin_mm ?? null,
         extraMetrics: {
           product_category: p.product_category || 'custom_product',
           form_style: p.form_style || 'custom',
@@ -1500,12 +1389,13 @@ export const PRODUCT_FAMILIES = Object.freeze({
           anti_template_custom_graph: true
         }
       })
+      for (const [axis, name] of ['width','depth','height'].entries()) {
+        const limit = p[`max_overall_${name}_mm`]
+        if (limit != null && !(graph.envelope_mm[axis] <= Number(limit)+0.001)) throw new Error('ENVELOPE_LIMIT ' + name)
+      }
       graph.feature_mapping = featureMapping
       return graph
     },
-    proposeCandidates() {
-      return []
-    }
   }
 })
 
@@ -1520,29 +1410,10 @@ export function listProductFamilies({ includeCustom = false } = {}) {
     }))
 }
 
-const INDUSTRY_PRODUCT_TYPE_ALIASES = Object.freeze({
-  panel_furniture: 'stepped_6_bay_bookcase',
-  bookcase: 'stepped_6_bay_bookcase',
-  consumer_electronics: 'wireless_speaker',
-  lighting: 'desk_lamp',
-  drinkware: 'insulated_tumbler',
-  small_appliances: 'coffee_machine',
-  power_tools: 'power_tool_housing',
-  industrial_instruments: 'industrial_enclosure'
-})
-
-export function normalizeProductType(productType) {
-  if (!productType) return productType
-  const key = String(productType).trim()
-  if (PRODUCT_FAMILIES[key]) return key
-  const mapped = INDUSTRY_PRODUCT_TYPE_ALIASES[key.toLowerCase()]
-  return mapped || key
-}
-
 export function compileProductGraph(productType, params = {}, opts = {}) {
-  const resolved = normalizeProductType(productType)
+  const resolved = productType
   const family = PRODUCT_FAMILIES[resolved]
-  if (!family) throw new Error(`UNSUPPORTED_PRODUCT_TYPE ${productType}`)
+  if (!Object.hasOwn(PRODUCT_FAMILIES, productType)) throw new Error(`UNSUPPORTED_PRODUCT_TYPE ${productType}`)
   return family.compile(params, opts)
 }
 
@@ -1581,7 +1452,7 @@ export function extractPartManufacturingSpecs(compiledGraph, {
         functional_role: 'panel_member',
         material_id: ov.material_id ?? matId,
         process_id: ov.process_id ?? 'woodworking_panel',
-        geometry_ref: ov.geometry_ref ?? geometry_ref,
+        geometry_ref: geometry_ref ?? ov.geometry_ref,
         dimensional_constraints: {
           thickness_mm: panel.thickness_mm ?? compiledGraph.parameters?.thickness_mm ?? null,
           ...(ov.dimensional_constraints ?? {})
@@ -1606,7 +1477,7 @@ export function extractPartManufacturingSpecs(compiledGraph, {
       functional_role: part.role ?? null,
       material_id: ov.material_id ?? part.material ?? compiledGraph.default_material_id ?? null,
       process_id: ov.process_id ?? normalizeProcessId(part.process, compiledGraph.industry),
-      geometry_ref: ov.geometry_ref ?? geometry_ref,
+      geometry_ref: geometry_ref ?? ov.geometry_ref,
       temper: ov.temper ?? null,
       surface_treatment: ov.surface_treatment ?? partCmf.surface_treatment ?? null,
       coating_thickness_um: ov.coating_thickness_um ?? partCmf.coating_thickness_um ?? null,
@@ -1620,32 +1491,7 @@ export function extractPartManufacturingSpecs(compiledGraph, {
       }
     })
   }
-  // Include any explicitly declared part overrides not in the default manifest
-  for (const [ovPartId, ov] of Object.entries(part_overrides ?? {})) {
-    if (ovPartId === '__DEFAULT__' || specs[ovPartId]) continue
-    specs[ovPartId] = createPartManufacturingSpec({
-      part_id: ovPartId,
-      product_id,
-      revision_id,
-      functional_role: ov.functional_role ?? null,
-      material_id: ov.material_id ?? compiledGraph.default_material_id ?? null,
-      process_id: ov.process_id ?? null,
-      geometry_ref: ov.geometry_ref ?? geometry_ref,
-      temper: ov.temper ?? null,
-      surface_treatment: ov.surface_treatment ?? null,
-      coating_thickness_um: ov.coating_thickness_um ?? null,
-      appearance_color_hex: ov.color_hex ?? null,
-      dimensional_constraints: { ...(ov.dimensional_constraints ?? {}) },
-      manufacturing_constraints: { ...(ov.manufacturing_constraints ?? {}) }
-    })
-  }
   return { domain_id: domain?.domain_id ?? null, parts: specs }
-}
-
-export function proposeProductCandidates(productType, intent = null) {
-  const family = PRODUCT_FAMILIES[productType]
-  if (!family) throw new Error(`UNSUPPORTED_PRODUCT_TYPE ${productType}`)
-  return family.proposeCandidates(intent)
 }
 
 export function runGenericEngineeringChecks(graph) {
@@ -1696,7 +1542,9 @@ export function evaluateCompletionState(livingState) {
     r => r.kind === 'PRODUCTION_RELEASE_APPROVAL' && r.approved === true && r.revision_sha256 === livingState?.current_revision?.revision_sha256
   )
 
-  if (!hasCommittedRev || !hasParts || !geomPass) {
+  const active=livingState?.active_candidate
+  if (!hasCommittedRev || !hasParts || !geomPass || active?.status!=='COMMITTED' ||
+      active.committed_revision_sha256!==livingState.current_revision.revision_sha256) {
     return {
       state: 'IN_PROGRESS',
       label: 'In Progress (Exploration)',
@@ -1708,6 +1556,8 @@ export function evaluateCompletionState(livingState) {
   }
 
   const engComplete =
+    livingState?.verified_package?.revision_sha256 === livingState.current_revision.revision_sha256 &&
+    livingState?.verified_package?.dfm_complete === true &&
     engStatus === 'PASS_WITHIN_ASSUMPTIONS' &&
     blockingUnknowns.length === 0 &&
     blockingIssues.length === 0 &&

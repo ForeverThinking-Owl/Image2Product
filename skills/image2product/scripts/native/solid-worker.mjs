@@ -2,9 +2,8 @@
 import {machineAssembly} from './joints.mjs'
 import {parentPort,workerData} from 'node:worker_threads'
 import {createRequire} from 'node:module'
-import {existsSync} from 'node:fs'
 const require=createRequire(import.meta.url)
-const engine=existsSync(new URL('../offline/replicad_single.cjs',import.meta.url))?'../offline/replicad_single.cjs':'replicad-opencascadejs'
+const engine='replicad-opencascadejs'
 const check=(value,code)=>{if(!value)throw Error(code)}
 const near=(a,b)=>Math.abs(a-b)<=Math.max(1e-6,1e-7*Math.max(Math.abs(a),Math.abs(b)))
 const point=v=>Array.isArray(v)&&v.length===3&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<=1e6)
@@ -14,7 +13,7 @@ const axis=[[1,0,0],[0,1,0],[0,0,1]]
 async function run({parts:raw,connections,contacts=[],motions=[],sections=[],readback}){
   const {parts,fits}=machineAssembly({parts:raw,connections})
   const ids=Object.keys(parts)
-  check(ids.length&&ids.length<=32&&ids.every(k=>/^[\w-]{1,64}$/.test(k)&&parts[k].id===k),'INVALID_SOLID_IDS')
+  check(ids.length&&ids.length<=128&&ids.every(k=>/^[\w-]{1,64}$/.test(k)&&parts[k].id===k),'INVALID_SOLID_IDS')
   check(contacts.length<=64&&motions.length<=16,'JOB_LIMIT')
   const oc=await require(engine)({print:()=>{},printErr:()=>{}})
   const status=oc.IFSelect_ReturnStatus.IFSelect_RetDone
@@ -38,7 +37,7 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
       new oc.BRepCheck_Analyzer(s).IsValid()&&mass(s)>1e-6,'INVALID_SOLID '+id)
   }
   function build({origin_mm:o,size_mm:d,axes:u=axis,profile={type:'box'},holes=[],machining=[],drills=[],recess},delta=[0,0,0]){
-    check(!recess&&machining.length<=16&&['box','bezier','polygon','cylinder'].includes(profile.type)&&point(o)&&point(d)&&d.every(x=>x>0)&&holes.length<=32,'UNSUPPORTED_SOLID')
+    check(!recess&&machining.length<=16&&['box','bezier','polygon','cylinder'].includes(profile.type)&&point(o)&&point(d)&&d.every(x=>x>0)&&holes.length<=128,'UNSUPPORTED_SOLID')
     check(u.length===3&&u.every(point)&&u.every((v,i)=>u.every((w,j)=>Math.abs(dot(v,w)-Number(i===j))<1e-10))&&
       u[0].every((x,i)=>Math.abs(x-u[1][(i+1)%3]*u[2][(i+2)%3]+u[1][(i+2)%3]*u[2][(i+1)%3])<1e-10),'INVALID_FRAME')
     function frame(x,y,z){
@@ -96,6 +95,26 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
       const next=new oc.BRepAlgoAPI_Cut(shape,group).Shape()
       check(near(mass(shape)-mass(next),removal),'INCOMPLETE_DRILL_SET')
       shape=next
+    }
+    if(profile.corner_radius_mm!=null){
+      const radius=profile.corner_radius_mm
+      check(profile.type==='box'&&radius>0&&radius<Math.min(d[0],d[1])/2,'INVALID_FILLET')
+      const fil=new oc.BRepFilletAPI_MakeFillet(shape,oc.ChFi3d_FilletShape.ChFi3d_Rational)
+      const selected=new Set()
+      for(const edge of children(shape,'EDGE')){
+        const [a,b]=children(edge,'VERTEX').map(v=>oc.BRep_Tool.Pnt(oc.TopoDS.Vertex(v)))
+        const delta=[a.X()-b.X(),a.Y()-b.Y(),a.Z()-b.Z()]
+        const projection=delta.reduce((v,x,i)=>v+x*u[2][i],0)
+        if(Math.abs(Math.abs(projection)-d[2])>1e-6)continue
+        const mid=[a.X()+b.X(),a.Y()+b.Y(),a.Z()+b.Z()].map(v=>v.toFixed(6)).join(',')
+        if(selected.has(mid))continue
+        selected.add(mid)
+        fil.Add(radius,oc.TopoDS.Edge(edge))
+      }
+      check(selected.size===4,'FILLET_EDGES')
+      fil.Build(progress())
+      check(fil.IsDone(),'FILLET_FAILED')
+      shape=fil.Shape()
     }
     for(const op of machining){
       const {kind,center_mm:[x,y],face,depth_mm:depth}=op

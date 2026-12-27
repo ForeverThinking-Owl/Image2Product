@@ -1,3 +1,4 @@
+import { recordStep } from './geometry-evidence.mjs'
 import { computeDraftDigest } from './local-edit.mjs'
 
 // Called inside the project write lock, after replay detection.
@@ -21,7 +22,6 @@ import { observe, meshes } from '../../skills/image2product/scripts/native/obser
 import { evaluateProfiles } from '../../skills/image2product/scripts/native/profile-assembly.mjs'
 import { compute, implemented } from '../../skills/image2product/scripts/native/dispatch.mjs'
 import { artifacts as buildCadArtifacts } from '../../skills/image2product/scripts/native/cad.mjs'
-import { listen } from '../../skills/image2product/scripts/native/web.mjs'
 import {
   compileSteppedBookcaseRecipe,
   getCatalogMaterial,
@@ -30,7 +30,6 @@ import {
 } from './construction.mjs'
 import {
   buildVisualInterfaceState,
-  THREE_JS_VIEWER_AUDIT
 } from './visual-interface.mjs'
 import {
   appendWorkLoopEntry,
@@ -47,7 +46,7 @@ import {
   saveMeta,
   saveVisualState
 } from './state.mjs'
-import { confirmIntentField, nowIso } from './intent.mjs'
+import { nowIso } from './intent.mjs'
 
 export const AUTONOMY_POLICY = Object.freeze({
   get_product_state: 'AUTO',
@@ -102,32 +101,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
     throw new Error('RUNTIME_AND_RUNS_ROOT_REQUIRED')
   }
 
-  let activeWorkspaceUrl = workspaceUrl
-  let activeWorkspaceServer = null
-
-  async function ensureLiveWorkspaceUrl() {
-    if (activeWorkspaceUrl) return activeWorkspaceUrl
-    // In development checkouts, viewer.json (Three.js bundle) exists only in dist/ after build.
-    // Prefer built dist web.mjs when present so the live browser workspace serves Three.js assets cleanly.
-    const distWebUrl = new URL('../../dist/image2product-plugin/skills/image2product/scripts/native/web.mjs', import.meta.url)
-    const distViewerUrl = new URL('../../dist/image2product-plugin/skills/image2product/scripts/viewer.json', import.meta.url)
-    const listenFn = existsSync(fileURLToPath(distWebUrl)) && existsSync(fileURLToPath(distViewerUrl))
-      ? (await import(distWebUrl)).listen
-      : listen
-    const started = await listenFn(runsRoot)
-    activeWorkspaceUrl = started.url
-    activeWorkspaceServer = started.server
-    return activeWorkspaceUrl
-  }
-
-  async function closeWorkspace() {
-    if (activeWorkspaceServer) {
-      await new Promise(resolve => activeWorkspaceServer.close(resolve))
-      activeWorkspaceServer = null
-      activeWorkspaceUrl = null
-    }
-  }
-
   const tools = {
     // 1. get_product_state
     async get_product_state({ project_id }) {
@@ -157,7 +130,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
           thickness_mm: m.thickness_mm,
           density_kg_m3: m.density_kg_m3
         })),
-        visual_audit: THREE_JS_VIEWER_AUDIT,
         autonomy_policy: AUTONOMY_POLICY
       }
     },
@@ -172,7 +144,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       label,
       summary = '',
       tradeoffs = [],
-      construction_family = 'stepped_6_bay_bookcase',
+      construction_family,
       parameters = {},
       activate = true
     }) {
@@ -190,6 +162,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
           { project_id, candidate_id, label, summary, tradeoffs, construction_family, parameters, activate },
           async () => {
             const id = candidate_id ?? `cand-${randomUUID().slice(0, 8)}`
+            if ((await listCandidates(head)).some(c => c.candidate_id === id)) throw new Error('CANDIDATE_ALREADY_EXISTS')
             const mergedParams = { ...DEFAULT_STEPPED_PARAMS, ...parameters }
             const mat = getCatalogMaterial(mergedParams.material_id)
             const compiled = compileSteppedBookcaseRecipe(mergedParams, { basisTag: `CAND-${id.slice(-4)}` })
@@ -290,8 +263,10 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
 
             candidate.compiled_summary = compiled.summary
             candidate.status = candidate.status === 'COMMITTED' ? 'COMMITTED' : 'CONSTRUCTED'
+            await recordStep(head, candidate, cad, geomSummary)
             candidate.geometry_check = geomSummary
             candidate.checks_stale = false
+            candidate.engineering_checks = []
             candidate.pending_proposal = null
             candidate.updated_at = nowIso()
             await saveCandidate(head, candidate)
@@ -328,8 +303,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       expected_revision_sha256,
       expected_draft_seq = null, expected_draft_digest = null,
       changes,
-      user_confirmed = false,
-      actor = 'user'
+      actor = 'agent'
     }) {
       assertPolicy('update_parameter')
       if (!changes || typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
@@ -345,7 +319,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
           head,
           'update_parameter',
           request_id,
-          { project_id, candidate_id, expected_draft_seq, expected_draft_digest, changes, user_confirmed, actor },
+          { project_id, candidate_id, expected_draft_seq, expected_draft_digest, changes, actor },
           async () => {
             const candidate = await loadCandidate(head, candidate_id)
             await checkDraftVersion(head, candidate, expected_draft_seq, expected_draft_digest)
@@ -410,31 +384,14 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
             candidate.parameters = nextParams
             candidate.compiled_summary = compiled.summary
             candidate.checks_stale = true
+            candidate.engineering_checks = []
+            candidate.geometry_check = null
             candidate.pending_proposal = null
             candidate.status = 'EXPLORING'
             candidate.draft_seq = Number(candidate.draft_seq ?? 0) + 1
             candidate.draft_digest = computeDraftDigest(candidate)
             candidate.updated_at = nowIso()
             await saveCandidate(head, candidate)
-
-            // If explicitly confirmed by user, update structured ProductIntent fields cleanly
-            if (user_confirmed) {
-              const intent = await loadIntent(head)
-              if (intent) {
-                for (const [k, v] of Object.entries(changes)) {
-                  if (intent.fields[k]) {
-                    intent.fields[k] = confirmIntentField(intent.fields[k], {
-                      value: v,
-                      actor,
-                      source: 'update_parameter'
-                    })
-                  }
-                }
-                intent.intent_version += 1
-                intent.updated_at = nowIso()
-                await saveIntent(head, intent)
-              }
-            }
 
             await appendWorkLoopEntry(head, {
               stage: 'Evolve',
@@ -535,6 +492,8 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
             }
             candidate.compiled_summary = compiled.summary
             candidate.checks_stale = true
+            candidate.engineering_checks = []
+            candidate.geometry_check = null
             candidate.pending_proposal = null
             candidate.status = 'EXPLORING'
             candidate.draft_seq = Number(candidate.draft_seq ?? 0) + 1
@@ -646,7 +605,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
         const glbSha = sha256(glbBytes)
         const firstImage = viewResult.images?.[0] ?? null
         const imgSha = firstImage?.sha256 ?? null
-        const wsUrl = start_workspace ? await ensureLiveWorkspaceUrl() : activeWorkspaceUrl
+        const wsUrl = null
 
         const meta = await loadMeta(head)
         const activeCand = meta.active_candidate_id
@@ -674,7 +633,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
             view_preset
           },
           visual_representation: {
-            backend: wsUrl ? 'legacy_threejs_workspace+observe_zbuffer' : 'observe_zbuffer_cpu_rasterizer',
+            backend: 'observe_zbuffer_cpu_rasterizer',
             scene_digest: sha256(`${head.doc.head}:${glbSha}`),
             glb_sha256: glbSha,
             part_count: Object.keys(glbMeshes).length,
@@ -705,31 +664,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
           workspace_url: wsUrl
         }
       })
-    },
-
-    // 9. run_geometry_check (real OCCT WASM solid check + exact drilled volume + assembly insertion)
-    async run_geometry_check({
-      project_id,
-      candidate_id,
-      request_id,
-      expected_revision,
-      expected_revision_sha256
-    }) {
-      assertPolicy('run_geometry_check')
-      const res = await tools.construct_geometry({
-        project_id,
-        candidate_id,
-        request_id,
-        expected_revision,
-        expected_revision_sha256
-      })
-      return {
-        ok: true,
-        tool: 'run_geometry_check',
-        candidate_id,
-        verdict: res.geometry.status,
-        geometry: res.geometry
-      }
     },
 
     // 10. run_engineering_check (real shelf_beam + floor_equilibrium + optional revision-bound i2p_record)
@@ -943,9 +877,9 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
             await saveCandidate(head, candidate)
 
             const decisions = await loadDecisions(head)
-            const decisionId = `DEC_COMMIT_${candidate.candidate_id}_R${head.doc.revision + 1}`
+            const decisionId = `DEC_COMMIT_${candidate.candidate_id}_${randomUUID()}`
             for (const d of decisions.pending) {
-              if (d.decision_id === decisionId && d.status === 'OPEN' && d.preview_sha256 !== preview.preview_sha256) d.status = 'SUPERSEDED'
+              if (d.kind === 'COMMIT_REVISION_APPROVAL' && d.candidate_id === candidate.candidate_id && d.status === 'OPEN') d.status = 'SUPERSEDED'
             }
             if (!decisions.pending.some(d => d.decision_id === decisionId && d.status === 'OPEN')) {
               decisions.pending.push({
@@ -1050,7 +984,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
 
             const decisions = await loadDecisions(newHead)
             for (const d of decisions.pending) {
-              if (d.decision_id === authorization.decision_ref || d.preview_sha256 === preview_sha256) {
+              if (d.decision_id === authorization.decision_ref && d.preview_sha256 === preview_sha256) {
                 d.status = 'ANSWERED'
                 d.answered_at = nowIso()
               }
@@ -1099,7 +1033,5 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
   return {
     tools,
     list: () => Object.keys(tools).map(name => ({ name, autonomy: AUTONOMY_POLICY[name] })),
-    ensureLiveWorkspaceUrl,
-    closeWorkspace
   }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildParametricPart } from '../../../../packages/ai-native/occt-manufacturing.mjs'
+import { buildParametricPart } from '../packages/ai-native/occt-manufacturing.mjs'
 
 test('M2-A: 2D Parametric Hole Array verifies 32, 33-boundary, and 64 real OCCT through-holes with ray penetration + STEP roundtrip', async () => {
   const cases = [

@@ -15,7 +15,6 @@
     "image-to-3d"
   ],
   "bin": {
-    "image2product": "skills/image2product/scripts/image2product.mjs",
     "i2p": "packages/ai-native/cli.mjs"
   },
   "pi": {
@@ -27,51 +26,22 @@
     ]
   },
   "scripts": {
-    "check:offline": "node scripts/check-offline.mjs",
-    "check:native": "node scripts/check-native.mjs",
+    "test": "node scripts/version.mjs && node scripts/check-agent.mjs && node --test scripts/parametric.test.mjs",
+    "test:release": "node scripts/check-agent.mjs --pdf && node scripts/check-release.mjs",
+    "check:manufacturing": "node scripts/check-manufacturing-m1.mjs",
     "check:solids": "node scripts/check-solids.mjs",
     "check:pdf": "node scripts/check-pdf.mjs",
-    "build:channels": "node scripts/package-local.mjs channels",
-    "build:installer": "node scripts/package-local.mjs installer",
-    "sync:dsh-skill": "node scripts/sync-dsh-skill.mjs",
-    "vendor:mcp": "node scripts/vendor-mcp.mjs",
-    "mcp:software": "node skills/image2product/scripts/software-mcp.mjs",
-    "build": "node scripts/build.mjs",
-    "verify": "node scripts/build.mjs --verify",
     "version:check": "node scripts/version.mjs",
-    "version:set": "node scripts/version.mjs --set",
-    "release": "node scripts/package-local.mjs all",
-    "release:verify": "node scripts/package-local.mjs all --verify",
-    "test:release": "node scripts/check-release.mjs",
-    "test:regression": "node scripts/regression.mjs"
+    "version:set": "node scripts/version.mjs --set"
   },
-  "files": [
-    "plugin.json",
-    "qwen-extension.json",
-    "mcp.json",
-    ".agents/plugins/marketplace.json",
-    ".codex-plugin/",
-    "skills/",
-    "platforms/",
-    "scripts/",
-    "!scripts/regression.mjs",
-    "docs/",
-    "README.md",
-    "LICENSE",
-    "mcp/",
-    "AGENTS.md",
-    "VERSION",
-    "RELEASE.json",
-    "packages/ai-native/"
-  ],
   "dependencies": {
+    "replicad-opencascadejs": "1.2.1"
+  },
+  "optionalDependencies": {
     "@fontsource/noto-sans-sc": "5.3.2",
     "@napi-rs/canvas": "1.2.1",
     "@pdf-lib/fontkit": "1.1.1",
-    "fflate": "0.8.2",
     "pdf-lib": "1.17.1",
-    "pdfjs-dist": "6.5.438",
-    "replicad-opencascadejs": "1.2.1",
-    "three": "0.187.0"
+    "pdfjs-dist": "6.5.438"
   }
 }

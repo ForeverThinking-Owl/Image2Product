@@ -1,14 +1,14 @@
 // Native DSH adapter to the same local-first tools as MCP and Pi.
 import {readFileSync} from 'node:fs'
 import {nativeEnv} from '../../skills/image2product/scripts/local.mjs'
-import {createRuntime,desktopTools} from '../../skills/image2product/scripts/runtime.mjs'
+import {createSession,buildMcpToolDefinitions} from '../../packages/ai-native/mcp-server.mjs'
 export const name='image2product'
 export const inject=['tools']
 export const Config={'~standard':{version:1,vendor:'dsh-image2product',validate(value){
   return {value:value && typeof value==='object'?value:{}}
 }}}
 function loadSkillBody(){
-  return readFileSync(new URL('./skill/image2product.md',import.meta.url),'utf8')
+  return readFileSync(new URL('../../skills/image2product/SKILL.md',import.meta.url),'utf8')
 }
 // Harness validates the canonical result before rendering it for the model.
 // Keep per-tool fields and business failures intact, including revision guards.
@@ -19,14 +19,13 @@ const output={
 export function apply(ctx,config={}){
   const env=nativeEnv()
   if(config.runsRoot)env.I2P_RUNS_ROOT=config.runsRoot
-  const ready=createRuntime({env,native:'dsh'})
+  const ready=createSession({env})
   ready.catch(error=>console.error('Image2Product workspace:',error.message))
-  for(const tool of desktopTools()){
+  for(const tool of buildMcpToolDefinitions()){
     ctx.tools.register({name:tool.name,description:tool.description,parameters:tool.inputSchema,
       output,isConcurrencySafe:()=>false,timeoutMs:620000,
       async execute(args,exec){return (await ready).call(tool.name,args,exec?.signal)}})
   }
-  ready.then(runtime=>runtime.note('registered'),()=>{})
   const skills = ctx.get('skills')
   if (skills && typeof skills.register === 'function') {
     try {

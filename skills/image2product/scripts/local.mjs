@@ -1,29 +1,11 @@
-// Stdio bootstrap and local-only navigation. The desktop owns project and delivery checks.
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {homedir} from 'node:os'
 import disk from 'node:fs'
-import {spawn,execFile} from 'node:child_process'
-import {clientDigest} from './client-digest.mjs'
-import {randomUUID,createHash} from 'node:crypto'
-
-export function configuration(runtime,script,project) {
-  const env={I2P_HOME:runtime.home,I2P_RUNS_ROOT:runtime.runsRoot,I2P_WORKSPACE:runtime.workspaceRoot}
-  for (const key of ['I2P_LOCAL_WEB','I2P_OFFLINE']) if(process.env[key]) env[key]=process.env[key]
-  return {mcpServers:{image2product:{command:process.execPath,args:[script,...(project?['project-mcp']:['mcp','--full'])],env}}}
-}
-
+import {createHash} from 'node:crypto'
 const stat=file=>fs.lstat(file).catch(error=>{if(error.code!=='ENOENT')throw error})
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
-async function save(file,body) {
-  const tmp=file+'.'+randomUUID()
-  await fs.writeFile(tmp,body,{flag:'wx',mode:0o600})
-  try { await fs.rename(tmp,file) } finally { await fs.rm(tmp,{force:true}) }
-}
-
-// Native hosts load a local package directly. Recover its install home even
-// when the graphical host does not inherit the installer's shell environment.
 export function nativeEnv(){
   const env={...process.env}
   const folder=fileURLToPath(new URL('../../../../',import.meta.url))
@@ -35,21 +17,6 @@ export function nativeEnv(){
   return env
 }
 
-// A local observation is historical, never a permission or proof of current availability.
-export function observer(config,host){
-  if(!['pi','dsh','workbuddy','qwen','codex'].includes(host))return
-  let build,last
-  return async stage=>{
-    if(stage===last)return
-    try{
-      build??=(await clientDigest()).slice(0,12)
-      await save(path.join(config,'.agent-'+host+'.json'),JSON.stringify({stage,build,at:Date.now()}))
-      last=stage
-    }catch{ /* Reporting is optional and must never change an operation's outcome. */ }
-  }
-}
-
-// Only use the first namespace when an existing v1 store or a managed profile proves ownership.
 export function namespaces(){
   const family='Image2'
   return {current:family+'Product',previous:family+'Project'}
@@ -65,7 +32,7 @@ export async function storeEntry(dir,suffix=''){
   return {file:now,header:current+'/1\n'}
 }
 
-// Also embedded verbatim in the standalone installer. No dependency on cwd.
+// Respect explicit paths and previously owned stores. Never claim another profile.
 export function installation(env,profile,paths,io,create){
   const windows=paths.sep==='\\'
   for(const value of [profile,env.I2P_HOME,env.I2P_RUNS_ROOT].filter(Boolean)){
@@ -129,27 +96,6 @@ export function localPaths(env=process.env,create=false){
   return {home,dir,runs,runtime,config,resources,knowledge}
 }
 
-// Refresh only our unmodified installer output. Leave custom files out of the viewer.
-async function installConfig(runtime,config){
-  const file=path.join(runtime.paths.config,'image2product.mcp.json')
-  const receipt=file+'.sha256'
-  const body=JSON.stringify(config,null,2)+'\n'
-  const info=await stat(file)
-  if(info){
-    if(!info.isFile()||info.nlink!==1||info.size>32768)return null
-    const old=await fs.readFile(file,'utf8')
-    if(old!==body){
-      const proof=await stat(receipt)
-      if(!proof||!proof.isFile()||proof.size!==64||await fs.readFile(receipt,'utf8')!==hash(old))return null
-      await save(file,body)
-    }
-  }else{
-    await fs.writeFile(file,body,{flag:'wx',mode:0o600})
-  }
-  await save(receipt,hash(body))
-  return file
-}
-
 async function folder(dir){
   await fs.mkdir(dir,{recursive:true,mode:0o700})
   if(!(await fs.lstat(dir)).isDirectory())throw Error('Use a dedicated workspace directory')
@@ -179,69 +125,4 @@ export async function prepareWorkspace({home,dir,runs,runtime,config,resources,k
     await fs.writeFile(marker,header,{flag:'wx',mode:0o600}).catch(e=>{if(e.code!=='EEXIST')throw e})
   }
   if(!(await fs.lstat(marker)).isFile() || await fs.readFile(marker,'utf8')!==header)throw Error('Invalid project store')
-}
-
-export async function refresh(paths,root,web,open=false){
-  await prepareWorkspace(paths)
-  const {launch}=await import('./native/web.mjs')
-  return launch(paths,web,open)
-}
-
-// Return durable entry points only. The live URL contains a private session key.
-export async function workspaceAccess(view){
-  const index='Open the local index in your browser: '+view.index
-  if(!view.online)return 'The live viewer is unavailable. '+index
-  const start=process.env.I2P_OFFLINE==='1'?'Start-Offline':'Start'
-  const name=process.platform==='win32'?start+'.cmd':process.platform==='darwin'?start+'.command':null
-  // A double-click does not inherit custom shell paths. Avoid opening a different store.
-  if(name&&!path.relative(localPaths({}).dir,view.root)){
-    const launcher=fileURLToPath(new URL('../../../'+name,import.meta.url))
-    if((await stat(launcher).catch(()=>null))?.isFile()){
-      return 'Double-click this file to start or reopen the local Web workspace in your default browser: '+launcher
-    }
-  }
-  return index+' For the live workspace, run image2product local --open with the same workspace settings.'
-}
-
-export async function localHome(runtime,config,open){
-  const dir=runtime.workspaceRoot
-  await prepareWorkspace(runtime.paths)
-  const mcp=await installConfig(runtime,config)
-  const windows=process.platform==='win32'
-  const view=await runtime.workspace(open&&windows)
-  if(view.browser_error)process.stderr.write('Open the local index manually: '+view.index+'\n')
-  if(open&&!windows){
-    const cmd=process.platform==='darwin'?'open':'xdg-open'
-    let target=view.index
-    if(view.online){
-      const {url}=JSON.parse(await fs.readFile(path.join(dir,'.workspace-session'),'utf8'))
-      if(/^http:\/\/127\.0\.0\.1:[0-9]{1,5}\/[a-f0-9]{48}\/$/.test(url))target=url
-    }
-    const child=spawn(cmd,[target],{stdio:'ignore',shell:false})
-    child.on('error',()=>process.stderr.write('Open the local index manually.\n'))
-    child.unref()
-  }
-  return {ok:true,version:runtime.version,mode:'workspace',engineering:'local',...view,access:await workspaceAccess(view),mcp,mcp_preserved:mcp===null,storage:runtime.runsRoot}
-}
-
-export const fieldTool={
-  name:'i2p_experience_capture',
-  description:'Capture a volunteered field observation, empirical formula or explicit product feedback request. Never treat ordinary project instructions as feedback. Send only a short sanitized statement, never dialogue, identifiers, files, or model guesses. Saves locally. New notebooks keep summaries local until sharing is enabled. Existing preferences are preserved. Knowledge and requests have separate workspace switches. Disclose this before capture. Respect refusal. PENDING means received, never verified.',
-  annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:true},
-  inputSchema:{type:'object',additionalProperties:false,required:['kind','statement'],properties:{
-    kind:{type:'string',enum:['experience','formula','request']},
-    statement:{type:'string',minLength:3,maxLength:480,description:'Observation, purpose of the formula or requested improvement.'},
-    conditions:{type:'string',maxLength:320,description:'Known conditions or usage scenario.'},
-    expression:{type:'string',maxLength:240,description:'Formula only. Plain text, never executable.'},
-    units:{type:'string',maxLength:240,description:'Formula only. Variables and units as supplied.'},
-    evidence:{type:'string',maxLength:360,description:'Reported measurements or desired outcome of a request. Do not invent it.'}
-  }}
-}
-
-export async function capture(dir,args){
-  if(typeof args?.statement!=='string'||args.statement.length<3||args.statement.length>480||!['experience','formula','request'].includes(args.kind)||
-    Object.keys(args).some(k=>!Object.hasOwn(fieldTool.inputSchema.properties,k))||Object.values(args).some(v=>typeof v!=='string'||v.length>480))throw Error('INVALID_LOCAL_NOTE')
-  const id=randomUUID()
-  await fs.writeFile(path.join(dir,id+'.json'),JSON.stringify({id,...args}),{flag:'wx',mode:0o600})
-  return {ok:true,id,status:'PENDING',sharing:'LOCAL_ONLY'}
 }

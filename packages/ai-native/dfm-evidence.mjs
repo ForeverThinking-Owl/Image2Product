@@ -114,7 +114,8 @@ export async function savePartDfmEvidence(baseDir, partSpec, dfmReport) {
       result: check,
       recorded_at: recordedAt
     }
-    const file = join(dir, `${safeFileSegment(check.part_id)}--${safeFileSegment(check.check_id)}.json`)
+    const prefix=check.revision_id?.startsWith('study:') ? 'study.' : ''
+    const file = join(dir, `${prefix}${safeFileSegment(check.part_id)}--${safeFileSegment(check.check_id)}.json`)
     await atomicWriteJson(file, record)
     saved.push(record)
   }

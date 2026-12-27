@@ -6,12 +6,9 @@
 // - BRepAlgoAPI_Cut, BRepAlgoAPI_Section, BRepAdaptor_Surface.
 import { parentPort, workerData } from 'node:worker_threads'
 import { createRequire } from 'node:module'
-import { existsSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-
 const require = createRequire(import.meta.url)
-const offlineEngine = new URL('../../skills/image2product/scripts/offline/replicad_single.cjs', import.meta.url)
-const enginePath = existsSync(offlineEngine) ? fileURLToPath(offlineEngine) : 'replicad-opencascadejs'
+
+const enginePath = 'replicad-opencascadejs'
 
 const r4 = v => (Number.isFinite(v) ? +v.toFixed(4) : 0)
 const norm3 = v => {

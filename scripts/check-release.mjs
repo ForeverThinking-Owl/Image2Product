@@ -37,7 +37,7 @@ try {
   await writeFile(image, createCanvas(220, 180).toBuffer('image/png'))
   const mm = await call('ingest_multimodal_intent', { images: [{ path: image, modality: 'image' }] })
   assert.equal(mm.needs_clarification, true)
-  assert.deepEqual(mm.candidates_created, [])
+  assert.equal((await rt.enrichState(project_id)).active_candidate, null)
   const parts_spec = Array.from({length: 19}, (_,i) => ({
     id: 'P' + i, origin_mm: [i*12,0,0], size_mm: [10,10,i === 18 ? 14 : 10], shape: 'box', role: 'PANEL'
   }))

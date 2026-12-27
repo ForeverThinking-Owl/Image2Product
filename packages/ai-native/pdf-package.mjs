@@ -13,102 +13,11 @@ import { lib as pdfLib, reader as pdfReader, canvas, fontkit } from '../../skill
 import { lettering } from '../../skills/image2product/scripts/native/sheet.mjs'
 import { evaluateCompletionState, compileProductGraph, PRODUCT_FAMILIES, resolveAnyMaterial } from './construction-graph.mjs'
 import { resolveCanonicalMaterialRecord } from './manufacturing-profiles.mjs'
-import { buildParametricPart } from './occt-manufacturing.mjs'
 
 const sha256 = buf => createHash('sha256').update(buf).digest('hex')
 const r2 = v => (Number.isFinite(v) ? +v.toFixed(2) : 0)
 
-function hexToRgb(hex = '#c7aa84') {
-  const clean = String(hex).replace('#', '')
-  if (!/^[a-fA-F0-9]{6}$/.test(clean)) return [199, 170, 132]
-  return [parseInt(clean.slice(0, 2), 16), parseInt(clean.slice(2, 4), 16), parseInt(clean.slice(4, 6), 16)]
-}
-
-/**
- * Software-renders real GLB triangle meshes into PNG using @napi-rs/canvas with per-part CMF tint.
- * Supports isometric, front (XZ), side (YZ), and top (XY) orthographic projections.
- */
-export function renderMeshProjectionPng(trisByPart, cmfByPart, mode = 'iso', size = 480) {
-  const cMod = canvas()
-  const surf = cMod.createCanvas(size, size)
-  const ctx = surf.getContext('2d')
-  const frame = ctx.createImageData(size, size)
-  const depth = new Float64Array(size * size).fill(-Infinity)
-
-  const project = (x, y, z) => {
-    if (mode === 'front') return [x, -z, -y]
-    if (mode === 'side') return [y, -z, x]
-    if (mode === 'top') return [x, y, z]
-    // Isometric projection (Z-up)
-    return [0.78 * x + 0.62 * y, 0.28 * x - 0.35 * y - 0.89 * z, 0.56 * x - 0.70 * y + 0.44 * z]
-  }
-
-  let loX = Infinity, hiX = -Infinity, loY = Infinity, hiY = -Infinity
-  for (const arr of Object.values(trisByPart)) {
-    for (let i = 0; i < arr.length; i += 3) {
-      const [px, py] = project(arr[i], arr[i + 1], arr[i + 2])
-      if (px < loX) loX = px
-      if (px > hiX) hiX = px
-      if (py < loY) loY = py
-      if (py > hiY) hiY = py
-    }
-  }
-  const span = Math.max(hiX - loX, hiY - loY, 1)
-  const k = (size - 40) / span
-  const toPx = (x, y, z) => {
-    const [px, py, pz] = project(x, y, z)
-    return [size / 2 + (px - (loX + hiX) / 2) * k, size / 2 + (py - (loY + hiY) / 2) * k, pz * k]
-  }
-
-  // Light warm studio background (#f7f7f4)
-  for (let i = 0; i < frame.data.length; i += 4) {
-    frame.data[i] = 247; frame.data[i + 1] = 247; frame.data[i + 2] = 244; frame.data[i + 3] = 255
-  }
-
-  for (const [partId, arr] of Object.entries(trisByPart)) {
-    const [br, bg, bb] = hexToRgb(cmfByPart?.[partId]?.color_hex)
-    for (let i = 0; i < arr.length; i += 9) {
-      const a = toPx(arr[i], arr[i + 1], arr[i + 2])
-      const b = toPx(arr[i + 3], arr[i + 4], arr[i + 5])
-      const c = toPx(arr[i + 6], arr[i + 7], arr[i + 8])
-      const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2]
-      const e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2]
-      const nx = e1y * e2z - e1z * e2y
-      const ny = e1z * e2x - e1x * e2z
-      const nz = e1x * e2y - e1y * e2x
-      if (Math.abs(nz) < 1e-8) continue
-      const nLen = Math.hypot(nx, ny, nz) || 1
-      const lit = 0.45 + 0.55 * Math.abs(nz) / nLen
-      const cr = Math.min(255, Math.round(br * lit))
-      const cg = Math.min(255, Math.round(bg * lit))
-      const cb = Math.min(255, Math.round(bb * lit))
-
-      const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])))
-      const maxX = Math.min(size - 1, Math.ceil(Math.max(a[0], b[0], c[0])))
-      const minY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])))
-      const maxY = Math.min(size - 1, Math.ceil(Math.max(a[1], b[1], c[1])))
-
-      for (let y = minY; y <= maxY; y++) {
-        for (let x = minX; x <= maxX; x++) {
-          const s = ((x - a[0]) * e2y - (y - a[1]) * e2x) / nz
-          const t = ((y - a[1]) * e1x - (x - a[0]) * e1y) / nz
-          if (s < 0 || t < 0 || s + t > 1) continue
-          const z = a[2] + e1z * s + e2z * t
-          const idx = y * size + x
-          if (z <= depth[idx]) continue
-          depth[idx] = z
-          frame.data[4 * idx] = cr
-          frame.data[4 * idx + 1] = cg
-          frame.data[4 * idx + 2] = cb
-          frame.data[4 * idx + 3] = 255
-        }
-      }
-    }
-  }
-  ctx.putImageData(frame, 0, 0)
-  return surf.toBuffer('image/png')
-}
-
+import { renderMeshProjectionPng } from './render.mjs'
 function safeAscii(text) {
   // Keep PDF StandardFonts safe (Helvetica) while preserving readable text
   return String(text ?? '')
@@ -185,6 +94,7 @@ export async function exportPdfProductPackage({
   const activeCand = JSON.parse(await bytesAt(item, 'design/delivery.json'))
   const checks = activeCand.engineering_checks
   const state = {
+    active_candidate:{status:'COMMITTED',committed_revision_sha256:revSha},
     current_revision: { revision: revNum, revision_sha256: revSha, dimensions_mm: modelSnap.dimensions_mm },
     product_structure: { committed: { part_ids: Object.keys(modelSnap.parts) } },
     unknowns: activeCand.unknowns, known_issues: modelSnap.blockers ?? [],
@@ -201,7 +111,7 @@ export async function exportPdfProductPackage({
   }
   state.completion_state = evaluateCompletionState(state)
   const glbBytes = await bytesAt(item, 'outputs/model.glb')
-  let stepBytes = await bytesAt(item, 'outputs/assembly.step')
+  const stepBytes = await bytesAt(item, 'outputs/assembly.step')
   const glbSha = sha256(glbBytes)
   const trisByPart = meshes(glbBytes)
 
@@ -215,30 +125,6 @@ export async function exportPdfProductPackage({
   if (!ids.length || ids.length !== Object.keys(modelSnap.measurements).length ||
       ids.some(id => !modelSnap.measurements[id] || !cmfByPart[id]?.material_id)) throw new Error('INCOMPLETE_BOM')
 
-  // When a single-body custom_product uses real 3D fillets (e.g. rounded_box) or >32 hole_arrays,
-  // build the authoritative STEP B-Rep via occt-manufacturing-worker (MakeFillet -> real CYLINDRICAL_SURFACE fillets).
-  const compiledPartEntries = compiled?.inputs?.parts && !Array.isArray(compiled.inputs.parts)
-    ? Object.values(compiled.inputs.parts)
-    : []
-  if (productType === 'custom_product' && compiledPartEntries.length === 1) {
-    const singlePart = compiledPartEntries[0]
-    const hasFilletOrArray = Boolean(
-      (singlePart?.fillet_mm && Number(singlePart.fillet_mm) > 0) ||
-      (Array.isArray(singlePart?.hole_arrays) && singlePart.hole_arrays.length > 0)
-    )
-    if (hasFilletOrArray) {
-      const paramRes = await buildParametricPart({
-        base: { type: 'box', origin: singlePart.origin_mm, size: singlePart.size_mm },
-        fillet: singlePart.fillet_mm ? { selection: 'vertical', radius_mm: Number(singlePart.fillet_mm) } : null,
-        shell: singlePart.shell_spec ?? null,
-        holes: singlePart.holes ?? [],
-        hole_arrays: singlePart.hole_arrays ?? []
-      }).catch(() => null)
-      if (paramRes?.ok && paramRes.step?.length > 0) {
-        stepBytes = Buffer.from(paramRes.step)
-      }
-    }
-  }
   const stepSha = sha256(stepBytes)
   // Render real 3D Isometric + Orthographic Front / Side / Top PNGs from actual GLB triangles
   const isoPng = renderMeshProjectionPng(trisByPart, cmfByPart, 'iso', 440)
@@ -439,12 +325,13 @@ export async function exportPdfProductPackage({
     const volMm3 = m?.volume_mm3 ?? 0
     const cmf = cmfByPart[id] ?? {}
     const mat = cmf.material_id ? resolveAnyMaterial(cmf.material_id) : null
-    const massKg = mat && volMm3 ? (volMm3 / 1e9) * mat.density_kg_m3 : 0
-    totalMassKg += massKg
-    return `BOM[${id}|${cmf.material_id}] | ${String(cmf.role ?? 'PART')} | ${`${sx}x${sy}x${sz}`.padEnd(24)} | ${r2(volMm3 / 1000).toString().padEnd(12)} | ${r2(massKg)}`
+    const massKg = mat?.density_kg_m3 > 0 && volMm3 ? (volMm3 / 1e9) * mat.density_kg_m3 : null
+    if (massKg==null) totalMassKg=null
+    else if(totalMassKg!=null) totalMassKg += massKg
+    return `BOM[${id}|${cmf.material_id}] | ${String(cmf.role ?? 'PART')} | ${`${sx}x${sy}x${sz}`.padEnd(24)} | ${r2(volMm3 / 1000).toString().padEnd(12)} | ${massKg==null?'UNKNOWN':r2(massKg)}`
   })
   y3 = await drawTextLines(p3, 36, y3, partRows, { size: 7.8, leading: 11, maxLines: 18 })
-  p3.drawText(`Total Estimated Solid Mass: ${r2(totalMassKg)} kg (nominal material densities; verify physical weight on prototype)`, { x: 36, y: y3 - 2, size: 8.5, font: fontBold, color: dark })
+  p3.drawText(totalMassKg==null?'Total mass unknown. Supply material densities for all parts.':`Total Estimated Solid Mass: ${r2(totalMassKg)} kg (nominal material densities; verify physical weight on prototype)`, { x: 36, y: y3 - 2, size: 8.5, font: fontBold, color: dark })
 
   y3 -= 24
   p3.drawText('Materials & CMF Specifications', { x: 36, y: y3, size: 11, font: fontBold, color: accent })

@@ -1,9 +1,9 @@
 import {strict as assert} from 'node:assert'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {createRuntime} from '../dist/image2product-plugin/skills/image2product/scripts/runtime.mjs'
-import {implemented} from '../dist/image2product-plugin/skills/image2product/scripts/native/dispatch.mjs'
-import {closure} from '../dist/image2product-plugin/skills/image2product/scripts/native/dimensions.mjs'
+import {createRuntime} from '../skills/image2product/scripts/runtime.mjs'
+import {implemented} from '../skills/image2product/scripts/native/dispatch.mjs'
+import {closure} from '../skills/image2product/scripts/native/dimensions.mjs'
 
 const env={...process.env,I2P_PYTHON:'no-interpreter-available',I2P_LOCAL_WEB:'0',I2P_OFFLINE:'1'}
 const runtime=await createRuntime({env,probe:true})

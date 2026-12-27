@@ -4,36 +4,20 @@
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
   "type": "module",
   "main": "index.js",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
   "author": "ForeverThinking-Owl",
   "keywords": [
     "dsh",
-    "dsh-plugin",
-    "deepseek",
-    "deepseek-harness",
-    "image-to-3d",
-    "tripo",
-    "3d",
-    "photogrammetry",
-    "threejs",
-    "web-viewer"
+    "agent-skills",
+    "manufacturing",
+    "webgl2"
   ],
   "bugs": {
     "email": "foreverthinking.owl@gmail.com"
   },
-  "files": [
-    "index.js",
-    "skills/image2product/scripts/",
-    "platforms/dsh/index.js",
-    "platforms/dsh/skill/",
-    "cordis.patch.yml",
-    "LICENSE",
-    "README.md",
-    "THIRD-PARTY.txt"
-  ],
   "engines": {
     "dsh": ">=0.2.0 <0.4.0",
-    "node": ">=20"
+    "node": ">=24"
   },
   "dsh": {
     "bundle": {

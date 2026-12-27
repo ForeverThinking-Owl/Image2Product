@@ -110,8 +110,8 @@ export async function observe(head,a){
 
 // A bounded orthographic projection of the actual display triangles, without a browser.
 async function projectImage(tris){
-  const {canvas}=await import('./pdf-deps.mjs')
-  const n=640,surface=canvas().createCanvas(n,n),ctx=surface.getContext('2d')
+  const canvas=await import('@napi-rs/canvas')
+  const n=640,surface=canvas.createCanvas(n,n),ctx=surface.getContext('2d')
   const frame=ctx.createImageData(n,n),depth=new Float64Array(n*n).fill(-Infinity)
   const project=(v,i)=>[.8*v[i]+.6*v[i+1],.24*v[i]-.32*v[i+1]-.916515*v[i+2],.549909*v[i]-.733212*v[i+1]+.4*v[i+2]]
   let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity,budget=80000000

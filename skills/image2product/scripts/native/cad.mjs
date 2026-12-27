@@ -42,7 +42,7 @@ export function panelBodies(ir){
 }
 function panelRequest(input){
   const {members,features=[],contacts=[]}=input
-  check(Array.isArray(members)&&members.length&&members.length<=32&&Array.isArray(features),'INVALID_MEMBERS')
+  check(Array.isArray(members)&&members.length&&members.length<=128&&Array.isArray(features),'INVALID_MEMBERS')
   const parts={}
   for(const p of members){
     check(p.primitive==='cut_box'&&typeof p.id==='string'&&/^[A-Za-z][\w-]{0,63}$/.test(p.id)&&!Object.hasOwn(parts,p.id),'INVALID_MEMBER')
