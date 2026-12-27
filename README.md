@@ -1,39 +1,62 @@
 <h1 align="center">Image2Product</h1>
 
 <p align="center">
-  <strong>From Image to Product</strong><br>
-  从一张图片、一个创意，到真正可以生产的产品。<br>
-  From a photo or an idea to a product you can make.
+  <strong>通用 AI Agent 的工业设计插件</strong><br>
+  An industrial design plugin for your AI agent
 </p>
 
 <p align="center">
-  <a href="#一句话安装">一句话安装</a> · <a href="#install-with-one-prompt">Install with one prompt</a> · <a href="#workspace">三维工作区 / Workspace</a> · <a href="#agent-setup">Agent setup</a> · <a href="LICENSE">MIT</a>
+  <a href="#一句话安装">一句话安装</a> · <a href="#install-with-one-prompt">Quick start in English</a> · <a href="#workspace">三维工作区 / Workspace</a> · <a href="#agent-setup">Agent setup</a> · <a href="LICENSE">MIT</a>
 </p>
 
-**Image2Product 是一款通用 Agent 插件，专注于工业设计。** 从一张照片或一个想法开始，在浏览器里查看可编辑的三维原型，在对话里继续改同一件产品。你确认后才会生成正式版本。
+**发一张照片，或说说你的想法。** 在浏览器里查看三维产品原型，点选一个零件，直接在对话里改尺寸、位置或颜色。
 
-**Image2Product is an industrial design plugin for your AI agent.** Start with a photo or an idea. Inspect an editable 3D prototype in your browser, refine it in conversation, and decide when to save a revision.
+**Start with a photo or an idea.** Open the 3D prototype in your browser, select a part, and tell your agent what to change.
 
-## Workspace
+<table>
+  <thead>
+    <tr>
+      <th width="33%">参考照片 · Photo</th>
+      <th width="33%">三维初稿 · 3D prototype</th>
+      <th width="34%">修改后 · After edits</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><a href="docs/assets/t7-reference.png"><img src="docs/assets/t7-reference.png" alt="桌上的木质五抽柜，深色柜体、圆形拉手孔 / A wooden desktop organizer with five drawers and round finger holes"></a></td>
+      <td><a href="docs/assets/t7-r1.png"><img src="docs/assets/t7-r1.png" alt="高 270 毫米的三维初稿，顶部两个浅木色抽面 / Initial 270 mm tall model with two light wood drawer fronts at the top"></a></td>
+      <td><a href="docs/assets/t7-r4.png"><img src="docs/assets/t7-r4.png" alt="总高降至 240 毫米，左上抽面改成雾蓝色 / Revised 240 mm tall model with a shorter bottom row and a mist-blue upper-left drawer front"></a></td>
+    </tr>
+  </tbody>
+</table>
 
-| 查看原型 · Inspect | 测量尺寸 · Measure | 拆开查看 · Explode |
-| --- | --- | --- |
-| [![蓝色面板与橙色支柱 / Blue panel on orange posts](docs/assets/workspace.png)](docs/assets/workspace.png) | [![整体尺寸 / Overall dimensions](docs/assets/dimensions.png)](docs/assets/dimensions.png) | [![零件拆解视图 / Exploded view](docs/assets/structure.png)](docs/assets/structure.png) |
-
-同一份按尺寸建模的草稿，点击图片查看大图。 · Three views of one draft built from supplied dimensions. Click to enlarge.
+> 把左上角的抽屉换成雾蓝色。柜子从 27 厘米降到 24 厘米，上面两层的尺寸别动。
+>
+> Make the top-left drawer mist blue. Reduce the cabinet height from 27 to 24 cm by shortening only the bottom row.
 
 <details>
-<summary>示例数据与验证范围 · Example details and checks</summary>
+<summary>查看这次设计的修改过程 · See how the design changed</summary>
 
-**R0** · 12 个实体，含顶帽的总尺寸为 **160 × 100 × 41 mm**。本例未使用参考照片。STEP 回读通过，尚未执行工程检查。
+用户想做一个和照片里相似的五抽柜，桌上只剩 36 厘米宽的空位。Agent 把柜宽定为 35 厘米，其他尺寸有一部分来自估算。下表记录同一项目里先后确认的四个版本。
 
-**R0** · 12 solids measuring **160 × 100 × 41 mm** overall, including the top caps. No reference photo was used. STEP readback passed. Engineering checks are pending.
+The organizer had to fit a 36 cm space. The agent chose a width of 35 cm and estimated some dimensions. Each row is a version the user approved in the same project.
+
+| 版本 / Revision | 用户确认的设计 | What changed |
+| --- | --- | --- |
+| R1 | 按照片做出初稿，宽 350、深 220、高 270 毫米。 | The first prototype measured 350 × 220 × 270 mm. |
+| R2 | 右下拉手孔左移 7 毫米，左上抽面改成雾蓝色。 | The lower-right finger hole moved 7 mm left. The top-left drawer front turned mist blue. |
+| R3 | 换个对话，只撤销移孔，保留新颜色。 | In a new chat, the user undid the hole move and kept the color. |
+| R4 | 底层抽面从 124 降至 94 毫米，上两层抽面尺寸不变。 | The bottom drawer fronts went from 124 to 94 mm tall. The upper two rows kept their dimensions. |
+
+两张工作区截图分别自动取景，请以标注尺寸为准。演示使用本地开发版，初稿后用针对该布局的临时脚本计算尺寸。测试者协助重开工作区，并重交了一次选区请求。文字也指定了右下孔。仅靠选区定位、实际滑动、承重和制作均未验证。
+
+The screenshots are framed separately. Use the stated dimensions for scale. This demo used a local development build and a script specific to this layout to calculate dimensions after the first draft. The tester helped reopen the workspace and resubmitted a selection once. The prompt also identified the hole. Selection alone, drawer travel, load capacity and fabrication remain unverified.
+
+[参考照片来源 / Original photo](https://image.wowma.jp/42762113/cabinet/img/mgkyms/m5-mgkyms00021.jpg) · 图中使用的是交给 Agent 的照片区域。原照片不在本项目的 MIT 许可范围内。The first image is the crop supplied to the agent. The original photograph is excluded from this project’s MIT license.
 
 </details>
 
-## 中文
-
-### 一句话安装
+## 一句话安装
 
 把这句话发给你常用的 Agent。
 
@@ -41,15 +64,15 @@
 请按 https://github.com/ForeverThinking-Owl/Image2Product#agent-setup 安装并验证 Image2Product。
 ```
 
-Agent 需要能访问 GitHub、在本机执行命令，并使用 Node.js 24+。首次使用会下载建模依赖。无需全局安装或专业 CAD 软件，MCP 可选。
+Agent 需要能访问 GitHub、在本机执行命令，并使用 Node.js 24+。首次使用会下载建模依赖。无需独立安装包、全局 npm 安装或专业 CAD 软件。MCP 可选。
 
-### 从一张照片开始
+### 试试你的第一件产品
 
-试着上传一张带圆形拉手孔的桌面收纳柜照片，告诉 Agent 你喜欢什么、有哪些限制。
+上传一张照片，告诉 Agent 你想保留什么、有哪些限制。也可以直接描述想法。
 
-> 我喜欢图里深色柜体和浅色抽屉的搭配。书桌上只有 360 毫米宽的空位。先做个放得下的三维草稿，告诉我哪些尺寸是估出来的。
+> 我想做一个图里这样的桌面收纳柜，保留深色柜体和圆形拉手孔。桌上只有 36 厘米宽的空位。先让我看看三维草稿，告诉我哪些尺寸是估出来的。
 
-你的 Agent 负责读图、提出设计方案和解释取舍。Image2Product 在本机构建实体、测量尺寸并保存项目。读图需要 Agent 支持视觉，也可以直接用文字描述想法。
+Agent 负责读图和设计。Image2Product 在本机构建三维实体、核对尺寸并打开浏览器工作区。读图需要 Agent 支持视觉。
 
 ### 大装配与局部修改
 
@@ -59,42 +82,15 @@ Agent 需要能访问 GitHub、在本机执行命令，并使用 Node.js 24+。�
 
 让 Agent 逐项记录照片中需要保留的特征，查看同一草稿的两个整机视角，再根据偏差修改。工作区的参考图面板可切换来源并查看宿主的逐项判断。换图或修改草稿后需要重新复核。没有看图能力时保留未复核状态。外观复核不代表工程验证或生产许可。
 
-### 把孔移回去，绿色留着
+### 选中一处，接着改
 
-同一份草稿可以这样反复修改。
+1. **改位置。** 在工作区点选右下抽屉的拉手孔，核对高亮后提交“把这个孔往左移 7 毫米，其他孔不动”。回到对话，让 Agent 处理这次请求。
+2. **改颜色。** 接着说“把左上抽面改成雾蓝色，保留表面质感”。检查草稿，在工作区一起确认两项修改。
+3. **只撤销其中一项。** 即使换个对话，只要 Agent 还能访问原项目和编辑记录，就可以说“打开上次的收纳柜，把孔移回去，雾蓝色留着”。
 
-1. **选中目标。** 在浏览器的当前设计里点选左上抽屉的拉手孔，在工作区输入“把这个孔向右移 8 毫米”并提交。提交时，插件会把选区和要求一起保存。
-2. **回到对话。** 告诉 Agent “处理刚才的工作区请求”。看过结果后，接着说“把中间那块抽屉面板改成鼠尾草绿”。
-3. **改变主意。** “把刚才移动的孔放回原位，绿色留着。”检查孔位和颜色，再决定是否保存这一版。
+你确认后才会保存新版本。旧版仍可查看和下载。如果同一位置后来又改过，单独撤销可能发生冲突。
 
-<details>
-<summary>哪些修改可以单独撤销？</summary>
-
-目前支持在同一草稿里单独撤销移孔和零件外观修改。若后来又改过同一目标，撤销可能发生冲突。
-
-[三孔板回归测试](tests/check-continuity.mjs) 直接调用插件接口。中孔从 X = 60 mm 移到 55 mm，面板随后改成红色。重新打开草稿并撤销移孔后，中孔回到 60 mm，红色保留。上面的收纳柜对话是使用示例。
-
-</details>
-
-### 确认版本，随时接着改
-
-在工作区预览草稿，选择确认或拒绝。确认后生成正式版本。保存 R2 后，仍可查看 R1，下载当时的文件。
-
-换个对话，只要 Agent 仍能访问本机项目，就可以从这句话开始。
-
-> 打开上次的桌面收纳柜，先告诉我上次改了什么，暂时别动设计。
-
-| 导出 | 用途 |
-| --- | --- |
-| **STEP** | 在工程软件中继续处理实体几何。 |
-| **GLB** | 分享三维形体。外观请以工作区为准。 |
-| **PDF** | 查看这一版的图纸和零件清单，需启用可选文档组件。 |
-
-当前 MVP 聚焦可编辑原型。STEP 回读核对导出的几何。投产前仍需验证材料、工艺、配合与实际使用条件。
-
-## English
-
-### Install with one prompt
+## Install with one prompt
 
 Send this to your agent.
 
@@ -102,15 +98,15 @@ Send this to your agent.
 Install and verify Image2Product using https://github.com/ForeverThinking-Owl/Image2Product#agent-setup
 ```
 
-Your agent needs GitHub access, permission to run local commands, and Node.js 24+. Initial setup downloads the modeling dependency. No global install or CAD application is required. MCP is optional.
+Your agent needs GitHub access, permission to run local commands, and Node.js 24+. The first setup downloads the modeling dependency. No standalone installer, global npm install, or desktop CAD software is required. MCP is optional.
 
-### Start with a photo
+### Design your first product
 
-Try sharing a photo of a desktop organizer with finger holes in the drawers. Tell your agent what caught your eye and where the design needs to fit.
+Attach a photo and describe what matters to you, or start with a description alone.
 
-> I like the light drawer fronts against the dark cabinet. I have 360 mm of space on my desk. Show me a 3D draft that fits, and tell me which dimensions you estimated.
+> Make a desktop organizer like this one. Keep the dark frame and round finger holes. I have 36 cm of space. Show me a 3D draft and tell me which dimensions you estimated.
 
-Your agent interprets the photo, proposes a design, and explains the tradeoffs. Image2Product builds solid geometry, measures it, and saves the project locally. Photos require an agent with vision. You can also start with a description.
+Your agent interprets the image and proposes a design. Image2Product builds the solids locally, checks dimensions, and opens the browser workspace. Photo input requires an agent with vision.
 
 ### Large assemblies and local edits
 
@@ -120,38 +116,38 @@ There is no fixed part-count limit. Input size, mesh size, memory and runtime bu
 
 Ask your agent to record distinctive visible features, inspect two whole views of the same draft and correct observed differences. The reference panel switches sources and shows the host's findings. Changes invalidate the review. Without image access, leave the draft unreviewed. Visual review grants no engineering or production approval.
 
-### Put the hole back. Keep the green.
+### Select a detail and keep editing
 
-Try these edits on the same draft.
+1. **Move a feature.** Select the bottom-right finger hole in the browser. Check the highlight and submit “Move this hole 7 mm left. Leave the others alone.” Ask your agent to apply the workspace request.
+2. **Change the color.** Say “Make the top-left drawer front mist blue and keep its finish.” Review both changes and approve them together in the workspace.
+3. **Undo just one change.** In a new chat with access to the original project and edit history, say “Open my organizer. Put the hole back and keep the blue.”
 
-1. **Pick a detail.** In the current design, select the finger hole on the top-left drawer. Type “Move this hole 8 mm to the right” in the workspace and submit it. This saves the selection with your request.
-2. **Return to chat.** Ask your agent to “Apply my latest workspace request.” Review the result, then say “Make the middle drawer front sage green.”
-3. **Change your mind.** “Put the hole back where it was. Keep the green.” Check both the position and the color before saving the revision.
+Only your approval saves a new revision. Older versions remain available to view and download. Later edits to the same feature can prevent a selective undo.
 
-<details>
-<summary>Which edits can I undo individually?</summary>
+## Workspace
 
-You can undo a hole move or a part appearance change within the same draft. Later edits to the same target can cause a conflict.
+在浏览器中旋转模型、查看尺寸、拆开查看零件。点选图片可以放大。<br>
+Rotate the model, check dimensions, or take the assembly apart in your browser. Click any image to enlarge it.
 
-The [three-hole regression test](tests/check-continuity.mjs) calls the plugin directly. It moves the center hole from X = 60 mm to 55 mm and turns the panel red. After reopening the draft and undoing the move, the hole returns to 60 mm and the panel stays red. The organizer conversation above is an example to try.
+| 查看原型 · Inspect | 测量尺寸 · Measure | 拆开查看 · Explode |
+| --- | --- | --- |
+| [![蓝色面板与橙色支柱 / Blue panel on orange posts](docs/assets/workspace.png)](docs/assets/workspace.png) | [![整体尺寸 / Overall dimensions](docs/assets/dimensions.png)](docs/assets/dimensions.png) | [![零件拆解视图 / Exploded view](docs/assets/structure.png)](docs/assets/structure.png) |
 
-</details>
+这三张图来自另一个按尺寸建模的示例。它包含 12 个实体，整体尺寸为 160 × 100 × 41 毫米。<br>
+These three views show a separate example built from dimensions, with 12 solids measuring 160 × 100 × 41 mm overall.
 
-### Review, save, and come back later
+## 导出 · Export
 
-Accept or reject the draft in the workspace. Only your confirmation creates a revision. Once you save R2, you can still view R1 and download its files.
+| 格式 / Format | 用途 | Use |
+| --- | --- | --- |
+| **STEP** | 在工程软件中继续处理实体几何。 | Continue working with the solids in engineering software. |
+| **GLB** | 分享三维形体。外观以工作区为准。 | Share the 3D shape. Check the workspace for the intended appearance. |
+| **PDF** | 查看图纸和零件清单，需可选文档组件。 | Review drawings and a parts list. Requires the optional document components. |
 
-In a new chat with access to the same local project, try this.
+**From Image to Product** · 从一张图片、一个创意，到真正可以生产的产品。
 
-> Open the desktop organizer I worked on last time. Tell me what changed and leave the design as it is for now.
-
-| Export | Use |
-| --- | --- |
-| **STEP** | Continue working with the solid geometry in engineering software. |
-| **GLB** | Share the 3D shape. Check the workspace for the intended appearance. |
-| **PDF** | Review drawings and a parts list for a specific revision. Requires the optional document components. |
-
-The MVP focuses on editable prototypes. STEP readback checks the exported geometry. Manufacturing still requires validation of materials, processes, fit, and operating conditions.
+当前版本聚焦可编辑原型。投产前仍需验证材料、工艺、配合和实际使用条件。<br>
+The current release focuses on editable prototypes. Before manufacturing, verify materials, processes, fit, and operating conditions.
 
 ## Agent setup
 
