@@ -16,14 +16,41 @@
 
 ## Workspace
 
+### 同一个柜子，四次确认 · One cabinet, four revisions
+
+| R1 · 首次确认 / First revision | R4 · 降低 30 mm / 30 mm shorter |
+| :--- | :--- |
+| [![R1 五抽柜，左上浅木色，底层较高 / R1 with a natural wood upper-left drawer and tall bottom row](docs/assets/t7-r1.png)](docs/assets/t7-r1.png) | [![R4 左上改雾蓝，底层压低 / R4 with a mist-blue drawer and a shorter bottom row](docs/assets/t7-r4.png)](docs/assets/t7-r4.png) |
+| 350 × 220 × **270** mm | 350 × 220 × **240** mm |
+
+从一张照片做出五抽柜，移孔、改色。换个对话，只把右下拉手孔移回原位，保留左上抽面的雾蓝色。最后把柜子降低 30 mm，上面两层抽面尺寸不变。
+
+Starting from a photo, we moved a finger hole and changed one drawer’s color. In a new chat, we asked the agent to undo just the hole move and keep the mist-blue finish. Finally, we shortened the cabinet by 30 mm without resizing the top two rows of drawer fronts.
+
+<details>
+<summary>四个版本与验证范围 · Revision history and limits</summary>
+
+| 版本 | 工作区记录 | Workspace history |
+| --- | --- | --- |
+| R1 | 360 mm 空位，柜宽取 350 mm。部分尺寸由 Agent 估算。 | The cabinet is 350 mm wide for a 360 mm space. Some dimensions were estimated. |
+| R2 | 右下孔左移 7 mm，左上抽面改雾蓝，一起确认。 | The lower-right hole moved 7 mm left. The upper-left front turned mist blue. Both edits were saved together. |
+| R3 | 新会话只撤销移孔，保留后来改的颜色。 | A new session undid just the hole move and kept the later color change. |
+| R4 | 底层抽面从 124 降至 94 mm，柜宽、板厚和五个孔径不变。 | The bottom fronts went from 124 to 94 mm. Width, board thickness and all five hole diameters stayed the same. |
+
+两张工作区截图分别自动取景，请以标注尺寸为准。测试使用本地开发版，初稿后用脚本复核尺寸。测试者协助重开工作区，重新提交过一次选区请求，文字也指定了右下孔。仅靠选区定位、抽屉实际滑动、承重和制作均未验证。
+
+Each screenshot was framed separately. Use the dimensions for scale. This test used a local development build and a script to check dimensions after the first draft. The tester helped reopen the workspace and resubmitted a selection once. The prompt also identified the lower-right hole. Selection alone, drawer travel, load capacity and fabrication remain unverified.
+
+</details>
+
+<details>
+<summary>查看、测量与拆解 · Inspect, measure and explode</summary>
+
 | 查看原型 · Inspect | 测量尺寸 · Measure | 拆开查看 · Explode |
 | --- | --- | --- |
 | [![蓝色面板与橙色支柱 / Blue panel on orange posts](docs/assets/workspace.png)](docs/assets/workspace.png) | [![整体尺寸 / Overall dimensions](docs/assets/dimensions.png)](docs/assets/dimensions.png) | [![零件拆解视图 / Exploded view](docs/assets/structure.png)](docs/assets/structure.png) |
 
 同一份按尺寸建模的草稿，点击图片查看大图。 · Three views of one draft built from supplied dimensions. Click to enlarge.
-
-<details>
-<summary>示例数据与验证范围 · Example details and checks</summary>
 
 **R0** · 12 个实体，含顶帽的总尺寸为 **160 × 100 × 41 mm**。本例未使用参考照片。STEP 回读通过，尚未执行工程检查。
 
@@ -51,20 +78,21 @@ Agent 需要能访问 GitHub、在本机执行命令，并使用 Node.js 24+。�
 
 你的 Agent 负责读图、提出设计方案和解释取舍。Image2Product 在本机构建实体、测量尺寸并保存项目。读图需要 Agent 支持视觉，也可以直接用文字描述想法。
 
-### 把孔移回去，绿色留着
+### 把孔移回去，雾蓝色留着
 
-同一份草稿可以这样反复修改。
+等第一版确认后，可以这样接着改。
 
-1. **选中目标。** 在浏览器的当前设计里点选左上抽屉的拉手孔，在工作区输入“把这个孔向右移 8 毫米”并提交。提交时，插件会把选区和要求一起保存。
-2. **回到对话。** 告诉 Agent “处理刚才的工作区请求”。看过结果后，接着说“把中间那块抽屉面板改成鼠尾草绿”。
-3. **改变主意。** “把刚才移动的孔放回原位，绿色留着。”检查孔位和颜色，再决定是否保存这一版。
+1. **选中细节。** 在工作区点选右下抽屉的拉手孔。核对高亮位置，输入“把这个孔向左移 7 毫米，其他孔不要动”，提交请求。
+2. **合并两次修改。** 回到对话，让 Agent 处理工作区请求。看过草稿后说“把左上抽屉面板改成雾蓝色，保留原来的表面质感”。一起确认两项修改。
+3. **换个对话。** “打开上次的收纳柜。把挪过的孔放回原位，后来改的颜色保留。”预览后确认。
+4. **适应新的空间。** “把总高降低 30 毫米，从最底层让出空间。上面两层抽面尺寸、柜宽、板厚、孔径和配色保持不变。”
 
 <details>
 <summary>哪些修改可以单独撤销？</summary>
 
-目前支持在同一草稿里单独撤销移孔和零件外观修改。若后来又改过同一目标，撤销可能发生冲突。
+可按操作撤销移孔或外观修改。需要能访问原项目和编辑记录。若后来又修改过同一目标，撤销可能发生冲突。
 
-[三孔板回归测试](tests/check-continuity.mjs) 直接调用插件接口。中孔从 X = 60 mm 移到 55 mm，面板随后改成红色。重新打开草稿并撤销移孔后，中孔回到 60 mm，红色保留。上面的收纳柜对话是使用示例。
+[三孔板回归测试](tests/check-continuity.mjs) 直接调用插件接口。中孔从 X = 60 mm 移到 55 mm，面板随后改成红色。重新打开草稿并撤销移孔后，中孔回到 60 mm，红色保留。上方对话为五抽柜实测过程的简写。
 
 </details>
 
@@ -104,20 +132,21 @@ Try sharing a photo of a desktop organizer with finger holes in the drawers. Tel
 
 Your agent interprets the photo, proposes a design, and explains the tradeoffs. Image2Product builds solid geometry, measures it, and saves the project locally. Photos require an agent with vision. You can also start with a description.
 
-### Put the hole back. Keep the green.
+### Put the hole back and keep the blue
 
-Try these edits on the same draft.
+After saving the first revision, try this sequence.
 
-1. **Pick a detail.** In the current design, select the finger hole on the top-left drawer. Type “Move this hole 8 mm to the right” in the workspace and submit it. This saves the selection with your request.
-2. **Return to chat.** Ask your agent to “Apply my latest workspace request.” Review the result, then say “Make the middle drawer front sage green.”
-3. **Change your mind.** “Put the hole back where it was. Keep the green.” Check both the position and the color before saving the revision.
+1. **Pick a detail.** Select the lower-right finger hole in the workspace. Check the highlight and submit “Move this hole 7 mm to the left. Leave the other holes alone.”
+2. **Save two edits together.** Ask your agent to apply the workspace request. Review the draft, then say “Make the upper-left drawer front mist blue and keep its finish.” Confirm both edits together.
+3. **Start a new chat.** “Open my organizer. Restore the hole I moved and keep the color change I made afterward.” Review and confirm.
+4. **Reduce the height.** “Take 30 mm off the bottom row. Keep the top two rows of drawer fronts, cabinet width, board thickness, hole diameters and colors unchanged.”
 
 <details>
 <summary>Which edits can I undo individually?</summary>
 
-You can undo a hole move or a part appearance change within the same draft. Later edits to the same target can cause a conflict.
+You can undo an individual hole move or appearance edit when the original project and edit history are available. Later edits to the same target can cause a conflict.
 
-The [three-hole regression test](tests/check-continuity.mjs) calls the plugin directly. It moves the center hole from X = 60 mm to 55 mm and turns the panel red. After reopening the draft and undoing the move, the hole returns to 60 mm and the panel stays red. The organizer conversation above is an example to try.
+The [three-hole regression test](tests/check-continuity.mjs) calls the plugin directly. It moves the center hole from X = 60 mm to 55 mm and turns the panel red. After reopening the draft and undoing the move, the hole returns to 60 mm and the panel stays red. The prompts above condense the cabinet test into a sequence to try.
 
 </details>
 
