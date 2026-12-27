@@ -15,22 +15,22 @@
     "image-to-3d"
   ],
   "bin": {
-    "i2p": "packages/ai-native/cli.mjs"
+    "i2p": "src/cli.mjs"
   },
   "pi": {
     "extensions": [
-      "./platforms/pi/index.mjs"
+      "./src/agent/pi.mjs"
     ],
     "skills": [
       "./skills"
     ]
   },
   "scripts": {
-    "test": "node scripts/version.mjs && node scripts/check-agent.mjs && node --test scripts/parametric.test.mjs && node scripts/check-continuity.mjs",
-    "test:release": "node scripts/check-agent.mjs --pdf && node scripts/check-release.mjs && node scripts/check-continuity.mjs --pdf",
-    "check:manufacturing": "node scripts/check-manufacturing-m1.mjs",
-    "check:solids": "node scripts/check-solids.mjs",
-    "check:pdf": "node scripts/check-pdf.mjs",
+    "test": "node scripts/version.mjs && node tests/check-agent.mjs && node --test tests/parametric.test.mjs && node tests/check-continuity.mjs && node tests/check-assembly.mjs",
+    "test:release": "node tests/check-agent.mjs --pdf && node tests/check-release.mjs && node tests/check-continuity.mjs --pdf",
+    "check:manufacturing": "node tests/check-manufacturing-m1.mjs",
+    "check:solids": "node tests/check-solids.mjs",
+    "check:pdf": "node tests/check-pdf.mjs",
     "version:check": "node scripts/version.mjs",
     "version:set": "node scripts/version.mjs --set"
   },

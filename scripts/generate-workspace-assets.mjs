@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { createCanvas } from '@napi-rs/canvas'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const OUT_DIR = join(__dirname, '..', 'packages', 'ai-native', 'workspace-assets')
+const OUT_DIR = join(__dirname, '..', 'src', 'workspace', 'assets')
 mkdirSync(OUT_DIR, { recursive: true })
 
 // Deterministic value noise for seamless 2D tiling

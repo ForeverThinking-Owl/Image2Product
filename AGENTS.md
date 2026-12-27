@@ -16,13 +16,13 @@ Follow [What to commit](README.md#what-to-commit). Stage explicit paths for one 
 
 ## Engineering verification
 
-Preserve existing methods, revision safeguards, the WebGL 2 workspace, verified PDF delivery and offline execution after local dependency setup. Do not expand industries, grant production approval or publish automatically.
+Preserve existing methods, revision safeguards, the WebGL 2 workspace, verified PDF delivery and offline execution after local dependency setup. Keep the scope of supported processes explicit, grant production approval or publish automatically.
 
 Before distribution, record the candidate identity, offline checks, frozen-case replay and one independent host run. Report untested items separately. A correct warning can pass a reporting check while the underlying design still fails. Never infer production readiness from file integrity or local measurements.
 
 ## Engineering rules
 
-Read the [execution checklist](README.md#execution-checklist), `VERSION`, `RELEASE.json` and the [shared Skill](skills/image2product/SKILL.md) before modifying the project. Resolve integration defects with focused module verification. Keep the README, user-facing workspace and public website available in English and Simplified Chinese. Use English for code, comments, technical guidance and agent instructions. Keep localized input vocabulary in the workspace or website layer. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
+Read the [execution checklist](README.md#execution-checklist), `package.json` and the [shared Skill](skills/image2product/SKILL.md) before modifying the project. Resolve integration defects with focused module verification. Keep the README, user-facing workspace and public website available in English and Simplified Chinese. Use English for code, comments, technical guidance and agent instructions. Keep localized input vocabulary in the workspace or website layer. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
 
 ## Responsibilities across hosts
 
@@ -41,9 +41,9 @@ The five participants have distinct responsibilities. Select only those needed f
 - For image-led desktop work only the host agent interprets the attachment. Preserve source and subject IDs and the new product acceptance brief. The host designs the hidden construction. Do not invoke another recognition route. Assess new function and engineering evidence separately from visual resemblance.
 - Exactly three delivery channels: Web appearance, 3D-print prototype and engineering documents. Digital checks do not constitute production release.
 
-## Industry engineering review
+## Manufacturing evidence
 
-Use one set of rules for each manufacturing industry. Never register a new product, add a named layout, ask the user to supply a product template or infer construction from a name. The host proposes parts and interfaces from the brief, observations and existing components. Keep observed facts, hypotheses, engineering data and test results distinct. Preserve the source of every limit. Ask only for missing decisions that materially affect the design.
+Choose checks from the supplied geometry, process ID, material data and load cases. Product titles and conversational language have no effect on construction or engineering. Keep one declarative input. Retire obsolete routes without wrappers.
 
 Identify the part, material, process, load case, interface, method, units and applicability of each check. Separate unknown inputs, design suggestions and measured failures. A passing study applies only to the exact inputs it evaluated. Inspect the complete report and identify missing checks before describing the scope of acceptance.
 
@@ -55,10 +55,10 @@ Keep product discovery read-only. Separate declared host capabilities, provider 
 - Use the host multimodal model (or actual user observations) for recognition, semantic parts, and reliable pixel annotations. Do not introduce a required local detector, duplicate vision model, or OpenCV dependency. For cabinet reference fitting, provide annotation_context with original raster identity and limitations where supported; omit uncertain landmarks rather than fabricating coordinates. Numerical rectification checks are not visual recognition or measurement accuracy.
 - Recompute only unconfirmed generated-shape suggestions when the anchor changes. Retain independent user, source and previous reviewed values unless explicitly edited. The parameter form requires stale suggestions to be refreshed or consciously kept before export.
 
-## Implementation language and migration
+## Implementation
 - Use Node.js and local, bounded native or WebAssembly modules. Installation, runtime, tests, drawing and release must be independent of Python and CadQuery. Use the previous engine only in an isolated baseline checkout to collect comparisons.
 - Share typed operations across CLI, MCP, native hosts and the workspace. Load heavy workers lazily. Never execute host-generated source files or fall back to the previous engine on error.
-- Retain the prior implementation until parity is established. Keep reproducible checks in scripts. Store private projects, fixtures, test outputs and logs outside the repository.
+- Keep reproducible checks in `tests/` and maintenance tasks in `scripts/`. Keep all private inputs and generated outputs outside this checkout.
 
 ## Mathematics and parameter acquisition
 - Classify knowledge separately as theorem, mathematical formula, mathematical constant, exact conversion, empirical formula, engineering model, numerical algorithm, heuristic or numerical tolerance. Do not relabel empirical fits or software thresholds as universal laws. Record empirical evidence, calibration range and uncertainty.
@@ -85,15 +85,15 @@ Keep product discovery read-only. Separate declared host capabilities, provider 
 ## Repository maintenance
 
 - Maintain setup and verification in README, engineering rules here and operating examples in the shared Skill.
-- The runtime in `packages/ai-native` owns tool dispatch, candidate state, construction, local edits, checks, review and delivery. The local methods and workers in `skills/image2product/scripts` supply deterministic calculations and geometric operations. Keep one authoritative edit and approval path. Check historical receipts and public method callers before removing a worker.
-- CLI JSON, optional MCP and native host adapters share one tool registry. DSH reads the shared Skill in place. Verify the schema and Skill together. Keep host-specific glue under platforms/ and preserve host-managed configuration.
-- Keep current product source, resources, current documentation and deterministic checks in Git. Keep obsolete experiments and private test runs outside the checkout. Preserve the previous store markers and read-only historical access.
+- `src/cli.mjs` and `src/agent/` connect CLI, MCP, DSH and Pi to one tool registry. DSH reads the shared Skill in place. Verify the schema and Skill together.
+- `src/design/` owns the declaration, edits, approval state and immutable project history. `src/engineering/` owns local calculations, data, CAD, inspection and workers. `src/workspace/` and `src/delivery/` expose the interactive review and pinned artifacts. Never execute input as source.
+- Keep one current project format. Reject unknown storage markers. Do not migrate, overwrite or remove previous user stores. Test new R1/R2 sessions, stale edits, approval guards and digest-checked downloads in isolation.
 - Keep version metadata synchronized with `node scripts/version.mjs`. Record actual verification scope and limitations. Publishing and deploying require separate authorization.
 
 ### Review safeguards
 
-- Never load Base64 blobs, HDRI/IBL assets, large float arrays, binary artifacts, generated deliverables, or full large catalogs (`native/catalog.json`) into model context. Use git file lists, metadata scripts, symbol searches, and targeted line reads.
-- Keep panel furniture as a test object rather than an industry boundary, stay within `CREATION -> PROTOTYPE` (do not expand into a full production control system), and preserve offline engineering and single-PDF delivery.
+- Never load Base64 blobs, HDRI/IBL assets, large float arrays, binary artifacts, generated deliverables, or full large catalogs (`src/engineering/data/catalog.json`) into model context. Use git file lists, metadata scripts, symbol searches, and targeted line reads.
+- Keep the scope from creation through verified prototypes. Preserve offline engineering, explicit assembly checks and revision-bound PDF delivery.
 - Keep `Image2Product-Cloud` and release repositories separate. Record verification results with their scope. Preserve user work and avoid destructive cleanup of the checkout.
 
 ### Radical simplification principle

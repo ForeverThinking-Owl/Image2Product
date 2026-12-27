@@ -7,9 +7,7 @@ import {parseArgs} from 'node:util'
 const root=fileURLToPath(new URL('../',import.meta.url))
 const {values:{set}}=parseArgs({options:{set:{type:'string'}}})
 const read=file=>fs.readFile(file,'utf8')
-const version=(await read(path.join(root,'VERSION'))).trim()
-const {calculations}=JSON.parse(await read(path.join(root,'RELEASE.json')))
-if(calculations.format!=='i2p-local-evidence/1' || calculations.mode!=='local')throw Error('Invalid evidence contract')
+const {version}=JSON.parse(await read(path.join(root,'package.json')))
 function parts(value) {
   if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?$/.test(value))throw Error('Invalid release version')
   const [base,tag]=value.split('-')
@@ -30,12 +28,8 @@ async function plan(name,pattern,old=version,next=set) {
   if(!match||match[2]!==old)throw Error(name+' does not match '+old)
   changes.set(file,{original,text:text.replace(pattern,(_,prefix)=>prefix+(next??old))})
 }
-await plan('VERSION',/^()(\S+)/)
-for(const file of ['package.json','RELEASE.json','plugin.json','.claude-plugin/plugin.json','qwen-extension.json','.codex-plugin/plugin.json',
-  'platforms/dsh/package.json'])await plan(file,/("version":\s*")([^"]+)/)
-const channel=v=>v.split('-')[1]?.split('.')[0]??'stable'
-await plan('RELEASE.json',/("channel":\s*")([^"]+)/,channel(version),channel(set??version))
-await plan('skills/image2product/scripts/runtime.mjs',/(export const pluginVersion=')([^']+)/)
+for(const file of ['package.json','plugin.json','.claude-plugin/plugin.json','qwen-extension.json','.codex-plugin/plugin.json',
+  'src/agent/dsh/package.json'])await plan(file,/("version":\s*")([^"]+)/)
 await plan('package-lock.json',/("version":\s*")([^"]+)/)
 await plan('package-lock.json',/(""\s*:\s*\{[^}]*?"version":\s*")([^"]+)/)
 if(set){
@@ -50,4 +44,4 @@ if(set){
     throw error
   }
 }
-console.log(JSON.stringify({version:set??version,checked:changes.size,calculations}))
+console.log(JSON.stringify({version:set??version,checked:changes.size}))

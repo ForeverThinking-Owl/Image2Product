@@ -1,0 +1,3380 @@
+{
+  "schema": {
+    "assembly.motion": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "origin_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "size_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              }
+            }
+          }
+        },
+        "joints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "part_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "from_entry_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "to_entry_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "from_direction": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "to_direction": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "pin_diameter_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "pin_length_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "from_embed_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "from_bore_diameter_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "to_bore_diameter_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "from_depth_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "to_depth_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "gap_limits_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "from_clearance_limits_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "to_clearance_limits_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "max_entry_offset_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "max_axis_sine_squared": {
+                "type": "string"
+              },
+              "min_embed_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "min_axial_clearance_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "min_bottom_web_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "min_edge_web_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "min_between_holes_mm": {
+                "type": "string",
+                "unit": "mm"
+              }
+            }
+          }
+        },
+        "anchor_part_id": {
+          "type": "string"
+        },
+        "initial_translations_mm": {
+          "type": "object",
+          "properties": {
+            "A": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "B": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "unit": "mm"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "part_id": {
+                "type": "string"
+              },
+              "end_translation_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              }
+            }
+          }
+        },
+        "tool_access": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "checkpoint": {
+                "type": "string"
+              },
+              "part_id": {
+                "type": "string"
+              },
+              "face_axis": {
+                "type": "string"
+              },
+              "face_side": {
+                "type": "string"
+              },
+              "target_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "envelope_size_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "approach_mm": {
+                "type": "string",
+                "unit": "mm"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "parts",
+        "joints",
+        "anchor_part_id",
+        "initial_translations_mm",
+        "steps",
+        "tool_access"
+      ],
+      "additionalProperties": false
+    },
+    "assembly.pose": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "origin_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "size_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              }
+            }
+          }
+        },
+        "joints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "part_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "from_entry_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "to_entry_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "from_direction": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "to_direction": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "pin_diameter_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "pin_length_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "from_embed_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "from_bore_diameter_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "to_bore_diameter_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "from_depth_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "to_depth_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "gap_limits_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "from_clearance_limits_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "to_clearance_limits_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "max_entry_offset_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "max_axis_sine_squared": {
+                "type": "string"
+              },
+              "min_embed_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "min_axial_clearance_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "min_bottom_web_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "min_edge_web_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "min_between_holes_mm": {
+                "type": "string",
+                "unit": "mm"
+              }
+            }
+          }
+        },
+        "anchor_part_id": {
+          "type": "string"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "poses": {
+                "type": "object",
+                "properties": {
+                  "A": {
+                    "type": "object",
+                    "properties": {
+                      "quaternion_wxyz": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "translation_mm": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "unit": "mm"
+                      }
+                    }
+                  },
+                  "B": {
+                    "type": "object",
+                    "properties": {
+                      "quaternion_wxyz": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "translation_mm": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "unit": "mm"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "parts",
+        "joints",
+        "anchor_part_id",
+        "candidates"
+      ],
+      "additionalProperties": false
+    },
+    "cad.panel": {
+      "type": "object",
+      "properties": {
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "origin_mm": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "unit": "mm"
+              },
+              "size_mm": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "unit": "mm"
+              },
+              "color": {
+                "type": "string"
+              },
+              "explode_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "unit": "mm"
+              },
+              "primitive": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "rotation_deg": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "unit": "deg"
+        },
+        "contacts": {
+          "type": "array",
+          "items": {}
+        },
+        "features": {
+          "type": "array",
+          "items": {}
+        },
+        "projection": {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            },
+            "marginLeft": {
+              "type": "number"
+            },
+            "marginTop": {
+              "type": "number"
+            },
+            "strokeColor": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "members",
+        "rotation_deg",
+        "contacts",
+        "features",
+        "projection"
+      ],
+      "additionalProperties": false
+    },
+    "cad.profile": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "object",
+          "properties": {
+            "A": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "size_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "unit": "mm"
+                },
+                "origin_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "unit": "mm"
+                },
+                "axes": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "profile": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "B": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "size_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "unit": "mm"
+                },
+                "origin_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "unit": "mm"
+                },
+                "axes": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "profile": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "connections": {
+          "type": "object",
+          "properties": {}
+        },
+        "motions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "steps": {
+                "type": "number"
+              },
+              "delta_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "unit": "mm"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "parts",
+        "connections",
+        "motions"
+      ],
+      "additionalProperties": false
+    },
+    "engineering.beam_sizing_ratios": {
+      "type": "object",
+      "properties": {
+        "deflection_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-100,
+          "maximum": 1e+100
+        },
+        "limit_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-100,
+          "maximum": 1e+100
+        }
+      },
+      "required": [
+        "deflection_mm",
+        "limit_mm"
+      ],
+      "additionalProperties": false
+    },
+    "engineering.floor_equilibrium": {
+      "type": "object",
+      "properties": {
+        "bodies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "mass_kg": {
+                "type": "string",
+                "unit": "kg"
+              },
+              "center_of_mass_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              }
+            }
+          }
+        },
+        "gravity_m_s2": {
+          "type": "string",
+          "unit": "m/s²"
+        },
+        "min_tipping_margin_mm": {
+          "type": "string",
+          "unit": "mm"
+        },
+        "supports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "part_id": {
+                "type": "string"
+              },
+              "point_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              }
+            }
+          }
+        },
+        "load_cases": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "point_loads": {
+                    "type": "array",
+                    "items": {}
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "point_loads": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "part_id": {
+                          "type": "string"
+                        },
+                        "point_mm": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "unit": "mm"
+                        },
+                        "force_N": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "unit": "N"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "friction_coefficient": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "bodies",
+        "friction_coefficient",
+        "gravity_m_s2",
+        "load_cases",
+        "min_tipping_margin_mm",
+        "supports"
+      ],
+      "additionalProperties": false
+    },
+    "engineering.interface_envelope": {
+      "type": "object",
+      "properties": {
+        "first": {
+          "type": "object",
+          "properties": {
+            "nominal_mm": {
+              "type": "number",
+              "unit": "mm"
+            },
+            "plus_minus_mm": {
+              "type": "number",
+              "unit": "mm"
+            }
+          }
+        },
+        "second": {
+          "type": "object",
+          "properties": {
+            "nominal_mm": {
+              "type": "number",
+              "unit": "mm"
+            },
+            "plus_minus_mm": {
+              "type": "number",
+              "unit": "mm"
+            }
+          }
+        },
+        "limits_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "unit": "mm"
+        },
+        "forces_N": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "unit": "N",
+          "minItems": 0,
+          "maxItems": 64
+        },
+        "capacity_N": {
+          "type": "number",
+          "unit": "N"
+        }
+      },
+      "required": [
+        "capacity_N",
+        "first",
+        "forces_N",
+        "limits_mm",
+        "second"
+      ],
+      "additionalProperties": false
+    },
+    "engineering.shelf_beam": {
+      "type": "object",
+      "properties": {
+        "span_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        },
+        "depth_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        },
+        "thickness_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        },
+        "total_load_N": {
+          "type": "number",
+          "unit": "N",
+          "minimum": 0
+        },
+        "elastic_modulus_MPa": {
+          "type": "number",
+          "unit": "MPa",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "depth_mm",
+        "elastic_modulus_MPa",
+        "span_mm",
+        "thickness_mm",
+        "total_load_N"
+      ],
+      "additionalProperties": false
+    },
+    "geometry.box_motion": {
+      "type": "object",
+      "properties": {
+        "boxes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "origin_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "unit": "mm"
+              },
+              "size_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "unit": "mm"
+              }
+            }
+          },
+          "minItems": 2,
+          "maxItems": 16
+        },
+        "motion": {
+          "type": "object",
+          "properties": {
+            "axis": {
+              "type": "string"
+            },
+            "travel_mm": {
+              "type": "number",
+              "unit": "mm"
+            }
+          }
+        }
+      },
+      "required": [
+        "boxes",
+        "motion"
+      ],
+      "additionalProperties": false
+    },
+    "geometry.centered_row": {
+      "type": "object",
+      "properties": {
+        "span_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "pitch_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        }
+      },
+      "required": [
+        "count",
+        "pitch_mm",
+        "span_mm"
+      ],
+      "additionalProperties": false
+    },
+    "geometry.contact_graph": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minItems": 0,
+          "maxItems": 2016
+        }
+      },
+      "required": [
+        "edges",
+        "nodes"
+      ],
+      "additionalProperties": false
+    },
+    "geometry.even_openings": {
+      "type": "object",
+      "properties": {
+        "span_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        },
+        "thickness_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        },
+        "divider_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        }
+      },
+      "required": [
+        "divider_count",
+        "span_mm",
+        "thickness_mm"
+      ],
+      "additionalProperties": false
+    },
+    "geometry.face_contacts": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "origin_mm": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "unit": "mm"
+              },
+              "size_mm": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "z": {
+                    "type": "number"
+                  }
+                },
+                "unit": "mm"
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "parts"
+      ],
+      "additionalProperties": false
+    },
+    "geometry.member_layout": {
+      "type": "object",
+      "properties": {
+        "definition": {
+          "type": "object",
+          "properties": {
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "relative_to": {
+                    "type": "string"
+                  },
+                  "align": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "offset": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "size": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "arcs": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "clearances": {
+              "type": "array",
+              "items": {}
+            }
+          }
+        },
+        "values_mm": {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number"
+            },
+            "depth": {
+              "type": "number"
+            },
+            "half": {
+              "type": "number"
+            }
+          },
+          "unit": "mm"
+        }
+      },
+      "required": [
+        "definition",
+        "values_mm"
+      ],
+      "additionalProperties": false
+    },
+    "geometry.rounded_sweep": {
+      "type": "object",
+      "properties": {
+        "x_mm": {
+          "type": "number",
+          "unit": "mm"
+        },
+        "y_mm": {
+          "type": "number",
+          "unit": "mm"
+        },
+        "radius_mm": {
+          "type": "number",
+          "unit": "mm"
+        },
+        "end_deg": {
+          "type": "number",
+          "unit": "deg",
+          "minimum": 0,
+          "maximum": 90
+        }
+      },
+      "required": [
+        "end_deg",
+        "radius_mm",
+        "x_mm",
+        "y_mm"
+      ],
+      "additionalProperties": false
+    },
+    "geometry.sweep_matrix": {
+      "type": "object",
+      "properties": {
+        "mover": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "offsets": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "obstacles": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "workspace": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "required": [
+        "mover",
+        "obstacles",
+        "offsets",
+        "workspace"
+      ],
+      "additionalProperties": false
+    },
+    "manufacturing.layered_assembly": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "type": "array",
+          "items": {},
+          "minItems": 0,
+          "maxItems": 63
+        },
+        "sections": {
+          "type": "object",
+          "properties": {
+            "P": {
+              "type": "object",
+              "properties": {
+                "core_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "unit": "mm"
+                },
+                "build": {
+                  "type": "string"
+                },
+                "thicknesses_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "unit": "mm"
+                }
+              }
+            }
+          }
+        },
+        "instances": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "component": {
+                "type": "string"
+              },
+              "relative_to": {
+                "type": "string"
+              },
+              "align": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "offset_mm": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "unit": "mm"
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 32
+        }
+      },
+      "required": [
+        "base",
+        "instances",
+        "sections"
+      ],
+      "additionalProperties": false
+    },
+    "manufacturing.nesting_optimize": {
+      "type": "object",
+      "properties": {
+        "stock_options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stock_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "stock": {
+                "type": "object",
+                "properties": {
+                  "material_id": {
+                    "type": "string"
+                  },
+                  "thickness_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "u_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "v_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "kerf_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "trim_mm": {
+                    "type": "object",
+                    "properties": {
+                      "uMin": {
+                        "type": "number"
+                      },
+                      "uMax": {
+                        "type": "number"
+                      },
+                      "vMin": {
+                        "type": "number"
+                      },
+                      "vMax": {
+                        "type": "number"
+                      }
+                    },
+                    "unit": "mm"
+                  },
+                  "max_sheets": {
+                    "type": "number"
+                  }
+                }
+              },
+              "grain_axis": {
+                "type": "string"
+              },
+              "available_sheets": {
+                "type": "number"
+              },
+              "cost_per_sheet": {
+                "type": "string"
+              },
+              "minimum_remnant_mm": {
+                "type": "object",
+                "properties": {
+                  "u_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "v_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  }
+                },
+                "unit": "mm"
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 12
+        },
+        "pieces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "material_id": {
+                "type": "string"
+              },
+              "thickness_mm": {
+                "type": "number",
+                "unit": "mm"
+              },
+              "u_mm": {
+                "type": "number",
+                "unit": "mm"
+              },
+              "v_mm": {
+                "type": "number",
+                "unit": "mm"
+              },
+              "allow_rotate": {
+                "type": "boolean"
+              },
+              "grain_axis": {
+                "type": "string"
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "currency_code": {
+          "type": "string"
+        },
+        "max_search_evaluations": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "cost_objective": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "max_search_evaluations",
+        "pieces",
+        "stock_options"
+      ],
+      "additionalProperties": false
+    },
+    "manufacturing.nesting_verify": {
+      "type": "object",
+      "properties": {
+        "stock_options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stock_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "stock": {
+                "type": "object",
+                "properties": {
+                  "material_id": {
+                    "type": "string"
+                  },
+                  "thickness_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "u_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "v_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "kerf_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "trim_mm": {
+                    "type": "object",
+                    "properties": {
+                      "uMin": {
+                        "type": "number"
+                      },
+                      "uMax": {
+                        "type": "number"
+                      },
+                      "vMin": {
+                        "type": "number"
+                      },
+                      "vMax": {
+                        "type": "number"
+                      }
+                    },
+                    "unit": "mm"
+                  },
+                  "max_sheets": {
+                    "type": "number"
+                  }
+                }
+              },
+              "grain_axis": {
+                "type": "string"
+              },
+              "available_sheets": {
+                "type": "number"
+              },
+              "cost_per_sheet": {
+                "type": "string"
+              },
+              "minimum_remnant_mm": {
+                "type": "object",
+                "properties": {
+                  "u_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "v_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  }
+                },
+                "unit": "mm"
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 12
+        },
+        "pieces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "material_id": {
+                "type": "string"
+              },
+              "thickness_mm": {
+                "type": "number",
+                "unit": "mm"
+              },
+              "u_mm": {
+                "type": "number",
+                "unit": "mm"
+              },
+              "v_mm": {
+                "type": "number",
+                "unit": "mm"
+              },
+              "allow_rotate": {
+                "type": "boolean"
+              },
+              "grain_axis": {
+                "type": "string"
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "currency_code": {
+          "type": "string"
+        },
+        "sheets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sheet_id": {
+                "type": "number"
+              },
+              "stock_id": {
+                "type": "string"
+              },
+              "tree": {
+                "type": "object",
+                "properties": {
+                  "axis": {
+                    "type": "string"
+                  },
+                  "children": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "axis": {
+                              "type": "string"
+                            },
+                            "children": {
+                              "type": "array",
+                              "items": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "h": {
+                                        "type": "number"
+                                      },
+                                      "kind": {
+                                        "type": "string"
+                                      },
+                                      "piece_id": {
+                                        "type": "string"
+                                      },
+                                      "rotated": {
+                                        "type": "boolean"
+                                      },
+                                      "w": {
+                                        "type": "number"
+                                      },
+                                      "x": {
+                                        "type": "number"
+                                      },
+                                      "y": {
+                                        "type": "number"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "axis": {
+                                        "type": "string"
+                                      },
+                                      "children": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "h": {
+                                                  "type": "number"
+                                                },
+                                                "kind": {
+                                                  "type": "string"
+                                                },
+                                                "piece_id": {
+                                                  "type": "string"
+                                                },
+                                                "rotated": {
+                                                  "type": "boolean"
+                                                },
+                                                "w": {
+                                                  "type": "number"
+                                                },
+                                                "x": {
+                                                  "type": "number"
+                                                },
+                                                "y": {
+                                                  "type": "number"
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "axis": {
+                                                  "type": "string"
+                                                },
+                                                "children": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "h": {
+                                                            "type": "number"
+                                                          },
+                                                          "kind": {
+                                                            "type": "string"
+                                                          },
+                                                          "piece_id": {
+                                                            "type": "string"
+                                                          },
+                                                          "rotated": {
+                                                            "type": "boolean"
+                                                          },
+                                                          "w": {
+                                                            "type": "number"
+                                                          },
+                                                          "x": {
+                                                            "type": "number"
+                                                          },
+                                                          "y": {
+                                                            "type": "number"
+                                                          }
+                                                        }
+                                                      },
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "h": {
+                                                            "type": "number"
+                                                          },
+                                                          "kind": {
+                                                            "type": "string"
+                                                          },
+                                                          "w": {
+                                                            "type": "number"
+                                                          },
+                                                          "x": {
+                                                            "type": "number"
+                                                          },
+                                                          "y": {
+                                                            "type": "number"
+                                                          }
+                                                        }
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "h": {
+                                                  "type": "number"
+                                                },
+                                                "kerf_mm": {
+                                                  "type": "number",
+                                                  "unit": "mm"
+                                                },
+                                                "kind": {
+                                                  "type": "string"
+                                                },
+                                                "offset_mm": {
+                                                  "type": "number",
+                                                  "unit": "mm"
+                                                },
+                                                "w": {
+                                                  "type": "number"
+                                                },
+                                                "x": {
+                                                  "type": "number"
+                                                },
+                                                "y": {
+                                                  "type": "number"
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "h": {
+                                        "type": "number"
+                                      },
+                                      "kerf_mm": {
+                                        "type": "number",
+                                        "unit": "mm"
+                                      },
+                                      "kind": {
+                                        "type": "string"
+                                      },
+                                      "offset_mm": {
+                                        "type": "number",
+                                        "unit": "mm"
+                                      },
+                                      "w": {
+                                        "type": "number"
+                                      },
+                                      "x": {
+                                        "type": "number"
+                                      },
+                                      "y": {
+                                        "type": "number"
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "h": {
+                              "type": "number"
+                            },
+                            "kerf_mm": {
+                              "type": "number",
+                              "unit": "mm"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "offset_mm": {
+                              "type": "number",
+                              "unit": "mm"
+                            },
+                            "w": {
+                              "type": "number"
+                            },
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "h": {
+                              "type": "number"
+                            },
+                            "kind": {
+                              "type": "string"
+                            },
+                            "w": {
+                              "type": "number"
+                            },
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "h": {
+                    "type": "number"
+                  },
+                  "kerf_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "offset_mm": {
+                    "type": "number",
+                    "unit": "mm"
+                  },
+                  "w": {
+                    "type": "number"
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 16
+        },
+        "cost_objective": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "required": [
+        "pieces",
+        "sheets",
+        "stock_options"
+      ],
+      "additionalProperties": false
+    },
+    "manufacturing.panel_blank": {
+      "type": "object",
+      "properties": {
+        "finished_u_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        },
+        "finished_v_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        },
+        "bands": {
+          "type": "object",
+          "properties": {
+            "uMin": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "unit": "mm"
+            },
+            "uMax": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "unit": "mm"
+            },
+            "vMin": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "unit": "mm"
+            },
+            "vMax": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20,
+              "unit": "mm"
+            }
+          },
+          "unit": "mm",
+          "required": [
+            "uMin",
+            "uMax",
+            "vMin",
+            "vMax"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "bands",
+        "finished_u_mm",
+        "finished_v_mm"
+      ],
+      "additionalProperties": false
+    },
+    "manufacturing.panel_metrics": {
+      "type": "object",
+      "properties": {
+        "u_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        },
+        "v_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        },
+        "thickness_mm": {
+          "type": "number",
+          "unit": "mm",
+          "minimum": 1e-06,
+          "maximum": 100000
+        },
+        "density_kg_m3": {
+          "type": "number",
+          "unit": "kg/m³",
+          "minimum": 1e-06,
+          "maximum": 100000
+        }
+      },
+      "required": [
+        "density_kg_m3",
+        "thickness_mm",
+        "u_mm",
+        "v_mm"
+      ],
+      "additionalProperties": false
+    },
+    "mechanics.beam": {
+      "type": "object",
+      "properties": {
+        "span_mm": {
+          "type": "string",
+          "unit": "mm"
+        },
+        "width_mm": {
+          "type": "string",
+          "unit": "mm"
+        },
+        "thickness_mm": {
+          "type": "string",
+          "unit": "mm"
+        },
+        "total_load_N": {
+          "type": "string",
+          "unit": "N"
+        },
+        "elastic_modulus_MPa": {
+          "type": "string",
+          "unit": "MPa"
+        },
+        "shear_modulus_MPa": {
+          "type": "string",
+          "unit": "MPa"
+        },
+        "shear_correction_factor": {
+          "type": "string"
+        },
+        "allowable_bending_MPa": {
+          "type": "string",
+          "unit": "MPa"
+        },
+        "allowable_shear_MPa": {
+          "type": "string",
+          "unit": "MPa"
+        },
+        "max_deflection_mm": {
+          "type": "string",
+          "unit": "mm"
+        },
+        "min_span_to_thickness": {
+          "type": "string"
+        },
+        "max_deflection_to_span": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "span_mm",
+        "width_mm",
+        "thickness_mm",
+        "total_load_N",
+        "elastic_modulus_MPa",
+        "shear_modulus_MPa",
+        "shear_correction_factor",
+        "allowable_bending_MPa",
+        "allowable_shear_MPa",
+        "max_deflection_mm",
+        "min_span_to_thickness",
+        "max_deflection_to_span"
+      ],
+      "additionalProperties": false
+    },
+    "mechanics.rigid_stability": {
+      "type": "object",
+      "properties": {
+        "bodies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "center_of_mass_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "mass_kg": {
+                "type": "string",
+                "unit": "kg"
+              }
+            }
+          }
+        },
+        "gravity_m_s2": {
+          "type": "string",
+          "unit": "m/s²"
+        },
+        "min_tipping_margin_mm": {
+          "type": "string",
+          "unit": "mm"
+        },
+        "supports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "point_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "part_id": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "load_cases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "point_loads": {
+                "type": "array",
+                "items": {}
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "bodies",
+        "gravity_m_s2",
+        "min_tipping_margin_mm",
+        "supports",
+        "load_cases"
+      ],
+      "additionalProperties": false
+    },
+    "mechanics.structural_load": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "origin_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "size_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "density_kg_m3": {
+                "type": "string",
+                "unit": "kg/m³"
+              },
+              "mass_kg": {
+                "type": "string",
+                "unit": "kg"
+              },
+              "center_of_mass_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "beam_required": {
+                "type": "boolean"
+              },
+              "beam_mass_uniform": {
+                "type": "boolean"
+              },
+              "beam_properties": {}
+            }
+          }
+        },
+        "joints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "part_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "center_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "from_to_direction": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "capacity": {
+                "type": "object",
+                "properties": {
+                  "tension_allowable_N": {
+                    "type": "string",
+                    "unit": "N"
+                  },
+                  "compression_allowable_N": {
+                    "type": "string",
+                    "unit": "N"
+                  },
+                  "shear_allowable_N": {
+                    "type": "string",
+                    "unit": "N"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "gravity_m_s2": {
+          "type": "string",
+          "unit": "m/s²"
+        },
+        "min_tipping_margin_mm": {
+          "type": "string",
+          "unit": "mm"
+        },
+        "supports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "point_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "part_id": {
+                "type": "string"
+              },
+              "friction_coefficient": {
+                "type": "string"
+              },
+              "normal_allowable_N": {
+                "type": "string",
+                "unit": "N"
+              }
+            }
+          }
+        },
+        "load_cases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "uniform_vertical_load_N": {
+                "type": "object",
+                "properties": {
+                  "A": {
+                    "type": "string"
+                  },
+                  "B": {
+                    "type": "string"
+                  }
+                },
+                "unit": "N"
+              },
+              "point_loads": {
+                "type": "array",
+                "items": {}
+              },
+              "joint_forces_on_from_N": {
+                "type": "object",
+                "properties": {
+                  "J0": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "J1": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "J2": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "J3": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "unit": "N"
+              },
+              "support_reactions_N": {
+                "type": "object",
+                "properties": {
+                  "F0": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "F1": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "F2": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "F3": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "unit": "N"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "parts",
+        "joints",
+        "gravity_m_s2",
+        "min_tipping_margin_mm",
+        "supports",
+        "load_cases"
+      ],
+      "additionalProperties": false
+    },
+    "mechanics.structural_stiffness": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "origin_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "size_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "density_kg_m3": {
+                "type": "string",
+                "unit": "kg/m³"
+              },
+              "mass_kg": {
+                "type": "string",
+                "unit": "kg"
+              },
+              "center_of_mass_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "beam_required": {
+                "type": "boolean"
+              },
+              "beam_mass_uniform": {
+                "type": "boolean"
+              },
+              "beam_properties": {}
+            }
+          }
+        },
+        "joints": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "part_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "center_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "from_to_direction": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "capacity": {
+                "type": "object",
+                "properties": {
+                  "tension_allowable_N": {
+                    "type": "string",
+                    "unit": "N"
+                  },
+                  "compression_allowable_N": {
+                    "type": "string",
+                    "unit": "N"
+                  },
+                  "shear_allowable_N": {
+                    "type": "string",
+                    "unit": "N"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "gravity_m_s2": {
+          "type": "string",
+          "unit": "m/s²"
+        },
+        "min_tipping_margin_mm": {
+          "type": "string",
+          "unit": "mm"
+        },
+        "supports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "point_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "part_id": {
+                "type": "string"
+              },
+              "friction_coefficient": {
+                "type": "string"
+              },
+              "normal_allowable_N": {
+                "type": "string",
+                "unit": "N"
+              }
+            }
+          }
+        },
+        "load_cases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "uniform_vertical_load_N": {
+                "type": "object",
+                "properties": {
+                  "A": {
+                    "type": "string"
+                  },
+                  "B": {
+                    "type": "string"
+                  }
+                },
+                "unit": "N"
+              },
+              "point_loads": {
+                "type": "array",
+                "items": {}
+              },
+              "joint_forces_on_from_N": {
+                "type": "object",
+                "properties": {
+                  "J0": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "J1": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "J2": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "J3": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "unit": "N"
+              },
+              "support_reactions_N": {
+                "type": "object",
+                "properties": {
+                  "F0": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "F1": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "F2": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "F3": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "unit": "N"
+              }
+            }
+          }
+        },
+        "panel_compliance": {
+          "type": "object",
+          "properties": {
+            "A": {
+              "type": "object",
+              "properties": {
+                "model": {
+                  "type": "string"
+                }
+              }
+            },
+            "B": {
+              "type": "object",
+              "properties": {
+                "model": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "joint_stiffness": {
+          "type": "object",
+          "properties": {
+            "J0": {
+              "type": "object",
+              "properties": {
+                "axial_stiffness_N_per_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                },
+                "radial_stiffness_N_per_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                },
+                "max_slip_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                }
+              }
+            },
+            "J1": {
+              "type": "object",
+              "properties": {
+                "axial_stiffness_N_per_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                },
+                "radial_stiffness_N_per_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                },
+                "max_slip_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                }
+              }
+            },
+            "J2": {
+              "type": "object",
+              "properties": {
+                "axial_stiffness_N_per_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                },
+                "radial_stiffness_N_per_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                },
+                "max_slip_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                }
+              }
+            },
+            "J3": {
+              "type": "object",
+              "properties": {
+                "axial_stiffness_N_per_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                },
+                "radial_stiffness_N_per_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                },
+                "max_slip_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                }
+              }
+            }
+          }
+        },
+        "support_stiffness": {
+          "type": "object",
+          "properties": {
+            "F0": {
+              "type": "object",
+              "properties": {
+                "stiffness_xyz_N_per_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "unit": "mm"
+                },
+                "max_displacement_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                }
+              }
+            },
+            "F1": {
+              "type": "object",
+              "properties": {
+                "stiffness_xyz_N_per_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "unit": "mm"
+                },
+                "max_displacement_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                }
+              }
+            },
+            "F2": {
+              "type": "object",
+              "properties": {
+                "stiffness_xyz_N_per_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "unit": "mm"
+                },
+                "max_displacement_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                }
+              }
+            },
+            "F3": {
+              "type": "object",
+              "properties": {
+                "stiffness_xyz_N_per_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "unit": "mm"
+                },
+                "max_displacement_mm": {
+                  "type": "string",
+                  "unit": "mm"
+                }
+              }
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "max_corner_displacement_mm": {
+              "type": "string",
+              "unit": "mm"
+            },
+            "max_rotation_rad": {
+              "type": "string"
+            }
+          }
+        },
+        "gauges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "from_part_id": {
+                "type": "string"
+              },
+              "to_part_id": {
+                "type": "string"
+              },
+              "from_point_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "to_point_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "limit_mm": {
+                "type": "string",
+                "unit": "mm"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "parts",
+        "joints",
+        "gravity_m_s2",
+        "min_tipping_margin_mm",
+        "supports",
+        "load_cases",
+        "panel_compliance",
+        "joint_stiffness",
+        "support_stiffness",
+        "limits",
+        "gauges"
+      ],
+      "additionalProperties": false
+    },
+    "mechanics.vertical_strength": {
+      "type": "object",
+      "properties": {
+        "origin_mm": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "unit": "mm"
+        },
+        "size_mm": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "unit": "mm"
+        },
+        "uniform_self_weight_N": {
+          "type": "string",
+          "unit": "N"
+        },
+        "point_forces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "point_mm": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "mm"
+              },
+              "force_N": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "unit": "N"
+              }
+            }
+          }
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "elastic_modulus_MPa": {
+              "type": "string",
+              "unit": "MPa"
+            },
+            "allowable_compression_MPa": {
+              "type": "string",
+              "unit": "MPa"
+            },
+            "allowable_tension_MPa": {
+              "type": "string",
+              "unit": "MPa"
+            },
+            "elastic_compression_limit_MPa": {
+              "type": "string",
+              "unit": "MPa"
+            },
+            "elastic_tension_limit_MPa": {
+              "type": "string",
+              "unit": "MPa"
+            },
+            "effective_length_x_mm": {
+              "type": "string",
+              "unit": "mm"
+            },
+            "effective_length_y_mm": {
+              "type": "string",
+              "unit": "mm"
+            },
+            "buckling_safety_factor": {
+              "type": "string"
+            },
+            "max_abs_axial_change_mm": {
+              "type": "string",
+              "unit": "mm"
+            }
+          }
+        }
+      },
+      "required": [
+        "origin_mm",
+        "size_mm",
+        "uniform_self_weight_N",
+        "point_forces",
+        "properties"
+      ],
+      "additionalProperties": false
+    },
+    "profile.design": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 64,
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "id",
+              "axes",
+              "size_mm",
+              "origin_mm",
+              "profile",
+              "material",
+              "process",
+              "role"
+            ],
+            "description": "Right-handed local axes in world XYZ. Profile type box, cylinder, polygon, bezier or shell. Optional stock {thickness_axis:x/y/z,datum:local_min,flip:about_u/about_v,source:cut,rotations:[0,180]} or {source:purchased}. Up to 16 operations per part including joints. Optional features (IDs) and machining (hole, slot, mortise, tenon)."
+          }
+        },
+        "connections": {
+          "type": "object",
+          "maxProperties": 128,
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "id",
+              "method",
+              "parts"
+            ],
+            "description": "contact, datum with fit, mortise_tenon or dowel. Anchor XY on first local Z face. For dowels declare preinstall {part,exposed_mm} and position_error_mm [first,second] as radial bounds. See example for joint tolerances."
+          }
+        },
+        "motions": {
+          "type": "array",
+          "items": {}
+        },
+        "fits": {
+          "type": "object",
+          "description": "By connection ID or part:operation (one-based). Supply source, conditions, unit mm, independent true, values {dimension:[nominal,plus_minus]}, limits {check:[min,max_or_null]}. Inspect fits for required fields."
+        }
+      },
+      "required": [
+        "parts",
+        "connections"
+      ],
+      "additionalProperties": false
+    },
+    "tolerance.linear_chain": {
+      "type": "object",
+      "properties": {
+        "terms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "lower_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "upper_mm": {
+                "type": "string",
+                "unit": "mm"
+              },
+              "coefficient": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "terms"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "methods": {
+    "assembly.motion": {
+      "schema": "assembly.motion",
+      "version": "1",
+      "scope": "Bounded mechanical model. Keep exact decimal inputs as strings where shown. Preserve all applicability and missing-input decisions.",
+      "assumptions": [],
+      "output_units": {},
+      "source": null,
+      "keywords": "assembly motion"
+    },
+    "assembly.pose": {
+      "schema": "assembly.pose",
+      "version": "1",
+      "scope": "Bounded mechanical model. Keep exact decimal inputs as strings where shown. Preserve all applicability and missing-input decisions.",
+      "assumptions": [],
+      "output_units": {},
+      "source": null,
+      "keywords": "assembly pose"
+    },
+    "cad.panel": {
+      "schema": "cad.panel",
+      "version": "1",
+      "scope": "Local CAD interpreter required. Supported panel or profile solids only. Input limit 256 KiB. No machine execution.",
+      "assumptions": [],
+      "output_units": {},
+      "source": null,
+      "keywords": "panel STEP GLB"
+    },
+    "cad.profile": {
+      "schema": "cad.profile",
+      "version": "1",
+      "scope": "Local CAD interpreter required. Supported panel or profile solids only. Input limit 256 KiB. No machine execution.",
+      "assumptions": [],
+      "output_units": {},
+      "source": null,
+      "keywords": "profile STEP GLB"
+    },
+    "engineering.beam_sizing_ratios": {
+      "schema": "engineering.beam_sizing_ratios",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "Simply supported rectangular beam, bending only. Input deflection and limit must be positive.",
+        "Hold all other variables fixed. Rebuild and check each proposed change before review."
+      ],
+      "output_units": {
+        "depth_factor": "1",
+        "span_factor": "1",
+        "thickness_factor": "1"
+      },
+      "source": null,
+      "keywords": "thickness span sizing deflection"
+    },
+    "engineering.floor_equilibrium": {
+      "schema": "engineering.floor_equilibrium",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "Static loads on a horizontal contact polygon. Uniform optional friction coefficient.",
+        "No yaw equilibrium, dynamic effects, anchoring or load rating."
+      ],
+      "output_units": {
+        "minimum_edge_distance_mm": "mm",
+        "moment_N_mm": "N·mm",
+        "resultant_N": "N",
+        "sliding_reserve_N": "N",
+        "support_polygon_mm": "mm"
+      },
+      "source": null,
+      "keywords": "support equilibrium tipping"
+    },
+    "engineering.interface_envelope": {
+      "schema": "engineering.interface_envelope",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "Dimensions vary independently within symmetric limits.",
+        "Simultaneous, nonnegative service forces. Explicit load paths only. No equilibrium, leverage, stiffness, redistribution or dynamic response."
+      ],
+      "output_units": {
+        "demand_N": "N",
+        "difference_mm": "mm",
+        "fit_margin_mm": "mm",
+        "reserve_N": "N"
+      },
+      "source": "Image2Product interface contract, docs/INDUSTRIES.md",
+      "keywords": "joint fit"
+    },
+    "engineering.shelf_beam": {
+      "schema": "engineering.shelf_beam",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "linear elastic",
+        "simply supported",
+        "uniform total load",
+        "no creep/joint/racking analysis"
+      ],
+      "output_units": {
+        "max_bending_stress_MPa": "MPa",
+        "max_deflection_mm": "mm",
+        "second_moment_mm4": "mm⁴",
+        "uniform_load_N_per_mm": "N/mm"
+      },
+      "source": "https://research.fs.usda.gov/fpl/wood-handbook",
+      "keywords": "shelf deflection stress"
+    },
+    "geometry.box_motion": {
+      "schema": "geometry.box_motion",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "The first box moves against 1 to 15 fixed boxes. Return their zero-based indices in the original list. Boundary-only contact is allowed.",
+        "Axial translation covers the full segment. A turn tests nine rotations about the selected vertical edge, with no guarantee between samples.",
+        "Ideal rigid envelopes only. No linkage, load, trajectory clearance or production qualification."
+      ],
+      "output_units": {
+        "angle_deg": "deg",
+        "pivot_mm": "mm",
+        "poses": "1",
+        "travel_mm": "mm"
+      },
+      "source": null,
+      "keywords": "motion collision"
+    },
+    "geometry.centered_row": {
+      "schema": "geometry.centered_row",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "center distances only",
+        "no edge-strength guarantee"
+      ],
+      "output_units": {
+        "positions_mm": "mm"
+      },
+      "source": null,
+      "keywords": "equal spacing"
+    },
+    "geometry.contact_graph": {
+      "schema": "geometry.contact_graph",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "Simple graph of declared or verified interfaces. Labels record the evidence level.",
+        "Connectivity alone does not establish joint strength or load paths."
+      ],
+      "output_units": {
+        "cycle_rank": "count",
+        "degree": "count"
+      },
+      "source": null,
+      "keywords": "contact topology"
+    },
+    "geometry.even_openings": {
+      "schema": "geometry.even_openings",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "parallel equal-thickness dividers"
+      ],
+      "output_units": {
+        "value_mm": "mm"
+      },
+      "source": null,
+      "keywords": "equal openings"
+    },
+    "geometry.face_contacts": {
+      "schema": "geometry.face_contacts",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "axis-aligned boxes",
+        "no physical joint calculation"
+      ],
+      "output_units": {
+        "area_mm2": "mm²",
+        "coordinate_mm": "mm",
+        "face_bounds": "mm"
+      },
+      "source": null,
+      "keywords": "contact area"
+    },
+    "geometry.member_layout": {
+      "schema": "geometry.member_layout",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "Axis-aligned solid boxes in millimetres, z up. Numerical boundary 1e-7 mm.",
+        "Only requested arcs with measured face contact contribute to reachability. No joint strength is implied."
+      ],
+      "output_units": {
+        "clearances": "mm",
+        "parts": "mm"
+      },
+      "source": null,
+      "keywords": "member layout"
+    },
+    "geometry.rounded_sweep": {
+      "schema": "geometry.rounded_sweep",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "Nonnegative offsets and radius in mm. Rotation from 0 to at most 90 degrees."
+      ],
+      "output_units": {
+        "endpoint_mm": "mm",
+        "maximum_mm": "mm",
+        "peak_deg": "deg"
+      },
+      "source": null,
+      "keywords": "rotation projection"
+    },
+    "geometry.sweep_matrix": {
+      "schema": "geometry.sweep_matrix",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions. Use one consistent integer tick scale for every coordinate.",
+      "assumptions": [
+        "Integer ticks of 1e-7 mm. Fixed orientations. Zero displacement tests the initial position.",
+        "Boundary contact is allowed. No rotational clearance, order selection or process qualification."
+      ],
+      "output_units": {
+        "hits": "index",
+        "outside": "boolean"
+      },
+      "source": null,
+      "keywords": "sweep collision"
+    },
+    "manufacturing.layered_assembly": {
+      "schema": "manufacturing.layered_assembly",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "Rigid nominal axis-aligned envelopes without compression or adhesive allowance.",
+        "Envelope interference is conservative. Actual profile contact requires CAD verification."
+      ],
+      "output_units": {
+        "envelope_mm": "mm",
+        "origin_mm": "mm",
+        "solid_count": "count"
+      },
+      "source": null,
+      "keywords": "layered assembly"
+    },
+    "manufacturing.nesting_optimize": {
+      "schema": "manufacturing.nesting_optimize",
+      "version": "1.0.1",
+      "scope": "Local numerical result under the listed assumptions. Physical planning ignores rates by default. Only set cost_objective=true with a currency_code and per-sheet prices for requested pricing.",
+      "assumptions": [
+        "Rectangular full-length guillotine cuts, one material/thickness group per sheet, explicit stock and remnant inventory, grain, trim and kerf",
+        "Bounded greedy strategies, not a global optimum; candidate offcuts require physical inspection and remeasurement",
+        "No saw machine program, clamping, edge-banding application, safety or production release"
+      ],
+      "output_units": {
+        "areas": "mm²",
+        "sheets": "mm",
+        "total_material_cost": "currency_code"
+      },
+      "source": null,
+      "keywords": "nesting optimization"
+    },
+    "manufacturing.nesting_verify": {
+      "schema": "manufacturing.nesting_verify",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions. Physical planning ignores rates by default. Only set cost_objective=true with a currency_code and per-sheet prices for requested pricing.",
+      "assumptions": [
+        "The same bounded rectangular full-length cut-tree geometry as the existing independent guillotine verifier",
+        "Declared costs and inventory are not independently authenticated; candidate offcuts are not physical stock until remeasured",
+        "Not a machine-safety or process validation"
+      ],
+      "output_units": {
+        "areas": "mm²",
+        "cut_sequence": "mm",
+        "total_material_cost": "currency_code"
+      },
+      "source": null,
+      "keywords": "nesting verification"
+    },
+    "manufacturing.panel_blank": {
+      "schema": "manufacturing.panel_blank",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "additive edge bands",
+        "no automatic trim allowance"
+      ],
+      "output_units": {
+        "blank_u_mm": "mm",
+        "blank_v_mm": "mm"
+      },
+      "source": null,
+      "keywords": "blank edge banding"
+    },
+    "manufacturing.panel_metrics": {
+      "schema": "manufacturing.panel_metrics",
+      "version": "1.0.0",
+      "scope": "Local numerical result under the listed assumptions.",
+      "assumptions": [
+        "uniform rectangular panel",
+        "actual density required"
+      ],
+      "output_units": {
+        "face_area_mm2": "mm²",
+        "mass_kg": "kg",
+        "perimeter_mm": "mm",
+        "volume_mm3": "mm³"
+      },
+      "source": null,
+      "keywords": "panel area volume mass"
+    },
+    "mechanics.beam": {
+      "schema": "mechanics.beam",
+      "version": "1",
+      "scope": "Bounded mechanical model. Keep exact decimal inputs as strings where shown. Preserve all applicability and missing-input decisions.",
+      "assumptions": [],
+      "output_units": {},
+      "source": null,
+      "keywords": "beam deflection shear"
+    },
+    "mechanics.rigid_stability": {
+      "schema": "mechanics.rigid_stability",
+      "version": "1",
+      "scope": "Bounded mechanical model. Keep exact decimal inputs as strings where shown. Preserve all applicability and missing-input decisions.",
+      "assumptions": [],
+      "output_units": {},
+      "source": null,
+      "keywords": "stability"
+    },
+    "mechanics.structural_load": {
+      "schema": "mechanics.structural_load",
+      "version": "1",
+      "scope": "Bounded mechanical model. Keep exact decimal inputs as strings where shown. Preserve all applicability and missing-input decisions.",
+      "assumptions": [],
+      "output_units": {},
+      "source": null,
+      "keywords": "force load"
+    },
+    "mechanics.structural_stiffness": {
+      "schema": "mechanics.structural_stiffness",
+      "version": "1",
+      "scope": "Bounded mechanical model. Keep exact decimal inputs as strings where shown. Preserve all applicability and missing-input decisions.",
+      "assumptions": [],
+      "output_units": {},
+      "source": null,
+      "keywords": "stiffness"
+    },
+    "mechanics.vertical_strength": {
+      "schema": "mechanics.vertical_strength",
+      "version": "1",
+      "scope": "Bounded mechanical model. Keep exact decimal inputs as strings where shown. Preserve all applicability and missing-input decisions.",
+      "assumptions": [],
+      "output_units": {},
+      "source": null,
+      "keywords": "post strength"
+    },
+    "profile.design": {
+      "schema": "profile.design",
+      "version": "1",
+      "scope": "Local CAD required. Check nominal fit and declared motion. Use rebuild with profile.design to capture sources and generate part drawings.",
+      "assumptions": [],
+      "output_units": {},
+      "source": null,
+      "keywords": "mortise tenon dowel joint machining profile drawings DXF STEP GLB"
+    },
+    "tolerance.linear_chain": {
+      "schema": "tolerance.linear_chain",
+      "version": "1",
+      "scope": "Bounded mechanical model. Keep exact decimal inputs as strings where shown. Preserve all applicability and missing-input decisions.",
+      "assumptions": [],
+      "output_units": {},
+      "source": null,
+      "keywords": "tolerance chain"
+    }
+  }
+}

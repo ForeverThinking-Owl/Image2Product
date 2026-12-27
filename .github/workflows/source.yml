@@ -16,10 +16,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node packages/ai-native/cli.mjs version
+      - run: node src/cli.mjs version
       - run: npm ci --ignore-scripts --omit=optional
       - run: npm test
-      - run: node scripts/check-agent.mjs --minimal
+      - run: node tests/check-agent.mjs --minimal
       - run: npm ci --ignore-scripts --include=optional
       - run: npm run check:solids
       - run: npm run check:manufacturing

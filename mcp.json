@@ -5,7 +5,7 @@
       "type": "stdio",
       "command": "node",
       "args": [
-        "${PLUGIN_ROOT}/packages/ai-native/cli.mjs",
+        "${PLUGIN_ROOT}/src/cli.mjs",
         "mcp"
       ]
     }
