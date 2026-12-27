@@ -7,60 +7,82 @@
 </p>
 
 <p align="center">
-  <a href="#中文">中文 · 一句话安装</a> &nbsp; · &nbsp; <a href="#english">English · Install with one prompt</a> &nbsp; · &nbsp; <a href="#workspace">Workspace</a> &nbsp; · &nbsp; <a href="#agent-setup">Agent setup</a> &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
+  <a href="#一句话安装">一句话安装</a> · <a href="#install-with-one-prompt">Install with one prompt</a> · <a href="#workspace">三维工作区 / Workspace</a> · <a href="#agent-setup">Agent setup</a> · <a href="LICENSE">MIT</a>
 </p>
 
-**Image2Product 是一款 Agent 插件。** 发一张图，或说说你想做什么。你可以在浏览器里查看三维原型，选中零件，再回到对话里接着改。
+**Image2Product 是一款通用 Agent 插件，专注于工业设计。** 从一张照片或一个想法开始，在浏览器里查看可编辑的三维原型，在对话里继续改同一件产品。你确认后才会生成正式版本。
 
-**Image2Product is a plugin for your AI agent.** Start with a photo or a description, inspect a 3D prototype in your browser, and keep refining the same design in conversation.
+**Image2Product is an industrial design plugin for your AI agent.** Start with a photo or an idea. Inspect an editable 3D prototype in your browser, refine it in conversation, and decide when to save a revision.
 
-![本地三维工作区中的蓝色多孔面板和橙色支柱 / A blue perforated panel on orange posts in the local 3D workspace](docs/assets/workspace.png)
+## Workspace
+
+| 查看原型 · Inspect | 测量尺寸 · Measure | 拆开查看 · Explode |
+| --- | --- | --- |
+| [![蓝色面板与橙色支柱 / Blue panel on orange posts](docs/assets/workspace.png)](docs/assets/workspace.png) | [![整体尺寸 / Overall dimensions](docs/assets/dimensions.png)](docs/assets/dimensions.png) | [![零件拆解视图 / Exploded view](docs/assets/structure.png)](docs/assets/structure.png) |
+
+同一份按尺寸建模的草稿，点击图片查看大图。 · Three views of one draft built from supplied dimensions. Click to enlarge.
+
+<details>
+<summary>示例数据与验证范围 · Example details and checks</summary>
+
+**R0** · 12 个实体，含顶帽的总尺寸为 **160 × 100 × 41 mm**。本例未使用参考照片。STEP 回读通过，尚未执行工程检查。
+
+**R0** · 12 solids measuring **160 × 100 × 41 mm** overall, including the top caps. No reference photo was used. STEP readback passed. Engineering checks are pending.
+
+</details>
 
 ## 中文
 
 ### 一句话安装
 
-把这句话发给你的 Agent。
+把这句话发给你常用的 Agent。
 
 ```text
-请按 https://github.com/ForeverThinking-Owl/Image2Product#agent-setup 为当前 Agent 安装 Image2Product，建一个测试模型并回读 STEP，告诉我验证结果。
+请按 https://github.com/ForeverThinking-Owl/Image2Product#agent-setup 安装并验证 Image2Product。
 ```
 
-你的 Agent 需要能读取 GitHub 仓库、在本机执行命令，并使用 Node.js 24 或更高版本。请按需授权。无需独立安装包、全局安装或专业 CAD 软件，MCP 可选。
+Agent 需要能访问 GitHub、在本机执行命令，并使用 Node.js 24+。首次使用会下载建模依赖。无需全局安装或专业 CAD 软件，MCP 可选。
 
-### 从一张图开始
+### 从一张照片开始
 
-上传参考图，告诉 Agent 哪些地方对你最重要。也可以只用文字开始。
+试着上传一张带圆形拉手孔的桌面收纳柜照片，告诉 Agent 你喜欢什么、有哪些限制。
 
-> 我想做一块像图里那样的圆角面板，横向排三个孔。安装位置只有 120 毫米宽。先给我看个三维草稿，图里看不出来的尺寸请标出来。
+> 我喜欢图里深色柜体和浅色抽屉的搭配。书桌上只有 360 毫米宽的空位。先做个放得下的三维草稿，告诉我哪些尺寸是估出来的。
 
-Agent 负责读图、提出结构方案、区分已知尺寸和设计假设。Image2Product 在本机构建实体、测量尺寸，并打开三维工作区。读图需要宿主具备视觉能力。
+你的 Agent 负责读图、提出设计方案和解释取舍。Image2Product 在本机构建实体、测量尺寸并保存项目。读图需要 Agent 支持视觉，也可以直接用文字描述想法。
 
-### 想改哪里，接着说
+### 把孔移回去，绿色留着
 
-在浏览器里选中零件或孔，回到原对话继续。也可以在工作区记下要求，再请 Agent 读取并处理。
+同一份草稿可以这样反复修改。
 
-| 你说 | 这轮改什么 |
+1. **选中目标。** 在浏览器的当前设计里点选左上抽屉的拉手孔，在工作区输入“把这个孔向右移 8 毫米”并提交。提交时，插件会把选区和要求一起保存。
+2. **回到对话。** 告诉 Agent “处理刚才的工作区请求”。看过结果后，接着说“把中间那块抽屉面板改成鼠尾草绿”。
+3. **改变主意。** “把刚才移动的孔放回原位，绿色留着。”检查孔位和颜色，再决定是否保存这一版。
+
+<details>
+<summary>哪些修改可以单独撤销？</summary>
+
+目前支持在同一草稿里单独撤销移孔和零件外观修改。若后来又改过同一目标，撤销可能发生冲突。
+
+[三孔板回归测试](tests/check-continuity.mjs) 直接调用插件接口。中孔从 X = 60 mm 移到 55 mm，面板随后改成红色。重新打开草稿并撤销移孔后，中孔回到 60 mm，红色保留。上面的收纳柜对话是使用示例。
+
+</details>
+
+### 确认版本，随时接着改
+
+在工作区预览草稿，选择确认或拒绝。确认后生成正式版本。保存 R2 后，仍可查看 R1，下载当时的文件。
+
+换个对话，只要 Agent 仍能访问本机项目，就可以从这句话开始。
+
+> 打开上次的桌面收纳柜，先告诉我上次改了什么，暂时别动设计。
+
+| 导出 | 用途 |
 | --- | --- |
-| “中间那个孔往左移 5 毫米。” | 只移动选中的孔，左右两孔留在原位。 |
-| “把面板换成红色。” | 改颜色，保留新的孔位。 |
-| “孔还是放回原处吧，红色留着。” | 只撤销移孔，保留后来的改色。 |
+| **STEP** | 在工程软件中继续处理实体几何。 |
+| **GLB** | 分享三维形体。外观请以工作区为准。 |
+| **PDF** | 查看这一版的图纸和零件清单，需启用可选文档组件。 |
 
-[三孔板回归测试](tests/check-continuity.mjs) 验证了这组操作。重新打开项目后，中孔的 X 坐标从 55 mm 恢复到最初的 60 mm，面板仍是红色。测试直接调用插件，表中是你可以对 Agent 说的话。
-
-下次打开新对话时，试试这句话。
-
-> 打开我上次做的三孔面板，告诉我上次改了什么。先别动模型。
-
-### 确认版本，再导出
-
-你可以在工作区预览修改，选择确认或拒绝。确认后才会生成正式版本。继续修改得到 R2 后，仍可回到 R1 下载当时的文件。
-
-- **STEP** 用于在工程软件中继续处理实体。
-- **GLB** 用于查看和分享三维模型。
-- **PDF** 用于查看指定版本的图纸和零件清单，需启用可选文档组件。
-
-当前 MVP 聚焦可编辑原型。STEP 回读能核对导出的几何。实际生产前，仍需针对材料、工艺、配合和使用条件进行验证。
+当前 MVP 聚焦可编辑原型。STEP 回读核对导出的几何。投产前仍需验证材料、工艺、配合与实际使用条件。
 
 ## English
 
@@ -69,58 +91,51 @@ Agent 负责读图、提出结构方案、区分已知尺寸和设计假设。Im
 Send this to your agent.
 
 ```text
-Install Image2Product for this agent using https://github.com/ForeverThinking-Owl/Image2Product#agent-setup, build a test model, read the STEP file back, and report the result.
+Install and verify Image2Product using https://github.com/ForeverThinking-Owl/Image2Product#agent-setup
 ```
 
-Your agent needs access to the repository, permission to run local commands, and Node.js 24 or later. Review the permissions your host requests. There’s no desktop installer, global install, or CAD application to set up. MCP is optional.
+Your agent needs GitHub access, permission to run local commands, and Node.js 24+. Initial setup downloads the modeling dependency. No global install or CAD application is required. MCP is optional.
 
-### Start with a photo or a brief
+### Start with a photo
 
-Share a reference and tell your agent what matters. A text description works on its own, too.
+Try sharing a photo of a desktop organizer with finger holes in the drawers. Tell your agent what caught your eye and where the design needs to fit.
 
-> I want a panel with rounded corners and three holes in a row, like the one in this photo. I only have 120 mm of space across. Show me a 3D draft and flag any dimensions you had to assume.
+> I like the light drawer fronts against the dark cabinet. I have 360 mm of space on my desk. Show me a 3D draft that fits, and tell me which dimensions you estimated.
 
-Your agent interprets the reference, proposes a design, and separates known dimensions from assumptions. Image2Product builds solid parts locally, measures them, and opens a 3D workspace in your browser. Images require a host with vision support.
+Your agent interprets the photo, proposes a design, and explains the tradeoffs. Image2Product builds solid geometry, measures it, and saves the project locally. Photos require an agent with vision. You can also start with a description.
 
-### Keep editing in conversation
+### Put the hole back. Keep the green.
 
-Select a part or hole in the browser, then return to your chat. You can also leave a request in the workspace and ask your agent to pick it up.
+Try these edits on the same draft.
 
-| What you say | What changes |
+1. **Pick a detail.** In the current design, select the finger hole on the top-left drawer. Type “Move this hole 8 mm to the right” in the workspace and submit it. This saves the selection with your request.
+2. **Return to chat.** Ask your agent to “Apply my latest workspace request.” Review the result, then say “Make the middle drawer front sage green.”
+3. **Change your mind.** “Put the hole back where it was. Keep the green.” Check both the position and the color before saving the revision.
+
+<details>
+<summary>Which edits can I undo individually?</summary>
+
+You can undo a hole move or a part appearance change within the same draft. Later edits to the same target can cause a conflict.
+
+The [three-hole regression test](tests/check-continuity.mjs) calls the plugin directly. It moves the center hole from X = 60 mm to 55 mm and turns the panel red. After reopening the draft and undoing the move, the hole returns to 60 mm and the panel stays red. The organizer conversation above is an example to try.
+
+</details>
+
+### Review, save, and come back later
+
+Accept or reject the draft in the workspace. Only your confirmation creates a revision. Once you save R2, you can still view R1 and download its files.
+
+In a new chat with access to the same local project, try this.
+
+> Open the desktop organizer I worked on last time. Tell me what changed and leave the design as it is for now.
+
+| Export | Use |
 | --- | --- |
-| “Move the middle hole 5 mm to the left.” | The two outer holes stay in place. |
-| “Make the panel red.” | The panel changes color and the hole stays put. |
-| “Put the hole back, but keep the red.” | Only the move is undone. The later color change stays. |
+| **STEP** | Continue working with the solid geometry in engineering software. |
+| **GLB** | Share the 3D shape. Check the workspace for the intended appearance. |
+| **PDF** | Review drawings and a parts list for a specific revision. Requires the optional document components. |
 
-The [three-hole regression test](tests/check-continuity.mjs) exercises these edits through the plugin API. After reopening the project and undoing the move, the center hole returns from X = 55 mm to X = 60 mm. The panel stays red. The prompts above illustrate how to ask for those edits.
-
-To pick up where you left off in a new chat, try this.
-
-> Open the three-hole panel I worked on last time. Tell me what changed and leave the model as it is for now.
-
-### Review and export
-
-Accept or reject the preview in the workspace. Only your confirmation creates a revision. After you save R2, you can still return to R1 and download its files.
-
-- **STEP** for working with solid geometry in engineering tools.
-- **GLB** for viewing and sharing the 3D model.
-- **PDF** for revision-specific drawings and a bill of materials, with the optional document components installed.
-
-The current MVP focuses on editable prototypes. Reading a STEP file back checks the exported geometry. Production still requires validation of materials, processes, fit, and operating conditions.
-
-## Workspace
-
-以下两张图和页首截图来自同一次本地建模。这个示例用明确给出的尺寸构建了一个有 12 个实体的装配件，未使用参考照片。
-
-All three screenshots show one local build of a 12-solid assembly from supplied dimensions. No reference photo was used.
-
-| 测量整体尺寸 · Measure the assembly | 拆开查看零件 · Inspect the parts |
-| --- | --- |
-| [![测量视图 / Dimensions](docs/assets/dimensions.png)](docs/assets/dimensions.png) | [![拆解视图 / Exploded view](docs/assets/structure.png)](docs/assets/structure.png) |
-| 包含顶帽的总尺寸为 **160 × 100 × 41 mm**。 | 拆解视图显示面板、底板、内件、支柱和顶帽。 |
-| The overall size includes the top caps. | The exploded view reveals the panels, inserts, posts, and caps. |
-
-**R0 草稿 / Draft** · STEP 回读通过 / STEP readback passed · 工程检查尚未执行 / Engineering checks pending
+The MVP focuses on editable prototypes. STEP readback checks the exported geometry. Manufacturing still requires validation of materials, processes, fit, and operating conditions.
 
 ## Agent setup
 
@@ -139,7 +154,7 @@ node src/cli.mjs tools
 
 1. Check that the isolated 10 mm cube builds and STEP readback reports **1,000 mm³**. Report any failure. PDF may be unavailable with the core dependency alone.
 2. Use the Skill in place or run `node src/cli.mjs link-skill <authorized-skills-directory>` where supported. Preserve other host settings. `unlink-skill` removes only a link to this checkout.
-3. Verify discovery in a fresh host session. Report local modeling and persistent host access separately. If either is unavailable, name the missing permission or capability.
+3. Verify discovery in a fresh host session. Have the host call `inspect_product_capabilities` with `{}` and check the result. Report local modeling and persistent host access separately. If either is unavailable, name the missing permission or capability.
 
 The only required third-party package is `replicad-opencascadejs`. For PDF and PNG projection, run `npm ci --include=optional --ignore-scripts --no-audit --no-fund` in the dedicated checkout and repeat verification.
 
