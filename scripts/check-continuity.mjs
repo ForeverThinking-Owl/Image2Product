@@ -1,0 +1,162 @@
+// Synthetic integration fixtures. Workspace decisions here are test inputs only.
+import assert from 'node:assert/strict'
+import {mkdtemp,rm,readFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {randomUUID,createHash} from 'node:crypto'
+import {spawnSync} from 'node:child_process'
+import {createSession} from '../packages/ai-native/mcp-server.mjs'
+
+const dir=await mkdtemp(join(tmpdir(),'i2p-continuity-'))
+const env={...process.env,I2P_HOME:dir,I2P_RUNS_ROOT:join(dir,'Workspace','Projects'),I2P_OFFLINE:'1'}
+let session=await createSession({env})
+let project_id,ws
+const candidate_id='trial'
+const target=()=>({project_id,candidate_id})
+const state=async()=> (await session.call('get_product_state',{project_id})).state
+async function guard(){
+  const c=(await state()).active_candidate
+  return {expected_draft_seq:c.draft_seq,expected_draft_digest:c.draft_digest}
+}
+async function run(name,args={}){
+  return session.call(name,{...target(),request_id:randomUUID(),...args})
+}
+const edit=async local_op=>run('update_parameter',{...await guard(),local_op})
+const update=async changes=>run('update_parameter',{...await guard(),changes})
+const material=async args=>run('assign_material',{...await guard(),...args})
+async function post(op,data={}){
+  return (await fetch(new URL(op,ws),{method:'POST',headers:{Origin:ws.origin,'Content-Type':'application/json'},
+    body:JSON.stringify({...target(),...data})})).json()
+}
+async function open(){
+  ws=new URL((await session.call('open_living_workspace',{project_id})).workspace_url)
+}
+async function reopen(){
+  await session.close()
+  session=await createSession({env})
+  await open()
+}
+async function preview(){
+  const mesh=await post('mesh',{live_draft:true})
+  const stamp={expected_revision:mesh.revision,expected_revision_sha256:mesh.revision_sha256,
+    expected_draft_seq:mesh.draft_seq,expected_draft_digest:mesh.draft_digest}
+  const pr=await post('preview-draft',stamp)
+  assert.ok(pr.ok,JSON.stringify(pr))
+  return {...stamp,preview_sha256:pr.preview_sha256,decision_id:pr.decision_id}
+}
+async function fixtureRevision(){
+  const res=await post('commit-draft',{...await preview(),confirmed:true})
+  assert.ok(res.ok,JSON.stringify(res).slice(0,300))
+  const pkg=await session.call('export_pdf_package',{project_id})
+  assert.ok(pkg.ok,JSON.stringify(pkg).slice(0,300))
+  const manifest=JSON.parse(await readFile(pkg.manifest_path))
+  const files=manifest.deliverables
+  return {revision:manifest.revision,sha:manifest.revision_sha256,dimensions:manifest.dimensions_mm,
+    material:manifest.bom[0].material_id,step:files.machine_files.step_brep.sha256,
+    glb:files.machine_files.glb_mesh.sha256,pdf:files.pdf_document.sha256,dfm:manifest.manufacturing_evidence}
+}
+async function start(){
+  project_id=(await session.call('start_product',{brief:'Synthetic continuity test'})).project_id
+  await open()
+}
+const limit=(v,status='USER_STATED')=>session.call('ingest_multimodal_intent',{project_id,request_id:randomUUID(),
+  natural_language:v+' cm',requirements:{max_width_mm:{value:v*10,unit:'mm',source_value:v,source_unit:'cm',quote:v+' cm',status}}})
+const evidence={}
+try {
+  await start()
+  const part_id='p_'+randomUUID().slice(0,8)
+  const holes=[20,60,100].map(x=>({id:randomUUID().slice(0,8),x,y:20,diameter:4}))
+  const feature_id=holes[1].id
+  const feature={part_id,feature_id}
+  const part={id:part_id,shape:'rounded_box',corner_radius_mm:6,size_mm:[120,40,4],holes:holes.sort(()=>Math.random()-.5)}
+  await run('create_candidate',{label:'plate',parameters:{parts_spec:[part]}})
+  const x=async()=> (await state()).features_by_part[part_id].features.find(f=>f.feature_id===feature_id).local_xy_mm[0]
+  const coord=[await x()]
+  const move={op:'move_feature',target:feature,delta_mm:[-5,0],op_id:'left'}
+  await assert.rejects(run('update_parameter',{local_op:move}),/MISSING_INPUT/)
+  assert.ok((await edit(move)).ok)
+  coord.push(await x())
+  await run('construct_geometry')
+  const paint=(op_id,color_hex)=>edit({op:'set_appearance',target:{part_id},op_id,color_hex})
+  assert.ok((await paint('red','#ff0000')).ok)
+  assert.equal((await session.call('run_geometry_check',{...target()})).status,'PASS')
+  await reopen()
+  const undo=target_op_id=>edit({op:'selective_undo',target_op_id})
+  assert.ok((await undo('left')).ok)
+  coord.push(await x())
+  assert.deepEqual(coord,[60,55,60])
+  assert.equal((await state()).cmf_by_part[part_id].color_hex,'#ff0000')
+  await assert.rejects(session.call('run_geometry_check',target()),/CONSTRUCT_GEOMETRY_REQUIRED/)
+  await paint('blue','#0000ff')
+  assert.equal((await undo('red')).error,'UNDO_APPEARANCE_CONFLICT')
+  await material({part_id,process_id:'cnc_machining'})
+  assert.equal((await undo('blue')).error,'UNDO_APPEARANCE_CONFLICT')
+  assert.equal((await state()).part_manufacturing_specs[part_id].process_id,'cnc_machining')
+  assert.equal((await state()).cmf_by_part[part_id].color_hex,'#0000ff')
+  evidence.three_holes=coord
+  await update({part_patches:{},parts_spec:[{...part,corner_radius_mm:10,size_mm:[80,50,4],holes:[{id:feature_id,x:40,y:20,diameter:4}]}]})
+  const bad=await edit({...move,op_id:'corner',delta_mm:[-35,-15],min_edge_margin_mm:2})
+  assert.equal(bad.ok,false)
+  assert.equal(bad.conflicts[0].min_edge_margin_mm,.929)
+  evidence.corner=bad.conflicts[0]
+  await start()
+  await limit(96)
+  const frame=(t,w)=>({parts_spec:Array.from({length:4},(_,i)=>({id:'upright'+i,shape:'box',
+    origin_mm:[(w+t)*i,0,0],size_mm:[t,50,100]}))})
+  await run('create_candidate',{label:'width',parameters:frame(18,296)})
+  const snapshot=async()=>{const s=await state();return [s.active_candidate,s.cmf_by_part]}
+  for(const manual of [false,true]){
+    if (manual) assert.ok((await edit({op:'pin_parameter',key:'overall_width_mm',max:960})).ok)
+    const before=await snapshot()
+    const input={...target(),request_id:randomUUID(),...await guard(),changes:frame(21,296)}
+    const cli=spawnSync(process.execPath,['packages/ai-native/cli.mjs','call','update_parameter'],{env,input:JSON.stringify(input),encoding:'utf8'})
+    assert.match(cli.stdout,/PINNED_PARAMETER_VIOLATION/)
+    const mcp=spawnSync(process.execPath,['packages/ai-native/cli.mjs','mcp'],{env,encoding:'utf8',
+      input:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'update_parameter',arguments:input}})+'\n'})
+    assert.match(mcp.stdout,/PINNED_PARAMETER_VIOLATION/)
+    assert.match((await post('update-param',input)).error,/PINNED_PARAMETER_VIOLATION/)
+    assert.deepEqual(await snapshot(),before)
+    const ok=await post('update-param',{...await guard(),changes:frame(21,292)})
+    assert.ok(ok.ok,JSON.stringify(ok).slice(0,300))
+    assert.deepEqual((await post('state')).active_candidate_full.geometry_check.bounds_mm,[960,50,100])
+  }
+  evidence.limit={blocked:972,accepted:960,transports:['cli','mcp','workspace']}
+  await start()
+  const piece={id:'unit',shape:'box',size_mm:[90,40,10],material_id:'ABS'}
+  await limit(8,'AI_PROPOSED')
+  await run('create_candidate',{label:'revisions',parameters:{parts_spec:[piece]}})
+  for(const [cm,accept,expected] of [[10,true,100],[11,true,110],[8,false,110],[9,true,90]]){
+    const change=await limit(cm)
+    const review=change.pending_review
+    assert.ok(review?.id)
+    assert.equal((await post('review-limits',{review_id:review.id,accept})).applied,accept)
+    await reopen()
+    assert.equal((await state()).active_candidate.dimension_limits.max_width_mm.value,expected)
+  }
+  await assert.rejects(update({width_scale:1.1}),/PINNED/)
+  if (process.argv.includes('--pdf')){
+    await start()
+    await limit(8,'AI_PROPOSED')
+    await run('create_candidate',{label:'revisions',parameters:{parts_spec:[piece]}})
+    const one=await fixtureRevision()
+    assert.equal(one.material,'ABS')
+    await material({part_id:'unit',material_id:'PP'})
+    await reopen()
+    assert.equal((await state()).active_candidate.status,'EXPLORING')
+    assert.equal((await state()).part_manufacturing_specs.unit.material_id,'PP')
+    assert.equal((await post('mesh',{live_draft:true})).cmf_by_part.unit.material_id,'PP')
+    assert.equal((await post('mesh',{revision_sha256:one.sha})).cmf_by_part.unit.material_id,'ABS')
+    assert.ok((await post('reject-draft',await preview())).rejected)
+    assert.equal((await state()).current_revision.revision,1)
+    const two=await fixtureRevision()
+    assert.equal(two.material,'PP')
+    assert.equal(two.revision,2)
+    const response=await fetch(new URL('download/'+project_id+'/step?revision='+one.sha,ws))
+    assert.equal(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex'),one.step)
+    evidence.revisions=[one,two]
+  }
+  console.log(JSON.stringify(evidence))
+} finally {
+  await session.close()
+  await rm(dir,{recursive:true,force:true})
+}

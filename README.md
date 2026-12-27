@@ -6,7 +6,7 @@
 
 > 请按 https://github.com/ForeverThinking-Owl/Image2Product#agent-setup 给当前 Agent 安装 Image2Product，并验证能否建模。
 
-使用默认的 `main` 分支。私有仓库需要现有访问权限。Agent 应先检查本地改动，读取 [共享 Skill](skills/image2product/SKILL.md)，再按宿主允许的范围加载。宿主需要能读取源码并运行本地命令，或已有获准的 MCP 连接。无需独立安装器、全局 npm 命令或外部 CAD 软件。
+使用默认的 `main` 分支。Agent 应先检查本地改动，读取 [共享 Skill](skills/image2product/SKILL.md)，再按宿主允许的范围加载。宿主需要能读取源码并运行本地命令，或已有获准的 MCP 连接。无需独立安装器、全局 npm 命令或外部 CAD 软件。
 
 ## 使用方式
 
@@ -44,7 +44,7 @@ Use a disposable checkout and synthetic project data. See [AGENTS.md](AGENTS.md)
 | Source | `node packages/ai-native/cli.mjs version` | Source version |
 | Core only | `node scripts/check-agent.mjs --minimal` | CLI, MCP, prototype, STEP and unavailable optional features |
 | Full | `npm test` | Version consistency, agent workflow and parametric studies |
-| Full | `npm run check:manufacturing` | OCCT, manufacturing evidence, invalidation and compatibility fixtures |
+| Full | `npm run check:manufacturing` | OCCT, manufacturing evidence, invalidation and process checks |
 | Full | `npm run check:solids` and `npm run check:pdf` | Solids, contacts, motion and drawings |
 | Full | `npm run test:release` | Revision history, PDF readback and artifact consistency |
 

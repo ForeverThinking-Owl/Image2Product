@@ -1,10 +1,8 @@
 // Generalized Zero-Dependency Native WebGL 2 Studio PBR Renderer for Image2Product Workspace 2.0.
 // Derived from the approved Image2Product.html (#version 300 es) visual baseline and generalized
-// for ANY multi-part OCCT WASM GLB mesh (stepped bookcase, speakers, appliances, lamps, custom_product).
 // Supports:
 //   - 3 real Poly Haven CC0 studio IBL environments + GGX BRDF LUT
 //   - Per-part PBR materials (wood, anodized/brushed metal, acoustic grille, matte polymer/silicone, glass, emissive)
-//   - Generalized studio floor & contact shadow (bookcase cavity AO strictly scoped to stepped_6_bay_bookcase)
 //   - Smooth arbitrary-part explode animation (up to 64 parts)
 //   - Exact triangle picking with revision-bound SelectionContext
 //   - 2D Dimension Overlay Canvas (#ov) with overall & body dimensions
@@ -67,27 +65,11 @@ uniform sampler2D uBrdfTex;
 uniform float uExpl;
 uniform float uLight;
 uniform int uSelected;
-uniform int uIsBookcase;
-uniform vec4 uBookcaseGrid; // T, Wc, Hc, D (only when uIsBookcase == 1)
 
 out vec4 frag;
 
 vec2 eq(vec3 n) {
   return vec2(atan(n.y, n.x) * 0.159155 + 0.5, asin(clamp(n.z, -1.0, 1.0)) * 0.31831 + 0.5);
-}
-
-vec3 arc(vec3 a, vec3 b) {
-  vec3 c = cross(a, b);
-  float s = length(c);
-  return c * (atan(s, dot(a, b)) / max(s, 0.00001));
-}
-
-float opening(vec2 p, vec2 size, float y, vec3 n) {
-  vec3 a = normalize(vec3(-p.x, -y, -p.y));
-  vec3 b = normalize(vec3(size.x - p.x, -y, -p.y));
-  vec3 c = normalize(vec3(size.x - p.x, -y, size.y - p.y));
-  vec3 d = normalize(vec3(-p.x, -y, size.y - p.y));
-  return abs(dot(n, arc(a, b) + arc(b, c) + arc(c, d) + arc(d, a))) * 0.159155;
 }
 
 vec3 pref(vec2 uv0, float level) {
@@ -153,44 +135,13 @@ void main() {
   vec3 ext = max(uMaxB - uMinB, vec3(1.0));
   float relZ = clamp((vPos.z - uMinB.z) / ext.z, 0.0, 1.0);
 
-  // Generalized ambient occlusion & contact shading; stepped-cavity opening AO is strictly scoped to stepped bookcase
   float access = 1.0;
-  float seam = 1.0;
-  float leak = 1.0;
   float zf = smoothstep(0.0, 0.7, uExpl);
 
-  if (uIsBookcase == 1) {
-    float t = uBookcaseGrid.x;
-    float dep = uBookcaseGrid.w;
-    vec2 size = uBookcaseGrid.yz;
-    vec2 stepSize = size + t;
-    vec3 pLocal = vPos - uMinB;
-    float y = pLocal.y;
-    vec2 test = pLocal.xz + N.xz * 3.0;
-    vec2 cell = floor((test - t * 0.5) / stepSize);
-    vec2 local = pLocal.xz - cell * stepSize - t;
-    vec2 gap = min(local, size - local);
-    bool inside = cell.x >= 0.0 && cell.y >= 0.0 && cell.x + cell.y < 2.5 && min(gap.x, gap.y) > -2.6 && y < dep + 0.2;
-    if (inside && y > 2.41) {
-      float view = clamp(opening(clamp(local, vec2(0.1), size - 0.1), size, max(y, 0.6), N), 0.0, 1.0);
-      vec3 g = max(vec3(gap.x, dep - y, gap.y) + abs(N) * 800.0, vec3(0.0));
-      vec3 edge = 1.0 - 0.26 * exp(-g / 32.0) - 0.29 * exp(-g / 4.0);
-      seam = mix(edge.x * edge.y * edge.z, 1.0, zf);
-      access = mix(clamp(0.145 + 1.44 * view, 0.0, 1.0), 1.0, zf);
-      vec2 pt = local + vec2(-0.66, 0.84) * y;
-      vec2 k = smoothstep(vec2(-y * 0.8 - 2.0), vec2(y * 0.8 + 2.0), min(pt, size - pt));
-      leak = mix(k.x * k.y, 1.0, zf);
-    } else if (y > 0.0 && y < dep && N.z > 0.97 && cell.x > 0.0) {
-      float wall = max(0.0, local.x);
-      seam = mix(1.0 - 0.38 * exp(-wall / 29.0), 1.0, zf);
-      leak = mix(0.13 + 0.87 * smoothstep(-75.0, 325.0, wall), 1.0, zf);
-    }
-  } else {
     // Product-agnostic soft ground bounce & hemisphere AO
     float hemi = 0.72 + 0.28 * clamp(n.z * 0.5 + 0.5, 0.0, 1.0);
     float groundBounce = mix(0.84, 1.0, smoothstep(0.0, 0.16, relZ));
     access = mix(hemi * groundBounce, 1.0, zf * 0.5);
-  }
 
   // Key studio directional light + fill + IBL diffuse & specular (GGX)
   vec3 L = normalize(vec3(-0.62, -0.95, 0.88));
@@ -209,7 +160,7 @@ void main() {
   vec3 envIrr = texture(uIrrTex, eq(n)).rgb;
   vec3 diffColor = albedo * (1.0 - metal);
   vec3 indirect = diffColor * (0.34 + 0.52 * envIrr) * access;
-  vec3 direct = (diffColor * 0.31831 + F * D * G * 0.25) * NL * leak * uLight;
+  vec3 direct = (diffColor * 0.31831 + F * D * G * 0.25) * NL *  uLight;
 
   // Rim/fill light for industrial design silhouette clarity
   vec3 L2 = normalize(vec3(0.75, 0.55, 0.45));
@@ -230,7 +181,7 @@ void main() {
     spec += ccRad * (0.04 + 0.96 * fres) * clearcoat * 0.45;
   }
 
-  vec3 c = (indirect + direct + fill + spec) * seam;
+  vec3 c = (indirect + direct + fill + spec);
   c += emi.rgb * emi.w;
 
   // Subtle edge Fresnel highlight for clean product contour reading
@@ -323,14 +274,12 @@ function hexToRgb(hex = '#8a929a') {
   ]
 }
 
-function patternCodeFromCmf(cmf = {}, productType = '') {
+function patternCodeFromCmf(cmf = {}) {
   const sp = String(cmf.surface_pattern || '').toLowerCase()
-  const mat = String(cmf.material_id || '').toLowerCase()
-  const role = String(cmf.role || '').toLowerCase()
-  if (sp.includes('acoustic') || role.includes('grille') || mat.includes('fabric')) return 2
-  if (sp.includes('wood') || mat.includes('birch') || mat.includes('walnut') || productType === 'stepped_6_bay_bookcase') return 0
-  if (sp.includes('glass') || mat.includes('glass')) return 4
-  if (sp.includes('brushed') || mat.includes('al_') || mat.includes('ss_') || mat.includes('brass') || mat.includes('chrome') || Number(cmf.metalness) >= 0.5) return 1
+  if (sp.includes('acoustic') || sp.includes('fabric')) return 2
+  if (sp.includes('wood')) return 0
+  if (sp.includes('glass')) return 4
+  if (sp.includes('brushed') || Number(cmf.metalness) >= 0.5) return 1
   return 3
 }
 
@@ -550,8 +499,6 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
   let minB = [0, 0, 0]
   let maxB = [100, 100, 100]
   let bodyEnvelope = null
-  let productType = ''
-  let bookcaseGrid = [18, 280, 335, 300]
   let currentOffsets = []
   let lastCamMat = null
   const frameTimes = []
@@ -673,17 +620,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     vertexCount = vCursor
     cpuPos = posArr
     cpuPart = partArr
-    productType = state?.product_type || ''
     bodyEnvelope = state?.active_candidate?.compiled_summary?.body_envelope_mm ?? null
-    const params = state?.active_candidate?.parameters ?? {}
-    if (productType === 'stepped_6_bay_bookcase') {
-      bookcaseGrid = [
-        Number(params.thickness_mm ?? 18),
-        Number(params.bay_width_mm ?? 280),
-        Number(params.bay_height_mm ?? 335),
-        Number(params.depth_mm ?? 300)
-      ]
-    }
     if (selectedIndex >= partList.length) selectedIndex = -1
 
     gl.bindVertexArray(vao)
@@ -918,7 +855,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
         colorFlat[i * 4] = rgb[0]; colorFlat[i * 4 + 1] = rgb[1]; colorFlat[i * 4 + 2] = rgb[2]; colorFlat[i * 4 + 3] = Number(p.cmf?.opacity ?? 1)
         pbrFlat[i * 4] = Number(p.cmf?.roughness ?? 0.55)
         pbrFlat[i * 4 + 1] = Number(p.cmf?.metalness ?? 0.08)
-        pbrFlat[i * 4 + 2] = patternCodeFromCmf(p.cmf, productType)
+        pbrFlat[i * 4 + 2] = patternCodeFromCmf(p.cmf)
         pbrFlat[i * 4 + 3] = Number(p.cmf?.clearcoat ?? 0.12)
 
         const eRgb = p.cmf?.emissive_hex ? hexToRgb(p.cmf.emissive_hex) : [0, 0, 0]
@@ -936,8 +873,6 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       gl.uniform1f(ul('uExpl'), explode)
       gl.uniform1f(ul('uLight'), [3.4, 3.7, 1.35][envIndex % 3])
       gl.uniform1i(ul('uSelected'), selectedIndex)
-      gl.uniform1i(ul('uIsBookcase'), productType === 'stepped_6_bay_bookcase' ? 1 : 0)
-      gl.uniform4fv(ul('uBookcaseGrid'), bookcaseGrid)
 
       const envPair = envTextures[envIndex % envTextures.length]
       const texList = [texWood, texNorm, texRough, envPair[0], envPair[1], texBrdf]

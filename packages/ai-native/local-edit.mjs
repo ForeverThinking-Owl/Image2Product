@@ -3,14 +3,13 @@
 // Single authoritative write path shared by Workspace UI and MCP Product Agent.
 import { createHash, randomUUID } from 'node:crypto'
 import { compileProductGraph, resolveAnyMaterial } from './construction-graph.mjs'
-import { resolveCanonicalMaterialRecord } from './manufacturing-profiles.mjs'
 
 const r3 = v => +Number(v).toFixed(3)
 
 function canonicalStringify(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value)
   if (Array.isArray(value)) return '[' + value.map(canonicalStringify).join(',') + ']'
-  const keys = Object.keys(value).sort()
+  const keys = Object.keys(value).filter(k=>value[k]!==undefined).sort()
   return '{' + keys.map(k => JSON.stringify(k) + ':' + canonicalStringify(value[k])).join(',') + '}'
 }
 
@@ -18,6 +17,7 @@ export function computeDraftDigest(candidate) {
   return createHash('sha256')
     .update(canonicalStringify({
       construction_family: candidate?.construction_family ?? null,
+      dimension_limits:candidate?.dimension_limits??{},
       parameters: candidate?.parameters ?? {},
       material_assignments: candidate?.material_assignments ?? null,
       part_manufacturing_overrides: candidate?.part_manufacturing_overrides ?? {},
@@ -54,6 +54,14 @@ function resolveAxesForPart(part) {
  * Derive stable, deterministic feature descriptors (holes, hole arrays, fillets) from a compiled
  * part & its raw spec so screen picks, UI controls, and Agent patches share exact IDs and frames.
  */
+function edgeClearance(profile,size,x,y,r){
+  if (profile?.type!=='box') return null
+  const radius=profile.corner_radius_mm ?? 0
+  const qx=Math.abs(x-size[0]/2)-size[0]/2+radius
+  const qy=Math.abs(y-size[1]/2)-size[1]/2+radius
+  return radius-Math.hypot(Math.max(qx,0),Math.max(qy,0))-Math.min(Math.max(qx,qy),0)-r
+}
+
 export function extractPartFeatures(partSpec, compiledPart = null) {
   const src = compiledPart ?? partSpec ?? {}
   const partId = src.id ?? partSpec?.id
@@ -86,7 +94,7 @@ export function extractPartFeatures(partSpec, compiledPart = null) {
       bottom_mm: r3(y - r),
       top_mm: r3(size[1] - (y + r))
     }
-    const minEdge = Math.min(edgeMargins.left_mm, edgeMargins.right_mm, edgeMargins.bottom_mm, edgeMargins.top_mm)
+    const minEdge=edgeClearance(src.profile,size,x,y,r)
 
     features.push({
       feature_id: fid,
@@ -109,7 +117,7 @@ export function extractPartFeatures(partSpec, compiledPart = null) {
         u_n: axes[2]
       },
       edge_margins_mm: edgeMargins,
-      min_edge_margin_mm: r3(minEdge),
+      min_edge_margin_mm: minEdge==null?null:r3(minEdge),
       editable_params: ['x', 'y', 'd', 'depth']
     })
   })
@@ -245,13 +253,13 @@ export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_
 
 /**
  * Evaluate feasibility of moving a hole feature by delta_mm along face_local or world coordinates.
- * Never mutates the candidate; if infeasible, computes exact feasible alternatives!
+ * Report conflicts to the host without changing the candidate.
  */
 export function evaluateHoleMoveFeasibility(partSpec, compiledPart, featureId, {
   frame = 'face_local',
   delta_mm = [0, 0],
-  min_edge_margin_mm = 2.0,
-  min_web_mm = 2.0
+  min_edge_margin_mm = 0,
+  min_web_mm = 0
 } = {}) {
   const feats = extractPartFeatures(partSpec, compiledPart)
   const target = feats.find(f => f.feature_id === featureId || f.global_id === featureId)
@@ -285,13 +293,16 @@ export function evaluateHoleMoveFeasibility(partSpec, compiledPart, featureId, {
     bottom_mm: r3(newY - r),
     top_mm: r3(size[1] - (newY + r))
   }
-  const minEdge = Math.min(edgeMargins.left_mm, edgeMargins.right_mm, edgeMargins.bottom_mm, edgeMargins.top_mm)
+  if (![newX,newY,min_edge_margin_mm,min_web_mm].every(Number.isFinite) || min_edge_margin_mm<0 || min_web_mm<0)
+    return {ok:false,error:'INVALID_MOVE_LIMIT'}
+  const minEdge=edgeClearance(compiledPart?.profile,size,newX,newY,r)
+  if (minEdge==null) return {ok:false,error:'EDGE_MARGIN_UNVERIFIED'}
 
   const conflicts = []
   if (minEdge < min_edge_margin_mm) {
     conflicts.push({
       kind: 'EDGE_MARGIN_VIOLATION',
-      min_edge_margin_mm: r3(minEdge),
+      min_edge_margin_mm: minEdge==null?null:r3(minEdge),
       required_mm: min_edge_margin_mm,
       edge_margins_mm: edgeMargins
     })
@@ -323,64 +334,6 @@ export function evaluateHoleMoveFeasibility(partSpec, compiledPart, featureId, {
     r3(axes.u_x[2] * dx + axes.u_y[2] * dy)
   ]
 
-  // If infeasible, compute exact maximum feasible movement along the requested direction!
-  const alternatives = []
-  if (conflicts.length > 0) {
-    const dirLen = Math.hypot(dx, dy)
-    if (dirLen > 1e-6) {
-      const ux = dx / dirLen
-      const uy = dy / dirLen
-      let maxSafeDist = 0
-      for (let step = 0.5; step <= dirLen; step += 0.5) {
-        const tx = curX + ux * step
-        const ty = curY + uy * step
-        const te = Math.min(tx - r, size[0] - (tx + r), ty - r, size[1] - (ty + r))
-        if (te < min_edge_margin_mm) break
-        let okSib = true
-        for (const other of feats) {
-          if (other.feature_id === target.feature_id) continue
-          const web = Math.hypot(tx - other.local_xy_mm[0], ty - other.local_xy_mm[1]) - (target.diameter_mm + other.diameter_mm) / 2
-          if (web < min_web_mm) { okSib = false; break }
-        }
-        if (!okSib) break
-        maxSafeDist = step
-      }
-      if (maxSafeDist >= 0.5) {
-        alternatives.push({
-          alternative_id: 'ALT_CLAMP_SAFE_SHIFT',
-          description: `Move ${target.feature_id} by ${r3(maxSafeDist)} mm along the same direction (preserves >= ${min_web_mm} mm web and >= ${min_edge_margin_mm} mm edge margin).`,
-          op: {
-            op: 'move_feature',
-            target: { part_id: partSpec.id, feature_id: target.feature_id },
-            frame: 'face_local',
-            delta_mm: [r3(ux * maxSafeDist), r3(uy * maxSafeDist)]
-          },
-          max_safe_shift_mm: r3(maxSafeDist)
-        })
-      }
-      // Also check opposite direction if requested shift was blocked
-      const oppSafe = Math.min(5, dirLen)
-      const ox = curX - ux * oppSafe
-      const oy = curY - uy * oppSafe
-      const oe = Math.min(ox - r, size[0] - (ox + r), oy - r, size[1] - (oy + r))
-      const oppOk = oe >= min_edge_margin_mm && feats.every(other =>
-        other.feature_id === target.feature_id ||
-        Math.hypot(ox - other.local_xy_mm[0], oy - other.local_xy_mm[1]) - (target.diameter_mm + other.diameter_mm) / 2 >= min_web_mm
-      )
-      if (oppOk) {
-        alternatives.push({
-          alternative_id: 'ALT_OPPOSITE_DIRECTION',
-          description: `Move ${target.feature_id} by ${r3(oppSafe)} mm in the opposite direction where clearance is available.`,
-          op: {
-            op: 'move_feature',
-            target: { part_id: partSpec.id, feature_id: target.feature_id },
-            frame: 'face_local',
-            delta_mm: [r3(-ux * oppSafe), r3(-uy * oppSafe)]
-          }
-        })
-      }
-    }
-  }
 
   return {
     ok: conflicts.length === 0,
@@ -399,10 +352,10 @@ export function evaluateHoleMoveFeasibility(partSpec, compiledPart, featureId, {
       r3(target.world_center_mm[2] + worldDelta[2])
     ],
     edge_margins_mm: edgeMargins,
-    min_edge_margin_mm: r3(minEdge),
+    min_edge_margin_mm: minEdge==null?null:r3(minEdge),
     sibling_clearances: siblingResults,
     conflicts,
-    feasible_alternatives: alternatives
+    constraints: {min_edge_margin_mm,min_web_mm}
   }
 }
 
@@ -465,8 +418,9 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     const key = operation.key
     if (!['overall_width_mm','overall_depth_mm','overall_height_mm'].includes(key)) return { ok: false, error: 'PIN_KEY_REQUIRED' }
     if (cand.pinned_parameters[key]?.source==='intent') return {ok:false,error:'USER_CONSTRAINT_LOCKED'}
-    if (op === 'pin_parameter') {
-      if (![operation.min,operation.max,operation.value].some(Number.isFinite)) return {ok:false,error:'PIN_LIMIT_REQUIRED'}
+    if (op==='pin_parameter') {
+      if (cand.pinned_parameters[key]?.locked) return {ok:false,error:'UNPIN_BEFORE_REPLACING_LIMIT'}
+      if (![operation.min,operation.max,operation.value].some(Number.isFinite)) return { ok: false, error: 'PIN_LIMIT_REQUIRED' }
       cand.pinned_parameters[key] = {
         locked: true,
         ...(operation.value !== undefined ? { value: operation.value } : {}),
@@ -538,8 +492,8 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     const feas = evaluateHoleMoveFeasibility(partSpec, compiledPart, featureId, {
       frame: operation.frame ?? 'face_local',
       delta_mm: operation.delta_mm ?? [0, 0],
-      min_edge_margin_mm: operation.min_edge_margin_mm ?? 2.0,
-      min_web_mm: operation.min_web_mm ?? 2.0
+      min_edge_margin_mm: operation.min_edge_margin_mm ?? 0,
+      min_web_mm: operation.min_web_mm ?? 0
     })
     if (!feas.ok) {
       return {
@@ -549,21 +503,13 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
         current_draft_digest: curDigest
       }
     }
-    // Expand arrays for individual editing. Persist unscaled coordinates.
-    const [sx,sy,sz] = compiledPart.size_mm.map((v,i)=>v/partSpec.size_mm[i])
-    const beforeHoles = compiledPart.holes.map(h=>({...h,x:h.x/sx,y:h.y/sy,
-      diameter:h.diameter/Math.min(1,sx,sy),depth:h.depth/sz}))
-    const afterHoles = structuredClone(beforeHoles)
-    afterHoles[feas.hole_index] = {
-      ...afterHoles[feas.hole_index],
-      x: feas.after_local_xy_mm[0]/sx,
-      y: feas.after_local_xy_mm[1]/sy
-    }
-    cand.parameters.part_patches = cand.parameters.part_patches ?? {}
-    cand.parameters.part_patches[partId] = {
-      ...(cand.parameters.part_patches[partId] ?? {}),
-      hole_arrays: [], holes: afterHoles
-    }
+    // Store only the exception in unscaled coordinates. Arrays remain parametric.
+    const patch=(cand.parameters.part_patches ??= {})[partId] ??= {}
+    const positions=patch.hole_positions ??= {}
+    const previous=positions[featureId]
+    const [sx,sy]=compiledPart.size_mm.map((x,i)=>x/partSpec.size_mm[i])
+    const position={x:feas.after_local_xy_mm[0]/sx,y:feas.after_local_xy_mm[1]/sy}
+    positions[featureId]=position
     const compiledAfter = compileProductGraph(cand.construction_family, cand.parameters)
     const guard = checkPinnedGuards(compiledAfter)
     if (guard) return { ...guard, model_preserved: true }
@@ -578,8 +524,8 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       op: 'move_feature',
       target: { part_id: partId, feature_id: feas.feature_id, hole_index: feas.hole_index },
       actor,
-      before_slice: { part_id: partId, hole_index: feas.hole_index, x: beforeHoles[feas.hole_index].x, y: beforeHoles[feas.hole_index].y, feature_id: featureId },
-      after_slice: { part_id: partId, hole_index: feas.hole_index, x: afterHoles[feas.hole_index].x, y: afterHoles[feas.hole_index].y },
+      before_slice:{part_id:partId,feature_id:featureId,previous:previous??null},
+      after_slice:{part_id:partId,...position},
       summary: `Moved ${partId}::${feas.feature_id} by face_local [${feas.face_local_delta_mm.join(', ')}] mm (world [${feas.world_delta_mm.join(', ')}] mm)`,
       applied_at: new Date().toISOString(),
       undone: false
@@ -617,43 +563,19 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     const mat = resolveAnyMaterial(matId)
     const nextColor = operation.color_hex ?? operation.cmf_color_hex ?? mat.color_hex
     const nextFinish = operation.finish ?? mat.finish
-    const housingCmfEntry = cand.material_assignments
-    const prevColor = targetPartId
-      ? (compiledBefore.cmf_by_part?.[targetPartId]?.color_hex ?? null)
-      : (cand.parameters?.housing_cmf_override?.color_hex ?? housingCmfEntry?.color_hex ?? cand.material_assignments?.color_hex ?? null)
+    const prevColor=compiledBefore.cmf_by_part[targetPartId].color_hex
 
     const deltaRgb = colorRgbDelta(prevColor, nextColor)
-    if (operation.require_distinct && deltaRgb < 15) {
-      return {
-        ok: false,
-        error: 'NO_OP_APPEARANCE_CHANGE',
-        reason: `Requested color ${nextColor} is visually indistinguishable from current ${prevColor} (deltaRGB=${r3(deltaRgb)} < 15). Choose a visibly distinct supported finish.`,
-        current_color_hex: prevColor,
-        requested_color_hex: nextColor
-      }
-    }
-
+    if (operation.require_distinct && deltaRgb===0) return {ok:false,error:'NO_OP_APPEARANCE_CHANGE'}
     const beforeSlice = {
       target_part_id: targetPartId,
       previous_override: structuredClone(cand.part_manufacturing_overrides[targetPartId]),
       patch_material: cand.parameters.part_patches?.[targetPartId]?.material_id,
-      material_id: targetPartId ? (cand.part_manufacturing_overrides?.[targetPartId]?.material_id ?? null) : (cand.parameters?.material_id ?? null),
-      housing_cmf_override: structuredClone(cand.parameters?.housing_cmf_override ?? null),
-      material_assignments: structuredClone(cand.material_assignments ?? null),
       part_patch_cmf: targetPartId ? structuredClone(cand.parameters?.part_patches?.[targetPartId]?.cmf ?? null) : null
     }
 
-    const prevMatId = targetPartId
-      ? (cand.part_manufacturing_overrides?.[targetPartId]?.material_id ?? compiledBefore.cmf_by_part?.[targetPartId]?.material_id ?? null)
-      : (housingCmfEntry?.material_id ?? cand.parameters?.material_id ?? null)
-    const prevMat = prevMatId ? (() => { try { return resolveAnyMaterial(prevMatId) } catch { return null } })() : null
-    const prevCanon = resolveCanonicalMaterialRecord(prevMat?.id ?? prevMatId)
-    const nextCanon = resolveCanonicalMaterialRecord(mat.id)
-    const samePhysical = prevCanon.base_alloy === nextCanon.base_alloy &&
-      prevCanon.temper === nextCanon.temper &&
-      prevCanon.coating_thickness_um === nextCanon.coating_thickness_um
-
-    if (targetPartId && cand.construction_family === 'custom_product') {
+    const samePhysical = mat.id === compiledBefore.cmf_by_part[targetPartId].material_id
+    {
       cand.parameters.part_patches = cand.parameters.part_patches ?? {}
       const pp = cand.parameters.part_patches[targetPartId] ?? {}
       cand.parameters.part_patches[targetPartId] = {
@@ -667,34 +589,7 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
         color_hex: nextColor,
         finish: nextFinish
       }
-    } else {
-      cand.parameters.material_id = mat.id
-      if (cand.construction_family === 'custom_product') {
-        cand.parameters.override_housing_material = true
-        cand.parameters.housing_cmf_override = {
-          ...(cand.parameters.housing_cmf_override ?? {}),
-          color_hex: nextColor,
-          finish: nextFinish,
-          roughness: mat.roughness,
-          metalness: mat.metalness
-        }
-      }
-      cand.material_assignments = {
-        ...(cand.material_assignments ?? {}),
-        default_material_id: mat.id,
-        name: mat.name,
-        base_alloy: nextCanon.base_alloy,
-        temper: nextCanon.temper,
-        surface_treatment: nextCanon.surface_treatment,
-        coating_thickness_um: nextCanon.coating_thickness_um,
-        finish: nextFinish,
-        color_hex: nextColor,
-        roughness: mat.roughness,
-        metalness: mat.metalness,
-        source: mat.source
-      }
     }
-
     const compiledAfter = compileProductGraph(cand.construction_family, cand.parameters)
     cand.compiled_summary = compiledAfter.summary
     if (!samePhysical) cand.checks_stale = true
@@ -705,11 +600,12 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       op_id: opId,
       seq: cand.draft_seq,
       op: 'set_appearance',
-      target: { part_id: targetPartId ?? 'HOUSING_ALL' },
+      target: { part_id: targetPartId },
       actor,
       before_slice: beforeSlice,
-      after_slice: { material_id: mat.id, color_hex: nextColor, finish: nextFinish },
-      summary: `Changed ${targetPartId ?? 'housing'} appearance ${prevColor ?? 'default'} -> ${nextColor} (${mat.id}, deltaRGB=${r3(deltaRgb)})`,
+      after_slice: { material_id: mat.id, color_hex: nextColor, finish: nextFinish,
+        override: structuredClone(cand.part_manufacturing_overrides[targetPartId]) },
+      summary: `Changed ${targetPartId} appearance ${prevColor ?? 'default'} -> ${nextColor} (${mat.id}, deltaRGB=${r3(deltaRgb)})`,
       applied_at: new Date().toISOString(),
       undone: false
     }
@@ -721,16 +617,15 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       op_id: opId,
       candidate: cand,
       appearance_only: samePhysical,
-      rebuild_required: false,
+      rebuild_required: !samePhysical,
       affected_parts: [],
       reused_parts: (compiledAfter.parts_manifest ?? []).map(p => p.id),
       diff: {
-        target: targetPartId ?? 'HOUSING_ALL',
+        target: targetPartId,
         material_id: mat.id,
         before_color_hex: prevColor,
         after_color_hex: nextColor,
         color_delta_rgb: r3(deltaRgb),
-        temper: nextCanon.temper,
         physical_checks_invalidated: !samePhysical
       },
       draft_seq: cand.draft_seq,
@@ -765,40 +660,38 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     let rebuildRequired = false
 
     if (targetEntry.op === 'move_feature') {
-      const { part_id, hole_index, x, y } = targetEntry.before_slice
-      const partSpec = getMergedCustomPartSpec(cand, part_id)
-      if (!partSpec || !Array.isArray(partSpec.holes) || !partSpec.holes[hole_index]) {
-        return { ok: false, error: 'UNDO_TARGET_FEATURE_MISSING', part_id, hole_index }
-      }
-      const current = partSpec.holes[hole_index]
-      if (targetEntry.before_slice.feature_id && (current.id !== targetEntry.before_slice.feature_id ||
-          Math.abs(current.x-targetEntry.after_slice.x)>0.001 || Math.abs(current.y-targetEntry.after_slice.y)>0.001))
+      const {part_id,feature_id,previous}=targetEntry.before_slice
+      const patch=cand.parameters.part_patches?.[part_id]
+      const current=patch?.hole_positions?.[feature_id]
+      if (!current || current.x!==targetEntry.after_slice.x || current.y!==targetEntry.after_slice.y ||
+          cand.edit_log.some(e=>e.seq>targetEntry.seq && !e.undone && e.op==='move_feature' &&
+            e.before_slice.part_id===part_id && e.before_slice.feature_id===feature_id))
         return {ok:false,error:'UNDO_TARGET_CHANGED'}
-      const nextHoles = structuredClone(partSpec.holes)
-      nextHoles[hole_index] = { ...nextHoles[hole_index], x, y }
-      cand.parameters.part_patches = cand.parameters.part_patches ?? {}
-      cand.parameters.part_patches[part_id] = {
-        ...(cand.parameters.part_patches[part_id] ?? {}),
-        holes: nextHoles
-      }
+      if (previous) patch.hole_positions[feature_id]=previous
+      else delete patch.hole_positions[feature_id]
+      if (!Object.keys(patch.hole_positions).length) delete patch.hole_positions
+      if (!Object.keys(patch).length) delete cand.parameters.part_patches[part_id]
       affectedParts.push(part_id)
       rebuildRequired = true
       cand.checks_stale = true
     } else if (targetEntry.op === 'set_appearance') {
       const b = targetEntry.before_slice
-      if (b.target_part_id) {
-        if (cand.parameters.part_patches?.[b.target_part_id]) {
-          cand.parameters.part_patches[b.target_part_id].cmf = b.part_patch_cmf ?? undefined
-          cand.parameters.part_patches[b.target_part_id].material_id = b.patch_material
-          if (b.previous_override) cand.part_manufacturing_overrides[b.target_part_id] = b.previous_override
-          else delete cand.part_manufacturing_overrides[b.target_part_id]
-        }
-      } else {
-        if (b.material_id) cand.parameters.material_id = b.material_id
-        cand.parameters.housing_cmf_override = b.housing_cmf_override
-        cand.material_assignments = b.material_assignments
-      }
-      rebuildRequired = false
+      const id=b.target_part_id
+      const later=cand.edit_log.some(e=>e.seq>targetEntry.seq && !e.undone && e.op==='set_appearance' && e.target?.part_id===id)
+      const current=compiledBefore.cmf_by_part[id]
+      if (later || !current || !targetEntry.after_slice.override ||
+          canonicalStringify(cand.part_manufacturing_overrides[id]??null)!==canonicalStringify(targetEntry.after_slice.override) ||
+          current.color_hex!==targetEntry.after_slice.color_hex || current.material_id!==targetEntry.after_slice.material_id)
+        return {ok:false,error:'UNDO_APPEARANCE_CONFLICT'}
+      const patch=cand.parameters.part_patches[id]
+      if (!patch) return {ok:false,error:'UNDO_APPEARANCE_CONFLICT'}
+      if (b.part_patch_cmf==null) delete patch.cmf
+      else patch.cmf=b.part_patch_cmf
+      if (b.patch_material==null) delete patch.material_id
+      else patch.material_id=b.patch_material
+      if (b.previous_override) cand.part_manufacturing_overrides[id]=b.previous_override
+      else delete cand.part_manufacturing_overrides[id]
+      rebuildRequired=compileProductGraph(cand.construction_family,cand.parameters).cmf_by_part[id].material_id!==current.material_id
     } else {
       return { ok: false, error: `UNSUPPORTED_SELECTIVE_UNDO_OP ${targetEntry.op}` }
     }
@@ -837,7 +730,6 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       diff: {
         undone_op_id: targetEntry.op_id,
         restored_slice: targetEntry.before_slice,
-        preserved_housing_color_hex: cand.parameters?.housing_cmf_override?.color_hex ?? cand.material_assignments?.color_hex ?? null,
         overall_bounds_mm: compiledAfter.envelope_mm
       },
       draft_seq: cand.draft_seq,
@@ -850,6 +742,9 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
 
 export function validatePins(candidate,graph){
   for(const [i,key] of ['overall_width_mm','overall_depth_mm','overall_height_mm'].entries()){
+    const limit=candidate.dimension_limits?.[['max_width_mm','max_depth_mm','max_height_mm'][i]]
+    if (limit && graph.envelope_mm[i]>limit.value+0.001)
+      return {ok:false,error:'PINNED_PARAMETER_VIOLATION',key,actual:graph.envelope_mm[i]}
     const pin=candidate.pinned_parameters?.[key]
     if(!pin?.locked) continue
     const actual=graph.envelope_mm?.[i]

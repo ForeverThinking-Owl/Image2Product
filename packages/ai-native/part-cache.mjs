@@ -103,26 +103,6 @@ export function assertAssemblySupported(graph) {
 export async function buildAssemblyIncremental(compiledGraph, { bypassCache = false } = {}) {
   const t0 = performance.now()
 
-  // Support all non-bookcase multi-part object graphs (compiledGraph.inputs.parts as object map)
-  if (compiledGraph.use_profile_assembly || !compiledGraph.inputs?.parts || typeof compiledGraph.inputs.parts !== 'object' || Array.isArray(compiledGraph.inputs.parts)) {
-    const job = compiledGraph.use_profile_assembly ? compiledGraph.stage?.job : compiledGraph.inputs
-    const cad = await buildCadArtifacts(compiledGraph.use_profile_assembly ? 'profile.design' : compiledGraph.method,
-      job, undefined, Boolean(compiledGraph.use_profile_assembly))
-    const tris = parseGlbMeshes(cad.files['model.glb'])
-    return {
-      ok: true,
-      mode: 'full_fallback',
-      rebuilt_parts: Object.keys(tris),
-      reused_parts: [],
-      invalidated_parts: Object.keys(tris),
-      triangles_by_part: tris,
-      measurements: cad.result.measurements ?? {},
-      bounds_mm: computeAssemblyBoundsFromMeasurements(cad.result.measurements, compiledGraph.envelope_mm),
-      cad,
-      elapsed_ms: +(performance.now() - t0).toFixed(2)
-    }
-  }
-
   const partEntries = Object.entries(compiledGraph.inputs.parts)
   const parts = partEntries.map(([id, def]) => ({ ...def, id: def.id ?? id }))
 

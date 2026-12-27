@@ -3,7 +3,6 @@
 // one process can apply to many product domains.
 // Missing required material or process parameters MUST return UNKNOWN — never guessed.
 
-export const PRODUCT_DOMAIN_PROFILE_SCHEMA = 'i2p-product-domain/1.0'
 export const MANUFACTURING_PROCESS_PROFILE_SCHEMA = 'i2p-manufacturing-process/1.0'
 export const PART_MANUFACTURING_SPEC_SCHEMA = 'i2p-part-manufacturing/1.0'
 
@@ -15,125 +14,6 @@ export const VERIFICATION_AUTHENTICITY_LEVELS = Object.freeze([
   'TRIAL_VALIDATED',
   'PRODUCTION_VALIDATED'
 ])
-
-export const PRODUCT_DOMAIN_PROFILES = Object.freeze({
-  acoustic_enclosure: {
-    schema: PRODUCT_DOMAIN_PROFILE_SCHEMA,
-    domain_id: 'acoustic_enclosure',
-    display_name: 'Acoustic Enclosure / Consumer Audio',
-    product_families: ['wireless_speaker'],
-    functional_roles: ['acoustic_chamber', 'driver_baffle', 'bezel_trim', 'internal_chassis', 'control_interface', 'acoustic_grille'],
-    domain_constraints: [
-      { id: 'airtight_acoustic_seal', kind: 'interface', severity: 'BLOCKER', description: 'Acoustic enclosure seams must seal without air leaks.' },
-      { id: 'cosmetic_class_a_exterior', kind: 'appearance', severity: 'HIGH', description: 'Visible outer housing requires sink/parting-line control.' },
-      { id: 'driver_concentricity', kind: 'datum_tolerance', severity: 'HIGH', description: 'Driver mount coaxial to baffle opening.' }
-    ],
-    candidate_processes_by_role: {
-      acoustic_chamber: ['injection_molding', 'cnc_machining', 'die_casting', 'additive_manufacturing'],
-      bezel_trim: ['cnc_machining', 'injection_molding', 'aluminum_extrusion'],
-      internal_chassis: ['sheet_metal', 'die_casting', 'cnc_machining'],
-      control_interface: ['cnc_machining', 'injection_molding', 'additive_manufacturing']
-    }
-  },
-  panel_casework: {
-    schema: PRODUCT_DOMAIN_PROFILE_SCHEMA,
-    domain_id: 'panel_casework',
-    display_name: 'Panel Furniture & Casework',
-    product_families: ['stepped_6_bay_bookcase'],
-    functional_roles: ['horizontal_shelf', 'vertical_divider', 'back_panel', 'joinery_hardware'],
-    domain_constraints: [
-      { id: 'shelf_deflection_limit', kind: 'structural', severity: 'BLOCKER', description: 'Shelf span deflection must remain within confirmed limit.' },
-      { id: 'floor_stability', kind: 'stability', severity: 'BLOCKER', description: 'Loaded casework must satisfy overturning equilibrium.' },
-      { id: 'joinery_bore_clearance', kind: 'assembly', severity: 'BLOCKER', description: 'Bore depth and edge margin must respect stock thickness.' }
-    ],
-    candidate_processes_by_role: {
-      horizontal_shelf: ['woodworking_panel'],
-      vertical_divider: ['woodworking_panel'],
-      back_panel: ['woodworking_panel']
-    }
-  },
-  small_appliance: {
-    schema: PRODUCT_DOMAIN_PROFILE_SCHEMA,
-    domain_id: 'small_appliance',
-    display_name: 'Small Kitchen & Home Appliance',
-    product_families: ['coffee_machine'],
-    functional_roles: ['exterior_housing', 'structural_frame', 'water_reservoir', 'drip_grate', 'thermal_component', 'handle_trim'],
-    domain_constraints: [
-      { id: 'thermal_clearance', kind: 'safety', severity: 'BLOCKER', description: 'Hot zones require thermal isolation from polymer shells.' },
-      { id: 'food_contact_material', kind: 'compliance', severity: 'BLOCKER', description: 'Wetted surfaces require certified food-contact grade.' }
-    ],
-    candidate_processes_by_role: {
-      exterior_housing: ['injection_molding', 'sheet_metal', 'die_casting'],
-      structural_frame: ['sheet_metal', 'die_casting', 'cnc_machining'],
-      drip_grate: ['sheet_metal', 'cnc_machining'],
-      water_reservoir: ['injection_molding'],
-      handle_trim: ['woodworking_panel', 'injection_molding', 'cnc_machining']
-    }
-  },
-  lighting_fixture: {
-    schema: PRODUCT_DOMAIN_PROFILE_SCHEMA,
-    domain_id: 'lighting_fixture',
-    display_name: 'Architectural Lighting Fixture',
-    product_families: ['desk_lamp'],
-    functional_roles: ['weighted_base', 'articulated_arm', 'hinge_joint', 'lamp_shade', 'optical_diffuser'],
-    domain_constraints: [
-      { id: 'tip_stability', kind: 'stability', severity: 'BLOCKER', description: 'Base counterweight must prevent tipping at full extension.' },
-      { id: 'thermal_led_path', kind: 'thermal', severity: 'HIGH', description: 'LED head requires conductive heat dissipation.' }
-    ],
-    candidate_processes_by_role: {
-      weighted_base: ['cnc_machining', 'die_casting', 'sheet_metal'],
-      articulated_arm: ['aluminum_extrusion', 'cnc_machining', 'sheet_metal'],
-      lamp_shade: ['sheet_metal', 'injection_molding', 'cnc_machining'],
-      optical_diffuser: ['injection_molding', 'additive_manufacturing']
-    }
-  },
-  power_tool: {
-    schema: PRODUCT_DOMAIN_PROFILE_SCHEMA,
-    domain_id: 'power_tool',
-    display_name: 'Handheld Power Tool',
-    product_families: ['power_tool_housing'],
-    functional_roles: ['clamshell_housing', 'ergonomic_overmold', 'gearbox_housing', 'battery_interface'],
-    domain_constraints: [
-      { id: 'drop_impact_ribs', kind: 'structural', severity: 'HIGH', description: 'Internal ribs and screw bosses must withstand drop shock.' },
-      { id: 'clamshell_parting_fit', kind: 'interface', severity: 'HIGH', description: 'Split housing requires planar parting and alignment bosses.' }
-    ],
-    candidate_processes_by_role: {
-      clamshell_housing: ['injection_molding', 'additive_manufacturing'],
-      gearbox_housing: ['die_casting', 'cnc_machining'],
-      battery_interface: ['injection_molding']
-    }
-  },
-  industrial_housing: {
-    schema: PRODUCT_DOMAIN_PROFILE_SCHEMA,
-    domain_id: 'industrial_housing',
-    display_name: 'Industrial Instrument Enclosure',
-    product_families: ['industrial_enclosure'],
-    functional_roles: ['enclosure_body', 'mounting_bracket', 'front_bezel', 'heatsink_rail'],
-    domain_constraints: [
-      { id: 'ip_gasket_land', kind: 'interface', severity: 'HIGH', description: 'Perimeter flange must support continuous gasket compression.' },
-      { id: 'emi_grounding', kind: 'electrical', severity: 'MEDIUM', description: 'Metallic chassis panels require conductive bonding path.' }
-    ],
-    candidate_processes_by_role: {
-      enclosure_body: ['sheet_metal', 'aluminum_extrusion', 'die_casting', 'cnc_machining', 'injection_molding'],
-      mounting_bracket: ['sheet_metal', 'cnc_machining'],
-      heatsink_rail: ['aluminum_extrusion', 'cnc_machining']
-    }
-  },
-  drinkware_vessel: {
-    schema: PRODUCT_DOMAIN_PROFILE_SCHEMA,
-    domain_id: 'drinkware_vessel',
-    display_name: 'Insulated Drinkware Vessel',
-    product_families: ['insulated_tumbler'],
-    functional_roles: ['vessel_body', 'threaded_lid', 'sealing_gasket'],
-    domain_constraints: [
-      { id: 'leakproof_thread_seal', kind: 'interface', severity: 'BLOCKER', description: 'Lid and vessel mouth must compress elastomer gasket uniformly.' }
-    ],
-    candidate_processes_by_role: {
-      vessel_body: ['sheet_metal', 'cnc_machining', 'injection_molding'],
-      threaded_lid: ['injection_molding', 'additive_manufacturing']
-    }
-  }
-})
 
 export const MATERIAL_PROCESSABILITY_CATALOG = Object.freeze({
   // --- Thermoplastics (Injection Molding & AM) ---
@@ -705,56 +585,11 @@ export function resolveCanonicalMaterialRecord(materialId, {
   const key = typeof materialId === 'string' ? materialId.trim() : ''
   const dfmEntry = resolveMaterialProcessability(key)
 
-  // Detect explicit temper token in ID (e.g. _T6, _T5, _H32, _O, _T4) or explicit argument
-  const idTemperMatch = /(?:^|_)(T[1-9][0-9]?|H[1-9][0-9]?|O|F)(?:_|$)/.exec(key)
-  const resolvedTemper = temper
-    ? String(temper).trim().toUpperCase()
-    : (idTemperMatch ? idTemperMatch[1] : 'UNKNOWN')
-  const temperEvidence = temper
-    ? 'USER_STATED'
-    : (idTemperMatch ? 'CATALOG_EXPLICIT' : 'UNKNOWN')
-
-  // Detect surface treatment & nominal coating thickness (affects tight tolerances/interfaces when > 0)
-  let resolvedTreatment = surface_treatment ?? 'NONE'
-  let resolvedCoatingUm = coating_thickness_um
-  if (!surface_treatment) {
-    if (/HARD_ANODIZ/i.test(key)) {
-      resolvedTreatment = 'HARD_ANODIZE_TYPE_III'
-      resolvedCoatingUm = resolvedCoatingUm ?? 35
-    } else if (/OBSIDIAN/i.test(key) && /ANODIZ/i.test(key)) {
-      resolvedTreatment = 'OBSIDIAN_HARD_ANODIZED'
-      resolvedCoatingUm = resolvedCoatingUm ?? 25
-    } else if (/ANODIZ/i.test(key)) {
-      resolvedTreatment = 'ANODIZED_TYPE_II'
-      resolvedCoatingUm = resolvedCoatingUm ?? 15
-    } else if (/POWDER_COAT/i.test(key)) {
-      resolvedTreatment = 'POWDER_COAT'
-      resolvedCoatingUm = resolvedCoatingUm ?? 60
-    } else if (/CHROME/i.test(key)) {
-      resolvedTreatment = 'ELECTROPLATED_CHROME'
-      resolvedCoatingUm = resolvedCoatingUm ?? 15
-    } else if (/BRUSHED/i.test(key)) {
-      resolvedTreatment = 'MECHANICAL_BRUSHED'
-      resolvedCoatingUm = resolvedCoatingUm ?? 0
-    } else {
-      resolvedCoatingUm = resolvedCoatingUm ?? 0
-    }
-  } else if (resolvedCoatingUm === null || resolvedCoatingUm === undefined) {
-    resolvedCoatingUm = /HARD_ANODIZ/i.test(resolvedTreatment)
-      ? 35
-      : /ANODIZ/i.test(resolvedTreatment)
-        ? 15
-        : /POWDER/i.test(resolvedTreatment)
-          ? 60
-          : 0
-  }
-
-  const baseAlloy = dfmEntry?.family
-    ?? (/^AL_6061/i.test(key) ? 'AL_6061'
-      : /^AL_6063/i.test(key) ? 'AL_6063'
-      : /^AL_5052|^SHEET_AL_5052/i.test(key) ? 'AL_5052'
-      : /^SS_304/i.test(key) ? 'SS_304'
-      : key || 'UNKNOWN')
+  const resolvedTemper = temper?.trim().toUpperCase() || 'UNKNOWN'
+  const temperEvidence = temper ? 'DECLARED' : 'UNKNOWN'
+  const resolvedTreatment = surface_treatment
+  const resolvedCoatingUm = coating_thickness_um
+  const baseAlloy = dfmEntry?.family ?? (key || 'UNKNOWN')
 
   const requiresTemperForRef = Boolean(dfmEntry?.explicit_temper) && resolvedTemper === 'UNKNOWN'
   return {
@@ -763,10 +598,10 @@ export function resolveCanonicalMaterialRecord(materialId, {
     temper: resolvedTemper,
     temper_evidence: temperEvidence,
     surface_treatment: resolvedTreatment,
-    coating_thickness_um: Number(resolvedCoatingUm ?? 0),
-    affects_interface_tolerance: Number(resolvedCoatingUm ?? 0) > 0,
+    coating_thickness_um: resolvedCoatingUm,
+    affects_interface_tolerance: resolvedCoatingUm==null ? null : resolvedCoatingUm>0,
     appearance_color_hex: appearance_color_hex ?? null,
-    process_id: process_id ?? (dfmEntry?.processes?.[0] ?? null),
+    process_id,
     dfm_catalog_ref: dfmEntry?.material_id ?? null,
     dfm_catalog_ref_temper: dfmEntry?.explicit_temper ?? null,
     temper_assumption_unverified: requiresTemperForRef,
@@ -777,7 +612,7 @@ export function resolveCanonicalMaterialRecord(materialId, {
 export function resolveMaterialProcessability(materialId) {
   if (!materialId || typeof materialId !== 'string') return null
   const key = materialId.trim()
-  if (MATERIAL_PROCESSABILITY_CATALOG[key]) return MATERIAL_PROCESSABILITY_CATALOG[key]
+  if (Object.hasOwn(MATERIAL_PROCESSABILITY_CATALOG,key)) return MATERIAL_PROCESSABILITY_CATALOG[key]
   for (const entry of Object.values(MATERIAL_PROCESSABILITY_CATALOG)) {
     if (entry.aliases?.includes(key)) return entry
   }
@@ -786,24 +621,11 @@ export function resolveMaterialProcessability(materialId) {
 
 export function getProcessProfile(processId) {
   if (!processId || typeof processId !== 'string') return null
-  return MANUFACTURING_PROCESS_PROFILES[processId] ?? null
-}
-
-export function getProductDomainProfile(domainId) {
-  if (!domainId || typeof domainId !== 'string') return null
-  if (PRODUCT_DOMAIN_PROFILES[domainId]) return PRODUCT_DOMAIN_PROFILES[domainId]
-  for (const dom of Object.values(PRODUCT_DOMAIN_PROFILES)) {
-    if (dom.product_families?.includes(domainId)) return dom
-  }
-  return null
+  return Object.hasOwn(MANUFACTURING_PROCESS_PROFILES,processId) ? MANUFACTURING_PROCESS_PROFILES[processId] : null
 }
 
 export function listProcessProfiles() {
   return Object.values(MANUFACTURING_PROCESS_PROFILES)
-}
-
-export function listProductDomainProfiles() {
-  return Object.values(PRODUCT_DOMAIN_PROFILES)
 }
 
 export function listMaterialProcessability() {
@@ -892,10 +714,6 @@ export function resolveProcessCompatibility({ domain_id = null, process_id = nul
     process.compatible_material_families.includes(mat.family) ||
     (mat.processes ?? []).includes(process.process_id)
 
-  const domain = domain_id ? getProductDomainProfile(domain_id) : null
-  const domainKnownProcesses = domain
-    ? [...new Set(Object.values(domain.candidate_processes_by_role ?? {}).flat())]
-    : null
 
   return {
     status: materialCompatible ? 'COMPATIBLE' : 'INCOMPATIBLE',
@@ -903,8 +721,6 @@ export function resolveProcessCompatibility({ domain_id = null, process_id = nul
     process_id: process.process_id,
     material_id: mat.material_id,
     material_family: mat.family,
-    domain_id: domain?.domain_id ?? domain_id ?? null,
-    domain_typical_match: domainKnownProcesses ? domainKnownProcesses.includes(process.process_id) : null,
     source: `${process.source}; ${mat.source}`,
     reason: materialCompatible
       ? 'Material family is compatible with declared manufacturing process.'

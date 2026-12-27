@@ -35,7 +35,7 @@ export function buildPartInputChannels(partSpec) {
   // appearance-only color edits do NOT falsely invalidate mechanical/CNC DFM evidence,
   // while base alloy, temper, and coating thickness changes DO invalidate affected checks.
   const engineeringMaterialKey = cm
-    ? `${cm.base_alloy ?? partSpec?.material_id ?? ''}|temper:${cm.temper ?? 'UNKNOWN'}|coat_um:${cm.coating_thickness_um ?? 0}`
+    ? `${cm.base_alloy ?? partSpec?.material_id ?? ''}|temper:${cm.temper ?? 'UNKNOWN'}|coat_um:${cm.coating_thickness_um ?? 'UNKNOWN'}`
     : (partSpec?.material_id ?? null)
   return {
     geometry_sha256: partSpec?.geometry_ref ?? null,
@@ -90,7 +90,8 @@ async function atomicWriteJson(file, data) {
 /**
  * Persist every DFM check result independently under .image2product/ai-native/dfm-evidence/.
  */
-export async function savePartDfmEvidence(baseDir, partSpec, dfmReport) {
+export async function savePartDfmEvidence(baseDir, partSpec, dfmReport, inputFingerprint=null) {
+  const {checks,...summary}=dfmReport
   const dir = dfmEvidenceDir(baseDir)
   await mkdir(dir, { recursive: true })
   const channels = buildPartInputChannels(partSpec)
@@ -103,6 +104,10 @@ export async function savePartDfmEvidence(baseDir, partSpec, dfmReport) {
     for (const key of depKeys) boundInputs[key] = channels[key] ?? null
     const record = {
       schema: DFM_EVIDENCE_SCHEMA,
+      material_id:partSpec.material_id,
+      input_fingerprint:inputFingerprint,
+      report_summary:summary,
+      report_size:checks.length,
       evidence_ref: check.evidence_ref,
       product_id: check.product_id,
       revision_id: check.revision_id,
@@ -166,6 +171,11 @@ export function evaluateSelectiveEvidenceValidity(records, currentPartSpecsById)
     }
     const currentChannels = buildPartInputChannels(currentSpec)
     const changedKeys = []
+    for (const key of ['product_id','revision_id','process_id']) {
+      if (rec[key]!==currentSpec[key]) changedKeys.push(key)
+    }
+    if (rec.result?.geometry_ref!==currentSpec.geometry_ref) changedKeys.push('geometry_ref')
+
     for (const key of rec.dependency_keys ?? []) {
       const beforeVal = rec.bound_inputs?.[key] ?? null
       const afterVal = currentChannels[key] ?? null
@@ -249,11 +259,7 @@ export function compareDfmReports(beforeReport, afterReport) {
   }
 }
 
-/**
- * Generate structured AI-Native risk explanations and actionable product/process modification
- * proposals from a deterministic DFM report (NEVER invents numbers — cites exact measured values).
- */
-export function buildDfmRiskSummaryAndProposals(dfmReport) {
+export function buildDfmRiskSummary(dfmReport) {
   const failing = (dfmReport?.checks ?? []).filter(c => c.status === 'FAIL')
   const warnings = (dfmReport?.checks ?? []).filter(c => c.status === 'WARNING')
   const unknowns = (dfmReport?.checks ?? []).filter(c => c.status === 'UNKNOWN')
@@ -267,48 +273,9 @@ export function buildDfmRiskSummaryAndProposals(dfmReport) {
     measured_value: c.measured_value,
     expected_range: c.expected_range,
     affected_faces: c.affected_faces ?? [],
-    recommendations: c.recommendations ?? [],
     limitations: c.limitations ?? [],
     evidence_ref: c.evidence_ref
   }))
-
-  const proposals = []
-  for (const c of failing) {
-    if (c.check_id === 'dfm.im.undercut') {
-      proposals.push({
-        proposal_id: `PROP_${c.part_id}_ELIMINATE_UNDERCUT`,
-        check_id: c.check_id,
-        kind: 'PRODUCT_GEOMETRY_REDESIGN',
-        requires_human_confirmation: true,
-        summary: 'Relocate undercut feature to parting line or convert to pass-through shutoff to avoid mold slider/lifter tooling.',
-        alternative_tooling_option: 'Keep geometry unchanged and add mold side-action slider/lifter (higher tooling complexity).'
-      })
-    } else if (c.check_id === 'dfm.im.draft_angle') {
-      proposals.push({
-        proposal_id: `PROP_${c.part_id}_ADD_DRAFT`,
-        check_id: c.check_id,
-        kind: 'PRODUCT_GEOMETRY_REDESIGN',
-        requires_human_confirmation: true,
-        summary: `Apply >= ${c.expected_range?.min_draft_deg ?? 1.0} deg draft via OCCT BRepOffsetAPI_DraftAngle along pull direction.`
-      })
-    } else if (c.check_id === 'dfm.im.wall_thickness') {
-      proposals.push({
-        proposal_id: `PROP_${c.part_id}_ADJUST_WALL`,
-        check_id: c.check_id,
-        kind: 'PRODUCT_GEOMETRY_REDESIGN',
-        requires_human_confirmation: true,
-        summary: `Adjust wall thickness into ${c.expected_range?.min_mm}-${c.expected_range?.max_mm} mm window for ${dfmReport.material_id}.`
-      })
-    } else {
-      proposals.push({
-        proposal_id: `PROP_${c.part_id}_${safeFileSegment(c.check_id).toUpperCase()}`,
-        check_id: c.check_id,
-        kind: 'MANUFACTURING_FIX_CANDIDATE',
-        requires_human_confirmation: true,
-        summary: c.recommendations?.[0] ?? `Resolve ${c.check_id} failure.`
-      })
-    }
-  }
 
   return {
     part_id: dfmReport?.part_id ?? null,
@@ -319,7 +286,6 @@ export function buildDfmRiskSummaryAndProposals(dfmReport) {
     unknown_count: unknowns.length,
     requires_human_confirmation: failing.length > 0,
     risk_explanations,
-    modification_proposals: proposals,
     missing_parameters: [...new Set(unknowns.flatMap(u => u.missing_parameters ?? []))]
   }
 }

@@ -114,7 +114,9 @@ export async function ingestMultimodalCreativeInput({
   }
   const observations=visual_observations.map(obs=>{
     const id=obs.image_sha256 ?? (storedImages.length===1?storedImages[0].sha256:null)
-    if (storedImages.length && !storedImages.some(x=>x.sha256===id)) throw Error('OBSERVATION_IMAGE_REQUIRED')
+    const knownImages=[...(existing_intent?.media_attachments??[]),...storedImages]
+    if ((id!=null && (!/^[a-f0-9]{64}$/.test(id) || !knownImages.some(x=>x.sha256===id))) ||
+        (!id && storedImages.length)) throw Error('OBSERVATION_IMAGE_REQUIRED')
     if (!obs.field || obs.value===undefined || (!id&&!obs.source)) throw Error('OBSERVATION_SOURCE_REQUIRED')
     return {...obs,source:id?'host:'+id:obs.source}
   })

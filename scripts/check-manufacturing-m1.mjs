@@ -11,14 +11,11 @@ import {
   createProductAgentRuntime,
   createPartManufacturingSpec,
   resolveProcessCompatibility,
-  discoverApplicableDfmChecks,
   listProcessProfiles,
-  listProductDomainProfiles,
   probeOcctManufacturingApi,
   buildAndInspectManufacturingSolid,
   evaluatePartDfm,
   evaluateSelectiveEvidenceValidity,
-  compareDfmReports,
   savePartDfmEvidence,
   loadAllDfmEvidence
 } from '../packages/ai-native/index.mjs'
@@ -85,22 +82,18 @@ try {
   }
 
   // ==========================================================================
-  // 2. Orthogonal Domain x Process Data Model & Missing-Parameter UNKNOWN Guard
+// Process compatibility is independent of the product name.
   // ==========================================================================
   assert.equal(listProcessProfiles().length, 7, 'Must register all 7 Manufacturing Process Profiles')
-  assert.equal(listProductDomainProfiles().length, 7, 'Must register all 7 Product Domain Profiles')
+  const polymerIM = resolveProcessCompatibility({ process_id: 'injection_molding', material_id: 'ABS' })
+  const alloyCNC = resolveProcessCompatibility({ process_id: 'cnc_machining', material_id: 'AL_6061_T6' })
+  const blendIM = resolveProcessCompatibility({ process_id: 'injection_molding', material_id: 'PC_ABS' })
+  const compBadPair = resolveProcessCompatibility({ process_id: 'injection_molding', material_id: 'AL_6061_T6' })
+  const compMissingMat = resolveProcessCompatibility({ process_id: 'injection_molding', material_id: null })
 
-  // Orthogonal proof: same product (acoustic_enclosure) supports multiple processes;
-  // same process (injection_molding) applies to different products (acoustic_enclosure & power_tool).
-  const compSpeakerIM = resolveProcessCompatibility({ domain_id: 'acoustic_enclosure', process_id: 'injection_molding', material_id: 'ABS' })
-  const compSpeakerCNC = resolveProcessCompatibility({ domain_id: 'acoustic_enclosure', process_id: 'cnc_machining', material_id: 'AL_6061_T6' })
-  const compToolIM = resolveProcessCompatibility({ domain_id: 'power_tool', process_id: 'injection_molding', material_id: 'PC_ABS' })
-  const compBadPair = resolveProcessCompatibility({ domain_id: 'acoustic_enclosure', process_id: 'injection_molding', material_id: 'AL_6061_T6' })
-  const compMissingMat = resolveProcessCompatibility({ domain_id: 'acoustic_enclosure', process_id: 'injection_molding', material_id: null })
-
-  assert.equal(compSpeakerIM.compatible, true)
-  assert.equal(compSpeakerCNC.compatible, true)
-  assert.equal(compToolIM.compatible, true)
+  assert.equal(polymerIM.compatible, true)
+  assert.equal(alloyCNC.compatible, true)
+  assert.equal(blendIM.compatible, true)
   assert.equal(compBadPair.compatible, false)
   assert.equal(compBadPair.status, 'INCOMPATIBLE')
   assert.equal(compMissingMat.status, 'UNKNOWN')
@@ -591,7 +584,7 @@ try {
     geometry_ref: cncGoodInsp.geometry_sha256,
     manufacturing_constraints: { setup_directions: [[0, 0, 1], [0, 0, -1]] }
   })
-  await savePartDfmEvidence(evDir, partBSpec, { ...cncGoodReport, checks: cncGoodReport.checks.map(c => ({ ...c, part_id: 'CNC_BRACKET_B' })) })
+  await savePartDfmEvidence(evDir, partBSpec, evaluatePartDfm({partSpec:partBSpec,inspection:cncGoodInsp}))
   const loadedMulti = await loadAllDfmEvidence(evDir)
   const valMulti = evaluateSelectiveEvidenceValidity(loadedMulti, {
     IM_SHELL_GOOD: { ...imGoodSpec, geometry_ref: 'new-geom-sha-after-edit' },
@@ -609,30 +602,29 @@ try {
   })
   agentRuntime = createProductAgentRuntime({ coreRuntime, runsRoot: coreRuntime.paths.runs })
 
-  // Step 1-2: Capabilities discover 7 orthogonal domains & 7 processes (no MCP tool bloat)
   const caps = await agentRuntime.callTool('inspect_product_capabilities', { probe_occt_manufacturing: true })
   assert.equal(caps.manufacturing_process_profiles.length, 7)
-  assert.equal(caps.product_domain_profiles.length, 7)
+assert.equal(caps.product_domain_profiles,undefined)
   assert.equal(caps.occt_manufacturing_api.all_8_verified, true)
 
-  // Start Wireless Speaker project (regression + manufacturing-aware)
   const spStart = await agentRuntime.callTool('start_product', {
-    brief: 'Manufacturing-aware wireless speaker housing',
-    product_type: 'wireless_speaker',
+  brief: 'Verify a declared part and compare independent studies',
     source_type: 'simulation',
     request_id: 'm1-sp-start'
   })
   const spId = spStart.project_id
   await agentRuntime.callTool('create_candidate', {
-    project_id: spId, candidate_id:'opt-1', label:'Legacy fixture',
-    construction_family:'wireless_speaker', request_id:'m1-sp-create'
+  project_id: spId, candidate_id:'opt-1', label:'Test plate',
+  parameters:{parts_spec:[{id:'test_plate',size_mm:[60,40,8],shape:'box',material_id:'ABS'}]}, request_id:'m1-sp-create'
   })
   await agentRuntime.callTool('construct_geometry', { project_id: spId, candidate_id: 'opt-1', request_id: 'm1-sp-g1' })
   await agentRuntime.callTool('run_engineering_check', { project_id: spId, candidate_id: 'opt-1', request_id: 'm1-sp-e1' })
   const prop1 = await agentRuntime.callTool('propose_revision', { project_id: spId, candidate_id: 'opt-1', request_id: 'm1-sp-p1' })
   const ws=new URL((await agentRuntime.callTool('open_living_workspace',{project_id:spId})).workspace_url)
+  const stamp=(await agentRuntime.enrichState(spId)).active_candidate
   const response=await fetch(new URL('commit-draft',ws),{method:'POST',headers:{Origin:ws.origin,'Content-Type':'application/json'},
-    body:JSON.stringify({project_id:spId,candidate_id:'opt-1',confirmed:true,preview_sha256:prop1.preview_sha256,decision_id:prop1.decision_id})})
+    body:JSON.stringify({project_id:spId,candidate_id:'opt-1',expected_revision:0,expected_revision_sha256:'',expected_draft_seq:stamp.draft_seq,expected_draft_digest:stamp.draft_digest,
+      confirmed:true,preview_sha256:prop1.preview_sha256,decision_id:prop1.decision_id})})
   const rev1=(await response.json()).commit
   assert.equal(rev1.revision, 1)
 
@@ -642,7 +634,7 @@ try {
     candidate_id: 'opt-1',
     request_id: 'm1-dfm-before',
     scope: 'dfm',
-    part_id: 'GRILLE_WRAP',
+    part_id: 'test_plate',
     process_id: 'injection_molding',
     material_id: 'ABS',
     pull_direction: [0, 0, 1],
@@ -654,8 +646,8 @@ try {
   })
   assert.equal(dfmBefore.ok, true)
   assert.equal(dfmBefore.dfm_report.overall_status, 'FAIL')
-  assert.ok(dfmBefore.risk_summary_and_proposals.blocker_count >= 2)
-  assert.ok(dfmBefore.risk_summary_and_proposals.modification_proposals.length >= 2)
+  assert.ok(dfmBefore.risk_summary.blocker_count >= 2)
+assert.ok(dfmBefore.risk_summary.risk_explanations.length >= 2)
   assert.ok(dfmBefore.decision_id, 'Blocking DFM risk must open a human confirmation DecisionRequest')
 
   // Step 7-10: After human confirms design change (add 2 deg draft + move side opening to parting line),
@@ -665,7 +657,7 @@ try {
     candidate_id: 'opt-1',
     request_id: 'm1-dfm-after',
     scope: 'dfm',
-    part_id: 'GRILLE_WRAP',
+    part_id: 'test_plate',
     process_id: 'injection_molding',
     material_id: 'ABS',
     pull_direction: [0, 0, 1],
@@ -684,69 +676,28 @@ try {
   await agentRuntime.callTool('assign_material', {
     project_id: spId,
     candidate_id: 'opt-1',
-    request_id: 'm1-mat-pp',
-    part_id: 'GRILLE_WRAP',
+    request_id: 'm1-mat-pp',expected_draft_seq:stamp.draft_seq,expected_draft_digest:stamp.draft_digest,
+    part_id: 'test_plate',
     material_id: 'PP',
     process_id: 'injection_molding'
   })
   const stateAfterMat = await agentRuntime.callTool('get_product_state', { project_id: spId })
   // Study results stay available for comparison but never certify the live part.
-  assert.ok(stateAfterMat.state.independent_study_records.some(r=>r.part_id==='GRILLE_WRAP'))
-  assert.ok(!stateAfterMat.state.dfm_evidence_validity.valid_check_ids.includes('GRILLE_WRAP:dfm.im.undercut'))
-  assert.ok(!stateAfterMat.state.part_manufacturing_specs.GRILLE_WRAP.revision_id.startsWith('study:'))
-
-  // Also verify Woodworking / Panel Processing direct reuse on stepped_6_bay_bookcase!
-  const bkStart = await agentRuntime.callTool('start_product', {
-    brief: 'Stepped 6-bay bookcase woodworking reuse test',
-    product_type: 'stepped_6_bay_bookcase',
-    source_type: 'simulation',
-    request_id: 'm1-bk-start'
-  })
-  const bkId = bkStart.project_id
-  await agentRuntime.callTool('create_candidate', {
-    project_id: bkId, candidate_id:'opt-1', label:'Legacy fixture',
-    construction_family:'stepped_6_bay_bookcase', request_id:'m1-bk-create'
-  })
-  await agentRuntime.callTool('construct_geometry', { project_id: bkId, candidate_id: 'opt-1', request_id: 'm1-bk-g1' })
-  await agentRuntime.callTool('run_engineering_check', { project_id: bkId, candidate_id: 'opt-1', request_id: 'm1-bk-e1' })
-  const bkDfm = await agentRuntime.callTool('run_engineering_check', {
-    project_id: bkId,
-    candidate_id: 'opt-1',
-    request_id: 'm1-bk-dfm',
-    scope: 'dfm',
-    part_id: 'H1',
-    process_id: 'woodworking_panel'
-  })
-  assert.equal(bkDfm.ok, true)
-  const woodChk = byId(bkDfm.dfm_report, 'dfm.wood.panel_engineering')
-  assert.equal(woodChk.method.kind, 'existing_engineering_method')
-  assert.ok(woodChk.measured_value.reused_check_count >= 1)
-
-  // The explicit compatibility recipe uses the same journal and approval callback as custom parts.
-  const legacy = {project_id:bkId, candidate_id:'opt-1'}
-  const preview = await agentRuntime.callTool('propose_revision',{...legacy, request_id:'m1-legacy-preview'})
-  assert.ok(preview.ok,JSON.stringify(preview))
-  const verified = await agentRuntime.callTool('run_geometry_check',legacy)
-  assert.ok(verified.ok,JSON.stringify(verified))
-  const committed = await fetch(new URL('commit-draft',ws),{
-    method:'POST',headers:{Origin:ws.origin,'Content-Type':'application/json'},
-    body:JSON.stringify({...legacy,confirmed:true,decision_id:preview.decision_id,preview_sha256:preview.preview_sha256})})
-  const result = await committed.json()
-  assert.equal(result.commit?.revision,1,JSON.stringify(result).slice(0,400))
+  assert.ok(stateAfterMat.state.independent_study_records.some(r=>r.part_id==='test_plate'))
+  assert.ok(!stateAfterMat.state.dfm_evidence_validity.valid_check_ids.includes('test_plate:dfm.im.undercut'))
+  assert.ok(!stateAfterMat.state.part_manufacturing_specs.test_plate.revision_id.startsWith('study:'))
 
   console.log(JSON.stringify({
     ok: true,
     suite: 'check-manufacturing-m1',
     occt_apis_verified: 8,
     process_profiles: 7,
-    domain_profiles: 7,
     verified_cases: {
       injection_molding: ['good_drafted_shell', 'missing_params_unknown', 'no_draft_fail', 'heavy_texture_fail', 'side_undercut_fail', 'thin_wall_0_5_fail', 'thick_wall_6_0_and_rib_sink_fail'],
       cnc_machining: ['good_filleted_pocket', 'sharp_corner_and_deep_slot_fail', 'enclosed_cavity_fail'],
       sheet_metal: ['good_l_bracket', 'stepped_thickness_tight_bend_collision_fail'],
       additive_manufacturing: ['good_45deg_chamfer', 'overhang_90deg_fail_and_reorient', 'thin_wall_0_4_fail'],
       aluminum_extrusion: ['good_constant_u_channel', 'variable_section_wall_jump_tongue_fail'],
-      woodworking_panel: ['stepped_bookcase_direct_reuse'],
       selective_invalidation: ['material_only_invalidation', 'multi_part_isolation'],
       ai_native_closed_loop: ['detect_explain_propose_decision_fix_compare_selective_rerun']
     }

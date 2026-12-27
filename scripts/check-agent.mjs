@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {createSession} from '../packages/ai-native/mcp-server.mjs'
-import {compileProductGraph,listProductFamilies} from '../packages/ai-native/construction-graph.mjs'
+import {compileProductGraph} from '../packages/ai-native/construction-graph.mjs'
 
 import {buildAssemblyIncremental} from '../packages/ai-native/part-cache.mjs'
 import {captureModel} from '../skills/image2product/scripts/native/import.mjs'
@@ -27,11 +27,18 @@ try{
   await writeFile(join(oldStore,'.image2product-journal'),'Image2Product/1\n')
   await assert.rejects(storeEntry(oldStore,'-journal'),/Ambiguous/)
   const defs=cli(['tools'])
+  const manifest=JSON.parse(await readFile('.codex-plugin/plugin.json','utf8'))
+  await readFile(manifest.skills+'image2product/SKILL.md')
+  await readFile(manifest.mcpServers)
+  await assert.rejects(readFile('.agents/plugins/marketplace.json'),{code:'ENOENT'})
   const skill=await readFile('skills/image2product/SKILL.md','utf8')
   for(const def of defs)assert.ok(skill.includes(def.name),def.name)
+  await assert.rejects(readFile(join(dir,'Workspace','.image2product-workspace')),{code:'ENOENT'})
   const caps=cli(['call','inspect_product_capabilities'],'{}')
   assert.equal(caps.default_construction_family,'custom_product')
   assert.ok(caps.environment.ok)
+  assert.equal(caps.environment.storage,'not_probed')
+  await assert.rejects(readFile(join(dir,'Workspace','.image2product-workspace')),{code:'ENOENT'})
   assert.deepEqual(cli(['mcp'],JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})+'\n').result.tools,defs)
   const host=join(dir,'host')
   assert.ok(cli(['link-skill',host]).linked)
@@ -43,9 +50,10 @@ try{
   assert.ok(project_id)
   let seq=0
   const candidate_id='freeform'
-  const call=(name,args={})=>{
+  const call=async(name,args={})=>{
     const props=defs.find(d=>d.name===name).inputSchema.properties
-    return session.call(name,{project_id,...(props.candidate_id?{candidate_id}:{}),
+    const c=['update_parameter','assign_material'].includes(name)?(await state()).active_candidate:null
+    return session.call(name,{project_id,...(c?{expected_draft_seq:c.draft_seq,expected_draft_digest:c.draft_digest}:{}),...(props.candidate_id?{candidate_id}:{}),
       ...(props.request_id?{request_id:'agent-'+(++seq)}:{}),...args})
   }
   const fromMcp=cli(['mcp'],JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/call',
@@ -59,7 +67,20 @@ try{
   await assert.rejects(call('create_candidate',{label:'empty'}),/PARTS_SPEC_REQUIRED/)
   await assert.rejects(call('update_parameter',{user_confirmed:true}),/APPROVAL_REQUIRED/)
   assert.throws(()=>compileProductGraph('lighting',{}),/UNSUPPORTED/)
-  for(const item of listProductFamilies()) assert.ok(compileProductGraph(item.product_type,item.default_params))
+  assert.equal(caps.legacy_families,undefined)
+  assert.equal(caps.product_domain_profiles,undefined)
+  const block={id:'piece',shape:'box',size_mm:[10,20,30]}
+  const compile=(p=block,other={})=>compileProductGraph('custom_product',{parts_spec:[p],...other})
+  assert.throws(()=>compile(block,{parts_spec:[block,{...block,id:' piece '}]}),/PART_ID/)
+  assert.throws(()=>compile({...block,shape:'cylinder'}),/CYLINDER/)
+  assert.throws(()=>compile(block,{max_overall_height_mm:15}),/ENVELOPE_LIMIT/)
+  assert.throws(()=>compile(block,{interfaces:[{parts:['piece','missing']}]}),/INTERFACE/)
+  assert.throws(()=>compile(block,{width_mm:15}),/UNSUPPORTED_PARAMETER/)
+  assert.deepEqual(compile({...block,orientation:'X_POS'},{width_scale:2}).envelope_mm,[60,10,20])
+  await assert.rejects(call('ingest_multimodal_intent',{visual_observations:[{field:'finish',value:'satin',image_sha256:'unbound'}]}),/OBSERVATION_IMAGE/)
+  await assert.rejects(call('ingest_multimodal_intent',{natural_language:'under 80 mm',requirements:{max_width_mm:{status:'USER_STATED',quote:'80 mm',unit:'mm',value:800}}}),/QUOTE/)
+  await assert.rejects(call('create_candidate',{activate:'false',label:'x',parameters:{parts_spec:[block]}}),/TYPE/)
+  await assert.rejects(call('run_engineering_check',{scope:'random'}),/ENUM/)
   const part={id:'wave_9',shape:'rounded_box',corner_radius_mm:3,size_mm:[80,50,5],origin_mm:[0,0,0],
     holes:[{id:'VENT_042',x:40,y:20,diameter:4,through:true}],
     hole_arrays:[{id:'mesh',origin_2d:[10,8],rows:1,cols:6,pitch_x:10,diameter_mm:2}]}
@@ -70,7 +91,7 @@ try{
   const large=Array.from({length:33},(_,i)=>({id:'rail_'+i,shape:'box',size_mm:[4,2,2],origin_mm:[6*i,0,0]}))
   assert.equal(compileProductGraph('custom_product',{parts_spec:large}).parts_manifest.length,33)
   await call('ingest_multimodal_intent',{natural_language:'Width at most 80 mm',
-    requirements:{max_width_mm:{status:'USER_STATED',value:80,quote:'80 mm'}}})
+    requirements:{max_width_mm:{status:'USER_STATED',value:80,unit:'mm',quote:'80 mm'}}})
   await call('create_candidate',{label:'Freeform',parameters})
   await assert.rejects(call('update_parameter',{changes:{width_scale:2}}),/PINNED/)
   await assert.rejects(call('update_parameter',{expected_revision:1,changes:{height_scale:2}}),/STALE_REVISION/)
@@ -79,9 +100,19 @@ try{
   assert.equal((await features()).length,7)
   const move={op:'move_feature',target:{part_id:part.id,feature_id:'VENT_042'},delta_mm:[0,5]}
   const edit=local_op=>call('update_parameter',{local_op})
+  const ws=new URL((await call('open_living_workspace')).workspace_url)
+  const post=async(op,data={})=>(await fetch(new URL(op,ws),{method:'POST',headers:{Origin:ws.origin,'Content-Type':'application/json'},
+    body:JSON.stringify({project_id,candidate_id,...data})})).json()
+  const old=await post('mesh',{live_draft:true})
+  assert.equal(old.features_by_part.wave_9.features[0].local_xy_mm[1],24)
   const moved=await edit({...move,op_id:'shift'})
   assert.ok(moved.ok,JSON.stringify(moved).slice(0,450))
   assert.deepEqual((await features())[0].local_xy_mm,[40,29])
+  const stale=await post('preview-draft',{expected_revision:old.revision,expected_revision_sha256:old.revision_sha256,
+    expected_draft_seq:old.draft_seq,expected_draft_digest:old.draft_digest})
+  assert.equal(stale.error,'STALE_DRAFT_CONFLICT')
+  assert.equal((await state()).active_candidate.pending_preview_sha256,null)
+  assert.equal((await post('mesh',{live_draft:true})).features_by_part.wave_9.features[0].local_xy_mm[1],29)
   assert.equal((await edit({...move,delta_mm:[0,90]})).ok,false)
   assert.deepEqual((await features())[0].local_xy_mm,[40,29])
   const undo=await edit({op:'selective_undo',target_op_id:'shift'})
@@ -89,9 +120,6 @@ try{
   assert.deepEqual((await features())[0].local_xy_mm,[40,24])
   assert.ok((await edit({op:'pin_parameter',key:'overall_depth_mm',max:60})).ok)
   await assert.rejects(call('update_parameter',{changes:{depth_scale:2}}),/PINNED/)
-  const ws=new URL((await call('open_living_workspace')).workspace_url)
-  const post=async(op,data={})=>(await fetch(new URL(op,ws),{method:'POST',headers:{Origin:ws.origin,'Content-Type':'application/json'},
-    body:JSON.stringify({project_id,candidate_id,...data})})).json()
   const current=await state()
   const ctx={candidate_id,draft_seq:current.active_candidate.draft_seq,revision_sha256:current.current_revision.revision_sha256,
     part_id:part.id,feature_id:'VENT_042'}
@@ -99,16 +127,20 @@ try{
   assert.ok(chat.ok,JSON.stringify(chat))
   assert.equal((await state()).workspace_messages.at(-1).selection_context.feature_id,'VENT_042')
   assert.equal((await post('chat',{message:'stale',selection_context:{...ctx,draft_seq:-1}})).ok,false)
-  const pr=await post('preview-draft')
+  const mesh=await post('mesh',{live_draft:true})
+  const guard={expected_revision:mesh.revision,expected_revision_sha256:mesh.revision_sha256,
+    expected_draft_seq:mesh.draft_seq,expected_draft_digest:mesh.draft_digest}
+  assert.equal((await post('preview-draft',{...guard,expected_draft_seq:0})).ok,false)
+  const pr=await post('preview-draft',guard)
   assert.ok(pr.preview_sha256,JSON.stringify(pr).slice(0,400))
-  const key=({decision_id,preview_sha256})=>({decision_id,preview_sha256})
+  const key=({decision_id,preview_sha256})=>({decision_id,preview_sha256,...guard})
   const checked=await call('run_geometry_check')
   assert.ok(checked.ok,JSON.stringify(checked))
   const expected=(80*60-(4-Math.PI)*9-Math.PI*(4+6))*5
   assert.ok(Math.abs(checked.solids[0].volume_mm3-expected)<0.01)
   assert.ok((await post('reject-draft',key(pr))).rejected)
   assert.equal((await post('commit-draft',{...key(pr),confirmed:true})).ok,false)
-  const ready=await post('preview-draft')
+  const ready=await post('preview-draft',guard)
   await call('run_geometry_check')
   assert.notEqual(pr.decision_id,ready.decision_id)
   assert.equal((await post('commit-draft',{...key(pr),confirmed:true})).ok,false)
@@ -148,6 +180,11 @@ try{
     await assert.rejects(call('render_view'),/OPTIONAL_CANVAS_REQUIRED/)
   }
   assert.ok((await session.call('get_product_state',{project_id:'recent'})).projects.some(p=>p.project_id===project_id))
+  const changed=structuredClone(part)
+  changed.hole_arrays[0].pitch_x=11
+  await call('update_parameter',{changes:{parts_spec:[changed]}})
+  assert.equal((await features()).find(f=>f.feature_id==='mesh_0_5').local_xy_mm[0],65)
+  assert.deepEqual((await features())[0].local_xy_mm,[40,24])
   const expanded=large.map((p,i)=>({...p,origin_mm:[(i%10)*6,Math.floor(i/10)*6,0]}))
   await call('update_parameter',{changes:{parts_spec:expanded,part_patches:{},depth_scale:1}})
   const patch={rail_1:{_remove:true},extra:{shape:'box',size_mm:[4,2,2],origin_mm:[6,0,0]}}

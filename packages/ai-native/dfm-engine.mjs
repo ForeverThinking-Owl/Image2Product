@@ -76,7 +76,6 @@ export function buildDfmResult({
   source,
   affected_faces = [],
   hotspots = [],
-  recommendations = [],
   dependency_keys = ['geometry_sha256', 'process_id'],
   geometry_ref = null,
   missing_parameters = []
@@ -103,7 +102,6 @@ export function buildDfmResult({
     dependency_keys,
     affected_faces,
     hotspots,
-    recommendations
   }
   return {
     ...core,
@@ -583,10 +581,6 @@ function runInjectionMoldingChecks(ctx) {
     const nonUniform = wallField.uniformity_ratio !== null && wallField.uniformity_ratio > imParams.max_thickness_ratio + 0.15
     const status = (tooThin || tooThick) ? 'FAIL' : nonUniform ? 'WARNING' : 'PASS'
     const severity = (tooThin || tooThick) ? 'BLOCKER' : nonUniform ? 'MEDIUM' : 'INFO'
-    const recommendations = []
-    if (tooThin) recommendations.push(`Increase minimum wall thickness from ${wallField.p05_mm} mm to >= ${imParams.wall_min_mm} mm for ${mat.material_id}.`)
-    if (tooThick) recommendations.push(`Core out thick regions (${wallField.p95_mm} mm > ${imParams.wall_max_mm} mm max) to prevent sink marks and long cycle time.`)
-    if (nonUniform) recommendations.push(`Improve wall thickness uniformity (ratio ${wallField.uniformity_ratio} > ${imParams.max_thickness_ratio}).`)
 
     results.push(buildDfmResult({
       ...commonBase,
@@ -624,7 +618,6 @@ function runInjectionMoldingChecks(ctx) {
       ],
       source: mat.source,
       affected_faces: [...new Set([...thinFaces, ...thickFaces])],
-      recommendations,
       dependency_keys: ['geometry_sha256', 'material_id', 'process_id']
     }))
   }
@@ -686,10 +679,6 @@ function runInjectionMoldingChecks(ctx) {
         ? 'FAIL'
         : 'PASS'
     const severity = status === 'FAIL' ? 'BLOCKER' : status === 'UNKNOWN' ? 'HIGH' : 'INFO'
-    const recommendations = failingFaces.length
-      ? [`Apply >= ${requiredMinDraft} deg draft (via BRepOffsetAPI_DraftAngle) to ${failingFaces.length} side face(s): ${failingFaces.map(f => f.face_id).slice(0, 6).join(', ')}.`]
-      : []
-
     results.push(buildDfmResult({
       ...commonBase,
       check_id: 'dfm.im.draft_angle',
@@ -719,7 +708,6 @@ function runInjectionMoldingChecks(ctx) {
       ],
       source: imParams ? mat.source : processProfile.source,
       affected_faces: failingFaces.map(f => f.face_id),
-      recommendations,
       missing_parameters: imParams ? [] : ['material_id'],
       dependency_keys: ['geometry_sha256', 'pull_direction', 'material_id', 'surface_texture_class', 'texture_depth_mm']
     }))
@@ -779,16 +767,6 @@ function runInjectionMoldingChecks(ctx) {
       bbox_mm: uf.bbox_mm,
       point: uf.undercut_points[0]?.map(r4) ?? null
     }))
-    const recommendations = undercutFaces.length
-      ? [
-          `Detected ${undercutFaces.length} undercut face(s) occluded along both +pull and -pull.`,
-          'Option G1 (Product Redesign): Relocate side opening to the main parting line or use pass-through shutoff to eliminate tooling side-actions.',
-          sideActionCandidates.length
-            ? `Option M1 (Tooling Side-Action): Add side slider/lifter along ${sideActionCandidates[0].direction_id} (increases mold complexity and cost).`
-            : 'Option M1 (Tooling): Requires internal lifter or collapsible core; confirm with tooling engineer.'
-        ]
-      : []
-
     results.push(buildDfmResult({
       ...commonBase,
       check_id: 'dfm.im.undercut',
@@ -814,7 +792,6 @@ function runInjectionMoldingChecks(ctx) {
       source: 'Priyadarshi & Gupta bidirectional visibility mold partitioning principle',
       affected_faces: undercutFaces.map(f => f.face_id),
       hotspots,
-      recommendations,
       dependency_keys: ['geometry_sha256', 'pull_direction']
     }))
   }
@@ -1035,7 +1012,6 @@ function runInjectionMoldingChecks(ctx) {
       },
       limitations: ['Empirical ratios mitigate sink marks and short-shots; structural stiffness or screw pull-out strength must be verified separately.'],
       source: mat.source,
-      recommendations: violations.map(v => `${v.feature_id}: ${v.issues.join('; ')}`),
       dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs']
     }))
   }
@@ -1118,9 +1094,6 @@ function runInjectionMoldingChecks(ctx) {
       ],
       source: mat.source,
       hotspots,
-      recommendations: riskLevel !== 'LOW'
-        ? ['Reduce rib/boss root thickness to <= 50-60% of nominal wall, core out thick bosses, or validate packing pressure in moldflow CAE.']
-        : [],
       dependency_keys: ['geometry_sha256', 'material_id', 'rib_specs', 'boss_specs']
     }))
   }
@@ -1184,11 +1157,6 @@ function runInjectionMoldingChecks(ctx) {
       ],
       source: processProfile.source,
       affected_faces: coreFlatFaces.map(f => f.face_id),
-      recommendations: !hasEjectLands
-        ? ['Add flat ejector pin lands or rib/boss push pads on the core side, or plan a stripper plate.']
-        : stickingRisk
-          ? ['Review cavity vs core surface area balance to avoid part sticking in the fixed cavity half.']
-          : [],
       dependency_keys: ['geometry_sha256', 'pull_direction']
     }))
   }
@@ -1316,11 +1284,6 @@ function runCncMachiningChecks(ctx) {
     limitations: ['Does not model tool holder diameter collisions or custom T-slot/lollipop undercutting cutters.'],
     source: processProfile.source,
     affected_faces: inaccessibleFromAll6.length ? inaccessibleFromAll6 : inaccessibleFromDeclared,
-    recommendations: inaccessibleFromAll6.length
-      ? [`Found ${inaccessibleFromAll6.length} enclosed/inaccessible face(s) unreachable from all 6 cardinal axes. Open the cavity or split into bolted sub-parts.`]
-      : inaccessibleFromDeclared.length
-        ? ['Add secondary machining setup orientation(s) to reach remaining exterior/side faces.']
-        : [],
     dependency_keys: ['geometry_sha256', 'setup_directions']
   }))
 
@@ -1368,11 +1331,6 @@ function runCncMachiningChecks(ctx) {
     limitations: ['Horizontal floor-to-wall 90-deg edges are permitted (flat endmill); EDM/broaching alternatives are outside standard CNC milling scope.'],
     source: mat ? mat.source : processProfile.source,
     affected_faces: [...new Set([...sharpVerticalCorners.flatMap(e => e.faces), ...smallFillets.map(f => f.face_id)])],
-    recommendations: sharpVerticalCorners.length
-      ? [`Add internal vertical corner fillets >= ${minToolRadius} mm (or >= pocket_depth/3) on ${sharpVerticalCorners.length} sharp concave corner(s).`]
-      : smallFillets.length
-        ? [`Increase internal corner radius from ${minMeasuredCornerR} mm to >= ${minToolRadius} mm to avoid fragile micro-endmills.`]
-        : [],
     dependency_keys: ['geometry_sha256', 'setup_directions', 'min_tool_diameter_mm', 'material_id']
   }))
 
@@ -1476,10 +1434,6 @@ function runCncMachiningChecks(ctx) {
       },
       limitations: ['High aspect-ratio pockets risk tool deflection and chatter; dynamic stability requires CAM/spindle modal analysis.'],
       source: mat.source,
-      recommendations: [
-        ...(thinWallFail ? [`Increase minimum machined wall thickness from ${wallField.p05_mm} mm to >= ${cncParams.min_wall_mm} mm.`] : []),
-        ...pocketIssues.map(p => `Widen slot, increase corner radius, or reduce depth on ${p}.`)
-      ],
       dependency_keys: ['geometry_sha256', 'material_id', 'pockets']
     }))
   }
@@ -1559,11 +1513,6 @@ function runSheetMetalChecks(ctx) {
       },
       limitations: ['Variable wall thicknesses cannot be formed from uniform flat sheet stock without secondary machining or welding.'],
       source: mat.source,
-      recommendations: !isUniform
-        ? ['Eliminate stepped/variable wall thickness to keep a single constant sheet gauge across the part.']
-        : !inGauge
-          ? [`Adjust sheet thickness (${declaredT} mm) into ${tMin}-${tMax} mm forming range for ${mat.material_id}.`]
-          : [],
       dependency_keys: ['geometry_sha256', 'material_id', 'sheet_thickness_mm']
     }))
   }
@@ -1623,7 +1572,6 @@ function runSheetMetalChecks(ctx) {
       },
       limitations: ['Grain direction (parallel vs perpendicular to bend line) affects cracking threshold; confirm with sheet mill direction.'],
       source: mat.source,
-      recommendations: bendIssues,
       dependency_keys: ['geometry_sha256', 'material_id', 'sheet_thickness_mm', 'bends', 'holes_near_bends']
     }))
   }
@@ -1665,7 +1613,6 @@ function runSheetMetalChecks(ctx) {
     },
     limitations: ['Does not simulate full press-brake gooseneck punch and V-die dynamic bend sequence collisions.'],
     source: processProfile.source,
-    recommendations: interferenceIssues,
     dependency_keys: ['geometry_sha256', 'bends', 'flanges']
   }))
 
@@ -1707,9 +1654,6 @@ function runSheetMetalChecks(ctx) {
     limitations: ['K-factor is nominal empirical baseline; calibrate actual flat blank length via press-brake test bend.'],
     source: smParams ? mat.source : processProfile.source,
     affected_faces: compoundCurvedFaces.map(f => f.face_id),
-    recommendations: !unfoldable
-      ? ['Ensure constant sheet thickness, replace compound-curved faces with developable bends, and resolve flange overlaps before unfolding.']
-      : [],
     dependency_keys: ['geometry_sha256', 'material_id', 'sheet_thickness_mm', 'bends', 'flanges']
   }))
 
@@ -1824,7 +1768,6 @@ function runAdditiveManufacturingChecks(ctx) {
       },
       limitations: ['Verify actual nozzle width / laser spot size and slicer perimeter count before printing.'],
       source: mat.source,
-      recommendations: thinFail ? [`Thicken walls from ${wallField.p05_mm} mm to >= ${amParams.min_wall_mm} mm for ${amParams.am_technology}.`] : [],
       dependency_keys: ['geometry_sha256', 'material_id']
     }))
   }
@@ -1864,9 +1807,6 @@ function runAdditiveManufacturingChecks(ctx) {
     source: amParams ? mat.source : processProfile.source,
     affected_faces: currentOrient.overhang_faces.map(f => f.face_id),
     missing_parameters: amParams ? [] : ['material_id'],
-    recommendations: overhangStatus === 'FAIL'
-      ? [`Detected ${currentOrient.overhang_face_count} overhanging face(s) up to ${currentOrient.worst_overhang_deg} deg (> ${overhangThreshold} deg). Add 45-deg chamfers, reorient part, or enable sacrificial supports.`]
-      : [],
     dependency_keys: ['geometry_sha256', 'build_direction', 'material_id']
   }))
 
@@ -2009,9 +1949,6 @@ function runAluminumExtrusionChecks(ctx) {
       limitations: ['A non-constant section may still be produced as an extrusion plus secondary CNC machining; flag explicitly as secondary-op.'],
       source: processProfile.source,
       affected_faces: obliqueFaces.map(f => f.face_id),
-      recommendations: !isConstant
-        ? ['Profile cross-section varies along the extrusion axis. Keep a constant 2D cross-section or split varying features into a secondary CNC machining step.']
-        : [],
       dependency_keys: ['geometry_sha256', 'extrusion_axis']
     }))
   }
@@ -2060,9 +1997,6 @@ function runAluminumExtrusionChecks(ctx) {
       },
       limitations: ['Uneven wall transitions cause uneven metal flow and quench twist in the die; validate flow balance in extrusion simulation.'],
       source: mat.source,
-      recommendations: status === 'FAIL'
-        ? [`Balance profile wall thicknesses (current ratio ${ratio}:1, min ${minT} mm) to <= ${extParams.max_wall_thickness_ratio}:1 and >= ${extParams.min_wall_mm} mm.`]
-        : [],
       dependency_keys: ['geometry_sha256', 'material_id']
     }))
   }
@@ -2099,11 +2033,6 @@ function runAluminumExtrusionChecks(ctx) {
     },
     limitations: ['Extrusion ratio and press tonnage depend on alloy billet size and multi-hole die layout.'],
     source: mat ? mat.source : processProfile.source,
-    recommendations: tongueViolations.length
-      ? [`Reduce extrusion tongue depth/gap ratio to <= ${maxTongueAllowed}:1 to prevent die deflection and fracture.`]
-      : hollowVoids > 0
-        ? ['Hollow voids require a porthole/bridge die (higher tooling cost and weld seams).']
-        : [],
     dependency_keys: ['geometry_sha256', 'extrusion_axis', 'material_id', 'hollow_void_count', 'tongue_features']
   }))
 
@@ -2316,7 +2245,6 @@ export function evaluatePartDfm({ partSpec, inspection = null, existingChecks = 
       },
       limitations: ['Incompatible material-process pairing blocks manufacturing verification.'],
       source: compatibility.source,
-      recommendations: [`Switch material to a compatible family (${processProfile.compatible_material_families.join(', ')}) or change target process.`],
       dependency_keys: ['material_id', 'process_id']
     }))
   }
@@ -2350,7 +2278,6 @@ export function evaluatePartDfm({ partSpec, inspection = null, existingChecks = 
         limitations: ['Cannot infer T6 temper from surface finish/anodized appearance alone.'],
         source: mat.source,
         missing_parameters: ['material_temper'],
-        recommendations: [`Explicitly confirm temper (e.g. AL_6061_T6 or temper="T6") before approving ${processProfile.process_id} bend/forming limits.`],
         dependency_keys: ['material_id', 'temper', 'process_id']
       }))
     } else {

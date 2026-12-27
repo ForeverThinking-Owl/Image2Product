@@ -1,9 +1,12 @@
+import { dimensionLimits,checkDimensions } from './intent.mjs'
+import { extractPartManufacturingSpecs } from './construction-graph.mjs'
 // Derived Product Working State (LivingProductState) backed by immutable DesignRevision
 // records (store.mjs / journal.mjs) plus non-invasive exploration sidecar (.image2product/ai-native/).
+import { computeDraftDigest } from './local-edit.mjs'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, unlink, writeFile, appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readHead, readHistory } from '../../skills/image2product/scripts/native/store.mjs'
+import { readHistory } from '../../skills/image2product/scripts/native/store.mjs'
 import { describe, locked, inbox } from '../../skills/image2product/scripts/native/journal.mjs'
 import { reviewState } from '../../skills/image2product/scripts/native/handoff.mjs'
 import {
@@ -13,7 +16,7 @@ import {
   nowIso,
   stableHash
 } from './intent.mjs'
-import { loadAllDfmEvidence } from './dfm-evidence.mjs'
+import { loadAllDfmEvidence, evaluateSelectiveEvidenceValidity } from './dfm-evidence.mjs'
 
 export const LIVING_PRODUCT_SCHEMA = 'i2p-living-product/1.0'
 
@@ -83,6 +86,20 @@ export async function loadCandidate(head, candidateId) {
   const data = await readJsonOr(join(aiNativeDir(head), 'candidates', `${candidateId}.json`), null)
   if (!data) throw new Error(`CANDIDATE_NOT_FOUND ${candidateId}`)
   return data
+}
+
+export async function saveDraft(head,candidate,{invalidateGeometry=false,invalidateEngineering=true}={}){
+  if (invalidateGeometry) candidate.geometry_check=null
+  if (invalidateEngineering) {
+    candidate.engineering_checks=[]
+    candidate.checks_stale=true
+  }
+  candidate.pending_proposal=null
+  candidate.status='EXPLORING'
+  candidate.draft_seq=(candidate.draft_seq??0)+1
+  candidate.draft_digest=computeDraftDigest(candidate)
+  candidate.updated_at=nowIso()
+  return saveCandidate(head,candidate)
 }
 
 export async function saveCandidate(head, candidate) {
@@ -333,25 +350,6 @@ export async function deriveLivingProductState(runsRoot, projectId) {
         })
       }
     }
-    if (
-      confirmed_requirements.target_item_height_mm &&
-      activeCandidate?.parameters?.bay_height_mm !== undefined &&
-      activeCandidate.parameters.bay_height_mm < confirmed_requirements.target_item_height_mm.value
-    ) {
-      known_issues.push({
-        issue_id: 'REQ_CONFLICT_ITEM_HEIGHT',
-        source: 'requirement_check',
-        severity: 'BLOCKER',
-        status: 'CONFLICTED',
-        metric: 'OPENING_CLEARANCE',
-        target: 'bay_height_mm',
-        detail: {
-          required_min_mm: confirmed_requirements.target_item_height_mm.value,
-          proposed_mm: activeCandidate.parameters.bay_height_mm
-        }
-      })
-    }
-
     // Track invalidated prior-revision evidence explicitly
     const invalidatedPriorEvidence =
       currentRevNum > 1 && priorRow
@@ -411,7 +409,10 @@ export async function deriveLivingProductState(runsRoot, projectId) {
             base_revision_sha256: activeCandidate.base_revision_sha256,
             checks_stale: Boolean(activeCandidate.checks_stale),
             pending_preview_sha256: activeCandidate.pending_proposal?.preview_sha256 ?? null,
+            dimension_limits:activeCandidate.dimension_limits,
+            pinned_parameters:activeCandidate.pinned_parameters,
             draft_seq: activeCandidate.draft_seq ?? 0,
+            draft_digest: computeDraftDigest(activeCandidate),
             committed_revision_sha256: activeCandidate.committed_revision_sha256 ?? null,
             committed_revision: activeCandidate.committed_revision ?? null,
             updated_at: activeCandidate.updated_at
@@ -466,11 +467,6 @@ export function captureDelivery(candidateId, authorization, preview) {
     const c = await loadCandidate(head, candidateId)
     const { compileProductGraph } = await import('./construction-graph.mjs')
     const graph = compileProductGraph(c.construction_family, c.parameters)
-    if (c.construction_family === 'stepped_6_bay_bookcase' && c.material_assignments?.color_hex) {
-      for (const cmf of Object.values(graph.cmf_by_part)) Object.assign(cmf, {
-        color_hex: c.material_assignments.color_hex, finish: c.material_assignments.finish ?? cmf.finish
-      })
-    }
     const { assertAssemblySupported } = await import('./part-cache.mjs')
     assertAssemblySupported(graph)
     if (preview) {
@@ -478,11 +474,15 @@ export function captureDelivery(candidateId, authorization, preview) {
       const approved = decisions.pending.some(d => d.status === 'OPEN' &&
         d.kind === 'COMMIT_REVISION_APPROVAL' && d.candidate_id === candidateId &&
         d.decision_id === authorization?.decision_ref && d.preview_sha256 === preview)
+      if (c.pending_proposal?.draft_digest!==computeDraftDigest(c) ||
+          c.pending_proposal?.draft_seq!==(c.draft_seq??0) || (await loadMeta(head)).active_candidate_id!==candidateId)
+        throw Error('STALE_DRAFT_CONFLICT')
       if (!approved || !authorization?.approved || c.pending_proposal?.preview_sha256 !== preview)
         throw new Error('HUMAN_APPROVAL_REQUIRED for this preview')
     }
     const intent = await loadIntent(head)
-    const limit = intent?.fields?.max_width_mm?.value
+    const limits=dimensionLimits(intent)
+    checkDimensions(limits,model.dimensions_mm)
     for (const [i,name] of ['width','depth','height'].entries()){
       const f=intent?.fields?.[`max_${name}_mm`]
       const actual=model.dimensions_mm[i]
@@ -490,26 +490,24 @@ export function captureDelivery(candidateId, authorization, preview) {
       if (pin?.locked && ((pin.max!=null && actual>Number(pin.max)+0.001) ||
         (pin.min!=null && actual<Number(pin.min)-0.001) || (pin.value!=null && Math.abs(actual-pin.value)>0.001)))
         throw Error('PINNED_PARAMETER_VIOLATION '+name)
-      if (i && ['USER_STATED','USER_CONFIRMED'].includes(f?.status) && actual>Number(f.value)+0.001)
-        throw Error('MAX_DIMENSION_EXCEEDED '+name)
     }
-    if (['USER_STATED','USER_CONFIRMED'].includes(intent?.fields?.max_width_mm?.status) && limit != null && model.dimensions_mm[0] > Number(limit) + 0.001) {
-      const t = c.parameters.thickness_mm
-      const alternative = c.construction_family === 'stepped_6_bay_bookcase'
-        ? ' proposed_bay_width_mm=' + Math.floor((limit - 4 * t) / 3) : ''
-      throw new Error('MAX_WIDTH_EXCEEDED measured_mm=' + model.dimensions_mm[0] +
-        ' max_mm=' + limit + alternative + ' confirmation_required')
-    }
+    const specs=extractPartManufacturingSpecs(graph,{product_id:head.doc.project_id,
+      revision_id:'cand:'+candidateId,geometry_ref:c.geometry_check?.step_sha256??null,
+      part_overrides:c.part_manufacturing_overrides??{}}).parts
+    const records=(await loadAllDfmEvidence(head.base)).filter(r=>r.revision_id==='cand:'+candidateId &&
+      r.result?.geometry_ref && r.result.geometry_ref===c.geometry_check?.step_sha256)
+    const dfm=evaluateSelectiveEvidenceValidity(records,specs).records
+      .filter(r=>r.validity==='VALID' && r.material_id===specs[r.part_id]?.material_id).sort((a,b)=>a.check_id.localeCompare(b.check_id))
     return {
+      draft_seq:c.draft_seq??0,draft_digest:computeDraftDigest(c),
       candidate_id: candidateId, construction_family: c.construction_family,
       parameters: c.parameters, material_assignments: c.material_assignments ?? {},
       engineering_checks: c.engineering_checks ?? [], checks_stale: Boolean(c.checks_stale),
       cmf: graph.cmf_by_part,
-      unknowns: extractUnknowns(intent), max_width_mm: limit ?? null,
-      // The model is authoritative. A trial on another shape is never a release check.
-      dfm: (await loadAllDfmEvidence(head.base)).filter(r =>
-        r.revision_id === 'cand:' + candidateId && r.result?.geometry_ref &&
-        r.result.geometry_ref === c.geometry_check?.step_sha256).sort((a,b) => a.check_id.localeCompare(b.check_id))
+      declaration:{display_name:graph.display_name,industry:graph.industry,body_envelope_mm:graph.body_envelope_mm,
+        interfaces:graph.interfaces,datums:graph.datums,tolerances:graph.tolerances,extra_metrics:graph.extra_metrics},
+
+      unknowns: extractUnknowns(intent), dimension_limits:limits, manufacturing_specs:specs, dfm
     }
   }
 }

@@ -85,7 +85,7 @@ async function apiGet(path) {
 }
 
 async function apiPost(path, payload) {
-  if (!['state', 'mesh', 'select-candidate'].includes(path) && (!viewed || viewed.readOnly)) throw new Error('预览只读，请先返回当前设计')
+  if (!['state', 'mesh', 'select-candidate', 'review-limits'].includes(path) && (!viewed || viewed.readOnly)) throw new Error('预览只读，请先返回当前设计')
   if (path === 'local-edit' || path === 'update-param') {
     payload.expected_draft_seq ??= draftSeq
     payload.expected_draft_digest ??= draftDigest
@@ -197,27 +197,10 @@ function updateZoomLabel() {
   $('zoom').textContent = `${Math.round(100 / renderer.cam.zoom)}%`
 }
 
-function pickPaletteForProduct() {
-  const pType = livingState?.product_type || ''
-  if (pType === 'stepped_6_bay_bookcase') {
-    const validWood = allMaterials.filter(m => m.industry === 'panel_furniture' && Number(m.thickness_mm ?? 18) >= 15)
-    const defaultId = livingState?.material_assignments?.default_material_id || validWood[0]?.id || 'METSA_BIRCH_18'
-    const presetFinishes = [
-      { id: defaultId, name: '浅橡木 (18mm)', color_hex: '#bd8e60', finish: 'CLEAR_MATTE' },
-      { id: defaultId, name: '暖胡桃', color_hex: '#855539', finish: 'WALNUT_STAIN' },
-      { id: defaultId, name: '奶油白', color_hex: '#f1ebde', finish: 'MATTE_LACQUER' },
-      { id: defaultId, name: '鼠尾草绿', color_hex: '#899685', finish: 'SATIN_PAINT' },
-      { id: defaultId, name: '炭黑', color_hex: '#383531', finish: 'CHARCOAL_STAIN' }
-    ]
-    return presetFinishes
-  }
-  return allMaterials
-}
-
 function renderMaterialSwatches() {
   const box = q('.mat')
   box.innerHTML = ''
-  const palette = pickPaletteForProduct()
+  const palette = allMaterials
   const activeMat =
     (renderer && renderer.selectedIndex >= 0 && renderer.partList[renderer.selectedIndex]?.cmf?.material_id) ||
     livingState?.material_assignments?.default_material_id
@@ -248,20 +231,10 @@ function renderMaterialSwatches() {
           }
         })
         if (res.ok && res.state) {
-          viewed.draft = true
-          $('rev').textContent = '草稿'
-          livingState = res.state
-          activeCandidateFull = res.active_candidate_full ?? activeCandidateFull
-          featuresByPart = res.features_by_part ?? featuresByPart
-          draftSeq = res.draft_seq ?? draftSeq
-          draftDigest = res.draft_digest ?? draftDigest
-          if (renderer && res.state.cmf_by_part) {
-            renderer.updateCmfOnly(res.state.cmf_by_part)
-          }
-          renderMaterialSwatches()
+          await loadProject(currentProjectId,{liveDraft:true})
           const dt = +(performance.now() - t0).toFixed(1)
           lastTimingTelemetry.last_appearance_ms = dt
-          showTip(`已更新外观 · ${mat.name} (${dt} ms · 零实体重建)`)
+          showTip(`已更新外观 · ${mat.name} (${dt} ms)`)
         }
       } catch (err) {
         showTip(`材质更新失败: ${err.message}`, 4000)
@@ -288,11 +261,20 @@ function updateHeader() {
 
 async function loadProject(projectId, { revisionSha = null, previewCandidateId = null, liveDraft = false } = {}) {
   if (!projectId) return
+  viewed=null
   const epoch = ++loadingEpoch
   viewed = null
   currentProjectId = projectId
   const stRes = await apiPost('state', { project_id: projectId })
   if (epoch !== loadingEpoch) return
+  if (!revisionSha && !previewCandidateId && stRes.pending_limits) {
+    const review=stRes.pending_limits
+    const summary=review.changes.map(c=>`${c.key}  ${c.previous_mm??'未设'} → ${c.proposed_mm} mm  (${c.quote})`)
+    const affected=review.affected.map(c=>`${c.id}  ${c.dimensions_mm.join(' × ')} mm ${c.exceeds_limit?'需调整尺寸':''}`)
+    const accept=window.confirm(['确认修改尺寸上限？','将作废旧预览，保留已提交版本。',...summary,...affected].join('\n'))
+    await apiPost('review-limits',{project_id:projectId,review_id:review.id,accept})
+    return loadProject(projectId)
+  }
   livingState = stRes.state
   activeCandidateFull = stRes.active_candidate_full
   featuresByPart = stRes.features_by_part || {}
@@ -333,7 +315,13 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
       ...(!revisionSha && !previewCandidateId && useDraftMesh ? { candidate_id: livingState.active_candidate.candidate_id, live_draft: true } : {})
     })
     if (epoch !== loadingEpoch) return
-    viewed = { draft: Boolean(useDraftMesh || previewCandidateId), readOnly: Boolean(previewCandidateId || (revisionSha && revisionSha !== head.revision_sha256)), pin, revision: entry?.revision }
+    if (useDraftMesh && (meshRes.candidate_id!==activeCandidateFull.candidate_id ||
+        meshRes.draft_seq!==draftSeq || meshRes.draft_digest!==draftDigest ||
+        meshRes.revision!==(head?.revision??0) || meshRes.revision_sha256!==(head?.revision_sha256??''))) {
+      viewed=null
+      throw Error('草稿已变化，请刷新模型')
+    }
+    viewed = { stamp: {expected_revision:meshRes.revision,expected_revision_sha256:meshRes.revision_sha256,expected_draft_seq:meshRes.draft_seq,expected_draft_digest:meshRes.draft_digest}, draft: Boolean(useDraftMesh || previewCandidateId), readOnly: Boolean(previewCandidateId || (revisionSha && revisionSha !== head.revision_sha256)), pin, revision: entry?.revision }
     $('rev').textContent = viewed.draft ? '草稿' : 'R' + viewed.revision
     if (meshRes.features_by_part) featuresByPart = meshRes.features_by_part
     renderer.setMeshData({
@@ -394,8 +382,7 @@ function showPanel(kind) {
     const bodyEnv = activeCandidateFull?.compiled_summary?.body_envelope_mm
     const comp = livingState?.completion_state?.label || 'In Progress'
     const numericParams = Object.entries(activeCandidateFull?.parameters ?? {})
-      .filter(([k, v]) => typeof v === 'number' && !/scale/i.test(k))
-      .slice(0, 7)
+      .filter(([k,v])=>Number.isFinite(v) && (/_(mm|scale)$/.test(k)))
 
     root.innerHTML = `
       <small>整体包络 (W × D × H)</small>
@@ -415,7 +402,14 @@ function showPanel(kind) {
     } else {
       for (const [k, v] of numericParams) {
         const lbl = document.createElement('label')
-        lbl.innerHTML = `<span>${k}</span><span><input type="number" step="1" data-key="${k}" value="${v}"> mm</span>`
+        const title=document.createElement('span')
+        title.textContent=k
+        const input=document.createElement('input')
+        input.type='number'
+        input.step='any'
+        input.dataset.key=k
+        input.value=v
+        lbl.append(title,input,k.endsWith('_mm')?' mm':' ×')
         pf.append(lbl)
       }
       $('applyParams').onclick = async () => {
@@ -533,7 +527,7 @@ $('title').onclick = () => openMenu($('title'), m => {
   }
   if (projects.length > 1) {
     m.insertAdjacentHTML('beforeend', '<hr>')
-    projects.slice(0, 8).forEach(p => {
+    projects.forEach(p => {
       makeMenuItem(m, `项目: ${p.brief.slice(0, 18)}`, () => loadProject(p.project_id), p.project_id === currentProjectId ? 'check' : 'box')
     })
   }
@@ -558,8 +552,10 @@ $('redo').onclick = async () => {
 async function confirmDraft() {
   const project_id = currentProjectId
   const candidate_id = livingState.active_candidate.candidate_id
-  const preview = await apiPost('preview-draft', { project_id, candidate_id })
-  if (project_id !== currentProjectId || !viewed?.draft || viewed.readOnly) throw new Error('视图已改变')
+  if (!viewed?.draft || viewed.readOnly || !viewed.stamp) throw Error('请刷新当前草稿')
+  const stamp=viewed.stamp
+  const preview = await apiPost('preview-draft', { project_id, candidate_id,...stamp })
+  if (stamp!==viewed?.stamp || project_id !== currentProjectId || !viewed?.draft || viewed.readOnly) throw new Error('视图已改变')
   const prompt = ['确认将草稿提交为正式设计版本？', candidate_id,
     preview.bounds_mm.join(' × ') + ' mm', '工程校核 ' + preview.engineering_status,
     '预览 ' + preview.preview_sha256.slice(0, 12), '仅保存设计，不授权生产。'].join('\n')
@@ -567,7 +563,7 @@ async function confirmDraft() {
     await apiPost('reject-draft',{project_id,candidate_id,decision_id:preview.decision_id,preview_sha256:preview.preview_sha256})
     return { ok:false,cancelled:true }
   }
-  const res = await apiPost('commit-draft', { project_id, candidate_id, confirmed: true,
+  const res = await apiPost('commit-draft', { project_id, candidate_id,...stamp, confirmed: true,
     preview_sha256: preview.preview_sha256, decision_id: preview.decision_id })
   await loadProject(project_id)
   return res
@@ -821,23 +817,7 @@ window.__I2P_WORKSPACE__ = {
       local_op,
       ...opts
     })
-    if (res.ok) {
-      livingState = res.state ?? livingState
-      activeCandidateFull = res.active_candidate_full ?? activeCandidateFull
-      featuresByPart = res.features_by_part ?? featuresByPart
-      draftSeq = res.draft_seq ?? draftSeq
-      draftDigest = res.draft_digest ?? draftDigest
-      if (res.meshes && renderer) {
-        renderer.setMeshData({
-          trisByPart: res.meshes,
-          cmfByPart: livingState.cmf_by_part || {},
-          state: livingState
-        })
-      } else if (res.appearance_only && renderer && livingState?.cmf_by_part) {
-        renderer.updateCmfOnly(livingState.cmf_by_part)
-      }
-      renderMaterialSwatches()
-    }
+    if (res.ok) await loadProject(currentProjectId,{liveDraft:true})
     return res
   },
   commitDraft: confirmDraft

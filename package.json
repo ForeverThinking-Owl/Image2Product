@@ -26,8 +26,8 @@
     ]
   },
   "scripts": {
-    "test": "node scripts/version.mjs && node scripts/check-agent.mjs && node --test scripts/parametric.test.mjs",
-    "test:release": "node scripts/check-agent.mjs --pdf && node scripts/check-release.mjs",
+    "test": "node scripts/version.mjs && node scripts/check-agent.mjs && node --test scripts/parametric.test.mjs && node scripts/check-continuity.mjs",
+    "test:release": "node scripts/check-agent.mjs --pdf && node scripts/check-release.mjs && node scripts/check-continuity.mjs --pdf",
     "check:manufacturing": "node scripts/check-manufacturing-m1.mjs",
     "check:solids": "node scripts/check-solids.mjs",
     "check:pdf": "node scripts/check-pdf.mjs",

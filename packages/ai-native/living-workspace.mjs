@@ -11,8 +11,10 @@ import { fileURLToPath } from 'node:url'
 import { readHead, readHistory } from '../../skills/image2product/scripts/native/store.mjs'
 import { recent, bytesAt, locked } from '../../skills/image2product/scripts/native/journal.mjs'
 import { meshes } from '../../skills/image2product/scripts/native/observe.mjs'
-import { compileProductGraph, listAllMaterials, PRODUCT_FAMILIES } from './construction-graph.mjs'
-import { loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from './state.mjs'
+import { compileProductGraph, listAllMaterials } from './construction-graph.mjs'
+import { dimensionLimits } from './intent.mjs'
+import { listCandidates,saveDraft,saveIntent,loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from './state.mjs'
+import { checkDraftVersion, assertExpectedRevision } from './tools.mjs'
 import { computeDraftDigest, extractAllFeaturesByPart } from './local-edit.mjs'
 import { buildAssemblyIncremental } from './part-cache.mjs'
 
@@ -131,6 +133,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
             loadCandidate(h, state.active_candidate.candidate_id)
           ).catch(() => null)
         }
+        const review=(await loadMeta(head)).pending_limits?.review
         const refImages = (state.user_intent?.media_attachments ?? []).map(m => ({
           stored_name: m.stored_name,
           original_name: m.original_name,
@@ -139,12 +142,13 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           sha256: m.sha256,
           url: `./reference-image/${encodeURIComponent(body.project_id)}/${encodeURIComponent(m.stored_name)}`
         }))
-        const featuresByPart = activeCandidateFull && PRODUCT_FAMILIES[activeCandidateFull.construction_family]
+        const featuresByPart = activeCandidateFull && activeCandidateFull.construction_family==='custom_product'
           ? extractAllFeaturesByPart(activeCandidateFull)
           : {}
         return send(200, {
           ok: true,
           state,
+          pending_limits:review,
           active_candidate_full: activeCandidateFull,
           features_by_part: featuresByPart,
           draft_seq: Number(activeCandidateFull?.draft_seq ?? 0),
@@ -167,12 +171,15 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         const head = await readHead(runsRoot, body.project_id)
         // Optional candidate / live draft preview (uses part-level incremental OCCT cache for fast local edits!)
         if (body.candidate_id && (body.preview_candidate || body.live_draft)) {
-          const cand = await locked(runsRoot, body.project_id, h => loadCandidate(h, body.candidate_id))
-          if (cand && PRODUCT_FAMILIES[cand.construction_family]) {
+          const {cand,rev,sha}=await locked(runsRoot,body.project_id,async h=>({
+            cand:await loadCandidate(h,body.candidate_id),rev:h.doc.revision,sha:h.doc.head??''}))
+          if (cand && cand.construction_family==='custom_product') {
             const compiled = compileProductGraph(cand.construction_family, cand.parameters)
             const inc = await buildAssemblyIncremental(compiled)
             return send(200, {
               ok: true,
+              candidate_id:cand.candidate_id,draft_seq:cand.draft_seq??0,draft_digest:computeDraftDigest(cand),
+              revision:rev,revision_sha256:sha,
               source: `candidate:${cand.candidate_id}`,
               rebuild_mode: inc.mode,
               rebuilt_parts: inc.rebuilt_parts,
@@ -190,6 +197,8 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         const frozen = target.row.files['design/delivery.json']
           ? JSON.parse(await bytesAt(target, 'design/delivery.json')) : null
         return send(200, { ok: true, source: 'revision:' + target.row.revision, meshes: meshes(glbBytes),
+          candidate_id:frozen?.candidate_id,draft_seq:frozen?.draft_seq,draft_digest:frozen?.draft_digest,
+          revision:target.row.revision,revision_sha256:target.pin,
           cmf_by_part: frozen?.cmf ?? {}, features_by_part: frozen ? extractAllFeaturesByPart(frozen) : {} })
       }
 
@@ -224,7 +233,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
 
       if (name === 'update-param') {
         const runId = `ws-${randomUUID().slice(0, 6)}`
-        await agentRuntime.callTool('update_parameter', {
+        const changed=await agentRuntime.callTool('update_parameter', {
           project_id: body.project_id,
           candidate_id: body.candidate_id,
           request_id: `${runId}-u`,
@@ -233,8 +242,11 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           expected_draft_digest: body.expected_draft_digest,
           actor: 'workspace_user'
         })
-        await agentRuntime.callTool('construct_geometry', { project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-g` })
-        await agentRuntime.callTool('run_engineering_check', { project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-e` })
+        if (!changed.ok || changed.blocked) return send(409,{...changed,ok:false})
+        const guard={expected_draft_seq:changed.draft_seq,expected_draft_digest:changed.draft_digest}
+        const built=await agentRuntime.callTool('construct_geometry', { ...guard, project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-g` })
+        if (!built.ok || built.geometry?.status!=='PASS') return send(409,{ok:false,error:'GEOMETRY_NOT_VERIFIED'})
+        await agentRuntime.callTool('run_engineering_check', { ...guard, project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-e` })
         return send(200, { ok: true, draft: true, state: await agentRuntime.enrichState(body.project_id) })
       }
 
@@ -256,7 +268,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           ? await locked(runsRoot, body.project_id, h => loadCandidate(h, st.active_candidate.candidate_id)).catch(() => null)
           : null
         let liveMeshes = null
-        if (resEdit.ok && resEdit.rebuild_required && candFull && PRODUCT_FAMILIES[candFull.construction_family]) {
+        if (resEdit.ok && resEdit.rebuild_required && candFull && candFull.construction_family==='custom_product') {
           const compiled = compileProductGraph(candFull.construction_family, candFull.parameters)
           const inc = await buildAssemblyIncremental(compiled)
           liveMeshes = inc.triangles_by_part
@@ -265,10 +277,38 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           ...resEdit,
           state: st,
           active_candidate_full: candFull,
-          features_by_part: candFull && PRODUCT_FAMILIES[candFull.construction_family] ? extractAllFeaturesByPart(candFull) : {},
+          features_by_part: candFull && candFull.construction_family==='custom_product' ? extractAllFeaturesByPart(candFull) : {},
           ...(liveMeshes ? { meshes: liveMeshes } : {}),
           total_roundtrip_ms: +(performance.now() - t0).toFixed(2)
         })
+      }
+
+      if (name === 'review-limits') {
+        const applied=await locked(runsRoot,body.project_id,async head=>{
+          const meta=await loadMeta(head)
+          const pending=meta.pending_limits
+          if (!pending || pending.review.id!==body.review_id || typeof body.accept!=='boolean') throw Error('STALE_LIMIT_REVIEW')
+          const {review,intent}=pending
+          if (body.accept) {
+            const candidates=await listCandidates(head)
+            if (review.revision!==head.doc.revision || candidates.length!==review.affected.length ||
+                candidates.some(c=>!review.affected.some(a=>a.id===c.candidate_id && a.seq===(c.draft_seq??0) &&
+                  a.digest===computeDraftDigest(c)))) throw Error('STALE_LIMIT_REVIEW')
+            const decisions=await loadDecisions(head)
+            for (const d of decisions.pending) if (d.status==='OPEN' && d.kind==='COMMIT_REVISION_APPROVAL') d.status='SUPERSEDED'
+            await saveDecisions(head,decisions)
+            for(const c of candidates){
+              c.dimension_limits=dimensionLimits(intent)
+              await saveDraft(head,c)
+            }
+            await saveIntent(head,intent)
+          }
+          meta.limit_history=[...(meta.limit_history??[]),{...review,accepted:body.accept,at:new Date().toISOString()}]
+          delete meta.pending_limits
+          await saveMeta(head,meta)
+          return body.accept
+        })
+        return send(200,{ok:true,applied})
       }
 
       if (name === 'reject-draft') {
@@ -291,8 +331,15 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         const st = await agentRuntime.enrichState(body.project_id)
         const cid = st.active_candidate?.candidate_id
         if (!cid || cid !== body.candidate_id) throw new Error('STALE_CANDIDATE')
+        const {expected_draft_seq,expected_draft_digest,expected_revision,expected_revision_sha256}=body
+        const guard={expected_draft_seq,expected_draft_digest,expected_revision,expected_revision_sha256}
+        await locked(runsRoot,body.project_id,async h=>{
+          if (!Number.isInteger(expected_revision)||typeof expected_revision_sha256!=='string') throw Error('MESH_VERSION_REQUIRED')
+          assertExpectedRevision(h,expected_revision,expected_revision_sha256)
+          await checkDraftVersion(h,await loadCandidate(h,cid),expected_draft_seq,expected_draft_digest)
+        })
         const ask = (tool, extra = {}) => agentRuntime.callTool(tool, { project_id: body.project_id,
-          candidate_id: cid, request_id: 'ws-' + randomUUID(), ...extra })
+          candidate_id: cid, request_id: 'ws-' + randomUUID(), ...guard, ...extra })
         if (name === 'preview-draft') {
           const geometry = await ask('construct_geometry')
           if (!geometry.ok || geometry.geometry?.status !== 'PASS') return send(409, { ok: false, error: 'GEOMETRY_NOT_VERIFIED' })
@@ -301,7 +348,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           return send(proposal.ok ? 200 : 409, { ...proposal, engineering_status: eng.overall_status, bounds_mm: geometry.geometry.bounds_mm })
         }
         if (!body.decision_id || !body.preview_sha256 || body.confirmed !== true) throw new Error('HUMAN_APPROVAL_REQUIRED')
-        const committed = await commit({ project_id:body.project_id, candidate_id:cid, request_id:'ws-'+randomUUID(), preview_sha256: body.preview_sha256,
+        const committed = await commit({ ...guard,project_id:body.project_id, candidate_id:cid, request_id:'ws-'+randomUUID(), preview_sha256: body.preview_sha256,
           authorization: { approved: true, actor: 'workspace_user', decision_ref: body.decision_id } })
         if (!committed.ok) return send(409, committed)
         return send(200, { ok: true, commit: committed, state: await agentRuntime.enrichState(body.project_id) })

@@ -82,7 +82,7 @@ export function buildMcpToolDefinitions() {
           label: { type: 'string' },
           summary: { type: 'string' },
           tradeoffs: { type: 'array', items: { type: 'string' } },
-          construction_family: { type: 'string' },
+          construction_family: { type:'string',enum:['custom_product'] },
           parameters: { type: 'object' },
           activate: { type: 'boolean' },
           expected_revision: { type: 'integer' },
@@ -112,7 +112,7 @@ export function buildMcpToolDefinitions() {
       description: 'Update parametric candidate inputs or execute a declarative local_op (move_feature, set_appearance, pin_parameter, selective_undo) with draft_seq monotonicity and idempotency.',
       inputSchema: {
         type: 'object',
-        required: ['project_id', 'candidate_id', 'request_id'],
+        required: ['project_id','candidate_id','request_id','expected_draft_seq','expected_draft_digest'],
         properties: {
           project_id: { type: 'string' },
           candidate_id: { type: 'string' },
@@ -132,7 +132,7 @@ export function buildMcpToolDefinitions() {
       description: 'Assign a catalog/engineering material, CMF finish, or part-level manufacturing process & constraints to a candidate and mark affected checks stale.',
       inputSchema: {
         type: 'object',
-        required: ['project_id', 'candidate_id', 'request_id', 'material_id'],
+        required: ['project_id','candidate_id','request_id','expected_draft_seq','expected_draft_digest'],
         properties: {
           project_id: { type: 'string' },
           candidate_id: { type: 'string' },
@@ -142,7 +142,6 @@ export function buildMcpToolDefinitions() {
           cmf_color_hex: { type: 'string' },
           expected_draft_seq: { type:'integer' },
           expected_draft_digest: { type:'string' },
-          part_scope: { type: 'string' },
           part_id: { type: 'string' },
           process_id: { type: 'string' },
           manufacturing_constraints: { type: 'object' },
@@ -271,7 +270,13 @@ export function buildMcpToolDefinitions() {
   ]
 }
 
-// Every model-facing transport uses exactly this allowlist and approval boundary.
+function validateValue(value,schema,key) {
+  const type=Array.isArray(value)?'array':value===null?'null':typeof value
+  if (schema.type && !(schema.type==='integer'?Number.isSafeInteger(value):type===schema.type))
+    throw Error('INVALID_TYPE '+key)
+  if (schema.enum && !schema.enum.includes(value)) throw Error('INVALID_ENUM '+key)
+  if (schema.items && Array.isArray(value)) value.forEach((v,i)=>validateValue(v,schema.items,key+'['+i+']'))
+}
 export async function createSession({env=process.env}={}) {
   const core = await createRuntime({probe:true, env})
   const runtime = createProductAgentRuntime({coreRuntime:core, runsRoot:core.paths.runs})
@@ -288,6 +293,7 @@ export async function createSession({env=process.env}={}) {
     if (Object.hasOwn(args,'runsRoot') || Object.hasOwn(args,'agentRuntime')) throw Error('RESERVED_INPUT')
     for (const key of Object.keys(args)) {
       if (!Object.hasOwn(def.inputSchema.properties,key)) throw Error('UNSUPPORTED_INPUT '+key)
+      validateValue(args[key],def.inputSchema.properties[key],key)
     }
     try {
       return await runtime.callTool(name,args)

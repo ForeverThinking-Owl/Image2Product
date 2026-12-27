@@ -124,10 +124,23 @@ export function buildProductIntent({
     if (!entry || typeof entry !== 'object' || !/^[a-zA-Z][a-zA-Z0-9_]{0,79}$/.test(key) || Object.hasOwn(Object.prototype,key)) throw Error('INVALID_REQUIREMENT')
     const {status='AI_PROPOSED', value=null, quote, unit, blocking, why_it_matters} = entry
     if (!['UNKNOWN','AI_PROPOSED','AI_INFERRED','USER_STATED'].includes(status)) throw Error('INVALID_REQUIREMENT_STATUS')
-    if (status === 'USER_STATED' && (!quote?.trim() || !text.includes(quote))) throw Error('REQUIREMENT_QUOTE_REQUIRED')
+    if (status==='USER_STATED') {
+      if (typeof quote!=='string'||!quote.trim()||!text.includes(quote)) throw Error('REQUIREMENT_QUOTE_REQUIRED')
+      if (key.endsWith('_mm')) {
+        const factor=new Map([['mm',1],['cm',10],['m',1000],['in',25.4]]).get(entry.source_unit??unit)
+        const amount=entry.source_value??value
+        if (unit!=='mm' || !factor || !Number.isFinite(value) || value<=0 || !Number.isFinite(amount))
+          throw Error('REQUIREMENT_QUOTE_UNIT '+key)
+        // Match the supplied numeric token only. The host interprets the text and declares units.
+        const tokens=quote.split(/[^0-9.+-]+/).filter(Boolean)
+        if (tokens.length!==1 || Number(tokens[0])!==amount || Math.abs(amount*factor-value)>1e-8)
+          throw Error('REQUIREMENT_QUOTE_MISMATCH '+key)
+      }
+    }
     const before=prevFields[key]
-    if (isConfirmedRequirement(before) && JSON.stringify(before.value)!==JSON.stringify(value)) throw Error('REQUIREMENT_CONFLICT '+key)
-    if (!isConfirmedRequirement(before)) fields[key]=createIntentField({
+    const revision=Object.hasOwn(dimensionKeys,key)&&status==='USER_STATED'
+    if (!revision && isConfirmedRequirement(before) && JSON.stringify(before.value)!==JSON.stringify(value)) throw Error('REQUIREMENT_CONFLICT '+key)
+    if (revision || !isConfirmedRequirement(before)) fields[key]=createIntentField({
       status,value,unit,blocking,why_it_matters,source:quote || 'host_proposal',scope:'requirement'
     })
   }
@@ -191,4 +204,19 @@ export function extractUnknowns(intent) {
     }
   }
   return list
+}
+
+export const dimensionKeys={max_width_mm:0,max_depth_mm:1,max_height_mm:2}
+export function dimensionLimits(intent){
+  return Object.fromEntries(Object.keys(dimensionKeys).flatMap(key=>{
+    const field=intent?.fields?.[key]
+    return isConfirmedRequirement(field)?[[key,field]]:[]
+  }))
+}
+export function checkDimensions(limits,dimensions) {
+  for (const [key,axis] of Object.entries(dimensionKeys)) {
+    const limit=limits?.[key]
+    if (limit && (!Number.isFinite(dimensions?.[axis]) || dimensions[axis]>limit.value+0.001))
+      throw Error('PINNED_PARAMETER_VIOLATION '+key+' max_mm='+limit.value)
+  }
 }

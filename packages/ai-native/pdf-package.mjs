@@ -1,3 +1,4 @@
+import { checkDimensions } from './intent.mjs'
 // Dynamic PDF Product Package generator & independent readback verifier.
 // Binds strictly to one committed DesignRevision and outputs independent machine files (STEP/GLB)
 // alongside a multi-page PDF with real 3D isometric + Front/Side/Top views, BOM, CMF,
@@ -11,7 +12,7 @@ import { listRevisionEvidenceSlots } from './state.mjs'
 import { meshes } from '../../skills/image2product/scripts/native/observe.mjs'
 import { lib as pdfLib, reader as pdfReader, canvas, fontkit } from '../../skills/image2product/scripts/native/pdf-deps.mjs'
 import { lettering } from '../../skills/image2product/scripts/native/sheet.mjs'
-import { evaluateCompletionState, compileProductGraph, PRODUCT_FAMILIES, resolveAnyMaterial } from './construction-graph.mjs'
+import { evaluateCompletionState, resolveAnyMaterial } from './construction-graph.mjs'
 import { resolveCanonicalMaterialRecord } from './manufacturing-profiles.mjs'
 
 const sha256 = buf => createHash('sha256').update(buf).digest('hex')
@@ -116,11 +117,9 @@ export async function exportPdfProductPackage({
   const trisByPart = meshes(glbBytes)
 
   const productType = activeCand.construction_family
-  const family = PRODUCT_FAMILIES[productType]
-  const compiled = activeCand && family ? compileProductGraph(productType, activeCand.parameters) : null
-  const cmfByPart = activeCand?.cmf ?? compiled?.cmf_by_part ?? state.cmf_by_part ?? {}
-  if (activeCand.max_width_mm != null && modelSnap.dimensions_mm[0] > activeCand.max_width_mm + 0.001)
-    throw new Error('MAX_WIDTH_EXCEEDED')
+  const compiled = activeCand.declaration
+  const cmfByPart = activeCand.cmf
+  checkDimensions(activeCand.dimension_limits,modelSnap.dimensions_mm)
   const ids = Object.keys(trisByPart)
   if (!ids.length || ids.length !== Object.keys(modelSnap.measurements).length ||
       ids.some(id => !modelSnap.measurements[id] || !cmfByPart[id]?.material_id)) throw new Error('INCOMPLETE_BOM')
@@ -217,7 +216,7 @@ export async function exportPdfProductPackage({
 
   const dims = state.current_revision.dimensions_mm ?? [0, 0, 0]
   const bodyDims = compiled?.body_envelope_mm ?? compiled?.summary?.body_envelope_mm ?? null
-  const displayName = compiled?.display_name ?? family?.display_name ?? productType
+  const displayName = compiled?.display_name ?? productType
   const industry = compiled?.industry ?? 'general'
   const completion = state.completion_state
   const dfmRecords = state.dfm_evidence_validity?.records ?? []
@@ -254,7 +253,7 @@ export async function exportPdfProductPackage({
     `Revision: R${revNum} (SHA: ${revSha.slice(0, 24)}...)`,
     `Overall Bounding Box (X x Y x Z): ${r2(dims[0])} x ${r2(dims[1])} x ${r2(dims[2])} mm`,
     ...(bodyDims ? [`Main Body Envelope (excl. protrusions): ${r2(bodyDims[0])} x ${r2(bodyDims[1])} x ${r2(bodyDims[2])} mm`] : []),
-    `Total Parts: ${Object.keys(trisByPart).length}  |  Interfaces/Joints: ${compiled?.interfaces?.length ?? 0}`,
+    `Total Parts: ${Object.keys(trisByPart).length}  |  Declared interfaces (unverified): ${compiled?.interfaces?.length ?? 0}`,
     `Primary Material: ${state.material_assignments?.default_material_id ?? 'UNSPECIFIED'}`,
     `User Brief: ${head.doc.brief}`
   ]
@@ -292,13 +291,9 @@ export async function exportPdfProductPackage({
   ]
   await drawTextLines(p2, 36, y2, tolLines.length ? tolLines : ['No tolerances declared; confirm with manufacturer before tooling.'], { size: 8.5, leading: 12, maxLines: 12 })
 
-  if (compiled?.summary?.bay_clear_mm || compiled?.extra_metrics) {
+    if (compiled?.extra_metrics) {
     p2.drawText('Product-Specific Geometric Metrics', { x: 450, y: 215, size: 11, font: fontBold, color: accent })
     const mLines = []
-    if (compiled?.summary?.bay_clear_mm) {
-      mLines.push(`Bay Clear Dimensions (W x D x H): ${compiled.summary.bay_clear_mm.join(' x ')} mm`)
-      mLines.push(`Bay Count: ${compiled.summary.bay_count}`)
-    }
     for (const [k, v] of Object.entries(compiled?.extra_metrics ?? {})) {
       mLines.push(`${k}: ${v}`)
     }
@@ -463,7 +458,11 @@ export async function exportPdfProductPackage({
     revision: revNum,
     revision_sha256: revSha,
     state_digest: state.state_digest,
-    bom: ids.map(id => ({ id, material_id: cmfByPart[id].material_id, ...measurements[id] })),
+    dimensions_mm:modelSnap.dimensions_mm,
+    dimension_limits:activeCand.dimension_limits,
+    manufacturing_evidence:dfmRecords,
+    bom: ids.map(id => ({ id, material_id: cmfByPart[id].material_id,
+      process_id:activeCand.manufacturing_specs[id]?.process_id, ...measurements[id] })),
     completion_state: completion,
     production_release: 'NONE',
     deliverables: {

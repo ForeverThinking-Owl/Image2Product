@@ -55,9 +55,12 @@ try {
     return res.json()
   }
   const save = async () => {
-    const pr = await post('preview-draft')
+    const mesh=await post('mesh',{live_draft:true})
+    const guard={expected_revision:mesh.revision,expected_revision_sha256:mesh.revision_sha256,
+      expected_draft_seq:mesh.draft_seq,expected_draft_digest:mesh.draft_digest}
+    const pr = await post('preview-draft',guard)
     assert.ok(pr.preview_sha256, JSON.stringify(pr))
-    const args = { decision_id: pr.decision_id, preview_sha256: pr.preview_sha256 }
+    const args = { ...guard, decision_id: pr.decision_id, preview_sha256: pr.preview_sha256 }
     assert.equal((await post('commit-draft', args)).ok, false)
     const forged = JSON.stringify({ jsonrpc:'2.0', id:1, method:'tools/call', params: {
       name:'commit_revision', arguments: { project_id, candidate_id, ...args,
@@ -86,8 +89,9 @@ try {
   assert.equal(new Set(bom.map(b => b.id)).size, 19)
   const wrong = bom.slice(1).map(b => 'BOM[' + b.id + '|' + b.material_id + ']')
   assert.equal((await auditGeneratedPdf(await readFile(first.pdf_path), [], wrong)).verified, false)
-  await call('update_parameter', { candidate_id, changes: { parts_spec: parts_spec.slice(0,18), material_id:'SS_304_BRUSHED' } })
-  await assert.rejects(call('update_parameter', { candidate_id, expected_draft_seq: 0,
+  const active=(await rt.enrichState(project_id)).active_candidate
+  await call('update_parameter', { candidate_id, expected_draft_seq:active.draft_seq,expected_draft_digest:active.draft_digest, changes: { parts_spec: parts_spec.slice(0,18), material_id:'SS_304_BRUSHED' } })
+  await assert.rejects(call('update_parameter', { candidate_id, expected_draft_seq: 0, expected_draft_digest:active.draft_digest,
     changes: { material_id:'AL_6061_ANODIZED_DARK_GREY' } }), /STALE_DRAFT_CONFLICT/)
   const whileDirty = await call('export_pdf_package')
   assert.deepEqual((await manifest(whileDirty)).bom, bom)
