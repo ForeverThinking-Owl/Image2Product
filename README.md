@@ -175,3 +175,7 @@ Automated tests simulate confirmation in isolated projects. Record real host dis
 Commit source, tests, required resources, and reviewed documentation together. Keep project stores, private references, local settings, exports, and verification logs out of Git. See [AGENTS.md](AGENTS.md) for review and delivery.
 
 </details>
+
+## 联系方式 · Contact
+
+[lzxprog@gmail.com](mailto:lzxprog@gmail.com)
