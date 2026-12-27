@@ -58,12 +58,80 @@ function cubicMax(a,b,c,d) {
   return max
 }
 
+// Support of a full revolution in direction (radial, axial). Linear in
+// (r,z), so cubic extrema can be evaluated without tessellating the solid.
+function sectionSupport(profile,r,z) {
+  const dot=([a,b])=>r*a+z*b
+  const p=profile.section_mm
+  let high=-Infinity
+  for(let i=0;i<p.length-1;i++){
+    const a=dot(p[i]),b=dot(p[i+1]),c=profile.controls_mm[i]
+    high=Math.max(high,c?cubicMax(a,dot(c[0]),dot(c[1]),b):Math.max(a,b))
+  }
+  return high
+}
+
+function revolution(sp,factors,size) {
+  const fail=msg=>{throw Error('INVALID_REVOLVE '+sp.id+' profile.section_mm '+msg)}
+  const {section_mm:points,controls_mm:handles={}}=sp.profile??{}
+  if(Object.keys(sp.profile??{}).some(k=>!['section_mm','controls_mm'].includes(k)))fail('field')
+  if(!Array.isArray(points)||points.length<4||points.length>513)fail('length')
+  if(Math.abs(factors[0]-factors[1])>1e-10||size[0]!==size[1])fail('radial scale')
+  const scale=p=>{
+    if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite)||p[0]<0)fail('finite nonnegative radius')
+    return [p[0]*factors[0],p[1]*factors[2]]
+  }
+  const section_mm=points.map(scale),controls_mm={}
+  if(!handles||typeof handles!=='object'||Array.isArray(handles))fail('controls_mm')
+  for(const [k,c] of Object.entries(handles)){
+    if(!/^(0|[1-9]\d*)$/.test(k)||+k>=points.length-1||!Array.isArray(c)||c.length!==2)fail('control index '+k)
+    controls_mm[k]=c.map(scale)
+  }
+  const profile={type:'revolve',section_mm,controls_mm}
+  if(section_mm[0].some((v,i)=>v!==section_mm.at(-1)[i]))fail('open')
+  if(Math.abs(sectionSupport(profile,1,0)*2-size[0])>1e-6 ||
+    Math.abs(sectionSupport(profile,0,1)-size[2])>1e-6 || Math.abs(sectionSupport(profile,0,-1))>1e-6)fail('local bounds')
+  const flat=[section_mm[0]]
+  const mid=(a,b)=>a.map((x,i)=>(x+b[i])/2)
+  const turn=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
+  function flatten(a,b,c,d,depth=0){
+    if(flat.length>4096||depth>18)fail('curve complexity')
+    if(dist(a,b)+dist(b,c)+dist(c,d)-dist(a,d)<1e-7){flat.push(d);return}
+    const ab=mid(a,b),bc=mid(b,c),cd=mid(c,d),u=mid(ab,bc),v=mid(bc,cd),m=mid(u,v)
+    flatten(a,ab,u,m,depth+1);flatten(m,v,cd,d,depth+1)
+  }
+  for(let i=0;i<section_mm.length-1;i++){
+    const a=section_mm[i],b=section_mm[i+1],c=controls_mm[i]
+    if(dist(a,b)<1e-7)fail('zero edge '+i)
+    if(c)flatten(a,...c,b)
+    else flat.push(b)
+  }
+  let area=0
+  for(let i=0,n=flat.length-1;i<n;i++){
+    const a=flat[i],b=flat[i+1],prev=flat[(i+n-1)%n]
+    if(a[0]===0 && b[0]>0 && prev[0]>0)fail('point contact on axis')
+    if(Math.abs(turn(prev,a,b))<1e-12&&(prev[0]-a[0])*(b[0]-a[0])+(prev[1]-a[1])*(b[1]-a[1])>0)fail('backtrack')
+    area+=turn([0,0],a,b)
+    for(let j=i+2;j<n;j++){
+      if(i===0&&j===n-1)continue
+      const c=flat[j],d=flat[j+1]
+      if(Math.max(a[0],b[0])<Math.min(c[0],d[0])||Math.max(c[0],d[0])<Math.min(a[0],b[0])||
+         Math.max(a[1],b[1])<Math.min(c[1],d[1])||Math.max(c[1],d[1])<Math.min(a[1],b[1]))continue
+      if(turn(a,b,c)*turn(a,b,d)<=0&&turn(c,d,a)*turn(c,d,b)<=0)fail('intersection')
+    }
+  }
+  if(Math.abs(area)<1e-9)fail('zero area')
+  return profile
+}
+
 // Project the extruded profile and added material onto each signed world axis.
 // This preflight works before loading OCCT. Final checks measure the STEP solid.
 function profileBounds({size_mm:[w,h,d],axes,origin_mm,profile,machining=[]}) {
   return [0,1,2,0,1,2].map((axis,i)=>{
     const sign=i<3?-1:1
     const [x,y,z]=axes.map(v=>v[axis]*sign)
+    if(profile.type==='revolve')return origin_mm[axis]+sign*((x*w+y*h)/2+sectionSupport(profile,Math.hypot(x,y),z))
     let xy
     if(profile.type==='polygon')xy=Math.max(...profile.points_mm.map(([a,b])=>a*x+b*y))
     else if(profile.type==='bezier'){
@@ -196,7 +264,7 @@ const defaults = {
 }
 
 const partFields=new Set(['id','shape','role','size_mm','origin_mm','orientation','axes','profile','points_mm','material_id','process',
-  'cmf','corner_radius_mm','corner_radius_ratio','holes','hole_arrays','hole_positions','is_protrusion','machining','drills','fillet_edges','fillet_mm','shell_spec'])
+  'cmf','corner_radius_mm','corner_radius_ratio','holes','hole_arrays','hole_positions','is_protrusion','machining','drills'])
 
 export function compileDesign(raw = {}) {
   for (const key of Object.keys(raw)) if (!Object.hasOwn(defaults,key)) throw Error('UNSUPPORTED_PARAMETER '+key)
@@ -236,6 +304,8 @@ export function compileDesign(raw = {}) {
   if (!mergedSpecs.length) throw new Error('EMPTY_AFTER_PATCHES')
 
   for (const sp of mergedSpecs) {
+    for(const field of ['shell_spec','fillet_edges','fillet_mm'])
+      if(Object.hasOwn(sp,field)||Object.hasOwn(sp.profile??{},field))throw Error('ASSEMBLY_FEATURE_UNSUPPORTED '+sp.id+' '+field)
     for (const key of Object.keys(sp)) if (!partFields.has(key)) throw Error('UNSUPPORTED_PART_FIELD '+key)
     if (sp.process && sp.process!=='UNSPECIFIED' && !getProcessProfile(sp.process)) throw Error('UNKNOWN_PROCESS '+sp.process)
     if (!Array.isArray(sp.size_mm) || sp.size_mm.length !== 3 || !sp.size_mm.every(v => Number.isFinite(v) && v > 0))
@@ -276,6 +346,8 @@ export function compileDesign(raw = {}) {
       ...(sp.cmf && typeof sp.cmf === 'object' ? sp.cmf : {})
     }
     const finalCmf = { ...resolvedMat, ...cmfOverride, material_id: resolvedMat.id }
+    if(!/^#[0-9a-f]{6}$/i.test(finalCmf.color_hex)||[finalCmf.roughness,finalCmf.metalness].some(x=>x!=null&&(!Number.isFinite(x)||x<0||x>1)))
+      throw Error('INVALID_PART_APPEARANCE '+id)
 
     const axes = resolveOrientationAxes(sp.orientation, sp.axes)
     const offset=offsets.get(id)
@@ -293,7 +365,11 @@ export function compileDesign(raw = {}) {
     const s=rawS.map((x,i)=>r3(x*factors[i]))
     if (s.some(x=>!Number.isFinite(x)||x<=0)) throw Error('INVALID_SCALED_SIZE '+id)
     let profile
-    if (shape === 'rounded_box') {
+    if(shape==='revolve'){
+      if(sp.holes?.length||sp.hole_arrays?.length||sp.drills?.length||sp.machining?.length||sp.corner_radius_mm!=null||sp.corner_radius_ratio!=null||sp.points_mm!=null)
+        throw Error('UNSUPPORTED_REVOLVE_OPERATION '+id)
+      profile=revolution(sp,factors,s)
+    } else if (shape === 'rounded_box') {
       const radius = sp.corner_radius_mm ?? (Math.min(s[0],s[1]) * sp.corner_radius_ratio)
       if (!Number.isFinite(radius) || !(radius > 0 && radius < Math.min(s[0],s[1])/2)) throw new Error('INVALID_CORNER_RADIUS')
       profile = { type: 'box', corner_radius_mm: radius }
@@ -379,9 +455,6 @@ export function compileDesign(raw = {}) {
         throw Error('HOLE_ARRAY_WEB '+h.id)
     }
     if (Object.keys(sp.hole_positions??{}).some(id=>!ids.has(id))) throw Error('MISSING_MOVED_HOLE '+id)
-    if (Array.isArray(sp.fillet_edges) && sp.fillet_edges.length) partObj.fillet_edges = sp.fillet_edges
-    if (shape !== 'rounded_box' && sp.fillet_mm) partObj.fillet_mm = sp.fillet_mm
-    if (sp.shell_spec && typeof sp.shell_spec === 'object') partObj.shell_spec = sp.shell_spec
     if (Array.isArray(sp.machining) && sp.machining.length) partObj.machining = sp.machining
     if (Array.isArray(sp.drills) && sp.drills.length) partObj.drills = sp.drills
     return partObj

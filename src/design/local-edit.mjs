@@ -582,6 +582,7 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
 
     const deltaRgb = colorRgbDelta(prevColor, nextColor)
     if (operation.require_distinct && deltaRgb===0) return {ok:false,error:'NO_OP_APPEARANCE_CHANGE'}
+    if(samePhysical&&deltaRgb===0&&previous.finish===nextFinish)return {ok:true,unchanged:true}
     const beforeSlice = {
       target_part_id: targetPartId,
       previous_override: structuredClone(cand.part_manufacturing_overrides[targetPartId]),

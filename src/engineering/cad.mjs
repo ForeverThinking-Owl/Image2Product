@@ -2,6 +2,7 @@ import {inspectSolids} from './solid.mjs'
 import {requireValue as check} from './dimensions.mjs'
 import {machineAssembly} from './joints.mjs'
 import {createHash} from 'node:crypto'
+export const tessellation=Object.freeze({linear_mm:.05,angular_rad:.22,relative:false})
 export const solidMethods=['profile.design','cad.panel','cad.profile']
 export const hash=x=>createHash('sha256').update(x).digest('hex')
 const xyz=({x,y,z})=>[x,y,z]
@@ -24,7 +25,14 @@ export function bounds(values){
   }
   return [...lo,...hi]
 }
-export function glb(triangles){
+export function pbr(cmf){
+  const linear=x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4
+  check(/^#[\da-f]{6}$/i.test(cmf.color_hex),'INVALID_CMF_COLOR')
+  const rgb=cmf.color_hex.slice(1).match(/../g).map(s=>linear(parseInt(s,16)/255))
+  return {name:cmf.material_id,pbrMetallicRoughness:{baseColorFactor:[...rgb,1],
+    metallicFactor:cmf.metalness??0,roughnessFactor:cmf.roughness??1}}
+}
+export function glb(triangles,cmf){
   const doc={asset:{version:'2.0',generator:'Image2Product'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],accessors:[],bufferViews:[]}
   const blocks=[]
   let byteOffset=0
@@ -33,7 +41,12 @@ export function glb(triangles){
     const b=bounds(vertices),i=blocks.length
     doc.scenes[0].nodes.push(i)
     doc.nodes.push({name,mesh:i})
-    doc.meshes.push({name,primitives:[{attributes:{POSITION:i}}]})
+    const primitive={attributes:{POSITION:i}}
+    if(cmf){
+      doc.materials??=[]
+      primitive.material=doc.materials.push(pbr(cmf[name]))-1
+    }
+    doc.meshes.push({name,primitives:[primitive]})
     doc.accessors.push({bufferView:i,componentType:5126,type:'VEC3',count:vertices.length/3,min:b.slice(0,3),max:b.slice(3)})
     doc.bufferViews.push({buffer:0,byteOffset,byteLength:vertices.byteLength,target:34962})
     blocks.push(Buffer.from(vertices.buffer));byteOffset+=vertices.byteLength
@@ -75,7 +88,7 @@ export async function artifacts(method,input,signal,bored=false){
   })
   const failed_connections=fits.filter(f=>f.axial?.status==='FAIL').map(f=>({target:f.id,metric:'AXIAL_CLOSURE',...f.axial}))
   const status=collisions.length?'MOTION_COLLISION':failed_connections.length?'FIT_CONFLICT':'CHECKED_WITHIN_SCOPE'
-  const report={ok:true,engine:'OCCT_WASM',step_solids:members.length,members,contacts,interfaces:fits,
+  const report={ok:true,engine:'OCCT_WASM',tessellation,step_solids:members.length,members,contacts,interfaces:fits,
     interference:[],static_pairs:interference,motions,collisions,motion_scope,sections,status}
   const result={report,measurements,artifacts:Object.fromEntries(Object.entries(files).map(([k,v])=>[k,{sha256:hash(v),bytes:v.length}]))}
   if(method==='profile.design')Object.assign(result,{status,parts:members.length,connections:job.connections??{},

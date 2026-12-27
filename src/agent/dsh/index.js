@@ -11,6 +11,21 @@ function loadSkillBody(){
 }
 // Harness validates the canonical result before rendering it for the model.
 // Keep per-tool fields and business failures intact, including revision guards.
+export function strictJSON(value,path='$',seen=new Set()){
+  if(value===null||typeof value==='string'||typeof value==='boolean')return value
+  if(Number.isFinite(value))return value===0?0:value
+  if(typeof value!=='object'||seen.has(value)||Object.getOwnPropertySymbols(value).length)throw Error('NON_JSON '+path)
+  seen.add(value)
+  try{
+    if(Array.isArray(value)){
+      if(Object.keys(value).length!==value.length)throw Error('NON_JSON_ARRAY '+path)
+      return Array.from(value,(v,i)=>strictJSON(v,path+'['+i+']',seen))
+    }
+    if(![null,Object.prototype].includes(Object.getPrototypeOf(value)))throw Error('NON_JSON_OBJECT '+path)
+    return Object.fromEntries(Object.entries(value).filter(([,v])=>v!==undefined)
+      .map(([k,v])=>[k,strictJSON(v,path+'.'+k,seen)]))
+  }finally{seen.delete(value)}
+}
 const output={
   schema:{type:'object',additionalProperties:true},
   render:(_args,value)=>[{type:'text',text:JSON.stringify(value)}]
@@ -23,7 +38,11 @@ export function apply(ctx,config={}){
   for(const tool of buildMcpToolDefinitions()){
     ctx.tools.register({name:tool.name,description:tool.description,parameters:tool.inputSchema,
       output,isConcurrencySafe:()=>false,timeoutMs:620000,
-      async execute(args,exec){return (await ready).call(tool.name,args,exec?.signal)}})
+      async execute(args,exec){
+        const {image_data,...record}=await (await ready).call(tool.name,args,exec?.signal)
+        if(image_data)record.image_transport='local files only; inspect returned paths with a vision-capable host'
+        return strictJSON(record)
+      }})
   }
   const skills = ctx.get('skills')
   if (skills && typeof skills.register === 'function') {

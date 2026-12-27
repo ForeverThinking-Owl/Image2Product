@@ -1,16 +1,12 @@
 import { checkDimensions } from '../design/intent.mjs'
 // Dynamic PDF Product Package generator & independent readback verifier.
-// Binds strictly to one committed DesignRevision and outputs independent machine files (STEP/GLB)
+// Binds strictly to one committed DesignRevision and outputs independent machine files (STEP/STL/GLB/3MF)
 // alongside a multi-page PDF with real 3D isometric + Front/Side/Top views, BOM, CMF,
 // tolerances, assembly interfaces, verified engineering receipts, unknowns, and completion status.
-import { createHash,randomUUID } from 'node:crypto'
-import { mkdir,mkdtemp,rename,rm } from 'node:fs/promises'
-import { join } from 'node:path'
-import { readHead, readHistory } from '../design/store.mjs'
-import { bytesAt, snapshot } from '../design/journal.mjs'
-import { writeNew } from '../design/store.mjs'
+import { createHash } from 'node:crypto'
+import { bytesAt } from '../design/journal.mjs'
 import { listRevisionEvidenceSlots } from '../design/state.mjs'
-import { meshes } from '../engineering/mesh.mjs'
+import { sheets } from './sheets.mjs'
 import { lib as pdfLib, reader as pdfReader, canvas, fontkit } from './pdf-deps.mjs'
 import { lettering } from './lettering.mjs'
 import { evaluateCompletionState } from '../design/compile.mjs'
@@ -71,31 +67,8 @@ export async function auditGeneratedPdf(pdfBytes, expectedTokens = [], expectedB
   }
 }
 
-export async function exportPdfProductPackage({
-  runsRoot,
-  project_id,
-  output_dir = null,
-  expected_revision,
-  expected_revision_sha256,
-  export_revision_sha256
-}) {
-  const head = await readHead(runsRoot, project_id)
-  if (!head.doc.head || head.doc.revision < 1) {
-    throw new Error('NO_COMMITTED_REVISION_FOR_PDF')
-  }
-  if (expected_revision !== undefined && expected_revision !== head.doc.revision) {
-    throw new Error('STALE_REVISION')
-  }
-  if (expected_revision_sha256 !== undefined && expected_revision_sha256 !== head.doc.head) {
-    throw new Error('STALE_REVISION_SHA256')
-  }
-
-  const history = await readHistory(head)
-  const item = history.find(r => r.pin === (export_revision_sha256 ?? head.doc.head))
-  if (!item) throw new Error('REVISION_NOT_FOUND')
-  const revNum = item.row.revision
-  const revSha = item.pin
-  const modelSnap = await snapshot(item)
+export async function renderPdf({item,model:modelSnap,glb:glbBytes,step:stepBytes,tri:trisByPart,report},head){
+  const {revision:revNum,project_id}=item.row,revSha=item.pin
   if (!item.row.files['design/delivery.json']) throw new Error('MISSING_DELIVERY_SNAPSHOT')
   const activeCand = JSON.parse(await bytesAt(item, 'design/delivery.json'))
   const checks = activeCand.engineering_checks
@@ -116,10 +89,7 @@ export async function exportPdfProductPackage({
     }
   }
   state.completion_state = evaluateCompletionState(state)
-  const glbBytes = await bytesAt(item, 'outputs/model.glb')
-  const stepBytes = await bytesAt(item, 'outputs/assembly.step')
   const glbSha = sha256(glbBytes)
-  const trisByPart = meshes(glbBytes)
 
   const compiled = activeCand.declaration
   const cmfByPart = activeCand.cmf
@@ -191,7 +161,7 @@ export async function exportPdfProductPackage({
     page.drawLine({ start: { x: 36, y: H - 54 }, end: { x: W - 36, y: H - 54 }, thickness: 0.8, color: lineCol })
     page.drawLine({ start: { x: 36, y: 28 }, end: { x: W - 36, y: 28 }, thickness: 0.6, color: lineCol })
     page.drawText(
-      `Revision SHA: ${revSha}  |  Production Release: NONE  |  Machine Files Output Separately (STEP/GLB)`,
+      `Revision SHA: ${revSha}  |  Production Release: NONE  |  Machine Files Output Separately (STEP/STL/GLB/3MF)`,
       { x: 36, y: 15, size: 7.5, font, color: muted }
     )
   }
@@ -200,8 +170,8 @@ export async function exportPdfProductPackage({
     let y = startY
     const fullLines = lines.flatMap(line => {
       // Keep a complete evidence token together across continuation pages.
-      if(line.startsWith('DFM['))return [line]
-      const limit = x > 400 ? 74 : 116
+      if(line.startsWith('DFM[')||line.startsWith('BOM['))return [line]
+      const limit = /[^\x20-\x7E]/.test(line)?Math.min(100,Math.floor((W-x-40)/size)):(x > 400 ? 74 : 116)
       const chunks = []
       let rest = String(line)
       while (rest) {
@@ -235,7 +205,8 @@ export async function exportPdfProductPackage({
 
   // ===== PAGE 1: Product Overview, Completion Status, Key Dimensions & 3D Isometric View =====
   const p1 = pdfDoc.addPage([W, H])
-  addHeaderFooter(p1, 1, totalPages, `1. Product Overview - ${displayName}`)
+  addHeaderFooter(p1, 1, totalPages, '1. Product Overview   /   REVIEW ONLY')
+  await drawSafeText(p1,displayName,{x:36,y:503,size:11,maxWidthPt:360})
   p1.drawImage(isoImg, { x: 36, y: 120, width: 360, height: 360 })
   p1.drawRectangle({ x: 36, y: 120, width: 360, height: 360, borderColor: lineCol, borderWidth: 1 })
   p1.drawText('3D Isometric Overview (Rendered from Committed outputs/model.glb)', { x: 42, y: 106, size: 8, font, color: muted })
@@ -247,7 +218,7 @@ export async function exportPdfProductPackage({
     `Current State: ${completion.label} (${completion.state})`,
     `Prototype Complete: ${completion.prototype_complete ? 'YES' : 'NO'}`,
     `Engineering Complete: ${completion.engineering_complete ? 'YES' : 'NO'}`,
-    `Production Ready: ${completion.production_ready ? 'YES' : 'NO (Digital checks never authorize production)'}`,
+    'Production Release: NONE (Digital checks never authorize production)',
     `Basis: ${completion.reasons.join('; ')}`
   ]
   y1 = await drawTextLines(p1, 420, y1, stateLines, { size: 9, leading: 13 })
@@ -265,7 +236,7 @@ export async function exportPdfProductPackage({
     `Primary Material: ${state.material_assignments?.default_material_id ?? 'UNSPECIFIED'}`,
     `User Brief: ${head.doc.brief}`
   ]
-  y1 = await drawTextLines(p1, 420, y1, idLines, { size: 9, leading: 13 })
+  y1 = await drawTextLines(p1, 420, y1, idLines, { size: 9, leading: 13, maxLines:13 })
 
   y1 -= 12
   p1.drawText('Parametric Configuration (Authoritative Inputs)', { x: 420, y: y1, size: 11, font: fontBold, color: accent })
@@ -294,8 +265,8 @@ export async function exportPdfProductPackage({
   p2.drawText('Tolerances & Datums (Explicit Basis — No Fabricated Values)', { x: 36, y: y2, size: 11, font: fontBold, color: accent })
   y2 -= 15
   const tolLines = [
-    ...(compiled?.datums ?? []).map(d => `Datum ${d.id}: ${d.feature} (${d.role})`),
-    ...(compiled?.tolerances ?? []).map(t => `Tolerance [${t.scope}]: nominal ${t.nominal}, tol ${t.tolerance_mm} (${t.basis})`)
+    ...(compiled?.datums ?? []).map(d => `Datum ${JSON.stringify(d)}`),
+    ...(compiled?.tolerances ?? []).map(t => `Tolerance ${JSON.stringify(t)}`)
   ]
   await drawTextLines(p2, 36, y2, tolLines.length ? tolLines : ['No tolerances declared; confirm with manufacturer before tooling.'], { size: 8.5, leading: 12, maxLines: 12 })
 
@@ -365,7 +336,7 @@ export async function exportPdfProductPackage({
   p4.drawText('Deterministic Geometry & Engineering Verification Results', { x: 36, y: y4, size: 11, font: fontBold, color: accent })
   y4 -= 15
   const checkLines = [
-    `OCCT WASM Solid Kernel: step_solids=${Object.keys(trisByPart).length} | interference=0 | STEP round-trip=VERIFIED`,
+    `OCCT STEP readback: ${report.step_solids} solids | ${report.status} | pairs ${report.static_pairs.total}, exact ${report.static_pairs.exact}, culled ${report.static_pairs.culled}`,
     `Active Candidate Geometry Status: ${state.verification_status.active_candidate_geometry}`,
     `Active Candidate Engineering Status: ${state.verification_status.active_candidate_engineering}`
   ]
@@ -433,6 +404,7 @@ export async function exportPdfProductPackage({
       ey -= 12
     }
   }
+  const sheetTokens=await sheets({pdfDoc,white:rgb(1,1,1),headers,font,fontBold,accent,dark,muted,drawSafeText,modelSnap,activeCand,report,revNum,project_id})
   headers.forEach(({page, title}, i) => renderHeaderFooter(page, i + 1, headers.length, title))
   const pdfBytes = Buffer.from(await pdfDoc.save({ useObjectStreams: false }))
   const pdfSha = sha256(pdfBytes)
@@ -442,18 +414,10 @@ export async function exportPdfProductPackage({
     project_id.slice(0, 12),
     `R${revNum}`,
     revSha.slice(0, 24),
-    completion.label
+    completion.label,...sheetTokens
   ], ids.map(id => 'BOM[' + id + '|' + cmfByPart[id].material_id + ']'), dfmLines)
 
   if(!audit.verified)return {ok:false,tool:'export_pdf_package',error:'PDF_READBACK_FAILED',revision:revNum,revision_sha256:revSha,audit}
-  const parent=join(output_dir??join(head.base,'ai-native','packages'),`R${revNum}-${revSha}`)
-  await mkdir(parent,{recursive:true})
-  const outDir=join(parent,'job-'+randomUUID())
-  const pdfFile = join(outDir, `product-package-R${revNum}.pdf`)
-  const stepFile = join(outDir, 'assembly.step')
-  const glbFile = join(outDir, 'model.glb')
-  const manifestFile = join(outDir, 'package-manifest.json')
-
   const manifest = {
     schema_version: 'i2p-product-package/1.0',
     project_id,
@@ -471,38 +435,12 @@ export async function exportPdfProductPackage({
     production_release: 'NONE',
     deliverables: {
       pdf_document: { file: `product-package-R${revNum}.pdf`, sha256: pdfSha, bytes: pdfBytes.length, pages: audit.page_count, readback_verified: audit.verified },
-      machine_files: {
-        step_brep: { file: 'assembly.step', sha256: stepSha, bytes: stepBytes.length, authority: 'B_REP_SOLID' },
-        glb_mesh: { file: 'model.glb', sha256: glbSha, bytes: glbBytes.length, authority: 'DISPLAY_ONLY' }
-      }
+      machine_files: {}
     },
     evidence_slots: state.verification_status.evidence_lifecycle.current_revision_evidence_slots,
     generated_at: new Date().toISOString()
   }
 
-  const stage=await mkdtemp(join(parent,'.write-'))
-  try{
-    await writeNew(join(stage,`product-package-R${revNum}.pdf`),pdfBytes)
-    await writeNew(join(stage,'assembly.step'),stepBytes)
-    await writeNew(join(stage,'model.glb'),glbBytes)
-    await writeNew(join(stage,'package-manifest.json'),JSON.stringify(manifest,null,2)+'\n')
-    await rename(stage,outDir)
-  }finally{await rm(stage,{recursive:true,force:true})}
+  return {pdfBytes,manifest,audit,completion}
 
-  return {
-    ok: audit.verified,
-    tool: 'export_pdf_package',
-    output_dir: outDir,
-    revision: revNum,
-    revision_sha256: revSha,
-    pdf_path: pdfFile,
-    pdf_sha256: pdfSha,
-    step_path: stepFile,
-    step_sha256: stepSha,
-    glb_path: glbFile,
-    glb_sha256: glbSha,
-    manifest_path: manifestFile,
-    completion_state: completion,
-    audit
-  }
 }

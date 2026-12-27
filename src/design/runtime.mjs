@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { reviewTarget, checkMapping, registerView, recordReview, referenceBytes, reviewState } from './visual-review.mjs'
 import {prepareWorkspace} from './storage.mjs'
 import { recordStep, verifyStep, inspectDraftPart } from './geometry-evidence.mjs'
@@ -5,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readHead, readHistory, startProject } from './store.mjs'
-import { locked, mutateLocked, pinned, bytesAt, recent } from './journal.mjs'
+import { locked, mutateLocked, pinned, bytesAt, recent, implementation, digest as journalDigest } from './journal.mjs'
 import { meshes } from '../engineering/mesh.mjs'
 import { artifacts as buildCadArtifacts } from '../engineering/cad.mjs'
 import { implemented } from '../engineering/dispatch.mjs'
@@ -42,7 +43,7 @@ import {
 import {
   captureDelivery, manufacturingSnapshot, saveVisualState, checkDraftVersion, assertExpectedRevision, appendWorkLoopEntry,
   checkOrRecordIdempotency, readIdempotentResult, deriveLivingProductState, reconcileCommit,
-  listCandidates, loadCandidate, loadDecisions, loadIntent, loadMeta, saveCandidate, saveDraft,
+  proposalMatches, listCandidates, loadCandidate, loadDecisions, loadIntent, loadMeta, saveCandidate, saveDraft,
   saveDecisions, saveIntent, saveMeta
 } from './state.mjs'
 import { nowIso, dimensionLimits, checkDimensions } from './intent.mjs'
@@ -109,7 +110,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     if(detail_level==='local_compact'){
       const compiled=fullCand && compileDesign(fullCand.parameters)
       const state=buildCompactLocalSummary({...base,cmf_by_part:compiled?.cmf_by_part},fullCand,args,compiled)
-      return {state:{...state,visual_review:base.visual_review,last_local_failure:fullCand?.failed_edits?.at(-1)??null}}
+      return {state:{...state,decision_feedback:base.decision_feedback,visual_review:base.visual_review,last_local_failure:fullCand?.failed_edits?.at(-1)??null}}
     }
     let compiled = null
     let features = {}, projectionError = null
@@ -363,6 +364,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           try { applied=applyLocalEditOnCandidate(cand,local_op,{actor}) }
           catch(error){return fail({error:error.message})}
           if(!applied.ok)return fail(applied)
+          if(applied.unchanged)return {ok:true,unchanged:true,candidate_id:targetCandId,op,draft_seq:cand.draft_seq??0,draft_digest:computeDraftDigest(cand)}
           const nextCand = applied.candidate
           nextCand.failed_edits=remaining
           if (applied.rebuild_required) {
@@ -472,10 +474,20 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         await checkDraftVersion(head, candidate, expected_draft_seq, expected_draft_digest)
         const before = structuredClone(candidate.parameters)
         const nextParams = { ...before, ...changes }
+        if(changes.part_patches){
+          nextParams.part_patches={...before.part_patches}
+          for(const [id,patch] of Object.entries(changes.part_patches)){
+            const prev=before.part_patches?.[id]
+            nextParams.part_patches[id]=patch?{...prev,...patch}:patch
+            if(prev?.cmf&&patch?.cmf)nextParams.part_patches[id].cmf={...prev.cmf,...patch.cmf}
+          }
+        }
         const compiled = compileDesign(nextParams)
         checkMapping(compiled,await loadIntent(head))
         const violation = validatePins({...candidate,parameters:compiled.parameters}, compiled)
         if (violation) throw Error(violation.error + ' ' + violation.key)
+        if(isDeepStrictEqual(before,compiled.parameters))
+          return {ok:true,tool:'update_parameter',candidate_id,unchanged:true,draft_seq:candidate.draft_seq??0,draft_digest:computeDraftDigest(candidate)}
         candidate.parameters = compiled.parameters
         candidate.material_assignments = materialSummary(resolveAnyMaterial(compiled.default_material_id),compiled.parameters)
         {
@@ -489,8 +501,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           ok: true,
           tool: 'update_parameter',
           candidate_id,
-          before,
-          after: candidate.parameters,
+          changed_keys:Object.keys(changes),detail_level:'full',
           compiled_summary: compiled.summary,
           draft_seq: candidate.draft_seq,
           draft_digest: candidate.draft_digest,
@@ -762,6 +773,15 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       if(candidate.failed_edits?.length)throw Error('UNRESOLVED_LOCAL_EDIT')
       const rev=head.doc.revision, sha=head.doc.head??''
       const result=await checkOrRecordIdempotency(head,'propose_revision',request_id,args,async()=>{
+        const existing=(await loadDecisions(head)).pending.find(d=>proposalMatches(head,candidate,d))
+        const p=candidate.pending_proposal
+        // Re-read constraints, references and DFM receipts even on identical geometry.
+        if(existing&&p.binding?.implementation===implementation&&p.binding.delivery===journalDigest(await captureDelivery(candidate_id)(
+          head,p.binding,(await readHistory(head))[0],p.binding.step))){
+          return {ok:true,tool:'propose_revision',candidate_id,preview_sha256:p.preview_sha256,
+            decision_id:p.decision_id,changes:p.changes,blockers:p.blockers,part_ids:p.part_ids,
+            dfm_failures:p.dfm_failures,head_revision:rev,reused:true}
+        }
         const commitId=`commit-${candidate_id}-r${rev+1}-${request_id}`
         const preview=await mutateLocked(runsRoot,head,{
           request_id:commitId,project_id,expected_revision:rev,expected_revision_sha256:sha,
@@ -769,14 +789,14 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         },null,{preview:true,captureDelivery:captureDelivery(candidate_id)})
         if(!preview.ok)return preview
         const {preview_sha256,changes,blockers,part_ids,dfm_failures}=preview
-        candidate.pending_proposal={draft_seq:seq,draft_digest:digest,preview_sha256,
+        const decision_id=`DEC_COMMIT_${candidate_id}_${randomUUID()}`
+        candidate.pending_proposal={binding:preview.binding,decision_id,part_ids,dfm_failures,draft_seq:seq,draft_digest:digest,preview_sha256,
           commit_request_id:commitId,expected_revision:rev,expected_revision_sha256:sha,
           changes,blockers,proposed_at:nowIso()}
         candidate.status='PROPOSED_REVISION'
         candidate.updated_at=nowIso()
         await saveCandidate(head,candidate)
         const decisions=await loadDecisions(head)
-        const decision_id=`DEC_COMMIT_${candidate_id}_${randomUUID()}`
         for(const d of decisions.pending){
           if(d.kind==='COMMIT_REVISION_APPROVAL' && d.candidate_id===candidate_id && d.status==='OPEN')
             d.status='SUPERSEDED'
@@ -784,14 +804,14 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         decisions.pending.push({
           decision_id,kind:'COMMIT_REVISION_APPROVAL',status:'OPEN',
           question:`Approve committing "${candidate.label}" as formal DesignRevision R${rev+1}?`,
-          candidate_id,preview_sha256,created_at:nowIso()
+          candidate_id,preview_sha256,draft_seq:seq,draft_digest:digest,expected_revision:rev,expected_revision_sha256:sha,created_at:nowIso()
         })
         await saveDecisions(head,decisions)
         return {ok:true,tool:'propose_revision',candidate_id,preview_sha256,decision_id,
           changes,blockers,part_ids,dfm_failures,head_revision:rev}
       })
       if(result.replayed && result.ok && (result.head_revision!==rev ||
-        candidate.pending_proposal?.preview_sha256!==result.preview_sha256))
+        candidate.pending_proposal?.decision_id!==result.decision_id || candidate.pending_proposal?.preview_sha256!==result.preview_sha256))
         throw Error('STALE_OR_MISSING_PROPOSAL')
       return result
     })
@@ -872,7 +892,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       const image_path=join(renderDir,image_sha256+'.png')
       await writeFile(image_path,png)
       const result={ok:true,tool:'render_view',source:id?'candidate:'+id:'revision:'+head.doc.head,
-        candidate_id:id,part_id,view_preset,image_path,image_sha256,image_bytes:png.length,
+        candidate_id:id,...(part_id==null?{}:{part_id}),view_preset,image_path,image_sha256,image_bytes:png.length,
         bounds_mm:bounds,body_envelope_mm:bodyBounds,part_count:Object.keys(tris).length}
       result.revision=head.doc.revision
       result.revision_sha256=head.doc.head??''
@@ -938,7 +958,6 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       active_candidate: fullState.active_candidate
         ? {
             ...fullState.active_candidate,
-            parameters: activeFullCand?.parameters ?? null,
             compiled_summary: activeFullCand?.compiled_summary ?? null,
             geometry_check: activeFullCand?.geometry_check
               ? {
@@ -960,7 +979,10 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         checks_stale: c.checks_stale
       })),
       material_assignments: fullState.material_assignments,
-      part_ids: Object.keys(fullState.cmf_by_part ?? {}),
+      part_count:Object.keys(fullState.cmf_by_part??{}).length,
+      workspace_messages:(fullState.workspace_messages??[]).slice(-3),
+      detail_path:'get_product_state detail_level=full',
+      decision_feedback:(fullState.decision_feedback??[]).slice(-5),
       confirmed_requirements: fullState.confirmed_requirements,
       unknowns: (fullState.unknowns ?? []).map(u => ({
         field: u.field,
@@ -973,7 +995,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         total_records: dfmRecs.length,
         valid_count: dfmRecs.filter(r => r.validity === 'VALID').length,
         stale_count: dfmRecs.filter(r => r.validity === 'STALE').length,
-        statuses: dfmRecs.map(r => ({
+        failure_count:dfmRecs.filter(r=>r.result.status==='FAIL').length,
+        statuses: dfmRecs.filter(r=>r.result.status==='FAIL').slice(0,10).map(r => ({
           part_id: r.part_id,
           check_id: r.check_id,
           process_id: r.process_id,
@@ -1007,9 +1030,11 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           ...base,
           general_construction_capabilities: {
             connections: ['mortise_tenon','dowel'],
-            primitives: ['box', 'rounded_box', 'cylinder', 'polygon', 'bezier'],
+            primitives: ['box', 'rounded_box', 'cylinder', 'polygon', 'bezier', 'revolve'],
             orientations: ['Z', 'Y_NEG', 'Y_POS', 'X_POS', 'X_NEG', 'TILT_XZ:<deg>', 'TILT_YZ:<deg>'],
             assembly_limits: 'Input bytes, mesh coordinates, worker memory and runtime. No fixed part count.',
+            revolve:'Closed profile.section_mm [radius,z] pairs around local Z through (D/2,D/2), size_mm [D,D,H]. Optional controls_mm maps zero-based segment to two cubic controls.',
+            exports:['step','stl','glb','3mf','pdf'],
             supports_feature_mapping: true,
             supports_part_patches: true,
             subassemblies: 'Disjoint groups of part_ids with an id and translation_mm [x,y,z] before scaling',

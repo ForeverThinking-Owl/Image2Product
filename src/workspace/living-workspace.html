@@ -89,12 +89,27 @@ form>svg{width:22px;height:22px;color:#966239;fill:currentColor;stroke:none}
 #list small{font-size:11px;font-variant-numeric:tabular-nums}
 #list .on small{color:#eee}
 #problem{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);max-width:65%;text-align:center}
-@media screen{body.solo>*:not(canvas,#exit,#problem){display:none!important}}
+@media screen{body.solo>*:not(canvas,#exit,#problem,#decision,#collapse){display:none!important}}
 #exit{display:none;position:absolute;right:24px;top:22px;border:var(--hair);background:#ffffff90;border-radius:50%}
 .solo #exit{display:flex}
 @media(max-width:850px){body{--pad:18px}.brand span{display:none}header{top:16px}#actions .sep,.sep{margin:0 9px}form{bottom:16px;width:calc(100% - 36px)}footer{bottom:84px}#tip{bottom:84px}.tools,.mat{top:42%}.tools{padding:4px;gap:3px}#panel{top:44%}}
 @media(max-width:650px){body{--pad:14px}header{top:13px}.brand svg{width:24px}#title{padding:0;gap:6px;font-size:14px;max-width:52vw}#productName{max-width:108px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}#title span{font-size:10px;padding:0 4px}#actions .sep{margin:0 4px}#actions button{min-width:30px}#export{padding:0 11px;height:34px}#export svg{display:none}#actions .sep{opacity:0}.mat,.tools{transform:none;flex-direction:row;gap:6px;left:50%;transform:translateX(-50%)}.tools{top:67px;background:#ffffffac;gap:8px}.mat{top:auto;bottom:139px;gap:12px;width:max-content;max-width:94vw;right:auto}.mat button{min-width:27px;width:27px;height:27px}#panel{top:123px;left:50%;transform:translateX(-50%);max-height:calc(100% - 218px);width:min(320px,92vw)}.tools .cut{height:19px;width:1px}#cmd{font-size:16px}#view{gap:5px}footer .sep{margin:0 4px}form{padding:6px 7px 6px 14px;gap:8px}.pop{background:#fffffff9}}
 @media(max-height:610px){.mat{gap:12px}.tools{gap:2px}.tools button{height:32px}header{top:8px}footer{bottom:14px}form{bottom:8px;width:44vw;padding:4px 5px 4px 12px}#tip{bottom:68px}}
+#decision{border:1px solid #dadad5;border-radius:18px;padding:23px;color:#202622;max-width:min(480px,92vw);max-height:84vh;overflow:auto;box-shadow:0 16px 65px #0002}
+#decision::backdrop{background:#24312e52}
+#decision.trial{margin:auto auto 12px;padding:14px}
+#decision.trial::backdrop{background:transparent}
+#decision.trial h2,#decision.trial p,#decision.trial div{margin:4px 0}
+#decision h2{font-size:18px;margin:0 0 14px}
+#decision p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:14px}
+#decision textarea{display:block;width:100%;padding:10px;border:1px solid #bcc8c2;border-radius:9px;font:inherit}
+#decision div{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
+#decision button,#collapse{padding:9px 14px;background:#f0f1ee;border-radius:20px}
+#decision button.primary{background:#174b40;color:white}
+#decision button.reject{color:#a73c28}
+#collapse{position:absolute;left:50%;top:68px;transform:translateX(-50%);z-index:4}
+#decision [hidden],#collapse[hidden]{display:none}
+@media(max-width:650px){#panel{top:155px;max-height:min(32vh,calc(100% - 330px))}#collapse{top:117px;padding:6px 14px}}
 </style>
 </head>
 <body>
@@ -133,7 +148,7 @@ form>svg{width:22px;height:22px;color:#966239;fill:currentColor;stroke:none}
   <button id="view"><i data-i="box"></i><span id="viewName">透视图</span><i data-i="down"></i></button>
   <div class="row">
     <button id="minus" title="缩小" data-i="minus"></button>
-    <button id="zoom" title="重置缩放">100%</button>
+    <button id="zoom" title="适合窗口">100%</button>
     <button id="plus" title="放大" data-i="plus"></button>
     <i class="sep"></i>
     <button id="full" title="专注模式 · F" data-i="full"></button>
@@ -147,6 +162,8 @@ form>svg{width:22px;height:22px;color:#966239;fill:currentColor;stroke:none}
   <button id="go" title="记录修改请求" type="submit" data-i="arrow"></button>
 </form>
 
+<button id="collapse" hidden>收拢</button>
+<dialog id="decision" aria-labelledby="decisionTitle"><h2 id="decisionTitle"></h2><p id="decisionText" role="status"></p><textarea id="reason" rows="3" maxlength="4000" hidden aria-label="反馈原因" placeholder="可选：希望修改或保留什么？"></textarea><div id="decisionActions"></div></dialog>
 <section id="panel" class="pop" hidden></section>
 <section id="menu" class="pop" hidden></section>
 <div id="tip" hidden role="status"></div>

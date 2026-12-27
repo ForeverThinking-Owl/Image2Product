@@ -102,17 +102,17 @@ try {
   const old = await call('export_pdf_package', { export_revision_sha256: one.revision_sha256 })
   assert.deepEqual((await manifest(old)).bom, bom)
   assert.equal(old.revision, 1)
-  for (const ext of ['glb','step','pdf']) {
+  for (const ext of ['glb','step','pdf','3mf','stl']) {
     const res = await fetch(new URL('download/' + project_id + '/' + ext + '?revision=' + one.revision_sha256, ws))
     assert.equal(res.status, 200)
     const bytes = Buffer.from(await res.arrayBuffer())
     if (ext === 'pdf') assert.equal((await auditGeneratedPdf(bytes, [one.revision_sha256.slice(0,24)], bom.map(b => 'BOM[' + b.id + '|' + b.material_id + ']'))).verified, true)
+    else if(ext==='stl')assert.equal(bytes.readUInt32LE(0),0x04034b50)
     else assert.equal(hash(bytes), first[ext + '_sha256'])
   }
-  await call('create_candidate', { ...create, candidate_id: 'advanced', parameters: { ...create.parameters, parts_spec: [{ ...parts_spec[0], fillet_mm: 1 }] } })
-  await assert.rejects(call('propose_revision', { candidate_id: 'advanced' }), /ASSEMBLY_FEATURE_UNSUPPORTED/)
+  await assert.rejects(call('create_candidate', { ...create, candidate_id: 'advanced', parameters: { ...create.parameters, parts_spec: [{ ...parts_spec[0], fillet_mm: 1 }] } }), /ASSEMBLY_FEATURE_UNSUPPORTED.*fillet_mm/)
   assert.equal((await rt.enrichState(project_id)).current_revision.revision, 2)
-  console.log(JSON.stringify({ ok: true, revisions: 2, bom: [first.audit.bom_rows, current.audit.bom_rows], historical_downloads: 3 }))
+  console.log(JSON.stringify({ ok: true, revisions: 2, bom: [first.audit.bom_rows, current.audit.bom_rows], historical_downloads: 5 }))
 } finally {
   await rt.close()
   await rm(home, { recursive: true, force: true })

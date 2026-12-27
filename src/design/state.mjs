@@ -114,12 +114,54 @@ export async function saveDraft(head,candidate,{invalidateGeometry=false,invalid
   return saveCandidate(head,candidate)
 }
 
+export function proposalMatches(head,c,d) {
+  const p=c?.pending_proposal
+  return Boolean(p && d?.kind==='COMMIT_REVISION_APPROVAL' && d.status==='OPEN' &&
+    d.candidate_id===c.candidate_id && p.decision_id===d.decision_id &&
+    d.draft_seq===p.draft_seq&&d.draft_digest===p.draft_digest&&
+    d.expected_revision===p.expected_revision&&d.expected_revision_sha256===p.expected_revision_sha256&&
+    p.preview_sha256===d.preview_sha256 && p.expected_revision===head.doc.revision &&
+    p.expected_revision_sha256===(head.doc.head??'') && !c.failed_edits?.length &&
+    p.draft_seq===(c.draft_seq??0) && p.draft_digest===computeDraftDigest(c))
+}
+
+function feedback(ledger) {
+  return ledger.pending.filter(d=>d.kind==='COMMIT_REVISION_APPROVAL'&&d.status==='REJECTED')
+    .map(({question,...d})=>({...d,reason:d.reason??null,reason_provided:Boolean(d.reason)}))
+}
+
+// The published journal wins over sidecars. Repair interrupted proposal writes
+// only after reconciling the current formal approval under the writer lock.
+async function repairProposals(head,candidates,ledger) {
+  let dirty=false
+  for (const d of ledger.pending) {
+    if(d.kind!=='COMMIT_REVISION_APPROVAL'||d.status!=='OPEN')continue
+    if(!proposalMatches(head,candidates.find(c=>c.candidate_id===d.candidate_id),d)){
+      d.status='SUPERSEDED';dirty=true
+    }
+  }
+  if(dirty)await saveDecisions(head,ledger)
+  for(const c of candidates)if(c.pending_proposal&&!ledger.pending.some(d=>proposalMatches(head,c,d))){
+    c.pending_proposal=null
+    if(c.status==='PROPOSED_REVISION')c.status='EXPLORING'
+    await saveCandidate(head,c)
+  }
+}
+
 export async function saveCandidate(head, candidate) {
   if (!candidate?.candidate_id || !/^[A-Za-z0-9_-]{2,64}$/.test(candidate.candidate_id)) {
     throw new Error('INVALID_CANDIDATE_ID')
   }
   await ensureAiNativeStore(head)
   await atomicJson(join(aiNativeDir(head), 'candidates', `${candidate.candidate_id}.json`), candidate)
+  if(!candidate.pending_proposal && candidate.status!=='COMMITTED'){
+    const ledger=await loadDecisions(head)
+    let changed=false
+    for(const d of ledger.pending)if(d.kind==='COMMIT_REVISION_APPROVAL'&&d.status==='OPEN'&&d.candidate_id===candidate.candidate_id){
+      d.status='SUPERSEDED';changed=true
+    }
+    if(changed)await saveDecisions(head,ledger)
+  }
   return candidate
 }
 
@@ -277,10 +319,18 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
     assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
     if (args.detail_level==='local_compact') {
       const [meta,intent]=await Promise.all([loadMeta(head),loadIntent(head)])
+      const ledger=await loadDecisions(head)
       const candidate=meta.active_candidate_id ? await loadCandidate(head,meta.active_candidate_id) : null
+      if(ledger.pending.some(d=>d.status==='OPEN'&&d.kind==='COMMIT_REVISION_APPROVAL')||candidate?.pending_proposal){
+        const [history,candidates]=await Promise.all([readHistory(head),listCandidates(head)])
+        const latest=history[0],a=latest?.row.approval
+        if(a)await reconcileCommit(head,latest,candidates.find(c=>c.candidate_id===a.candidate_id),ledger)
+        await repairProposals(head,candidates,ledger)
+        if(candidate)Object.assign(candidate,candidates.find(c=>c.candidate_id===candidate.candidate_id))
+      }
       return {candidate,state:{product_id:projectId,
         current_revision:{revision:head.doc.revision,revision_sha256:head.doc.head},
-        workspace_messages:meta.workspace_messages,confirmed_requirements:extractConfirmedRequirements(intent)}}
+        decision_feedback:feedback(ledger).slice(-5),workspace_messages:meta.workspace_messages,confirmed_requirements:extractConfirmedRequirements(intent)}}
     }
     const history = await readHistory(head)
     const formal = await describe(head, false, history)
@@ -300,6 +350,8 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
 
     if(history[0]?.row.approval)
       await reconcileCommit(head,history[0],candidates.find(c=>c.candidate_id===history[0].row.approval.candidate_id),decisions)
+
+    await repairProposals(head,candidates,decisions)
 
     // Also inspect prior revision evidence to explicitly surface evidence invalidation on revision changes
     const priorRow = history[1] ?? null
@@ -423,8 +475,7 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
     }
 
     const pending_decisions = (decisions.pending ?? []).filter(d => d.status === 'OPEN' && d.kind!=='DFM_RISK_MITIGATION_APPROVAL' &&
-      (d.kind!=='COMMIT_REVISION_APPROVAL' || candidates.some(c=>c.candidate_id===d.candidate_id &&
-        c.pending_proposal?.preview_sha256===d.preview_sha256 && c.pending_proposal?.expected_revision===currentRevNum)))
+      (d.kind!=='COMMIT_REVISION_APPROVAL' || candidates.some(c=>c.candidate_id===meta.active_candidate_id&&proposalMatches(head,c,d))))
 
     const core = {
       schema_version: LIVING_PRODUCT_SCHEMA,
@@ -476,6 +527,7 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
       unknowns,
       verification_status,
       pending_decisions,
+      decision_feedback: feedback(decisions),
       decision_records: decisions.records ?? [],
       workspace_messages: meta.workspace_messages ?? [],
       history: history.map(({row,pin})=>({revision:row.revision,revision_sha256:pin})),
@@ -550,7 +602,7 @@ export function captureDelivery(candidateId, authorization, preview) {
       if (c.pending_proposal?.draft_digest!==computeDraftDigest(c) ||
           c.pending_proposal?.draft_seq!==(c.draft_seq??0) || (await loadMeta(head)).active_candidate_id!==candidateId)
         throw Error('STALE_DRAFT_CONFLICT')
-      if (!approved || !authorization?.approved || c.pending_proposal?.preview_sha256 !== preview)
+      if (!approved || c.pending_proposal?.decision_id!==authorization?.decision_ref || !authorization?.approved || c.pending_proposal?.preview_sha256 !== preview)
         throw new Error('HUMAN_APPROVAL_REQUIRED for this preview')
     }
     const intent = await loadIntent(head)

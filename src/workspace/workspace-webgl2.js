@@ -485,7 +485,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
   // Scene state
   const cam = { yaw: 0.54, pitch: 0.31, zoom: 1.0 }
   let envIndex = 0
-  let explode = 0
+  let explode = 0, trialColor=null
   let dimsOn = false
   let selectedIndex = -1
   let selectedFeature = null
@@ -607,23 +607,21 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
 
     minB = Number.isFinite(gMinX) ? [gMinX, gMinY, gMinZ] : [0, 0, 0]
     maxB = Number.isFinite(gMaxX) ? [gMaxX, gMaxY, gMaxZ] : [100, 100, 100]
-    const gCenter = [(minB[0] + maxB[0]) / 2, (minB[1] + maxB[1]) / 2, (minB[2] + maxB[2]) / 2]
-    const gSpan = Math.max(maxB[0] - minB[0], maxB[1] - minB[1], maxB[2] - minB[2], 40)
-
-    // Generalized explode vectors from each part's centroid relative to assembly center
-    for (const p of partsMeta) {
-      const dx = p.center[0] - gCenter[0]
-      const dy = p.center[1] - gCenter[1]
-      const dz = p.center[2] - gCenter[2]
-      const dLen = Math.hypot(dx, dy, dz)
-      if (dLen > 1e-3) {
-        const amp = gSpan * 0.24
-        p.explodeVec = [(dx / dLen) * amp + dx * 0.22, (dy / dLen) * amp + dy * 0.22, (dz / dLen) * amp * 0.85 + Math.max(0, dz) * 0.28]
-      } else {
-        p.explodeVec = [0, 0, gSpan * 0.08]
+    const gSpan=Math.max(...maxB.map((v,i)=>v-minB[i]),1)
+    // Spread distinct centre planes monotonically. A stack has a constant
+    // gap at both ends and through its centre. Coplanar parts share a shift.
+    for(let axis=0;axis<3;axis++){
+      const values=[...new Set(partsMeta.map(p=>p.center[axis]))].sort((a,b)=>a-b)
+      const ranks=new Map(values.map((v,i)=>[v,i]))
+      const span=values.at(-1)-values[0]
+      const gap=Math.min(gSpan*.14,Math.max(span*.55,gSpan*.08)/Math.max(1,values.length-1))
+      for(const p of partsMeta){
+        p.explodeVec??=[0,0,0]
+        p.explodeVec[axis]=(ranks.get(p.center[axis])-(values.length-1)/2)*gap
       }
     }
 
+    trialColor=null
     partList = partsMeta
     vertexCount = vCursor
     cpuPos = posArr
@@ -647,31 +645,44 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
   }
 
   function computeCamera(w, h) {
-    const ext = [maxB[0] - minB[0], maxB[1] - minB[1], maxB[2] - minB[2]]
-    const ctr = [(minB[0] + maxB[0]) / 2, (minB[1] + maxB[1]) / 2, (minB[2] + maxB[2]) / 2]
-    const fov = 20 * Math.PI / 180
-    const aspect = w / Math.max(1, h)
-    const cy = Math.cos(cam.pitch), sy = Math.sin(cam.pitch)
-    const cx = Math.cos(cam.yaw), sx = Math.sin(cam.yaw)
-    const dir = [sx * cy, -cx * cy, sy]
-
-    const wide = w > 850 || h < 610
-    const maxH = (h - (wide ? (h < 610 ? 120 : 235) : w <= 650 ? 320 : 250)) * (dimsOn ? 0.84 : 1.0)
-    const inset = w > 650 && panelOpen ? Math.min(250, Math.max(0, 1450 - w) * 0.5 + 85) : 0
-    const maxW = w - (wide ? 220 : w <= 650 ? 40 : 150) - inset
-    const spanV = Math.max(ext[2] + 0.34 * Math.max(ext[0], ext[1]), 20)
-    const spanH = Math.max(Math.hypot(ext[0], ext[1]) * 0.92, 20)
-    const scale = Math.max(0.08, Math.min(maxH / spanV, maxW / spanH))
-    const dist = (h * 0.5) / scale / Math.tan(fov / 2) * cam.zoom * (1 + explode * 0.42)
-    const tgt = [
-      ctr[0] - inset * 0.45 * cx / scale * cam.zoom,
-      ctr[1] - inset * 0.45 * sx / scale * cam.zoom,
-      ctr[2] - (wide ? 26 : 32) / scale * cam.zoom
-    ]
-    const eye = [tgt[0] + dir[0] * dist, tgt[1] + dir[1] * dist, tgt[2] + dir[2] * dist]
-    const view = lookAt(eye, tgt, [0, 0, 1])
-    const proj = perspective(fov, aspect, Math.max(1, dist * 0.01), dist * 8)
-    return { mvp: matMul(proj, view), w, h, eye }
+    // Project all translated corners into the same view basis used for picking.
+    const fov=20*Math.PI/180, aspect=w/Math.max(h,1)
+    const cy=Math.cos(cam.pitch), sy=Math.sin(cam.pitch), cx=Math.cos(cam.yaw), sx=Math.sin(cam.yaw)
+    const dir=[sx*cy,-cx*cy,sy], right=[cx,sx,0], up=[-sx*sy,cx*sy,cy]
+    const rect=sel=>{const e=glCanvas.ownerDocument?.querySelector(sel);return e?.getBoundingClientRect()}
+    const visible=r=>r?.width&&r.height
+    const small=w<=650
+    let left=0,top=0,bottom=h,end=w
+    for(const sel of ['header','.tools','.mat','#panel','footer','#cmdForm','#collapse']){
+      const r=rect(sel)
+      if(!visible(r))continue
+      if(sel==='header'||sel==='#collapse'||(small&&['.tools','#panel'].includes(sel)))top=Math.max(top,r.bottom)
+      else if(sel==='footer'||sel==='#cmdForm'||(sel==='.mat'&&small))bottom=Math.min(bottom,r.top)
+      else if(sel==='.mat')end=Math.min(end,r.left)
+      else left=Math.max(left,r.right)
+    }
+    const pad=dimsOn?46:16
+    const halfX=Math.max(8,(end-left)/2-pad),halfY=Math.max(8,(bottom-top)/2-pad)
+    const tgt=minB.map((v,k)=>(v+maxB[k])/2)
+    const focal=h/(2*Math.tan(fov/2))
+    let needed=1,farDepth=0,front=0
+    const dot=(p,a)=>p[0]*a[0]+p[1]*a[1]+p[2]*a[2]
+    for(const p of partList){
+      for(let mask=0;mask<8;mask++){
+        const v=tgt.map((c,k)=>(mask&(1<<k)?p.maxB:p.minB)[k]+p.explodeVec[k]*explode-c)
+        const depth=dot(v,dir)
+        needed=Math.max(needed,depth+focal*Math.max(Math.abs(dot(v,right))/halfX,Math.abs(dot(v,up))/halfY))
+        front=Math.max(front,depth)
+        farDepth=Math.max(farDepth,-depth)
+      }
+    }
+    const dist=Math.max(needed*cam.zoom,front+needed*.01)
+    const eye=tgt.map((v,i)=>v+dir[i]*dist)
+    const view=lookAt(eye,tgt,[0,0,1])
+    const proj=perspective(fov,aspect,Math.max(.0001,(dist-front)/2),2*(dist+farDepth))
+    proj[8]=1-(left+end)/w
+    proj[9]=(top+bottom)/h-1
+    return {mvp:matMul(proj,view),w,h,eye,usable:{left,top,right:end,bottom}}
   }
 
   function drawOverlay(mvp, w, h, dpr) {
@@ -863,7 +874,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
         currentOffsets.push(off)
         shiftFlat[i * 3] = off[0]; shiftFlat[i * 3 + 1] = off[1]; shiftFlat[i * 3 + 2] = off[2]
 
-        const rgb = hexToRgb(p.cmf?.color_hex)
+        const rgb = hexToRgb(trialColor?.id===p.id?trialColor.color:p.cmf?.color_hex)
         colorFlat[i * 4] = rgb[0]; colorFlat[i * 4 + 1] = rgb[1]; colorFlat[i * 4 + 2] = rgb[2]; colorFlat[i * 4 + 3] = Number(p.cmf?.opacity ?? 1)
         pbrFlat[i * 4] = Number(p.cmf?.roughness ?? 0.55)
         pbrFlat[i * 4 + 1] = Number(p.cmf?.metalness ?? 0.08)
@@ -1075,7 +1086,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       renderer: rendererString,
       is_software_renderer: isSoftwareRenderer,
       triangle_count: Math.floor(vertexCount / 3),
-      part_count: partList.length,
+      part_count: partList.length,usable:lastCamMat?.usable,explode,selected:partList[selectedIndex]?.id??null,
       draw_calls_per_frame: 1 + Math.ceil(partList.length / BATCH_SIZE),
       frame_time_ms: { p50, p95, samples: sorted.length },
       assets_ready: assetsReady
@@ -1114,6 +1125,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     },
     updateCmfOnly,
     setEnv(i) { envIndex = i; render() },
+    previewColor(value){trialColor=value;render()},
     setExplode(v) { explode = clamp(v, 0, 1); render() },
     setDimsOn(v) { dimsOn = Boolean(v); render() },
     setSelectedIndex(i) { selectedIndex = i; if (i < 0) { selectedFeature = null; ambiguousFeatures = [] } render() },

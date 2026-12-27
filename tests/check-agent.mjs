@@ -92,9 +92,8 @@ try{
     holes:[{id:'VENT_042',x:40,y:20,diameter:4,through:true}],
     hole_arrays:[{id:'mesh',origin_2d:[10,8],rows:1,cols:6,pitch_x:10,diameter_mm:2}]}
   const parameters={parts_spec:[part],depth_scale:1.2}
-  const unsupported=compileDesign({parts_spec:[{...part,shell_spec:{wall_mm:1}}]})
-  await assert.rejects(buildAssemblyIncremental(unsupported),/ASSEMBLY_FEATURE_UNSUPPORTED/)
-  await assert.rejects(buildAssemblyIncremental(unsupported,{bypassCache:true}),/ASSEMBLY_FEATURE_UNSUPPORTED/)
+  for(const invalid of [{shell_spec:{wall_mm:1}},{fillet_mm:1},{fillet_edges:[0]}])
+    assert.throws(()=>compileDesign({parts_spec:[{...part,...invalid}]}),/ASSEMBLY_FEATURE_UNSUPPORTED/)
   const large=Array.from({length:137},(_,i)=>({id:'rail_'+i,shape:'box',size_mm:[4,2,2],origin_mm:[6*i,0,0]}))
   assert.equal(compileDesign({parts_spec:large}).parts_manifest.length,137)
   await call('ingest_multimodal_intent',{natural_language:'Width at most 80 mm',
@@ -141,16 +140,28 @@ try{
     expected_draft_seq:mesh.draft_seq,expected_draft_digest:mesh.draft_digest}
   assert.equal((await post('preview-draft',{...guard,expected_draft_seq:0})).ok,false)
   assert.equal((await post('preview-draft',guard)).error,'UNRESOLVED_LOCAL_EDIT')
-  assert.equal((await post('preview-draft',{...guard,discard_failure_request_id:'wrong'})).error,'STALE_FAILURE')
-  const pr=await post('preview-draft',{...guard,discard_failure_request_id:current.active_candidate.last_local_failure.request_id})
+  assert.equal((await post('preview-draft',{...guard,discard_failure_request_id:'wrong'})).error,'SEPARATE_DISCARD_REQUIRED')
+  assert.equal((await post('discard-failure',{...guard,discard_failure_request_id:'wrong'})).error,'STALE_FAILURE')
+  assert.ok((await post('discard-failure',{...guard,discard_failure_request_id:current.active_candidate.last_local_failure.request_id})).discarded)
+  const pr=await post('preview-draft',guard)
   assert.deepEqual(pr.part_ids,[part.id])
   assert.ok(pr.preview_sha256,JSON.stringify(pr).slice(0,400))
   const key=({decision_id,preview_sha256})=>({decision_id,preview_sha256,...guard})
+  const again=await post('preview-draft',guard)
+  assert.equal(again.decision_id,pr.decision_id)
+  assert.equal(again.preview_sha256,pr.preview_sha256)
+  const same=await post('update-param',{...guard,changes:{width_scale:current.candidates_summary.find(c=>c.candidate_id===candidate_id).parameters.width_scale}})
+  assert.ok(same.unchanged)
+  assert.equal((await post('preview-draft',guard)).decision_id,pr.decision_id)
   const checked=await call('run_geometry_check')
   assert.ok(checked.ok,JSON.stringify(checked))
   const expected=(80*60-(4-Math.PI)*9-Math.PI*(4+6))*5
   assert.ok(Math.abs(checked.solids[0].volume_mm3-expected)<0.01)
-  assert.ok((await post('reject-draft',key(pr))).rejected)
+  for(let i=0;i<2;i++) assert.ok((await post('reject-draft',{...key(pr),reason:'keep surface'})).rejected)
+  for(const detail_level of ['summary','local_compact','full']){
+    const {state}=await session.call('get_product_state',{project_id,detail_level})
+    assert.equal(state.decision_feedback.filter(d=>d.decision_id===pr.decision_id&&d.reason==='keep surface').length,1)
+  }
   assert.equal((await post('commit-draft',{...key(pr),confirmed:true})).ok,false)
   const ready=await post('preview-draft',guard)
   await call('run_geometry_check')
@@ -208,7 +219,10 @@ try{
   assert.equal(rendered[1].mimeType,'image/png')
   assert.equal(createHash('sha256').update(Buffer.from(rendered[1].data,'base64')).digest('hex'),metadata.image_sha256)
   if(process.argv.includes('--minimal')){
-    await assert.rejects(call('export_pdf_package'),/OPTIONAL_PDF_COMPONENTS_REQUIRED/)
+    const partial=await call('export_pdf_package')
+    assert.equal(partial.ok,false)
+    assert.equal(partial.missing.pdf,'OPTIONAL_PDF_COMPONENTS_REQUIRED')
+    assert.ok(partial.stl_paths?.length&&partial['3mf_path']&&partial.step_path&&partial.glb_path)
     assert.ok((await call('render_view')).image_bytes>0)
   }
   assert.ok((await session.call('get_product_state',{project_id:'recent'})).projects.some(p=>p.project_id===project_id))

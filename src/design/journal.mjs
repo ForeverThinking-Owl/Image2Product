@@ -10,7 +10,7 @@ import {read,readHead,readHistory,directory,writeNew} from './store.mjs'
 import {requireValue as check} from '../engineering/dimensions.mjs'
 import {execute} from '../engineering/execute.mjs'
 import {measuredBounds} from '../engineering/part-cache.mjs'
-import {artifacts,hash} from '../engineering/cad.mjs'
+import {artifacts,hash,glb} from '../engineering/cad.mjs'
 
 // No local paths, attachments, transcripts or credentials in nested open records.
 export function clean(v,keys=[]){
@@ -27,7 +27,7 @@ export function clean(v,keys=[]){
 
 const encode=v=>Buffer.from(JSON.stringify(v))
 const digest=v=>hash(encode(v))
-const implementation=digest(['./journal','./revision','./store','./compile','../engineering/cad','../engineering/dispatch',
+export const implementation=digest(['./journal','./revision','./store','./compile','../engineering/cad','../engineering/dispatch',
   '../engineering/solid','../engineering/solid-worker','../engineering/joints','../engineering/materials','../engineering/processes']
   .map(k=>hash(readFileSync(new URL(k+'.mjs',import.meta.url))))
   .concat(implementation_sha256,hash(readFileSync(new URL('../engineering/data/materials.json',import.meta.url)))))
@@ -83,7 +83,7 @@ async function derive(rows,a,signal){
   const {method,inputs}=a.rebuild
   check(method==='profile.design'&&clean(a),'INVALID_DECLARATION')
   const prior=await snapshot(rows[0])
-  const {parts,result,files:cad}=await artifacts(method,inputs,signal)
+  const {parts,result,files:cad,triangles}=await artifacts(method,inputs,signal)
   const operations=[],files={}
   for(const p of Object.values(parts))for(const op of [...(p.holes??[]),...(p.machining??[])])
     operations.push({id:p.id+'.'+operations.length,part_ids:[p.id],values:op})
@@ -98,7 +98,7 @@ async function derive(rows,a,signal){
   files['outputs/assembly.step']=cad['assembly.step']
   files['outputs/model.glb']=cad['model.glb']
   files['outputs/geometry.json']=encode(result)
-  return {data,files,diff}
+  return {data,files,diff,triangles,result}
 }
 export async function mutateLocked(root,head,a,signal,{preview=false,previewHash,captureDelivery,approval}={}){
   check(safe(a.request_id)&&a.rebuild&&captureDelivery&&(preview||previewHash),'PREVIEW_REQUIRED')
@@ -108,17 +108,22 @@ export async function mutateLocked(root,head,a,signal,{preview=false,previewHash
   check(!rows.some(r=>r.row.request_id===a.request_id),'REQUEST_ID_CONFLICT')
   guard(doc,a)
   check(doc.revision<1000,'REVISION_LIMIT')
-  const {files,data,diff}=await derive(rows,a,signal)
+  const {files,data,diff,triangles,result}=await derive(rows,a,signal)
   // Capture under the same project lock as derive and publish. Bind preview to
   // manufacturing metadata as well as geometry, even for color-only edits.
   const delivery=await captureDelivery(head,data,rows[0],hash(files['outputs/assembly.step']))
   files['design/delivery.json']=encode(delivery)
   const pin=digest({request:a,data,delivery})
   if(preview)return {ok:data.status!=='FAIL',error:data.status==='FAIL'?'GEOMETRY_FAILED':undefined,preview_sha256:pin,
+    binding:{implementation,delivery:digest(delivery),step:hash(files['outputs/assembly.step']),dimensions_mm:data.dimensions_mm},
     changes:diff,blockers:data.blockers,status:data.status,part_ids:Object.keys(data.parts),
     dfm_failures:delivery.dfm.filter(r=>r.result.status==='FAIL').map(({part_id,check_id})=>({part_id,check_id}))}
   check(approval?.approved===true&&approval.actor==='workspace_user','HUMAN_APPROVAL_REQUIRED')
   check(previewHash===pin,'PREVIEW_CHANGED')
+  const model=glb(triangles,delivery.cmf)
+  files['outputs/model.glb']=model
+  result.artifacts['model.glb']={bytes:model.length,sha256:hash(model)}
+  files['outputs/geometry.json']=encode(result)
   check(data.status!=='FAIL','GEOMETRY_FAILED')
   const history=await directory(join(base,'history'))
   const stage=await mkdtemp(join(history,'.write-'))

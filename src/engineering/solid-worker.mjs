@@ -2,7 +2,7 @@
 import {meshCoordinateBudget} from './solid.mjs'
 import {candidatePairs,mayIntersect} from './broad-phase.mjs'
 import {machineAssembly} from './joints.mjs'
-import {brepBounds} from './cad.mjs'
+import {brepBounds,tessellation} from './cad.mjs'
 import {parentPort,workerData} from 'node:worker_threads'
 import {createRequire} from 'node:module'
 const require=createRequire(import.meta.url)
@@ -40,7 +40,7 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
       new oc.BRepCheck_Analyzer(s).IsValid()&&mass(s)>1e-6,'INVALID_SOLID '+id)
   }
   function build({origin_mm:o,size_mm:d,axes:u=axis,profile={type:'box'},holes=[],machining=[],drills=[],recess},delta=[0,0,0]){
-    check(!recess&&machining.length<=16&&['box','bezier','polygon','cylinder'].includes(profile.type)&&point(o)&&point(d)&&d.every(x=>x>0)&&holes.length<=128,'UNSUPPORTED_SOLID')
+    check(!recess&&machining.length<=16&&['box','bezier','polygon','cylinder','revolve'].includes(profile.type)&&point(o)&&point(d)&&d.every(x=>x>0)&&holes.length<=128,'UNSUPPORTED_SOLID')
     check(u.length===3&&u.every(point)&&u.every((v,i)=>u.every((w,j)=>Math.abs(dot(v,w)-Number(i===j))<1e-10))&&
       u[0].every((x,i)=>Math.abs(x-u[1][(i+1)%3]*u[2][(i+2)%3]+u[1][(i+2)%3]*u[2][(i+1)%3])<1e-10),'INVALID_FRAME')
     function frame(x,y,z){
@@ -49,6 +49,24 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
     }
     let shape
     if(profile.type==='box')shape=new oc.BRepPrimAPI_MakeBox(frame(0,0,0),...d).Shape()
+    else if(profile.type==='revolve'){
+      const coord=([r,z])=>frame(d[0]/2+r,d[1]/2,z).Location()
+      const points=profile.section_mm.map(coord)
+      const wire=new oc.BRepBuilderAPI_MakeWire()
+      for(let i=0;i<points.length-1;i++){
+        const c=profile.controls_mm[i]
+        if(!c)wire.Add(new oc.BRepBuilderAPI_MakeEdge(points[i],points[i+1]).Edge())
+        else {
+          const poles=new oc.NCollection_Array1_gp_Pnt(1,4)
+          const edge=[points[i],...c.map(coord),points[i+1]]
+          edge.forEach((p,j)=>poles.SetValue(j+1,p))
+          wire.Add(new oc.BRepBuilderAPI_MakeEdge(new oc.Geom_BezierCurve(poles)).Edge())
+        }
+      }
+      const face=new oc.BRepBuilderAPI_MakeFace(wire.Wire(),true).Face()
+      const center=frame(d[0]/2,d[1]/2,0).Location()
+      shape=new oc.BRepPrimAPI_MakeRevol(face,new oc.gp_Ax1(center,new oc.gp_Dir(...u[2])),true).Shape()
+    }
     else if(profile.type==='cylinder'){
       check(d[0]===d[1],'INVALID_CYLINDER')
       shape=new oc.BRepPrimAPI_MakeCylinder(frame(d[0]/2,d[0]/2,0),d[0]/2,d[2]).Shape()
@@ -149,7 +167,7 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
     const triangles={}
     let budget=meshCoordinateBudget
     for(const [id,s] of shapes){
-      new oc.BRepMesh_IncrementalMesh(s,.05,false,.22,false)
+      new oc.BRepMesh_IncrementalMesh(s,tessellation.linear_mm,tessellation.relative,tessellation.angular_rad,false)
       const points=[]
       for(const face of children(s,'FACE')){
         const loc=new oc.TopLoc_Location()

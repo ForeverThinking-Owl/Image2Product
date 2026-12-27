@@ -11,11 +11,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readHead, readHistory } from '../design/store.mjs'
 import { recent, bytesAt, locked } from '../design/journal.mjs'
+import { frozen,machine,zip } from '../delivery/machine.mjs'
 import { meshes } from '../engineering/mesh.mjs'
 import { compileDesign } from '../design/compile.mjs'
 import { listAllMaterials } from '../engineering/materials.mjs'
 import { dimensionLimits } from '../design/intent.mjs'
-import { checkDraftVersion,assertExpectedRevision,appendWorkLoopEntry,loadIntent,listCandidates,saveDraft,saveIntent,loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from '../design/state.mjs'
+import { proposalMatches,checkDraftVersion,assertExpectedRevision,appendWorkLoopEntry,loadIntent,listCandidates,saveDraft,saveIntent,loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from '../design/state.mjs'
 import { computeDraftDigest, extractAllFeaturesByPart } from '../design/local-edit.mjs'
 import { buildAssemblyIncremental } from '../engineering/part-cache.mjs'
 
@@ -93,14 +94,28 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           const requested = new URL(req.url, origin).searchParams.get('revision')
           const item = (await readHistory(head)).find(row => row.pin === (requested ?? head.doc.head))
           if (!item) return send(404, { ok: false, error: 'REVISION_NOT_FOUND' })
-          if (kind === 'step' || kind === 'glb') {
-            const data = await bytesAt(item, kind === 'step' ? 'outputs/assembly.step' : 'outputs/model.glb')
-            return send(200, data, kind === 'step' ? 'application/step' : 'model/gltf-binary', {
-              'Content-Disposition': `attachment; filename="${pid.slice(0, 8)}-R${item.row.revision}.${kind}"`
-            })
+          if(['step','glb','stl','3mf','csv'].includes(kind)){
+            const src=await frozen(item)
+            let ext=kind,bytes,part=''
+            if(kind==='csv'){
+              const rows=src.report.members.map(({id,bounds_mm:b,volume_mm3})=>[id,src.cmf[id].material_id,
+                ...src.model.parts[id].size_mm,...b.slice(3).map((x,i)=>x-b[i]),volume_mm3].join(','))
+              bytes=Buffer.from('\ufeffPartID,Material,LocalX_mm,LocalY_mm,LocalZ_mm,WorldX_mm,WorldY_mm,WorldZ_mm,Volume_mm3\r\n'+rows.join('\r\n'))
+            }else{
+              const {files}=machine(src,kind)
+              const id=new URL(req.url,origin).searchParams.get('part')
+              if(kind==='stl'&&id){
+                if(!src.ids.includes(id))return send(404,{ok:false,error:'PART_NOT_FOUND'})
+                part='-'+id
+                bytes=Object.values(files)[src.ids.indexOf(id)]
+              }else if(kind==='stl'&&src.ids.length>1){ext='zip';bytes=zip(files)}
+              else bytes=Object.values(files)[0]
+            }
+            const mime={csv:'text/csv',stl:'model/stl',zip:'application/zip','3mf':'model/3mf',step:'application/step',glb:'model/gltf-binary'}
+            return send(200,bytes,mime[ext],{'Content-Disposition':`attachment; filename="${pid.slice(0,8)}-R${item.row.revision}${part}.${ext}"`})
           }
           if (kind === 'pdf') {
-            const exp = await agentRuntime.callTool('export_pdf_package', { project_id: pid, export_revision_sha256: item.pin })
+            const exp = await agentRuntime.callTool('export_pdf_package', { project_id: pid, export_revision_sha256: item.pin,formats:['pdf'] })
             if (!exp.ok || !existsSync(exp.pdf_path)) return send(500, { ok: false, error: 'PDF_EXPORT_FAILED' })
             const pdfBytes = await readFile(exp.pdf_path)
             return send(200, pdfBytes, 'application/pdf', {
@@ -235,7 +250,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
 
       const {expected_revision,expected_revision_sha256}=body
       const revision={expected_revision,expected_revision_sha256}
-      if (['update-param','local-edit','reject-draft','preview-draft','commit-draft'].includes(name) &&
+      if (['update-param','local-edit','reject-draft','preview-draft','discard-failure','commit-draft'].includes(name) &&
           (!Number.isSafeInteger(expected_revision)||typeof expected_revision_sha256!=='string'))throw Error('MESH_VERSION_REQUIRED')
       if (name === 'update-param') {
         const runId = `ws-${randomUUID().slice(0, 6)}`
@@ -248,6 +263,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           expected_draft_digest: body.expected_draft_digest,
           actor: 'workspace_user'
         })
+        if(changed.unchanged)return send(200,changed)
         if (!changed.ok || changed.blocked) return send(409,{...changed,ok:false})
         const guard={...revision,expected_draft_seq:changed.draft_seq,expected_draft_digest:changed.draft_digest}
         const built=await agentRuntime.callTool('construct_geometry', { ...guard, project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-g` })
@@ -304,29 +320,46 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           const cand=await loadCandidate(head,body.candidate_id)
           await checkDraftVersion(head,cand,body.expected_draft_seq,body.expected_draft_digest)
           const decisions=await loadDecisions(head)
-          const decision=decisions.pending.find(d=>d.status==='OPEN' && d.decision_id===body.decision_id &&
-            d.candidate_id===body.candidate_id && d.preview_sha256===body.preview_sha256)
-          if (!decision || cand.pending_proposal?.preview_sha256!==body.preview_sha256) throw Error('STALE_PROPOSAL')
-          decision.status='REJECTED'
+          const decision=decisions.pending.find(d=>d.decision_id===body.decision_id)
+          if(!decision || decision.kind!=='COMMIT_REVISION_APPROVAL'||decision.candidate_id!==body.candidate_id ||
+             decision.preview_sha256!==body.preview_sha256||decision.draft_seq!==body.expected_draft_seq||
+             decision.draft_digest!==body.expected_draft_digest||decision.expected_revision!==body.expected_revision||
+             decision.expected_revision_sha256!==body.expected_revision_sha256)throw Error('STALE_PROPOSAL')
+          if(typeof (body.reason??'')!=='string'||(body.reason?.length??0)>4000)throw Error('INVALID_FEEDBACK')
+          const reason=body.reason?.trim()||null
+          if(decision.status==='REJECTED'&&decision.reason===reason&&
+            (body.selection_context?.part_id??null)===(decision.selection_context?.part_id??null)&&
+            (body.selection_context?.feature_id??null)===(decision.selection_context?.feature_id??null))return
+          if(!proposalMatches(head,cand,decision))throw Error('STALE_PROPOSAL')
+          const ctx=body.selection_context
+          if(ctx){
+            const graph=compileDesign(cand.parameters)
+            const part=extractAllFeaturesByPart(cand,graph,new Set([ctx.part_id]))[ctx.part_id]
+            if(!part||ctx.feature_id&&!part.features.some(f=>f.feature_id===ctx.feature_id))throw Error('STALE_SELECTION')
+            decision.selection_context={part_id:ctx.part_id,feature_id:ctx.feature_id??null}
+          }
+          Object.assign(decision,{status:'REJECTED',actor:'workspace_user',reason,answered_at:new Date().toISOString()})
+          await saveDecisions(head,decisions)
           cand.pending_proposal=null
           cand.status='EXPLORING'
           await saveCandidate(head,cand)
-          await saveDecisions(head,decisions)
         })
         return send(200,{ok:true,rejected:true})
       }
 
-      if (name === 'preview-draft' || name === 'commit-draft') {
+      if (name === 'preview-draft' || name === 'commit-draft' || name === 'discard-failure') {
         const cid=body.candidate_id
         const {expected_draft_seq,expected_draft_digest}=body
         const guard={...revision,expected_draft_seq,expected_draft_digest}
         const ask = (tool, extra = {}) => agentRuntime.callTool(tool, { project_id: body.project_id,
           candidate_id: cid, request_id: 'ws-' + randomUUID(), ...guard, ...extra })
-        if (name === 'preview-draft') {
+        if (name === 'preview-draft'||name==='discard-failure') {
           await locked(runsRoot,body.project_id,async h=>{
             assertExpectedRevision(h,expected_revision,expected_revision_sha256)
             const candidate=await loadCandidate(h,cid)
             await checkDraftVersion(h,candidate,expected_draft_seq,expected_draft_digest)
+            if(name==='preview-draft'&&body.discard_failure_request_id!=null)throw Error('SEPARATE_DISCARD_REQUIRED')
+            if(name==='discard-failure'&&body.discard_failure_request_id==null)throw Error('STALE_FAILURE')
             if(body.discard_failure_request_id!=null){
               const failure=candidate.failed_edits?.at(-1)
               if(!failure || failure.request_id!==body.discard_failure_request_id)throw Error('STALE_FAILURE')
@@ -334,8 +367,9 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
               await saveCandidate(h,candidate)
               await appendWorkLoopEntry(h,{tool:'discard_failed_edit',actor:'workspace_user',candidate_id:cid,failure})
             }
-            if(candidate.failed_edits?.length)throw Error('UNRESOLVED_LOCAL_EDIT')
+            if(name!=='discard-failure'&&candidate.failed_edits?.length)throw Error('UNRESOLVED_LOCAL_EDIT')
           })
+          if(name==='discard-failure')return send(200,{ok:true,discarded:true})
           let verified=await ask('run_geometry_check').catch(e=>{
             if(e.message==='CONSTRUCT_GEOMETRY_REQUIRED'||e.code==='ENOENT')return null
             throw e

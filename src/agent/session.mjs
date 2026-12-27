@@ -40,7 +40,7 @@ export function createSessionRuntime(env) {
     runsRoot,version:pluginVersion,visualState,
     openWorkspace:async options=>(await import('../workspace/living-workspace.mjs')).startLivingWorkspaceServer(options),
     render:async (tris,cmf,view)=>(await import('../delivery/render.mjs')).renderMeshProjectionPng(tris,cmf,view,640),
-    exportPdfProductPackage:async options=>(await import('../delivery/pdf.mjs')).exportPdfProductPackage(options)
+    exportPdfProductPackage:async options=>(await import('../delivery/package.mjs')).exportPdfProductPackage(options)
   })
 }
 export function buildMcpToolDefinitions() {
@@ -294,13 +294,14 @@ export function buildMcpToolDefinitions() {
     },
     {
       name: 'export_pdf_package',
-      description: 'Generate revision-bound PDF Product Package + independent machine file manifest (STEP/GLB) + readback verification.',
+      description: 'Export verified files of one confirmed revision. Request formats individually or all. Review only.',
       inputSchema: {
         type: 'object',
         required: ['project_id'],
         properties: {
           project_id: { type: 'string' },
           output_dir: { type: 'string' },
+          formats: {type:'array',minItems:1,items:{type:'string',enum:['all','step','stl','glb','3mf','pdf']}},
           allow_previous_valid_revision: {type:'boolean'},
           expected_revision: { type: 'integer' },
           export_revision_sha256: { type: 'string' },
@@ -359,6 +360,7 @@ export async function createSession({env=process.env}={}) {
       return await runtime.callTool(name,args)
     } catch (error) {
       if (error.code==='ERR_MODULE_NOT_FOUND' || error.code==='MODULE_NOT_FOUND') {
+        if(name==='render_view')throw Error('RENDER_COMPONENT_REQUIRED',{cause:error})
         if(name==='export_pdf_package') throw Error('OPTIONAL_PDF_COMPONENTS_REQUIRED',{cause:error})
       }
       throw error
