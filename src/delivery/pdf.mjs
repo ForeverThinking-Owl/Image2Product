@@ -3,11 +3,12 @@ import { checkDimensions } from '../design/intent.mjs'
 // Binds strictly to one committed DesignRevision and outputs independent machine files (STEP/GLB)
 // alongside a multi-page PDF with real 3D isometric + Front/Side/Top views, BOM, CMF,
 // tolerances, assembly interfaces, verified engineering receipts, unknowns, and completion status.
-import { createHash } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { createHash,randomUUID } from 'node:crypto'
+import { mkdir,mkdtemp,rename,rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readHead, readHistory } from '../design/store.mjs'
 import { bytesAt, snapshot } from '../design/journal.mjs'
+import { writeNew } from '../design/store.mjs'
 import { listRevisionEvidenceSlots } from '../design/state.mjs'
 import { meshes } from '../engineering/mesh.mjs'
 import { lib as pdfLib, reader as pdfReader, canvas, fontkit } from './pdf-deps.mjs'
@@ -68,7 +69,6 @@ export async function auditGeneratedPdf(pdfBytes, expectedTokens = [], expectedB
 
 export async function exportPdfProductPackage({
   runsRoot,
-  agentRuntime,
   project_id,
   output_dir = null,
   expected_revision,
@@ -444,8 +444,10 @@ export async function exportPdfProductPackage({
     completion.label
   ], ids.map(id => 'BOM[' + id + '|' + cmfByPart[id].material_id + ']'))
 
-  const outDir = output_dir ?? join(head.base, 'ai-native', 'packages', `R${revNum}-${revSha.slice(0, 12)}`)
-  await mkdir(outDir, { recursive: true })
+  if(!audit.verified)return {ok:false,tool:'export_pdf_package',error:'PDF_READBACK_FAILED',revision:revNum,revision_sha256:revSha,audit}
+  const parent=join(output_dir??join(head.base,'ai-native','packages'),`R${revNum}-${revSha}`)
+  await mkdir(parent,{recursive:true})
+  const outDir=join(parent,'job-'+randomUUID())
   const pdfFile = join(outDir, `product-package-R${revNum}.pdf`)
   const stepFile = join(outDir, 'assembly.step')
   const glbFile = join(outDir, 'model.glb')
@@ -477,12 +479,14 @@ export async function exportPdfProductPackage({
     generated_at: new Date().toISOString()
   }
 
-  await Promise.all([
-    writeFile(pdfFile, pdfBytes),
-    writeFile(stepFile, stepBytes),
-    writeFile(glbFile, glbBytes),
-    writeFile(manifestFile, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
-  ])
+  const stage=await mkdtemp(join(parent,'.write-'))
+  try{
+    await writeNew(join(stage,`product-package-R${revNum}.pdf`),pdfBytes)
+    await writeNew(join(stage,'assembly.step'),stepBytes)
+    await writeNew(join(stage,'model.glb'),glbBytes)
+    await writeNew(join(stage,'package-manifest.json'),JSON.stringify(manifest,null,2)+'\n')
+    await rename(stage,outDir)
+  }finally{await rm(stage,{recursive:true,force:true})}
 
   return {
     ok: audit.verified,

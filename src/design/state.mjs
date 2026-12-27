@@ -134,6 +134,36 @@ export async function saveDecisions(head, decisions) {
   return decisions
 }
 
+// Idempotent repair of sidecar metadata from an already published human-approved
+// immutable revision. Caller holds the project writer lock; never advances HEAD.
+export async function reconcileCommit(head,item,candidate,decisions) {
+  const {row,pin}=item,approval=row.approval
+  if(!approval?.approved||approval.actor!=='workspace_user')return
+  if(head.doc.head===pin&&candidate?.candidate_id===approval.candidate_id&&
+      candidate.pending_proposal?.preview_sha256===row.preview_sha256&&
+      candidate.draft_seq===approval.draft_seq&&computeDraftDigest(candidate)===approval.draft_digest){
+    candidate.status='COMMITTED'
+    candidate.committed_revision=row.revision
+    candidate.committed_revision_sha256=pin
+    candidate.pending_proposal=null
+    candidate.last_local_failure=null
+    candidate.updated_at=nowIso()
+    await saveCandidate(head,candidate)
+  }
+  if(decisions.records.some(r=>r.revision_sha256===pin&&r.decision_ref===approval.decision_ref))return
+  for(const d of decisions.pending){
+    if(d.decision_id===approval.decision_ref&&d.preview_sha256===row.preview_sha256){
+      d.status='ANSWERED';d.answered_at=nowIso()
+    }
+  }
+  decisions.records.push({record_id:'APR-'+pin,kind:'APPROVAL_RECORD',decision_ref:approval.decision_ref,
+    actor:approval.actor,approved:true,revision:row.revision,revision_sha256:pin,
+    preview_sha256:row.preview_sha256,recorded_at:row.created})
+  await saveDecisions(head,decisions)
+  await appendWorkLoopEntry(head,{stage:'Execute',tool:'commit_revision',request_id:row.request_id,
+    candidate_id:approval.candidate_id,new_revision:row.revision,new_revision_sha256:pin,outcome:'REVISION_COMMITTED'})
+}
+
 export async function loadVisualState(head) {
   return readJsonOr(join(aiNativeDir(head), 'visual-state.json'), null)
 }
@@ -221,7 +251,7 @@ export async function listRevisionEvidenceSlots(head, revisionSha) {
 }
 
 /**
- * Derives LivingProductState purely from:
+ * Derives LivingProductState from (reconciling published approval receipts if needed):
  *   1. Formal immutable DesignRevision store (store.mjs / journal.mjs / evidence)
  *   2. Active exploration candidates (candidates/*.json)
  *   3. Structured ProductIntent, decisions, visual interface state, and recent workloop entries.
@@ -244,6 +274,9 @@ export async function deriveLivingProductState(runsRoot, projectId) {
       listRevisionEvidenceSlots(head, currentRevSha),
       loadAllDfmEvidence(head.base)
     ])
+
+    if(history[0]?.row.approval)
+      await reconcileCommit(head,history[0],candidates.find(c=>c.candidate_id===history[0].row.approval.candidate_id),decisions)
 
     // Also inspect prior revision evidence to explicitly surface evidence invalidation on revision changes
     const priorRow = history[1] ?? null

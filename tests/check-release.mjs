@@ -68,7 +68,9 @@ try {
     assert.match(reply, /HUMAN_APPROVAL_REQUIRED/)
     const res = await post('commit-draft', { ...args, confirmed: true })
     assert.ok(res.ok, JSON.stringify(res))
-    assert.equal((await post('commit-draft', { ...args, confirmed: true })).ok, false)
+    const replay=await post('commit-draft',{...args,confirmed:true})
+    assert.ok(replay.ok&&replay.commit.replayed)
+    assert.equal(replay.commit.revision_sha256,res.commit.revision_sha256)
     return res.commit
   }
   const one = await save()

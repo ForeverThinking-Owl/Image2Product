@@ -317,24 +317,32 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
       }
 
       if (name === 'preview-draft' || name === 'commit-draft') {
-        const st = await agentRuntime.enrichState(body.project_id)
-        const cid = st.active_candidate?.candidate_id
-        if (!cid || cid !== body.candidate_id) throw new Error('STALE_CANDIDATE')
+        const cid=body.candidate_id
         const {expected_draft_seq,expected_draft_digest,expected_revision,expected_revision_sha256}=body
         const guard={expected_draft_seq,expected_draft_digest,expected_revision,expected_revision_sha256}
-        await locked(runsRoot,body.project_id,async h=>{
-          if (!Number.isInteger(expected_revision)||typeof expected_revision_sha256!=='string') throw Error('MESH_VERSION_REQUIRED')
-          assertExpectedRevision(h,expected_revision,expected_revision_sha256)
-          await checkDraftVersion(h,await loadCandidate(h,cid),expected_draft_seq,expected_draft_digest)
-        })
+        if (!Number.isInteger(expected_revision)||typeof expected_revision_sha256!=='string') throw Error('MESH_VERSION_REQUIRED')
         const ask = (tool, extra = {}) => agentRuntime.callTool(tool, { project_id: body.project_id,
           candidate_id: cid, request_id: 'ws-' + randomUUID(), ...guard, ...extra })
         if (name === 'preview-draft') {
-          const geometry = await ask('construct_geometry')
-          if (!geometry.ok || geometry.geometry?.status !== 'PASS') return send(409, { ok: false, error: 'GEOMETRY_NOT_VERIFIED' })
-          const eng = await ask('run_engineering_check')
-          const proposal = await ask('propose_revision')
-          return send(proposal.ok ? 200 : 409, { ...proposal, engineering_status: eng.overall_status, bounds_mm: geometry.geometry.bounds_mm })
+          await locked(runsRoot,body.project_id,async h=>{
+            assertExpectedRevision(h,expected_revision,expected_revision_sha256)
+            await checkDraftVersion(h,await loadCandidate(h,cid),expected_draft_seq,expected_draft_digest)
+          })
+          let verified=await ask('run_geometry_check').catch(e=>{
+            if(e.message==='CONSTRUCT_GEOMETRY_REQUIRED'||e.code==='ENOENT')return null
+            throw e
+          })
+          const geometry_reused=verified?.ok===true
+          if(!geometry_reused){
+            const geometry=await ask('construct_geometry')
+            if(!geometry.ok||geometry.geometry?.status!=='PASS')return send(409,{ok:false,error:'GEOMETRY_NOT_VERIFIED'})
+            verified=await ask('run_geometry_check')
+          }
+          if(!verified.ok)return send(409,{ok:false,error:'GEOMETRY_NOT_VERIFIED'})
+          const eng=await ask('run_engineering_check')
+          const proposal=await ask('propose_revision')
+          return send(proposal.ok ? 200 : 409, { ...proposal, engineering_status: eng.overall_status,
+            bounds_mm:verified.bounds_mm,geometry_reused })
         }
         if (!body.decision_id || !body.preview_sha256 || body.confirmed !== true) throw new Error('HUMAN_APPROVAL_REQUIRED')
         const committed = await commit({ ...guard,project_id:body.project_id, candidate_id:cid, request_id:'ws-'+randomUUID(), preview_sha256: body.preview_sha256,

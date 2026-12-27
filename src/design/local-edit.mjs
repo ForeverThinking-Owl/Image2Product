@@ -154,7 +154,7 @@ export function extractPartFeatures(partSpec, compiledPart = null) {
   return features
 }
 
-export function extractAllFeaturesByPart(candidate, compiledGraph = null) {
+export function extractAllFeaturesByPart(candidate, compiledGraph = null, partIds=null) {
   const compiled = compiledGraph ?? (candidate ? compileDesign(candidate.parameters) : null)
   if (!compiled) return {}
   const out = {}
@@ -168,6 +168,7 @@ export function extractAllFeaturesByPart(candidate, compiledGraph = null) {
     }
   }
   for (const part of compiled.parts_manifest ?? []) {
+    if(partIds&&!partIds.has(part.id))continue
     const raw = rawParts.get(part.id) ?? part
     const feats = extractPartFeatures(raw, part)
     const axes = resolveAxesForPart(part)
@@ -189,22 +190,22 @@ export function extractAllFeaturesByPart(candidate, compiledGraph = null) {
  * sends ONLY focus part, adjacent/connected neighbors, active MUST constraints,
  * pinned parameters, recent edit log, and allowed declarative local operations.
  */
-export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_id = null, focus_feature_id = null } = {}, compiled = fullCandidate ? compileDesign(fullCandidate.parameters) : null) {
-  const featuresByPart = fullState.features_by_part
-  const allParts = compiled?.parts_manifest ?? []
-
-  let neighborIds = new Set()
-  if (focus_part_id) {
-    neighborIds.add(focus_part_id)
-    for (const iface of [...(compiled?.interfaces ?? []),...Object.values(compiled?.inputs.connections ?? {})]) {
-      const pts = iface.parts ?? []
-      if (pts.includes(focus_part_id)) {
-        for (const p of pts) neighborIds.add(p)
-      }
+export function localPartScope(compiled,focus_part_id){
+  const ids=new Set()
+  if(focus_part_id){
+    ids.add(focus_part_id)
+    for(const iface of [...(compiled?.interfaces??[]),...Object.values(compiled?.inputs.connections??{})]){
+      const parts=iface.parts??[]
+      if(parts.includes(focus_part_id))for(const part of parts)ids.add(part)
     }
-  } else {
-    for (const p of allParts.slice(0, 6)) neighborIds.add(p.id)
-  }
+  }else for(const p of (compiled?.parts_manifest??[]).slice(0,6))ids.add(p.id)
+  return ids
+}
+
+export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_id = null, focus_feature_id = null } = {}, compiled = fullCandidate ? compileDesign(fullCandidate.parameters) : null) {
+  const featuresByPart=fullState.features_by_part
+  const allParts=compiled?.parts_manifest??[]
+  const neighborIds=localPartScope(compiled,focus_part_id)
 
   const partsCompact = allParts
     .filter(p => neighborIds.has(p.id))
@@ -233,12 +234,13 @@ export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_
     project_id: fullState.product_id,
     candidate_id: fullCandidate?.candidate_id ?? null,
     expected_revision: fullState.current_revision?.revision ?? 0,
-    expected_revision_sha256: fullState.current_revision?.revision_sha256 ?? null,
+    expected_revision_sha256: fullState.current_revision?.revision_sha256 ?? '',
     draft_seq: Number(fullCandidate?.draft_seq ?? 0),
-    draft_digest: fullCandidate?.draft_digest ?? computeDraftDigest(fullCandidate),
+    draft_digest: computeDraftDigest(fullCandidate),
     envelope_mm: compiled?.envelope_mm ?? fullCandidate?.geometry_check?.bounds_mm ?? null,
     body_envelope_mm: compiled?.body_envelope_mm ?? null,
-    workspace_messages: fullState.workspace_messages,
+    workspace_messages: (fullState.workspace_messages??[]).slice(-5),
+    workspace_message_count:fullState.workspace_messages?.length??0,
     must_constraints: fullState.confirmed_requirements ?? [],
     pinned_parameters: fullCandidate?.pinned_parameters ?? {},
     notes: (fullCandidate?.notes ?? []).slice(-5),

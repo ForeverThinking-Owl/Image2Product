@@ -23,7 +23,7 @@ Run `node src/cli.mjs tools` for actual schemas. Use `node src/cli.mjs call TOOL
 - Use `construct_geometry` for a build. Inspect actual geometry via `inspect_part`, the workspace, `i2p_observe` or optional `render_view`. Compare the model with reference images yourself. Report what was actually observed. Use `run_geometry_check` to independently read the built STEP. It does not construct a missing model.
 - Use `i2p_discover` and `i2p_compute` for engineering calculations. Use `run_engineering_check` for applicable constraints and manufacturing checks. Keep `i2p_record` evidence bound to its exact inputs, scope and revision. A separate study cannot certify the product.
 - For `update_parameter`, `assign_material`, `construct_geometry`, `run_engineering_check` and `propose_revision` pass the current candidate ID and both `expected_draft_seq` and `expected_draft_digest` from the latest active candidate. Re-read after conflicts. Review pending changes to dimension limits with the user in the workspace. Address a feature by the actual part and feature IDs. Resolve ambiguous picks with the user. Reject stale context and preserve unrelated edits. See [structured examples](#structured-inputs).
-- Use `propose_revision` for a preview. Only the user may accept or reject a preview in the workspace. Never simulate clicks, post approval requests, supply approval flags or describe a draft as committed. Verify the resulting revision. Use `export_pdf_package` for a pinned revision with document dependencies installed. Report limitations, failed checks and unverified manufacturing risks.
+- Use `propose_revision` for a preview. Only the user may accept or reject a preview in the workspace. Never simulate clicks, post approval requests, supply approval flags or describe a draft as committed. Verify the resulting revision. Use `export_pdf_package` with `export_revision_sha256` for an exact committed revision, even if another draft is open. Each verified package gets its own output directory. Report limitations, failed checks and unverified manufacturing risks.
 
 ## Structured inputs
 
@@ -50,7 +50,7 @@ Part IDs start with an ASCII letter and contain up to 64 letters, digits, unders
 Use `parameters.interfaces` for descriptive relationships. For executable joints, add a `parameters.connections` object keyed by stable joint ID. See the `profile.design` example in `i2p_discover` for the joint fields. Read `geometry.assembly` after construction. Report declared interfaces, executed fits, failed checks and unverified scope separately. Each host edit must include the desired positions. An envelope limit only rejects an invalid design.
 ### Make a revision
 
-Fetch full state and validate `workspace_messages[].selection_context` against the current candidate, revision and draft. Use `detail_level:"local_compact"` to get the digest and feature neighborhood. A move uses the displayed local axes.
+Fetch full state and validate `workspace_messages[].selection_context` against the current candidate, revision and draft. Use `detail_level:"local_compact"` to get the digest, feature neighborhood and five latest workspace messages; read full state if earlier messages matter. A move uses the displayed local axes.
 
 ```json
 {"project_id":"PROJECT","candidate_id":"trial-a","request_id":"edit-a","expected_draft_seq":0,"expected_draft_digest":"DIGEST","local_op":{"op":"move_feature","op_id":"shift-a","target":{"part_id":"plate","feature_id":"VENT_042"},"frame":"face_local","delta_mm":[0,5],"min_edge_margin_mm":2,"min_web_mm":2}}

@@ -100,49 +100,46 @@ async function derive(rows,a,signal){
   files['outputs/geometry.json']=encode(result)
   return {data,files,diff}
 }
-export async function mutate(root,a,signal,{preview=false,previewHash,captureDelivery}={}){
+export async function mutate(root,a,signal,options){
+  return locked(root,a.project_id,head=>mutateLocked(root,head,a,signal,options))
+}
+export async function mutateLocked(root,head,a,signal,{preview=false,previewHash,captureDelivery,approval}={}){
   check(safe(a.request_id)&&a.rebuild&&captureDelivery&&(preview||previewHash),'PREVIEW_REQUIRED')
   check(Object.keys(a).every(k=>['request_id','project_id','expected_revision','expected_revision_sha256','rebuild'].includes(k)),'UNSUPPORTED_EDIT_FIELD')
-  return locked(root,a.project_id,async head=>{
-    const {doc,base}=head
-    const rows=await readHistory(head)
-    const duplicate=rows.find(r=>r.row.request_id===a.request_id)
-    if(duplicate){
-      check(!preview,'REQUEST_ID_CONFLICT')
-      check(duplicate.row.request_sha256===digest(a),'REQUEST_ID_CONFLICT')
-      return {...await describe(head),replayed_revision:duplicate.row.revision}
+  const {doc,base}=head
+  const rows=await readHistory(head)
+  check(!rows.some(r=>r.row.request_id===a.request_id),'REQUEST_ID_CONFLICT')
+  guard(doc,a)
+  check(doc.revision<1000,'REVISION_LIMIT')
+  const {files,data,diff}=await derive(rows,a,signal)
+  // Capture under the same project lock as derive and publish. Bind preview to
+  // manufacturing metadata as well as geometry, even for color-only edits.
+  const delivery=await captureDelivery(head,data)
+  files['design/delivery.json']=encode(delivery)
+  const pin=digest({request:a,data,delivery})
+  if(preview)return {ok:data.status!=='FAIL',error:data.status==='FAIL'?'GEOMETRY_FAILED':undefined,preview_sha256:pin,changes:diff,blockers:data.blockers,status:data.status}
+  check(approval?.approved===true&&approval.actor==='workspace_user','HUMAN_APPROVAL_REQUIRED')
+  check(previewHash===pin,'PREVIEW_CHANGED')
+  check(data.status!=='FAIL','GEOMETRY_FAILED')
+  const history=await directory(join(base,'history'))
+  const stage=await mkdtemp(join(history,'.write-'))
+  try{
+    const row={engine:'i2p-design/2',project_id:doc.project_id,revision:doc.revision+1,previous:doc.head,created:new Date().toISOString(),
+      method:data.method,tool:'Image2Product',unit:'m',model:'model.glb',source:'model.json',note:'',changes:diff,
+      request_id:a.request_id,request_sha256:digest(a),files:{},preview_sha256:pin,approval,observed:{dimensions_mm:data.dimensions_mm}}
+    for(const folder of ['design','outputs'])await mkdir(join(stage,folder))
+    for(const [key,value] of Object.entries(files)){
+      await writeNew(join(stage,key),value)
+      row.files[key]=hash(value)
     }
-    guard(doc,a)
-    check(doc.revision<1000,'REVISION_LIMIT')
-    const {files,data,diff}=await derive(rows,a,signal)
-    // Capture under the same project lock as derive and publish. Bind preview to
-    // manufacturing metadata as well as geometry, even for color-only edits.
-    const delivery=await captureDelivery(head,data)
-    files['design/delivery.json']=encode(delivery)
-    const pin=digest({request:a,data,delivery})
-    if(preview)return {ok:data.status!=='FAIL',error:data.status==='FAIL'?'GEOMETRY_FAILED':undefined,preview_sha256:pin,changes:diff,blockers:data.blockers,status:data.status}
-    check(previewHash===pin,'PREVIEW_CHANGED')
-    check(data.status!=='FAIL','GEOMETRY_FAILED')
-    const history=await directory(join(base,'history'))
-    const stage=await mkdtemp(join(history,'.write-'))
-    try{
-      const row={engine:'i2p-design/2',project_id:doc.project_id,revision:doc.revision+1,previous:doc.head,created:new Date().toISOString(),
-        method:data.method,tool:'Image2Product',unit:'m',model:'model.glb',source:'model.json',note:'',changes:diff,
-        request_id:a.request_id,request_sha256:digest(a),files:{},preview_sha256:pin,observed:{dimensions_mm:data.dimensions_mm}}
-      for(const folder of ['design','outputs'])await mkdir(join(stage,folder))
-      for(const [key,value] of Object.entries(files)){
-        await writeNew(join(stage,key),value)
-        row.files[key]=hash(value)
-      }
-      const raw=encode(row),id=hash(raw)
-      await writeNew(join(stage,'manifest.json'),raw)
-      signal?.throwIfAborted()
-      guard((await readHead(root,doc.project_id)).doc,a)
-      await rename(stage,join(history,id))
-      await atomic(join(base,'project.json'),encode({...doc,head:id,revision:row.revision}))
-      return describe(await readHead(root,doc.project_id))
-    }finally{await rm(stage,{recursive:true,force:true})}
-  })
+    const raw=encode(row),id=hash(raw)
+    await writeNew(join(stage,'manifest.json'),raw)
+    signal?.throwIfAborted()
+    guard((await readHead(root,doc.project_id)).doc,a)
+    await rename(stage,join(history,id))
+    await atomic(join(base,'project.json'),encode({...doc,head:id,revision:row.revision}))
+    return {row,pin:id}
+  }finally{await rm(stage,{recursive:true,force:true})}
 }
 export async function recent(root){
   const items=[]
@@ -260,9 +257,3 @@ export async function evidence(root,a,signal){
   })
 }
 export {bytesAt,resume,guard,digest,safe}
-export async function detail(head,args){
-  const {data}=await pinned(head,args)
-  const id=args.reply.slice(5)
-  check(Object.hasOwn(data.parts,id),'UNKNOWN_PART')
-  return {id,part:data.parts[id],measurements:data.measurements[id],operations:data.operations.filter(op=>op.part_ids.includes(id))}
-}

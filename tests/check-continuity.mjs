@@ -1,6 +1,6 @@
 // Synthetic integration fixtures. Workspace decisions here are test inputs only.
 import assert from 'node:assert/strict'
-import {mkdtemp,rm,readFile} from 'node:fs/promises'
+import {mkdtemp,rm,readFile,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {randomUUID,createHash} from 'node:crypto'
@@ -42,17 +42,38 @@ async function preview(){
     expected_draft_seq:mesh.draft_seq,expected_draft_digest:mesh.draft_digest}
   const pr=await post('preview-draft',stamp)
   assert.ok(pr.ok,JSON.stringify(pr))
+  assert.equal(typeof pr.geometry_reused,'boolean')
   return {...stamp,preview_sha256:pr.preview_sha256,decision_id:pr.decision_id}
 }
-async function fixtureRevision(){
-  const res=await post('commit-draft',{...await preview(),confirmed:true})
+async function fixtureRevision(recover=false){
+  const args={...await preview(),confirmed:true}
+  const sidecar=join(env.I2P_RUNS_ROOT,project_id,'.image2product','ai-native')
+  const candidateFile=join(sidecar,'candidates',candidate_id+'.json'),decisionsFile=join(sidecar,'decisions.json')
+  const previous=recover?await Promise.all([readFile(candidateFile),readFile(decisionsFile)]):null
+  const res=await post('commit-draft',args)
   assert.ok(res.ok,JSON.stringify(res).slice(0,300))
-  const pkg=await session.call('export_pdf_package',{project_id})
+  if(recover){
+    // Simulate interruption after publishing HEAD, before either sidecar write.
+    await session.close()
+    await writeFile(candidateFile,previous[0]);await writeFile(decisionsFile,previous[1])
+    session=await createSession({env})
+    await open()
+    const recovered=await state()
+    assert.equal(recovered.active_candidate.status,'COMMITTED')
+    assert.equal(recovered.current_revision.revision_sha256,res.commit.revision_sha256)
+    assert.equal(recovered.decision_records.filter(r=>r.revision_sha256===res.commit.revision_sha256).length,1)
+    const replay=await post('commit-draft',args)
+    assert.ok(replay.ok&&replay.commit.replayed)
+    assert.equal(replay.commit.revision_sha256,res.commit.revision_sha256)
+    assert.equal((await post('commit-draft',{...args,expected_draft_seq:args.expected_draft_seq+1})).error,'APPROVAL_REPLAY_CONFLICT')
+    assert.equal((await state()).decision_records.filter(r=>r.revision_sha256===res.commit.revision_sha256).length,1)
+  }
+  const pkg=await session.call('export_pdf_package',{project_id,output_dir:join(dir,'packages')})
   assert.ok(pkg.ok,JSON.stringify(pkg).slice(0,300))
   const manifest=JSON.parse(await readFile(pkg.manifest_path))
   const files=manifest.deliverables
   return {revision:manifest.revision,sha:manifest.revision_sha256,dimensions:manifest.dimensions_mm,
-    material:manifest.bom[0].material_id,step:files.machine_files.step_brep.sha256,
+    output_dir:pkg.output_dir,material:manifest.bom[0].material_id,step:files.machine_files.step_brep.sha256,
     glb:files.machine_files.glb_mesh.sha256,pdf:files.pdf_document.sha256,dfm:manifest.manufacturing_evidence.map(({check_id,validity,material_id})=>({check_id,validity,material_id}))}
 }
 async function start(){
@@ -115,7 +136,11 @@ try {
   assert.deepEqual(features.find(h=>h.feature_id==='row_0_0').world_exit_mm,[20,20,0])
   assert.deepEqual(features.find(h=>h.feature_id==='blind').world_bottom_mm,[65,35,3])
   assert.equal(features.find(h=>h.feature_id==='blind').world_exit_mm,null)
+  const compact=(await session.call('get_product_state',{project_id,detail_level:'local_compact',focus_part_id:'array'})).state
+  assert.equal(compact.expected_revision_sha256,'')
+  assert.deepEqual(compact.focused_parts.map(p=>p.part_id),['array'])
   const arrayStamp=await guard()
+  assert.equal(compact.draft_digest,arrayStamp.expected_draft_digest)
   const tooClose=await edit({op:'move_feature',target:{part_id:'array',feature_id:'row_0_0'},delta_mm:[5,0]})
   assert.equal(tooClose.error,'HOLE_ARRAY_WEB')
   assert.deepEqual(await guard(),arrayStamp)
@@ -173,7 +198,11 @@ try {
     assert.ok(combined.dfm.dfm_report)
     assert.deepEqual((await run('run_engineering_check',allArgs)).dfm,combined.dfm)
     assert.ok(proof.saved_evidence_count>0)
-    const one=await fixtureRevision()
+    const prepared=await post('mesh',{live_draft:true})
+    const reused=await post('preview-draft',{expected_revision:prepared.revision,expected_revision_sha256:prepared.revision_sha256,
+      expected_draft_seq:prepared.draft_seq,expected_draft_digest:prepared.draft_digest})
+    assert.ok(reused.ok&&reused.geometry_reused)
+    const one=await fixtureRevision(true)
     assert.ok(one.dfm.length>0 && one.dfm.every(r=>r.material_id==='ABS' && r.validity==='VALID'))
     assert.equal(one.material,'ABS')
     assert.ok((await state()).dfm_evidence_validity.records.some(r=>r.validity==='VALID'))
@@ -193,9 +222,17 @@ try {
     assert.equal(two.dfm.length,0)
     assert.equal(two.material,'PP')
     assert.equal(two.revision,2)
+    assert.notEqual(two.output_dir,one.output_dir)
+    const archived=JSON.parse(await readFile(join(one.output_dir,'package-manifest.json')))
+    assert.equal(archived.revision_sha256,one.sha)
+    assert.equal(archived.deliverables.machine_files.step_brep.sha256,one.step)
+    const repeated=await session.call('export_pdf_package',{project_id,export_revision_sha256:one.sha,output_dir:join(dir,'packages')})
+    assert.ok(repeated.ok)
+    assert.notEqual(repeated.output_dir,one.output_dir)
+    assert.equal(repeated.step_sha256,one.step)
     const response=await fetch(new URL('download/'+project_id+'/step?revision='+one.sha,ws))
     assert.equal(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex'),one.step)
-    evidence.revisions=[one,two]
+    evidence.revisions=[one,two].map(({output_dir,...r})=>r)
   }
   console.log(JSON.stringify(evidence))
 } finally {
