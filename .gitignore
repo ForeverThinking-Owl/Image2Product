@@ -23,6 +23,9 @@ auth.json
 runs/
 i2p-runs/
 .projects-v2/
+Projects-v2/
+.image2product-v2
+.image2product/
 /Workspace/
 /Projects/
 /Runtime/
@@ -63,6 +66,9 @@ i2p-runs/
 *.jpg
 *.jpeg
 *.png
+!/docs/assets/workspace.png
+!/docs/assets/dimensions.png
+!/docs/assets/structure.png
 *.webp
 *.heic
 *.mp4
