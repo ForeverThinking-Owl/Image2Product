@@ -722,6 +722,18 @@ try {
   assert.equal(woodChk.method.kind, 'existing_engineering_method')
   assert.ok(woodChk.measured_value.reused_check_count >= 1)
 
+  // The explicit compatibility recipe uses the same journal and approval callback as custom parts.
+  const legacy = {project_id:bkId, candidate_id:'opt-1'}
+  const preview = await agentRuntime.callTool('propose_revision',{...legacy, request_id:'m1-legacy-preview'})
+  assert.ok(preview.ok,JSON.stringify(preview))
+  const verified = await agentRuntime.callTool('run_geometry_check',legacy)
+  assert.ok(verified.ok,JSON.stringify(verified))
+  const committed = await fetch(new URL('commit-draft',ws),{
+    method:'POST',headers:{Origin:ws.origin,'Content-Type':'application/json'},
+    body:JSON.stringify({...legacy,confirmed:true,decision_id:preview.decision_id,preview_sha256:preview.preview_sha256})})
+  const result = await committed.json()
+  assert.equal(result.commit?.revision,1,JSON.stringify(result).slice(0,400))
+
   console.log(JSON.stringify({
     ok: true,
     suite: 'check-manufacturing-m1',

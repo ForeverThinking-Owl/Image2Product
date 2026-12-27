@@ -2,12 +2,6 @@
 // Strict M x N separation: one product can use multiple processes across its parts;
 // one process can apply to many product domains.
 // Missing required material or process parameters MUST return UNKNOWN — never guessed.
-//
-// Audit note on skills/image2product/scripts/i2p_domain/process_catalog.json:
-// Checked repository-wide references: process_catalog.json has zero active runtime imports
-// (only documentation references). It is preserved untouched under skills/ to keep the
-// frozen 0.73.0-rc.1 distribution lock (npm run verify) green while this module provides
-// the live AI-Native M1 Process Profile catalog.
 
 export const PRODUCT_DOMAIN_PROFILE_SCHEMA = 'i2p-product-domain/1.0'
 export const MANUFACTURING_PROCESS_PROFILE_SCHEMA = 'i2p-manufacturing-process/1.0'

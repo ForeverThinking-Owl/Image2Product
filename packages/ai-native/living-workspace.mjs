@@ -9,9 +9,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readHead, readHistory } from '../../skills/image2product/scripts/native/store.mjs'
-import { recent, pinned, bytesAt, locked } from '../../skills/image2product/scripts/native/journal.mjs'
+import { recent, bytesAt, locked } from '../../skills/image2product/scripts/native/journal.mjs'
 import { meshes } from '../../skills/image2product/scripts/native/observe.mjs'
-import { artifacts as buildCadArtifacts } from '../../skills/image2product/scripts/native/cad.mjs'
 import { compileProductGraph, listAllMaterials, PRODUCT_FAMILIES } from './construction-graph.mjs'
 import { loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from './state.mjs'
 import { computeDraftDigest, extractAllFeaturesByPart } from './local-edit.mjs'
@@ -306,40 +305,6 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           authorization: { approved: true, actor: 'workspace_user', decision_ref: body.decision_id } })
         if (!committed.ok) return send(409, committed)
         return send(200, { ok: true, commit: committed, state: await agentRuntime.enrichState(body.project_id) })
-      }
-
-      if (name === 'assign-material') {
-        const t0 = performance.now()
-        const runId = `wsm-${randomUUID().slice(0, 6)}`
-        const matRes = await agentRuntime.callTool('assign_material', {
-          project_id: body.project_id,
-          candidate_id: body.candidate_id,
-          request_id: `${runId}-m`,
-          material_id: body.material_id,
-          ...(body.part_id ? { part_id: body.part_id } : {}),
-          ...(body.finish ? { finish: body.finish } : {}),
-          ...(body.cmf_color_hex ? { cmf_color_hex: body.cmf_color_hex } : {})
-        })
-        // P0-03: Appearance-only color edits MUST NOT force a 6s OCCT solid rebuild!
-        if (matRes?.appearance_only && !body.force_commit) {
-          const st = await agentRuntime.enrichState(body.project_id)
-          return send(200, {
-            ok: true,
-            appearance_only: true,
-            rebuild_required: false,
-            elapsed_ms: +(performance.now() - t0).toFixed(2),
-            material: matRes,
-            state: st
-          })
-        }
-        await agentRuntime.callTool('construct_geometry', { project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-g` })
-        await agentRuntime.callTool('run_engineering_check', { project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-e` })
-        return send(200, { ok: true, draft: true, state: await agentRuntime.enrichState(body.project_id) })
-      }
-
-      if (name === 'export-pdf') {
-        const exported = await agentRuntime.callTool('export_pdf_package', { project_id: body.project_id })
-        return send(exported.ok ? 200 : 500, exported)
       }
 
       return send(404, { ok: false, error: 'NOT_FOUND' })

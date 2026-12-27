@@ -9,15 +9,9 @@ export async function checkDraftVersion(head, candidate, seq, digest) {
       (digest != null && digest !== computeDraftDigest(candidate))) throw new Error('STALE_DRAFT_CONFLICT')
 }
 
-import { captureDelivery } from './state.mjs'
 import { measuredBounds } from './part-cache.mjs'
-// Product Agent Tool API (12 real tools) wrapping existing deterministic capabilities
-// with parameter validation, AutonomyPolicy checks, revision guards, and request_id idempotency.
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { readHead, readHistory } from '../../skills/image2product/scripts/native/store.mjs'
-import { locked, mutate, detail, pinned, bytesAt, evidence } from '../../skills/image2product/scripts/native/journal.mjs'
+import { locked, detail, pinned, bytesAt, evidence } from '../../skills/image2product/scripts/native/journal.mjs'
 import { observe, meshes } from '../../skills/image2product/scripts/native/observe.mjs'
 import { evaluateProfiles } from '../../skills/image2product/scripts/native/profile-assembly.mjs'
 import { compute, implemented } from '../../skills/image2product/scripts/native/dispatch.mjs'
@@ -34,56 +28,17 @@ import {
 import {
   appendWorkLoopEntry,
   checkOrRecordIdempotency,
-  deriveLivingProductState,
   listCandidates,
   loadCandidate,
-  loadDecisions,
   loadIntent,
   loadMeta,
   saveCandidate,
-  saveDecisions,
-  saveIntent,
   saveMeta,
   saveVisualState
 } from './state.mjs'
 import { nowIso } from './intent.mjs'
 
-export const AUTONOMY_POLICY = Object.freeze({
-  get_product_state: 'AUTO',
-  inspect_product_capabilities: 'AUTO',
-  create_candidate: 'AUTO',
-  construct_geometry: 'AUTO',
-  update_parameter: 'AUTO',
-  assign_material: 'AUTO',
-  inspect_part: 'AUTO',
-  render_view: 'AUTO',
-  run_geometry_check: 'AUTO',
-  run_engineering_check: 'AUTO',
-  propose_revision: 'AUTO',
-  commit_revision: 'HUMAN_APPROVAL_REQUIRED'
-})
-
-const FORBIDDEN_AI_ACTORS = new Set(['ai', 'ai_agent', 'agent', 'assistant', 'model', 'system'])
-
-function assertPolicy(toolName, authorization) {
-  const mode = AUTONOMY_POLICY[toolName]
-  if (!mode) throw new Error(`UNKNOWN_TOOL ${toolName}`)
-  if (mode === 'FORBIDDEN') throw new Error(`POLICY_FORBIDDEN ${toolName}`)
-  if (mode === 'HUMAN_APPROVAL_REQUIRED') {
-    if (!authorization || authorization.approved !== true) {
-      throw new Error(`HUMAN_APPROVAL_REQUIRED ${toolName}`)
-    }
-    const actor = String(authorization.actor ?? '').trim().toLowerCase()
-    if (!actor || FORBIDDEN_AI_ACTORS.has(actor)) {
-      throw new Error('AI_SELF_APPROVAL_FORBIDDEN')
-    }
-    if (typeof authorization.decision_ref !== 'string' || !authorization.decision_ref.trim()) {
-      throw new Error('DECISION_REF_REQUIRED')
-    }
-  }
-}
-
-function assertExpectedRevision(head, expected_revision, expected_revision_sha256) {
+export function assertExpectedRevision(head, expected_revision, expected_revision_sha256) {
   if (expected_revision !== undefined && expected_revision !== head.doc.revision) {
     throw new Error(`STALE_REVISION expected=${expected_revision} actual=${head.doc.revision}`)
   }
@@ -96,22 +51,10 @@ function sha256(buf) {
   return createHash('sha256').update(buf).digest('hex')
 }
 
-export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null } = {}) {
-  if (!runtime || !runsRoot) {
-    throw new Error('RUNTIME_AND_RUNS_ROOT_REQUIRED')
-  }
-
-  const tools = {
-    // 1. get_product_state
-    async get_product_state({ project_id }) {
-      assertPolicy('get_product_state')
-      const state = await deriveLivingProductState(runsRoot, project_id)
-      return { ok: true, tool: 'get_product_state', state }
-    },
-
-    // 2. inspect_product_capabilities
+// Private helpers only. Host tools are declared in mcp-server.mjs.
+export function createEngineeringHelpers({ runtime, runsRoot }) {
+  return {
     async inspect_product_capabilities() {
-      assertPolicy('inspect_product_capabilities')
       const env = await runtime.call('i2p_project_continue', { project_id: 'environment' })
       const general = await runtime.call('i2p_discover', { industry: 'general' })
       const panel = await runtime.call('i2p_discover', { industry: 'panel_furniture' })
@@ -130,11 +73,9 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
           thickness_mm: m.thickness_mm,
           density_kg_m3: m.density_kg_m3
         })),
-        autonomy_policy: AUTONOMY_POLICY
       }
     },
 
-    // 3. create_candidate (temporary exploration only; never mutates HEAD)
     async create_candidate({
       project_id,
       request_id,
@@ -148,7 +89,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       parameters = {},
       activate = true
     }) {
-      assertPolicy('create_candidate')
       if (typeof label !== 'string' || !label.trim()) throw new Error('CANDIDATE_LABEL_REQUIRED')
       if (construction_family !== 'stepped_6_bay_bookcase') {
         throw new Error(`UNSUPPORTED_CONSTRUCTION_FAMILY ${construction_family}`)
@@ -214,7 +154,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       })
     },
 
-    // 4. construct_geometry (real OCCT WASM solid build on candidate without advancing HEAD)
     async construct_geometry({
       project_id,
       candidate_id,
@@ -222,7 +161,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       expected_revision,
       expected_revision_sha256
     }) {
-      assertPolicy('construct_geometry')
       return locked(runsRoot, project_id, async head => {
         assertExpectedRevision(head, expected_revision, expected_revision_sha256)
         return checkOrRecordIdempotency(
@@ -294,7 +232,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       })
     },
 
-    // 5. update_parameter (mutates exploration candidate only; marks checks stale)
     async update_parameter({
       project_id,
       candidate_id,
@@ -305,7 +242,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       changes,
       actor = 'agent'
     }) {
-      assertPolicy('update_parameter')
       if (!changes || typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
         throw new Error('PARAMETER_CHANGES_REQUIRED')
       }
@@ -417,7 +353,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       })
     },
 
-    // 6. assign_material (validated against real supply_catalog.json)
     async assign_material({
       project_id,
       candidate_id,
@@ -429,7 +364,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       finish = 'CLEAR-MATTE',
       part_scope = 'all'
     }) {
-      assertPolicy('assign_material')
       const mat = getCatalogMaterial(material_id)
       return locked(runsRoot, project_id, async head => {
         assertExpectedRevision(head, expected_revision, expected_revision_sha256)
@@ -525,9 +459,7 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       })
     },
 
-    // 7. inspect_part (real part inspection from committed revision OR active candidate)
     async inspect_part({ project_id, part_id, candidate_id = null }) {
-      assertPolicy('inspect_part')
       if (typeof part_id !== 'string' || !part_id.trim()) throw new Error('PART_ID_REQUIRED')
       return locked(runsRoot, project_id, async head => {
         if (candidate_id) {
@@ -575,7 +507,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       })
     },
 
-    // 8. render_view (real observe.mjs software rasterizer + optional live loopback workspace URL -> ProductVisualInterface)
     async render_view({
       project_id,
       part_id = null,
@@ -584,7 +515,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       expected_revision,
       expected_revision_sha256
     }) {
-      assertPolicy('render_view')
       return locked(runsRoot, project_id, async head => {
         assertExpectedRevision(head, expected_revision, expected_revision_sha256)
         if (!head.doc.head) throw new Error('NO_COMMITTED_REVISION_TO_RENDER')
@@ -666,7 +596,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       })
     },
 
-    // 10. run_engineering_check (real shelf_beam + floor_equilibrium + optional revision-bound i2p_record)
     async run_engineering_check({
       project_id,
       candidate_id = null,
@@ -675,7 +604,6 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       expected_revision_sha256,
       persist_revision_evidence = false
     }) {
-      assertPolicy('run_engineering_check')
       const pre = await locked(runsRoot, project_id, async head => {
         assertExpectedRevision(head, expected_revision, expected_revision_sha256)
         return checkOrRecordIdempotency(
@@ -813,225 +741,5 @@ export function createProductAgentTools({ runtime, runsRoot, workspaceUrl = null
       const { _evidence_request, ...cleanOut } = pre
       return { ...cleanOut, recorded_evidence_slots: recordedSlots }
     },
-
-    // 11. propose_revision (real two-phase mutate(..., {preview:true}); never advances HEAD)
-    async propose_revision({
-      project_id,
-      candidate_id,
-      request_id,
-      expected_revision,
-      expected_revision_sha256
-    }) {
-      assertPolicy('propose_revision')
-      const prep = await locked(runsRoot, project_id, async head => {
-        assertExpectedRevision(head, expected_revision, expected_revision_sha256)
-        const candidate = await loadCandidate(head, candidate_id)
-        const compiled = compileSteppedBookcaseRecipe(candidate.parameters, {
-          basisTag: `R${head.doc.revision + 1}`
-        })
-        const commitRequestId = `commit-${candidate.candidate_id}-r${head.doc.revision + 1}-${request_id}`
-        return {
-          rev: head.doc.revision,
-          sha: head.doc.head ?? '',
-          commitRequestId,
-          editPayload: {
-            request_id: commitRequestId,
-            project_id,
-            expected_revision: head.doc.revision,
-            expected_revision_sha256: head.doc.head ?? '',
-            rebuild: {
-              method: compiled.method,
-              inputs: compiled.inputs,
-              fabrication: compiled.fabrication
-            }
-          }
-        }
-      })
-
-      // Call journal.mjs:mutate(..., {preview:true}) outside locked() to avoid nested SQLite lock
-      const preview = await mutate(runsRoot, prep.editPayload, null, { preview: true, captureDelivery: captureDelivery(candidate_id) })
-      if (!preview.ok) {
-        return { ok: false, tool: 'propose_revision', error: preview.error, blockers: preview.blockers }
-      }
-
-      return locked(runsRoot, project_id, async head => {
-        assertExpectedRevision(head, prep.rev, prep.sha)
-        return checkOrRecordIdempotency(
-          head,
-          'propose_revision',
-          request_id,
-          { project_id, candidate_id, rev: prep.rev, sha: prep.sha },
-          async () => {
-            const candidate = await loadCandidate(head, candidate_id)
-            candidate.pending_proposal = {
-              preview_sha256: preview.preview_sha256,
-              commit_request_id: prep.commitRequestId,
-              expected_revision: prep.rev,
-              expected_revision_sha256: prep.sha,
-              changes: preview.changes,
-              blockers: preview.blockers,
-              proposed_at: nowIso()
-            }
-            candidate.status = 'PROPOSED_REVISION'
-            candidate.updated_at = nowIso()
-            await saveCandidate(head, candidate)
-
-            const decisions = await loadDecisions(head)
-            const decisionId = `DEC_COMMIT_${candidate.candidate_id}_${randomUUID()}`
-            for (const d of decisions.pending) {
-              if (d.kind === 'COMMIT_REVISION_APPROVAL' && d.candidate_id === candidate.candidate_id && d.status === 'OPEN') d.status = 'SUPERSEDED'
-            }
-            if (!decisions.pending.some(d => d.decision_id === decisionId && d.status === 'OPEN')) {
-              decisions.pending.push({
-                decision_id: decisionId,
-                kind: 'COMMIT_REVISION_APPROVAL',
-                status: 'OPEN',
-                question: `Approve committing candidate "${candidate.label}" (${candidate.candidate_id}) as formal DesignRevision R${head.doc.revision + 1}?`,
-                candidate_id: candidate.candidate_id,
-                preview_sha256: preview.preview_sha256,
-                invalidated_if_committed: preview.changes?.invalidated ?? ['evidence', 'picks', 'drawings', 'approval'],
-                created_at: nowIso()
-              })
-              await saveDecisions(head, decisions)
-            }
-
-            await appendWorkLoopEntry(head, {
-              stage: 'Plan',
-              tool: 'propose_revision',
-              request_id,
-              candidate_id,
-              preview_sha256: preview.preview_sha256,
-              head_revision: head.doc.revision,
-              outcome: 'PROPOSAL_READY_AWAITING_APPROVAL'
-            })
-
-            return {
-              ok: true,
-              tool: 'propose_revision',
-              candidate_id,
-              preview_sha256: preview.preview_sha256,
-              decision_id: decisionId,
-              changes: preview.changes,
-              blockers: preview.blockers,
-              head_revision: head.doc.revision
-            }
-          }
-        )
-      })
-    },
-
-    // 12. commit_revision (HUMAN_APPROVAL_REQUIRED; writes real immutable DesignRevision via mutate)
-    async commit_revision({
-      project_id,
-      candidate_id,
-      request_id,
-      expected_revision,
-      expected_revision_sha256,
-      preview_sha256,
-      authorization
-    }) {
-      assertPolicy('commit_revision', authorization)
-      if (typeof preview_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(preview_sha256)) {
-        throw new Error('PREVIEW_SHA256_REQUIRED')
-      }
-
-      const prep = await locked(runsRoot, project_id, async head => {
-        assertExpectedRevision(head, expected_revision, expected_revision_sha256)
-        const candidate = await loadCandidate(head, candidate_id)
-        const prop = candidate.pending_proposal
-        if (!prop || prop.preview_sha256 !== preview_sha256) {
-          throw new Error('STALE_OR_MISSING_PROPOSAL')
-        }
-        const compiled = compileSteppedBookcaseRecipe(candidate.parameters, {
-          basisTag: `R${head.doc.revision + 1}`
-        })
-        return {
-          editPayload: {
-            request_id: prop.commit_request_id,
-            project_id,
-            expected_revision: prop.expected_revision,
-            expected_revision_sha256: prop.expected_revision_sha256,
-            rebuild: {
-              method: compiled.method,
-              inputs: compiled.inputs,
-              fabrication: compiled.fabrication
-            }
-          }
-        }
-      })
-
-      // Commit immutable DesignRevision outside locked() because mutate() acquires its own SQLite lock
-      const committed = await mutate(runsRoot, prep.editPayload, null, { previewHash: preview_sha256, captureDelivery: captureDelivery(candidate_id, authorization, preview_sha256) })
-      if (!committed.ok) {
-        return { ok: false, tool: 'commit_revision', error: committed.error, blockers: committed.blockers }
-      }
-
-      return locked(runsRoot, project_id, async newHead => {
-        return checkOrRecordIdempotency(
-          newHead,
-          'commit_revision',
-          request_id,
-          { project_id, candidate_id, preview_sha256, expected_revision, expected_revision_sha256 },
-          async () => {
-            const history = await readHistory(newHead)
-            const candidate = await loadCandidate(newHead, candidate_id)
-            candidate.status = 'COMMITTED'
-            candidate.committed_revision = newHead.doc.revision
-            candidate.committed_revision_sha256 = newHead.doc.head
-            candidate.pending_proposal = null
-            candidate.updated_at = nowIso()
-            await saveCandidate(newHead, candidate)
-
-            const decisions = await loadDecisions(newHead)
-            for (const d of decisions.pending) {
-              if (d.decision_id === authorization.decision_ref && d.preview_sha256 === preview_sha256) {
-                d.status = 'ANSWERED'
-                d.answered_at = nowIso()
-              }
-            }
-            decisions.records.push({
-              record_id: `APR-${randomUUID().slice(0, 8)}`,
-              kind: 'APPROVAL_RECORD',
-              decision_ref: authorization.decision_ref,
-              actor: authorization.actor,
-              approved: true,
-              note: authorization.note ?? 'Approved formal revision commit',
-              revision: newHead.doc.revision,
-              revision_sha256: newHead.doc.head,
-              preview_sha256,
-              recorded_at: nowIso()
-            })
-            await saveDecisions(newHead, decisions)
-
-            await appendWorkLoopEntry(newHead, {
-              stage: 'Execute',
-              tool: 'commit_revision',
-              request_id,
-              candidate_id,
-              new_revision: newHead.doc.revision,
-              new_revision_sha256: newHead.doc.head,
-              invalidated: history[0]?.row?.changes?.invalidated ?? ['evidence', 'picks', 'drawings', 'approval'],
-              outcome: 'REVISION_COMMITTED'
-            })
-
-            return {
-              ok: true,
-              tool: 'commit_revision',
-              candidate_id,
-              revision: newHead.doc.revision,
-              revision_sha256: newHead.doc.head,
-              dimensions_mm: committed.observed?.dimensions_mm ?? null,
-              invalidated: history[0]?.row?.changes?.invalidated ?? ['evidence', 'picks', 'drawings', 'approval'],
-              production_release: 'NONE'
-            }
-          }
-        )
-      })
-    }
-  }
-
-  return {
-    tools,
-    list: () => Object.keys(tools).map(name => ({ name, autonomy: AUTONOMY_POLICY[name] })),
   }
 }

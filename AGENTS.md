@@ -6,6 +6,10 @@
 - Repository maintenance and operating a customer project have different scopes. Read the shared Skill as a contract during maintenance. Do not initialize a workspace, create a design or call a provider to review instructions.
 - If a check is blocked, finish independent checks and identify the missing evidence. Distinguish static inspection, simulated fixtures and live host results. Do not replace a requested output without agreement.
 
+## Single branch workflow
+
+Use `main` for development, verification and delivery. Do not create feature, research or backup branches. Check the local working tree and fetch the remote tip before updating. Preserve concurrent work and never force-push `main`. Keep each change independently reversible. Store historical archives outside the checkout. Publishing a release or deploying a site needs separate authorization.
+
 ## Commit review
 
 Follow [What to commit](README.md#what-to-commit). Stage explicit paths for one change. Review the entire staged diff and file list, including new files, for private data and unrelated work. Run `git diff --cached --check` and `git ls-files --cached --ignored --exclude-per-directory=.gitignore`. Investigate every path reported by the second command, including files already tracked. Do not use blanket staging or bypass ignore rules. Keep logs, drafts and one-off evidence outside Git.
@@ -87,11 +91,11 @@ Keep product discovery read-only. Separate declared host capabilities, provider 
 ### Review safeguards
 
 - Keep panel furniture as a test object rather than an industry boundary, stay within `CREATION -> PROTOTYPE` (do not expand into a full production control system), and preserve offline engineering and single-PDF delivery.
-- Do not modify `Image2Product-Cloud`. Do not automatically modify `main`, `reset`, `clean`, `push`, `merge`, or publish; isolate AI-Native R&D work on dedicated branches and save all test results to project documentation.
+- Keep `Image2Product-Cloud` and release repositories separate. Record verification results with their scope. Preserve user work and avoid destructive cleanup of the checkout.
 
 ### Radical simplification principle
 
 - **Code subtraction first**: Before adding code, check for duplicated capabilities, unused code, duplicate data models, unnecessary abstractions, extra interface layers, and avoidable user steps. Prefer reuse, merge, and deletion over addition; skip features without clear user value.
-- **Mandatory 8-step deletion gate** (never delete merely because code looks redundant): (1) check references, (2) check external APIs/tool calls, (3) check test dependencies, (4) check user data compatibility, (5) check historical revision compatibility, (6) ensure regression tests exist, (7) execute on an isolated branch, and (8) keep a rollbackable commit.
+- **Mandatory 8-step deletion gate** (never delete merely because code looks redundant): (1) check references, (2) check external APIs/tool calls, (3) check test dependencies, (4) check user data compatibility, (5) check historical revision compatibility, (6) ensure regression tests exist, (7) verify changes on `main` with isolated test data, and (8) keep a reversible commit.
 - **Never simplify away engineering rigor**: Hide complexity behind calm AI-Native UX, never delete geometry truth, exact math, key dimensions/tolerances, Revision history, independent verification, evidence traceability, permissions/human approval, or delivery consistency.
 - **Mandatory per-round review**: Every implementation round must explicitly answer: (1) What was added? (2) What was deleted? (3) What was merged? (4) What complexity was eliminated? (5) Is the user experience simpler? (6) Are core capabilities more complete?

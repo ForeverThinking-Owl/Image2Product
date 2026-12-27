@@ -1,6 +1,6 @@
 # Source verification
 
-Baseline `abae828` on `ai-native/bootstrap-audit`. The results below use synthetic projects on Windows with Node 24.15.0. The checks preserve the user's host settings and project store.
+The initial source baseline was `abae828`. Commit `f13fb1b` on `main` has the same tree as `eac8957`. The results below use synthetic projects on Windows with Node 24.15.0. The checks preserve the user's host settings and project store.
 
 ## Reproduce
 
@@ -23,6 +23,10 @@ Use a disposable checkout. Run the commands from the repository root. The source
 - A 33-part declaration was patched to remove and add one part, then constructed as 33 solids. Separate OCCT tests cover 32, 33 and 64 holes. A nested glTF transform test checked parent matrix, quaternion, scale and unit conversion.
 - Tests reject spoofed authorization, stale edits, false intent confirmation, missing geometry, out-of-bounds moves and replay of a rejected approval. A valid preview remains committable after independent STEP inspection. Only test fixtures exercise synthetic workspace decisions.
 - A separate local Playwright run used headless Chromium with SwiftShader. The WebGL 2 workspace displayed a rounded fixture with 488 triangles, one part and loaded environment assets. A request submitted through the browser was read back via CLI. This check requires external browser test tooling and is separate from the core dependency set.
+
+## Single branch regression
+
+The explicit legacy panel recipe now goes through the shared preview, independent STEP check and workspace commit path. The manufacturing suite verifies a committed revision using that path. The host suite rejects unsupported shell previews both with and without cached geometry. The original source and branch history are archived outside the repository.
 
 ## Limits
 

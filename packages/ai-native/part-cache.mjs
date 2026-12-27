@@ -9,7 +9,6 @@
 import { createHash } from 'node:crypto'
 import { artifacts as buildCadArtifacts } from '../../skills/image2product/scripts/native/cad.mjs'
 import { meshes as parseGlbMeshes } from '../../skills/image2product/scripts/native/observe.mjs'
-import { buildParametricPart } from './occt-manufacturing.mjs'
 
 export const PART_CACHE_SCHEMA = 'i2p-part-geometry-cache/1.0'
 export const PART_CACHE_KERNEL = 'replicad-opencascadejs@1.2.1'
@@ -93,21 +92,11 @@ function computeAssemblyBoundsFromMeasurements(measurements, fallback) {
     : fallback
 }
 
-function hasAdvancedParametricFeatures(partDef) {
-  return Boolean(
-    (Array.isArray(partDef?.hole_arrays) && partDef.hole_arrays.length > 0) ||
-    (partDef?.fillet_mm && Number(partDef.fillet_mm) > 0) ||
-    (partDef?.shell_spec && Number(partDef.shell_spec.wall_mm) > 0)
-  )
-}
-
-// The single-part worker supports more operations than the assembly STEP writer.
-// Never let a successful study masquerade as a feature-preserving assembly.
 export function assertAssemblySupported(graph) {
   const partEntries = Object.entries(graph.inputs?.parts ?? {})
   for (const [id, spec] of partEntries) {
-    if (hasAdvancedParametricFeatures(spec) || spec.fillet_edges?.length || spec.shell_spec)
-      throw new Error('ASSEMBLY_FEATURE_UNSUPPORTED ' + id + ': hole arrays, edge fillets and shells require a separate part study')
+    if (spec.hole_arrays?.length || Number(spec.fillet_mm)>0 || spec.fillet_edges?.length || spec.shell_spec)
+      throw new Error('ASSEMBLY_FEATURE_UNSUPPORTED ' + id + ': unexpanded arrays, arbitrary fillets and shells cannot be delivered')
   }
 }
 
@@ -137,8 +126,8 @@ export async function buildAssemblyIncremental(compiledGraph, { bypassCache = fa
   const partEntries = Object.entries(compiledGraph.inputs.parts)
   const parts = partEntries.map(([id, def]) => ({ ...def, id: def.id ?? id }))
 
+  assertAssemblySupported(compiledGraph)
   if (bypassCache) {
-    assertAssemblySupported(compiledGraph)
     const cad = await buildCadArtifacts(compiledGraph.method, compiledGraph.inputs, compiledGraph.fabrication ?? null, false)
     const tris = parseGlbMeshes(cad.files['model.glb'])
     // Warm cache from full build measurements & meshes
@@ -177,70 +166,29 @@ export async function buildAssemblyIncremental(compiledGraph, { bypassCache = fa
     else misses.push({ part, key })
   }
 
-  // Build ONLY missed parts via real OCCT WASM (1 batch call for standard misses + parametric worker for hole_arrays/fillet/shell)
-  if (misses.length > 0) {
-    const stdMisses = misses.filter(m => !hasAdvancedParametricFeatures(m.part))
-    const advMisses = misses.filter(m => hasAdvancedParametricFeatures(m.part))
-
-    if (stdMisses.length > 0) {
-      const subsetPartsObj = {}
-      for (const m of stdMisses) subsetPartsObj[m.part.id] = compiledGraph.inputs.parts[m.part.id]
-      const subCad = await buildCadArtifacts(compiledGraph.method, { parts: subsetPartsObj }, undefined, false)
-      const subTris = parseGlbMeshes(subCad.files['model.glb'])
-      for (const m of stdMisses) {
-        setCached(m.key, {
-          part_id: m.part.id,
-          key: m.key,
-          triangles: subTris[m.part.id] ?? [],
-          measurement: subCad.result.measurements?.[m.part.id] ?? null
-        })
-      }
-    }
-
-    for (const m of advMisses) {
-      const res = await buildParametricPart({
-        base: { type: 'box', origin: m.part.origin_mm, size: m.part.size_mm },
-        holes: m.part.holes ?? [],
-        hole_arrays: m.part.hole_arrays ?? [],
-        fillet: m.part.fillet_mm ? { selection: 'vertical', radius_mm: Number(m.part.fillet_mm) } : null,
-        shell: m.part.shell_spec ?? null
-      })
-      if (!res.ok) throw new Error(`PARAMETRIC_PART_BUILD_FAILED ${m.part.id}: ${res.error}`)
-      setCached(m.key, {
-        part_id: m.part.id,
-        key: m.key,
-        triangles: Array.from(res.mesh?.positions ?? []),
-        measurement: {
-          bounds_mm: res.step_roundtrip.bounds_mm,
-          volume_mm3: res.step_roundtrip.volume_mm3
-        }
-      })
+  // Preview and delivery must agree on supported geometry. Never substitute a box study.
+  if (misses.length) {
+    const subset = Object.fromEntries(misses.map(({part}) => [part.id,part]))
+    const cad = await buildCadArtifacts(compiledGraph.method, {parts:subset}, undefined, false)
+    const tris = parseGlbMeshes(cad.files['model.glb'])
+    for (const miss of misses) {
+      const id = miss.part.id
+      if (!tris[id]?.length || !cad.result.measurements?.[id]) throw Error('INCOMPLETE_PART_GEOMETRY ' + id)
+      miss.cached = {part_id:id, key:miss.key, triangles:tris[id], measurement:cad.result.measurements[id]}
+      setCached(miss.key,miss.cached)
     }
   }
 
-  // Assemble combined meshes & exact bounds across all parts in declaration order
+  // Keep references for this request even if another assembly evicts a cached part.
+  const entries = new Map([...hits,...misses].map(({ part,cached }) => [part.id,cached]))
   const triangles_by_part = {}
   const measurements = {}
-  let minX = Infinity, minY = Infinity, minZ = Infinity
-  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity
-
-  for (const part of parts) {
-    const key = computePartGeometryCacheKey(part)
-    const entry = PART_CACHE.get(key)
-    triangles_by_part[part.id] = entry?.triangles ?? []
-    if (entry?.measurement) {
-      measurements[part.id] = entry.measurement
-      const b = entry.measurement.bounds_mm
-      if (Array.isArray(b) && b.length === 6) {
-        if (b[0] < minX) minX = b[0]; if (b[1] < minY) minY = b[1]; if (b[2] < minZ) minZ = b[2]
-        if (b[3] > maxX) maxX = b[3]; if (b[4] > maxY) maxY = b[4]; if (b[5] > maxZ) maxZ = b[5]
-      }
-    }
+  for (const {id} of parts) {
+    const entry = entries.get(id)
+    triangles_by_part[id] = entry.triangles
+    measurements[id] = entry.measurement
   }
-
-  const bounds_mm = Number.isFinite(minX)
-    ? [+(maxX - minX).toFixed(3), +(maxY - minY).toFixed(3), +(maxZ - minZ).toFixed(3)]
-    : compiledGraph.envelope_mm
+  const bounds_mm = measuredBounds(measurements,parts.map(p=>p.id))
 
   return {
     ok: true,

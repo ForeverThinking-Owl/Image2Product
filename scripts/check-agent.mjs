@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto'
 import {createSession} from '../packages/ai-native/mcp-server.mjs'
 import {compileProductGraph,listProductFamilies} from '../packages/ai-native/construction-graph.mjs'
 
+import {buildAssemblyIncremental} from '../packages/ai-native/part-cache.mjs'
 import {captureModel} from '../skills/image2product/scripts/native/import.mjs'
 import {storeEntry} from '../skills/image2product/scripts/local.mjs'
 
@@ -63,6 +64,9 @@ try{
     holes:[{id:'VENT_042',x:40,y:20,diameter:4,through:true}],
     hole_arrays:[{id:'mesh',origin_2d:[10,8],rows:1,cols:6,pitch_x:10,diameter_mm:2}]}
   const parameters={parts_spec:[part],depth_scale:1.2}
+  const unsupported=compileProductGraph('custom_product',{parts_spec:[{...part,shell_spec:{wall_mm:1}}]})
+  await assert.rejects(buildAssemblyIncremental(unsupported),/ASSEMBLY_FEATURE_UNSUPPORTED/)
+  await assert.rejects(buildAssemblyIncremental(unsupported,{bypassCache:true}),/ASSEMBLY_FEATURE_UNSUPPORTED/)
   const large=Array.from({length:33},(_,i)=>({id:'rail_'+i,shape:'box',size_mm:[4,2,2],origin_mm:[6*i,0,0]}))
   assert.equal(compileProductGraph('custom_product',{parts_spec:large}).parts_manifest.length,33)
   await call('ingest_multimodal_intent',{natural_language:'Width at most 80 mm',

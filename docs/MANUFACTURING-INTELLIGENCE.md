@@ -1,6 +1,6 @@
 # Image2Product — Manufacturing Intelligence Architecture (M1)
 
-> **Scope & Provenance**: This tracked architecture document consolidates the confirmed engineering and architectural decisions implemented in **Manufacturing Intelligence M1** on branch `ai-native/bootstrap-audit`.  
+The manufacturing profiles and inspection engine operate on individual parts. See the [runtime map](PROJECT-STRUCTURE.md) for project storage, approval and delivery.
 
 ---
 
@@ -13,12 +13,6 @@ Manufacturing Intelligence is **not** a standalone mold-CAD program and **not** 
 - **Deterministic DFM Engine (`packages/ai-native/dfm-engine.mjs`)**: Pure-JS Mesh-BVH + exact B-Rep normal/edge/section evaluators returning unified structured `i2p-dfm-result/1.0` records.
 - **Per-Check Evidence & Selective Invalidation (`packages/ai-native/dfm-evidence.mjs`)**: Independent per-`(part_id, check_id)` evidence slots under `.image2product/ai-native/dfm-evidence/` with channel-decomposed dependency keys (no single linear global DFM state machine).
 - **Unified Agent Tool Surface (`packages/ai-native/runtime.mjs`, `mcp-server.mjs`)**: Integrated directly into the shared source tool registry (`inspect_product_capabilities`, `assign_material`, `inspect_part`, `run_engineering_check`, `get_product_state`) without creating duplicate manufacturing tool interfaces.
-
-### Legacy `process_catalog.json` Audit
-
-Repository-wide reference audit confirmed that `skills/image2product/scripts/i2p_domain/process_catalog.json` (`i2p-process/1.0`) has **zero active runtime imports** (only documentation references). It is intentionally preserved untouched under `skills/` to keep the frozen `0.73.0-rc.1` distribution allowlist (`npm run verify`) green while `packages/ai-native/manufacturing-profiles.mjs` serves as the live AI-Native M1 Process Profile catalog.
-
----
 
 ## 2. Orthogonal Product Domain × Manufacturing Process Model
 
