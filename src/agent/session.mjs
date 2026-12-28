@@ -381,7 +381,8 @@ export async function createSession({env=process.env,workspaceTrigger}={}) {
   }
   return {list:()=>definitions,call,...(trigger?.managed?{
     connectWorkspace:peer=>trigger.managed.connect(peer,definitions,call),
-    dispatchClick:trigger.managed.click,isReserved:trigger.reserved
+    dispatchClick:trigger.managed.click,isReserved:trigger.reserved,
+    dispatchIdle:trigger.managed.idle,drainWorkspace:trigger.drain
   }:trigger?{resolveWorkspaceRequest:trigger.resolve}:{}),
     close(){trigger?.close();return runtime.close()}}
 }

@@ -60,53 +60,89 @@ export function createWorkspaceTrigger(root,options){
         !meta.workspace_binding||meta.workspace_binding.status==='UNBOUND')
       if(!allowed()||!(record.expires>Date.now())||!['SENDING','ACCEPTED','SUBMITTED','UNKNOWN'].includes(item.delivery)||
         !(managed?['SAVED','RECEIVED','PROCESSING'].includes(item.status):item.status==='SAVED')||
-        !await fresh(head,meta,item)||!allowed())throw Error('UNAVAILABLE_REQUEST')
+        !await fresh(head,meta,item)||!allowed()||!(record.expires>Date.now()))throw Error('UNAVAILABLE_REQUEST')
       return {project_id:projectId,request_id:item.request_id,message:item.message,
         selection_context:item.selection_context,purpose:item.purpose}
     })
   }
-  async function deliver(ref,event){
-    const send=await visit(ref,async(head,meta,item,record)=>{
+  async function deliver(ref,event,pauseCount){
+    const deadline=await visit(ref,async(head,meta,item,record)=>{
       if(item.delivery!=='RESERVED'||item.status!=='SAVED')return false
-      if(managed?!managed.enabled(meta,record):meta.workspace_binding&&meta.workspace_binding.status!=='UNBOUND')return false
-      let validNow=false
-      try{validNow=record.expires>Date.now()&&await fresh(head,meta,item)&&active()}catch{}
-      if(validNow){
-        record.deadline=Date.now()+timeoutMs
-        record.expires=Date.now()+300000
+      // A pause leaves the unsent reservation intact. Revocation and cancellation
+      // fence it permanently. No sender runs while holding the project lock.
+      if(managed&&meta.workspace_binding?.status==='PAUSED')return false
+      if(managed?.defer&&pauseCount!==(meta.workspace_binding?.pauseCount??0))return false
+      let currentDraft=false
+      try{currentDraft=await fresh(head,meta,item)}catch{}
+      const allowed=managed?managed.enabled(meta,record):active()&&
+        (!meta.workspace_binding||meta.workspace_binding.status==='UNBOUND')
+      const now=Date.now()
+      if(!allowed||!(record.expires>now)||!currentDraft){
+        item.delivery='BLOCKED'
+        item.delivery_reason=!allowed?'AUTHORIZATION_LOST':!(record.expires>now)?'REFERENCE_EXPIRED':'STALE_SELECTION'
+        item.next_action=!allowed?'REAUTHORIZE':!(record.expires>now)?'RECONCILE':'RESELECT'
+        await saveMeta(head,meta)
+        return false
       }
-      item.delivery=validNow?'SENDING':'BLOCKED'
+      record.deadline=now+timeoutMs
+      if(!record.idleRetry)record.expires=now+300000
+      item.delivery='SENDING'
+      delete item.delivery_reason
+      delete item.next_action
+      delete record.report
       await saveMeta(head,meta)
-      return validNow
+      return record.deadline
     })
-    if(!send)return
-    let timer,state='BLOCKED'
+    if(!deadline)return
+    let timer,result={state:'BLOCKED',sent:false,reason:'AUTHORIZATION_LOST'}
     const controller=new AbortController()
     try{
-      if(active()){
-        const limit=new Promise(done=>{timer=setTimeout(()=>{controller.abort();done({state:'UNKNOWN'})},timeoutMs)})
+      if(active()&&Date.now()<deadline){
+        const limit=new Promise(done=>{timer=setTimeout(()=>{
+          done({state:'UNKNOWN',reason:'SEND_TIMEOUT'})
+          controller.abort()
+        },deadline-Date.now())})
         const sendOnce=()=>submit(ref,controller.signal,event)
-        const result=await Promise.race([managed?sendOnce():runPairedCallback(binding,ref,active,sendOnce),limit])
-        const reported=result?.state??result?.status
-        state=states.has(reported)?reported:'UNKNOWN'
+        result=await Promise.race([managed?sendOnce():runPairedCallback(binding,ref,active,sendOnce),limit])
       }
-    }catch{state='UNKNOWN'}finally{clearTimeout(timer)}
-    await visit(ref,async(head,meta,item)=>{
+    }catch{result={state:'UNKNOWN',reason:'TRANSPORT_ERROR'}}finally{clearTimeout(timer)}
+    if(Date.now()>=deadline)result={state:'UNKNOWN',reason:'SEND_TIMEOUT'}
+    await visit(ref,async(head,meta,item,record)=>{
       if(item.delivery!=='SENDING')return
+      const reported=result?.state??result?.status
+      let state=states.has(reported)?reported:'UNKNOWN'
+      if(result?.status!==undefined&&result.status!==reported)state='UNKNOWN'
+      const sent=result?.sent
+      const reason=typeof result?.reason==='string'&&/^[A-Z][A-Z0-9_]{0,63}$/.test(result.reason)?result.reason:undefined
+      // Keep the adapter's evidence private and distinct from the effective
+      // delivery state. Do not persist arbitrary transport payloads or errors.
+      record.report={state,reason}
+      if(typeof sent==='boolean')record.report.sent=sent
+      if(typeof result?.permissionDenied==='boolean')record.report.permissionDenied=result.permissionDenied
+      if(typeof result?.stopReason==='string'&&/^[a-z_]{1,64}$/.test(result.stopReason))
+        record.report.stopReason=result.stopReason
+      // A claim contradicts a report of no delivery. Preserve the claim and
+      // allow reconciliation, never another send.
+      if(state==='BLOCKED'&&(sent!==false||item.status!=='SAVED'))state='UNKNOWN'
       item.delivery=state
+      if(item.status==='SAVED'&&['BLOCKED','UNKNOWN'].includes(state)){
+        item.delivery_reason=reason??state
+        item.next_action=state==='BLOCKED'&&reason==='WAIT_IDLE'&&managed?.idle&&!record.idleRetry&&
+          result.permissionDenied!==true&&!result.stopReason?'WAIT_FOR_IDLE':'RECONCILE'
+      }
       await saveMeta(head,meta)
     })
   }
-  function enqueue(ref,event){
+  function enqueue(ref,event,pauseCount){
     // A failed or interrupted send must be reconciled manually. No blind restart replay.
-    tail=tail.then(()=>deliver(ref,event)).catch(()=>{
+    tail=tail.then(()=>deliver(ref,event,pauseCount)).catch(()=>{
       try{options.onError?.('CHECK_WORKSPACE_DELIVERY')}catch{}
     })
     return tail
   }
   async function reserved(ref){
     return visit(ref,async(head,meta,item,record)=>item.delivery==='SENDING'&&item.status==='SAVED'&&
-      record.deadline>Date.now()&&await fresh(head,meta,item)&&managed?.enabled(meta,record)===true)
+      await fresh(head,meta,item)&&managed?.enabled(meta,record)===true&&record.deadline>Date.now()&&record.expires>Date.now())
   }
-  return {stage,enqueue,resolve,managed,reserved,close(){closed=true;managed?.close()}}
+  return {stage,enqueue,resolve,managed,reserved,drain:()=>tail,close(){closed=true;managed?.close()}}
 }

@@ -43,7 +43,7 @@ import {
 } from './references.mjs'
 import {
   captureDelivery, manufacturingSnapshot, saveVisualState, checkDraftVersion, assertExpectedRevision, appendWorkLoopEntry,
-  checkOrRecordIdempotency, readIdempotentResult, deriveLivingProductState, currentDelivery, reconcileCommit, reconcileRequests,
+  checkOrRecordIdempotency, readIdempotentResult, deriveLivingProductState, currentDelivery, reconcileCommit, reconcileRequests, writeEvidence,
   proposalMatches, listCandidates, loadCandidate, loadDecisions, loadIntent, loadMeta, saveCandidate, saveDraft,
   saveDecisions, saveIntent, saveMeta
 } from './state.mjs'
@@ -92,7 +92,7 @@ async function guardedWrite(head,tool,id,input,execute){
   if(!selection?.candidate_id||selection.candidate_id!==input.candidate_id)throw Error('STALE_SELECTION')
   const original=await loadCandidate(head,selection.candidate_id)
   const hash=sha256(canonicalStringify([tool,operation]))
-  const prior=original.request_results?.[id]
+  const prior=writeEvidence(item,original)
   if(prior){
     if(prior.hash!==hash)throw Error('REQUEST_ID_CONFLICT')
     return {...prior,ok:true,replayed:true,candidate_id:selection.candidate_id}
@@ -183,22 +183,29 @@ async function receipt(head,{request_id,owner,status,claim_generation,decision_i
   }
   if(item.next_action==='REVIEW_REQUEST_EVIDENCE_MANUALLY')throw Error('PREVIEW_REQUIRED: verify request and decision evidence manually')
   const candidate=ctx.candidate_id?await loadCandidate(head,ctx.candidate_id):null
-  const proof=candidate?.request_results?.[request_id]
+  const proof=writeEvidence(item,candidate)
   if(active&&lease.owner!==key)throw Error('ALREADY_CLAIMED')
   if(active&&claim_generation!=null&&generation!==claim_generation)throw Error('CLAIM_REQUIRED')
   if(status==='RECEIVED'){
+    if(!active&&proof)throw Error('REQUEST_ALREADY_APPLIED')
     if(!active)generation++
     else if(item.status==='PROCESSING')status='PROCESSING'
   }else if(!active||generation!==(claim_generation??1))throw Error('CLAIM_REQUIRED')
+  if((item.bound||item.paired)&&!proof&&status!=='FAILED'&&(
+     ctx.revision!==head.doc.revision||(ctx.revision_sha256??'')!==(head.doc.head??'')||
+     (ctx.candidate_id??null)!==(meta.active_candidate_id??null)||
+     candidate&&(ctx.draft_seq!==(candidate.draft_seq??0)||ctx.draft_digest!==computeDraftDigest(candidate))))
+    throw Error('STALE_SELECTION')
   if(status==='FAILED'&&proof)throw Error('REQUEST_ALREADY_APPLIED')
   if(status==='AWAITING_CONFIRMATION')throw Error('PREVIEW_REQUIRED: verify request and decision evidence manually')
   if(status==='DONE'&&!proof&&!consultation)throw Error('NO_RECORDED_EDIT')
   const until=now+120000
-  claims[request_id]={owner:key,until,generation}
   assertWorkspaceAccess(head,meta,item)
-  if((item.bound||item.paired)&&status==='PROCESSING'){
-    const record=Object.values(meta.workspace_delivery).find(r=>r.id===request_id)
-    record.expires=Math.max(record.expires,until)
+  if(active&&lease.until<=Date.now())throw Error('CLAIM_REQUIRED')
+  claims[request_id]={owner:key,until,generation}
+  if(item.next_action==='RECONCILE'){
+    delete item.next_action
+    delete item.delivery_reason
   }
   if(progress_text!==undefined)item.progress_text=progress_text
   if(clarification_options!==undefined)item.clarification_options=clarification_options

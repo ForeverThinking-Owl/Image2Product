@@ -4,20 +4,21 @@ import {AsyncLocalStorage} from 'node:async_hooks'
 import {createHash,randomUUID} from 'node:crypto'
 import {isAbsolute} from 'node:path'
 import {locked} from '../design/journal.mjs'
-import {loadMeta,saveMeta,loadCandidate,reconcileRequests} from '../design/state.mjs'
+import {loadMeta,saveMeta,loadCandidate,reconcileRequests,recoverDelivery} from '../design/state.mjs'
 
 const scope=new AsyncLocalStorage()
+const clicked=new WeakSet()
 const deny=()=>{throw Error('WORKSPACE_ACCESS_DENIED')}
 const label=v=>typeof v==='string'&&v.trim()&&v.length<=256&&!/[\x00-\x1f]/.test(v)
 const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
 const open=item=>['SAVED','RECEIVED','PROCESSING'].includes(item.status)
 const visible=item=>digest([item.status,item.delivery,item.answer_text,item.progress_text,item.clarification_options,
-  item.outcome,item.op_id,item.decision_status,item.revision,item.claim_generation])
+  item.outcome,item.op_id,item.decision_status,item.revision,item.claim_generation,item.answer_version??(item.answer_text?1:null),item.delivery_reason,item.next_action])
 
 // A pre-paired in-process callback can run inline without publishing a resolver.
 export function runPairedCallback(identity,ref,active,send){
   const check=(meta,record)=>record.bindingId===identity.bindingId&&record.epoch===identity.epoch&&
-    !record.generation&&record.expires>Date.now()&&active()&&
+    !record.generation&&active()&&
     (!meta.workspace_binding||meta.workspace_binding.status==='UNBOUND')
   return scope.run({ref,projectId:identity.projectId,edit:true,check},send)
 }
@@ -27,7 +28,11 @@ export function assertWorkspaceAccess(head,meta,item,input){
   if(!item?.bound&&!item?.paired&&!auth)return
   const record=meta.workspace_delivery?.[auth?.ref]
   if(!auth||!(item?.bound||item?.paired)||record?.id!==item.request_id||head.doc.project_id!==auth.projectId||
-    !auth.check(meta,record))deny()
+    !auth.check(meta,record)||!['SENDING','ACCEPTED','SUBMITTED','UNKNOWN'].includes(item.delivery))deny()
+  // The expiry fences new resolutions. A previous resolution still needs a
+  // live lease and the runtime verifies its owner and generation on every call.
+  const now=Date.now(),lease=meta.claims?.[item.request_id]
+  if(!(record.expires>now||lease?.until>now&&lease.generation===item.claim_generation))deny()
   if(input){
     const ctx=item.selection_context
     if(!auth.edit||item.purpose!=='TARGETED'||!input.request_owner||!Number.isSafeInteger(input.claim_generation)||
@@ -50,11 +55,17 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
   const same=b=>b?.key===key&&b.epoch===epoch
   const enabled=(meta,record)=>same(meta.workspace_binding)&&meta.workspace_binding.status==='ACTIVE'&&
     (!record||record.generation===meta.workspace_binding.generation)&&active()
+  function pending(meta,requestId){
+    if(!enabled(meta))return []
+    const ids=new Set(meta.workspace_messages?.filter(m=>m.bound&&m.delivery==='RESERVED'&&m.status==='SAVED').map(m=>m.request_id))
+    return Object.entries(meta.workspace_delivery??{}).filter(([,r])=>ids.has(r.id)&&enabled(meta,r)&&
+      (!embedded||r.id===requestId)).map(([ref])=>ref)
+  }
   const run=fn=>locked(root,projectId,async head=>fn(head,await loadMeta(head)))
   function describe(id,b){
     if(id!==projectId)return
     const status=!b||b.status==='UNBOUND'?'UNBOUND':same(b)?b.status:'OTHER'
-    return {...offer,status,online:active(),token:digest([key,b?.generation,b?.status]),
+    return {...offer,status,online:active(),token:digest([key,b?.generation,b?.status,b?.pauseCount]),
       canRelease:status==='OTHER'&&b.principal===principal&&epoch>b.epoch&&active(),
       canBind:status==='UNBOUND'&&(!b||epoch>b.epoch)}
   }
@@ -66,11 +77,24 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
       if(action==='bind'&&view.canBind&&active()){
         meta.workspace_binding={principal,key,epoch,status:'ACTIVE',generation:randomUUID()}
       }else if((!same(b)&&!(view.canRelease&&action==='unbind'))||b.status==='UNBOUND'&&!['reconcile','cancel'].includes(action))deny()
-      else if(action==='pause'&&b.status==='ACTIVE')b.status='PAUSED'
-      else if(action==='resume'&&b.status==='PAUSED'&&active())b.status='ACTIVE'
-      else if(action==='unbind'){
+      else if(action==='pause'&&b.status==='ACTIVE'){
+        b.status='PAUSED'
+        b.pauseCount=(b.pauseCount??0)+1
+      }else if(action==='resume'&&b.status==='PAUSED'){
+        if(!active()){
+          for(const item of meta.workspace_messages??[])if(item.bound&&item.status==='SAVED'&&item.delivery==='RESERVED')
+            Object.assign(item,{delivery:'BLOCKED',delivery_reason:'AUTHORIZATION_LOST',next_action:'REAUTHORIZE'})
+          await saveMeta(head,meta)
+          deny()
+        }
+        b.status='ACTIVE'
+      }else if(action==='unbind'){
         b.status='UNBOUND'
-        for(const item of meta.workspace_messages??[])if(item.bound&&open(item))item.delivery='REVOKED'
+        for(const item of meta.workspace_messages??[])if(item.bound&&open(item)){
+          item.delivery='REVOKED'
+          item.delivery_reason='BINDING_REVOKED'
+          if(item.next_action!=='REVIEW_REQUEST_EVIDENCE_MANUALLY')item.next_action='RECONCILE'
+        }
       }else{
         const item=meta.workspace_messages?.find(m=>m.request_id===request_id&&m.bound)
         const record=Object.values(meta.workspace_delivery??{}).find(r=>r.id===request_id)
@@ -81,16 +105,12 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
         }else if(['cancel','reconcile'].includes(action)&&open(item)){
           await reconcileRequests(head,meta)
           const id=item.selection_context?.candidate_id
-          const proof=id&&(await loadCandidate(head,id)).request_results?.[request_id]
-          if(proof&&open(item)&&!item.next_action){
-            Object.assign(item,{op_id:proof.op_id,outcome:proof.outcome,status:'DONE'})
-          }else if(!proof&&open(item)&&action==='cancel'){
-            Object.assign(item,{status:'FAILED',outcome:'CANCELLED',delivery:'CANCELLED'})
-          }else if(open(item)&&item.delivery==='SENDING'&&record.deadline<=Date.now())item.delivery='UNKNOWN'
-          else if(open(item)&&item.delivery==='RESERVED'&&record.expires<=Date.now())item.delivery='BLOCKED'
+          recoverDelivery(meta,item,record,id?await loadCandidate(head,id):null,action)
         }else deny()
       }
       await saveMeta(head,meta)
+      // Enqueue only. Dispatch takes a fresh lock after control releases it.
+      if(action==='resume'&&!scheduled&&!embedded)for(const ref of pending(meta))enqueue(ref)
       return {ok:true}
     })
   }
@@ -102,7 +122,12 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
     const names=edit?['workspace_receipt','assign_material','update_parameter']:['workspace_receipt']
     const tools=[{name:'resolve_workspace_request',description:'Read one authenticated, bound request.',
       inputSchema:{type:'object',properties:{ref:{type:'string',pattern:'^[a-f0-9]{32}$'}},required:['ref'],additionalProperties:false}},
-      ...definitions.filter(t=>names.includes(t.name))]
+      ...structuredClone(definitions.filter(t=>names.includes(t.name)))]
+    const update=tools.find(t=>t.name==='update_parameter')
+    if(update){
+      delete update.inputSchema.properties.axis_apply
+      update.description='Edit only the frozen selection using part_patches, move_feature or set_appearance.'
+    }
     return {
       list(){if(!authenticated())deny();return structuredClone(tools)},
       async call(name,args){
@@ -113,10 +138,10 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
           refs.set(data.request_id,input.ref)
           return data
         }
-        if(!names.includes(name)||input?.project_id!==projectId||!refs.has(input.request_id))deny()
+        if(!names.includes(name)||input?.project_id!==projectId||!refs.has(input.request_id)||
+           Object.hasOwn(input,'axis_apply')||Object.hasOwn(input,'axis_preview'))deny()
         const ref=refs.get(input.request_id)
-        const check=(meta,r)=>authenticated()&&enabled(meta,r)&&r.expires>Date.now()&&
-          ['SENDING','ACCEPTED','SUBMITTED','UNKNOWN'].includes(meta.workspace_messages.find(m=>m.request_id===r.id)?.delivery)
+        const check=(meta,r)=>authenticated()&&enabled(meta,r)
         const result=await scope.run({ref,check,projectId,edit},()=>call(name,input))
         if(name==='workspace_receipt')return result
         const {ok,error,candidate_id,draft_seq,draft_digest,op_id,unchanged,replayed}=result
@@ -125,22 +150,45 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
       close(){closed=true;refs.clear()}
     }
   }
-  const clicked=new WeakSet()
   async function dispatch(requestId,event){
     if(!active())deny()
     if(embedded){
-      if(!event||clicked.has(event)||verifyClick(event,identity)!==true||event.isTrusted!==true||
+      if(!event||clicked.has(event)||verifyClick(event,identity,requestId)!==true||event.isTrusted!==true||
         !['click','submit'].includes(event.type))deny()
       clicked.add(event)
     }else if(!scheduled)deny()
-    const refs=await run((head,meta)=>{
-      if(!enabled(meta))return []
-      const pending=new Set(meta.workspace_messages?.filter(m=>m.bound&&m.delivery==='RESERVED'&&m.status==='SAVED').map(m=>m.request_id))
-      return Object.entries(meta.workspace_delivery??{}).filter(([,r])=>pending.has(r.id)&&enabled(meta,r)&&
-        (!embedded||r.id===requestId)).map(([ref])=>ref)
-    })
-    for(const ref of refs)await enqueue(ref,event)
+    const {refs,pauseCount}=await run((head,meta)=>({
+      refs:pending(meta,requestId),pauseCount:meta.workspace_binding?.pauseCount??0
+    }))
+    for(const ref of refs)await enqueue(ref,event,pauseCount)
     return refs.length
+  }
+  // Only the trusted backend can report idle. A click, timer, reconnect or
+  // workspace message cannot turn an uncertain delivery back into a reservation.
+  async function idle(ref){
+    if(!active()||typeof ref!=='string'||!/^[a-f0-9]{32}$/.test(ref))deny()
+    const dispatchNow=await run(async(head,meta)=>{
+      const b=meta.workspace_binding,r=meta.workspace_delivery?.[ref]
+      if(!same(b)||!active()||!['ACTIVE','PAUSED'].includes(b.status)||r?.generation!==b.generation||
+         r.bindingId!==identity.bindingId||r.epoch!==epoch)deny()
+      const item=meta.workspace_messages?.find(m=>m.request_id===r.id)
+      if(!item?.bound||item.status!=='SAVED'||item.delivery!=='BLOCKED'||item.delivery_reason!=='WAIT_IDLE'||
+         item.next_action!=='WAIT_FOR_IDLE'||r.report?.sent!==false||r.report.state!=='BLOCKED'||r.idleRetry)return false
+      r.idleRetry=r.report
+      if(!(r.expires>Date.now())){
+        item.delivery_reason='REFERENCE_EXPIRED'
+        item.next_action='RECONCILE'
+      }else{
+        item.delivery='RESERVED'
+        delete item.delivery_reason
+        delete item.next_action
+        if(embedded)item.next_action='CLICK_TO_SEND'
+        if(scheduled)item.next_action='WAIT_FOR_SCHEDULE'
+      }
+      await saveMeta(head,meta)
+      return item.delivery==='RESERVED'&&!embedded&&!scheduled&&enabled(meta,r)
+    })
+    if(dispatchNow)await enqueue(ref)
   }
   let polling=false
   const timer=scheduled&&setInterval(async()=>{
@@ -150,5 +198,5 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
   },intervalMs)
   timer?.unref?.()
   return {enabled,describe,control,connect,visible,edit,defer:scheduled||embedded,intervalMs:scheduled?intervalMs:0,
-    click:embedded?dispatch:undefined,close(){clearInterval(timer)}}
+    click:embedded?dispatch:undefined,idle:options.canSignalIdle===true?idle:undefined,close(){clearInterval(timer)}}
 }

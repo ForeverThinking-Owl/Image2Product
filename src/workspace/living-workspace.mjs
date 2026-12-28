@@ -41,6 +41,30 @@ const MIME_BY_EXT = {
   '.f32': 'application/octet-stream'
 }
 
+// The new reservation is still private to this transaction. A follow-up must
+// never change the recipient, grant edit rights or broaden a frozen selection.
+function checkFollowup(meta,item,ref){
+  const ctx=item.selection_context
+  if(ctx.request_kind!=null&&(ctx.request_kind!=='cmf_compare'||ctx.intent!=='consultation'||
+     !(ctx.part_id||ctx.part_ids)))throw Error('INVALID_REQUEST_KIND')
+  if(!Object.hasOwn(ctx,'parent_request_id'))return
+  const parent=meta.workspace_messages?.find(m=>m.request_id===ctx.parent_request_id)
+  if(parent?.status!=='DONE'||parent.outcome!=='CONSULTATION_ANSWERED'||!parent.answer_text||
+     !parent.clarification_options?.length||ctx.intent!=='consultation'||
+     parent.bound!==item.bound||parent.paired!==item.paired)throw Error('INVALID_CLARIFICATION')
+  const old=parent.selection_context
+  const ids=c=>c.part_ids??(c.part_id?[c.part_id]:[])
+  const scope=ids(old)
+  if(['candidate_id','revision','revision_sha256','draft_seq','draft_digest','request_kind']
+      .some(k=>ctx[k]!==old[k])||old.feature_id&&ctx.feature_id!==old.feature_id||
+      scope.length&&(!ids(ctx).length||ids(ctx).some(id=>!scope.includes(id))))throw Error('INVALID_CLARIFICATION')
+  if(ref){
+    const before=Object.values(meta.workspace_delivery).find(r=>r.id===parent.request_id)
+    if(!before||['bindingId','epoch','generation'].some(k=>before[k]!==meta.workspace_delivery[ref][k]))
+      throw Error('INVALID_CLARIFICATION')
+  }
+}
+
 export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commit, trigger, timeout = 1800000 } = {}) {
   const prefix = '/' + randomBytes(24).toString('hex') + '/'
   let timer = null
@@ -168,6 +192,9 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           if(attempt===2)return send(409,{ok:false,error:'STATE_CHANGED'})
         }
         const {state,candidate:activeCandidateFull,compiled,history,pendingLimits:review}=snapshot
+        for(const item of state.workspace_messages??[]){
+          if(item.answer_text&&item.answer_version==null)item.answer_version=1
+        }
         const refImages = state.user_intent?.media_attachments ?? []
         return send(200, {
           ok: true,
@@ -240,7 +267,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
       if(name==='binding'&&trigger?.managed)return send(200,await trigger.managed.control(body))
       if (name === 'chat') {
         let ref,delivery
-        const message = String(body.message ?? '').trim()
+        const message = typeof body.message==='string'?body.message.trim():''
         if (!message || message.length > 8000) throw new Error('INVALID_MESSAGE')
         const request_id = body.request_id ?? randomUUID()
         if(typeof request_id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(request_id))
@@ -284,6 +311,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           const purpose=ctx.intent!=='consultation'&&(ctx.part_id||ctx.part_ids)?'TARGETED':'CONSULTATION'
           const item = { request_id, message, purpose, status:'SAVED', selection_context: ctx, created_at: new Date().toISOString() }
           ref=trigger?.stage(meta,body.project_id,item)
+          checkFollowup(meta,item,ref)
           delivery=item.delivery
           await saveMeta(head, { ...meta, workspace_messages: [...(meta.workspace_messages ?? []), item] })
         })

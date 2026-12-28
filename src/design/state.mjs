@@ -188,6 +188,73 @@ function matchingWrite(head,item,candidate,d){
     candidate.edit_log?.some(e=>e.request_id===item.request_id&&e.op_id===proof.op_id&&e.seq===proof.draft_seq)
 }
 
+// Separate persisted transport facts from the business outcome. A completed
+// write may survive its sender. Neither a timeout nor a transport ACK proves it.
+export function writeEvidence(item,candidate){
+  const proof=candidate?.request_results?.[item.request_id]
+  const ops=candidate?.edit_log?.filter(e=>e.request_id===item.request_id)??[]
+  if(!proof&&!ops.length)return
+  const ctx=item.selection_context
+  if(proof?.hash&&proof.draft_digest&&Number.isSafeInteger(proof.draft_seq)&&
+     proof.draft_seq<=candidate.draft_seq&&ctx.candidate_id===candidate.candidate_id&&
+     (proof.draft_seq!==candidate.draft_seq||proof.draft_digest===computeDraftDigest(candidate))){
+    if(proof.outcome==='SATISFIED'&&proof.unchanged&&!ops.length&&!proof.op_id&&
+       proof.draft_seq===ctx.draft_seq&&proof.draft_digest===ctx.draft_digest)return proof
+    if(proof.outcome==='DRAFT_WRITTEN'&&!proof.unchanged&&proof.op_id&&ops.length===1&&
+       ops[0].op_id===proof.op_id&&ops[0].seq===proof.draft_seq&&proof.draft_seq===ctx.draft_seq+1)return proof
+  }
+  throw Error('REVIEW_REQUEST_EVIDENCE_MANUALLY')
+}
+
+// Call after decision reconciliation under the same project lock. Report
+// changed rows only, otherwise reading /state would itself trigger a new event.
+export function recoverDelivery(meta,item,record,candidate,action){
+  if(!['SAVED','RECEIVED','PROCESSING'].includes(item.status)||
+     item.next_action==='REVIEW_REQUEST_EVIDENCE_MANUALLY')return false
+  const now=Date.now(),lease=meta.claims?.[item.request_id]
+  const expired=lease&&lease.until<=now
+  const set=fields=>{
+    if(Object.keys(fields).every(k=>item[k]===fields[k]))return false
+    Object.assign(item,fields)
+    return true
+  }
+  if(action||expired){
+    let proof
+    try{proof=writeEvidence(item,candidate)}
+    catch{return set({next_action:'REVIEW_REQUEST_EVIDENCE_MANUALLY'})}
+    if(proof){
+      if(!lease?.owner||lease.generation!==item.claim_generation||item.decision_id||
+         item.op_id&&item.op_id!==proof.op_id||item.outcome&&item.outcome!==proof.outcome)
+        return set({next_action:'REVIEW_REQUEST_EVIDENCE_MANUALLY'})
+      return set({op_id:proof.op_id,outcome:proof.outcome,status:'DONE',delivery_reason:undefined,next_action:undefined})
+    }
+    if(action==='cancel')return set({status:'FAILED',outcome:'CANCELLED',delivery:'CANCELLED',
+      next_action:undefined,delivery_reason:undefined})
+  }
+  if(item.delivery==='REVOKED')return false
+  if(item.delivery==='SENDING'&&record.deadline<=now)
+    return set({delivery:'UNKNOWN',delivery_reason:'SEND_TIMEOUT',next_action:'RECONCILE'})
+  if(expired)return set({delivery_reason:'CLAIM_EXPIRED',next_action:'RECONCILE'})
+  if(!lease&&record.expires<=now&&(['ACCEPTED','SUBMITTED','RESERVED'].includes(item.delivery)||
+      item.next_action==='WAIT_FOR_IDLE'))
+    return set({delivery:item.delivery==='RESERVED'?'BLOCKED':item.delivery,
+      delivery_reason:'REFERENCE_EXPIRED',next_action:'RECONCILE'})
+  return false
+}
+
+async function recoverDeliveries(head,meta,candidates){
+  if(!meta.workspace_delivery)return
+  const messages=new Map(meta.workspace_messages?.map(m=>[m.request_id,m]))
+  const byId=new Map(candidates.map(c=>[c.candidate_id,c]))
+  let dirty=false
+  for(const record of Object.values(meta.workspace_delivery)){
+    const item=messages.get(record.id)
+    if((item?.bound||item?.paired)&&recoverDelivery(meta,item,record,byId.get(item.selection_context?.candidate_id)))
+      dirty=true
+  }
+  if(dirty)await saveMeta(head,meta)
+}
+
 // Also recover a crash between saving a preview and saving its receipt.
 export async function reconcileRequests(head,meta,ledger,history,candidates,late){
   const requests=meta.workspace_messages?.filter(m=>m===late||['AWAITING_CONFIRMATION','PROCESSING','RECEIVED'].includes(m.status))
@@ -440,6 +507,7 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
 
     await repairProposals(head,candidates,decisions)
     await reconcileRequests(head,meta,decisions,history,candidates)
+    await recoverDeliveries(head,meta,candidates)
 
     // Also inspect prior revision evidence to explicitly surface evidence invalidation on revision changes
     const priorRow = history[1] ?? null
