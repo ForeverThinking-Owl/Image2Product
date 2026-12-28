@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, unlink, writeFile, appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readHistory } from './store.mjs'
-import { describe, locked, digest, bytesAt, markStale } from './journal.mjs'
+import { describe, locked, digest, implementation, bytesAt, markStale } from './journal.mjs'
 import {
   dimensionLimits, extractConfirmedRequirements,
   extractProposedParameters,
@@ -61,10 +61,21 @@ export async function saveIntent(head, intent) {
 }
 
 function checkStoredDepth(candidate){
+  const issue=storedDepthIssue(candidate)
+  if(issue)throw Error(issue)
+}
+
+export function effectiveGeometry(candidate){
+  const geometry=candidate.geometry_check
+  const violation=geometry?.bounds_mm&&validatePins(candidate,{envelope_mm:geometry.bounds_mm})
+  return violation?{...geometry,status:'FAIL',violation}:geometry
+}
+
+function storedDepthIssue(candidate){
   const p=candidate?.parameters
   for(const part of [...(p?.parts_spec??[]),...Object.values(p?.part_patches??{})]){
     const i=part?.hole_arrays?.findIndex(implicitArrayDepth)
-    if(i>=0)throw Error('HOLE_DEPTH_DECISION_REQUIRED '+part.id+'.hole_arrays['+i+']: previously through, now blind. Choose an explicit declaration in a new candidate.')
+    if(i>=0)return 'HOLE_DEPTH_DECISION_REQUIRED '+part.id+'.hole_arrays['+i+']: previously through, now blind. Choose an explicit declaration in a new candidate.'
   }
 }
 
@@ -124,6 +135,13 @@ export async function saveDraft(head,candidate,{invalidateGeometry=false,invalid
   return saveCandidate(head,candidate)
 }
 
+export async function currentDelivery(head,candidate,latest){
+  const binding=candidate.pending_proposal?.binding
+  if(!binding||binding.implementation!==implementation)return false
+  const capture=captureDelivery(candidate.candidate_id)
+  return binding.delivery===digest(await capture(head,binding,latest,binding.step))
+}
+
 export function proposalMatches(head,c,d) {
   const p=c?.pending_proposal
   return Boolean(p && d?.kind==='COMMIT_REVISION_APPROVAL' && d.status==='OPEN' &&
@@ -158,29 +176,61 @@ async function repairProposals(head,candidates,ledger) {
   }
 }
 
-// Caller holds the project lock. Close only a fully bound decision chain.
-// Never claim, edit, approve or advance HEAD during receipt recovery.
-export async function reconcileRequests(head,meta,ledger,history,candidates){
-  const waiting=meta.workspace_messages?.filter(m=>m.status==='AWAITING_CONFIRMATION')
-  if(!waiting?.length)return
+// The caller holds the project lock. A digest alone is insufficient: a
+// no-op request can share another edit's digest, but never its operation.
+function matchingWrite(head,item,candidate,d){
+  const ctx=item.selection_context, proof=candidate?.request_results?.[item.request_id]
+  return d?.kind==='COMMIT_REVISION_APPROVAL'&&d.preview_sha256&&d.decision_id&&
+    (!ctx?.project_id||ctx.project_id===head.doc.project_id)&&ctx?.candidate_id===d.candidate_id&&
+    ctx.revision===d.expected_revision&&(ctx.revision_sha256??'')===d.expected_revision_sha256&&
+    proof?.outcome==='DRAFT_WRITTEN'&&!proof.unchanged&&proof.hash&&proof.op_id&&
+    Number.isSafeInteger(proof.draft_seq)&&proof.draft_digest&&proof.draft_seq===d.draft_seq&&proof.draft_digest===d.draft_digest&&
+    candidate.edit_log?.some(e=>e.request_id===item.request_id&&e.op_id===proof.op_id&&e.seq===proof.draft_seq)
+}
+
+// Also recover a crash between saving a preview and saving its receipt.
+export async function reconcileRequests(head,meta,ledger,history,candidates,late){
+  const requests=meta.workspace_messages?.filter(m=>m===late||['AWAITING_CONFIRMATION','PROCESSING','RECEIVED'].includes(m.status))
+  if(!requests?.length)return
   ledger??=await loadDecisions(head)
-  history??=await readHistory(head)
+  if(!ledger.pending.length)return
   candidates??=await listCandidates(head)
   let changed=false
-  for(const item of waiting){
+  for(const item of requests){
     const ctx=item.selection_context
     const candidate=candidates.find(c=>c.candidate_id===ctx?.candidate_id)
     const proof=candidate?.request_results?.[item.request_id]
+    if(!proof)continue
+    if(item.status!=='AWAITING_CONFIRMATION'){
+      if(proof.outcome!=='DRAFT_WRITTEN')continue
+      const related=ledger.pending.filter(d=>d.kind==='COMMIT_REVISION_APPROVAL'&&
+        d.candidate_id===candidate.candidate_id&&d.draft_seq===proof.draft_seq&&d.draft_digest===proof.draft_digest)
+      if(!related.length)continue
+      item.next_action='REVIEW_REQUEST_EVIDENCE_MANUALLY'
+      const lease=meta.claims?.[item.request_id]
+      if(!lease||!lease.owner||(lease.generation??1)!==(item.claim_generation??1))continue
+      if(related.length!==1||!matchingWrite(head,item,candidate,related[0]))continue
+      if(item===late&&(!['ANSWERED','REJECTED','SUPERSEDED'].includes(related[0].status)||
+        item.op_id!==proof.op_id||item.outcome!==proof.outcome))continue
+      const [d]=related
+      if(d.status==='OPEN'&&!proposalMatches(head,candidate,d))continue
+      if(requests.some(other=>other!==item&&matchingWrite(head,other,candidate,d)))continue
+      const binding={decision_id:d.decision_id,preview_sha256:d.preview_sha256,project_id:head.doc.project_id,
+        proof_hash:proof.hash,op_id:proof.op_id,outcome:proof.outcome}
+      if(Object.entries(binding).some(([key,value])=>item[key]!=null&&item[key]!==value))continue
+      delete item.next_action
+      Object.assign(item,binding,{status:'AWAITING_CONFIRMATION'})
+      changed=true
+    }
     const matches=ledger.pending.filter(d=>d.decision_id===item.decision_id)
     const d=matches.length===1&&matches[0]
-    if(!d||d.kind!=='COMMIT_REVISION_APPROVAL'||!item.preview_sha256||item.preview_sha256!==d.preview_sha256||
-      !proof?.hash||item.proof_hash!==proof.hash||item.project_id!==head.doc.project_id||
-      d.candidate_id!==ctx.candidate_id||d.expected_revision!==ctx.revision||
-      d.expected_revision_sha256!==(ctx.revision_sha256??'')||d.draft_seq!==proof.draft_seq||
-      d.draft_digest!==proof.draft_digest||item.op_id!==proof.op_id||item.outcome!==proof.outcome)continue
+    if(!matchingWrite(head,item,candidate,d)||item.preview_sha256!==d.preview_sha256||
+      item.proof_hash!==proof.hash||item.project_id!==head.doc.project_id||
+      item.op_id!==proof.op_id||item.outcome!==proof.outcome||d.status==='OPEN')continue
+    history??=await readHistory(head)
     const rows=history.filter(h=>h.row.approval?.decision_ref===d.decision_id)
     const records=ledger.records.filter(v=>v.decision_ref===d.decision_id)
-    if(d.status==='REJECTED'&&d.actor==='workspace_user'&&d.answered_at&&!rows.length&&!records.length){
+    if((d.status==='SUPERSEDED'||d.status==='REJECTED'&&d.actor==='workspace_user'&&d.answered_at)&&!rows.length&&!records.length){
       item.status='FAILED'
     }else if(d.status==='ANSWERED'&&rows.length===1&&records.length===1){
       const {row,pin}=rows[0],a=row.approval,rec=records[0]
@@ -195,7 +245,7 @@ export async function reconcileRequests(head,meta,ledger,history,candidates){
     item.decision_status=d.status
     changed=true
   }
-  if(changed)await saveMeta(head,meta)
+  if(changed&&(!late||late.decision_status))await saveMeta(head,meta)
 }
 
 export async function saveCandidate(head, candidate) {
@@ -401,12 +451,8 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
 
     if(activeCandidate){
       activeCandidate.last_local_failure=activeCandidate.failed_edits?.at(-1)??null
-      const geometry=activeCandidate.geometry_check
-      if(geometry?.bounds_mm) {
-        const violation=validatePins(activeCandidate,{envelope_mm:geometry.bounds_mm})
-        if(violation)activeCandidate.geometry_check={...geometry,status:'FAIL',violation}
-        activeCandidate.compiled_summary.envelope_mm=geometry.bounds_mm
-      }
+      const geometry=activeCandidate.geometry_check=effectiveGeometry(activeCandidate)
+      if(geometry?.bounds_mm)activeCandidate.compiled_summary.envelope_mm=geometry.bounds_mm
     }
     const confirmed_requirements = extractConfirmedRequirements(intent)
     const proposed_parameters = extractProposedParameters(intent, activeCandidate)
@@ -548,6 +594,7 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
         : null,
       candidate_count: candidates.length,
       candidates_summary: candidates.map(c => ({
+        preview_blocked:storedDepthIssue(c),
         candidate_id: c.candidate_id,
         label: c.label,
         status: c.status,
@@ -573,6 +620,9 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
     }
 
     const state_digest = createHash('sha256').update(JSON.stringify(core)).digest('hex')
+    if(args.detail_level==='workspace'&&activeCandidate?.pending_proposal){
+      activeCandidate.preview_current=await currentDelivery(head,activeCandidate,history[0]).catch(()=>false)
+    }
     return { candidate: activeCandidate, pendingLimits:meta.pending_limits?.review, history, state:{
       ...core,workspace_messages:meta.workspace_messages??[],
       cmf_basis:activeCandidate?reviewTarget(head.doc.project_id,activeCandidate,intent):null,

@@ -86,8 +86,8 @@ export function buildMcpToolDefinitions() {
       },
       annotations: { readOnlyHint: false, openWorldHint: false }
     },
-    tool('workspace_receipt','Claim a saved request with a unique owner ID, then update its receipt. Never approves a design.',
-      {project_id:{type:'string'},request_id:{type:'string'},owner:{type:'string'},claim_generation:{type:'integer'},decision_id:{type:'string'},preview_sha256:{type:'string'},status:{type:'string',enum:['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','DONE','FAILED']}},
+    tool('workspace_receipt','Claim a saved request with a unique owner ID, then return the same generation. Use ANSWERED for read-only consultations. Read outcome, decision_status and revision separately. Never approves a design.',
+      {project_id:{type:'string'},request_id:{type:'string'},owner:{type:'string'},claim_generation:{type:'integer'},decision_id:{type:'string'},preview_sha256:{type:'string'},status:{type:'string',enum:['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','ANSWERED','DONE','FAILED']}},
       ['project_id','request_id','owner','status'],false),
     {
       name: 'get_product_state',

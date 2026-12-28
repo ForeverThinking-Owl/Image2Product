@@ -20,7 +20,7 @@ import { meshes } from '../engineering/mesh.mjs'
 import { compileDesign } from '../design/compile.mjs'
 import { listAllMaterials } from '../engineering/materials.mjs'
 import { dimensionLimits } from '../design/intent.mjs'
-import { proposalMatches,checkDraftVersion,assertExpectedRevision,appendWorkLoopEntry,loadIntent,listCandidates,saveDraft,saveIntent,loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from '../design/state.mjs'
+import { effectiveGeometry,proposalMatches,checkDraftVersion,assertExpectedRevision,appendWorkLoopEntry,loadIntent,listCandidates,saveDraft,saveIntent,loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from '../design/state.mjs'
 import { computeDraftDigest, extractAllFeaturesByPart } from '../design/local-edit.mjs'
 import { buildAssemblyIncremental } from '../engineering/part-cache.mjs'
 
@@ -207,7 +207,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
               revision:rev,revision_sha256:sha,
               frames:Object.fromEntries(Object.entries(compiled.inputs.parts).map(([id,{axes,origin_mm}])=>[id,{axes,origin_mm}])),
               references:intent?.media_attachments??[],visual_review:reviewState(body.project_id,cand,intent),
-              geometry_status:cand.geometry_check?.status,assembly:cand.geometry_check?.assembly,engineering_checks:cand.engineering_checks,
+              geometry_status:effectiveGeometry(cand)?.status,assembly:cand.geometry_check?.assembly,engineering_checks:cand.engineering_checks,
               checks_stale:cand.checks_stale,
               source: `candidate:${cand.candidate_id}`,
               preview_scope:'VISUAL_ONLY',unique_shapes:inc.unique_shapes,rebuild_mode: inc.mode,

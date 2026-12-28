@@ -7,7 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readHead, readHistory, startProject } from './store.mjs'
 import {formats} from '../delivery/availability.mjs'
-import { locked, mutateLocked, pinned, bytesAt, recent, implementation, digest as journalDigest } from './journal.mjs'
+import { locked, mutateLocked, pinned, bytesAt, recent, digest as journalDigest } from './journal.mjs'
 import { meshes } from '../engineering/mesh.mjs'
 import { artifacts as buildCadArtifacts } from '../engineering/cad.mjs'
 import { implemented } from '../engineering/dispatch.mjs'
@@ -43,7 +43,7 @@ import {
 } from './references.mjs'
 import {
   captureDelivery, manufacturingSnapshot, saveVisualState, checkDraftVersion, assertExpectedRevision, appendWorkLoopEntry,
-  checkOrRecordIdempotency, readIdempotentResult, deriveLivingProductState, reconcileCommit, reconcileRequests,
+  checkOrRecordIdempotency, readIdempotentResult, deriveLivingProductState, currentDelivery, reconcileCommit, reconcileRequests,
   proposalMatches, listCandidates, loadCandidate, loadDecisions, loadIntent, loadMeta, saveCandidate, saveDraft,
   saveDecisions, saveIntent, saveMeta
 } from './state.mjs'
@@ -131,44 +131,51 @@ async function guardedWrite(head,tool,id,input,execute){
 async function receipt(head,{request_id,owner,status,claim_generation,decision_id,preview_sha256}){
   const meta=await loadMeta(head),item=meta.workspace_messages?.find(m=>m.request_id===request_id)
   if(!item||typeof owner!=='string'||owner.length<8||owner.length>128||
-    !['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','DONE','FAILED'].includes(status))throw Error('INVALID_RECEIPT')
+    !['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','ANSWERED','DONE','FAILED'].includes(status))throw Error('INVALID_RECEIPT')
   const key=journalDigest(owner),claims=meta.claims??={},lease=claims[request_id],now=Date.now()
-  if(['DONE','FAILED'].includes(item.status)){
-    if(item.status===status&&lease?.owner===key)return {ok:true,item}
-    if(item.decision_status&&lease?.owner===key)throw Error('AWAITING_USER')
-    throw Error('REQUEST_CLOSED')
+  const ctx=item.selection_context
+  const consultation=item.purpose==='CONSULTATION'&&ctx?.scope==='product'&&(ctx.intent==='consultation'||status==='ANSWERED')&&!ctx.part_id&&!ctx.part_ids&&!ctx.feature_id
+  if(status==='ANSWERED'){
+    if(!consultation)throw Error('INVALID_RECEIPT')
+    status='DONE'
   }
-  const candidate=await loadCandidate(head,item.selection_context.candidate_id)
-  const proof=candidate.request_results?.[request_id]
-  const waiting=item.status==='AWAITING_CONFIRMATION'
   const active=lease?.until>now
   let generation=lease?.generation??(lease?1:0)
-  if(waiting){
-    if(status==='RECEIVED')throw Error('AWAITING_USER')
-    if(lease?.owner!==key||generation!==(claim_generation??1))throw Error('CLAIM_REQUIRED')
-    if(status===item.status&&decision_id===item.decision_id&&preview_sha256===item.preview_sha256)return {ok:true,item}
-    await reconcileRequests(head,meta)
-    if(item.status==='AWAITING_CONFIRMATION'||item.status!==status)throw Error('AWAITING_USER')
-    return {ok:true,item}
-  }else{
-    if(active&&lease.owner!==key)throw Error('ALREADY_CLAIMED')
-    if(active&&claim_generation!=null&&generation!==claim_generation)throw Error('CLAIM_REQUIRED')
-    if(status==='RECEIVED'){
-      if(!active)generation++
-      else if(item.status==='PROCESSING')status='PROCESSING'
-    }else if(!active||generation!==(claim_generation??1))throw Error('CLAIM_REQUIRED')
-    if(status==='FAILED'&&proof)throw Error('REQUEST_ALREADY_APPLIED')
-    if(status==='AWAITING_CONFIRMATION'){
-      const d=(await loadDecisions(head)).pending.find(d=>d.decision_id===decision_id&&d.preview_sha256===preview_sha256)
-      if(!proof||meta.active_candidate_id!==candidate.candidate_id||!proposalMatches(head,candidate,d)||
-          proof.draft_seq!==d.draft_seq||proof.draft_digest!==d.draft_digest)throw Error('PREVIEW_REQUIRED')
-      Object.assign(item,{decision_id,preview_sha256,project_id:head.doc.project_id,proof_hash:proof.hash})
-    }
+  // Old clients could have closed a written draft before reporting a decision.
+  // Only the original claimant can explicitly request a verified late receipt.
+  if(status==='AWAITING_CONFIRMATION'&&item.status==='DONE'&&!item.decision_id&&!item.decision_status&&
+      (!item.preview_sha256||item.preview_sha256===preview_sha256)&&
+      decision_id&&preview_sha256&&lease?.owner===key&&generation===(claim_generation??1)){
+    const copy={...item,decision_id,preview_sha256}
+    const pending={...meta,workspace_messages:meta.workspace_messages.map(m=>m===item?copy:m)}
+    await reconcileRequests(head,pending,await loadDecisions(head),await readHistory(head),[await loadCandidate(head,ctx.candidate_id)],copy)
+    if(!copy.decision_status)throw Error('PREVIEW_REQUIRED: verify request and decision evidence manually')
+    return {ok:true,item:copy}
   }
-  if(status==='DONE'&&!proof)throw Error('NO_RECORDED_EDIT')
+  await reconcileRequests(head,meta)
+  if(['DONE','FAILED','AWAITING_CONFIRMATION'].includes(item.status)){
+    if(status==='RECEIVED'&&item.status==='AWAITING_CONFIRMATION')throw Error('AWAITING_USER')
+    if(lease?.owner!==key||generation!==(claim_generation??1))throw Error('CLAIM_REQUIRED')
+    if(status==='AWAITING_CONFIRMATION'){
+      if(!decision_id||decision_id!==item.decision_id||preview_sha256!==item.preview_sha256)throw Error('PREVIEW_REQUIRED')
+    }else if(status!==item.status)throw Error(item.decision_id?'AWAITING_USER':'REQUEST_CLOSED')
+    return {ok:true,item}
+  }
+  if(item.next_action==='REVIEW_REQUEST_EVIDENCE_MANUALLY')throw Error('PREVIEW_REQUIRED: verify request and decision evidence manually')
+  const candidate=ctx.candidate_id?await loadCandidate(head,ctx.candidate_id):null
+  const proof=candidate?.request_results?.[request_id]
+  if(active&&lease.owner!==key)throw Error('ALREADY_CLAIMED')
+  if(active&&claim_generation!=null&&generation!==claim_generation)throw Error('CLAIM_REQUIRED')
+  if(status==='RECEIVED'){
+    if(!active)generation++
+    else if(item.status==='PROCESSING')status='PROCESSING'
+  }else if(!active||generation!==(claim_generation??1))throw Error('CLAIM_REQUIRED')
+  if(status==='FAILED'&&proof)throw Error('REQUEST_ALREADY_APPLIED')
+  if(status==='AWAITING_CONFIRMATION')throw Error('PREVIEW_REQUIRED: verify request and decision evidence manually')
+  if(status==='DONE'&&!proof&&!consultation)throw Error('NO_RECORDED_EDIT')
   const until=now+120000
   claims[request_id]={owner:key,until,generation}
-  Object.assign(item,{status,claim_generation:generation,op_id:proof?.op_id??null,outcome:proof?.outcome,
+  Object.assign(item,{status,claim_generation:generation,op_id:proof?.op_id??null,outcome:consultation&&status==='DONE'?'CONSULTATION_ANSWERED':proof?.outcome,
     received_at:item.received_at??nowIso(),lease_until:until})
   await saveMeta(head,meta)
   return {ok:true,item}
@@ -982,8 +989,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         const existing=(await loadDecisions(head)).pending.find(d=>proposalMatches(head,candidate,d))
         const p=candidate.pending_proposal
         // Re-read constraints, references and DFM receipts even on identical geometry.
-        if(existing&&p.binding?.implementation===implementation&&p.binding.delivery===journalDigest(await captureDelivery(candidate_id)(
-          head,p.binding,(await readHistory(head))[0],p.binding.step))){
+        if(existing&&await currentDelivery(head,candidate,(await readHistory(head))[0])){
           return {ok:true,tool:'propose_revision',candidate_id,preview_sha256:p.preview_sha256,
             decision_id:p.decision_id,changes:p.changes,blockers:p.blockers,part_ids:p.part_ids,
             dfm_failures:p.dfm_failures,head_revision:rev,reused:true}
@@ -1019,6 +1025,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       if(result.replayed && result.ok && (result.head_revision!==rev ||
         candidate.pending_proposal?.decision_id!==result.decision_id || candidate.pending_proposal?.preview_sha256!==result.preview_sha256))
         throw Error('STALE_OR_MISSING_PROPOSAL')
+      if(result.ok)await reconcileRequests(head,await loadMeta(head),undefined,undefined,[candidate])
       return result
     })
   }

@@ -497,7 +497,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
   // Scene state
   const cam = { yaw: 0.54, pitch: 0.31, zoom: 1.0 }
   let envIndex = 0
-  let explode = 0, trialColor=null
+  let explode = 0
   let dimsOn = false
   let selectedIndex = -1,selectedScope=new Set()
   let selectedFeature = null
@@ -627,7 +627,6 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       }
     }
 
-    trialColor=null
     partList = partsMeta
     vertexCount = vCursor
     cpuPos = posArr
@@ -882,7 +881,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
         currentOffsets.push(off)
         shiftFlat[i * 3] = off[0]; shiftFlat[i * 3 + 1] = off[1]; shiftFlat[i * 3 + 2] = off[2]
 
-        const rgb = hexToRgb(trialColor?.id===p.id?trialColor.color:p.cmf?.color_hex)
+        const rgb = hexToRgb(p.cmf?.color_hex)
         colorFlat[i * 4] = rgb[0]; colorFlat[i * 4 + 1] = rgb[1]; colorFlat[i * 4 + 2] = rgb[2]; colorFlat[i * 4 + 3] = selectedScope.has(p.id)?1:0
         pbrFlat[i * 4] = Number(p.cmf?.roughness ?? 1)
         pbrFlat[i * 4 + 1] = Number(p.cmf?.metalness ?? 0)
@@ -1143,7 +1142,6 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     },
     updateCmfOnly,
     setEnv(i) { envIndex = i; render() },
-    previewColor(value){trialColor=value;render()},
     setExplode(v) { explode = clamp(v, 0, 1); render() },
     setDimsOn(v) { dimsOn = Boolean(v); render() },
     setScope(ids) {

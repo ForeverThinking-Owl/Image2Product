@@ -414,12 +414,21 @@ for(const pkg of manifest.packages){
       return eventLines(stream)
     }
     async function* eventLines(stream){
+      // An installation can cross a heartbeat while its CLI process starts.
+      // Validate the named event separately from versioned update messages.
       let pending=''
       for await(const chunk of stream.body.pipeThrough(new TextDecoderStream())){
-        const rows=(pending+chunk).split('\n')
-        pending=rows.pop()
-        for(const line of rows)if(line.startsWith('data: ')){
-          const event=JSON.parse(line.slice(6))
+        const frames=(pending+chunk).split('\n\n')
+        pending=frames.pop()
+        for(const frame of frames){
+          const lines=frame.split('\n')
+          const type=lines.find(line=>line.startsWith('event: '))?.slice(7)
+          const event=JSON.parse(lines.find(line=>line.startsWith('data: ')).slice(6))
+          if(type==='live'){
+            assert.deepEqual(event,{})
+            continue
+          }
+          assert.equal(type,undefined)
           assert.equal(event.project_id,project_id)
           yield event
         }

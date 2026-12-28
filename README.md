@@ -243,9 +243,9 @@ Actions 只在同一次运行、同一重跑批次的浏览器任务和九项包
 
 Run `node src/cli.mjs diagnose --verify` in source or `node scripts/i2p.mjs diagnose` in a market bundle (add `--verify` once installed). Reimport the full archive if only SKILL.md is present. Check source, Node, permissions, cache and formats. Core provides STEP, STL, GLB and 3MF. Full adds review PDF. A damaged full cache blocks startup. Repair with permission or set `I2P_RUNTIME_MODE=core` for one invocation to verify a separate core. Dependency discovery alone cannot verify an export.
 
-工作区仅在本机保存请求。点击项目标题查看逐条状态并复制续接提示，粘贴回原宿主会话。需要明确选区，过期请重选。试色须应用到草稿或放弃。仅由用户确认保存，校核记录与生产授权分开。单孔和阵列给深度默认盲孔，未给深度默认通孔。旧声明有歧义时先核对原通孔与新盲孔差异，获用户决定后另建明确候选。
+工作区在本机保存请求。仅支持工具调用的宿主需在会话开始和每轮结束前分页读取 inbox，网页不会唤醒空闲会话。点击项目标题查看逐条状态并复制续接提示，粘贴回原宿主会话。整件咨询只读，答复后用 ANSWERED 结束。修改需要明确选区，过期请重选。写入草稿、用户拒绝、预览失效和确认保存的版本分别显示。试色须应用到草稿或放弃。仅由用户确认保存，校核记录与生产授权分开。单孔和阵列给深度默认盲孔，未给深度默认通孔。旧声明有歧义时先核对原通孔与新盲孔差异，获用户决定后另建明确候选。
 
-Requests are saved locally. Open the title menu for status and copy the continuation prompt to the original host session. Reselect stale targets. Apply or discard trials before review. Only users confirm revisions. Verification and production authorization remain separate. Holes and arrays with depth default to blind, otherwise through. For ambiguous old declarations, explain the prior through cut and obtain a decision before creating an explicit candidate.
+Requests are saved locally. Tools-only hosts read all inbox pages on session start and before ending each turn. The workspace cannot wake an idle session. Use ANSWERED for read-only consultations. Draft writes, rejections, superseded previews and confirmed revisions have distinct receipts. Open the title menu for status and copy the continuation prompt to the original host session. Reselect stale targets. Apply or discard trials before review. Only users confirm revisions. Verification and production authorization remain separate. Holes and arrays with depth default to blind, otherwise through. For ambiguous old declarations, explain the prior through cut and obtain a decision before creating an explicit candidate.
 
 ## Execution checklist
 

@@ -127,19 +127,20 @@ test('simultaneous claims, changed arguments and nested property order',async t=
   assert.equal(inbox.items[0].result.draft_seq,1)
 })
 
-for(const action of ['commit','reject'])test('A fresh inbox reconciles a verified '+action+' once',async t=>{
+for(const late of [true,false])for(const action of ['commit','reject'])test('A fresh inbox reconciles '+(late?'late ':'bound ')+action+' once',async t=>{
   const {post,args,receipt,edit,env}=await fixture(t)
   await receipt('RECEIVED')
   const result=await edit()
   const guard={candidate_id:args.candidate_id,expected_revision:0,expected_revision_sha256:'',
     expected_draft_seq:result.draft_seq,expected_draft_digest:result.draft_digest}
   const {decision_id,preview_sha256}=await post('preview-draft',guard)
-  await receipt('AWAITING_CONFIRMATION',{decision_id,preview_sha256})
+  if(!late)await receipt('AWAITING_CONFIRMATION',{decision_id,preview_sha256})
   const fresh=await createSession({env})
   t.after(()=>fresh.close())
   const inbox=()=>fresh.call('get_product_state',{project_id:args.project_id,detail_level:'inbox'})
-  assert.equal((await inbox()).items[0].status,'AWAITING_CONFIRMATION')
+  if(!late)assert.equal((await inbox()).items[0].status,'AWAITING_CONFIRMATION')
   assert.ok((await post(action+'-draft',{...guard,decision_id,preview_sha256,confirmed:true,reason:'fixture'})).ok)
+  if(late)assert.equal((await receipt('AWAITING_CONFIRMATION',{decision_id,preview_sha256})).item.decision_id,decision_id)
   assert.deepEqual((await inbox()).items,[])
   const current=await post('state'),[item]=current.state.workspace_messages
   assert.equal(item.request_id,args.request_id)
@@ -147,6 +148,29 @@ for(const action of ['commit','reject'])test('A fresh inbox reconciles a verifie
   assert.equal(item.decision_status,action==='commit'?'ANSWERED':'REJECTED')
   assert.equal(current.state.current_revision.revision,Number(action==='commit'))
   assert.equal((await post('stamp')).stamp,current.stamp)
+})
+
+test('a late receipt for a closed draft needs the exact claimant and verified preview',async t=>{
+  const {post,receipt,args,edit}=await fixture(t)
+  await receipt('RECEIVED')
+  const change=await edit()
+  assert.equal((await receipt('DONE')).item.outcome,'DRAFT_WRITTEN')
+  const guard={candidate_id:args.candidate_id,expected_revision:0,expected_revision_sha256:'',
+    expected_draft_seq:change.draft_seq,expected_draft_digest:change.draft_digest}
+  const {decision_id,preview_sha256}=await post('preview-draft',guard)
+  const bind=extra=>receipt('AWAITING_CONFIRMATION',{decision_id,preview_sha256,...extra})
+  await assert.rejects(bind(),/PREVIEW_REQUIRED/)
+  assert((await post('reject-draft',{...guard,decision_id,preview_sha256,reason:'fixture'})).rejected)
+  await assert.rejects(bind({owner:randomUUID()}),/CLAIM_REQUIRED/)
+  await assert.rejects(bind({claim_generation:2}),/CLAIM_REQUIRED/)
+  await assert.rejects(bind({preview_sha256:'wrong'}),/PREVIEW_REQUIRED/)
+  assert.equal((await post('state')).state.workspace_messages[0].decision_id,undefined)
+  for(let i=0;i<2;i++){
+    const {item}=await bind()
+    assert.equal(item.decision_status,'REJECTED')
+    assert.equal(item.outcome,'DRAFT_WRITTEN')
+  }
+  assert.equal((await post('state')).state.current_revision.revision,0)
 })
 
 test('stamps track nested replacements and removal across a terminated writer',async t=>{
@@ -185,11 +209,59 @@ test('missing or mismatched proof never closes a waiting request',async()=>{
     expected_revision_sha256:'',draft_digest:'draft',draft_seq:1,preview_sha256:'preview',status:'REJECTED',
     actor:'workspace_user',answered_at:'fixture'}
   const proof={hash:'expected',draft_digest:'draft',draft_seq:1,op_id:'op',outcome:'DRAFT_WRITTEN'}
+  const unbound={...item,status:'PROCESSING',decision_id:null,preview_sha256:null}
+  await reconcileRequests({doc:{project_id:'project'}},{claims:{ticket:{owner:'host',generation:1}},workspace_messages:[unbound]},
+    {pending:[d,{...d,decision_id:'second'}],records:[]},[],
+    [{candidate_id:'candidate',edit_log:[{op_id:'op',request_id:'ticket',seq:1}],request_results:{ticket:proof}}])
+  assert.equal(unbound.status,'PROCESSING')
+  assert.equal(unbound.next_action,'REVIEW_REQUEST_EVIDENCE_MANUALLY')
   for(const patch of [{},{proof_hash:'different'},{proof_hash:proof.hash,preview_sha256:'changed'},
     {proof_hash:proof.hash,project_id:'another'},{proof_hash:proof.hash,op_id:'different'}]){
     const row={...item,...patch}
     await reconcileRequests({doc:{project_id:'project'}},{workspace_messages:[row]},{pending:[d],records:[]},[],
-      [{candidate_id:'candidate',request_results:{ticket:proof}}])
+      [{candidate_id:'candidate',edit_log:[{op_id:'op',request_id:'ticket',seq:1}],request_results:{ticket:proof}}])
     assert.equal(row.status,'AWAITING_CONFIRMATION')
   }
+})
+
+test('consultations can be answered once, without write access',async t=>{
+  const {post,args,s,guard}=await fixture(t)
+  const request_id=randomUUID(),owner=randomUUID(),project_id=args.project_id
+  const receive=(status,extra={})=>s.call('workspace_receipt',{project_id,request_id,owner,status,...extra})
+  assert.ok((await post('chat',{request_id,message:'Review?',selection_context:{
+    candidate_id:args.candidate_id,draft_seq:0,draft_digest:guard.expected_draft_digest,
+    revision:0,revision_sha256:'',scope:'product',intent:'consultation'}})).ok)
+  await receive('RECEIVED')
+  await receive('PROCESSING')
+  await assert.rejects(s.call('update_parameter',{...args,request_id,request_owner:owner,claim_generation:1,changes:{height_scale:2}}),/SELECTION|CONSULTATION/)
+  await assert.rejects(receive('ANSWERED',{owner:randomUUID()}))
+  await assert.rejects(receive('ANSWERED',{claim_generation:9}))
+  for(let i=0;i<2;i++)assert.equal((await receive('ANSWERED',{claim_generation:1})).item.outcome,'CONSULTATION_ANSWERED')
+  await assert.rejects(receive('ANSWERED',{claim_generation:9}))
+  await assert.rejects(receive('RECEIVED',{owner:randomUUID()}))
+  assert.equal((await post('state')).draft_seq,0)
+})
+test('superseded proposal closes without approval or replay',async t=>{
+  const {post,receipt,args,edit,s}=await fixture(t)
+  await receipt('RECEIVED')
+  const change=await edit()
+  const guard={candidate_id:args.candidate_id,expected_revision:0,expected_revision_sha256:'',
+    expected_draft_seq:change.draft_seq,expected_draft_digest:change.draft_digest}
+  const {decision_id,preview_sha256}=await post('preview-draft',guard)
+  await receipt('AWAITING_CONFIRMATION',{decision_id,preview_sha256})
+  await s.call('update_parameter',{...guard,project_id:args.project_id,request_id:randomUUID(),
+    local_op:{op:'set_appearance',target:{part_id:'B'},color_hex:'#553399'}})
+  const {state}=await post('state')
+  assert.equal(state.workspace_messages[0].decision_status,'SUPERSEDED')
+  assert.equal(state.current_revision.revision,0)
+  assert.deepEqual((await s.call('get_product_state',{project_id:args.project_id,detail_level:'inbox'})).items,[])
+})
+test('satisfied requests cannot borrow a draft approval',async t=>{
+  const {post,receipt,guard,args,edit}=await fixture(t)
+  await receipt('RECEIVED')
+  await edit('#997755')
+  const {decision_id,preview_sha256}=await post('preview-draft',{...guard,candidate_id:args.candidate_id})
+  assert.ok(decision_id)
+  await assert.rejects(receipt('AWAITING_CONFIRMATION',{decision_id,preview_sha256}),/PREVIEW_REQUIRED/)
+  assert.equal((await receipt('DONE')).item.outcome,'SATISFIED')
 })

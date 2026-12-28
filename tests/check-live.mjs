@@ -138,6 +138,14 @@ async function run(){
         return Date.now()
       }
       await page.fill('#cmd','unsent')
+      for(const [value,failure] of [['#674563',{status:503,json:{ok:false,error:'SERVICE_UNAVAILABLE'}}],
+        ['#321122',{status:200,contentType:'application/json',body:'{"ok":true,'}]]){
+        let injected=false
+        await page.route('**/state',r=>{injected=true;return r.fulfill(failure)},{times:1})
+        await change(value)
+        await color(page,value)
+        assert(injected)
+      }
       const stalled=await context.newPage()
       const hold=async route=>{await new Promise(resolve=>setTimeout(resolve,7500));await route.abort().catch(()=>{})}
       await stalled.route('**/events?*',hold,{times:1})
@@ -240,6 +248,19 @@ async function run(){
       await page.press('#cmd','Enter')
       assert.deepEqual((await submitted).postDataJSON().selection_context.part_ids,['A','B'])
       await page.waitForFunction(()=>document.getElementById('cmd').value==='')
+      await page.locator('.mat > details > summary').click()
+      await page.locator('.mat > button').first().click()
+      assert.match(await page.innerText('#decisionText'),/A, B/)
+      const quick=page.waitForRequest('**/local-edit')
+      await page.click('#decision .primary')
+      assert.deepEqual((await quick).postDataJSON().local_op.target.part_ids,['A','B'])
+      await page.waitForFunction(()=>!document.querySelector('#decision').open)
+      await page.click('#edit')
+      await page.locator('#undoActions button').first().click()
+      await page.waitForFunction(()=>!document.querySelector('#undoActions button')&&
+        ['A','B'].every(id=>window.__I2P_WORKSPACE__.getState().cmf_by_part[id].color_hex==='#997755'))
+      await page.click('#edit')
+      await page.locator('.mat > details > summary').click()
       await secondPart.uncheck()
       assert.deepEqual(await page.evaluate(()=>window.__I2P_WORKSPACE__.getDiagnostics().selected_ids),['A'])
       await page.locator('.mat input[type=color]').fill('#440011')
@@ -286,6 +307,36 @@ async function run(){
       await page.evaluate(()=>window.__I2P_WORKSPACE__.selectPart(0))
       if(!await page.locator('.mat > details').evaluate(el=>el.open))await page.locator('.mat > details > summary').click()
       log.png=[await png('R1-a'),await png('R1-b')]
+      // Pause validation after the export click. A trial must cancel the
+      // download even if it is discarded before the response is delivered.
+      await page.locator('.mat > details > summary').click()
+      const collapsed=await png('R1-before-quick-trial')
+      const hold=Promise.withResolvers(),release=Promise.withResolvers()
+      await page.click('#export')
+      await page.route('**/state',async route=>{
+        const response=await route.fetch()
+        hold.resolve()
+        await release.promise
+        await route.fulfill({response})
+      },{times:1})
+      const unexpected=[]
+      const onDownload=file=>unexpected.push(file.suggestedFilename())
+      page.on('download',onDownload)
+      await page.locator('#menu button').filter({hasText:/PNG/}).click()
+      const deadline=AbortSignal.timeout(10000)
+      deadline.addEventListener('abort',()=>hold.reject(deadline.reason),{once:true})
+      try{
+        await hold.promise
+        await page.locator('.mat > button').first().click()
+        await page.locator('#decision button').first().click()
+      }finally{release.resolve()}
+      await page.locator('#tip').filter({hasText:/重新打开导出菜单/}).waitFor()
+      page.off('download',onDownload)
+      assert.deepEqual(unexpected,[])
+      log.collapsedPng=[collapsed,await png('R1-after-quick-trial')]
+      assert.equal(log.collapsedPng[0],log.collapsedPng[1])
+      await page.locator('.mat > details > summary').click()
+      log.png.push(await png('R1-reopened'))
       for(const value of ['#111122','#eeeeff']){
         await page.locator('.mat input[type=color]').fill(value)
         await shot('trial-'+value.slice(1))
