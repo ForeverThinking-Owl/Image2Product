@@ -1,6 +1,6 @@
 ---
 name: image2product
-description: Build, inspect and revise physical product geometry from a user brief or images. Use for local CAD prototypes, engineering checks and revision-bound STEP, GLB or PDF delivery.
+description: Build, inspect and revise physical product geometry from a user brief or images. Use for local CAD prototypes, engineering checks and revision-bound STEP, binary STL, GLB, 3MF or review PDF delivery.
 ---
 
 # Image2Product
@@ -59,6 +59,8 @@ Check the value, units and bound against the exact quote. Verify every observati
 
 Use millimeters. Specify both equal cylinder diameters and a height. Verify the constructed world dimensions after rotation or scaling. Supply positive local dimensions, optional orthonormal `axes` or `orientation`, and stable unique IDs. Supported shapes include `box`, `rounded_box`, `cylinder`, `polygon` with `points_mm`, and `bezier` with normalized cubic `profile.path`. For a continuous turned solid use `shape:"revolve"`, local `size_mm:[D,D,H]`, closed `profile.section_mm` pairs [radius,z] in mm, outer and return contour including any base, exactly repeat the start. Local +Z axis passes through (D/2,D/2). Segment index to cubic control pair is optional in `profile.controls_mm`. Avoid stacks of surrogate slices. Shell and general edge fillet operations are unsupported. Face A is local positive Z. For blind holes supply `through:false` and `depth`. A `hole_arrays` entry uses an ID, `origin_2d`, rows, cols, pitch_x, pitch_y and diameter_mm. Generated IDs append zero-based row and column. Each part may have up to 128 hole instances. There is no fixed part-count limit. Respect input, mesh, memory and runtime budgets.
 
+When the design requires actual face contact, declare an interface with `kind:"contact"` and two part IDs in `parts`. A `kind:"coaxial"` interface measures the two declared axes with radial `tolerance_mm` and optional `require_contact:true`. Supply tolerance only with a source. Inspect `assembly` separately from solid validity. Unsupported or undeclared relations remain unverified.
+
 Whole-model `render_view` uses the assembled coordinates. If parts appear detached, check their actual world positions before attributing it to an exploded view. For coaxial revolved parts with identity axes and no scaling or group translation, use `origin_mm:[cx-D/2,cy-D/2,z]` for each diameter D. For transformed parts compare the transformed centerlines. Check the axial gap and mating radii separately. Valid closed solids can still be disconnected. Distinguish visible seams from verified physical joints.
 
 For assemblies, keep IDs stable across edits. Identical shapes placed by translation share preview geometry. Use independent IDs and origins for instances. For rigid translations, declare `subassemblies: [{id, part_ids, translation_mm: [x,y,z]}]`. Groups are disjoint and single-level. Offsets apply before scaling. Omit world-coordinate drills in translated groups. Model mating features with explicit connections when applicable. A local geometry edit rebuilds missing shapes after resolving connection cuts. A color-only edit must preserve the original finish, roughness and metalness. Check protected features after reopening and selective undo.
@@ -70,7 +72,7 @@ Part IDs start with an ASCII letter and contain up to 64 letters, digits, unders
 Use `parameters.interfaces` for descriptive relationships. For executable joints, add a `parameters.connections` object keyed by stable joint ID. See the `profile.design` example in `i2p_discover` for the joint fields. Read `geometry.assembly` after construction. Report declared interfaces, executed fits, failed checks and unverified scope separately. Each host edit must include the desired positions. An envelope limit only rejects an invalid design.
 ### Make a revision
 
-Fetch full state and validate `workspace_messages[].selection_context` against the current candidate, revision and draft. Use `detail_level:"local_compact"` to get the digest, feature neighborhood and five latest workspace messages; read full state if earlier messages matter. A move uses the displayed local axes.
+Fetch full state and validate `workspace_messages[].selection_context` against the current candidate, revision and draft. Use `detail_level:"local_compact"` to get the digest, feature neighborhood and five latest workspace messages; read full state if earlier messages matter. For a targeted workspace request reuse the original message request_id with `update_parameter.local_op`, verify the selected part and feature, then read the operation and changed values back. Do not guess missing targets. A move uses the displayed local axes. Distinguish screen left from local negative X. In front, side, top and bottom views the screen (right, up) axes are (+X,+Z), (+Y,+Z), (+X,+Y) and (+X,-Y), respectively.
 
 ```json
 {"project_id":"PROJECT","candidate_id":"trial-a","request_id":"edit-a","expected_draft_seq":0,"expected_draft_digest":"DIGEST","local_op":{"op":"move_feature","op_id":"shift-a","target":{"part_id":"plate","feature_id":"VENT_042"},"frame":"face_local","delta_mm":[0,5],"min_edge_margin_mm":2,"min_web_mm":2}}

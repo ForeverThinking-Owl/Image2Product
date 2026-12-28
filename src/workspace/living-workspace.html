@@ -19,6 +19,9 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #ae7c4e;outline-offset:3px}
 header,.row,.brand,footer,.tools,.mat,form,#actions{display:flex;align-items:center}
 header,footer{position:absolute;left:var(--pad);right:var(--pad);justify-content:space-between;pointer-events:none}
+header>.row,#title,#productName{min-width:0}
+#actions,#rev,.brand{flex-shrink:0}
+#productName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 header>*,footer>*{pointer-events:auto}
 header{top:24px}
 .brand{gap:10px;font:650 18px Arial,sans-serif;letter-spacing:-.75px}
@@ -110,14 +113,14 @@ form>svg{width:22px;height:22px;color:#966239;fill:currentColor;stroke:none}
 #collapse{position:absolute;left:50%;top:68px;transform:translateX(-50%);z-index:4}
 #decision [hidden],#collapse[hidden]{display:none}
 @media(max-width:650px){
-  header>.row,#title,#productName{min-width:0}
-  #actions,#rev{flex-shrink:0}
   .tools [data-tip]:after{top:calc(100% + 10px);left:50%;transform:translateX(-50%)}
   .tools [data-tip]:first-child:after{left:0;transform:none}
   .tools [data-tip]:last-child:after{left:auto;right:0;transform:none}
   #panel{top:155px;max-height:min(32vh,calc(100% - 330px))}
   #collapse{top:117px;padding:6px 14px}
 }
+#review{font-size:12px;padding:0 5px;color:#174b40;background:#e7f3ee;border-radius:12px}
+#review[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -134,6 +137,7 @@ form>svg{width:22px;height:22px;color:#966239;fill:currentColor;stroke:none}
     <button id="title"><em id="productName" style="font-style:normal">加载中…</em><span id="rev">R0</span><i data-i="down"></i></button>
   </div>
   <div id="actions">
+    <button id="review" hidden>预览</button>
     <button id="undo" title="查看上一版本" data-i="undo" disabled></button>
     <button id="redo" title="查看下一版本" data-i="redo" disabled></button>
     <i class="sep"></i>

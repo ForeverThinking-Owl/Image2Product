@@ -13,7 +13,7 @@ const point=v=>Array.isArray(v)&&v.length===3&&v.every(x=>Number.isFinite(x)&&Ma
 const dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0)
 const axis=[[1,0,0],[0,1,0],[0,0,1]]
 
-async function run({parts:raw,connections,contacts=[],motions=[],sections=[],readback}){
+async function run({parts:raw,connections,relations=[],contacts=[],motions=[],sections=[],readback}){
   const {parts,fits}=machineAssembly({parts:raw,connections})
   const ids=Object.keys(parts)
   check(ids.length&&ids.every(k=>/^[\w-]{1,64}$/.test(k)&&parts[k].id===k),'INVALID_SOLID_IDS')
@@ -258,6 +258,31 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
     fit.status='CHECK_FIT'
     fit.method=connections[fit.id].method
   }
+  // Measure only requested interfaces. Contact uses the STEP faces, not
+  // bounding spheres or the largest diameter of either profile.
+  const measuredRelations=relations.map(({kind,parts:pair,tolerance_mm,require_contact})=>{
+    check(pair.length===2&&pair.every(id=>loaded.has(id)),'INVALID_INTERFACE')
+    const [a,b]=pair.map(id=>raw[id])
+    const contact_mm2=areaBetween(...pair)
+    const result={kind,parts:pair,contact_mm2,status:'UNVERIFIED'}
+    if(kind==='contact')return {...result,status:contact_mm2>1e-6?'PASS':'FAIL'}
+    if(![a,b].every(p=>['cylinder','revolve'].includes(p.profile.type)))return {...result,reason:'AXIS_UNDEFINED'}
+    const axes=[a,b].map(({axes:[u,v,n],size_mm:[w,h,d],origin_mm:o})=>({
+      point_mm:o.map((x,i)=>x+(w*u[i]+h*v[i])/2),direction:n,length_mm:d}))
+    const [p,q]=axes,dir=p.direction
+    const delta=q.point_mm.map((x,i)=>x-p.point_mm[i])
+    const t=dot(delta,dir),cos=Math.min(1,Math.max(-1,dot(dir,q.direction)))
+    const end=t+cos*q.length_mm
+    const gap=Math.max(Math.min(t,end)-p.length_mm,-Math.max(t,end))
+    const offset_mm=Math.hypot(...delta.map((x,i)=>x-t*dir[i]))
+    const angular=Math.acos(Math.abs(cos))
+    Object.assign(result,{axes,offset_mm,angle_deg:angular*180/Math.PI,axial_gap_mm:Math.max(0,gap),
+      axial_overlap_mm:Math.max(0,Math.min(p.length_mm,Math.max(t,end))-Math.max(0,Math.min(t,end)))})
+    if(!Number.isFinite(tolerance_mm)||tolerance_mm<0)return {...result,reason:'RADIAL_TOLERANCE_REQUIRED'}
+    const far=Math.hypot(...delta.map((x,i)=>x+q.length_mm*q.direction[i]-end*dir[i]))
+    return {...result,tolerance_mm,max_offset_mm:Math.max(offset_mm,far),require_contact:!!require_contact,
+      status:Math.max(offset_mm,far)>tolerance_mm||require_contact&&contact_mm2<=1e-6?'FAIL':'PASS'}
+  })
   const contactAreas=contacts.map(({a,b,area_mm2})=>{
     check(a!==b&&loaded.has(a)&&loaded.has(b)&&area_mm2>0,'INVALID_CONTACT')
     const sum=areaBetween(a,b)
@@ -285,7 +310,7 @@ async function run({parts:raw,connections,contacts=[],motions=[],sections=[],rea
       }
     }
   }
-  return {triangles:tessellate(loaded),report,interference,fits,sections:slices,contacts:contactAreas,collisions,motion_scope:'DISCRETE_TRANSLATION_ONLY',step:bytes}
+  return {triangles:tessellate(loaded),report,interference,fits,relations:measuredRelations,sections:slices,contacts:contactAreas,collisions,motion_scope:'DISCRETE_TRANSLATION_ONLY',step:bytes}
 }
 run(workerData.input).then(value=>{
   // A small STEP can reside in a pooled Buffer which Node disallows transferring.

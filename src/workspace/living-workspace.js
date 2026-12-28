@@ -4,6 +4,28 @@
 import { CAMERA_VIEWS, createWebGL2StudioRenderer } from './workspace-webgl2.js'
 
 const $ = id => document.getElementById(id)
+const english=(sessionStorage.getItem('language')??navigator.language).startsWith('en')
+const tr=(zh,en)=>english?en:zh
+const labels={
+  '稍后':'Later','拒绝并反馈':'Reject and comment','确认拒绝':'Confirm rejection','确认保存为设计版本':'Save design revision',
+  '已明确拒绝':'Rejected','返回':'Back','关闭':'Close','完成':'Done','重新加载页面':'Reload page','重新读取设计':'Reload design',
+  '需要处理':'Action needed','预览并确认提交草稿':'Review draft','正在核对草稿':'Checking draft',
+  '设计版本已核实。未授权生产。':'Design verified. Production is not authorized.',
+  '明确拒绝本次预览':'Reject this preview','原因可留空。拒绝后将保留草稿。':'Optional feedback. The draft will be kept.',
+  '未提供原因':'No reason provided','请稍候。完成前无需再次点击。':'Please wait. Do not click again.',
+  '导出当前视图 PNG':'Download view as PNG','详细制作 PDF · 评审用':'Detailed PDF · review only',
+  'STEP 工程实体':'STEP solids','GLB 三维模型':'GLB model','3MF 装配 · mm':'3MF assembly · mm',
+  '二进制 STL · 逐件 / mm':'Binary STL · parts / mm','零件清单 CSV':'Parts CSV'
+}
+const labelFor=s=>english?(labels[s]??s):s
+if(english){
+  document.documentElement.lang='en'
+  $('export').childNodes.forEach(n=>{if(n.nodeType===3&&n.textContent.trim())n.textContent='Export'})
+  $('cmd').placeholder='Describe an edit for your agent'
+  $('go').title='Send request'
+  $('collapse').textContent='Collapse'
+  for(const [id,t] of Object.entries({edit:'Parameters and checks',dimsToggle:'Dimensions',structure:'Parts and exploded view',light:'Light',ref:'Reference'}))$(id).dataset.tip=t
+}
 const q = s => document.querySelector(s)
 const all = s => [...document.querySelectorAll(s)]
 
@@ -95,13 +117,32 @@ async function apiPost(path, payload) {
   return data
 }
 
+async function refreshAppearance(source,result){
+  const res=await apiPost('state',{project_id:currentProjectId})
+  const c=res.active_candidate_full,head=res.state.current_revision,cmf=res.state.cmf_by_part
+  if(viewed!==source||!c||c.candidate_id!==source.candidateId||head.revision!==source.revision||
+      (head.revision_sha256??'')!==source.stamp.expected_revision_sha256||res.pending_limits||
+      result.draft_seq!==res.draft_seq||result.draft_digest!==res.draft_digest||
+      source.partIds.length!==Object.keys(cmf).length||source.partIds.some(id=>!cmf[id]))return false
+  livingState=res.state
+  activeCandidateFull=c
+  source.review=livingState.visual_review
+  source.stamp={...source.stamp,expected_draft_seq:res.draft_seq,expected_draft_digest:res.draft_digest}
+  if(selectedFeatureCtx)Object.assign(selectedFeatureCtx,selectionVersion())
+  renderer.updateCmfOnly(cmf)
+  updateHeader()
+  renderMaterialSwatches()
+  if(currentPanel)showPanel(currentPanel)
+  return true
+}
+
 async function applyEdit(path, changes) {
   const source = viewed
   if (!source || source.readOnly) throw Error('预览只读，请先返回当前设计')
-  let editError
+  let editError,result
   try {
-    return await apiPost(path, {
-      ...changes, ...source.stamp, project_id: currentProjectId, candidate_id: source.candidateId
+    return result=await apiPost(path, {
+      ...changes, ...(changes.local_op?.op==='move_feature'?{local_op:{...changes.local_op,selection_context:selectedFeatureCtx}}:{}), ...source.stamp, project_id: currentProjectId, candidate_id: source.candidateId
     })
   } catch(err){
     editError=err
@@ -110,10 +151,13 @@ async function applyEdit(path, changes) {
     const id=renderer?.partList[renderer.selectedIndex]?.id
     // Failed edits can also change the pending review without moving the draft.
     if (source === viewed){
-      try{await loadProject(currentProjectId,{liveDraft:true})}
+      try{
+        const updated=result?.appearance_only&&source.draft&&await refreshAppearance(source,result)
+        if(!updated&&viewed===source)await loadProject(currentProjectId,{liveDraft:true})
+      }
       catch(err){throw Error([editError?.message,err.message,'请重新读取设计'].filter(Boolean).join(' · '))}
       const idx=renderer.partList.findIndex(p=>p.id===id)
-      if(idx>=0&&source.candidateId===viewed?.candidateId&&source.revision===viewed.revision)selectPart(idx)
+      if(viewed!==source&&idx>=0&&source.candidateId===viewed?.candidateId&&source.revision===viewed.revision)selectPart(idx)
     }
   }
 }
@@ -269,14 +313,29 @@ function renderMaterialSwatches() {
   })
 }
 
+function assemblyLines(a){
+  const lines=[tr('装配','Assembly')+' '+(a?.status??'UNVERIFIED')]
+  if(!a)return lines
+  lines.push(tr('未验证接口','Unchecked interfaces')+' '+a.unchecked_interfaces)
+  for(const r of a.relations??[]){
+    const axis=r.axes?.map(a=>a.point_mm.join(',')+' / '+a.direction.join(',')).join(' ↔ ')
+    lines.push([r.parts.join(' ↔ '),r.status,r.reason,axis,
+      r.offset_mm==null?'':tr('轴偏差 ','Axis offset ')+r.offset_mm+' mm',
+      tr('接触 ','Contact ')+r.contact_mm2+' mm²'].filter(Boolean).join(' · '))
+  }
+  return lines
+}
 function updateHeader() {
   const name = viewed?.name || 'Image2Product'
-  $('productName').textContent = name.slice(0, 32)
-  $('rev').textContent = !viewed ? '未预览' : viewed.previewCandidateId ? '候选预览' : viewed.draft ? '草稿' : 'R' + viewed.revision
+  $('productName').textContent = name
+  $('productName').title = name
+  $('rev').textContent = !viewed ? '未预览' : viewed.previewCandidateId ? tr('候选预览','Preview') : viewed.draft ? tr('草稿','Draft') : 'R' + viewed.revision
   $('undo').disabled = !viewed || historyCursor >= revisionHistory.length - 1
   $('redo').disabled = historyCursor <= 0
   $('cmd').disabled = $('go').disabled = !viewed || viewed.readOnly
-  $('cmd').placeholder = viewed?.readOnly ? '预览只读，请先返回当前设计' : '记录修改请求，交给宿主 Agent 处理'
+  $('review').hidden=!viewed?.draft||viewed.readOnly
+  $('review').textContent=tr('预览','Review')
+  $('cmd').placeholder = viewed?.readOnly ? tr('预览只读，请先返回当前设计','Read-only. Return to the active draft.') : tr('记录修改请求，交给宿主 Agent 处理','Send an edit request to your agent')
   document.title = name === 'Image2Product' ? name : `${name} · Image2Product`
 }
 
@@ -357,7 +416,7 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
     referenceImages = mesh.references ?? []
     viewed = {
       previewCandidateId, candidateId: mesh.candidate_id, partIds, pin, revision: mesh.revision,
-      review:mesh.visual_review,geometry:mesh.geometry_status,engineering:mesh.engineering_checks,stale:mesh.checks_stale,
+      review:mesh.visual_review,geometry:mesh.geometry_status,assembly:mesh.assembly,engineering:mesh.engineering_checks,stale:mesh.checks_stale,
       name: previewCandidateId || mesh.display_name || mesh.candidate_id,
       bodyEnvelope: mesh.body_envelope_mm,
       draft: !!candidateId, readOnly: !!(previewCandidateId || revisionSha || !sameDraft),
@@ -368,7 +427,7 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
     }
     if (!candidateId) historyCursor = revisionHistory.findIndex(row => row.sha256 === pin)
     updateHeader()
-    if(viewed.draft&&!viewed.readOnly&&livingState.pending_decisions?.some(d=>d.preview_sha256===activeCandidateFull.pending_proposal?.preview_sha256))$('rev').textContent='待确认'
+    if(viewed.draft&&!viewed.readOnly&&livingState.pending_decisions?.some(d=>d.preview_sha256===activeCandidateFull.pending_proposal?.preview_sha256))$('rev').textContent=tr('待确认','Pending')
     renderMaterialSwatches()
     updateZoomLabel()
   }
@@ -379,7 +438,7 @@ function makeMenuItem(target, label, fn, ic = null, active = false) {
   const b = document.createElement('button')
   b.className = 'item' + (active ? ' on' : '')
   if (ic) b.innerHTML = icon(ic)
-  b.append(document.createTextNode(label))
+  b.append(document.createTextNode(labelFor(label)))
   b.onclick = async () => {
     hideMenu()
     try { await fn() } catch (err) { showTip(err.message, 6000) }
@@ -433,6 +492,7 @@ function showPanel(kind) {
       const checks=viewed.engineering??[]
       panelLine(root,'p',`${viewed.candidateId} · #${viewed.stamp.expected_draft_seq} · ${viewed.stamp.expected_draft_digest}`)
       panelLine(root,'p',`几何 ${viewed.geometry??'未检查'} · 工程 ${!checks.length?'未检查':viewed.stale?'已过期':checks.length+' 项'}`)
+      for(const msg of assemblyLines(viewed.assembly))panelLine(root,'p',msg)
       for (const check of checks) {
         panelLine(root,'p',[check.target,check.check_id,check.status].join(' · '))
         if (check.note) panelLine(root,'small',check.note)
@@ -459,6 +519,7 @@ function showPanel(kind) {
       <hr>
       <small>工程验证: 几何 ${livingState?.verification_status?.active_candidate_geometry ?? '-'} · 工程 ${livingState?.verification_status?.active_candidate_engineering ?? '-'}</small>
     `
+    for(const msg of assemblyLines(activeCandidateFull?.geometry_check?.assembly))panelLine(root,'p',msg)
     reviewPanel(root)
     for(const e of (activeCandidateFull?.edit_log??[]).filter(x=>!x.undone&&x.op==='set_appearance').reverse()){
       makeMenuItem(root,'撤销改色 · '+e.target.part_id+' · '+e.op_id,async()=>{
@@ -619,6 +680,9 @@ function toggleSolo() {
 
 // Header dropdown: Revisions + Candidates + Projects
 $('title').onclick = () => openMenu($('title'), m => {
+  const latest=livingState?.workspace_messages?.at(-1)
+  if(latest)makeMenuItem(m,tr('最近请求','Latest request'),()=>showTip(requestStatus(latest),7000))
+  makeMenuItem(m,tr('English','中文'),()=>{sessionStorage.setItem('language',tr('en','zh'));location.reload()})
   if (revisionHistory.length) {
     revisionHistory.forEach((r, i) => {
       makeMenuItem(m, `R${r.revision}  ${r.sha256.slice(0, 8)}`, async () => {
@@ -628,7 +692,7 @@ $('title').onclick = () => openMenu($('title'), m => {
     })
   }
   const cands = livingState?.candidates_summary ?? []
-  if (!viewed || viewed.readOnly) makeMenuItem(m, '返回当前设计', () => loadProject(currentProjectId))
+  if (!viewed || viewed.readOnly) makeMenuItem(m, tr('返回当前设计','Back to active design'), () => loadProject(currentProjectId))
   if (viewed?.previewCandidateId) {
     const preview=viewed
     const project_id=currentProjectId
@@ -678,14 +742,14 @@ function dismiss(){
 dialog.oncancel=e=>{e.preventDefault();dismiss()}
 function display(title,detail,actions=[],reason=false){
   dialog.classList.toggle('trial',!!cancelTrial)
-  $('decisionTitle').textContent=title
-  $('decisionText').textContent=detail
+  $('decisionTitle').textContent=labelFor(title)
+  $('decisionText').textContent=labelFor(detail)
   $('reason').hidden=!reason
   const box=$('decisionActions')
   box.replaceChildren()
   for(const [label,action,style] of actions){
     const b=document.createElement('button')
-    b.textContent=label
+    b.textContent=labelFor(label)
     b.className=style??''
     b.onclick=async()=>{
       if(reviewing)return
@@ -702,7 +766,7 @@ function display(title,detail,actions=[],reason=false){
 function problem(error){
   reviewing=false
   $('rev').textContent='需要处理'
-  display('需要处理',error.message||String(error),[['关闭',dismiss],['重新读取设计',async()=>{
+  display('需要处理',tr('','Check the active draft and retry. ')+(error.message||String(error)),[['关闭',dismiss],['重新读取设计',async()=>{
     await loadProject(currentProjectId)
     if(!$('decisionText').textContent.startsWith('上限变更'))dismiss()
   },'primary'],['重新加载页面',()=>location.reload()]])
@@ -712,6 +776,7 @@ function progress(text){
   $('rev').textContent=text
   display(text,'请稍候。完成前无需再次点击。')
 }
+$('review').onclick=()=>confirmDraft().catch(problem)
 async function confirmDraft(){
   if(reviewing)return
   if(!viewed?.draft||viewed.readOnly)throw Error('请刷新当前草稿')
@@ -749,11 +814,15 @@ async function confirmDraft(){
   const failures=preview.dfm_failures??[]
   const text=[candidate_id+' · 草稿 '+stamp.expected_draft_seq+' · '+stamp.expected_draft_digest,
     preview.bounds_mm.join(' × ')+' mm　'+preview.part_ids.length+' 件',
-    '变更件 '+changes.length+'　'+changes.slice(0,6).join('、')+(changes.length>6?'…':''),
+    tr('闭合实体 ','Closed solids ')+preview.solid_status,
+    ...assemblyLines(preview.assembly),
+    tr('外观变更 ','Appearance changes ')+(preview.changes?.appearance?.length??0),
+    ...(preview.changes?.appearance??[]).slice(0,8).map(({id,before,after})=>id+' · '+['color_hex','roughness','metalness','material_id','finish'].filter(k=>before[k]!==after[k]).map(k=>k+' '+(before[k]??'—')+' → '+(after[k]??'—')).join(' · ')),
+    tr('几何变更件 ','Geometry changes ')+changes.length+'　'+changes.slice(0,6).join('、')+(changes.length>6?'…':''),
     ...(activeCandidateFull.edit_log??[]).filter(e=>!e.undone).slice(-2).map(e=>e.summary),
     '工程校核 '+(preview.engineering_status??'未完成'),
     ...(failures.length?['制造检查失败 '+failures.length+' 项',...failures.slice(0,5).map(f=>f.part_id+' · '+f.check_id)]:[]),
-    '预览 '+preview.preview_sha256.slice(0,16),'仅保存设计，不授权生产。'].filter(Boolean).join('\n')
+    '预览 '+preview.preview_sha256.slice(0,16),tr('仅保存设计，不授权生产。','Save design only. No production authorization.')].filter(Boolean).join('\n')
   async function decide(approve){
     valid()
     const selected=renderer.partList[renderer.selectedIndex]
@@ -775,9 +844,9 @@ async function confirmDraft(){
     display(status,approve?'设计版本已核实。未授权生产。':receipt.reason||'未提供原因',[['完成',dismiss]])
   }
   reviewing=false
-  $('rev').textContent='待确认'
+  $('rev').textContent=tr('待确认','Pending')
   $('reason').value=''
-  const present=()=>display('待确认 · R'+(stamp.expected_revision+1),text,[
+  const present=()=>display(tr('待确认 · R','Pending · R')+(stamp.expected_revision+1),text,[
     ['稍后',dismiss],['拒绝并反馈',()=>display('明确拒绝本次预览','原因可留空。拒绝后将保留草稿。',[['返回',present],['确认拒绝',()=>decide(false),'reject']],true),'reject'],
     ['确认保存为设计版本',()=>decide(true),'primary']])
   present()
@@ -799,7 +868,7 @@ $('export').onclick = () => openMenu($('export'), m => {
   const target='R'+viewed.revision+' · '
   const download=(kind,id)=>window.open('./download/'+encodeURIComponent(currentProjectId)+'/'+kind+suffix+(id?'&part='+encodeURIComponent(id):''),'_blank')
   for(const [kind,label] of Object.entries({pdf:'详细制作 PDF · 评审用',step:'STEP 工程实体',glb:'GLB 三维模型','3mf':'3MF 装配 · mm',stl:'二进制 STL · 逐件 / mm',csv:'零件清单 CSV'}))
-    makeMenuItem(m,target+label,()=>download(kind),'download')
+    makeMenuItem(m,target+labelFor(label),()=>download(kind),'download')
   const selected=renderer?.partList[renderer.selectedIndex]?.id
   if(selected)makeMenuItem(m,target+selected+' · STL / mm',()=>download('stl',selected),'download')
   m.insertAdjacentHTML('beforeend', '<hr>')
@@ -847,6 +916,15 @@ function selectionVersion() {
   }
 }
 
+const retries=new Map()
+function requestStatus(item){
+  const id=item.request_id
+  const op=activeCandidateFull?.edit_log?.find(e=>e.request_id===id)
+  const c=item.selection_context
+  const stale=c?.candidate_id!==viewed?.candidateId||c?.draft_digest!==viewed?.stamp?.expected_draft_digest
+  const msg=op?tr('已应用','Applied')+' '+op.op_id:stale?tr('草稿已变化，请重新核对选区','Draft changed. Check selection'):tr('待宿主处理','Pending in agent')
+  return msg+' · '+id
+}
 // Save an annotated request for the host agent.
 $('cmdForm').onsubmit = async e => {
   e.preventDefault()
@@ -863,20 +941,30 @@ $('cmdForm').onsubmit = async e => {
   }
   if (part) ctx.part_id = part.id
   if (hit) {
+    ctx.status=hit.status
     ctx.feature_id = hit.feature_id
     ctx.face_frame = hit.face_frame
     ctx.hit_world_mm = hit.hit_model_mm
+    ctx.hit_display_mm = hit.hit_world_mm
+    ctx.hit_model_mm = hit.hit_model_mm
     ctx.hit_normal = hit.hit_normal
   }
+  if($('go').disabled)return
+  $('go').disabled=true
+  const payload={project_id:currentProjectId,message:text,selection_context:ctx}
+  const key=JSON.stringify(payload)
+  if(!retries.has(key))retries.set(key,crypto.randomUUID())
   $('cmd').blur()
   showTip('正在记录请求…', 3000)
   try {
-    await apiPost('chat', { project_id: currentProjectId, message: text, selection_context: ctx })
+    const receipt=await apiPost('chat',{...payload,request_id:retries.get(key)})
+    retries.delete(key)
+    if(currentProjectId!==payload.project_id)return
     if ($('cmd').value.trim() === text) $('cmd').value = ''
-    showTip('请求和选区已记录。请在宿主 Agent 中继续处理。', 5000)
+    showTip(tr('请求和选区已记录，待宿主处理。','Saved. Ask the agent to process the latest request. ')+receipt.request_id,7000)
   } catch (err) {
-    showTip(`记录失败 ${err.message}`, 4500)
-  }
+    showTip(tr('记录失败，请核对选区后重试 ','Check selection and retry ')+err.message, 4500)
+  } finally { $('go').disabled=!viewed||viewed.readOnly }
 }
 
 // Canvas pointer orbit / zoom / pick
@@ -902,7 +990,7 @@ glc.addEventListener('pointermove', e => {
   }
   if (pointers.size === 1) {
     renderer.cam.yaw -= (cur[0] - prev[0]) * 0.0072
-    renderer.cam.pitch = Math.max(0.01, Math.min(1.52, renderer.cam.pitch + (cur[1] - prev[1]) * 0.0058))
+    renderer.cam.pitch = Math.max(-1.570795, Math.min(1.570795, renderer.cam.pitch + (cur[1] - prev[1]) * 0.0058))
     renderer.render()
   } else if (pointers.size === 2) {
     const pts = [...pointers.values()]

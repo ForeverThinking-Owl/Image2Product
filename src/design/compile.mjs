@@ -71,6 +71,11 @@ function sectionSupport(profile,r,z) {
   return high
 }
 
+export function validBezierPath(path){
+  return Array.isArray(path)&&path.length>=7&&path.length<=64&&path.length%3===1&&
+    path.every(p=>Array.isArray(p)&&p.length===2&&p.every(x=>Number.isFinite(x)&&x>=0&&x<=1))&&
+    path.at(-1).every((x,j)=>x===path[0][j])
+}
 function revolution(sp,factors,size) {
   const fail=msg=>{throw Error('INVALID_REVOLVE '+sp.id+' profile.section_mm '+msg)}
   const {section_mm:points,controls_mm:handles={}}=sp.profile??{}
@@ -178,7 +183,8 @@ function finalizeGenericGraph({
   if (!connections || Array.isArray(connections) || typeof connections!=='object' ||
       Object.entries(connections).some(([id,c])=>!/^[A-Za-z][\w-]{0,58}$/.test(id) || !c || !Array.isArray(c.parts) || !Array.isArray(c.faces)))
     throw Error('INVALID_CONNECTIONS')
-  const job = { parts, connections }
+  const relations=interfaces.filter(i=>['coaxial','contact'].includes(i.kind))
+  const job = { parts, connections, ...(relations.length?{relations}:{}) }
   const built=Object.keys(connections).length?machineAssembly(job).parts:parts
   for(const [id,p] of Object.entries(built)) if(!Object.hasOwn(parts,id)){
     cmfMap[id]={...resolveAnyMaterial(p.material),material_id:p.material}
@@ -361,8 +367,8 @@ export function compileDesign(raw = {}) {
     const factors=vectors.map(v=>Math.hypot(...v))
     const scaledAxes=vectors.map((v,i)=>v.map(x=>x/factors[i]))
     resolveOrientationAxes(null,scaledAxes)
-    const o=rawO.map((x,i)=>r3(x*scale[i]))
-    const s=rawS.map((x,i)=>r3(x*factors[i]))
+    const o=rawO.map((x,i)=>x*scale[i])
+    const s=rawS.map((x,i)=>x*factors[i])
     if (s.some(x=>!Number.isFinite(x)||x<=0)) throw Error('INVALID_SCALED_SIZE '+id)
     let profile
     if(shape==='revolve'){
@@ -375,9 +381,7 @@ export function compileDesign(raw = {}) {
       profile = { type: 'box', corner_radius_mm: radius }
     } else if (shape === 'bezier') {
       const path=sp.profile?.path
-      if (!Array.isArray(path)||path.length<7||path.length>64||path.length%3!==1||
-          !path.every(p=>Array.isArray(p)&&p.length===2&&p.every(x=>Number.isFinite(x)&&x>=0&&x<=1))||
-          !path.at(-1).every((x,j)=>x===path[0][j])) throw new Error('BEZIER_PATH_REQUIRED')
+      if (!validBezierPath(path)) throw new Error('BEZIER_PATH_REQUIRED')
       profile = { type: 'bezier', path }
     } else if (shape === 'cylinder') {
       profile = { type: 'cylinder' }
@@ -470,6 +474,12 @@ export function compileDesign(raw = {}) {
   const { interfaces, tolerances, datums } = p
   if (!Array.isArray(interfaces)||interfaces.some(v=>!Array.isArray(v?.parts)||v.parts.length<2||
       new Set(v.parts).size!==v.parts.length||v.parts.some(id=>!partIds.has(id)))) throw Error('INVALID_INTERFACE_PARTS')
+  for(const item of interfaces){
+    if(!['coaxial','contact'].includes(item.kind))continue
+    if(item.parts.length!==2||item.require_contact!=null&&typeof item.require_contact!=='boolean'||
+      item.tolerance_mm!=null&&(!Number.isFinite(item.tolerance_mm)||item.tolerance_mm<0))
+      throw Error('INVALID_INTERFACE_CONSTRAINT')
+  }
   if (![tolerances,datums].every(Array.isArray)) throw Error('INVALID_DECLARATIONS')
   const graph = finalizeGenericGraph({
     display_name: p.display_name || 'Design',

@@ -355,7 +355,8 @@ export const CAMERA_VIEWS = Object.freeze({
   front: { yaw: 0.0, pitch: 0.02, label: '正视图' },
   right: { yaw: 1.5708, pitch: 0.02, label: '右视图' },
   back: { yaw: Math.PI, pitch: 0.02, label: '后视图' },
-  top: { yaw: 0.0, pitch: 1.54, label: '俯视图' }
+  top: { yaw: 0.0, pitch: 1.570795, label: '俯视图' },
+  bottom: { yaw: 0, pitch: -1.570795, label: '仰视图' }
 })
 
 export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = './assets' }) {
@@ -964,9 +965,9 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
         const wv = (v / depth[1]) * z
         const ww = (w0 / depth[2]) * z
         bestWorld = [
-          +(pts[0][0] * wu + pts[1][0] * wv + pts[2][0] * ww).toFixed(3),
-          +(pts[0][1] * wu + pts[1][1] * wv + pts[2][1] * ww).toFixed(3),
-          +(pts[0][2] * wu + pts[1][2] * wv + pts[2][2] * ww).toFixed(3)
+          (pts[0][0] * wu + pts[1][0] * wv + pts[2][0] * ww),
+          (pts[0][1] * wu + pts[1][1] * wv + pts[2][1] * ww),
+          (pts[0][2] * wu + pts[1][2] * wv + pts[2][2] * ww)
         ]
         const e1 = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]]
         const e2 = [pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]]
@@ -974,16 +975,16 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
         const ny = e1[2] * e2[0] - e1[0] * e2[2]
         const nz = e1[0] * e2[1] - e1[1] * e2[0]
         const nl = Math.hypot(nx, ny, nz) || 1
-        bestNormal = [+(nx / nl).toFixed(4), +(ny / nl).toFixed(4), +(nz / nl).toFixed(4)]
+        bestNormal = [(nx / nl), (ny / nl), (nz / nl)]
       }
     }
     if (bestPart < 0 || !partList[bestPart]) return null
     const part = partList[bestPart]
     const off = currentOffsets[bestPart] || [0, 0, 0]
     const hitModel = [
-      +(bestWorld[0] - off[0]).toFixed(3),
-      +(bestWorld[1] - off[1]).toFixed(3),
-      +(bestWorld[2] - off[2]).toFixed(3)
+      (bestWorld[0] - off[0]),
+      (bestWorld[1] - off[1]),
+      (bestWorld[2] - off[2])
     ]
 
     // Resolve hit point against real construction-graph features (holes, etc.)
@@ -998,16 +999,24 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       ]
       const lx = rel[0] * frame.u_x[0] + rel[1] * frame.u_x[1] + rel[2] * frame.u_x[2]
       const ly = rel[0] * frame.u_y[0] + rel[1] * frame.u_y[1] + rel[2] * frame.u_y[2]
-      const scored = partFeats
-        .map(ft => ({
-          feature: ft,
-          dist_mm: Math.hypot(lx - ft.local_xy_mm[0], ly - ft.local_xy_mm[1]),
-          radius_tol_mm: ft.diameter_mm * 0.95 + 2.5
-        }))
-        .filter(s => s.dist_mm <= s.radius_tol_mm)
-        .sort((a, b) => a.dist_mm - b.dist_mm)
-
-      if (scored.length >= 2 && Math.abs(scored[0].dist_mm - scored[1].dist_mm) < 0.5) {
+      const along=v=>v.reduce((sum,x,i)=>sum+x*frame.u_n[i],0)
+      const normal=along(bestNormal)
+      const scored=[]
+      for(const feature of partFeats){
+        const radius=feature.diameter_mm/2
+        const dist_mm=Math.hypot(lx-feature.local_xy_mm[0],ly-feature.local_xy_mm[1])
+        const sign=feature.face==='A'?1:-1
+        const depth=sign*along(feature.world_entry_mm.map((x,i)=>x-hitModel[i]))
+        const end=feature.through?featuresByPart[part.id].size_mm[2]:feature.depth_mm
+        const eps=Math.min(radius*.1,Math.max(.002,radius*.002))
+        if(depth < -eps||depth>end+eps)continue
+        const cap=!feature.through&&Math.abs(depth-end)<=eps&&sign*normal>.99
+        const rim=Math.abs(depth)<=eps||feature.through&&Math.abs(depth-end)<=eps
+        const wall=Math.abs(normal)<.01&&dist_mm<=radius+eps&&dist_mm>=radius-Math.max(eps,Math.min(radius*.1,.08))
+        if(cap&&dist_mm<=radius+eps||wall||rim&&Math.abs(dist_mm-radius)<=eps)
+          scored.push({feature,dist_mm})
+      }
+      if (scored.length >= 2) {
         featureResolution = { status: 'AMBIGUOUS', feature: null, candidates: scored.map(s => s.feature) }
       } else if (scored.length >= 1) {
         featureResolution = { status: 'RESOLVED', feature: scored[0].feature, candidates: [scored[0].feature] }
@@ -1062,7 +1071,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
 
   function updateCmfOnly(cmfByPart = {}) {
     for (const p of partList) {
-      if (cmfByPart[p.id]) p.cmf = { ...p.cmf, ...cmfByPart[p.id] }
+      if (cmfByPart[p.id]) p.cmf = { ...cmfByPart[p.id] }
     }
     render()
   }

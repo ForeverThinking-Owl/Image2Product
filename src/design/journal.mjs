@@ -13,13 +13,26 @@ import {measuredBounds} from '../engineering/part-cache.mjs'
 import {artifacts,hash,glb} from '../engineering/cad.mjs'
 
 // No local paths, attachments, transcripts or credentials in nested open records.
+import {validBezierPath} from './compile.mjs'
+export function markStale(records){
+  const byId=new Map(records.map(r=>[r.id,r]))
+  function stale(r,stack=new Set()){
+    if(r.stale!==undefined)return r.stale
+    if(stack.has(r.id))return true
+    stack.add(r.id)
+    const result=r.dependencies.some(ref=>ref.type==='slot'&&(!byId.has(ref.digest)||stale(byId.get(ref.digest),stack)))
+    stack.delete(r.id)
+    return r.stale=result
+  }
+  for(const r of records)stale(r)
+  return records
+}
 export function clean(v,keys=[]){
   if(typeof v==='string')return !/^(?:data:|file:|[a-z]:[\\/]|\/|~\/|\\\\)/i.test(v)&&v.length<=8192
   if(!v||typeof v!=='object')return true
   return Object.entries(v).every(([k,item])=>{
     if(keys.length===5&&keys[0]==='rebuild'&&['inputs','changes'].includes(keys[1])&&keys[2]==='parts'&&keys[4]==='profile'&&k==='path'){
-      return Array.isArray(item)&&item.length>=7&&item.length<=49&&item.length%3===1&&
-        item.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&n>=0&&n<=1))
+      return validBezierPath(item)
     }
     return !/(?:^|_)(?:image_path|path|file|files|base64|attachment|messages|conversation|history|password|token|secret|api_key)(?:_|$)/i.test(k)&&clean(item,[...keys,k])
   })
@@ -112,6 +125,9 @@ export async function mutateLocked(root,head,a,signal,{preview=false,previewHash
   // Capture under the same project lock as derive and publish. Bind preview to
   // manufacturing metadata as well as geometry, even for color-only edits.
   const delivery=await captureDelivery(head,data,rows[0],hash(files['outputs/assembly.step']))
+  const oldCmf=rows[0]?JSON.parse(await bytesAt(rows[0],'design/delivery.json')).cmf:{}
+  diff.appearance=Object.entries(delivery.cmf).filter(([id,v])=>oldCmf[id]&&digest(oldCmf[id])!==digest(v))
+    .map(([id,after])=>({id,before:oldCmf[id],after}))
   files['design/delivery.json']=encode(delivery)
   const pin=digest({request:a,data,delivery})
   if(preview)return {ok:data.status!=='FAIL',error:data.status==='FAIL'?'GEOMETRY_FAILED':undefined,preview_sha256:pin,
@@ -177,16 +193,7 @@ export async function evidence(root,a,signal){
     const name=join(dir,a.slot+'.json')
     const records=await list()
     for(const {id,...body} of records)check(body.revision_sha256===item.pin&&digest(body)===id,'INVALID_EVIDENCE')
-    const byId=new Map(records.map(r=>[r.id,r]))
-    function stale(r,stack=new Set()){
-      if(r.stale!==undefined)return r.stale
-      if(stack.has(r.id))return true
-      stack.add(r.id)
-      const result=r.dependencies.some(ref=>ref.type==='slot'&&(!byId.has(ref.digest)||stale(byId.get(ref.digest),stack)))
-      stack.delete(r.id)
-      return r.stale=result
-    }
-    for(const r of records)stale(r)
+    markStale(records)
     if(a.action==='list')return {ok:true,records}
     check(!records.some(r=>r.slot!==a.slot&&r.slot.toLowerCase()===a.slot.toLowerCase()),'SLOT_CONFLICT')
     const previous=records.find(r=>r.slot===a.slot)

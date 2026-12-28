@@ -99,11 +99,11 @@ function threeMF(parts,cmf,pin){
   }
   const model=`<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Title">${pin}</metadata><resources><basematerials id="1">${base.join('')}</basematerials>${objects.join('')}</resources><build>${build.join('')}</build></model>`
   const data=zip({'[Content_Types].xml':Buffer.from(types),'_rels/.rels':Buffer.from(rels),'3D/3dmodel.model':Buffer.from(model)})
-  verify3mf(data,parts,pin)
+  verify3mf(data,parts,pin,cmf)
   return data
 }
 // Strict reader for our generated Core 1.3.0 subset. Never unpacks external paths.
-export function verify3mf(data,parts,pin){
+export function verify3mf(data,parts,pin,cmf){
   const fail='INVALID_3MF',end=data.length-22
   check(end>=0&&data.readUInt32LE(end)===0x06054b50&&data.readUInt16LE(end+10)===3,fail)
   let offset=data.readUInt32LE(end+16)
@@ -122,9 +122,16 @@ export function verify3mf(data,parts,pin){
   const items=[...model.matchAll(/<item objectid="(\d+)"\/>/g)]
   const objects=[...model.matchAll(/<object id="(\d+)" name="([^"]+)" type="model" pid="1" pindex="(\d+)"><mesh><vertices>(.*?)<\/vertices><triangles>(.*?)<\/triangles><\/mesh><\/object>/g)]
   check(parts.length===items.length&&objects.length===items.length,fail)
+  const bases=parts.map(({id})=>{
+    const m=cmf?.[id]
+    check(m?.material_id&&m.color_hex,'INVALID_3MF_MATERIAL '+id)
+    return '<base name="'+xml(m.material_id)+'" displaycolor="'+m.color_hex+'"/>'
+  })
+  const resources='<basematerials id="1">'+bases.join('')+'</basematerials>'+objects.map(o=>o[0]).join('')
+  check(model.endsWith('<metadata name="Title">'+pin+'</metadata><resources>'+resources+'</resources><build>'+items.map(t=>t[0]).join('')+'</build></model>'),'INVALID_3MF_RESOURCES')
   objects.forEach(([,oid,id,k,v,t],i)=>{
     const p=parts[i]
-    check(oid===items[i][1]&&+oid===i+2&&id===p.id&&+k===i,fail)
+    check(oid===items[i][1]&&+oid===i+2&&id===xml(p.id)&&+k===i,fail)
     for(const [raw,re,expected] of [[v,/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"\/>/g,p.vertices],[t,/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"\/>/g,p.faces]]){
       let j=0,n=0
       for(const m of raw.matchAll(re)){
@@ -149,18 +156,20 @@ export async function frozen(item){
 export function machine(src,kind){
   const {report,ids,tri,cmf,item,glb,step}=src
   if(kind==='step')return {files:{'assembly.step':step},unit:'mm',readback:report.members,static_pairs:report.static_pairs}
-  const doc=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)))
   const parts=ids.map(id=>{
     const ref=report.members.find(r=>r.id===id)
     return {id,ref,...inspect(tri[id],ref)}
   })
   const readback=parts.map(p=>p.measurement)
   if(kind==='glb'){
+    const doc=JSON.parse(glb.toString('utf8',20,20+glb.readUInt32LE(12)))
+    check(doc.nodes.length===ids.length&&doc.materials?.length===ids.length,'INCOMPLETE_PART_MAPPING')
     for(const node of doc.nodes){
+      check(doc.meshes[node.mesh].primitives.length===1&&Object.hasOwn(cmf,node.name),'INCOMPLETE_PART_MAPPING')
       const idx=doc.meshes[node.mesh].primitives[0].material
-      if(doc.materials)check(JSON.stringify(doc.materials[idx])===JSON.stringify(pbr(cmf[node.name])),'MATERIAL_MISMATCH')
+      check(JSON.stringify(doc.materials[idx])===JSON.stringify(pbr(cmf[node.name])),'MATERIAL_MISMATCH '+node.name)
     }
-    return {files:{'model.glb':glb},unit:'m',axis:'X,Z,-Y',material:doc.materials?'sRGB to linear PBR, opaque':'absent in historical GLB',readback}
+    return {files:{'model.glb':glb},unit:'m',axis:'X,Z,-Y',material:'sRGB to linear PBR, opaque',readback}
   }
   if(kind==='3mf')return {files:{'assembly.3mf':threeMF(parts,cmf,item.pin)},unit:'mm',core:'1.3.0',readback}
   check(kind==='stl','UNKNOWN_FORMAT')

@@ -10,6 +10,7 @@ const drilled={...P,holes:[{face:'A',x:20,y:20,diameter:6,depth:10,through:false
 const test=await inspectSolids({parts:{P:drilled},sections:[{part:'P',origin:[0,0,10],normal:[0,0,1]}]})
 assert.equal(test.sections[0].edges,5)
 assert.ok(Math.abs(test.report[0].common_mm3-(144000-90*Math.PI))<1e-6)
+assert.throws(()=>inspectSolids({parts:{P:drilled},readback:new Uint8Array(2**20)}),/INVALID_SOLID_JOB/)
 const moved=structuredClone(drilled)
 moved.holes[0].x=21
 await assert.rejects(inspectSolids({parts:{P:moved},readback:test.step}),/STEP_MISMATCH/)

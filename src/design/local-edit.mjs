@@ -27,6 +27,28 @@ export function computeDraftDigest(candidate) {
     .slice(0, 16)
 }
 
+// Store a sparse write set. Absence differs from an explicit null.
+export function fieldWrites(before,after,path=[]){
+  if(canonicalStringify(before)===canonicalStringify(after))return []
+  const record=x=>x===undefined||x!==null&&typeof x==='object'&&!Array.isArray(x)
+  if(record(before)&&record(after)){
+    const keys=new Set([...Object.keys(before??{}),...Object.keys(after??{})])
+    if(keys.size)return [...keys].flatMap(k=>fieldWrites(before?.[k],after?.[k],[...path,k]))
+  }
+  const cell=value=>value===undefined?{present:false}:{present:true,value:structuredClone(value)}
+  return [{path,before:cell(before),after:cell(after)}]
+}
+export function editFields(c){
+  return {parameters:c.parameters,part_manufacturing_overrides:c.part_manufacturing_overrides??{}}
+}
+export function recordFields(c,before,op,request_id){
+  const writes=fieldWrites(before,editFields(c))
+  if(!writes.length)return false
+  ;(c.edit_log??=[]).push({op,op_id:op+'-'+request_id,request_id,seq:(c.draft_seq??0)+1,
+    base_digest:c.draft_digest,writes,actor:'agent',applied_at:new Date().toISOString(),undone:false})
+  return true
+}
+
 export function advanceDraft(candidate) {
   candidate.draft_seq=(candidate.draft_seq??0)+1
   candidate.draft_digest=computeDraftDigest(candidate)
@@ -71,9 +93,9 @@ export function extractPartFeatures(partSpec, compiledPart = null, compact=false
   const holes = src.holes ?? partSpec?.holes ?? []
 
   const localToWorld = (lx, ly, lz) => [
-    r3(origin[0] + axes[0][0] * lx + axes[1][0] * ly + axes[2][0] * lz),
-    r3(origin[1] + axes[0][1] * lx + axes[1][1] * ly + axes[2][1] * lz),
-    r3(origin[2] + axes[0][2] * lx + axes[1][2] * ly + axes[2][2] * lz)
+    origin[0] + axes[0][0] * lx + axes[1][0] * ly + axes[2][0] * lz,
+    origin[1] + axes[0][1] * lx + axes[1][1] * ly + axes[2][1] * lz,
+    origin[2] + axes[0][2] * lx + axes[1][2] * ly + axes[2][2] * lz
   ]
 
   const features = []
@@ -104,9 +126,9 @@ export function extractPartFeatures(partSpec, compiledPart = null, compact=false
       kind: 'hole',
       hole_index: idx,
       face,
-      local_xy_mm: [r3(x), r3(y)],
-      diameter_mm: r3(d),
-      depth_mm: r3(depth),
+      local_xy_mm: [x, y],
+      diameter_mm: d,
+      depth_mm: depth,
       through,
       world_center_mm: localToWorld(x, y, zMid),
       world_entry_mm: localToWorld(x, y, zEntry),
@@ -148,13 +170,13 @@ export function extractPartFeatures(partSpec, compiledPart = null, compact=false
   return features
 }
 
-export function extractAllFeaturesByPart(candidate, compiledGraph = null, partIds=null) {
+export function extractAllFeaturesByPart(candidate, compiledGraph = null, partIds=null, compact=Boolean(partIds)) {
   const compiled = compiledGraph ?? (candidate ? compileDesign(candidate.parameters) : null)
   if (!compiled) return {}
   const out = {}
   for (const part of compiled.parts_manifest ?? []) {
     if(partIds&&!partIds.has(part.id))continue
-    const feats = extractPartFeatures(part, null, Boolean(partIds))
+    const feats = extractPartFeatures(part, null, compact)
     const axes = resolveAxesForPart(part)
     out[part.id] = {
       part_id: part.id,
@@ -426,6 +448,7 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
 
   const op = operation?.op
   const opId = operation?.op_id ?? `op-${curSeq + 1}-${randomUUID().slice(0, 6)}`
+  if(cand.edit_log.some(e=>e.op_id===opId))return {ok:false,error:'OPERATION_ID_CONFLICT'}
   const compiledBefore = compileDesign(cand.parameters)
 
   const checkPinnedGuards = graph => validatePins(cand, graph)
@@ -583,29 +606,15 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     const deltaRgb = colorRgbDelta(prevColor, nextColor)
     if (operation.require_distinct && deltaRgb===0) return {ok:false,error:'NO_OP_APPEARANCE_CHANGE'}
     if(samePhysical&&deltaRgb===0&&previous.finish===nextFinish)return {ok:true,unchanged:true}
-    const beforeSlice = {
-      target_part_id: targetPartId,
-      previous_override: structuredClone(cand.part_manufacturing_overrides[targetPartId]),
-      patch_material: cand.parameters.part_patches?.[targetPartId]?.material_id,
-      part_patch_cmf: targetPartId ? structuredClone(cand.parameters?.part_patches?.[targetPartId]?.cmf ?? null) : null
-    }
-
-    {
-      cand.parameters.part_patches = cand.parameters.part_patches ?? {}
-      const pp = cand.parameters.part_patches[targetPartId] ?? {}
-      cand.parameters.part_patches[targetPartId] = {
-        ...pp,
-        material_id: mat.id,
-        cmf: { ...pp.cmf, color_hex: nextColor, finish: nextFinish,
-          ...(!samePhysical?{roughness:mat.roughness,metalness:mat.metalness}:{}) }
-      }
-      cand.part_manufacturing_overrides[targetPartId] = {
-        ...(cand.part_manufacturing_overrides[targetPartId] ?? {}),
-        material_id: mat.id,
-        color_hex: nextColor,
-        finish: nextFinish
-      }
-    }
+    const before=structuredClone(editFields(cand))
+    const patch=(cand.parameters.part_patches??={})[targetPartId]??={}
+    const changes={}
+    if(!samePhysical||deltaRgb)changes.color_hex=nextColor
+    if(!samePhysical||previous.finish!==nextFinish)changes.finish=nextFinish
+    if(!samePhysical)patch.material_id=mat.id
+    patch.cmf={...patch.cmf,...changes,...(!samePhysical?{roughness:mat.roughness,metalness:mat.metalness}:{})}
+    cand.part_manufacturing_overrides[targetPartId]={
+      ...cand.part_manufacturing_overrides[targetPartId],...(!samePhysical?{material_id:mat.id}:{}),...changes}
     const compiledAfter = compileDesign(cand.parameters)
     cand.compiled_summary = compiledAfter.summary
     if (!samePhysical) cand.checks_stale = true
@@ -617,9 +626,9 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       op: 'set_appearance',
       target: { part_id: targetPartId },
       actor,
-      before_slice: beforeSlice,
-      after_slice: { material_id: mat.id, color_hex: nextColor, finish: nextFinish,
-        override: structuredClone(cand.part_manufacturing_overrides[targetPartId]) },
+      writes:fieldWrites(before,editFields(cand)),base_digest:curDigest,
+      before_slice:{target_part_id:targetPartId,color_hex:prevColor},
+      after_slice:{color_hex:nextColor,finish:nextFinish,material_id:mat.id},
       summary: `Changed ${targetPartId} appearance ${prevColor ?? 'default'} -> ${nextColor} (${mat.id}, deltaRGB=${r3(deltaRgb)})`,
       applied_at: new Date().toISOString(),
       undone: false
@@ -690,23 +699,33 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       rebuildRequired = true
       cand.checks_stale = true
     } else if (targetEntry.op === 'set_appearance') {
-      const b = targetEntry.before_slice
-      const id=b.target_part_id
-      const later=cand.edit_log.some(e=>e.seq>targetEntry.seq && !e.undone && e.op==='set_appearance' && e.target?.part_id===id)
+      const id=targetEntry.target.part_id
       const current=compiledBefore.cmf_by_part[id]
-      if (later || !current || !targetEntry.after_slice.override ||
-          canonicalStringify(cand.part_manufacturing_overrides[id]??null)!==canonicalStringify(targetEntry.after_slice.override) ||
-          current.color_hex!==targetEntry.after_slice.color_hex || current.material_id!==targetEntry.after_slice.material_id)
-        return {ok:false,error:'UNDO_APPEARANCE_CONFLICT'}
-      const patch=cand.parameters.part_patches[id]
-      if (!patch) return {ok:false,error:'UNDO_APPEARANCE_CONFLICT'}
-      if (b.part_patch_cmf==null) delete patch.cmf
-      else patch.cmf=b.part_patch_cmf
-      if (b.patch_material==null) delete patch.material_id
-      else patch.material_id=b.patch_material
-      if (b.previous_override) cand.part_manufacturing_overrides[id]=b.previous_override
-      else delete cand.part_manufacturing_overrides[id]
-      rebuildRequired=compileDesign(cand.parameters).cmf_by_part[id].material_id!==current.material_id
+      const conflict=path=>({ok:false,error:'UNDO_APPEARANCE_CONFLICT',path})
+      if(!current||!targetEntry.writes?.length)return conflict([id])
+      const later=cand.edit_log.filter(e=>!e.undone&&e.seq>targetEntry.seq)
+      for(const e of later)for(const {path} of e.writes??[]){
+        if(path[0]==='part_manufacturing_overrides'&&[id,'__DEFAULT__'].includes(path[1])&&
+          !['color_hex','finish','roughness','metalness'].includes(path[2]))return conflict(path)
+        if(path[1]==='part_patches'&&path[2]===id&&['_remove','material_id'].includes(path[3]))return conflict(path)
+      }
+      for(const {path,after} of targetEntry.writes){
+        const value=path.reduce((v,k)=>v?.[k],cand)
+        if(canonicalStringify(value)!==canonicalStringify(after.value)||
+          later.some(e=>e.writes?.some(w=>w.path.every((k,i)=>i>=path.length||k===path[i]))))return conflict(path)
+      }
+      for(const {path,before} of targetEntry.writes){
+        const parents=[cand]
+        for(const k of path.slice(0,-1))parents.push(parents.at(-1)[k])
+        if(before.present)parents.at(-1)[path.at(-1)]=before.value
+        else{
+          delete parents.at(-1)[path.at(-1)]
+          for(let i=parents.length-1;i>1&&!Object.keys(parents[i]).length;i--)delete parents[i-1][path[i-1]]
+        }
+      }
+      const restored=compileDesign(cand.parameters).cmf_by_part[id]
+      if(restored.color_hex!==targetEntry.before_slice.color_hex)return conflict([id,'color_hex'])
+      rebuildRequired=restored.material_id!==current.material_id
     } else {
       return { ok: false, error: `UNSUPPORTED_SELECTIVE_UNDO_OP ${targetEntry.op}` }
     }
@@ -736,6 +755,7 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       op: 'selective_undo',
       op_id: opId,
       candidate: cand,
+      appearance_only: targetEntry.op==='set_appearance'&&!rebuildRequired,
       undone_op: { op_id: targetEntry.op_id, op: targetEntry.op, summary: targetEntry.summary },
       preserved_subsequent_ops: preservedOps,
       rebuild_required: rebuildRequired,

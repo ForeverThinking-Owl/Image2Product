@@ -128,9 +128,13 @@ try{
   await assert.rejects(call('update_parameter',{changes:{depth_scale:2}}),/PINNED/)
   const current=await state()
   const ctx={candidate_id,draft_digest:current.active_candidate.draft_digest,draft_seq:current.active_candidate.draft_seq,revision_sha256:current.current_revision.revision_sha256,
-    part_id:part.id,feature_id:'VENT_042'}
+    part_id:part.id,feature_id:'VENT_042',status:'RESOLVED'}
   const chat=await post('chat',{message:'移动这个孔',selection_context:ctx})
   assert.ok(chat.ok,JSON.stringify(chat))
+  const retry={request_id:chat.request_id,message:'移动这个孔',selection_context:ctx}
+  assert.deepEqual(await post('chat',retry),chat)
+  assert.equal((await post('chat',{...retry,message:'changed'})).error,'REQUEST_ID_CONFLICT')
+  assert.equal((await state()).workspace_messages.filter(m=>m.request_id===chat.request_id).length,1)
   assert.equal((await state()).workspace_messages.at(-1).selection_context.feature_id,'VENT_042')
   assert.equal((await post('chat',{message:'stale',selection_context:{...ctx,draft_seq:-1}})).ok,false)
   for(const bad of [{part_id:'missing'},{feature_id:'missing'},{draft_digest:'missing'},{revision:99},{status:'AMBIGUOUS'}])

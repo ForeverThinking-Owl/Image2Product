@@ -13,7 +13,12 @@ export function previewSolids(parts) {
 
 function runWorker(input,preview,{signal,timeout=60000}={}) {
   signal?.throwIfAborted()
-  if(!Number.isInteger(timeout)||timeout<1||timeout>120000||Buffer.byteLength(JSON.stringify(input))>2**20)
+  // Worker threads clone STEP bytes directly. A JSON array of decimal
+  // digits would count the same bytes several times against the job budget.
+  const {readback,...definition}=input
+  if(!Number.isInteger(timeout)||timeout<1||timeout>120000||
+     (readback!=null&&!(readback instanceof Uint8Array))||
+     Buffer.byteLength(JSON.stringify(definition))+(readback?.byteLength??0)>2**20)
     throw Error('INVALID_SOLID_JOB')
   const worker=new Worker(new URL('./solid-worker.mjs',import.meta.url),{
     workerData:{input,preview},resourceLimits:{maxOldGenerationSizeMb:256},execArgv:[],env:{}

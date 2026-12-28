@@ -13,8 +13,22 @@ function polycurve(points,controls={}){
   }
   return out
 }
+// Row keys include the part because hole IDs are local.
+const field=value=>String(value).replace(/[|%\[\]\s]/gu,c=>encodeURIComponent(c))
+export const boreRow=(part,h)=>'BORE['+[part,h.id,h.face,h.x,h.y,h.diameter,h.through?'THRU':'BLIND',h.depth].map(field).join('|')+']'
+
+function pattern(points){
+  const axis=key=>[...new Set(points.map(p=>p[key]))].sort((a,b)=>a-b)
+  const xs=axis('x'),ys=axis('y')
+  const regular=a=>a.every((v,i)=>!i||Math.abs(v-a[0]-i*(a[1]-a[0]))<1e-8)
+  if(xs.length*ys.length!==points.length||!regular(xs)||!regular(ys)||
+    new Set(points.map(p=>p.x+','+p.y)).size!==points.length)return 'Individual positions'
+  const step=a=>a.length>1?num(a[1]-a[0]):'-'
+  return 'First XY '+xs[0]+', '+ys[0]+'    Columns x rows '+xs.length+' x '+ys.length+'    Pitch XY '+step(xs)+', '+step(ys)
+}
+
 export async function sheets({pdfDoc,white,headers,font,fontBold,accent,dark,muted,drawSafeText,modelSnap,activeCand,report,revNum,project_id}){
-  const tokens=[],parts=Object.values(modelSnap.parts)
+  const probes=[],tokens=[],parts=Object.values(modelSnap.parts)
   let page
   const line=(x,y,u,v,color=dark,thickness=.8)=>page.drawLine({start:{x,y},end:{x:u,y:v},color,thickness})
   const text=(s,x,y,size=9,color=dark,max=804-x,bold=false)=>{
@@ -86,7 +100,7 @@ export async function sheets({pdfDoc,white,headers,font,fontBold,accent,dark,mut
     }
     function box(x,y,a,b){page.drawRectangle({x,y,width:a,height:b,borderWidth:.9,borderColor:dark})}
     const turn=q.type==='revolve',s=Math.min(320/w,163/d),x=67,y=264
-    text('XY   /   +Z view   /   projected reference',36,443,9,muted)
+    text('XY   /   +Z view   /   reference; dashed = blind from back',36,443,9,muted)
     const map=([a,b])=>[x+s*a,y+s*b]
     if(turn||q.type==='cylinder')page.drawCircle({x:x+w*s/2,y:y+d*s/2,size:w*s/2,borderWidth:.9,borderColor:dark})
     else if(q.points_mm)path([...q.points_mm,q.points_mm[0]],map)
@@ -101,7 +115,7 @@ export async function sheets({pdfDoc,white,headers,font,fontBold,accent,dark,mut
     }else box(x,y,w*s,d*s)
     for(const hole of holes){
       const [cx,cy]=map([hole.x,hole.y])
-      page.drawCircle({x:cx,y:cy,size:hole.diameter*s/2,borderWidth:.8,borderColor:accent})
+      page.drawCircle({x:cx,y:cy,size:hole.diameter*s/2,borderWidth:.8,borderColor:accent,...(!hole.through&&hole.face==='B'?{borderDashArray:[2,2]}:{})})
       line(cx-3,cy,cx+3,cy,accent);line(cx,cy-3,cx,cy+3,accent)
     }
     dimension(x,y-15,x+w*s,y-15,w)
@@ -136,15 +150,43 @@ export async function sheets({pdfDoc,white,headers,font,fontBold,accent,dark,mut
       details.slice(j,j+26).forEach((row,k)=>text(row,36,451-k*15))
       text('Confirm wall and base requirements against the axial contour where applicable. Inspection record __________________',36,48,9,accent)
     }
+    const groups=new Map()
     for(const hole of holes){
-      start('P'+(i+1)+'   /   Bore location and section')
+      const {x,y,id,...attributes}=hole
+      const group=JSON.stringify(Object.entries(attributes).sort(([a],[b])=>a.localeCompare(b)))
+      if(!groups.has(group))groups.set(group,[])
+      groups.get(group).push(hole)
+    }
+    for(const [index,rows] of [...groups.values()].entries()){
+      const group='P'+(i+1)+' / G'+(index+1)+' / '+rows.length+' bores'
+      for(let offset=0;offset<rows.length;offset+=24){
+        start(group+'   /   Coordinate schedule')
+        text(key+'    /    '+pattern(rows)+'    /    local mm',36,486,11,accent)
+        const cols=[70,230,405,455,520,585,655,727,806]
+        const names=['Part','Hole ID','Face','X','Y','Diameter','Type','Depth']
+        names.forEach((name,j)=>text(name,cols[j],462,10,muted))
+        line(36,456,806,456,accent)
+        for(const [k,row] of rows.slice(offset,offset+24).entries()){
+          const y=441-16*k
+          text(offset+k+1,36,y,9,muted)
+          const fields=boreRow(id,row).slice(5,-1).split('|')
+          for(const [j,value] of fields.entries()){
+            const cell=(j===0?'BORE[':'|')+value+(j===fields.length-1?']':'')
+            await drawSafeText(page,cell,{x:cols[j],y,size:9,maxWidthPt:cols[j+1]-cols[j]-4})
+          }
+          if(k%4===3)line(36,y-4,806,y-4,muted,.25)
+        }
+        text('Local O. A = +Z, B = -Z. Confirm size, position and depth tolerances. Results ___________  Inspector ___________',36,45,9,muted)
+      }
+      const hole=rows[0]
+      start(group+'   /   Representative section')
       const {x:a,y:b,diameter:D,depth:L,face,through}=hole
       const token='X'+a+' Y'+b+' DIA'+D+' DEPTH'+L+' '+(through?'THRU':'BLIND')+' '+face
       tokens.push(token)
-      text(key+'     /     '+hole.id,36,486,12,dark,755,true)
+      await drawSafeText(page,key+' / '+hole.id,{x:36,y:486,size:12,useBold:true,maxWidthPt:755})
       text(token,36,457,13,accent,755,true)
       const scale=Math.min(290/w,232/d),u=74,v=145,c=u+scale*a,e=v+scale*b
-      text('XY plan   /   local datum O',48,416,10,muted)
+      text('XY envelope only   /   local datum O; see part contour',48,416,10,muted)
       box(u,v,scale*w,scale*d)
       page.drawCircle({x:c,y:e,size:scale*D/2,borderColor:accent,borderWidth:1})
       line(u-15,e,u+w*scale+14,e,muted,.5)
@@ -161,11 +203,12 @@ export async function sheets({pdfDoc,white,headers,font,fontBold,accent,dark,mut
         page.drawRectangle({x:left-1,y:Math.min(exit,face==='A'?153:153+g*h),width:right-left+2,height:(h-L)*g,color:white})
         for(const t of [exit,face==='A'?153:153+g*h])line(left-1,t,right+1,t)
       }
+      if(!through)probes.push({page:headers.length,x:604,top:153+g*h,bottom:153,entry:face,diameter:g*D})
       dimension(left,368,right,368,'D'+D)
       line(right,exit,743,exit,accent,.45)
       dimension(743,entry,743,exit,'L'+L)
       text('Check with pin gauge, depth gauge and coordinate measurement.  Tolerance per declared scope only.  Actual _____________',36,70,9)
     }
   }
-  return tokens
+  return {tokens,probes}
 }

@@ -58,15 +58,43 @@ export function faceSpan(data,spec,targets){
   const {from,to}=spec
   check(axis>=0&&from?.face==='max'&&to?.face==='min'&&from.mesh!==to.mesh&&
     same(targets,[from.mesh,to.mesh]),'INVALID_FACE_PAIR')
-  const limits=[from.mesh,to.mesh].map(id=>{
-    const p=data.parts[id]
-    check(p?.profile?.type==='box'&&p.axes?.every(row=>row.every(x=>[-1,0,1].includes(x))),'PLANAR_STOCK_REQUIRED')
-    return data.measurements[id].bounds_mm
+  // STEP bounds constrain the projection. Prove one constant local stock
+  // height across it before using a value, including raised and cut faces.
+  const ids=[from.mesh,to.mesh]
+  const [a,b]=ids.map(id=>data.measurements[id].bounds_mm)
+  const plane=[0,1,2].filter(i=>i!==axis)
+  const area=plane.map(i=>[Math.max(a[i],b[i]),Math.min(a[i+3],b[i+3])])
+  check(area.every(([lo,hi])=>hi-lo>1e-6),'FACES_DO_NOT_OVERLAP')
+  const [high,low]=ids.map((id,index)=>{
+    const p=data.parts[id],sign=index?-1:1
+    check(p?.profile?.type==='box'&&!p.profile.corner_radius_mm&&!p.holes?.length&&!p.drills?.length&&
+      p.axes?.every(row=>row.every(x=>[-1,0,1].includes(x))),'PLANAR_STOCK_REQUIRED')
+    const k=p.axes.findIndex(u=>u[axis])
+    check(k>=0,'PLANAR_STOCK_REQUIRED')
+    const positive=p.axes[k][axis]===sign
+    const base=p.origin_mm[axis]+(positive?sign*p.size_mm[k]:0)
+    let height=0,found=false
+    for(const op of p.machining??[]){
+      check(k===2,'UNVERIFIED_SIDE_PROFILE')
+      if(op.face!==(positive?'z_max':'z_min'))continue
+      const extents=plane.map(i=>{
+        const j=p.axes.findIndex(u=>u[i])
+        const x=p.origin_mm[i]+op.center_mm[j]*p.axes[j][i]
+        const r=(op.size_mm?.[j]??op.diameter_mm)/2
+        return [x-r,x+r]
+      })
+      if(area.some(([l,h],j)=>h<=extents[j][0]||l>=extents[j][1]))continue
+      check(!found&&['tenon','mortise','slot'].includes(op.kind)&&
+        area.every(([l,h],j)=>l>=extents[j][0]&&h<=extents[j][1]),'NON_UNIFORM_FACE_SPAN')
+      found=true
+      height=(op.kind==='tenon'?1:-1)*op.depth_mm
+    }
+    const position=base+sign*height
+    const bounds=data.measurements[id].bounds_mm
+    check(position>=bounds[axis]-1e-6&&position<=bounds[axis+3]+1e-6,'FACE_OUTSIDE_STEP')
+    return position
   })
-  const [a,b]=limits
-  for(const i of [0,1,2])if(i!==axis)
-    check(Math.min(a[i+3],b[i+3])-Math.max(a[i],b[i])>1e-6,'FACES_DO_NOT_OVERLAP')
-  const distance=b[axis]-a[axis+3]
+  const distance=low-high
   check(distance>1e-6,'NO_POSITIVE_FACE_SPAN')
   return distance
 }

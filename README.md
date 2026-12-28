@@ -141,10 +141,13 @@ These three views show a separate example built from dimensions, with 12 solids 
 | 格式 / Format | 用途 | Use |
 | --- | --- | --- |
 | **STEP** | 在工程软件中继续处理实体几何。 | Continue working with the solids in engineering software. |
+| **二进制 STL** | 每个零件单独输出，按毫米导入。 | Import each binary mesh in millimetres. |
+| **3MF** | 评审装配位置及基础材料与颜色。 | Review assembly placement, base materials and colours. |
 | **GLB** | 分享三维形体。外观以工作区为准。 | Share the 3D shape. Check the workspace for the intended appearance. |
 | **PDF** | 查看图纸和零件清单，需可选文档组件。 | Review drawings and a parts list. Requires the optional document components. |
 
-**From Image to Product** · 从一张图片、一个创意，到真正可以生产的产品。
+使用 `export_pdf_package` 指定已确认的 `export_revision_sha256` 和 `formats:["all"]`。核对清单中的逐件读回和缺项。缺少 PDF 组件时，可分别取得已验证的其余文件。<br>
+Use a confirmed revision digest for all formats. Check each file in the manifest. Missing PDF dependencies leave verified machine files available.
 
 当前版本聚焦可编辑原型。投产前仍需验证材料、工艺、配合和实际使用条件。<br>
 The current release focuses on editable prototypes. Before manufacturing, verify materials, processes, fit, and operating conditions.

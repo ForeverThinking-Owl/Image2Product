@@ -40,7 +40,8 @@ export function renderMeshProjectionPng(trisByPart, cmfByPart, mode = 'iso', siz
   const project = (x, y, z) => {
     if (mode === 'front') return [x, -z, -y]
     if (mode === 'side') return [y, -z, x]
-    if (mode === 'top') return [x, y, z]
+    if (mode === 'top') return [x, -y, z]
+    if (mode === 'bottom') return [x, y, -z]
     // Isometric projection (Z-up)
     return [0.78 * x + 0.62 * y, 0.28 * x - 0.35 * y - 0.89 * z, 0.56 * x - 0.70 * y + 0.44 * z]
   }

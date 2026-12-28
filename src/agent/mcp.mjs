@@ -11,6 +11,8 @@ export async function serveAiNativeMcp({ input = process.stdin, output = process
   const write = msg => output.write(JSON.stringify(msg) + '\n')
   const rl = createInterface({ input, crlfDelay: Infinity })
 
+  const pending=new Map()
+  let queue=Promise.resolve()
   for await (const line of rl) {
     const trimmed = line.trim()
     if (!trimmed) continue
@@ -22,7 +24,11 @@ export async function serveAiNativeMcp({ input = process.stdin, output = process
       continue
     }
     const { id, method, params = {} } = req
-    if (method === 'notifications/initialized' || method === 'notifications/cancelled') continue
+    if (method === 'notifications/initialized') continue
+    if (method === 'notifications/cancelled') {
+      pending.get(params.requestId)?.abort()
+      continue
+    }
     try {
       if (method === 'initialize') {
         const proto = SUPPORTED_PROTOCOLS.has(params.protocolVersion) ? params.protocolVersion : '2025-06-18'
@@ -40,14 +46,19 @@ export async function serveAiNativeMcp({ input = process.stdin, output = process
       } else if (method === 'tools/list') {
         write({ jsonrpc: '2.0', id, result: { tools: toolDefs } })
       } else if (method === 'tools/call') {
-        const res = await session.call(params.name,params.arguments)
-        write({
-          jsonrpc: '2.0',
-          id,
-          result: {
-            content: hostResult(params.name,res).content,
-            isError: res?.ok === false
-          }
+        if (id==null || pending.has(id)) {
+          write({jsonrpc:'2.0',id:id??null,error:{code:-32600,message:'Missing or duplicate request ID'}})
+          continue
+        }
+        const controller=new AbortController()
+        pending.set(id,controller)
+        queue=queue.then(async()=>{
+          try {
+            const res=await session.call(params.name,params.arguments,controller.signal)
+            write({jsonrpc:'2.0',id,result:{content:hostResult(params.name,res).content,isError:res?.ok===false}})
+          } catch (err) {
+            write({jsonrpc:'2.0',id,error:{code:-32603,message:err.message}})
+          } finally {pending.delete(id)}
         })
       } else {
         write({ jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } })
@@ -63,5 +74,6 @@ export async function serveAiNativeMcp({ input = process.stdin, output = process
       })
     }
   }
+  await queue
   await session.close()
 }

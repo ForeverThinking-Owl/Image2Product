@@ -49,11 +49,12 @@ export async function verifyStep(head,candidate){
   const check=candidate.geometry_check
   const { solids } = await inspectStepForManufacturing(await sealedStep(head,candidate))
   const bounds_mm=measuredBounds(solids,check.solid_ids.map((_,i)=>i))
-  const ok = check.status === 'PASS' && solids.length === check.volumes_mm3.length &&
+  const solidOk = solids.length === check.volumes_mm3.length &&
     bounds_mm.every((v,i)=>Math.abs(v-check.bounds_mm[i])<=1e-5) &&
     solids.every((s,i) => s.is_valid && s.is_closed && s.volume_mm3 > 0 &&
       Math.abs(s.volume_mm3 - check.volumes_mm3[i]) <= Math.max(0.001, s.volume_mm3 * 1e-5))
-  return { ok, bounds_mm, bounds_source:'occt_step_brep', tool: 'run_geometry_check', candidate_id: candidate.candidate_id,
+  const ok=solidOk && check.status==='PASS'
+  return { ok, solid_status:solidOk?'PASS':'FAIL',assembly:check.assembly,bounds_mm, bounds_source:'occt_step_brep', tool: 'run_geometry_check', candidate_id: candidate.candidate_id,
     status: ok ? 'PASS' : 'FAIL', step_sha256: check.step_sha256,
     solids: solids.map(({is_closed,is_valid,volume_mm3}) => ({is_closed,is_valid,volume_mm3})) }
 }

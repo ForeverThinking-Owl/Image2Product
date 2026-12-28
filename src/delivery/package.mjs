@@ -52,10 +52,12 @@ export async function exportPdfProductPackage({runsRoot,project_id,output_dir,ex
     }
   }
   result.ok=Object.keys(errors).length===0
-  if(!result.ok)Object.assign(result,{error:'INCOMPLETE_EXPORT',missing:errors})
+  result.available_formats=Object.keys(records).filter(k=>records[k].status==='VERIFIED')
+  if(!result.ok)Object.assign(result,{error:'INCOMPLETE_EXPORT',missing:errors,
+    message:result.available_formats.length+' verified: '+result.available_formats.join(', ')+' / '+Object.values(errors).join(', ')})
   const manifest={...base,project_id,revision,revision_sha256,production_release:'NONE',use:'REVIEW ONLY',
     source_step_sha256:hash(src.step),tessellation:src.report.tessellation??null,frame:'assembly world XYZ mm, no nesting; measurements in mm and mm3',budget,
-    part_map:src.report.members.map(({id},i)=>({id,solid:i+1,cmf:src.cmf[id],origin_mm:src.model.parts[id].origin_mm,axes:src.model.parts[id].axes})),
+    part_map:src.report.members.map(({id},i)=>({id,solid:i+1,stl:records.stl?.files?.find(f=>f.part_id===id)?.file,cmf:src.cmf[id],origin_mm:src.model.parts[id].origin_mm,axes:src.model.parts[id].axes})),
     deliverables:{...base.deliverables,machine_files:entries},formats:records}
   await mkdir(parent,{recursive:true})
   const stage=await mkdtemp(join(parent,'.write-'))

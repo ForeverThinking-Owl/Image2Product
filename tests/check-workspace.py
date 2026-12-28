@@ -38,13 +38,15 @@ try:
    wait(450)
   load()
   # Effective CSS width at 125% browser zoom, then the same screen at 100%.
-  for width,height in [(312,675),(390,844)]:
+  for width,height in [(312,675),(390,844),(650,610),(651,611),(800,600),(850,760),(851,760),(950,760),(1024,760),(1280,800),(1728,972)]:
    page.set_viewport_size({'width':width,'height':height})
    page.locator('#productName').evaluate("el=>el.textContent='Long project title for narrow workspace'")
    page.locator('#ref').hover()
    metrics=page.evaluate("""()=>[innerWidth,document.documentElement.scrollWidth,
     document.querySelector('#export').getBoundingClientRect().right]""")
    assert max(metrics)<=width,metrics
+   assert page.locator('#export').evaluate("el=>{let b=el.getBoundingClientRect();return el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2))}")
+   print('title',metrics,flush=True)
   page.set_viewport_size({'width':950,'height':760})
   load()
   def diag():return page.evaluate("window.__I2P_WORKSPACE__.getDiagnostics()")
@@ -125,6 +127,8 @@ try:
   api('w.selectPart(2)');click('.mat button:nth-of-type(2)');button('应用到所选件');close()
   click('#edit');shot('edit')
   page.get_by_text('撤销改色 · Q1',exact=False).first.click();wait(1800)
+  print('appearance requests',req[writes:],flush=True)
+  assert all(endpoint!='mesh' for endpoint,status in req[writes:])
   after=api('return w.getState().cmf_by_part')
   for key in original:
    if key=='Q2':

@@ -5,7 +5,7 @@ import { computeDraftDigest } from './local-edit.mjs'
 import { read } from './store.mjs'
 
 export function reviewTarget(project_id,candidate,intent) {
-  return {project_id,candidate_id:candidate.candidate_id,draft_seq:candidate.draft_seq??0,
+  return {projection_version:2,project_id,candidate_id:candidate.candidate_id,draft_seq:candidate.draft_seq??0,
     draft_digest:computeDraftDigest(candidate),intent_sha256:stableHash(intent)}
 }
 

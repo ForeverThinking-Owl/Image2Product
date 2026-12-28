@@ -221,7 +221,7 @@ export function buildMcpToolDefinitions() {
           project_id: { type: 'string' },
           candidate_id: { type: 'string' },
           part_id: { type: 'string' },
-          view_preset: { type: 'string', enum: ['iso', 'front', 'side', 'top'] },
+          view_preset: { type: 'string', enum: ['iso', 'front', 'side', 'top', 'bottom'] },
           include_images: { type:'boolean' },
           reference_sha256: { type:'string' },
           expected_revision: { type: 'integer' },

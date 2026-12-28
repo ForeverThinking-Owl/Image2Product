@@ -6,7 +6,7 @@ import { checkDimensions } from '../design/intent.mjs'
 import { createHash } from 'node:crypto'
 import { bytesAt } from '../design/journal.mjs'
 import { listRevisionEvidenceSlots } from '../design/state.mjs'
-import { sheets } from './sheets.mjs'
+import { sheets,boreRow } from './sheets.mjs'
 import { lib as pdfLib, reader as pdfReader, canvas, fontkit } from './pdf-deps.mjs'
 import { lettering } from './lettering.mjs'
 import { evaluateCompletionState } from '../design/compile.mjs'
@@ -24,13 +24,13 @@ function safeAscii(text) {
     .trim()
 }
 
-export async function auditGeneratedPdf(pdfBytes, expectedTokens = [], expectedBom = [], expectedDfm = []) {
+export async function auditGeneratedPdf(pdfBytes, expectedTokens = [], expectedBom = [], expectedDfm = [],expectedBores=[],probes=[]) {
   const pjs = await pdfReader()
   const task = pjs.getDocument({ data: new Uint8Array(pdfBytes), useSystemFonts: false, disableFontFace: true, verbosity: 0 })
   const doc = await task.promise
   const pageCount = doc.numPages
   let extractedText = ''
-  const pagePngHashes = []
+  const pagePngHashes = [],sections=[]
   const cMod = canvas()
 
   for (let i = 1; i <= pageCount; i++) {
@@ -43,6 +43,14 @@ export async function auditGeneratedPdf(pdfBytes, expectedTokens = [], expectedB
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, surf.width, surf.height)
     await page.render({ canvasContext: ctx, viewport: vp }).promise
+    for(const p of probes.filter(p=>p.page===i)){
+      const ink=y=>{
+        const data=ctx.getImageData(p.x-1,Math.floor(vp.height-y)-1,2,3).data
+        return data.some((v,k)=>k%4===0&&v<200)
+      }
+      const top=ink(p.top),bottom=ink(p.bottom)
+      sections.push({page:i,top,bottom,verified:p.diameter>4&&(p.entry==='A'?!top&&bottom:top&&!bottom)})
+    }
     const png = surf.toBuffer('image/png')
     pagePngHashes.push({ page: i, bytes: png.length, sha256: sha256(png) })
   }
@@ -54,13 +62,17 @@ export async function auditGeneratedPdf(pdfBytes, expectedTokens = [], expectedB
   const actualBom=text.match(/BOM\[[^\]]+\]/g)??[]
   const actualDfm=text.match(/DFM\[[^\]]+\]/g)??[]
   const match=(actual,expected)=>JSON.stringify(actual.sort())===JSON.stringify([...expected].sort())
+  const bores=text.match(/BORE\[[^\]]+\]/g)??[]
+  const boreVerified=match(bores,expectedBores)
+  const sectionsVerified=sections.length===probes.length&&sections.every(s=>s.verified)
   const bomVerified=match(actualBom,expectedBom)
   const dfmVerified=match(actualDfm,expectedDfm)
   const blankPages = pagePngHashes.filter(p => p.bytes < 4000)
   return {
     bom_verified: bomVerified, bom_rows: actualBom.length,
     dfm_verified:dfmVerified, dfm_rows:actualDfm.length,
-    verified: bomVerified && dfmVerified && pageCount >= 4 && missingTokens.length === 0 && blankPages.length === 0,
+    bore_rows:bores.length,bores_verified:boreVerified,sections,sections_verified:sectionsVerified,
+    verified: boreVerified && sectionsVerified && bomVerified && dfmVerified && pageCount >= 4 && missingTokens.length === 0 && blankPages.length === 0,
     page_count: pageCount,
     missing_tokens: missingTokens,
     page_renders: pagePngHashes
@@ -404,7 +416,7 @@ export async function renderPdf({item,model:modelSnap,glb:glbBytes,step:stepByte
       ey -= 12
     }
   }
-  const sheetTokens=await sheets({pdfDoc,white:rgb(1,1,1),headers,font,fontBold,accent,dark,muted,drawSafeText,modelSnap,activeCand,report,revNum,project_id})
+  const {tokens:sheetTokens,probes}=await sheets({pdfDoc,white:rgb(1,1,1),headers,font,fontBold,accent,dark,muted,drawSafeText,modelSnap,activeCand,report,revNum,project_id})
   headers.forEach(({page, title}, i) => renderHeaderFooter(page, i + 1, headers.length, title))
   const pdfBytes = Buffer.from(await pdfDoc.save({ useObjectStreams: false }))
   const pdfSha = sha256(pdfBytes)
@@ -415,7 +427,8 @@ export async function renderPdf({item,model:modelSnap,glb:glbBytes,step:stepByte
     `R${revNum}`,
     revSha.slice(0, 24),
     completion.label,...sheetTokens
-  ], ids.map(id => 'BOM[' + id + '|' + cmfByPart[id].material_id + ']'), dfmLines)
+  ], ids.map(id => 'BOM[' + id + '|' + cmfByPart[id].material_id + ']'), dfmLines,
+    Object.values(modelSnap.parts).flatMap(p=>(p.holes??[]).map(h=>boreRow(p.id,h))),probes)
 
   if(!audit.verified)return {ok:false,tool:'export_pdf_package',error:'PDF_READBACK_FAILED',revision:revNum,revision_sha256:revSha,audit}
   const manifest = {

@@ -48,7 +48,7 @@ import {
 } from './state.mjs'
 import { nowIso, dimensionLimits, checkDimensions } from './intent.mjs'
 import {
-  applyLocalEditOnCandidate, validatePins,
+  applyLocalEditOnCandidate, validatePins, editFields, recordFields, fieldWrites,
   buildCompactLocalSummary,
   computeDraftDigest,
   extractAllFeaturesByPart
@@ -61,6 +61,8 @@ import {
 } from '../engineering/part-cache.mjs'
 
 const sha256 = buf => createHash('sha256').update(buf).digest('hex')
+
+export const commitKey=(id,revision,request)=>'commit-'+journalDigest([id,revision,request])
 
 function materialSummary(mat,parameters) {
   return {default_material_id:mat.id,name:mat.name,density_kg_m3:mat.density_kg_m3,
@@ -102,22 +104,17 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
   }
 
   let livingServer = null
-  let livingUrl = null
+  let livingUrl = null, opening
 
   async function readProductState(projectId,args={}) {
     const {detail_level}=args
     const {state:base,candidate:fullCand,pendingLimits,history} = await deriveLivingProductState(runsRoot,projectId,args)
-    if(detail_level==='local_compact'){
-      const compiled=fullCand && compileDesign(fullCand.parameters)
-      const state=buildCompactLocalSummary({...base,cmf_by_part:compiled?.cmf_by_part},fullCand,args,compiled)
-      return {state:{...state,decision_feedback:base.decision_feedback,visual_review:base.visual_review,last_local_failure:fullCand?.failed_edits?.at(-1)??null}}
-    }
     let compiled = null
     let features = {}, projectionError = null
     try {
       if (fullCand) {
         compiled = compileDesign(fullCand.parameters)
-        if(detail_level!=='summary')features=extractAllFeaturesByPart(fullCand,compiled)
+        if(!['summary','local_compact','workspace'].includes(detail_level))features=extractAllFeaturesByPart(fullCand,compiled)
       }
     } catch (error) {
       projectionError = error.message
@@ -127,6 +124,12 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     const {specs,validity:dfmValidity,cmf}=await manufacturingSnapshot(projectId,fullCand,compiled,history[0],evidence)
     const risks=dfmRiskDecisions(dfmValidity.records)
     if(risks.length)base.verification_status.active_candidate_engineering='FAIL'
+    if(detail_level==='local_compact'){
+      const state=buildCompactLocalSummary({...base,cmf_by_part:cmf},fullCand,args,compiled)
+      return {state:{...state,state_digest:base.state_digest,verification_status:base.verification_status,
+        dfm_summary:dfmSummary(dfmValidity.records),decision_feedback:base.decision_feedback.slice(-5),
+        visual_review:base.visual_review,last_local_failure:fullCand?.failed_edits?.at(-1)??null}}
+    }
     return {candidate:fullCand,compiled,pendingLimits,history,state:{
       ...base,
       features_by_part: features,
@@ -283,8 +286,11 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
             checked_connections:cad.result.interfaces.length,
             failed_connections:cad.result.failed_connections,
             fits:cad.result.interfaces,
+            relations:cad.result.report.relations,
+            unchecked_interfaces:compiled.interfaces.length-cad.result.report.relations.filter(r=>r.status!=='UNVERIFIED').length,
             status:cad.result.failed_connections.length?'FAIL':
-              compiled.interfaces.length || !cad.result.interfaces.length?'UNVERIFIED':'CHECKED_WITHIN_SCOPE'
+              compiled.interfaces.length!==cad.result.report.relations.filter(r=>r.status!=='UNVERIFIED').length ||
+              !cad.result.interfaces.length&&!compiled.interfaces.length?'UNVERIFIED':'CHECKED_WITHIN_SCOPE'
           },
           step_sha256: stepSha,
           glb_sha256: glbSha,
@@ -296,13 +302,17 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           blockers: [...cad.result.report.collisions,...cad.result.failed_connections],
           verified_at: nowIso()
         }
+        const sameStep=candidate.geometry_check?.step_sha256===stepSha&&
+          candidate.geometry_check?.status===geomSummary.status&&isDeepStrictEqual(candidate.geometry_check?.assembly,geomSummary.assembly)
         candidate.compiled_summary = compiled.summary
-        candidate.status = candidate.status === 'COMMITTED' ? 'COMMITTED' : 'CONSTRUCTED'
+        candidate.status = sameStep&&candidate.pending_proposal?'PROPOSED_REVISION':candidate.status === 'COMMITTED' ? 'COMMITTED' : 'CONSTRUCTED'
         await recordStep(head, candidate, cad, geomSummary)
         candidate.geometry_check = geomSummary
-        candidate.engineering_checks = []
-        candidate.checks_stale = false
-        candidate.pending_proposal = null
+        if(!sameStep){
+          candidate.engineering_checks = []
+          candidate.checks_stale = false
+          candidate.pending_proposal = null
+        }
         candidate.updated_at = nowIso()
         await saveCandidate(head, candidate)
         await appendWorkLoopEntry(head, {
@@ -360,13 +370,32 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
               model_preserved:true,draft_seq:cand.draft_seq??0,draft_digest:computeDraftDigest(cand),
               elapsed_ms:+(performance.now()-t0).toFixed(2)}
           }
+          const message=(await loadMeta(head)).workspace_messages?.find(m=>m.request_id===request_id)
+          const selection=message?.selection_context??(actor==='workspace_user'?local_op.selection_context:null)
+          if(message||actor==='workspace_user'&&op==='move_feature'){
+            if(!selection||selection.candidate_id!==targetCandId||selection.draft_seq!==cand.draft_seq||
+              selection.draft_digest!==computeDraftDigest(cand)||selection.revision!==head.doc.revision||
+              (selection.revision_sha256??'')!==(head.doc.head??'')||!selection.part_id||
+              selection.part_id!==target?.part_id||op==='move_feature'&&
+              (selection.status!=='RESOLVED'||!selection.feature_id||selection.feature_id!==target.feature_id))
+              return fail({error:'STALE_OR_UNRESOLVED_SELECTION'})
+          }
           let applied
           try { applied=applyLocalEditOnCandidate(cand,local_op,{actor}) }
           catch(error){return fail({error:error.message})}
           if(!applied.ok)return fail(applied)
           if(applied.unchanged)return {ok:true,unchanged:true,candidate_id:targetCandId,op,draft_seq:cand.draft_seq??0,draft_digest:computeDraftDigest(cand)}
           const nextCand = applied.candidate
+          if(applied.appearance_only){
+            const oldGraph=compileDesign(cand.parameters),nextGraph=compileDesign(nextCand.parameters)
+            applied.appearance_only=isDeepStrictEqual(oldGraph.inputs,nextGraph.inputs)
+            if(!applied.appearance_only)applied.rebuild_required=true
+          }
           nextCand.failed_edits=remaining
+          const last=nextCand.edit_log.at(-1)
+          if(last?.op_id===applied.op_id)last.request_id=request_id
+          else nextCand.edit_log.push({op,op_id:applied.op_id,request_id,actor,seq:nextCand.draft_seq,
+            writes:fieldWrites(cand.pinned_parameters,nextCand.pinned_parameters,['pinned_parameters']),applied_at:nowIso()})
           if (applied.rebuild_required) {
             nextCand.geometry_check = null
             nextCand.engineering_checks = []
@@ -488,15 +517,24 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         if (violation) throw Error(violation.error + ' ' + violation.key)
         if(isDeepStrictEqual(before,compiled.parameters))
           return {ok:true,tool:'update_parameter',candidate_id,unchanged:true,draft_seq:candidate.draft_seq??0,draft_digest:computeDraftDigest(candidate)}
+        const fields=structuredClone(editFields(candidate))
         candidate.parameters = compiled.parameters
+        // Keep manufacturing overrides aligned with later explicit part patches.
         candidate.material_assignments = materialSummary(resolveAnyMaterial(compiled.default_material_id),compiled.parameters)
         {
           const ids=new Set(compiled.parts_manifest.map(p=>p.id))
-          for(const id of Object.keys(candidate.part_manufacturing_overrides ?? {}))
-            if(id!=='__DEFAULT__' && !ids.has(id))delete candidate.part_manufacturing_overrides[id]
+          for(const [id,override] of Object.entries(candidate.part_manufacturing_overrides??{})){
+            if(id==='__DEFAULT__')continue
+            if(!ids.has(id)){delete candidate.part_manufacturing_overrides[id];continue}
+            const patch=changes.part_patches?.[id]
+            for(const key of ['material_id','finish','color_hex'])if(Object.hasOwn(override,key)&&(patch?.[key]!=null||patch?.cmf?.[key]!=null))
+              override[key]=compiled.cmf_by_part[id][key]
+          }
         }
         candidate.compiled_summary = compiled.summary
-        await saveDraft(head,candidate,{invalidateGeometry:true})
+        recordFields(candidate,fields,'update_parameter',request_id)
+        const cosmetic=isDeepStrictEqual(compileDesign(before).inputs,compiled.inputs)&&Object.keys(changes).every(k=>['part_patches','default_cmf'].includes(k))
+        await saveDraft(head,candidate,{invalidateGeometry:!cosmetic,invalidateEngineering:!cosmetic})
         return {
           ok: true,
           tool: 'update_parameter',
@@ -505,7 +543,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           compiled_summary: compiled.summary,
           draft_seq: candidate.draft_seq,
           draft_digest: candidate.draft_digest,
-          checks_stale: true
+          checks_stale: candidate.checks_stale
         }
       })
     })
@@ -537,6 +575,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         throw Error('PART_NOT_FOUND '+part_id)
       const key=part_id ?? '__DEFAULT__'
       const overrides=candidate.part_manufacturing_overrides ??= {}
+      const fields=structuredClone(editFields(candidate))
       const prior=overrides[key] ?? {}
       const cmf={...(cmf_color_hex?{color_hex:cmf_color_hex}:{}),...(finish?{finish}:{})}
       const physical=Object.fromEntries(Object.entries({material_id,process_id,temper,surface_treatment,coating_thickness_um})
@@ -558,6 +597,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       if (violation) throw Error(violation.error+' '+violation.key)
       candidate.material_assignments=materialSummary(resolveAnyMaterial(compiled.default_material_id),p)
       candidate.compiled_summary=compiled.summary
+      if(!recordFields(candidate,fields,'assign_material',request_id))
+        return {ok:true,tool:'assign_material',candidate_id,unchanged:true,draft_seq:candidate.draft_seq,draft_digest:computeDraftDigest(candidate)}
       const appearanceOnly=!Object.keys(physical).length
       await saveDraft(head,candidate,{invalidateGeometry:!appearanceOnly,invalidateEngineering:!appearanceOnly})
       return {ok:true,tool:'assign_material',candidate_id,part_id:key,appearance_only:appearanceOnly,
@@ -782,7 +823,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
             decision_id:p.decision_id,changes:p.changes,blockers:p.blockers,part_ids:p.part_ids,
             dfm_failures:p.dfm_failures,head_revision:rev,reused:true}
         }
-        const commitId=`commit-${candidate_id}-r${rev+1}-${request_id}`
+        const commitId=commitKey(candidate_id,rev+1,request_id)
         const preview=await mutateLocked(runsRoot,head,{
           request_id:commitId,project_id,expected_revision:rev,expected_revision_sha256:sha,
           rebuild:revisionInputs(candidate)
@@ -791,7 +832,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         const {preview_sha256,changes,blockers,part_ids,dfm_failures}=preview
         const decision_id=`DEC_COMMIT_${candidate_id}_${randomUUID()}`
         candidate.pending_proposal={binding:preview.binding,decision_id,part_ids,dfm_failures,draft_seq:seq,draft_digest:digest,preview_sha256,
-          commit_request_id:commitId,expected_revision:rev,expected_revision_sha256:sha,
+          commit_request_id:commitId,source_request_id:request_id,expected_revision:rev,expected_revision_sha256:sha,
           changes,blockers,proposed_at:nowIso()}
         candidate.status='PROPOSED_REVISION'
         candidate.updated_at=nowIso()
@@ -858,7 +899,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
 
   async function renderProductView(args) {
     const {project_id,candidate_id,view_preset='iso',part_id}=args
-    if (!['iso','front','side','top'].includes(view_preset)) throw Error('INVALID_VIEW')
+    if (!['iso','front','side','top','bottom'].includes(view_preset)) throw Error('INVALID_VIEW')
     return locked(runsRoot,project_id,async head=>{
       assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
       if (candidate_id==='') throw Error('INVALID_CANDIDATE_ID')
@@ -932,10 +973,13 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
   }
 
   async function openLivingWorkspace({ project_id = null } = {}) {
-    if (!livingServer) {
-      const started = await openWorkspace({ agentRuntime: api, runsRoot, commit:commitRevision })
-      livingServer = started.server
-      livingUrl = started.url
+    if (!livingServer?.listening) {
+      opening??=openWorkspace({agentRuntime:api,runsRoot,commit:commitRevision})
+      try{
+        const started=await opening
+        livingServer=started.server
+        livingUrl=started.url
+      }finally{opening=null}
     }
     return {
       ok: true,
@@ -943,6 +987,23 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       workspace_url: project_id ? livingUrl + '?project=' + encodeURIComponent(project_id) : livingUrl,
       project_id
     }
+  }
+
+  function dfmSummary(dfmRecs){
+    return {
+        total_records: dfmRecs.length,
+        valid_count: dfmRecs.filter(r => r.validity === 'VALID').length,
+        stale_count: dfmRecs.filter(r => r.validity === 'STALE').length,
+        failure_count:dfmRecs.filter(r=>r.validity==='VALID'&&r.result.status==='FAIL').length,
+        stale_failure_count:dfmRecs.filter(r=>r.validity==='STALE'&&r.result.status==='FAIL').length,
+        statuses: dfmRecs.filter(r=>r.validity==='VALID'&&r.result.status==='FAIL').slice(0,10).map(r => ({
+          part_id: r.part_id,
+          check_id: r.check_id,
+          process_id: r.process_id,
+          status: r.result.status,
+          validity: r.validity
+        }))
+      }
   }
 
   function summarizeState(fullState, activeFullCand = null) {
@@ -963,6 +1024,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
               ? {
                   status: activeFullCand.geometry_check.status,
                   step_solids: activeFullCand.geometry_check.step_solids,
+                  assembly:activeFullCand.geometry_check.assembly,
                   bounds_mm: activeFullCand.geometry_check.bounds_mm,
                   bounds_source:activeFullCand.geometry_check.bounds_source,
                   step_sha256: activeFullCand.geometry_check.step_sha256,
@@ -991,19 +1053,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       })),
       known_issues: fullState.known_issues,
       verification_status: fullState.verification_status,
-      dfm_summary: {
-        total_records: dfmRecs.length,
-        valid_count: dfmRecs.filter(r => r.validity === 'VALID').length,
-        stale_count: dfmRecs.filter(r => r.validity === 'STALE').length,
-        failure_count:dfmRecs.filter(r=>r.result.status==='FAIL').length,
-        statuses: dfmRecs.filter(r=>r.result.status==='FAIL').slice(0,10).map(r => ({
-          part_id: r.part_id,
-          check_id: r.check_id,
-          process_id: r.process_id,
-          status: r.result.status,
-          validity: r.validity
-        }))
-      },
+      dfm_summary:dfmSummary(dfmRecs),
       pending_decisions: (fullState.pending_decisions ?? [])
         .filter(d => d.status === 'OPEN')
         .map(d => ({ decision_id: d.decision_id, kind: d.kind, status: d.status })),

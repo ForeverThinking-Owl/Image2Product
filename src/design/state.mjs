@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, unlink, writeFile, appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readHistory } from './store.mjs'
-import { describe, locked, digest, bytesAt } from './journal.mjs'
+import { describe, locked, digest, bytesAt, markStale } from './journal.mjs'
 import {
   dimensionLimits, extractConfirmedRequirements,
   extractProposedParameters,
@@ -296,6 +296,7 @@ export async function listRevisionEvidenceSlots(head, revisionSha) {
     if(body.revision_sha256!==revisionSha||digest(body)!==id)throw Error('INVALID_EVIDENCE')
     {
       slots.push({
+        dependencies:rec.dependencies,
         slot: rec.slot,
         id: rec.id,
         algorithm: rec.receipt?.algorithm ?? null,
@@ -304,7 +305,7 @@ export async function listRevisionEvidenceSlots(head, revisionSha) {
       })
     }
   }
-  return slots
+  return markStale(slots)
 }
 
 /**
@@ -317,21 +318,6 @@ export async function listRevisionEvidenceSlots(head, revisionSha) {
 export async function deriveLivingProductState(runsRoot, projectId, args={}) {
   return locked(runsRoot, projectId, async head => {
     assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
-    if (args.detail_level==='local_compact') {
-      const [meta,intent]=await Promise.all([loadMeta(head),loadIntent(head)])
-      const ledger=await loadDecisions(head)
-      const candidate=meta.active_candidate_id ? await loadCandidate(head,meta.active_candidate_id) : null
-      if(ledger.pending.some(d=>d.status==='OPEN'&&d.kind==='COMMIT_REVISION_APPROVAL')||candidate?.pending_proposal){
-        const [history,candidates]=await Promise.all([readHistory(head),listCandidates(head)])
-        const latest=history[0],a=latest?.row.approval
-        if(a)await reconcileCommit(head,latest,candidates.find(c=>c.candidate_id===a.candidate_id),ledger)
-        await repairProposals(head,candidates,ledger)
-        if(candidate)Object.assign(candidate,candidates.find(c=>c.candidate_id===candidate.candidate_id))
-      }
-      return {candidate,state:{product_id:projectId,
-        current_revision:{revision:head.doc.revision,revision_sha256:head.doc.head},
-        decision_feedback:feedback(ledger).slice(-5),workspace_messages:meta.workspace_messages,confirmed_requirements:extractConfirmedRequirements(intent)}}
-    }
     const history = await readHistory(head)
     const formal = await describe(head, false, history)
     const currentRevSha = head.doc.head
@@ -621,7 +607,7 @@ export function captureDelivery(candidateId, authorization, preview) {
       candidate_id: candidateId,
       parameters: c.parameters, material_assignments: c.material_assignments ?? {},
       engineering_checks: c.engineering_checks ?? [], checks_stale: Boolean(c.checks_stale),
-      visual_review:reviewState(head.doc.project_id,c,intent),geometry_status:c.geometry_check?.status,
+      visual_review:reviewState(head.doc.project_id,c,intent),geometry_status:c.geometry_check?.status,assembly:c.geometry_check?.assembly,
       references:(intent?.media_attachments??[]).map(({stored_name,sha256})=>({stored_name,sha256})),
       cmf: graph.cmf_by_part,
       declaration:{display_name:graph.display_name,body_envelope_mm:graph.body_envelope_mm,
