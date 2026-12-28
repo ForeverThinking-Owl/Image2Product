@@ -12,12 +12,47 @@ const root=fileURLToPath(new URL('../',import.meta.url))
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8'))
 const hash=data=>createHash('sha256').update(data).digest('hex')
 const assert=(v,m)=>{if(!v)throw Error(m)}
-function verify(base,files){
+// Only formatting may change in the flat metadata emitted by the builder.
+// Reconstruct the original header, then check the digest of the entire document.
+function skillBytes(bytes,header){
+  const source=new TextDecoder('utf8',{fatal:true}).decode(bytes).replaceAll('\r\n','\n')
+  const end=source.indexOf('\n---\n',4)
+  assert(source.startsWith('---\n')&&end>4,'INVALID_SKILL_HEADER')
+  const fields=new Map(header.split('\n').map(line=>{
+    const i=line.indexOf(': ')
+    return [line.slice(0,i),line.slice(i+2)]
+  }))
+  // A YAML emitter can expand a simple flow list or wrap a plain scalar.
+  // Accept only the same ordered tokens and text; no new keys or YAML directives.
+  const metadata=source.slice(4,end)
+    .replace(/^([\w-]+):((?:\n *- [\w-]+)+)$/gm,(_,key,list)=>
+      key+': ['+list.trim().split(/\n */).map(row=>row.slice(2)).join(', ')+']')
+    .replace(/\n +(?=[^ \t\n-])/g,' ')
+  for(const line of metadata.split('\n')){
+    if(!line.trim())continue
+    const pair=/^([\w-]+):[ \t]+(.+?)\s*$/.exec(line)
+    assert(pair&&fields.has(pair[1]),'INVALID_SKILL_FIELD')
+    const [,key,value]=pair,expected=fields.get(key)
+    assert(value===expected||(!expected.startsWith('[')&&
+      (value===JSON.stringify(expected)||value==="'"+expected.replaceAll("'","''")+"'")),'SKILL_METADATA_CHANGED '+key)
+    fields.delete(key)
+  }
+  assert(!fields.size,'SKILL_METADATA_MISSING')
+  return Buffer.from('---\n'+header+source.slice(end))
+}
+function verify(base,files,header){
   base=fs.realpathSync.native(base)
   for(const [name,sha] of Object.entries(files)){
     assert(!isAbsolute(name)&&!name.includes('\\')&&!name.split('/').some(k=>!k||k==='.'||k==='..'),'INVALID_PATH')
     const file=join(base,name)
-    assert(fs.realpathSync.native(file)===file&&fs.lstatSync(file).isFile()&&hash(fs.readFileSync(file))===sha,'CHECKSUM_FAILED '+name)
+    assert(fs.existsSync(file)&&fs.realpathSync.native(file)===file&&fs.lstatSync(file).isFile(),'INVALID_RESOURCE '+name)
+    let data=fs.readFileSync(file)
+    if(name==='SKILL.md')data=skillBytes(data,header)
+    else if(!name.endsWith('.f32')&&hash(data)!==sha){
+      const text=new TextDecoder('utf8',{fatal:true,ignoreBOM:true}).decode(data)
+      data=Buffer.from(text.replaceAll('\r\n','\n'))
+    }
+    assert(hash(data)===sha,'CHECKSUM_FAILED '+name)
   }
 }
 function dependencies(dir){
@@ -34,7 +69,7 @@ async function main([action,mode,consent]){
   const manifest=read(join(root,'scripts/manifest.json'))
   const {version,core,files,target}=manifest
   assert(['workbuddy','skillhub','qoder'].includes(target)&&hash(JSON.stringify(files))===core,'INVALID_MANIFEST')
-  verify(root,{'SKILL.md':manifest.skill,'scripts/i2p.mjs':manifest.entry})
+  verify(root,{'SKILL.md':manifest.skill,'scripts/i2p.mjs':manifest.entry},manifest.header)
   const source=join(root,'scripts/runtime')
   verify(source,files)
   const pkg=read(join(source,'package.json'))
@@ -73,7 +108,8 @@ async function main([action,mode,consent]){
         const dir=fs.realpathSync.native(fs.mkdtempSync(join(cache,'stage-')))
         for(const name of Object.keys(files)){
           fs.mkdirSync(dirname(join(dir,name)),{recursive:true})
-          fs.copyFileSync(join(source,name),join(dir,name))
+          const bytes=fs.readFileSync(join(source,name))
+          fs.writeFileSync(join(dir,name),hash(bytes)===files[name]?bytes:Buffer.from(bytes.toString('utf8').replaceAll('\r\n','\n')),{flag:'wx'})
         }
         const npm=process.platform==='win32'?[process.execPath,join(dirname(process.execPath),'node_modules/npm/bin/npm-cli.js')]:['npm']
         const run=(...args)=>spawnSync(npm[0],[...npm.slice(1),...args],{cwd:dir,windowsHide:true,timeout:180000,
@@ -102,6 +138,6 @@ async function main([action,mode,consent]){
   await runCli(process.argv.slice(2),{...info,mode:kind,entry:fileURLToPath(import.meta.url),skill:true})
 }
 main(process.argv.slice(2)).catch(e=>{
-  console.log(JSON.stringify({ok:false,error:e.code||e.message}))
+  console.error(JSON.stringify({ok:false,error:e.code||e.message}))
   process.exitCode=1
 })

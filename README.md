@@ -181,7 +181,7 @@ Projects default to `~/Image2Product/Projects-v2`. A custom `I2P_RUNS_ROOT` must
 
 ## Standalone skill candidates / 独立技能候选包
 
-Build with `npm run build:markets -- <new-external-directory>`. Verify with `npm run check:markets -- <same-directory>`. The second command uses disposable fixtures and installs locked dependencies there for testing. The archives share a core. WorkBuddy has one image2product folder. Qoder has SKILL.md at the root. SkillHub also has an unpacked directory. These are local candidates. Verify the original listing and ownership before submission.
+Build with `npm run build:markets -- <new-external-directory>`. Verify with `npm run check:markets -- <same-directory>`. The second command uses a fresh runtime and npm cache per archive, then verifies offline reuse, message synchronization, CMF edits and revision downloads. The archives share a core. WorkBuddy and Qoder have a single `image2product/` folder. SkillHub has a root `SKILL.md` and an identical unpacked `skillhub/image2product/` directory. Check `SHA256SUMS`, `release-manifest.json`, `installation-tests.json` and the per-market self-test reports. Local checks cannot attest to natural-language activation in a real client. These are local candidates. Verify the original listing and ownership before submission.
 
 导入完整技能包，在真实技能目录下先运行 `node scripts/i2p.mjs diagnose`。首次安装需要 Node.js 24+、npm、本地执行和写入私有缓存的权限，依赖未缓存时需联网。经授权运行 `node scripts/i2p.mjs install core --allow-install`，含 PDF 时将 core 改为 full。工作区使用本机回环端口，保留进程。后续启动使用缓存。用户项目与缓存分开保存。不要把单个 SKILL.md 当作完整包。
 

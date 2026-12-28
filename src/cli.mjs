@@ -26,6 +26,12 @@ async function linkSkill(dir,remove){
 }
 
 export async function runCli([action,name,data],market){
+  const report=value=>{
+    if(market&&(value?.ok===false||process.exitCode)){
+      process.stderr.write(JSON.stringify({...value,ok:false})+'\n')
+      process.exitCode=1
+    }else print(value)
+  }
   const pkg=JSON.parse(await read('package.json'))
   const {version}=pkg
   if(['version','--version','-v'].includes(action)) return print({version})
@@ -77,7 +83,7 @@ export async function runCli([action,name,data],market){
         await task.destroy()
       } catch(error) { result.pdf={status:'UNAVAILABLE',reason:error.message} }
     }
-    return print({...result,...market})
+    return report({...result,...market})
   }
   const {createSession,buildMcpToolDefinitions}=await import('./agent/session.mjs')
   if(action==='mcp') return (await import('./agent/mcp.mjs')).serveAiNativeMcp()
@@ -92,7 +98,7 @@ export async function runCli([action,name,data],market){
   let keepAlive=false
   try{
     const result=await session.call(name,JSON.parse(json.trim()||'{}'))
-    print(result)
+    report(result)
     if(result?.ok===false)process.exitCode=1
     keepAlive=name==='open_living_workspace' && result.ok
   }finally{

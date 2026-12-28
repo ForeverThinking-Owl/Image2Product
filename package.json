@@ -1,6 +1,6 @@
 {
   "name": "image2product-agent",
-  "version": "0.73.0-rc.1",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
