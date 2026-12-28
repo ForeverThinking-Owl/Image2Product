@@ -81,6 +81,7 @@ export async function sheets({pdfDoc,white,headers,font,fontBold,accent,dark,mut
     p.axes.forEach((axis,j)=>note('XYZ'[j]+' direction    '+fmt(axis),453-j*14))
     await drawSafeText(page,'Material   '+mat.material_id+'     Finish   '+(mat.finish??'TBD')+'    '+mat.color_hex,{x:472,y:399,size:9})
     await drawSafeText(page,'Process   '+(spec.process_id??p.process),{x:472,y:381,size:9})
+    note('Density   '+(mat.density_kg_m3??'UNKNOWN')+' kg/m3   /   '+(mat.source??'UNKNOWN'),365)
     note('OCCT READBACK   /   world coordinates',350)
     note('Volume   '+num(ref.read_mm3)+' mm3   /   area   '+num(ref.area_mm2)+' mm2',332)
     note('XYZ min    '+fmt(ref.bounds_mm.slice(0,3)),315)

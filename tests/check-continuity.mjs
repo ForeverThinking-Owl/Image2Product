@@ -117,7 +117,7 @@ try {
   coord.push(await x())
   assert.deepEqual(coord,[60,55,60])
   const appearance=(await state()).cmf_by_part[part_id]
-  assert.equal(appearance.color_hex,'#ff0000')
+  assert.equal(appearance.color_hex,'#FF0000')
   for (const key of ['roughness','metalness','finish']) assert.equal(appearance[key],part.cmf[key])
   await assert.rejects(session.call('run_geometry_check',target()),/CONSTRUCT_GEOMETRY_REQUIRED/)
   await paint('blue','#0000ff')
@@ -125,7 +125,7 @@ try {
   await material({part_id,process_id:'cnc_machining'})
   assert.equal((await undo('blue')).error,'UNDO_APPEARANCE_CONFLICT')
   assert.equal((await state()).part_manufacturing_specs[part_id].process_id,'cnc_machining')
-  assert.equal((await state()).cmf_by_part[part_id].color_hex,'#0000ff')
+  assert.equal((await state()).cmf_by_part[part_id].color_hex,'#0000FF')
   evidence.three_holes=coord
   await update({part_patches:{},parts_spec:[{...part,corner_radius_mm:10,size_mm:[80,50,4],holes:[{id:feature_id,x:40,y:20,diameter:4}]}]})
   const bad=await edit({...move,op_id:'corner',delta_mm:[-35,-15],min_edge_margin_mm:2})

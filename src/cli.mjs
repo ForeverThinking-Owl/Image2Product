@@ -25,7 +25,7 @@ async function linkSkill(dir,remove){
   return {ok:true,source,target,linked:!remove}
 }
 
-async function main([action,name,data]){
+export async function runCli([action,name,data],market){
   const pkg=JSON.parse(await read('package.json'))
   const {version}=pkg
   if(['version','--version','-v'].includes(action)) return print({version})
@@ -77,7 +77,7 @@ async function main([action,name,data]){
         await task.destroy()
       } catch(error) { result.pdf={status:'UNAVAILABLE',reason:error.message} }
     }
-    return print(result)
+    return print({...result,...market})
   }
   const {createSession,buildMcpToolDefinitions}=await import('./agent/session.mjs')
   if(action==='mcp') return (await import('./agent/mcp.mjs')).serveAiNativeMcp()
@@ -100,7 +100,7 @@ async function main([action,name,data]){
   }
 }
 
-main(process.argv.slice(2)).catch(error=>{
+if(process.argv[1]&&await realpath(process.argv[1])===fileURLToPath(import.meta.url))runCli(process.argv.slice(2)).catch(error=>{
   print({ok:false,error:error.message})
   process.exitCode=1
 })

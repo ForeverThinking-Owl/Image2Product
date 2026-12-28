@@ -3,7 +3,7 @@
 // Single authoritative write path shared by Workspace UI and MCP Product Agent.
 import { createHash, randomUUID } from 'node:crypto'
 import { compileDesign, edgeClearance } from './compile.mjs'
-import { resolveAnyMaterial } from '../engineering/materials.mjs'
+import { resolveAnyMaterial,visualFields } from '../engineering/materials.mjs'
 
 const r3 = v => +Number(v).toFixed(3)
 
@@ -591,70 +591,60 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
   }
 
   if (op === 'set_appearance') {
-    const targetPartId = operation.target?.part_id ?? null
-    if (targetPartId && !Object.hasOwn(compiledBefore.cmf_by_part,targetPartId)) return {ok:false,error:'PART_NOT_FOUND'}
-    if (!targetPartId) return {ok:false,error:'TARGET_PART_REQUIRED'}
-    const matId = operation.material_id ?? compiledBefore.cmf_by_part?.[targetPartId]?.material_id ?? cand.parameters?.material_id ?? 'UNSPECIFIED'
-    const mat = resolveAnyMaterial(matId)
-    const previous=compiledBefore.cmf_by_part[targetPartId]
-    const samePhysical=mat.id===previous.material_id
-    const base=samePhysical?previous:mat
-    const nextColor = operation.color_hex ?? operation.cmf_color_hex ?? base.color_hex
-    const nextFinish = operation.finish ?? base.finish
-    const prevColor=previous.color_hex
-
-    const deltaRgb = colorRgbDelta(prevColor, nextColor)
-    if (operation.require_distinct && deltaRgb===0) return {ok:false,error:'NO_OP_APPEARANCE_CHANGE'}
-    if(samePhysical&&deltaRgb===0&&previous.finish===nextFinish)return {ok:true,unchanged:true}
-    const before=structuredClone(editFields(cand))
-    const patch=(cand.parameters.part_patches??={})[targetPartId]??={}
-    const changes={}
-    if(!samePhysical||deltaRgb)changes.color_hex=nextColor
-    if(!samePhysical||previous.finish!==nextFinish)changes.finish=nextFinish
-    if(!samePhysical)patch.material_id=mat.id
-    patch.cmf={...patch.cmf,...changes,...(!samePhysical?{roughness:mat.roughness,metalness:mat.metalness}:{})}
-    cand.part_manufacturing_overrides[targetPartId]={
-      ...cand.part_manufacturing_overrides[targetPartId],...(!samePhysical?{material_id:mat.id}:{}),...changes}
-    const compiledAfter = compileDesign(cand.parameters)
-    cand.compiled_summary = compiledAfter.summary
-    if (!samePhysical) cand.checks_stale = true
+    const ids=operation.target?.part_ids??[operation.target?.part_id]
+    if(!Array.isArray(ids)||!ids.length||ids.some(id=>typeof id!=='string')||new Set(ids).size!==ids.length||
+       operation.target?.part_ids&&operation.target.part_id)throw Error('TARGET_PART_REQUIRED')
+    if(['source','density_kg_m3','process_id','temper','coating_thickness_um','surface_treatment','specification'].some(k=>Object.hasOwn(operation,k)))throw Error('USE_ASSIGN_MATERIAL')
+    const requested=visualFields(operation.cmf,{reset:true})
+    for(const k of ['color_hex','finish','roughness','metalness','surface_pattern','clearcoat','clearcoat_roughness','grain_seed','grain_angle_deg','grain_scale_mm'])
+      if(Object.hasOwn(operation,k))requested[k]=operation[k]
+    if(operation.cmf_color_hex!=null)requested.color_hex=operation.cmf_color_hex
+    const changes=visualFields(requested,{reset:true})
+    if(!Object.keys(changes).length&&!operation.material_id)throw Error('MATERIAL_CHANGES_REQUIRED')
+    const before=structuredClone(editFields(cand)),previous={},p=cand.parameters
+    let physical=false
+    for(const id of ids){
+      if(!Object.hasOwn(compiledBefore.cmf_by_part,id)||!p.parts_spec.some(s=>s.id===id)&&!p.part_patches?.[id]?.shape)throw Error('PART_NOT_FOUND '+id)
+      const current=compiledBefore.cmf_by_part[id]
+      previous[id]={color_hex:current.color_hex,material_id:current.material_id}
+      const patch=structuredClone(p.part_patches?.[id]??{})
+      const replacing=operation.material_id!=null&&current.material_id!==operation.material_id
+      if(replacing){
+        const mat=resolveAnyMaterial(operation.material_id)
+        if(mat.thickness_mm!=null&&Math.abs(mat.thickness_mm-compiledBefore.inputs.parts[id].size_mm[2])>1e-6)
+          throw Error('MATERIAL_THICKNESS_MISMATCH '+id)
+        patch.material_id=mat.id
+        delete patch.cmf
+        physical=true
+      }
+      const cmf={...patch.cmf}
+      for(const [k,v] of Object.entries(changes)){
+        if(v===null)delete cmf[k]
+        else if(replacing||v!==current[k])cmf[k]=v
+      }
+      if(Object.keys(cmf).length)patch.cmf=cmf
+      else delete patch.cmf
+      if(Object.keys(patch).length)(p.part_patches??={})[id]=patch
+      else if(p.part_patches)delete p.part_patches[id]
+    }
+    const compiledAfter=compileDesign(p)
+    const writes=fieldWrites(before,editFields(cand))
+    if(!writes.length)return operation.require_distinct?{ok:false,error:'NO_OP_APPEARANCE_CHANGE'}:{ok:true,unchanged:true}
+    const violation=checkPinnedGuards(compiledAfter)
+    if(violation)return {ok:false,...violation}
+    const id=ids[0],next=compiledAfter.cmf_by_part[id]
+    cand.compiled_summary=compiledAfter.summary
+    if(physical)cand.checks_stale=true
     advanceDraft(cand)
-
-    const logEntry = {
-      op_id: opId,
-      seq: cand.draft_seq,
-      op: 'set_appearance',
-      target: { part_id: targetPartId },
-      actor,
-      writes:fieldWrites(before,editFields(cand)),base_digest:curDigest,
-      before_slice:{target_part_id:targetPartId,color_hex:prevColor},
-      after_slice:{color_hex:nextColor,finish:nextFinish,material_id:mat.id},
-      summary: `Changed ${targetPartId} appearance ${prevColor ?? 'default'} -> ${nextColor} (${mat.id}, deltaRGB=${r3(deltaRgb)})`,
-      applied_at: new Date().toISOString(),
-      undone: false
-    }
-    cand.edit_log.push(logEntry)
-
-    return {
-      ok: true,
-      op: 'set_appearance',
-      op_id: opId,
-      candidate: cand,
-      appearance_only: samePhysical,
-      rebuild_required: !samePhysical,
-      affected_parts: [],
-      reused_parts: (compiledAfter.parts_manifest ?? []).map(p => p.id),
-      diff: {
-        target: targetPartId,
-        material_id: mat.id,
-        before_color_hex: prevColor,
-        after_color_hex: nextColor,
-        color_delta_rgb: r3(deltaRgb),
-        physical_checks_invalidated: !samePhysical
-      },
-      draft_seq: cand.draft_seq,
-      draft_digest: cand.draft_digest
-    }
+    cand.edit_log.push({op_id:opId,seq:cand.draft_seq,op,actor,target:structuredClone(operation.target),
+      writes,base_digest:curDigest,before_slice:previous,after_slice:changes,
+      summary:'Updated '+ids.join(', ')+' · '+Object.keys(changes).join(', ')+(physical?' · material':''),
+      applied_at:new Date().toISOString(),undone:false})
+    return {ok:true,op,op_id:opId,candidate:cand,appearance_only:!physical,rebuild_required:physical,
+      affected_parts:physical?ids:[],reused_parts:compiledAfter.parts_manifest.map(p=>p.id),
+      diff:{target:id,part_ids:ids,material_id:next.material_id,before_color_hex:previous[id].color_hex,
+        after_color_hex:next.color_hex,color_delta_rgb:r3(colorRgbDelta(previous[id].color_hex,next.color_hex)),physical_checks_invalidated:physical},
+      draft_seq:cand.draft_seq,draft_digest:cand.draft_digest}
   }
 
   if (op === 'selective_undo') {
@@ -699,15 +689,17 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       rebuildRequired = true
       cand.checks_stale = true
     } else if (targetEntry.op === 'set_appearance') {
-      const id=targetEntry.target.part_id
+      const ids=targetEntry.target.part_ids??[targetEntry.target.part_id]
+      const id=ids[0]
       const current=compiledBefore.cmf_by_part[id]
       const conflict=path=>({ok:false,error:'UNDO_APPEARANCE_CONFLICT',path})
       if(!current||!targetEntry.writes?.length)return conflict([id])
       const later=cand.edit_log.filter(e=>!e.undone&&e.seq>targetEntry.seq)
       for(const e of later)for(const {path} of e.writes??[]){
-        if(path[0]==='part_manufacturing_overrides'&&[id,'__DEFAULT__'].includes(path[1])&&
+        if(path[0]==='parameters'&&path[1]==='material_id')return conflict(path)
+        if(path[0]==='part_manufacturing_overrides'&&[...ids,'__DEFAULT__'].includes(path[1])&&
           !['color_hex','finish','roughness','metalness'].includes(path[2]))return conflict(path)
-        if(path[1]==='part_patches'&&path[2]===id&&['_remove','material_id'].includes(path[3]))return conflict(path)
+        if(path[1]==='part_patches'&&ids.includes(path[2])&&['_remove','material_id'].includes(path[3]))return conflict(path)
       }
       for(const {path,after} of targetEntry.writes){
         const value=path.reduce((v,k)=>v?.[k],cand)
@@ -716,16 +708,19 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       }
       for(const {path,before} of targetEntry.writes){
         const parents=[cand]
-        for(const k of path.slice(0,-1))parents.push(parents.at(-1)[k])
+        for(const k of path.slice(0,-1))parents.push(parents.at(-1)[k]??={})
         if(before.present)parents.at(-1)[path.at(-1)]=before.value
         else{
           delete parents.at(-1)[path.at(-1)]
           for(let i=parents.length-1;i>1&&!Object.keys(parents[i]).length;i--)delete parents[i-1][path[i-1]]
         }
       }
-      const restored=compileDesign(cand.parameters).cmf_by_part[id]
-      if(restored.color_hex!==targetEntry.before_slice.color_hex)return conflict([id,'color_hex'])
-      rebuildRequired=restored.material_id!==current.material_id
+      const restored=compileDesign(cand.parameters).cmf_by_part
+      for(const key of ids){
+        const prior=targetEntry.before_slice[key]??targetEntry.before_slice
+        if(!restored[key]||!compiledBefore.cmf_by_part[key]||prior.material_id&&restored[key].material_id!==prior.material_id)return conflict([key])
+        rebuildRequired||=restored[key].material_id!==compiledBefore.cmf_by_part[key].material_id
+      }
     } else {
       return { ok: false, error: `UNSUPPORTED_SELECTIVE_UNDO_OP ${targetEntry.op}` }
     }

@@ -55,6 +55,7 @@ uniform vec3 uMinB;
 uniform vec3 uMaxB;
 uniform vec4 uColor[${BATCH_SIZE}];    // rgb + opacity
 uniform vec4 uPbr[${BATCH_SIZE}];      // roughness, metalness, patternType, clearcoat
+uniform vec4 uSurface[${BATCH_SIZE}];
 uniform vec4 uEmissive[${BATCH_SIZE}]; // rgb + intensity
 uniform sampler2D uWoodTex;
 uniform sampler2D uNormTex;
@@ -92,6 +93,9 @@ void main() {
   vec4 colInfo = uColor[slot];
   vec4 pbr = uPbr[slot];
   vec4 emi = uEmissive[slot];
+  vec4 surface = uSurface[slot];
+  float cs = cos(surface.x), sn = sin(surface.x);
+  vec2 grain = mat2(cs, -sn, sn, cs) * vUV;
 
   vec3 baseSrgb = colInfo.rgb;
   float rough = clamp(pbr.x, 0.06, 0.96);
@@ -102,8 +106,11 @@ void main() {
   vec3 n = N;
 
   // Material pattern shaders (0=wood, 1=brushed/anodized metal, 2=acoustic grille/weave, 3=matte soft-touch/polymer, 4=glass)
-  if (pattern == 0) {
-    vec2 wuv = fract(vUV * 0.0022);
+  if (pattern == 0 || pattern == 5 || pattern == 6) {
+    vec2 uv = grain / surface.y + vec2(surface.z, surface.z * 0.37);
+    if(pattern==5)uv.y += sin(uv.x * 8.0) * 0.027;
+    if(pattern==6)uv = vec2(uv.x, uv.y * 1.8 + 0.03 * sin(uv.x * 17.0));
+    vec2 wuv = fract(uv);
     vec3 bump = texture(uNormTex, wuv).xyz * 2.0 - 1.0;
     n = normalize(N + (T * bump.x + B * bump.y) * 0.21);
     vec3 raw = texture(uWoodTex, wuv).rgb;
@@ -113,7 +120,7 @@ void main() {
     rough = clamp(texture(uRoughTex, wuv).r * (rough / 0.72), 0.22, 0.92);
   } else if (pattern == 1) {
     // Anodized / brushed metal fine linear grain
-    float streak = sin(vUV.x * 0.55 + hash21(floor(vUV * 0.35)) * 2.4) * 0.035;
+    float streak = sin(grain.x * 0.55 + hash21(floor(grain * 0.35)) * 2.4) * 0.035;
     baseSrgb *= (1.0 + streak);
     n = normalize(N + T * streak * 0.45);
   } else if (pattern == 2) {
@@ -132,7 +139,8 @@ void main() {
     n = normalize(N + (T * micro + B * micro) * 0.28);
   }
 
-  vec3 albedo = pow(max(baseSrgb, vec3(0.01)), vec3(2.2));
+  vec3 srgb = clamp(baseSrgb, 0.0, 1.0);
+  vec3 albedo = mix(pow((srgb + 0.055) / 1.055, vec3(2.4)), srgb / 12.92, lessThanEqual(srgb, vec3(0.04045)));
   vec3 ext = max(uMaxB - uMinB, vec3(1.0));
   float relZ = clamp((vPos.z - uMinB.z) / ext.z, 0.0, 1.0);
 
@@ -177,7 +185,7 @@ void main() {
 
   // Optional clearcoat specular layer
   if (clearcoat > 0.05) {
-    vec3 ccRad = pref(reflUV, 0.2);
+    vec3 ccRad = pref(reflUV, surface.w);
     float fres = pow(1.0 - NV, 5.0);
     spec += ccRad * (0.04 + 0.96 * fres) * clearcoat * 0.45;
   }
@@ -201,7 +209,8 @@ void main() {
       : mix(c, vec3(0.76, 0.76, 0.74), 0.38);
   }
 
-  frag = vec4(pow(max(c, vec3(0.0)), vec3(0.454545)), 1.0);
+  c = max(c, vec3(0.0));
+  frag = vec4(mix(1.055 * pow(c, vec3(1.0/2.4)) - 0.055, c * 12.92, lessThanEqual(c, vec3(0.0031308))), 1.0);
 }
 `
 
@@ -278,9 +287,11 @@ function hexToRgb(hex = '#8a929a') {
 function patternCodeFromCmf(cmf = {}) {
   const sp = String(cmf.surface_pattern || '').toLowerCase()
   if (sp.includes('acoustic') || sp.includes('fabric')) return 2
-  if (sp.includes('wood')) return 0
+  if(sp==='walnut_wood')return 5
+  if(sp==='birch_wood')return 6
+  if (sp==='wood') return 0
   if (sp.includes('glass')) return 4
-  if (sp.includes('brushed') || Number(cmf.metalness) >= 0.5) return 1
+  if (sp.includes('brushed')) return 1
   return 3
 }
 
@@ -516,7 +527,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0)
   }
 
-  function setMeshData({ trisByPart, cmfByPart = {}, boundsMm = null, bodyEnvelopeMm = null }) {
+  function setMeshData({ trisByPart, frames={}, cmfByPart = {}, boundsMm = null, bodyEnvelopeMm = null }) {
     const entries = Object.entries(trisByPart || {})
     let totalFloats = 0
     for (const [id, arr] of entries) {
@@ -543,6 +554,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       let pMinX = Infinity, pMinY = Infinity, pMinZ = Infinity
       let pMaxX = -Infinity, pMaxY = -Infinity, pMaxZ = -Infinity
       const firstVertex = vCursor
+      const {origin_mm:[ox,oy,oz]=[0,0,0],axes=[[1,0,0],[0,1,0],[0,0,1]]}=frames[partId]??{}
       for (let i = 0; i < rawArr.length; i += 9) {
         const ax = rawArr[i], ay = rawArr[i + 1], az = rawArr[i + 2]
         const bx = rawArr[i + 3], by = rawArr[i + 4], bz = rawArr[i + 5]
@@ -556,16 +568,9 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
         nx /= nl; ny /= nl; nz /= nl
 
         // Box-projected tangent/bitangent/UV for consistent scale across arbitrary OCCT geometry
-        let tx, ty, tz, bxv, byv, bzv
-        const anx = Math.abs(nx), any = Math.abs(ny), anz = Math.abs(nz)
-        if (anz >= anx && anz >= any) {
-          tx = 1; ty = 0; tz = 0; bxv = 0; byv = 1; bzv = 0
-        } else if (any >= anx) {
-          tx = 1; ty = 0; tz = 0; bxv = 0; byv = 0; bzv = 1
-        } else {
-          tx = 0; ty = 1; tz = 0; bxv = 0; byv = 0; bzv = 1
-        }
-
+        const [x,y,z]=axes.map(([i,j,k])=>Math.abs(nx*i+ny*j+nz*k))
+        const [tx,ty,tz]=x>y&&x>z?axes[1]:axes[0]
+        const [bxv,byv,bzv]=z>=x&&z>=y?axes[1]:axes[2]
         const tri = [[ax, ay, az], [bx, by, bz], [cx, cy, cz]]
         for (const [px, py, pz] of tri) {
           posArr[vCursor * 3] = px
@@ -580,8 +585,8 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
           bitArr[vCursor * 3] = bxv
           bitArr[vCursor * 3 + 1] = byv
           bitArr[vCursor * 3 + 2] = bzv
-          uvArr[vCursor * 2] = px * tx + py * ty + pz * tz
-          uvArr[vCursor * 2 + 1] = px * bxv + py * byv + pz * bzv
+          uvArr[vCursor * 2] = (px-ox)*tx+(py-oy)*ty+(pz-oz)*tz
+          uvArr[vCursor * 2 + 1] = (px-ox)*bxv+(py-oy)*byv+(pz-oz)*bzv
           partArr[vCursor] = pIdx
           vCursor++
 
@@ -865,6 +870,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
 
       const shiftFlat = new Float32Array(partList.length * 3)
       const colorFlat = new Float32Array(partList.length * 4)
+      const surfaceFlat=new Float32Array(partList.length*4)
       const pbrFlat = new Float32Array(partList.length * 4)
       const emiFlat = new Float32Array(partList.length * 4)
       currentOffsets = []
@@ -877,10 +883,11 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
 
         const rgb = hexToRgb(trialColor?.id===p.id?trialColor.color:p.cmf?.color_hex)
         colorFlat[i * 4] = rgb[0]; colorFlat[i * 4 + 1] = rgb[1]; colorFlat[i * 4 + 2] = rgb[2]; colorFlat[i * 4 + 3] = Number(p.cmf?.opacity ?? 1)
-        pbrFlat[i * 4] = Number(p.cmf?.roughness ?? 0.55)
-        pbrFlat[i * 4 + 1] = Number(p.cmf?.metalness ?? 0.08)
+        pbrFlat[i * 4] = Number(p.cmf?.roughness ?? 1)
+        pbrFlat[i * 4 + 1] = Number(p.cmf?.metalness ?? 0)
         pbrFlat[i * 4 + 2] = patternCodeFromCmf(p.cmf)
-        pbrFlat[i * 4 + 3] = Number(p.cmf?.clearcoat ?? 0.12)
+        pbrFlat[i * 4 + 3] = Number(p.cmf?.clearcoat ?? 0)
+        surfaceFlat.set([(p.cmf?.grain_angle_deg??0)*Math.PI/180,p.cmf?.grain_scale_mm??450,(p.cmf?.grain_seed??0)*0.61803399,p.cmf?.clearcoat_roughness??0.2],4*i)
 
         const eRgb = p.cmf?.emissive_hex ? hexToRgb(p.cmf.emissive_hex) : [0, 0, 0]
         emiFlat[i * 4] = eRgb[0]; emiFlat[i * 4 + 1] = eRgb[1]; emiFlat[i * 4 + 2] = eRgb[2]; emiFlat[i * 4 + 3] = Number(p.cmf?.emissive_intensity ?? 0)
@@ -907,6 +914,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
         const last = partList[end]?.firstVertex ?? vertexCount
         gl.uniform3fv(ul('uShift[0]'), shiftFlat.subarray(start * 3, end * 3))
         gl.uniform4fv(ul('uColor[0]'), colorFlat.subarray(start * 4, end * 4))
+        gl.uniform4fv(ul('uSurface[0]'),surfaceFlat.subarray(start*4,end*4))
         gl.uniform4fv(ul('uPbr[0]'), pbrFlat.subarray(start * 4, end * 4))
         gl.uniform4fv(ul('uEmissive[0]'), emiFlat.subarray(start * 4, end * 4))
         gl.drawArrays(gl.TRIANGLES, first, last - first)

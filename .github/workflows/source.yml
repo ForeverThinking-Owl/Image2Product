@@ -9,7 +9,7 @@ jobs:
   verify:
     strategy:
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -25,3 +25,5 @@ jobs:
       - run: npm run check:manufacturing
       - run: npm run test:release
       - run: npm run check:pdf
+      - run: npm run build:markets
+      - run: npm run check:markets

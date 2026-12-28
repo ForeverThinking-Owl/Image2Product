@@ -10,7 +10,6 @@ import { sheets,boreRow } from './sheets.mjs'
 import { lib as pdfLib, reader as pdfReader, canvas, fontkit } from './pdf-deps.mjs'
 import { lettering } from './lettering.mjs'
 import { evaluateCompletionState } from '../design/compile.mjs'
-import { resolveAnyMaterial } from '../engineering/materials.mjs'
 
 const sha256 = buf => createHash('sha256').update(buf).digest('hex')
 const r2 = v => (Number.isFinite(v) ? +v.toFixed(2) : 0)
@@ -310,8 +309,7 @@ export async function renderPdf({item,model:modelSnap,glb:glbBytes,step:stepByte
     const sx = r2(b[3] - b[0]), sy = r2(b[4] - b[1]), sz = r2(b[5] - b[2])
     const volMm3 = m?.volume_mm3 ?? 0
     const cmf = cmfByPart[id] ?? {}
-    const mat = cmf.material_id ? resolveAnyMaterial(cmf.material_id) : null
-    const massKg = mat?.density_kg_m3 > 0 && volMm3 ? (volMm3 / 1e9) * mat.density_kg_m3 : null
+    const massKg = cmf.density_kg_m3 > 0 && volMm3 ? (volMm3 / 1e9) * cmf.density_kg_m3 : null
     if (massKg==null) totalMassKg=null
     else if(totalMassKg!=null) totalMassKg += massKg
     return `BOM[${id}|${cmf.material_id}] | ${String(cmf.role ?? 'PART')} | ${`${sx}x${sy}x${sz}`.padEnd(24)} | ${r2(volMm3 / 1000).toString().padEnd(12)} | ${massKg==null?'UNKNOWN':r2(massKg)}`

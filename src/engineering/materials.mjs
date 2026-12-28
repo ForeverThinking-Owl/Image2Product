@@ -225,7 +225,7 @@ export const MATERIALS = Object.freeze({
     metalness: 0.02,
     clearcoat: 0.28,
     clearcoat_roughness: 0.35,
-    surface_pattern: 'birch_wood',
+    surface_pattern: 'walnut_wood',
     source: 'Nominal Juglans nigra kiln-dried density (provisional)'
   },
   WARM_LED_DIFFUSER: {
@@ -257,6 +257,27 @@ export const MATERIALS = Object.freeze({
     source: 'Optical light pipe (provisional)'
   }
 })
+
+export function visualFields(input,{reset=false}={}){
+  if(input==null)return {}
+  if(typeof input!=='object'||Array.isArray(input))throw Error('INVALID_CMF')
+  const fields={}
+  for(const [key,v] of Object.entries(input)){
+    let valid=false
+    if(key==='color_hex'||key==='emissive_hex')valid=typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)
+    else if(['roughness','metalness','clearcoat','clearcoat_roughness','emissive_intensity'].includes(key))
+      valid=Number.isFinite(v)&&v>=0&&v<=1
+    else if(key==='grain_angle_deg')valid=Number.isFinite(v)&&Math.abs(v)<=360
+    else if(key==='grain_scale_mm')valid=Number.isFinite(v)&&v>=1&&v<=10000
+    else if(key==='grain_seed')valid=Number.isSafeInteger(v)&&v>=0&&v<=65535
+    else if(key==='finish')valid=typeof v==='string'&&v.trim()&&v.length<=120
+    else if(key==='surface_pattern')valid=['neutral','wood','birch_wood','walnut_wood','brushed_metal','fabric','matte_soft','clear_glass'].includes(v)
+    else throw Error('NOT_A_VISUAL_FIELD '+key)
+    if(!valid&&!(reset&&v===null))throw Error('INVALID_CMF '+key)
+    fields[key]=v&&key.endsWith('_hex')?v.toUpperCase():v
+  }
+  return fields
+}
 
 export function resolveAnyMaterial(materialId) {
   if (materialId === 'UNSPECIFIED') return { id: materialId, name: 'Unspecified', density_kg_m3: null, source: 'UNKNOWN', color_hex: '#aaaaaa' }

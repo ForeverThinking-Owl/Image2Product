@@ -31,6 +31,8 @@
     "check:manufacturing": "node tests/check-manufacturing-m1.mjs",
     "check:solids": "node tests/check-solids.mjs",
     "check:pdf": "node tests/check-pdf.mjs",
+    "build:markets": "node scripts/markets.mjs",
+    "check:markets": "node tests/check-markets.mjs",
     "version:check": "node scripts/version.mjs",
     "version:set": "node scripts/version.mjs --set"
   },

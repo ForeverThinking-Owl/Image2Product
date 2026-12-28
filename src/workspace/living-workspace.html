@@ -121,6 +121,38 @@ form>svg{width:22px;height:22px;color:#966239;fill:currentColor;stroke:none}
 }
 #review{font-size:12px;padding:0 5px;color:#174b40;background:#e7f3ee;border-radius:12px}
 #review[hidden]{display:none}
+.mat details{width:min(296px,80vw);background:#fffffff7;box-shadow:var(--sh);border-radius:16px;color:#252d2a;line-height:1.55;font-size:13px;padding:12px}
+.mat details:not([open]){width:auto;padding:8px 12px}
+.mat details summary{cursor:pointer;font-weight:600}
+.mat details p{margin:7px 0;overflow-wrap:anywhere}
+.mat details input,.mat details select{border:1px solid #ccd1cd;border-radius:6px;background:white;padding:5px;max-width:100%;color:#212623;height:32px}
+.mat details label{display:flex;gap:6px;align-items:center;justify-content:space-between;margin:5px 0}
+.mat details input[type=number]{width:76px}
+.mat details button{width:auto;height:auto;min-height:32px;border-radius:9px;padding:5px 10px;background:#e8eee9;margin:3px}
+.mat details button:hover{transform:none;background:#d3e6df}
+.mat details button.primary{background:#16493d;color:white}
+.mat details button[aria-pressed=true]:before{border-radius:9px;inset:-2px}
+.mat:has(details[open]){display:block;max-height:calc(100% - 176px);top:78px;transform:none}
+.mat:has(details[open])>button{display:none}
+.mat:not(:has(details[open])){align-items:flex-end}
+.mat .choices{max-height:100px;overflow:auto}
+.mat .choices label{justify-content:flex-start;margin:0}
+.mat .chips{display:flex;flex-wrap:wrap;gap:5px}
+.mat .chips button{width:24px;min-width:24px;height:24px;min-height:24px;border-radius:50%}
+.mat [role=alert]{color:#98370b}
+@media(max-width:650px){
+  .mat:has(details[open]){inset:auto 0 124px;margin:auto;transform:none;width:min(100vw - 16px,386px);max-height:min(42dvh,100dvh - 295px);max-width:none;overflow:auto;z-index:6}
+  .mat .cmf-actions{position:sticky;bottom:-8px;background:white;padding:6px 0 8px;border-top:1px solid #dce2df;display:flex;justify-content:space-between}
+  .mat .choices{display:flex;flex-wrap:wrap;gap:16px}
+  .mat details summary{position:relative}
+  .mat details[open]{width:100%;max-width:100%;box-sizing:border-box}
+  .mat details:not([open]){white-space:nowrap}
+  .mat details[open] details{width:100%;padding:8px;box-sizing:border-box}
+  .mat details .chips label{min-width:0;flex:1}
+  .mat details .chips input[type=number]{min-width:0;flex:1}
+  .mat details input{min-width:0}
+  .mat details summary,.mat details p{overflow-wrap:anywhere}
+}
 </style>
 </head>
 <body>

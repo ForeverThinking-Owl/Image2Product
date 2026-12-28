@@ -67,7 +67,7 @@ async function fixture(t,parameters,candidate_id='pair'){
  async function call(name,args={}){
   const c=name==='create_candidate'?null:(await state()).active_candidate
   const props=s.list().find(x=>x.name===name).inputSchema.properties
-  return s.call(name,{project_id,candidate_id,request_id:randomUUID(),...(c&&props.expected_draft_digest?
+  return s.call(name,{project_id,...(props.candidate_id?{candidate_id}:{}),request_id:randomUUID(),...(c&&props.expected_draft_digest?
    {expected_draft_seq:c.draft_seq,expected_draft_digest:c.draft_digest}:{}),...args})
  }
  await call('create_candidate',{parameters,label:'Fixture'})
@@ -81,7 +81,7 @@ test('E01 field-level undo after reopen',async t=>{
  await reopen()
  await update({local_op:{op:'selective_undo',op_id:'reverse',target_op_id:'paint'}})
  const p=(await state('full')).cmf_by_part.P
- console.log(p);assert.equal(p.color_hex,'#0000ff');assert.equal(p.roughness,.8)
+ assert.equal(p.color_hex,'#0000FF');assert.equal(p.roughness,.8)
 })
 test('G02 offset axes cannot pass a coaxial requirement',async t=>{
  const {call,state}=await fixture(t,{parts_spec:[rev('Base',116,0),rev('Cap',34,12)],interfaces:[{kind:'coaxial',parts:['Base','Cap'],tolerance_mm:.01}]})
@@ -202,4 +202,62 @@ test('W02 compact pick index retains IDs and clearances',()=>{
   if(n===128)assert.ok(bytes(b)<.1*bytes(a))
  }
  assert.throws(()=>compileDesign({parts_spec:[part(129)]}),/HOLE_LIMIT/)
+})
+
+test('Sparse batch, catalog, product-independent declaration and GLB input', async t=>{
+  const {listAllMaterials,visualFields}=await import('../src/engineering/materials.mjs')
+  const {pbr}=await import('../src/engineering/cad.mjs')
+  const all=listAllMaterials()
+  assert.equal(new Set(all.map(m=>m.id)).size,all.length)
+  console.log({materials:all.length,unique_colors:new Set(all.map(m=>m.color_hex.toUpperCase())).size})
+  for(const bad of [{color_hex:'#123'},{roughness:NaN},{metalness:-.1},{clearcoat:Infinity},{density_kg_m3:1},{source:'forged'},{material_id:'ABS'}])
+    assert.throws(()=>visualFields(bad))
+  for(const v of [0,10,11,128,255]){
+    const rgb=v.toString(16).padStart(2,'0').repeat(3)
+    const p=pbr({color_hex:'#'+rgb,roughness:0,metalness:0}).pbrMetallicRoughness
+    assert.equal(p.roughnessFactor,0);assert.equal(p.metallicFactor,0)
+    assert.ok(Math.abs(p.baseColorFactor[0]-({0:0,10:.00303527,11:.00334654,128:.21586050,255:1})[v])<1e-7)
+  }
+  const parameters={material_id:'ABS',parts_spec:[box('A',[25,30,15]),box('B',[25,30,15],[35,0,0])]}
+  const base=compileDesign(parameters)
+  for(const display_name of ['TEST','test','匿名产品']){
+    const g=compileDesign({...parameters,display_name})
+    assert.deepEqual(g.inputs,base.inputs);assert.deepEqual(g.cmf_by_part,base.cmf_by_part)
+  }
+  const {state,call,reopen}=await fixture(t,parameters)
+  const op=(operation)=>call('update_parameter',{local_op:operation})
+  const batch={op:'set_appearance',target:{part_ids:['A','B']},cmf:{color_hex:'#ffee44',clearcoat:0}}
+  const d=(await state()).active_candidate
+  assert.equal((await op({...batch,target:{part_ids:['A','absent']}})).ok,false)
+  assert.equal((await state()).active_candidate.draft_digest,d.draft_digest)
+  const result=await op({...batch,op_id:'both'})
+  assert.equal(result.draft_seq,d.draft_seq+1)
+  assert((await op(batch)).unchanged)
+  await op({op:'set_appearance',target:{part_id:'B'},roughness:.8})
+  await reopen()
+  assert((await op({op:'selective_undo',target_op_id:'both'})).ok)
+  const cmf=(await state('full')).cmf_by_part
+  assert.equal(cmf.B.roughness,.8)
+  for(const id of ['A','B'])assert.equal(cmf[id].color_hex,base.cmf_by_part[id].color_hex)
+  await op({op:'set_appearance',target:{part_id:'A'},color_hex:'#00aaff'})
+  await call('assign_material',{material_id:'PP'})
+  const updated=(await state('full')).cmf_by_part
+  assert.equal(updated.A.material_id,'PP');assert.equal(updated.A.color_hex,'#00AAFF')
+  const stock=all.find(m=>m.thickness_mm===18)
+  assert(stock)
+  await assert.rejects(call('assign_material',{part_id:'A',material_id:stock.id}),/MATERIAL_THICKNESS_MISMATCH/)
+  assert.equal((await state('full')).cmf_by_part.A.material_id,'PP')
+})
+
+test('Agent CMF suggestions are bound to the draft and never mutate it',async t=>{
+  const {state,call}=await fixture(t,{parts_spec:[box('P',[10,15,20])]})
+  const before=await state('full')
+  const options={basis:before.cmf_basis,options:[{part_ids:['P'],reason:'low gloss',source:'proposal',preserve:'geometry',assumptions:'visual only',verify:'sample',cmf:{roughness:.82}}]}
+  await call('ingest_multimodal_intent',{cmf_options:options})
+  const same=await state('full')
+  assert.equal(same.cmf_options.options.length,1)
+  assert.equal(same.active_candidate.draft_digest,before.active_candidate.draft_digest)
+  await call('update_parameter',{local_op:{op:'set_appearance',target:{part_id:'P'},color_hex:'#885511'}})
+  assert((await state('full')).cmf_options.stale)
+  await assert.rejects(call('ingest_multimodal_intent',{cmf_options:options}),/STALE_CMF_OPTIONS/)
 })

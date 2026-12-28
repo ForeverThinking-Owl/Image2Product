@@ -70,6 +70,7 @@ export function buildMcpToolDefinitions() {
           project_id: { type: 'string' },
           natural_language: { type: 'string' },
           images: { type: 'array', items: { type: 'object' } },
+          cmf_options:{type:'object',required:['basis','options'],properties:{basis:{type:'object'},options:{type:'array',items:{type:'object'}}}},
           visual_review: {type:'object',required:['candidate_id','view_ids','findings'],properties:{
             candidate_id:{type:'string'},view_ids:{type:'array',items:{type:'string'},minItems:2,uniqueItems:true},
             findings:{type:'array',items:{type:'object',required:['observation_id','part_ids','status','difference','action'],
@@ -85,6 +86,9 @@ export function buildMcpToolDefinitions() {
       },
       annotations: { readOnlyHint: false, openWorldHint: false }
     },
+    tool('workspace_receipt','Claim a saved request with a unique owner ID, then update its receipt. Never approves a design.',
+      {project_id:{type:'string'},request_id:{type:'string'},owner:{type:'string'},status:{type:'string',enum:['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','DONE','FAILED']}},
+      ['project_id','request_id','owner','status'],false),
     {
       name: 'get_product_state',
       description: 'Use project_id=recent for projects. Otherwise derive LivingProductState from formal DesignRevisions, active candidate, intent, and decisions. Pass detail_level="summary" or "local_compact" (with optional focus_part_id / focus_feature_id) for low-token neighborhood context.',
@@ -93,7 +97,8 @@ export function buildMcpToolDefinitions() {
         required: ['project_id'],
         properties: {
           project_id: { type: 'string' },
-          detail_level: { type: 'string', enum: ['full', 'summary', 'local_compact'] },
+          detail_level: { type: 'string', enum: ['full', 'summary', 'local_compact','inbox'] },
+          after_request_id:{type:'string'},page_size:{type:'integer',minimum:1,maximum:100},
           focus_part_id: { type: 'string' },
           focus_feature_id: { type: 'string' }
         }
@@ -161,6 +166,7 @@ export function buildMcpToolDefinitions() {
           candidate_id: { type: 'string' },
           request_id: { type: 'string' },
           changes: { type: 'object' },
+          request_owner: {type:'string'},
           local_op: { type: 'object' },
           expected_draft_seq: { type: 'integer' },
           expected_draft_digest: { type: 'string' },

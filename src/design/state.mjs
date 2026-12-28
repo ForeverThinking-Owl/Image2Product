@@ -1,4 +1,4 @@
-import {reviewState} from './visual-review.mjs'
+import {reviewState,reviewTarget} from './visual-review.mjs'
 import { compileDesign, extractPartManufacturingSpecs } from './compile.mjs'
 // Derived Product Working State (LivingProductState) backed by immutable DesignRevision
 // records (store.mjs / journal.mjs) plus non-invasive exploration sidecar (.image2product/ai-native/).
@@ -515,7 +515,6 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
       pending_decisions,
       decision_feedback: feedback(decisions),
       decision_records: decisions.records ?? [],
-      workspace_messages: meta.workspace_messages ?? [],
       history: history.map(({row,pin})=>({revision:row.revision,revision_sha256:pin})),
       visual_interface: visualState?.revision_id?.revision_sha256===currentRevSha ? visualState : null,
       recent_operations: recentOps,
@@ -523,7 +522,10 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
 
     const state_digest = createHash('sha256').update(JSON.stringify(core)).digest('hex')
     return { candidate: activeCandidate, pendingLimits:meta.pending_limits?.review, history, state:{
-      ...core,
+      ...core,workspace_messages:meta.workspace_messages??[],
+      cmf_basis:activeCandidate?reviewTarget(head.doc.project_id,activeCandidate,intent):null,
+      cmf_options:meta.cmf_options&&activeCandidate?(stableHash(meta.cmf_options.basis)===stableHash(reviewTarget(head.doc.project_id,activeCandidate,intent))?
+        meta.cmf_options:{stale:true}):null,
       dfm_evidence_records: dfmEvidenceRecords,
       snapshot_id: `lp-${state_digest.slice(0, 16)}`,
       state_digest,

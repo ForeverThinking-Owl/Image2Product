@@ -1,3 +1,5 @@
+import {changes} from './changes.mjs'
+import {createHash} from 'node:crypto'
 import {isDeepStrictEqual} from 'node:util'
 import { reviewState,referenceBytes } from '../design/visual-review.mjs'
 // Local loopback Living Product Workspace 2.0 HTTP Server (127.0.0.1, secret prefix, strict CSP).
@@ -41,6 +43,7 @@ const MIME_BY_EXT = {
 export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commit, timeout = 1800000 } = {}) {
   const prefix = '/' + randomBytes(24).toString('hex') + '/'
   let timer = null
+  const updates=changes(runsRoot)
 
   const server = createServer({ requestTimeout: 30000, maxHeaderSize: 8192 }, async (req, res) => {
     const send = (code, body, type = 'application/json', extra = {}) => {
@@ -53,11 +56,17 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
     }
     const rawPath = req.url.slice(prefix.length)
     const [name] = rawPath.split('?')
-    clearTimeout(timer)
-    timer = setTimeout(() => server.close(), timeout)
+    if(!['events','stamp'].includes(name)){
+      clearTimeout(timer)
+      timer = setTimeout(() => server.close(), timeout)
+    }
 
     try {
       if (req.method === 'GET') {
+        if(name==='events'){
+          if(h.origin!==origin&&h['sec-fetch-site']!=='same-origin')return send(403,{error:'ACCESS_DENIED'})
+          return await updates.subscribe(rawPath.split('?')[1],res)
+        }
         if (name === 'health') return send(200, { ok: true, workspace: '2.0', renderer: 'native-webgl2' })
         if (name === '') {
           const html = await readFile(new URL('./living-workspace.html', import.meta.url))
@@ -138,12 +147,14 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
       for await (const c of req) chunks.push(c)
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')
 
+      if(name==='stamp')return send(200,{ok:true,stamp:(await updates.snapshot(body.project_id)).stamp})
       if (name === 'state') {
-        const {state,candidate:activeCandidateFull,history,pendingLimits:review}=await agentRuntime.readProductState(body.project_id,{detail_level:'workspace'})
+        const {state,candidate:activeCandidateFull,compiled,history,pendingLimits:review}=await agentRuntime.readProductState(body.project_id,{detail_level:'workspace'})
         const refImages = state.user_intent?.media_attachments ?? []
         return send(200, {
           ok: true,
-          state,
+          state,subscription:updates.token(body.project_id),
+          mesh_key:compiled?createHash('sha256').update(JSON.stringify(compiled.inputs)).digest('hex'):null,
           pending_limits:review,
           active_candidate_full: activeCandidateFull,
           draft_seq: Number(activeCandidateFull?.draft_seq ?? 0),
@@ -176,6 +187,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
               ok: true,
               candidate_id:cand.candidate_id,draft_seq:cand.draft_seq??0,draft_digest:computeDraftDigest(cand),
               revision:rev,revision_sha256:sha,
+              frames:Object.fromEntries(Object.entries(compiled.inputs.parts).map(([id,{axes,origin_mm}])=>[id,{axes,origin_mm}])),
               references:intent?.media_attachments??[],visual_review:reviewState(body.project_id,cand,intent),
               geometry_status:cand.geometry_check?.status,assembly:cand.geometry_check?.assembly,engineering_checks:cand.engineering_checks,
               checks_stale:cand.checks_stale,
@@ -224,6 +236,13 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
               (ctx.status!=null && !['RESOLVED','PART_ONLY'].includes(ctx.status)) ||
               (ctx.revision_sha256 ?? '') !== (head.doc.head ?? '') ||
               (ctx.candidate_id ?? null) !== (meta.active_candidate_id ?? null)) throw new Error('STALE_SELECTION')
+          if(ctx.scope==='parts'||ctx.part_ids!=null){
+            if(!ctx.candidate_id||ctx.part_id||ctx.feature_id||!Array.isArray(ctx.part_ids)||!ctx.part_ids.length||
+              new Set(ctx.part_ids).size!==ctx.part_ids.length)throw Error('STALE_SELECTION')
+            const graph=compileDesign((await loadCandidate(head,ctx.candidate_id)).parameters)
+            if(ctx.part_ids.some(id=>typeof id!=='string'||!Object.hasOwn(graph.cmf_by_part,id)))throw Error('STALE_SELECTION')
+          }
+          if(ctx.status&&!ctx.part_id||ctx.scope==='part'&&!ctx.part_id||ctx.project_id&&ctx.project_id!==body.project_id)throw Error('STALE_SELECTION')
           if(ctx.feature_id!=null&&ctx.status!=='RESOLVED'||ctx.status==='RESOLVED'&&!ctx.feature_id)throw Error('STALE_SELECTION')
           if (ctx.candidate_id) {
             const cand = await loadCandidate(head, ctx.candidate_id)
@@ -237,10 +256,10 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
                 throw Error('STALE_SELECTION')
             }
           } else if(ctx.part_id!=null || ctx.feature_id!=null)throw Error('STALE_SELECTION')
-          const item = { request_id, message, selection_context: ctx, created_at: new Date().toISOString() }
+          const item = { request_id, message, status:'SAVED', selection_context: ctx, created_at: new Date().toISOString() }
           await saveMeta(head, { ...meta, workspace_messages: [...(meta.workspace_messages ?? []), item] })
         })
-        return send(200, { ok: true, request_id })
+        return send(200, { ok: true, request_id, selection_context:body.selection_context })
       }
 
       if (name === 'select-candidate') {
@@ -271,7 +290,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           expected_draft_digest: body.expected_draft_digest,
           actor: 'workspace_user'
         })
-        if(changed.unchanged)return send(200,changed)
+        if(changed.unchanged||changed.appearance_only)return send(200,changed)
         if (!changed.ok || changed.blocked) return send(409,{...changed,ok:false})
         const guard={...revision,expected_draft_seq:changed.draft_seq,expected_draft_digest:changed.draft_digest}
         const built=await agentRuntime.callTool('construct_geometry', { ...guard, project_id: body.project_id, candidate_id: body.candidate_id, request_id: `${runId}-g` })
@@ -407,6 +426,8 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
     }
   })
 
+  const close=server.close.bind(server)
+  server.close=(...args)=>{updates.close();return close(...args)}
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const authority = `127.0.0.1:${server.address().port}`

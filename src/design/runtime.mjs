@@ -10,7 +10,7 @@ import { locked, mutateLocked, pinned, bytesAt, recent, implementation, digest a
 import { meshes } from '../engineering/mesh.mjs'
 import { artifacts as buildCadArtifacts } from '../engineering/cad.mjs'
 import { implemented } from '../engineering/dispatch.mjs'
-import { listAllMaterials, resolveAnyMaterial } from '../engineering/materials.mjs'
+import { listAllMaterials, resolveAnyMaterial,visualFields } from '../engineering/materials.mjs'
 import {
   compileDesign,
   evaluateCompletionState,
@@ -155,6 +155,30 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     return locked(runsRoot, project_id, async head => {
       const record = async () => {
       assertExpectedRevision(head,input.expected_revision,input.expected_revision_sha256)
+      if(input.cmf_options){
+        if(!request_id||Object.keys(input).length!==1)throw Error('SEPARATE_CMF_OPTIONS_REQUIRED')
+        const {basis,options}=input.cmf_options
+        const meta=await loadMeta(head),intent=await loadIntent(head)
+        const c=await loadCandidate(head,meta.active_candidate_id)
+        if(!isDeepStrictEqual(basis,reviewTarget(project_id,c,intent)))throw Error('STALE_CMF_OPTIONS')
+        const g=compileDesign(c.parameters)
+        if(!options.length)throw Error('EMPTY_CMF_OPTIONS')
+        const checked=options.map(item=>{
+          const {part_ids,reason,source,assumptions,preserve,verify,image_sha256,subject,region,method,material_id}=item
+          if(!Array.isArray(part_ids)||!part_ids.length||part_ids.some(id=>!Object.hasOwn(g.inputs.parts,id))||
+              new Set(part_ids).size!==part_ids.length||[reason,source,assumptions,preserve,verify].some(x=>typeof x!=='string'||!x.trim()))
+            throw Error('INVALID_CMF_OPTION')
+          if(image_sha256&&(!(intent?.media_attachments??[]).some(r=>r.sha256===image_sha256)||
+              [subject,region,method].some(x=>typeof x!=='string'||!x.trim())))throw Error('INVALID_COLOR_SOURCE')
+          if(material_id)resolveAnyMaterial(material_id)
+          const cmf=visualFields(item.cmf)
+          if(!material_id&&!Object.keys(cmf).length)throw Error('MISSING_CMF_FIELDS')
+          return {part_ids,reason,source,assumptions,preserve,verify,material_id,cmf,
+            ...(image_sha256?{image_sha256,subject,region,method}:{}),kind:material_id?'PHYSICAL':'VISUAL'}
+        })
+        await saveMeta(head,{...meta,cmf_options:{basis,options:checked,request_id}})
+        return {ok:true,tool:'ingest_multimodal_intent',count:checked.length,design_changed:false}
+      }
       if (input.visual_review) {
         if (!request_id || Object.keys(input).length!==1) throw Error('SEPARATE_VISUAL_REVIEW_REQUIRED')
         const candidate=await loadCandidate(head,input.visual_review.candidate_id)
@@ -190,6 +214,11 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       return { ok: true, tool: 'ingest_multimodal_intent', needs_clarification: result.vision_status === 'HOST_OBSERVATIONS_REQUIRED', ...result }
       }
       const result=await (request_id == null ? record() : checkOrRecordIdempotency(head,'ingest_multimodal_intent',request_id,input,record))
+      if(result.replayed&&input.cmf_options){
+        const meta=await loadMeta(head)
+        if(meta.cmf_options?.request_id!==request_id||!isDeepStrictEqual(input.cmf_options.basis,
+          reviewTarget(project_id,await loadCandidate(head,meta.active_candidate_id),await loadIntent(head))))throw Error('STALE_CMF_OPTIONS')
+      }
       if (result.replayed && input.visual_review) {
         const candidate=await loadCandidate(head,input.visual_review.candidate_id)
         const current=reviewState(project_id,candidate,await loadIntent(head))
@@ -338,7 +367,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     expected_draft_seq = null,
     expected_draft_digest = null,
     expected_revision,expected_revision_sha256,
-    actor = 'agent',
+    actor = 'agent',request_owner,
     incremental_rebuild = true,
     bypass_cache = false
   }) {
@@ -356,7 +385,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           const cand = await loadCandidate(head, targetCandId)
           await checkDraftVersion(head,cand,expected_draft_seq,expected_draft_digest)
           const {op,target,key,target_op_id,target_op_type}=local_op
-          const sameTarget=f=>f.op===op && f.target?.part_id===target?.part_id &&
+          const sameTarget=f=>f.op===op && isDeepStrictEqual(f.target?.part_ids,target?.part_ids)&&f.target?.part_id===target?.part_id &&
             f.target?.feature_id===target?.feature_id && f.key===key &&
             f.target_op_id===target_op_id && f.target_op_type===target_op_type
           const remaining=(cand.failed_edits??[]).filter(f=>!sameTarget(f))
@@ -370,16 +399,24 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
               model_preserved:true,draft_seq:cand.draft_seq??0,draft_digest:computeDraftDigest(cand),
               elapsed_ms:+(performance.now()-t0).toFixed(2)}
           }
-          const message=(await loadMeta(head)).workspace_messages?.find(m=>m.request_id===request_id)
+          const meta=await loadMeta(head)
+          const message=meta.workspace_messages?.find(m=>m.request_id===request_id)
+          if(message){
+            const lease=meta.claims?.[request_id]
+            if(lease&&(lease.owner!==journalDigest(request_owner??'')||Date.now()>=lease.until))throw Error('REQUEST_LEASE_REQUIRED')
+            if(['DONE','FAILED'].includes(message.status))throw Error('REQUEST_CLOSED')
+          }
           const selection=message?.selection_context??(actor==='workspace_user'?local_op.selection_context:null)
           if(message||actor==='workspace_user'&&op==='move_feature'){
             if(!selection||selection.candidate_id!==targetCandId||selection.draft_seq!==cand.draft_seq||
               selection.draft_digest!==computeDraftDigest(cand)||selection.revision!==head.doc.revision||
-              (selection.revision_sha256??'')!==(head.doc.head??'')||!selection.part_id||
-              selection.part_id!==target?.part_id||op==='move_feature'&&
+              (selection.revision_sha256??'')!==(head.doc.head??'')||
+              (selection.part_ids?op!=='set_appearance'||!isDeepStrictEqual(selection.part_ids,target?.part_ids):
+                !selection.part_id||selection.part_id!==target?.part_id||target?.part_ids!=null)||op==='move_feature'&&
               (selection.status!=='RESOLVED'||!selection.feature_id||selection.feature_id!==target.feature_id))
               return fail({error:'STALE_OR_UNRESOLVED_SELECTION'})
           }
+          if(local_op.cmf_basis&&!isDeepStrictEqual(local_op.cmf_basis,reviewTarget(project_id,cand,await loadIntent(head))))throw Error('STALE_CMF_OPTIONS')
           let applied
           try { applied=applyLocalEditOnCandidate(cand,local_op,{actor}) }
           catch(error){return fail({error:error.message})}
@@ -490,7 +527,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         project_id,
         candidate_id,
         request_id,
-        local_op,
+        local_op,request_owner:args.request_owner,
         expected_draft_seq,
         expected_draft_digest,
         expected_revision:args.expected_revision, expected_revision_sha256:args.expected_revision_sha256
@@ -508,11 +545,20 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           for(const [id,patch] of Object.entries(changes.part_patches)){
             const prev=before.part_patches?.[id]
             nextParams.part_patches[id]=patch?{...prev,...patch}:patch
-            if(prev?.cmf&&patch?.cmf)nextParams.part_patches[id].cmf={...prev.cmf,...patch.cmf}
+            if(patch?.material_id&&patch.material_id!==prev?.material_id){
+              if(!patch.cmf)delete nextParams.part_patches[id].cmf
+            }else if(prev?.cmf&&patch?.cmf)nextParams.part_patches[id].cmf={...prev.cmf,...patch.cmf}
           }
         }
+        if(changes.material_id&&changes.material_id!==before.material_id&&!Object.hasOwn(changes,'default_cmf'))nextParams.default_cmf=null
         const compiled = compileDesign(nextParams)
         checkMapping(compiled,await loadIntent(head))
+        const priorGraph=compileDesign(before)
+        for(const p of compiled.parts_manifest){
+          const mat=compiled.cmf_by_part[p.id]
+          if(priorGraph.cmf_by_part[p.id]?.material_id!==mat.material_id&&mat.thickness_mm!=null&&Math.abs(mat.thickness_mm-p.size_mm[2])>1e-6)
+            throw Error('MATERIAL_THICKNESS_MISMATCH '+p.id)
+        }
         const violation = validatePins({...candidate,parameters:compiled.parameters}, compiled)
         if (violation) throw Error(violation.error + ' ' + violation.key)
         if(isDeepStrictEqual(before,compiled.parameters))
@@ -533,13 +579,13 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         }
         candidate.compiled_summary = compiled.summary
         recordFields(candidate,fields,'update_parameter',request_id)
-        const cosmetic=isDeepStrictEqual(compileDesign(before).inputs,compiled.inputs)&&Object.keys(changes).every(k=>['part_patches','default_cmf'].includes(k))
+        const cosmetic=isDeepStrictEqual(priorGraph.inputs,compiled.inputs)&&Object.keys(changes).every(k=>['part_patches','default_cmf'].includes(k))
         await saveDraft(head,candidate,{invalidateGeometry:!cosmetic,invalidateEngineering:!cosmetic})
         return {
           ok: true,
           tool: 'update_parameter',
           candidate_id,
-          changed_keys:Object.keys(changes),detail_level:'full',
+          changed_keys:Object.keys(changes),detail_level:'full',appearance_only:cosmetic,
           compiled_summary: compiled.summary,
           draft_seq: candidate.draft_seq,
           draft_digest: candidate.draft_digest,
@@ -564,6 +610,13 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       coating_thickness_um = null,
       manufacturing_constraints = null
     } = args
+    if(part_id!=null&&[material_id,process_id,temper,surface_treatment,coating_thickness_um,manufacturing_constraints].every(v=>v==null)){
+      const result=await applyLocalEdit({project_id,candidate_id,request_id,expected_revision:args.expected_revision,
+        expected_revision_sha256:args.expected_revision_sha256,expected_draft_digest:args.expected_draft_digest,
+        expected_draft_seq:args.expected_draft_seq,local_op:{op:'set_appearance',target:{part_id},
+          ...(cmf_color_hex!=null?{color_hex:cmf_color_hex}:{}),...(finish!=null?{finish}:{})}})
+      return {...result,tool:'assign_material',part_id}
+    }
     return locked(runsRoot, project_id, head => checkOrRecordIdempotency(head,'assign_material',request_id,args,async()=>{
       assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
       const candidate=await loadCandidate(head,candidate_id)
@@ -571,28 +624,42 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       if (material_id!=null) resolveAnyMaterial(material_id)
       if (process_id!=null && !getProcessProfile(process_id)) throw Error('UNKNOWN_PROCESS '+process_id)
       if (coating_thickness_um!=null && (!Number.isFinite(coating_thickness_um)||coating_thickness_um<0)) throw Error('INVALID_COATING')
-      if (part_id!=null && !Object.hasOwn(compileDesign(candidate.parameters).inputs.parts,part_id))
+      const initial=compileDesign(candidate.parameters)
+      if (part_id!=null && !Object.hasOwn(initial.inputs.parts,part_id))
         throw Error('PART_NOT_FOUND '+part_id)
       const key=part_id ?? '__DEFAULT__'
       const overrides=candidate.part_manufacturing_overrides ??= {}
       const fields=structuredClone(editFields(candidate))
       const prior=overrides[key] ?? {}
-      const cmf={...(cmf_color_hex?{color_hex:cmf_color_hex}:{}),...(finish?{finish}:{})}
+      const cmf=visualFields({...(cmf_color_hex!=null?{color_hex:cmf_color_hex}:{}),...(finish!=null?{finish}:{})})
       const physical=Object.fromEntries(Object.entries({material_id,process_id,temper,surface_treatment,coating_thickness_um})
         .filter(([,v])=>v!=null))
       if (manufacturing_constraints) physical.manufacturing_constraints={...prior.manufacturing_constraints,...manufacturing_constraints}
       if (!Object.keys(physical).length && !Object.keys(cmf).length) throw Error('MATERIAL_CHANGES_REQUIRED')
-      overrides[key]={...prior,...physical,...cmf}
+      const original=part_id?initial.cmf_by_part[key]:resolveAnyMaterial(initial.default_material_id)
+      if(material_id===(original.material_id??original.id))delete physical.material_id
+      for(const k of Object.keys(cmf))if(!physical.material_id&&cmf[k]===original[k])delete cmf[k]
+      if(!Object.keys(physical).length&&!Object.keys(cmf).length)
+        return {ok:true,tool:'assign_material',candidate_id,unchanged:true,draft_seq:candidate.draft_seq,draft_digest:computeDraftDigest(candidate)}
+      if(Object.keys(physical).length)overrides[key]={...prior,...physical}
       const p=candidate.parameters
       if (part_id) {
         const patch=(p.part_patches ??= {})[key] ??= {}
-        if (material_id) patch.material_id=material_id
+        if(physical.material_id){
+          patch.material_id=material_id
+          delete patch.cmf
+        }
         if (Object.keys(cmf).length) patch.cmf={...patch.cmf,...cmf}
       } else {
-        if (material_id) p.material_id=material_id
+        if(physical.material_id){p.material_id=material_id;p.default_cmf=null}
         if (Object.keys(cmf).length) p.default_cmf={...p.default_cmf,...cmf}
       }
       const compiled=compileDesign(p)
+      if(material_id){
+        const nominal=resolveAnyMaterial(material_id).thickness_mm
+        for(const row of compiled.parts_manifest)if(row.material===material_id&&(!part_id||row.id===part_id)&&nominal!=null&&Math.abs(nominal-row.size_mm[2])>1e-6)
+          throw Error('MATERIAL_THICKNESS_MISMATCH '+row.id)
+      }
       const violation=validatePins(candidate,compiled)
       if (violation) throw Error(violation.error+' '+violation.key)
       candidate.material_assignments=materialSummary(resolveAnyMaterial(compiled.default_material_id),p)
@@ -1066,7 +1133,36 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     switch (name) {
       case 'start_product': return startProduct(args)
       case 'ingest_multimodal_intent': return ingestMultimodal(args)
+      case 'workspace_receipt': return locked(runsRoot,args.project_id,async head=>{
+        const {request_id,owner,status}=args
+        const meta=await loadMeta(head)
+        const item=meta.workspace_messages?.find(m=>m.request_id===request_id)
+        if(!item||typeof owner!=='string'||owner.length<8||owner.length>128)throw Error('INVALID_RECEIPT')
+        const key=journalDigest(owner),claims=meta.claims??={},lease=claims[request_id],now=Date.now()
+        if(['DONE','FAILED'].includes(item.status)){
+          if(item.status===status&&lease?.owner===key)return {ok:true,item}
+          throw Error('REQUEST_CLOSED')
+        }
+        if(lease?.until>now&&lease.owner!==key)throw Error('ALREADY_CLAIMED')
+        if(status!=='RECEIVED'&&(!lease||lease.owner!==key||lease.until<=now))throw Error('CLAIM_REQUIRED')
+        if(!['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','DONE','FAILED'].includes(status))throw Error('INVALID_RECEIPT')
+        const c=await loadCandidate(head,item.selection_context.candidate_id)
+        const op=c.edit_log?.find(e=>e.request_id===request_id)
+        if(status==='DONE'&&!op)throw Error('NO_RECORDED_EDIT')
+        claims[request_id]={owner:key,until:now+120000}
+        Object.assign(item,{status,op_id:op?.op_id??null,received_at:nowIso(),lease_until:now+120000})
+        await saveMeta(head,meta)
+        return {ok:true,item}
+      })
       case 'get_product_state': {
+        if(args.detail_level==='inbox')return locked(runsRoot,args.project_id,async head=>{
+          const meta=await loadMeta(head),all=meta.workspace_messages??[]
+          const start=args.after_request_id===undefined?0:all.findIndex(m=>m.request_id===args.after_request_id)+1
+          const size=args.page_size??25
+          if((args.after_request_id!==undefined&&!start)||!Number.isInteger(size)||size<1||size>100)throw Error('INVALID_PAGE')
+          const items=all.slice(start).filter(m=>!['DONE','FAILED'].includes(m.status))
+          return {ok:true,items:items.slice(0,size),next_cursor:items.length>size?items[size-1].request_id:null}
+        })
         if(args.project_id==='recent') return {ok:true,projects:await recent(runsRoot)}
         const {state:full,candidate} = await readProductState(args.project_id,args)
         if (args.detail_level === 'summary')

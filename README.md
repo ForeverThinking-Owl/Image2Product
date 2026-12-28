@@ -179,6 +179,18 @@ Projects default to `~/Image2Product/Projects-v2`. A custom `I2P_RUNS_ROOT` must
 
 </details>
 
+## Standalone skill candidates / 独立技能候选包
+
+Build with `npm run build:markets -- <new-external-directory>`. Verify with `npm run check:markets -- <same-directory>`. The second command uses disposable fixtures and installs locked dependencies there for testing. The archives share a core. WorkBuddy has one image2product folder. Qoder has SKILL.md at the root. SkillHub also has an unpacked directory. These are local candidates. Verify the original listing and ownership before submission.
+
+导入完整技能包，在真实技能目录下先运行 `node scripts/i2p.mjs diagnose`。首次安装需要 Node.js 24+、npm、本地执行和写入私有缓存的权限，依赖未缓存时需联网。经授权运行 `node scripts/i2p.mjs install core --allow-install`，含 PDF 时将 core 改为 full。工作区使用本机回环端口，保留进程。后续启动使用缓存。用户项目与缓存分开保存。不要把单个 SKILL.md 当作完整包。
+
+From the installed skill directory run `node scripts/i2p.mjs diagnose`. With permission run `node scripts/i2p.mjs install core --allow-install` (full for PDF). Requires Node 24+, npm, a private writable cache and network for uncached dependencies. Reuse the cache offline. Keep the loopback process alive. Never import only SKILL.md.
+
+The local workspace follows external saves. Saved messages may require asking the host to continue. Check the exact selection before sending. Preview appearance locally, then review and apply to the draft. Physical stock changes require renewed verification. Only the user saves a formal revision.
+
+工作区会自动读取宿主保存的更改。发送前核对整件、零件或孔位范围。已保存的留言可能仍需回到宿主要求继续处理。试色只在本地显示，核对后才应用到草稿。换材需重新校核。正式版本仍须本人确认。
+
 ## Execution checklist
 
 <details>

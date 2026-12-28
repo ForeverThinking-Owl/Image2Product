@@ -105,7 +105,7 @@ async function apiGet(path) {
 }
 
 async function apiPost(path, payload) {
-  if (!['state', 'mesh', 'select-candidate', 'review-limits'].includes(path) && (!viewed || viewed.readOnly)) throw new Error('预览只读，请先返回当前设计')
+  if (!['stamp','state', 'mesh', 'select-candidate', 'review-limits'].includes(path) && (!viewed || viewed.readOnly)) throw new Error('预览只读，请先返回当前设计')
   const r = await fetch(`./${path}`, {
     signal:AbortSignal.timeout(180000),
     method: 'POST',
@@ -117,8 +117,100 @@ async function apiPost(path, payload) {
   return data
 }
 
-async function refreshAppearance(source,result){
-  const res=await apiPost('state',{project_id:currentProjectId})
+let subscription,stream,retryTimer,syncTimer,misses=0,seen='',dirty=false,reading=false,writes=0
+let selectionLost=false
+function disconnect(){
+  stream?.close();stream=null
+  clearTimeout(retryTimer);clearTimeout(syncTimer)
+  subscription=null;seen='';dirty=false
+}
+function queueSync(){
+  dirty=true
+  clearTimeout(syncTimer)
+  syncTimer=setTimeout(sync,25)
+}
+async function sync(){
+  if(!dirty||document.hidden||reading||writes||!viewed)return
+  if(dialog.open||viewed.readOnly||reviewing||trialReset){
+    if(trialReset)showTip(tr('外部有更改，试色保留。请核对后再应用。','External change. Your trial is preserved. Check before applying.'),6000)
+    $('rev').textContent=tr('有更新 · 返回当前设计','Update available')
+    return
+  }
+  const source=viewed,epoch=loadingEpoch,project_id=currentProjectId
+  reading=true;dirty=false
+  try{
+    const res=await apiPost('state',{project_id})
+    if(source!==viewed||epoch!==loadingEpoch)return
+    if(dialog.open||writes||reviewing||trialReset){dirty=true;return}
+    if(res.mesh_key===source.meshKey&&res.active_candidate_full?.status!=='COMMITTED'&&
+      await refreshAppearance(source,res,res))return
+    if(!source.draft&&res.state.current_revision?.revision_sha256===source.pin&&
+       res.active_candidate_full?.status==='COMMITTED'){
+      livingState=res.state;updateHeader();return
+    }
+    const id=renderer.partList[renderer.selectedIndex]?.id
+    const targeted=!!selectedFeatureCtx?.feature_id||scopeIds.length>1
+    showTip(tr('模型更新中，请稍候','Updating geometry…'))
+    await loadProject(project_id,{background:true})
+    const idx=renderer.partList.findIndex(p=>p.id===id)
+    if(id&&!targeted&&idx>=0&&source.candidateId===viewed?.candidateId)selectPart(idx)
+    else if(id){
+      selectionLost=true;updateSelectionChip()
+      showTip(tr('原选区已失效，请重选','Selection expired. Select again.'),6000)
+    }
+  }catch(err){
+    if(project_id===currentProjectId&&!writes&&!dialog.open){
+      if(err instanceof TypeError||err.name==='TimeoutError'){
+        showTip(tr('同步已中断，重连后将读取最新状态','Sync interrupted. Reconnecting…'))
+        clearTimeout(syncTimer)
+        syncTimer=setTimeout(queueSync,3500)
+      }else problem(err)
+    }
+  }finally{reading=false;if(dirty&&!dialog.open&&!trialReset)queueSync()}
+}
+function subscribe(key){
+  if(subscription===key)return
+  disconnect();subscription=key;misses=0
+  function expired(){
+    disconnect()
+    showTip(tr('工作区连接已断开，请从宿主重新打开','Connection lost. Reopen from your agent.'),30000)
+  }
+  async function poll(){
+    if(key!==subscription)return
+    if(!document.hidden){
+      try{
+        const {stamp}=await apiPost('stamp',{project_id:currentProjectId})
+        if(key!==subscription)return
+        if(stamp!==seen){seen=stamp;queueSync()}
+        misses=0
+      }catch{if(++misses>=6)return expired()}
+    }
+    retryTimer=setTimeout(poll,Math.min(30000,4000*2**misses))
+  }
+  if(!window.EventSource)return poll()
+  const client=stream=new EventSource('./events?'+key)
+  let epoch,last=-1
+  client.addEventListener('expired',expired)
+  client.onmessage=e=>{
+    if(client!==stream)return
+    const data=JSON.parse(e.data)
+    if(data.project_id!==currentProjectId)return
+    misses=0
+    if(data.type==='resync'||epoch!==data.epoch){last=-1;epoch=data.epoch}
+    if(data.seq<=last)return
+    last=data.seq
+    if(data.type==='resync'||data.stamp!==seen){seen=data.stamp;queueSync()}
+  }
+  client.onerror=()=>{
+    if(client===stream&&(++misses>=3||client.readyState===2)){client.close();stream=null;poll()}
+  }
+}
+window.addEventListener('online',()=>{seen='';queueSync()})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)queueSync()})
+window.addEventListener('pagehide',disconnect)
+window.addEventListener('pageshow',e=>{if(e.persisted)loadProject(currentProjectId).catch(problem)})
+async function refreshAppearance(source,result,snapshot){
+  const res=snapshot??await apiPost('state',{project_id:currentProjectId})
   const c=res.active_candidate_full,head=res.state.current_revision,cmf=res.state.cmf_by_part
   if(viewed!==source||!c||c.candidate_id!==source.candidateId||head.revision!==source.revision||
       (head.revision_sha256??'')!==source.stamp.expected_revision_sha256||res.pending_limits||
@@ -129,14 +221,21 @@ async function refreshAppearance(source,result){
   source.review=livingState.visual_review
   source.stamp={...source.stamp,expected_draft_seq:res.draft_seq,expected_draft_digest:res.draft_digest}
   if(selectedFeatureCtx)Object.assign(selectedFeatureCtx,selectionVersion())
-  renderer.updateCmfOnly(cmf)
+  const changed=Object.fromEntries(renderer.partList.filter(p=>JSON.stringify(p.cmf)!==JSON.stringify(cmf[p.id])).map(p=>[p.id,cmf[p.id]]))
+  if(Object.keys(changed).length)renderer.updateCmfOnly(changed)
   updateHeader()
-  renderMaterialSwatches()
-  if(currentPanel)showPanel(currentPanel)
+  if(c.pending_proposal&&livingState.pending_decisions?.length)$('rev').textContent=tr('待确认','Pending')
+  if(!q('.mat').contains(document.activeElement)&&scopeIds.length<=1)renderMaterialSwatches()
+  if(currentPanel&&!$('panel').contains(document.activeElement))showPanel(currentPanel)
   return true
 }
 
 async function applyEdit(path, changes) {
+  writes++
+  try{return await editAndRead(path,changes)}
+  finally{writes--;if(dirty)queueSync()}
+}
+async function editAndRead(path, changes) {
   const source = viewed
   if (!source || source.readOnly) throw Error('预览只读，请先返回当前设计')
   let editError,result
@@ -202,9 +301,10 @@ function closePanel() {
 
 function updateSelectionChip() {
   const chip = $('selChip')
+  if(renderer?.selectedIndex>=0)selectionLost=false
   if (!renderer || renderer.selectedIndex < 0) {
-    chip.hidden = true
-    chip.textContent = ''
+    chip.hidden = false
+    chip.textContent = selectionLost?tr('请重选','Reselect'):tr('整件','Whole design')
     return
   }
   const part = renderer.partList[renderer.selectedIndex]
@@ -260,35 +360,174 @@ function updateZoomLabel() {
   $('zoom').textContent = `${Math.round(100 / renderer.cam.zoom)}%`
 }
 
+let trialReset,cmfOpen=false,scopeIds=[]
+function appearancePanel(box,selected,palette){
+  const add=(parent,tag,text)=>{
+    const el=document.createElement(tag)
+    if(text!=null)el.textContent=text
+    parent.append(el)
+    return el
+  }
+  const panel=document.createElement('details')
+  panel.open=cmfOpen
+  add(panel,'summary',tr('外观与材料','Appearance & materials'))
+  panel.ontoggle=()=>{if(panel.isConnected){cmfOpen=panel.open;renderer.render();if(!cmfOpen&&(trialReset||scopeIds.length>1)){trialReset?.();renderMaterialSwatches()}}}
+  if(!selected){
+    add(panel,'p',tr('点选模型或从结构列表选择零件','Pick a part or use the structure list.'))
+    return panel
+  }
+  const params=activeCandidateFull.parameters,base=selected.cmf
+  const options=renderer.partList.filter(p=>params.parts_spec.some(s=>s.id===p.id)||params.part_patches?.[p.id]?.shape)
+  if(!options.includes(selected)){
+    add(panel,'p',tr('连接件由宿主处理','Ask the host to edit generated hardware.'))
+    return panel
+  }
+  const info=add(panel,'p'),scope=add(panel,'div')
+  const targets=new Set([selected.id])
+  const controls=[]
+  const button=(parent,text,handler)=>{
+    const b=add(parent,'button',text)
+    b.type='button';b.onclick=handler;return b
+  }
+  const field=(parent,text,type,value)=>{
+    const el=add(add(parent,'label',text),'input')
+    el.type=type;el.value=value;return el
+  }
+  const group=options.filter(p=>base.role&&base.role!=='PART'&&p.cmf.role===base.role)
+  const list=add(panel,'div');list.className='choices'
+  for(const p of options){
+    const check=field(list,p.id,'checkbox',p.id)
+    check.checked=p===selected;check.disabled=p===selected
+    controls.push(check)
+    check.onchange=()=>{check.checked?targets.add(p.id):targets.delete(p.id);describe();preview()}
+  }
+  if(group.length>1)button(scope,tr('同角色','Same role')+' · '+group.length,()=>{
+    for(const c of controls)if(!c.checked&&group.some(p=>p.id===c.value))c.click()
+  })
+  const describe=()=>{
+    scopeIds=[...targets]
+    $('selChip').textContent=targets.size>1?targets.size+tr(' 个零件',' parts'):selectedFeatureCtx?.feature_id?selected.id+'::'+selectedFeatureCtx.feature_id:selected.id
+    $('selChip').title=scopeIds.join(', ')
+    const mixed=options.some(p=>targets.has(p.id)&&['material_id','color_hex','finish','roughness','metalness'].some(k=>p.cmf[k]!==base[k]))
+    const explicit=params.part_patches?.[selected.id]?.material_id??params.parts_spec.find(p=>p.id===selected.id)?.material_id
+    info.textContent=[targets.size+tr(' 件',targets.size===1?' part':' parts'),mixed?tr('混合','Mixed'):base.material_id,
+      explicit?tr('零件指定','Part override'):tr('继承','Inherited'),base.thickness_mm?base.thickness_mm+' mm':tr('规格未知','Spec unknown'),base.finish??'—'].join(' · ')
+  }
+  describe()
+  const changes={},chips=add(panel,'div');chips.className='chips'
+  const hex=field(panel,'HEX','text',base.color_hex),native=field(panel,tr('自定义','Custom'),'color',base.color_hex)
+  const row=add(panel,'div');row.className='chips'
+  const channels=['R','G','B'].map(k=>field(row,k,'number',''))
+  for(const c of channels){c.min=0;c.max=255;c.style.width='54px'}
+  const error=add(panel,'p');error.setAttribute('role','alert')
+  const preview=()=>{
+    if(!Object.keys(changes).length&&!menu.value)return
+    const material=allMaterials.find(m=>m.id===menu.value)
+    const before=Object.fromEntries(options.map(p=>[p.id,livingState.cmf_by_part[p.id]]))
+    trialReset=()=>{trialReset=null;renderer.updateCmfOnly(before);if(dirty)queueSync()}
+    renderer.updateCmfOnly(Object.fromEntries(options.map(({id})=>[id,targets.has(id)?{...(material??before[id]),...changes}:before[id]])))
+    describe()
+  }
+  function color(value,write=true){
+    if(!/^#[a-f0-9]{6}$/i.test(value)){error.textContent=tr('请输入六位 HEX','Use #RRGGBB');return}
+    error.textContent=''
+    hex.value=value.toUpperCase();native.value=value
+    channels.forEach((c,i)=>c.value=parseInt(value.slice(1+i*2,3+i*2),16))
+    if(write){changes.color_hex=hex.value;preview()}
+  }
+  color(base.color_hex,false)
+  hex.oninput=()=>color(hex.value)
+  native.oninput=()=>color(native.value)
+  for(const c of channels)c.oninput=()=>{
+    if(channels.some(c=>!c.value||!c.validity.valid)){error.textContent=tr('RGB 须为 0–255 整数','RGB must be integers 0–255');return}
+    color('#'+channels.map(c=>(+c.value).toString(16).padStart(2,'0')).join(''))
+  }
+  for(const mat of palette){
+    const b=button(chips,'',()=>color(mat.color_hex))
+    b.style.backgroundColor=mat.color_hex;b.title=mat.color_hex;b.setAttribute('aria-label',mat.color_hex)
+  }
+  const advanced=add(panel,'details')
+  add(advanced,'summary',tr('表面试样 · 仅视觉','Visual finish'))
+  for(const [name,patch] of [['Matte',{roughness:.85}],['Gloss',{roughness:.15}],['Brushed',{surface_pattern:'brushed_metal',roughness:.38}],['Paint',{clearcoat:.4}],['Oil',{clearcoat:.16,roughness:.52}]]){
+    button(advanced,tr(({Matte:'哑光',Gloss:'亮光',Brushed:'拉丝',Paint:'喷涂',Oil:'油饰'})[name],name),()=>{Object.assign(changes,patch);preview()})
+  }
+  for(const [key,label] of Object.entries({roughness:'粗糙度',metalness:'金属度',clearcoat:'清漆',clearcoat_roughness:'清漆粗糙度',grain_angle_deg:'纹向 °'})){
+    const el=field(advanced,tr(label,key),'range','0')
+    el.min=0;el.max=key==='grain_angle_deg'?360:1;el.step=key==='grain_angle_deg'?1:.01
+    el.value=base[key]??(key==='roughness'?1:0)
+    el.oninput=()=>{changes[key]=+el.value;preview()}
+  }
+  const physical=add(panel,'details')
+  add(physical,'summary',tr('更换材料 · 须重新校核','Material change · recheck required'))
+  const menu=add(physical,'select')
+  menu.setAttribute('aria-label',tr('材料规格','Material specification'))
+  add(menu,'option',tr('保留原材料','Keep material')).value=''
+  for(const mat of allMaterials)add(menu,'option',[mat.id,mat.thickness_mm?mat.thickness_mm+' mm':tr('规格待核','Check spec'),mat.color_hex==='#aaaaaa'?tr('占位灰','Placeholder'):''].join(' ')).value=mat.id
+  menu.onchange=()=>{if(!menu.value&&!Object.keys(changes).length)trialReset?.();else preview()}
+  let basis
+  const suggestions=livingState.cmf_options
+  if(suggestions?.stale)add(panel,'p',tr('建议已过期，请由宿主重新比较','Suggestions expired. Ask the host to compare again.'))
+  if(!referenceImages.length)add(panel,'p',tr('未附参考图，可手动调整','No reference attached. Edit manually.'))
+  for(const item of suggestions?.options??[]){
+    if(!item.part_ids.includes(selected.id))continue
+    const prefix=item.image_sha256?tr('参考图 · ','Reference · '):tr('宿主建议 · ','Agent · ')
+    button(panel,prefix+item.reason,()=>{
+      basis=suggestions.basis
+      targets.clear()
+      for(const c of controls){c.checked=item.part_ids.includes(c.value);if(c.checked)targets.add(c.value)}
+      menu.value=item.material_id??''
+      for(const k of Object.keys(changes))delete changes[k]
+      Object.assign(changes,item.cmf)
+      if(changes.color_hex)color(changes.color_hex,false)
+      describe();preview()
+      showTip([item.source,item.subject,item.region,item.method,item.assumptions,item.preserve,item.verify].filter(Boolean).join(' · '),9000)
+    })
+  }
+  const cancel=()=>{trialReset?.();renderMaterialSwatches()}
+  const actions=add(panel,'div');actions.className='cmf-actions'
+  button(actions,tr('取消','Cancel'),cancel)
+  panel.onkeydown=e=>{if(e.key==='Escape'){cmfOpen=false;cancel()}}
+  button(actions,tr('核对更改','Review changes'),()=>{
+    if(error.textContent||(!menu.value&&!Object.keys(changes).length))return
+    const ids=[...targets],source=viewed,mat=allMaterials.find(m=>m.id===menu.value)
+    cancelTrial=cancel
+    const warning=mat?tr('材料更换将使相关校核失效。须核对规格、连接及工艺，几何厚度不自动改变。','Recheck stock, interfaces and process. Thickness will not change automatically.'):''
+    display(tr('核对草稿','Review draft'),[ids.length+' · '+ids.join(', '),JSON.stringify(changes),mat?base.material_id+' → '+mat.id+' '+(mat.thickness_mm??'?')+' mm':'',warning].join('\n'),
+      [['取消',dismiss],[tr('应用到草稿','Apply to draft'),async()=>{
+        if(source!==viewed)throw Error('STALE_DRAFT_CONFLICT')
+        trialReset?.();cancelTrial=null
+        progress('正在应用颜色')
+        await applyEdit('local-edit',{local_op:{op:'set_appearance',target:ids.length===1?{part_id:ids[0]}:{part_ids:ids},cmf:changes,...(basis?{cmf_basis:basis}:{}),...(mat?{material_id:mat.id}:{})}})
+        reviewing=false;dismiss();renderMaterialSwatches()
+      },'primary']])
+  }).className='primary'
+  return panel
+}
 function renderMaterialSwatches() {
+  scopeIds=[]
+  trialReset?.()
   const box = q('.mat')
   box.innerHTML = ''
   if (!viewed || viewed.readOnly) return
   const colors = new Set()
-  const palette = [], repeats = []
+  const palette = []
   for (const mat of allMaterials) {
     const color = mat.color_hex?.toLowerCase()
-    if (colors.has(color)) repeats.push(mat)
-    else { colors.add(color); palette.push(mat) }
+    if (!colors.has(color)) { colors.add(color); palette.push(mat) }
   }
-  palette.push(...repeats)
   const selected=renderer?.partList[renderer.selectedIndex]
   const current=selected?.cmf
-  const match=palette.find(m=>current&&m.id===current.material_id&&m.color_hex?.toLowerCase()===current.color_hex?.toLowerCase()&&
-    ['finish','roughness','metalness'].every(k=>current[k]===m[k]))
-  if(current&&!match){
-    const badge=document.createElement('span')
-    badge.textContent='自定'
-    badge.title=selected.id+' · '+(current.color_hex??'')+' · '+(current.finish??'')
-    box.append(badge)
-  }
-  palette.forEach(mat=>{
+  const panel=appearancePanel(box,selected,palette)
+  box.append(panel)
+  const editable=selected&&activeCandidateFull
+  if(!editable)return
+  palette.slice(0,5).forEach(mat=>{
     const b=document.createElement('button')
     b.setAttribute('aria-label',mat.name)
     b.title=mat.name
     b.dataset.materialId=mat.id
     b.style.backgroundColor=mat.color_hex||'#8a929a'
-    b.setAttribute('aria-pressed',String(match===mat))
+    b.setAttribute('aria-pressed',String(current?.color_hex?.toLowerCase()===mat.color_hex?.toLowerCase()))
     b.onclick=()=>{
       if(!selected)return showTip('请先选择要修改的零件')
       if(!viewed||viewed.readOnly)return showTip('请返回当前设计')
@@ -339,11 +578,12 @@ function updateHeader() {
   document.title = name === 'Image2Product' ? name : `${name} · Image2Product`
 }
 
-async function loadProject(projectId, { revisionSha = null, previewCandidateId = null, liveDraft = false } = {}) {
+async function loadProject(projectId, { revisionSha = null, previewCandidateId = null, liveDraft = false,background=false } = {}) {
   if (!projectId) return
   if(currentProjectId!==projectId||revisionSha||previewCandidateId){
     cancelAnimationFrame(expFrame);explodeGoal=0;$('collapse').hidden=true;renderer?.setExplode(0)
   }
+  if(currentProjectId!==projectId){disconnect();selectionLost=false}
   const epoch = ++loadingEpoch
   // Never carry a hit or an array index across meshes, even when their IDs match.
   viewed = null
@@ -356,7 +596,7 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
   historyCursor = -1
   currentProjectId = projectId
   hideMenu()
-  renderer?.setMeshData({})
+  if(!background)renderer?.setMeshData({})
   updateSelectionChip()
   updateHeader()
   renderMaterialSwatches()
@@ -378,6 +618,7 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
       [['稍后',()=>{dismiss();showTip('请刷新后处理上限变更')}],['保留原上限',()=>decideLimit(false)],['确认变更',()=>decideLimit(true),'primary']])
     return
   }
+  subscribe(stRes.subscription)
   livingState = stRes.state
   activeCandidateFull = stRes.active_candidate_full
   revisionHistory = stRes.history || []
@@ -404,7 +645,7 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
     const partIds = Object.keys(mesh.cmf_by_part ?? {})
     try {
       renderer.setMeshData({
-        trisByPart: mesh.meshes, cmfByPart: mesh.cmf_by_part,
+        trisByPart: mesh.meshes, frames:mesh.frames,cmfByPart: mesh.cmf_by_part,
         boundsMm: mesh.bounds_mm, bodyEnvelopeMm: mesh.body_envelope_mm
       })
       renderer.assertRendered(partIds)
@@ -415,7 +656,7 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
     featuresByPart = mesh.features_by_part || {}
     referenceImages = mesh.references ?? []
     viewed = {
-      previewCandidateId, candidateId: mesh.candidate_id, partIds, pin, revision: mesh.revision,
+      meshKey:stRes.mesh_key,previewCandidateId, candidateId: mesh.candidate_id, partIds, pin, revision: mesh.revision,
       review:mesh.visual_review,geometry:mesh.geometry_status,assembly:mesh.assembly,engineering:mesh.engineering_checks,stale:mesh.checks_stale,
       name: previewCandidateId || mesh.display_name || mesh.candidate_id,
       bodyEnvelope: mesh.body_envelope_mm,
@@ -432,6 +673,7 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
     updateZoomLabel()
   }
   if (currentPanel) showPanel(currentPanel)
+  if(dirty)queueSync()
 }
 
 function makeMenuItem(target, label, fn, ic = null, active = false) {
@@ -522,7 +764,7 @@ function showPanel(kind) {
     for(const msg of assemblyLines(activeCandidateFull?.geometry_check?.assembly))panelLine(root,'p',msg)
     reviewPanel(root)
     for(const e of (activeCandidateFull?.edit_log??[]).filter(x=>!x.undone&&x.op==='set_appearance').reverse()){
-      makeMenuItem(root,'撤销改色 · '+e.target.part_id+' · '+e.op_id,async()=>{
+      makeMenuItem(root,'撤销改色 · '+(e.target.part_ids?.join(', ')??e.target.part_id)+' · '+e.op_id,async()=>{
         await applyEdit('local-edit',{local_op:{op:'selective_undo',target_op_id:e.op_id}})
       })
     }
@@ -737,6 +979,7 @@ function dismiss(){
   cancelTrial?.()
   cancelTrial=null
   dialog.close()
+  if(dirty)queueSync()
   if(returnTo?.isConnected)returnTo.focus()
 }
 dialog.oncancel=e=>{e.preventDefault();dismiss()}
@@ -766,7 +1009,7 @@ function display(title,detail,actions=[],reason=false){
 function problem(error){
   reviewing=false
   $('rev').textContent='需要处理'
-  display('需要处理',tr('','Check the active draft and retry. ')+(error.message||String(error)),[['关闭',dismiss],['重新读取设计',async()=>{
+  display('需要处理',(error.message==='STALE_DRAFT_CONFLICT'?tr('草稿已在其他窗口或宿主中改变，请重新读取后核对。','The draft changed elsewhere. Read it again before continuing.')+' · ':'')+(error.message||String(error)),[['关闭',dismiss],['重新读取设计',async()=>{
     await loadProject(currentProjectId)
     if(!$('decisionText').textContent.startsWith('上限变更'))dismiss()
   },'primary'],['重新加载页面',()=>location.reload()]])
@@ -922,7 +1165,8 @@ function requestStatus(item){
   const op=activeCandidateFull?.edit_log?.find(e=>e.request_id===id)
   const c=item.selection_context
   const stale=c?.candidate_id!==viewed?.candidateId||c?.draft_digest!==viewed?.stamp?.expected_draft_digest
-  const msg=op?tr('已应用','Applied')+' '+op.op_id:stale?tr('草稿已变化，请重新核对选区','Draft changed. Check selection'):tr('待宿主处理','Pending in agent')
+  const status={RECEIVED:tr('已接收','Received'),PROCESSING:tr('处理中','Processing'),DONE:tr('已处理','Done'),FAILED:tr('处理失败','Failed'),AWAITING_CONFIRMATION:tr('待确认','Pending confirmation')}
+  const msg=op?tr('已应用','Applied')+' '+op.op_id:stale?tr('草稿已变化，请重新核对选区','Draft changed. Check selection'):status[item.status]??tr('已保存，等待宿主读取','Saved, waiting for agent')
   return msg+' · '+id
 }
 // Save an annotated request for the host agent.
@@ -930,17 +1174,21 @@ $('cmdForm').onsubmit = async e => {
   e.preventDefault()
   const text = $('cmd').value.trim()
   if (!text || !viewed || viewed.readOnly) return
+  if(selectionLost)return showTip(tr('请重新选择目标','Select the target again'))
   const part = renderer.partList[renderer.selectedIndex]
   const hit = selectedFeatureCtx
-  const ctx = selectionVersion()
+  const ctx = {...selectionVersion(),project_id:currentProjectId,scope:part?'part':'product'}
   if (hit && (hit.part_id !== part?.id || !['PART_ONLY', 'RESOLVED'].includes(hit.status) ||
-      Object.keys(ctx).some(k => hit[k] !== ctx[k]) ||
+      Object.keys(selectionVersion()).some(k => hit[k] !== ctx[k]) ||
       (hit.status === 'RESOLVED' && (hit.feature_id !== hit.feature?.feature_id ||
         !featuresByPart[part.id]?.features?.includes(hit.feature))))) {
     return showTip('选区不明确或已变化，请重新选择目标')
   }
-  if (part) ctx.part_id = part.id
-  if (hit) {
+  if(part&&scopeIds.length>1){
+    if(!scopeIds.includes(part.id))return showTip(tr('请核对选区','Check your selection'))
+    ctx.part_ids=[...scopeIds];ctx.scope='parts'
+  }else if (part) ctx.part_id = part.id
+  if (hit&&!ctx.part_ids) {
     ctx.status=hit.status
     ctx.feature_id = hit.feature_id
     ctx.face_frame = hit.face_frame
@@ -961,7 +1209,7 @@ $('cmdForm').onsubmit = async e => {
     retries.delete(key)
     if(currentProjectId!==payload.project_id)return
     if ($('cmd').value.trim() === text) $('cmd').value = ''
-    showTip(tr('请求和选区已记录，待宿主处理。','Saved. Ask the agent to process the latest request. ')+receipt.request_id,7000)
+    showTip(tr('已保存，等待宿主读取。回到宿主说“处理最新请求” ','Saved. Ask the agent to process the latest request. ')+(receipt.selection_context?.part_ids?.join(', ')??receipt.selection_context?.part_id??tr('整件','Whole design'))+' · '+receipt.request_id,7000)
   } catch (err) {
     showTip(tr('记录失败，请核对选区后重试 ','Check selection and retry ')+err.message, 4500)
   } finally { $('go').disabled=!viewed||viewed.readOnly }

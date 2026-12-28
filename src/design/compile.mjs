@@ -1,4 +1,4 @@
-import {resolveAnyMaterial} from '../engineering/materials.mjs'
+import {resolveAnyMaterial,visualFields} from '../engineering/materials.mjs'
 import {machineAssembly} from '../engineering/joints.mjs'
 import {measuredBounds} from '../engineering/part-cache.mjs'
 import { compute } from '../engineering/dispatch.mjs'
@@ -280,6 +280,7 @@ export function compileDesign(raw = {}) {
     throw new Error('PARTS_SPEC_REQUIRED: Provide at least one declarative OCCT part in parts_spec')
   }
   const defaultMat = resolveAnyMaterial(p.material_id || 'UNSPECIFIED')
+  const defaultVisual=visualFields(p.default_cmf)
   const patches = p.part_patches && typeof p.part_patches === 'object' ? p.part_patches : {}
 
   // Apply part-level patches (modify/remove/add parts cleanly across natural-language edits)
@@ -293,8 +294,8 @@ export function compileDesign(raw = {}) {
     if (patch?.id && patch.id !== spec.id) throw new Error('IMMUTABLE_PART_ID')
     if (patch && patch._remove) continue
     const next = patch ? { ...spec, ...patch } : { ...spec }
-    if (patch?.cmf && (!patch.material_id || patch.material_id===(spec.material_id??defaultMat.id)))
-      next.cmf={...spec.cmf,...patch.cmf}
+    const replaced=patch?.material_id&&patch.material_id!==(spec.material_id??defaultMat.id)
+    next.cmf={...(!replaced?visualFields(spec.cmf):{}),...visualFields(patch?.cmf)}
     seenIds.add(next.id)
     mergedSpecs.push(next)
   }
@@ -348,8 +349,8 @@ export function compileDesign(raw = {}) {
     const baseMatId = sp.material_id ?? defaultMat.id
     const resolvedMat = resolveAnyMaterial(baseMatId)
     const cmfOverride = {
-      ...(p.default_cmf ?? {}),
-      ...(sp.cmf && typeof sp.cmf === 'object' ? sp.cmf : {})
+      ...(sp.material_id==null?defaultVisual:{}),
+      ...visualFields(sp.cmf)
     }
     const finalCmf = { ...resolvedMat, ...cmfOverride, material_id: resolvedMat.id }
     if(!/^#[0-9a-f]{6}$/i.test(finalCmf.color_hex)||[finalCmf.roughness,finalCmf.metalness].some(x=>x!=null&&(!Number.isFinite(x)||x<0||x>1)))
@@ -528,7 +529,7 @@ export function extractPartManufacturingSpecs(compiledGraph, {
       temper: ov.temper ?? null,
       surface_treatment: ov.surface_treatment ?? partCmf.surface_treatment ?? null,
       coating_thickness_um: ov.coating_thickness_um ?? partCmf.coating_thickness_um ?? null,
-      appearance_color_hex: ov.color_hex ?? partCmf.color_hex ?? null,
+      appearance_color_hex: partCmf.color_hex ?? ov.color_hex ?? null,
       dimensional_constraints: {
         size_mm: part.size_mm ?? null,
         ...(ov.dimensional_constraints ?? {})
