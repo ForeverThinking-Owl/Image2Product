@@ -1,17 +1,17 @@
 <h1 align="center">Image2Product</h1>
 
 <p align="center">
-  <strong>通用 AI Agent 的工业设计插件</strong><br>
-  An industrial design plugin for your AI agent
+  <strong>从一句话、一张图开始，创造你的产品。</strong><br>
+  <em>From words or images to your own product.</em>
 </p>
 
 <p align="center">
   <a href="#一句话安装">一句话安装</a> · <a href="#install-with-one-prompt">Quick start in English</a> · <a href="#workspace">三维工作区 / Workspace</a> · <a href="#agent-setup">Agent setup</a> · <a href="LICENSE">MIT</a>
 </p>
 
-**发一张照片，或说说你的想法。** 在浏览器里查看三维产品原型，点选一个零件，直接在对话里改尺寸、位置或颜色。
+Image2Product 是一款面向 AI Agent 的工业设计插件。你可以在浏览器里查看可编辑的三维原型，点选零件，直接在对话里改尺寸、位置或颜色。
 
-**Start with a photo or an idea.** Open the 3D prototype in your browser, select a part, and tell your agent what to change.
+Image2Product is an industrial design plugin for AI agents. Open your editable 3D prototype in a browser, select a part, and ask your agent to change its size, position, or color.
 
 <table>
   <thead>
