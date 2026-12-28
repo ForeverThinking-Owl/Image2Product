@@ -44,7 +44,9 @@ export function editFields(c){
 export function recordFields(c,before,op,request_id){
   const writes=fieldWrites(before,editFields(c))
   if(!writes.length)return false
-  ;(c.edit_log??=[]).push({op,op_id:op+'-'+request_id,request_id,seq:(c.draft_seq??0)+1,
+  const op_id=op+'-'+request_id
+  if(c.edit_log?.some(entry=>entry.op_id===op_id))throw Error('OPERATION_ID_CONFLICT')
+  ;(c.edit_log??=[]).push({op,op_id,request_id,seq:(c.draft_seq??0)+1,
     base_digest:c.draft_digest,writes,actor:'agent',applied_at:new Date().toISOString(),undone:false})
   return true
 }
@@ -290,6 +292,120 @@ export function buildCompactLocalSummary(fullState, fullCandidate, { focus_part_
   }
 }
 
+function featureSource(part,id){
+  const hole=part?.holes?.find((h,i)=>String(h.id??'H'+(i+1))===id)
+  const array=part?.hole_arrays?.find(a=>a.id===id.replace(/_\d+_\d+$/,''))
+  return canonicalStringify([hole,array,part?.hole_positions?.[id]])
+}
+
+// Check conflicts both when listing inverses and under the writer lock.
+// Comparing the current value alone misses a replacement followed by a restore.
+function prepareUndo(candidate,entry) {
+  if(entry.undone)return {error:'ALREADY_UNDONE'}
+  if(!['move_feature','set_appearance'].includes(entry.op))return {error:'UNSUPPORTED_SELECTIVE_UNDO_OP '+entry.op}
+  const later=candidate.edit_log.filter(e=>!e.undone&&e.seq>entry.seq)
+  if(entry.op==='move_feature'){
+    const {part_id,feature_id}=entry.target??{}
+    const {previous}=entry.before_slice??{}
+    const current=candidate.parameters.part_patches?.[part_id]?.hole_positions?.[feature_id]
+    if(!part_id||!feature_id||entry.before_slice?.part_id!==part_id||entry.before_slice?.feature_id!==feature_id||
+       previous!==null&&![previous?.x,previous?.y].every(Number.isFinite)||
+       !current||current.x!==entry.after_slice?.x||current.y!==entry.after_slice?.y)return {error:'UNDO_TARGET_CHANGED'}
+    for(const e of later){
+      if(e.op==='move_feature'&&e.target?.part_id===part_id&&e.target.feature_id===feature_id)return {error:'UNDO_TARGET_CHANGED'}
+      for(const {path,before,after} of e.writes??[]){
+        if(path[0]!=='parameters')continue
+        if(path[1]==='parts_spec'){
+          const source=cell=>{
+            const part=cell.value?.find(p=>p.id===part_id)
+            return featureSource(part,feature_id)
+          }
+          if(source(before)!==source(after))return {error:'UNDO_TARGET_CHANGED'}
+        }
+        if(path[1]==='part_patches'&&path[2]===part_id&&
+           (!path[3]||['_remove','holes','hole_arrays'].includes(path[3])||
+           path[3]==='hole_positions'&&(!path[4]||path[4]===feature_id)))return {error:'UNDO_TARGET_CHANGED'}
+      }
+    }
+    // Build the inverse on a private patch. An unrelated later move may
+    // have occupied the old position without touching this feature's fields.
+    const part_patches={...candidate.parameters.part_patches}
+    const patch=part_patches[part_id]=structuredClone(part_patches[part_id])
+    if(previous)patch.hole_positions[feature_id]=previous
+    else delete patch.hole_positions[feature_id]
+    if(!Object.keys(patch.hole_positions).length)delete patch.hole_positions
+    if(!Object.keys(patch).length)delete part_patches[part_id]
+    const parameters={...candidate.parameters,part_patches}
+    let graph
+    try{graph=compileDesign(parameters)}
+    catch(error){return {error:error.message}}
+    const part=graph.parts_manifest.find(p=>p.id===part_id)
+    const restored=part&&extractPartFeatures(part,null,true).find(f=>f.feature_id===feature_id)
+    if(!restored||restored.min_edge_margin_mm==null||restored.min_edge_margin_mm<0||restored.min_sibling_web_mm<0)
+      return {error:'UNDO_GEOMETRY_CONFLICT'}
+    return {parameters,graph}
+  }else{
+    const ids=entry.target?.part_ids??[entry.target?.part_id]
+    const conflict=path=>({error:'UNDO_APPEARANCE_CONFLICT',path})
+    if(!entry.writes?.length||!entry.before_slice)return conflict([ids[0]])
+    for(const e of later)for(const {path} of e.writes??[]){
+      if(path[0]==='parameters'&&path[1]==='material_id'||
+        path[0]==='part_manufacturing_overrides'&&[...ids,'__DEFAULT__'].includes(path[1])&&
+        !['color_hex','finish','roughness','metalness'].includes(path[2])||
+        path[1]==='part_patches'&&ids.includes(path[2])&&['_remove','material_id'].includes(path[3]))return conflict(path)
+    }
+    for(const {path,after} of entry.writes){
+      const value=path.reduce((v,k)=>v?.[k],candidate)
+      if(canonicalStringify(value)!==canonicalStringify(after.value)||
+        later.some(e=>e.writes?.some(w=>w.path.every((k,i)=>i>=path.length||k===path[i]))))return conflict(path)
+    }
+  }
+  return {}
+}
+
+function validHistory(candidate) {
+  const ids=new Set()
+  let previous=0
+  for(const entry of candidate.edit_log??[]){
+    if(typeof entry?.op_id!=='string'||!entry.op_id.trim()||ids.has(entry.op_id)||
+       !Number.isSafeInteger(entry.seq)||entry.seq<=previous||entry.seq>candidate.draft_seq)return false
+    previous=entry.seq
+    ids.add(entry.op_id)
+  }
+  return true
+}
+
+// This view never exposes before/after slices, write payloads, messages or actor IDs.
+export function editHistoryPage(doc,candidate,{focus_part_id,focus_feature_id,edit_op,edit_cursor,page_size=25},active=candidate.candidate_id){
+  if(!Number.isInteger(page_size)||page_size<1||page_size>100)throw Error('INVALID_PAGE')
+  const basis={project_id:doc.project_id,candidate_id:candidate.candidate_id,active:candidate.candidate_id===active,
+    expected_revision:doc.revision,expected_revision_sha256:doc.head??'',
+    draft_seq:candidate.draft_seq??0,draft_digest:computeDraftDigest(candidate)}
+  const log=candidate.edit_log??[]
+  if(!Array.isArray(log)||!validHistory(candidate)||(!log.length&&basis.draft_seq))
+    return {...basis,match:'HISTORY_UNAVAILABLE',items:[],next_cursor:null}
+  const matches=log.filter(({op,target})=>
+    (edit_op===undefined||op===edit_op)&&
+    (focus_part_id===undefined||target?.part_id===focus_part_id||target?.part_ids?.includes(focus_part_id))&&
+    (focus_feature_id===undefined||target?.feature_id===focus_feature_id))
+  const cursor=offset=>offset+'.'+createHash('sha256')
+    .update(JSON.stringify([basis,focus_part_id,focus_feature_id,edit_op,offset,log])).digest('hex')
+  const start=edit_cursor===undefined?0:Number(edit_cursor.split('.')[0])
+  if(edit_cursor!==undefined&&(!Number.isSafeInteger(start)||start<1||start>=matches.length||edit_cursor!==cursor(start)))
+    throw Error('STALE_EDIT_CURSOR')
+  const items=matches.slice(start,start+page_size).map(entry=>{
+    const {op,seq,op_id,target,summary,undone}=entry
+    const blocker=basis.active?prepareUndo(candidate,entry).error:'STALE_CANDIDATE'
+    const scope=target?.part_ids?{part_ids:target.part_ids.slice(0,64),part_count:target.part_ids.length}:
+      target?.part_id?{part_id:target.part_id,feature_id:target.feature_id??null}:
+      target?.undone_op_id?{undone_op_id:target.undone_op_id}:null
+    return {op,seq,op_id,target:scope,summary:(summary??op).slice(0,320),undone:Boolean(undone),
+      undo_available:!blocker,undo_blocker:blocker??null}
+  })
+  return {...basis,items,match:matches.length>1?'AMBIGUOUS':matches.length?'UNIQUE':'NO_MATCH',
+    next_cursor:start+items.length<matches.length?cursor(start+items.length):null}
+}
+
 /**
  * Evaluate feasibility of moving a hole feature by delta_mm along face_local or world coordinates.
  * Report conflicts to the host without changing the candidate.
@@ -448,6 +564,7 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
 
   const op = operation?.op
   const opId = operation?.op_id ?? `op-${curSeq + 1}-${randomUUID().slice(0, 6)}`
+  if(typeof opId!=='string'||!opId.trim())return {ok:false,error:'INVALID_OPERATION_ID'}
   if(cand.edit_log.some(e=>e.op_id===opId))return {ok:false,error:'OPERATION_ID_CONFLICT'}
   const compiledBefore = compileDesign(cand.parameters)
 
@@ -648,64 +765,25 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
   }
 
   if (op === 'selective_undo') {
-    const wantedOpId = operation.target_op_id ?? null
-    const wantedOpType = operation.target_op_type ?? null
-    // Find latest matching non-undone op
-    let targetEntry = null
-    for (let i = cand.edit_log.length - 1; i >= 0; i--) {
-      const e = cand.edit_log[i]
-      if (e.undone) continue
-      if (wantedOpId && e.op_id !== wantedOpId) continue
-      if (wantedOpType && e.op !== wantedOpType) continue
-      targetEntry = e
-      break
-    }
-    if (!targetEntry) {
-      return {
-        ok: false,
-        error: 'NO_MATCHING_OPERATION_TO_UNDO',
-        wanted_op_id: wantedOpId,
-        wanted_op_type: wantedOpType,
-        available_ops: cand.edit_log.filter(e => !e.undone).map(e => ({ op_id: e.op_id, op: e.op, summary: e.summary }))
-      }
-    }
+    const {target_op_id,target_op_type}=operation
+    if(typeof target_op_id!=='string'||!target_op_id.trim())return {ok:false,error:'TARGET_OP_ID_REQUIRED'}
+    if(!validHistory(cand))return {ok:false,error:'HISTORY_UNAVAILABLE'}
+    const targetEntry=cand.edit_log.find(e=>e.op_id===target_op_id)
+    if(!targetEntry||target_op_type&&targetEntry.op!==target_op_type)return {ok:false,error:'NO_MATCHING_OPERATION_TO_UNDO'}
+    const inverse=prepareUndo(cand,targetEntry)
+    if(inverse.error)return {ok:false,...inverse}
 
     const affectedParts = []
     let rebuildRequired = false
 
     if (targetEntry.op === 'move_feature') {
-      const {part_id,feature_id,previous}=targetEntry.before_slice
-      const patch=cand.parameters.part_patches?.[part_id]
-      const current=patch?.hole_positions?.[feature_id]
-      if (!current || current.x!==targetEntry.after_slice.x || current.y!==targetEntry.after_slice.y ||
-          cand.edit_log.some(e=>e.seq>targetEntry.seq && !e.undone && e.op==='move_feature' &&
-            e.before_slice.part_id===part_id && e.before_slice.feature_id===feature_id))
-        return {ok:false,error:'UNDO_TARGET_CHANGED'}
-      if (previous) patch.hole_positions[feature_id]=previous
-      else delete patch.hole_positions[feature_id]
-      if (!Object.keys(patch.hole_positions).length) delete patch.hole_positions
-      if (!Object.keys(patch).length) delete cand.parameters.part_patches[part_id]
-      affectedParts.push(part_id)
+      cand.parameters=inverse.parameters
+      affectedParts.push(targetEntry.target.part_id)
       rebuildRequired = true
       cand.checks_stale = true
     } else if (targetEntry.op === 'set_appearance') {
       const ids=targetEntry.target.part_ids??[targetEntry.target.part_id]
-      const id=ids[0]
-      const current=compiledBefore.cmf_by_part[id]
       const conflict=path=>({ok:false,error:'UNDO_APPEARANCE_CONFLICT',path})
-      if(!current||!targetEntry.writes?.length)return conflict([id])
-      const later=cand.edit_log.filter(e=>!e.undone&&e.seq>targetEntry.seq)
-      for(const e of later)for(const {path} of e.writes??[]){
-        if(path[0]==='parameters'&&path[1]==='material_id')return conflict(path)
-        if(path[0]==='part_manufacturing_overrides'&&[...ids,'__DEFAULT__'].includes(path[1])&&
-          !['color_hex','finish','roughness','metalness'].includes(path[2]))return conflict(path)
-        if(path[1]==='part_patches'&&ids.includes(path[2])&&['_remove','material_id'].includes(path[3]))return conflict(path)
-      }
-      for(const {path,after} of targetEntry.writes){
-        const value=path.reduce((v,k)=>v?.[k],cand)
-        if(canonicalStringify(value)!==canonicalStringify(after.value)||
-          later.some(e=>e.writes?.some(w=>w.path.every((k,i)=>i>=path.length||k===path[i]))))return conflict(path)
-      }
       for(const {path,before} of targetEntry.writes){
         const parents=[cand]
         for(const k of path.slice(0,-1))parents.push(parents.at(-1)[k]??={})
@@ -721,13 +799,11 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
         if(!restored[key]||!compiledBefore.cmf_by_part[key]||prior.material_id&&restored[key].material_id!==prior.material_id)return conflict([key])
         rebuildRequired||=restored[key].material_id!==compiledBefore.cmf_by_part[key].material_id
       }
-    } else {
-      return { ok: false, error: `UNSUPPORTED_SELECTIVE_UNDO_OP ${targetEntry.op}` }
     }
 
     targetEntry.undone = true
     targetEntry.undone_at = new Date().toISOString()
-    const compiledAfter = compileDesign(cand.parameters)
+    const compiledAfter = inverse.graph??compileDesign(cand.parameters)
     cand.compiled_summary = compiledAfter.summary
     advanceDraft(cand)
     cand.edit_log.push({

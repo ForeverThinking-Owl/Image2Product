@@ -50,7 +50,7 @@ import {
 } from './state.mjs'
 import { nowIso, dimensionLimits, checkDimensions } from './intent.mjs'
 import {
-  applyLocalEditOnCandidate, validatePins, editFields, recordFields, fieldWrites,
+  applyLocalEditOnCandidate, editHistoryPage, validatePins, editFields, recordFields, fieldWrites,
   buildCompactLocalSummary,
   canonicalStringify,computeDraftDigest,
   extractAllFeaturesByPart
@@ -1287,6 +1287,11 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         if(args.axis_preview!==undefined)return locked(runsRoot,args.project_id,async head=>({
           ok:true,tool:'get_product_state',axis_preview:(await axisPlan(head,args,false)).preview
         }))
+        if(args.detail_level==='edit_history')return locked(runsRoot,args.project_id,async head=>{
+          const active=(await loadMeta(head)).active_candidate_id,id=args.candidate_id??active
+          if(!id)throw Error('NO_ACTIVE_CANDIDATE')
+          return {ok:true,tool:'get_product_state',state:editHistoryPage(head.doc,await loadCandidate(head,id),args,active)}
+        })
         if(args.detail_level==='inbox')return locked(runsRoot,args.project_id,async head=>{
           const meta=await loadMeta(head),all=meta.workspace_messages??[]
           await reconcileRequests(head,meta)
