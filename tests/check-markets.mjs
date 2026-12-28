@@ -145,6 +145,12 @@ for(const pkg of manifest.packages){
     assert(original.startsWith('---\n'+pkg.header+'\n---\n'))
     assert(original.includes('# Image2Product\n\n**'+zh+'**\n\n*'+en+'*'))
     assert(!original.includes('../../README.md')&&!original.includes('node src/cli.mjs'))
+    if(pkg.target==='workbuddy'){
+      const header=original.split('\n---\n',1)[0]
+      assert.match(header,/^name: image2product$/m)
+      assert.match(header,/^display_name: Image2Product$/m)
+      assert.match(header,/^display_name_en: Image2Product$/m)
+    }
     if(pkg.target==='skillhub')assert.match(original,/^slug: image2product$/m)
     assert.equal(cli(['version']).core,manifest.core)
     const replace=(path,content)=>{
