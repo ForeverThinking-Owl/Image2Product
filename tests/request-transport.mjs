@@ -261,6 +261,7 @@ test('I03 one candidate fences duplicate, stale, disconnected and revoked writer
   const api=f.connect(),project_id=f.project_id
   const update=api.list().find(tool=>tool.name==='update_parameter')
   assert.ok(!Object.hasOwn(update.inputSchema.properties,'axis_apply'))
+  assert.ok(Object.hasOwn(f.host.list().find(tool=>tool.name==='update_parameter').inputSchema.properties,'axis_apply'))
   const edits=[]
   for(const ref of f.calls){
     const {request_id}=await api.call('resolve_workspace_request',{ref})

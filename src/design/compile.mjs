@@ -1,3 +1,4 @@
+import {verifyAxis} from './axis-constraints.mjs'
 import {holeDepth} from '../engineering/hole.mjs'
 import {resolveAnyMaterial,visualFields} from '../engineering/materials.mjs'
 import {machineAssembly} from '../engineering/joints.mjs'
@@ -277,7 +278,7 @@ export function implicitArrayDepth(a){
   return a!=null&&!Object.hasOwn(a,'through')&&(a.depth!==undefined||a.depth_mm!==undefined)
 }
 export function compileDesign(raw = {}) {
-  for (const key of Object.keys(raw)) if (!Object.hasOwn(defaults,key)) throw Error('UNSUPPORTED_PARAMETER '+key)
+  for (const key of Object.keys(raw)) if (key!=='axis_layout'&&!Object.hasOwn(defaults,key)) throw Error('UNSUPPORTED_PARAMETER '+key)
   const p = { ...defaults, ...raw }
   // Persist an explicit interpretation only on newly compiled declarations.
   const explicit=part=>part?.hole_arrays?.some(implicitArrayDepth)?
@@ -511,6 +512,7 @@ export function compileDesign(raw = {}) {
     const limit = p[`max_overall_${name}_mm`]
     if (limit != null && (!Number.isFinite(limit)||limit<=0||graph.envelope_mm[axis]>limit+0.001)) throw Error('ENVELOPE_LIMIT '+name+' measured_mm='+graph.envelope_mm.join('x')+' limit_mm='+limit)
   }
+  if(Object.hasOwn(p,'axis_layout'))verifyAxis(graph,p.axis_layout,edgeClearance)
   graph.feature_mapping = featureMapping
   return graph
 }

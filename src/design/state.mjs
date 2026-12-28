@@ -413,6 +413,11 @@ export async function readIdempotentResult(head,toolName,requestId,inputPayload,
 }
 export async function checkOrRecordIdempotency(head, toolName, requestId, inputPayload, executor) {
   const table=await loadIdempotency(head)
+  // Both routes are exposed through update_parameter. Switching payload
+  // shape cannot turn a replay into a second edit.
+  const sibling=toolName==='update_parameter'?'apply_local_edit':
+    toolName==='apply_local_edit'?'update_parameter':null
+  if(sibling&&table[sibling+':'+requestId])throw Error('IDEMPOTENCY_CONFLICT '+toolName+':'+requestId)
   const replay=await readIdempotentResult(head,toolName,requestId,inputPayload,table)
   if(replay)return replay
   const key=`${toolName}:${requestId}`, inputSha=stableHash(inputPayload)

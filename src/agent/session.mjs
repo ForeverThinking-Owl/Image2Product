@@ -1,3 +1,4 @@
+import {axisSchema} from '../design/axis-layout.mjs'
 import {createWorkspaceTrigger} from './workspace-trigger.mjs'
 import {visualState} from '../workspace/visual-interface.mjs'
 import {localPaths,prepareWorkspace} from '../design/storage.mjs'
@@ -92,13 +93,17 @@ export function buildMcpToolDefinitions() {
       ['project_id','request_id','owner','status'],false),
     {
       name: 'get_product_state',
-      description: 'Use project_id=recent for projects. Otherwise derive LivingProductState from formal DesignRevisions, active candidate, intent, and decisions. Pass detail_level="summary" or "local_compact" (with optional focus_part_id / focus_feature_id) for low-token neighborhood context.',
+      description: 'Use project_id=recent for projects. Otherwise derive LivingProductState from formal DesignRevisions, active candidate, intent, and decisions. Pass detail_level="summary" or "local_compact" (with optional focus_part_id / focus_feature_id) for low-token neighborhood context. For axis_preview pass the active candidate and all four expected revision and draft fields. Review changes before axis_apply.',
       inputSchema: {
         type: 'object',
         required: ['project_id'],
         properties: {
           project_id: { type: 'string' },
           detail_level: { type: 'string', enum: ['full', 'summary', 'local_compact','inbox'] },
+          candidate_id:{type:'string'},
+          expected_revision:{type:'integer'},expected_revision_sha256:{type:'string'},
+          expected_draft_seq:{type:'integer'},expected_draft_digest:{type:'string'},
+          axis_preview:axisSchema(false),
           after_request_id:{type:'string'},page_size:{type:'integer',minimum:1,maximum:100},
           focus_part_id: { type: 'string' },
           focus_feature_id: { type: 'string' }
@@ -166,6 +171,7 @@ export function buildMcpToolDefinitions() {
           project_id: { type: 'string' },
           candidate_id: { type: 'string' },
           request_id: { type: 'string' },
+          axis_apply:axisSchema(true),
           changes: { type: 'object' },
           request_owner: {type:'string'},claim_generation:{type:'integer'},
           local_op: { type: 'object' },

@@ -40,7 +40,7 @@ export function clean(v,keys=[]){
 
 const encode=v=>Buffer.from(JSON.stringify(v))
 const digest=v=>hash(encode(v))
-export const implementation=digest(['./journal','./revision','./store','./compile','../engineering/cad','../engineering/dispatch',
+export const implementation=digest(['./journal','./revision','./store','./compile','./axis-constraints','../engineering/cad','../engineering/dispatch',
   '../engineering/solid','../engineering/solid-worker','../engineering/joints','../engineering/materials','../engineering/processes']
   .map(k=>hash(readFileSync(new URL(k+'.mjs',import.meta.url))))
   .concat(implementation_sha256,hash(readFileSync(new URL('../engineering/data/materials.json',import.meta.url)))))

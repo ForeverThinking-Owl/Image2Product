@@ -1,3 +1,4 @@
+import {axisPlan} from './axis-layout.mjs'
 import { isDeepStrictEqual } from 'node:util'
 import { reviewTarget, checkMapping, registerView, recordReview, referenceBytes, reviewState } from './visual-review.mjs'
 import {prepareWorkspace} from './storage.mjs'
@@ -659,9 +660,12 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
   }
 
   async function updateParameter(args) {
-    const { project_id, candidate_id, request_id, changes, local_op = null, expected_draft_seq = null, expected_draft_digest = null } = args
+    const { project_id, candidate_id, request_id, local_op = null, expected_draft_seq = null, expected_draft_digest = null } = args
+    let {changes}=args
+    if(changes&&Object.hasOwn(changes,'axis_layout'))throw Error('AXIS_PREVIEW_REQUIRED')
+    if(args.axis_apply!==undefined&&(changes||local_op||args.request_owner!=null))throw Error('FULL_SESSION_REQUIRED')
     if (local_op && changes) throw Error('USE_CHANGES_OR_LOCAL_OP')
-    if (!local_op && (!changes || typeof changes!=='object' || Array.isArray(changes) || !Object.keys(changes).length))
+    if (args.axis_apply===undefined && !local_op && (!changes || typeof changes!=='object' || Array.isArray(changes) || !Object.keys(changes).length))
       throw Error('PARAMETER_CHANGES_REQUIRED')
     if (local_op) {
       return applyLocalEdit({
@@ -679,6 +683,9 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
         const candidate = await loadCandidate(head, candidate_id)
         await checkDraftVersion(head, candidate, expected_draft_seq, expected_draft_digest)
+        if(record&&args.axis_apply!==undefined)throw Error('FULL_SESSION_REQUIRED')
+        const plan=args.axis_apply===undefined?null:await axisPlan(head,args,true)
+        if(plan)changes=plan.changes
         const before = structuredClone(candidate.parameters)
         const nextParams = { ...before, ...changes }
         if(changes.part_patches){
@@ -726,6 +733,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           ok: true,
           tool: 'update_parameter',
           candidate_id,
+          ...(plan?{axis_preview:plan.preview,op_id:candidate.edit_log.at(-1).op_id}:{}),
           changed_keys:Object.keys(changes),detail_level:'full',appearance_only:cosmetic,
           compiled_summary: compiled.summary,
           draft_seq: candidate.draft_seq,
@@ -1276,6 +1284,9 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       case 'ingest_multimodal_intent': return ingestMultimodal(args)
       case 'workspace_receipt': return locked(runsRoot,args.project_id,head=>receipt(head,args))
       case 'get_product_state': {
+        if(args.axis_preview!==undefined)return locked(runsRoot,args.project_id,async head=>({
+          ok:true,tool:'get_product_state',axis_preview:(await axisPlan(head,args,false)).preview
+        }))
         if(args.detail_level==='inbox')return locked(runsRoot,args.project_id,async head=>{
           const meta=await loadMeta(head),all=meta.workspace_messages??[]
           await reconcileRequests(head,meta)
