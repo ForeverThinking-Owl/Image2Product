@@ -152,6 +152,8 @@ async function receipt(head,{request_id,owner,status,claim_generation,decision_i
   const key=journalDigest(owner),claims=meta.claims??={},lease=claims[request_id],now=Date.now()
   const ctx=item.selection_context
   const consultation=item.purpose==='CONSULTATION'&&(ctx?.intent==='consultation'||ctx?.scope==='product'&&status==='ANSWERED'&&!ctx.part_id&&!ctx.part_ids&&!ctx.feature_id)
+  if((item.bound||item.paired)&&item.purpose==='CONSULTATION'&&
+     (status==='DONE'||status==='ANSWERED'&&!answer_text))throw Error('INVALID_ANSWER')
   if(status==='ANSWERED'){
     if(!consultation)throw Error('INVALID_RECEIPT')
     status='DONE'
@@ -200,7 +202,7 @@ async function receipt(head,{request_id,owner,status,claim_generation,decision_i
   }
   if(progress_text!==undefined)item.progress_text=progress_text
   if(clarification_options!==undefined)item.clarification_options=clarification_options
-  if(answer_text!==undefined)item.answer_text=answer_text
+  if(answer_text!==undefined)Object.assign(item,{answer_text,answer_version:1})
   Object.assign(item,{status,claim_generation:generation,op_id:proof?.op_id??null,outcome:consultation&&status==='DONE'?'CONSULTATION_ANSWERED':proof?.outcome,
     received_at:item.received_at??nowIso(),lease_until:until})
   await saveMeta(head,meta)
