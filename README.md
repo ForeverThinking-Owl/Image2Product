@@ -185,6 +185,16 @@ Projects default to `~/Image2Product/Projects-v2`. A custom `I2P_RUNS_ROOT` must
 
 ## Standalone skill candidates / 独立技能候选包
 
+### 三平台提交里程碑 · Three-market milestone
+
+**2026-12-28** · Image2Product 技能包已分别提交至 WorkBuddy、腾讯 SkillHub 和 Qoder。各平台独立审核和发布。自 **1.1.2** 起，同一轮构建的三个技能包与仓库使用相同版本号。
+
+**2026-12-28** · We submitted Image2Product to WorkBuddy, Tencent SkillHub and Qoder. Each platform reviews and publishes updates independently. Starting with **1.1.2**, all three skill packages share the repository version.
+
+升级版本时，运行 `npm run version:set -- X.Y.Z`，再用 `npm run version:check` 核对，最后从同一提交重新构建三个包。
+
+To update all three packages, run `npm run version:set -- X.Y.Z` with the next version, verify with `npm run version:check`, then rebuild all three from the same commit.
+
 ### 市场名称与头像 · Listing name and icon
 
 WorkBuddy、腾讯 SkillHub 和 Qoder 的展示名均为 **Image2Product**，技能标识为 `image2product`。简介沿用本页开头的中英文口号。三个市场都使用[白底深绿图标（512 × 512 PNG）](src/workspace/assets/image2product.png)。打包时会在 ZIP 旁生成 `Image2Product-512.png` 和同款 `qoder-icon.svg`，按上传表单支持的格式选用。
