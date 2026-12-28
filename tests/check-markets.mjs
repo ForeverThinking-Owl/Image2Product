@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os'
 import {join,dirname} from 'node:path'
 import {spawn,spawnSync} from 'node:child_process'
 import {createHash,randomUUID} from 'node:crypto'
+import {once} from 'node:events'
 import {createInterface} from 'node:readline'
 import {build,output} from '../scripts/markets.mjs'
 import {createRequire} from 'node:module'
@@ -13,6 +14,7 @@ import {zip} from '../src/delivery/machine.mjs'
 import {safeName,plan,checkTree,decode,numbers} from '../scripts/market-entry.mjs'
 const hash=b=>createHash('sha256').update(b).digest('hex')
 const report=[]
+const hook=new URL('./market-faults.mjs',import.meta.url).href
 function writeSelfTest(r){
   const passed=r.status==='PASS'
   const lines=[
@@ -26,14 +28,16 @@ function writeSelfTest(r){
     ...(passed?[
       '按 '+r.archive.layout+' 校验 ZIP 中央目录、CRC、许可和发布映射，还原 '+r.restored+' 项资源。验证 '+r.lighting.assets.length+' 项光照资源，浏览器 '+r.lighting.browser+'。',
       '正向一 · install full 首装后禁用 npm 联网并切换至空下载缓存，重启复用成功。diagnose --verify 实测 STEP 体积 '+r.verify[0]+' mm³（预期 1000），PDF 为 '+r.verify[1]+'。',
-      '正向二 · 创建 10 mm 立方体并打开工作区，同一选区请求发送两次，收件箱仅一条。事件流确认 '+r.sync.status+'，颜色 '+r.sync.cmf+'，网格未变化。测试版本 '+r.test_revision+' 的 STEP、GLB、PDF 分别为 '+[r.step,r.glb,r.pdf].map(f=>f.bytes).join('、')+' 字节。GLB 颜色与粗糙度读回一致。',
+      '正向二 · 创建 10 mm 立方体并打开工作区，同一选区请求发送两次，收件箱仅一条。事件流确认 '+r.sync.status+'，颜色 '+r.sync.cmf+'，网格未变化。断开全部订阅后再次改色为 #327BA5，重连核对最新状态。浏览器恢复 '+r.disconnect.browser+'。测试版本 '+r.test_revision+' 的 STEP、GLB、PDF 分别为 '+[r.step,r.glb,r.pdf].map(f=>f.bytes).join('、')+' 字节。GLB 颜色与粗糙度读回一致。',
       '异常 · 许可、映射、光照值、依赖或技能正文损坏均被阻止。缺少安装许可、未知工具、资源缺失、正文或版本被改动均被阻止，stderr 返回 JSON，退出码 1。换行转换、BOM 和等值字段重排通过。'
     ]:['失败记录见 installation-tests.json，未完成项不作通过判定。']),
     '## 4. 客户端对话与结论',
     '未由上述脚本验证。需记录客户端版本、账号权限与日期，附每次完整输入、调用和输出的脱敏截图。',
-    '待测 ① “根据参考图创建可编辑的三维模型，列出估算值。” 应自动发现技能、读取资源、生成可见草稿。',
-    '待测 ② “把选中部件改成蓝色。” 应保留几何并同步外观。未选中时应先澄清。',
-    '待测 ③ “请把照片背景裁掉。” 应避免启动建模。核对实际结果后再签署自测声明。'
+    '待测 A · 请创建一个边长为 10 毫米的实体立方体，打开可编辑的三维工作区，仅保留为草稿。',
+    '待测 B · 选中部件后输入“只把选中的部件改成 #327BA5，保持尺寸、形状与材质不变，先不要确认版本。”',
+    '待测 C · 清空选区后输入“只改我选中的部件，没有选区时请提醒我，不要改动模型。”',
+    '每轮请记录测试时间、实际宿主及版本、模型、技能加载路径与摘要、实际输入、实际输出、资源和脚本调用、脱敏截图、异常场景及结论。确认命中本包后验证尺寸、选择范围、同页同步及空选区无写入。',
+    ...['A','B','C'].map(id=>id+' · 时间 ____ 宿主及模型 ____ 实际输入 ____ 实际输出 ____ 异常 ____ 截图 ____ 结果 ____')
   ]
   fs.writeFileSync(join(output,r.target+'-self-test.md'),lines.join('\n\n')+'\n')
 }
@@ -192,6 +196,32 @@ for(const pkg of manifest.packages){
     replace(src,originalSource)
     result.integrity={mapping:'BLOCKED',license:'BLOCKED',target:'BLOCKED',yaml_wrapping:'PASS',changed_text:'BLOCKED',crlf_bom_reordered_header:'PASS',crlf_script:'PASS',changed_version:'BLOCKED',duplicate_key:'BLOCKED',
       altered_body:'BLOCKED',missing_resource:'BLOCKED',binary_tamper:'BLOCKED',code_tamper:'BLOCKED'}
+    for(const name of ['_meta.json','.DS_Store','_skillhub_meta.json','unknown.mjs']){
+      const allowed=name==='.DS_Store'||(name==='_meta.json'&&pkg.target==='skillhub')
+      const file=join(root,name)
+      fs.writeFileSync(file,'{}',{flag:'wx'})
+      assert.throws(()=>checkTree(root,['SKILL.md','scripts/i2p.mjs','scripts/manifest.json',...Object.values(m.resources).map(r=>r.path)]),/UNEXPECTED_RESOURCE/)
+      for(const command of ['version','diagnose']){
+        const res=cli([command],{},allowed?0:1)
+        if(allowed)assert.equal(res.target,pkg.target)
+        else assert.match(res.error,/UNEXPECTED_RESOURCE/)
+      }
+      fs.unlinkSync(file)
+      fs.mkdirSync(file)
+      assert.match(cli(['diagnose'],{},1).error,/UNEXPECTED_RESOURCE/)
+      fs.rmdirSync(file)
+      fs.symlinkSync(run,file,'junction')
+      assert.match(cli(['diagnose'],{},1).error,/UNEXPECTED_RESOURCE/)
+      fs.unlinkSync(file)
+      const nested=join(root,'scripts',name)
+      fs.writeFileSync(nested,'{}',{flag:'wx'})
+      assert.match(cli(['diagnose'],{},1).error,/UNEXPECTED_RESOURCE/)
+      fs.unlinkSync(nested)
+    }
+    // Leave permitted sidecars in place throughout the read-only installation.
+    fs.writeFileSync(join(root,'.DS_Store'),'ignored',{mode:0o000})
+    if(pkg.target==='skillhub')fs.writeFileSync(join(root,'_meta.json'),'{}',{mode:0o000})
+    result.sidecars='PASS'
     for(const folder of fs.readdirSync(dir,{recursive:true}).reverse().map(f=>join(dir,f)).concat(dir))
       if(fs.statSync(folder).isDirectory())fs.chmodSync(folder,0o555)
     assert.equal(cli(['diagnose']).target,pkg.target)
@@ -204,7 +234,13 @@ for(const pkg of manifest.packages){
     const corePointer=join(probe.I2P_MARKET_CACHE,key,'core.json')
     const fullPointer=join(probe.I2P_MARKET_CACHE,key,'full.json')
     result.phase='offline cold install'
-    assert.match(cli(['install','core','--allow-install'],{},1,offline).error,/LOCKED_INSTALL_FAILED/)
+    const inventory=dir=>fs.existsSync(dir)?fs.readdirSync(dir).filter(n=>!n.startsWith('install.sqlite')).sort():[]
+    const coreDir=dirname(corePointer)
+    fs.mkdirSync(join(coreDir,'stage-unrelated'),{recursive:true})
+    for(let i=0;i<2;i++){
+      assert.match(cli(['install','core','--allow-install'],{},1,offline).error,/LOCKED_INSTALL_FAILED/)
+      assert.deepEqual(inventory(coreDir),['stage-unrelated'])
+    }
     assert(!fs.existsSync(corePointer))
     result.emptyOffline='blocked'
     result.phase='concurrent core recovery'
@@ -221,9 +257,25 @@ for(const pkg of manifest.packages){
     for(const c of completed)if(c.status==='rejected')throw c.reason
     assert.deepEqual(completed.map(c=>c.value).sort(),[false,true])
     const pointer=fs.readFileSync(corePointer)
+    const saved=inventory(coreDir)
+    const faults={missing:'MISSING_MODULE',diagnosis:'RUNTIME_VERIFICATION_FAILED',pointer:'POINTER_SWITCH_FAILED'}
+    for(const [fault,reason] of Object.entries(faults)){
+      // Reuse only this target's npm cache. Each failure gets an empty runtime.
+      const base=join(run,'fault-'+fault)
+      const child=spawnSync(process.execPath,['--import',hook,entry,'install','core','--allow-install'],
+        {env:{...offline,I2P_INSTALL_FAULT:fault,I2P_MARKET_CACHE:base},cwd:run,timeout,encoding:'utf8',windowsHide:true})
+      assert.equal(child.status,1,child.stderr)
+      assert.equal(child.stdout,'')
+      const err=JSON.parse(child.stderr)
+      assert(err.error.startsWith(reason),fault+' '+err.error)
+      assert(!err.cleanup_errors)
+      assert.deepEqual(inventory(join(base,key)),[])
+    }
+    result.rollback=['offline twice',...Object.keys(faults),'failed full with active core']
     const missing={...offline,npm_config_cache:join(run,'missing-full')}
     cli(['install','full','--allow-install'],{},1,missing)
     assert(!fs.existsSync(fullPointer))
+    assert.deepEqual(inventory(coreDir),saved)
     assert.deepEqual(fs.readFileSync(corePointer),pointer)
     result.core=cli(['diagnose','--verify'],{},0,offline).pdf.status
     assert.equal(result.core,'UNAVAILABLE')
@@ -240,6 +292,7 @@ for(const pkg of manifest.packages){
     const cache=join(env.I2P_MARKET_CACHE,key)
     const active=JSON.parse(fs.readFileSync(join(cache,'full.json'))).name
     const stage=join(cache,active)
+    for(const name of ['.DS_Store','_meta.json'])assert(!fs.existsSync(join(stage,name)))
     for(const [name,sha] of Object.entries(manifest.inputs)){
       const bytes=fs.readFileSync(join(stage,name))
       assert.equal(hash(bytes),sha,name)
@@ -268,7 +321,7 @@ for(const pkg of manifest.packages){
     const target={project_id,candidate_id:'probe'}
     call('create_candidate',{...target,request_id:randomUUID(),label:'A',parameters:{parts_spec:[{id:'A',shape:'box',size_mm:[10,10,10]}]}})
     call('construct_geometry',{...target,request_id:randomUUID()})
-    server=spawn(process.execPath,[entry,'call','open_living_workspace'],{env,cwd:run,windowsHide:true,timeout})
+    server=spawn(process.execPath,['--import',hook,entry,'call','open_living_workspace'],{env,cwd:run,windowsHide:true,timeout,stdio:['pipe','pipe','pipe','ipc']})
     const lines=createInterface({input:server.stdout})
     server.stdin.end(JSON.stringify({project_id}))
     const line=(await lines[Symbol.asyncIterator]().next()).value
@@ -363,21 +416,28 @@ for(const pkg of manifest.packages){
     // An existing browser subscriber may already have a current stamp.
     const initial=first.stamp?first:await nextChange()
     assert.equal(initial.stamp,(await post('stamp')).stamp)
-    const request_id=randomUUID(),owner=randomUUID()
-    const ctx={...target,scope:'part',part_id:'A',revision:0,revision_sha256:'',draft_seq:state.draft_seq,draft_digest:state.draft_digest}
-    const message={request_id,message:'Change selected finish',selection_context:ctx}
-    await post('chat',message);await post('chat',message)
-    const added=await nextChange()
-    assert(added.seq>initial.seq&&added.stamp!==initial.stamp)
-    const inbox=call('get_product_state',{project_id,detail_level:'inbox'})
-    assert.equal(inbox.items.length,1);assert.deepEqual(inbox.items[0].selection_context,ctx)
-    const receipt={project_id,request_id,owner}
-    for(const status of ['RECEIVED','PROCESSING'])assert(call('workspace_receipt',{...receipt,status}).ok)
-    const edit=call('update_parameter',{...target,request_id,request_owner:owner,
-      expected_revision:0,expected_revision_sha256:'',expected_draft_digest:state.draft_digest,expected_draft_seq:state.draft_seq,
-      local_op:{op:'set_appearance',target:{part_id:'A'},cmf:{color_hex:'#327BA5',roughness:.35,metalness:0}}})
-    assert(edit.ok&&edit.appearance_only)
-    assert(call('workspace_receipt',{...receipt,status:'DONE'}).ok)
+    async function change(snapshot,color_hex,beforeEdit){
+      const request_id=randomUUID(),owner=randomUUID()
+      const {draft_seq,draft_digest}=snapshot
+      const ctx={...target,scope:'part',part_id:'A',revision:0,revision_sha256:'',draft_seq,draft_digest}
+      const message={request_id,message:'Change selected finish',selection_context:ctx}
+      await post('chat',message);await post('chat',message)
+      if(beforeEdit)await beforeEdit()
+      const inbox=call('get_product_state',{project_id,detail_level:'inbox'})
+      assert.equal(inbox.items.length,1);assert.deepEqual(inbox.items[0].selection_context,ctx)
+      const receipt={project_id,request_id,owner}
+      for(const status of ['RECEIVED','PROCESSING'])assert(call('workspace_receipt',{...receipt,status}).ok)
+      const edit=call('update_parameter',{...target,request_id,request_owner:owner,
+        expected_revision:0,expected_revision_sha256:'',expected_draft_digest:draft_digest,expected_draft_seq:draft_seq,
+        local_op:{op:'set_appearance',target:{part_id:'A'},cmf:{color_hex,roughness:.35,metalness:0}}})
+      assert(edit.ok&&edit.appearance_only)
+      assert(call('workspace_receipt',{...receipt,status:'DONE'}).ok)
+      return {request_id,ctx,duplicates:inbox.items.length-1}
+    }
+    const {request_id,duplicates}=await change(state,'#4D8868',async()=>{
+      const added=await nextChange()
+      assert(added.seq>initial.seq&&added.stamp!==initial.stamp)
+    })
     let observed
     for(;;){
       const event=await nextChange()
@@ -390,9 +450,8 @@ for(const pkg of manifest.packages){
     assert.equal(replay.type,'resync')
     for(const key of ['epoch','seq','stamp'])assert.equal(replay[key],last[key])
     await reconnect.return()
-    await linesIn.return()
     if(page){
-      await page.waitForFunction(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part.A.color_hex==='#327BA5')
+      await page.waitForFunction(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part.A.color_hex==='#4D8868')
       assert(await page.evaluate(()=>window.reviewMarker))
       await page.screenshot({path:join(output,pkg.target+'-appearance.png')})
       assert.deepEqual(errors,[])
@@ -401,9 +460,48 @@ for(const pkg of manifest.packages){
     assert.equal(observed.mesh_key,state.mesh_key)
     assert.equal(observed.draft_seq,state.draft_seq+1)
     const material=observed.state.cmf_by_part.A
-    assert.equal(material.color_hex,'#327BA5');assert.equal(material.roughness,.35)
+    assert.equal(material.color_hex,'#4D8868');assert.equal(material.roughness,.35)
     assert.equal(material.material_id,state.state.cmf_by_part.A.material_id)
-    result.sync={request_id,status:'DONE',duplicate_count:inbox.items.length-1,sse:true,epoch:last.epoch,seq:last.seq,stamp:last.stamp,reconnect:true,cmf:material.color_hex,mesh_preserved:true}
+    result.sync={request_id,status:'DONE',duplicate_count:duplicates,sse:true,epoch:last.epoch,seq:last.seq,stamp:last.stamp,reconnect:true,cmf:material.color_hex,mesh_preserved:true}
+    async function network(command){
+      const ack=once(server,'message',{signal:AbortSignal.timeout(10000)})
+      server.send(command)
+      const [reply]=await ack
+      assert.equal(reply.command,command)
+      assert.equal(reply.remaining,0)
+      return reply.count
+    }
+    result.phase='disconnected edit'
+    const closed=await network('disconnect')
+    assert(closed>=(page?2:1))
+    await assert.rejects(linesIn.next(),e=>e.cause?.code==='UND_ERR_SOCKET'||e.cause?.code==='ECONNRESET'||e.message==='terminated')
+    const pending=await change(observed,'#327BA5')
+    if(page)assert.equal(await page.evaluate(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part.A.color_hex),'#4D8868')
+    await network('resume')
+    const recovered=await subscribe()
+    const hello=(await recovered.next()).value
+    assert(hello.type==='resync'&&hello.epoch&&hello.epoch!==last.epoch)
+    const latest=hello.stamp?hello:(await recovered.next()).value
+    assert(latest.epoch===hello.epoch&&latest.seq>0&&latest.stamp!==last.stamp)
+    assert.equal(latest.stamp,(await post('stamp')).stamp)
+    const currentDraft=await post('state')
+    assert.equal(latest.stamp,(await post('stamp')).stamp)
+    assert.equal(currentDraft.draft_seq,observed.draft_seq+1)
+    assert.notEqual(currentDraft.draft_digest,observed.draft_digest)
+    assert.equal(currentDraft.mesh_key,observed.mesh_key)
+    assert.equal(currentDraft.state.cmf_by_part.A.color_hex,'#327BA5')
+    const messages=currentDraft.state.workspace_messages.filter(m=>m.request_id===pending.request_id)
+    assert.equal(messages.length,1);assert.equal(messages[0].status,'DONE')
+    assert.deepEqual(messages[0].selection_context,pending.ctx)
+    if(page){
+      await page.waitForFunction(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part.A.color_hex==='#327BA5',null,{timeout:30000})
+      assert(await page.evaluate(()=>window.reviewMarker))
+      assert.match(await page.locator('#selChip').textContent(),/A/)
+      await page.screenshot({path:join(output,pkg.target+'-recovery.png')})
+      assert.deepEqual(errors,[])
+    }
+    await recovered.return()
+    result.disconnect={closed,request_id:pending.request_id,epoch:latest.epoch,seq:latest.seq,stamp:latest.stamp,previous_seq:observed.draft_seq,draft_seq:currentDraft.draft_seq,mesh_preserved:true,messages:messages.length,browser:page?'PASS':'NOT_RUN'}
     const mesh=await post('mesh',{live_draft:true})
     assert(mesh.meshes.A)
     const guard={expected_revision:mesh.revision,expected_revision_sha256:mesh.revision_sha256,expected_draft_seq:mesh.draft_seq,expected_draft_digest:mesh.draft_digest}

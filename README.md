@@ -195,6 +195,22 @@ The local workspace follows external saves. Saved messages may require asking th
 
 工作区会自动读取宿主保存的更改。发送前核对整件、零件或孔位范围。已保存的留言可能仍需回到宿主要求继续处理。试色只在本地显示，核对后才应用到草稿。换材需重新校核。正式版本仍须本人确认。
 
+### 如何判断候选包可以交付
+
+在仓库外新目录设置 `I2P_MARKET_OUTPUT`，依次执行 `npm run build:markets` 和 `npm run check:markets`。有 Playwright 和 Chromium 时，同步设置 `I2P_MARKET_BROWSER=1` 与 `CHROMIUM` 可执行文件路径。未开启浏览器时 UI 记为未实测。测试会断开工作区的所有事件订阅，离线修改一次外观，再核对重连后的草稿序号、选区、消息去重、网格与同页更新。
+
+Actions 只在同一次运行、同一重跑批次的九项包级验证都通过，且提交、版本、核心和各渠道摘要一致时，提供三个独立 ZIP。下载后用 `Get-FileHash -Algorithm SHA256` 和 `tar -tf` 对照作业摘要与首层路径。请勿上传 internal 诊断归档。报告缺项时重跑整组。若 ZIP 摘要改变，即使版本相同也需重新取证。
+
+本地汇总示例（`node --test tests/market-summary.test.mjs` 的合成数据，省略文件名和摘要）。新工作流仍待远端验证。
+
+| 渠道 | Windows | Ubuntu | macOS | 宿主及版本 | 真实触发与建模 | 市场解析或审核 | 候选 ZIP |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| workbuddy | PASS | PASS | PASS | 未实测 | 未实测 | 未实测 | 独立包 |
+| skillhub | PASS | PASS | PASS | 未实测 | 未实测 | 未实测 | 独立包 |
+| qoder | PASS | PASS | PASS | 未实测 | 未实测 | 未实测 | 独立包 |
+
+送审前分别在空项目导入 WorkBuddy、Qoder 技能，并在另一隔离环境经 SkillHub 安装到实际宿主。记录版本、加载目录、核心和 ZIP 摘要。在新会话按包外 `*-self-test.md` 依次测试自然语言创建草稿、点选后只改色、清空选区后拒绝盲改。核对脚本调用、尺寸、免刷新和无意外写入，保留脱敏截图。由发布者核对平台解析、版本历史与实测记录后手工决定是否提交。
+
 ## Execution checklist
 
 <details>

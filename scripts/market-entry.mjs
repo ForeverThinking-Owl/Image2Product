@@ -93,7 +93,7 @@ export function decode(data,size){
   }
   return out
 }
-export function checkTree(base,names){
+export function checkTree(base,names,{installedTarget}={}){
   const expected=new Set(names),dirs=new Set()
   for(const name of names){
     safeName(name)
@@ -102,6 +102,8 @@ export function checkTree(base,names){
   function visit(rel){
     for(const item of fs.readdirSync(join(base,rel),{withFileTypes:true})){
       const name=rel+item.name
+      if(installedTarget&&item.isFile()&&!item.isSymbolicLink()&&
+        (name==='.DS_Store'||(installedTarget==='skillhub'&&name==='_meta.json')))continue
       assert(!item.isSymbolicLink()&&(item.isDirectory()?dirs.has(name):item.isFile()&&expected.delete(name)),
         'UNEXPECTED_RESOURCE '+name+' (use a fresh directory)')
       if(item.isDirectory())visit(name+'/')
@@ -135,7 +137,7 @@ function unpack(base,m){
   const fields=header.split('\n').map(line=>line.split(': ')[0]).join(' ')
   assert(fields===('name description version '+spec.fields).trim()&&header.startsWith('name: image2product\n')&&
     header.split('\n')[2]==='version: '+version&&(target!=='skillhub'||header.includes('\nslug: image2product\n')),'TARGET_HEADER_MISMATCH')
-  checkTree(base,['SKILL.md','scripts/i2p.mjs','scripts/manifest.json',...Object.values(paths).map(p=>p.path)])
+  checkTree(base,['SKILL.md','scripts/i2p.mjs','scripts/manifest.json',...Object.values(paths).map(p=>p.path)],{installedTarget:target})
   assert(hash(skillBytes(resource(base,'SKILL.md'),header))===m.skill,'CHECKSUM_FAILED SKILL.md')
   normalized(resource(base,'scripts/i2p.mjs'),'scripts/i2p.mjs',m.entry)
   const restored={}
@@ -192,6 +194,7 @@ async function main([action,mode,consent]){
     fs.mkdirSync(cache,{recursive:true,mode:0o700})
     const {DatabaseSync}=await import('node:sqlite')
     const db=new DatabaseSync(join(cache,'install.sqlite'))
+    let pendingStage,pendingPointer
     try{
       for(let n=0;;n++){
         try{db.exec('BEGIN IMMEDIATE');break}
@@ -202,7 +205,8 @@ async function main([action,mode,consent]){
       if(!hit){
         const disk=fs.statfsSync(cache)
         assert(disk.bavail*disk.bsize>=(mode==='full'?256:64)*1024**2,'INSUFFICIENT_SPACE')
-        const dir=fs.realpathSync.native(fs.mkdtempSync(join(cache,'stage-')))
+        pendingStage=fs.mkdtempSync(join(cache,'stage-'))
+        const dir=fs.realpathSync.native(pendingStage)
         for(const name of Object.keys(files)){
           fs.mkdirSync(dirname(join(dir,name)),{recursive:true})
           fs.writeFileSync(join(dir,name),restored[name],{flag:'wx'})
@@ -224,10 +228,21 @@ async function main([action,mode,consent]){
         assert(!test.error,'DIAGNOSE_'+test.error?.code)
         assert(test.status===0&&(mode!=='full'||JSON.parse(test.stdout).pdf==='LIBRARY_READBACK_PASS'),'RUNTIME_VERIFICATION_FAILED')
         const tmp=join(cache,randomUUID())
-        fs.writeFileSync(tmp,JSON.stringify({name:relative(fs.realpathSync.native(cache),dir),modules:dependencies(dir)}),{flag:'wx'})
+        const fd=fs.openSync(tmp,'wx')
+        pendingPointer=tmp
+        try{fs.writeFileSync(fd,JSON.stringify({name:relative(fs.realpathSync.native(cache),dir),modules:dependencies(dir)}))}
+        finally{fs.closeSync(fd)}
         fs.renameSync(tmp,ready(mode))
+        pendingPointer=pendingStage=undefined
       }
       return console.log(JSON.stringify({...info,installed:mode,reused:!!hit}))
+    }catch(error){
+      // Roll back only objects created by this attempt, while holding the lock.
+      for(const path of [pendingPointer,pendingStage])if(path){
+        try{fs.rmSync(path,{recursive:path===pendingStage,force:true,maxRetries:3})}
+        catch(e){(error.cleanup_errors??=[]).push({object:path===pendingStage?'stage':'pointer',code:e.code||'CLEANUP_FAILED'})}
+      }
+      throw error
     }finally{db.close()}
   }
   assert(!['link-skill','unlink-skill'].includes(action),'USE_HOST_SKILL_IMPORT')
@@ -239,6 +254,6 @@ async function main([action,mode,consent]){
   await runCli(process.argv.slice(2),{...info,mode:kind,entry:fileURLToPath(import.meta.url),skill:true})
 }
 if(process.argv[1]&&fs.existsSync(process.argv[1])&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url))main(process.argv.slice(2)).catch(e=>{
-  console.error(JSON.stringify({ok:false,error:e.code||e.message}))
+  console.error(JSON.stringify({ok:false,error:e.code||e.message,cleanup_errors:e.cleanup_errors}))
   process.exitCode=1
 })
