@@ -181,11 +181,15 @@ Projects default to `~/Image2Product/Projects-v2`. A custom `I2P_RUNS_ROOT` must
 
 ## Standalone skill candidates / 独立技能候选包
 
-Build with `npm run build:markets -- <new-external-directory>`. Verify with `npm run check:markets -- <same-directory>`. The second command uses a fresh runtime and npm cache per archive, then verifies offline reuse, message synchronization, CMF edits and revision downloads. The archives share a core. WorkBuddy and Qoder have a single `image2product/` folder. SkillHub has a root `SKILL.md` and an identical unpacked `skillhub/image2product/` directory. Check `SHA256SUMS`, `release-manifest.json`, `installation-tests.json` and the per-market self-test reports. Local checks cannot attest to natural-language activation in a real client. These are local candidates. Verify the original listing and ownership before submission.
+Build with `npm run build:markets -- <new-external-directory>`. Verify with `npm run check:markets -- <same-directory>`. The second command uses a fresh runtime and npm cache per archive, then verifies offline reuse, message synchronization, CMF edits and revision downloads. The archives share a core. WorkBuddy and Qoder have a single `image2product/` folder. SkillHub has a root `SKILL.md` and an identical unpacked `skillhub/image2product/` directory. WorkBuddy and SkillHub store runtime sources directly under `scripts/`. Installation restores the original paths and binary lighting assets in a private cache after permission. Qoder preserves the runtime tree. Use a fresh directory if stale files are detected. Check `SHA256SUMS`, `release-manifest.json`, `installation-tests.json` and the per-market self-test reports. Local checks cannot attest to natural-language activation in a real client. These are local candidates. Verify the original listing and ownership before submission.
 
 导入完整技能包，在真实技能目录下先运行 `node scripts/i2p.mjs diagnose`。首次安装需要 Node.js 24+、npm、本地执行和写入私有缓存的权限，依赖未缓存时需联网。经授权运行 `node scripts/i2p.mjs install core --allow-install`，含 PDF 时将 core 改为 full。工作区使用本机回环端口，保留进程。后续启动使用缓存。用户项目与缓存分开保存。不要把单个 SKILL.md 当作完整包。
 
 From the installed skill directory run `node scripts/i2p.mjs diagnose`. With permission run `node scripts/i2p.mjs install core --allow-install` (full for PDF). Requires Node 24+, npm, a private writable cache and network for uncached dependencies. Reuse the cache offline. Keep the loopback process alive. Never import only SKILL.md.
+
+发布前用 `node scripts/i2p.mjs version` 核对版本、目标和核心摘要。WorkBuddy 和 SkillHub 的脚本目录采用平铺布局，授权安装后还原源码路径及光照数据。SkillHub 保留原 slug `image2product`。如遇解析错误，请记录首条完整路径和原因，保留上个通过验收的包与摘要，在新目录重建。勿手工修改 ZIP 或覆盖用户项目。
+
+Before submission, use `node scripts/i2p.mjs version` to check the version, target and core. For browser checks, set `I2P_MARKET_BROWSER=1` with host-provided Playwright and Chromium. If import fails, record the first rejected path and reason. Keep the last verified package and checksum for rollback. Rebuild in a fresh directory without editing the ZIP or replacing projects.
 
 The local workspace follows external saves. Saved messages may require asking the host to continue. Check the exact selection before sending. Preview appearance locally, then review and apply to the draft. Physical stock changes require renewed verification. Only the user saves a formal revision.
 

@@ -40,20 +40,115 @@ function skillBytes(bytes,header){
   assert(!fields.size,'SKILL_METADATA_MISSING')
   return Buffer.from('---\n'+header+source.slice(end))
 }
-function verify(base,files,header){
-  base=fs.realpathSync.native(base)
-  for(const [name,sha] of Object.entries(files)){
-    assert(!isAbsolute(name)&&!name.includes('\\')&&!name.split('/').some(k=>!k||k==='.'||k==='..'),'INVALID_PATH')
-    const file=join(base,name)
-    assert(fs.existsSync(file)&&fs.realpathSync.native(file)===file&&fs.lstatSync(file).isFile(),'INVALID_RESOURCE '+name)
-    let data=fs.readFileSync(file)
-    if(name==='SKILL.md')data=skillBytes(data,header)
-    else if(!name.endsWith('.f32')&&hash(data)!==sha){
-      const text=new TextDecoder('utf8',{fatal:true,ignoreBOM:true}).decode(data)
-      data=Buffer.from(text.replaceAll('\r\n','\n'))
-    }
-    assert(hash(data)===sha,'CHECKSUM_FAILED '+name)
+export const markets={
+  workbuddy:{prefix:'image2product/',layout:'flat-v1',fields:'display_name display_name_en description_zh description_en author'},
+  skillhub:{prefix:'',layout:'flat-v1',fields:'slug displayName summary tags license homepage'},
+  qoder:{prefix:'image2product/',layout:'tree-v1',fields:''}
+}
+export function safeName(name){
+  assert(typeof name==='string'&&name.split('/').every(p=>/^[a-zA-Z0-9_.-]+$/.test(p)&&!p.endsWith('.')&&
+    !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(p)),'INVALID_PATH '+name)
+  return name
+}
+export function plan(target,names){
+  assert(Object.hasOwn(markets,target),'INVALID_TARGET')
+  const flat=markets[target].layout==='flat-v1',seen=new Set(),paths={}
+  for(const name of names){
+    safeName(name)
+    assert(/^(LICENSE|THIRD-PARTY\.txt|package(-lock)?\.json|src\/(cli\.mjs|(agent|engineering|design|delivery|workspace)\/[\w./-]+\.(mjs|html|js|f32|json)))$/.test(name)&&!name.includes('/.')&&!name.startsWith('src/agent/dsh/'),'INVALID_SOURCE '+name)
+    const numeric=flat&&name.endsWith('.f32')
+    const leaf=name==='LICENSE'?'LICENSE.txt':name==='THIRD-PARTY.txt'?name:'rt--'+name.replaceAll('/','--')+(numeric?'.json':'')
+    const path=safeName('scripts/'+(flat?leaf:'runtime/'+name))
+    assert(!seen.has(path.toLowerCase()),'DUPLICATE_PATH '+path)
+    seen.add(path.toLowerCase())
+    paths[name]={path,codec:numeric?'f32le-json':'raw'}
   }
+  return paths
+}
+export function numbers(bytes){
+  assert(bytes.length%4===0,'INVALID_FLOAT_SIZE')
+  const values=[]
+  for(let i=0;i<bytes.length;i+=4){
+    const v=bytes.readFloatLE(i)
+    assert(Number.isFinite(v),'INVALID_FLOAT')
+    values.push(Object.is(v,-0)?'-0':String(Number(v.toPrecision(9))))
+  }
+  return Buffer.from('['+values.join(',')+']')
+}
+export function decode(data,size){
+  assert(Number.isSafeInteger(size)&&size>0&&size%4===0&&size<=64*1024*1024&&data.length<=size*6+2,'INVALID_FLOAT_SIZE')
+  // Bound the token count and grammar before allocating the restored buffer.
+  const text=data.toString('latin1')
+  assert(text[0]==='['&&text.at(-1)===']','INVALID_FLOAT_COUNT')
+  let count=1
+  for(let i=1;i<text.length;i++)if(text[i]===',')count++
+  assert(count===size/4,'INVALID_FLOAT_COUNT')
+  const out=Buffer.alloc(size)
+  let offset=0
+  for(const token of text.slice(1,-1).split(',')){
+    const value=Number(token)
+    assert(/^-?(0|[1-9]\d*)(\.\d+)?(e[+-]?\d+)?$/.test(token)&&Number.isFinite(Math.fround(value)),'INVALID_FLOAT')
+    out.writeFloatLE(value,offset)
+    offset+=4
+  }
+  return out
+}
+export function checkTree(base,names){
+  const expected=new Set(names),dirs=new Set()
+  for(const name of names){
+    safeName(name)
+    for(let p=dirname(name);p!=='.';p=dirname(p))dirs.add(p)
+  }
+  function visit(rel){
+    for(const item of fs.readdirSync(join(base,rel),{withFileTypes:true})){
+      const name=rel+item.name
+      assert(!item.isSymbolicLink()&&(item.isDirectory()?dirs.has(name):item.isFile()&&expected.delete(name)),
+        'UNEXPECTED_RESOURCE '+name+' (use a fresh directory)')
+      if(item.isDirectory())visit(name+'/')
+    }
+  }
+  visit('')
+  assert(!expected.size,'INVALID_RESOURCE '+expected.values().next().value)
+}
+function resource(base,name,max=Infinity){
+  const file=join(base,safeName(name))
+  assert(fs.existsSync(file)&&fs.realpathSync.native(file)===file&&fs.lstatSync(file).isFile(),'INVALID_RESOURCE '+name)
+  assert(fs.statSync(file).size<=max,'RESOURCE_LIMIT '+name)
+  return fs.readFileSync(file)
+}
+function normalized(bytes,name,sha){
+  if(!name.endsWith('.f32')&&hash(bytes)!==sha){
+    const text=new TextDecoder('utf8',{fatal:true,ignoreBOM:true}).decode(bytes)
+    bytes=Buffer.from(text.replaceAll('\r\n','\n'))
+  }
+  assert(hash(bytes)===sha,'CHECKSUM_FAILED '+name)
+  return bytes
+}
+function verify(base,files){
+  for(const [name,sha] of Object.entries(files))assert(hash(resource(base,name))===sha,'CHECKSUM_FAILED '+name)
+}
+function unpack(base,m){
+  const {target,layout,version,files,header,resources}=m
+  const keys=Object.keys(files),paths=plan(target,keys)
+  const spec=markets[target]
+  assert(layout===spec.layout&&JSON.stringify(Object.keys(resources).sort())===JSON.stringify([...keys].sort()),'INVALID_LAYOUT')
+  const fields=header.split('\n').map(line=>line.split(': ')[0]).join(' ')
+  assert(fields===('name description version '+spec.fields).trim()&&header.startsWith('name: image2product\n')&&
+    header.split('\n')[2]==='version: '+version&&(target!=='skillhub'||header.includes('\nslug: image2product\n')),'TARGET_HEADER_MISMATCH')
+  checkTree(base,['SKILL.md','scripts/i2p.mjs','scripts/manifest.json',...Object.values(paths).map(p=>p.path)])
+  assert(hash(skillBytes(resource(base,'SKILL.md'),header))===m.skill,'CHECKSUM_FAILED SKILL.md')
+  normalized(resource(base,'scripts/i2p.mjs'),'scripts/i2p.mjs',m.entry)
+  const restored={}
+  for(const [name,{path,codec}] of Object.entries(paths)){
+    const record=resources[name]
+    assert(record?.path===path&&record.codec===codec&&Number.isSafeInteger(record.bytes)&&record.bytes>=0&&record.bytes<=64*1024*1024,'INVALID_MAPPING '+name)
+    const numeric=codec==='f32le-json'
+    const published=normalized(resource(base,path,record.bytes*(numeric?6:2)+2),path,record.sha256)
+    const bytes=numeric?decode(published,record.bytes):published
+    assert(bytes.length===record.bytes&&hash(bytes)===files[name],'RESTORE_FAILED '+name)
+    restored[name]=bytes
+  }
+  return restored
 }
 function dependencies(dir){
   const base=join(dir,'node_modules'),sum=createHash('sha256')
@@ -66,13 +161,14 @@ function dependencies(dir){
 }
 async function main([action,mode,consent]){
   assert(Number(process.versions.node.split('.')[0])>=24,'NODE_24_REQUIRED')
-  const manifest=read(join(root,'scripts/manifest.json'))
+  const baseDir=fs.realpathSync.native(root)
+  const manifest=JSON.parse(resource(baseDir,'scripts/manifest.json'))
   const {version,core,files,target}=manifest
-  assert(['workbuddy','skillhub','qoder'].includes(target)&&hash(JSON.stringify(files))===core,'INVALID_MANIFEST')
-  verify(root,{'SKILL.md':manifest.skill,'scripts/i2p.mjs':manifest.entry},manifest.header)
-  const source=join(root,'scripts/runtime')
-  verify(source,files)
-  const pkg=read(join(source,'package.json'))
+  assert(Object.hasOwn(markets,target)&&hash(JSON.stringify(files))===core,'INVALID_MANIFEST')
+  const restored=unpack(baseDir,manifest)
+  const pkg=JSON.parse(restored['package.json'])
+  const lock=JSON.parse(restored['package-lock.json'])
+  assert(version===lock.version&&version===lock.packages[''].version&&restored.LICENSE&&restored['THIRD-PARTY.txt'],'INVALID_PACKAGE')
   assert(version===pkg.version&&pkg.name==='image2product-agent','PACKAGE_IDENTITY_MISMATCH')
   const info={version,target,core}
   if(action==='version')return console.log(JSON.stringify(info))
@@ -86,7 +182,8 @@ async function main([action,mode,consent]){
     if(!fs.existsSync(ready(kind)))return
     const {name,modules}=read(ready(kind))
     assert(/^stage-[\w-]+$/.test(name),'INVALID_CACHE_POINTER')
-    const dir=join(cache,name)
+    const dir=join(fs.realpathSync.native(cache),name)
+    assert(!fs.lstatSync(dir).isSymbolicLink(),'INVALID_CACHE_POINTER')
     verify(dir,files)
     assert(dependencies(dir)===modules,'CACHE_DAMAGED_REINSTALL_'+kind)
     return dir
@@ -108,19 +205,23 @@ async function main([action,mode,consent]){
         const dir=fs.realpathSync.native(fs.mkdtempSync(join(cache,'stage-')))
         for(const name of Object.keys(files)){
           fs.mkdirSync(dirname(join(dir,name)),{recursive:true})
-          const bytes=fs.readFileSync(join(source,name))
-          fs.writeFileSync(join(dir,name),hash(bytes)===files[name]?bytes:Buffer.from(bytes.toString('utf8').replaceAll('\r\n','\n')),{flag:'wx'})
+          fs.writeFileSync(join(dir,name),restored[name],{flag:'wx'})
         }
         const npm=process.platform==='win32'?[process.execPath,join(dirname(process.execPath),'node_modules/npm/bin/npm-cli.js')]:['npm']
-        const run=(...args)=>spawnSync(npm[0],[...npm.slice(1),...args],{cwd:dir,windowsHide:true,timeout:180000,
-          env:{...process.env,npm_config_fetch_retries:'1',npm_config_update_notifier:'false'}}).status===0
+        const run=(...args)=>{
+          const child=spawnSync(npm[0],[...npm.slice(1),...args],{cwd:dir,windowsHide:true,timeout:180000,
+            env:{...process.env,npm_config_fetch_retries:'2',npm_config_update_notifier:'false'}})
+          assert(!child.error,'NPM_'+args[0]+'_'+child.error?.code)
+          return child.status===0
+        }
         assert(run('--version'),'NPM_REQUIRED')
         assert(run('ci',mode==='full'?'--include=optional':'--omit=optional','--ignore-scripts','--no-audit','--no-fund'),'LOCKED_INSTALL_FAILED_CHECK_NETWORK_OR_NPM_CACHE')
         verify(dir,files)
         const req=createRequire(join(dir,'package.json'))
         for(const key of Object.keys({...pkg.dependencies,...(mode==='full'?pkg.optionalDependencies:{})}))
-          assert(req.resolve(key).startsWith(join(dir,'node_modules')+sep),'MISSING_MODULE '+key)
+          assert(req.resolve.paths(key)&&fs.existsSync(join(dir,'node_modules',key))&&req.resolve(key).startsWith(join(dir,'node_modules')+sep),'MISSING_MODULE '+key)
         const test=spawnSync(process.execPath,['src/cli.mjs','diagnose','--verify'],{cwd:dir,encoding:'utf8',timeout:120000,windowsHide:true})
+        assert(!test.error,'DIAGNOSE_'+test.error?.code)
         assert(test.status===0&&(mode!=='full'||JSON.parse(test.stdout).pdf==='LIBRARY_READBACK_PASS'),'RUNTIME_VERIFICATION_FAILED')
         const tmp=join(cache,randomUUID())
         fs.writeFileSync(tmp,JSON.stringify({name:relative(fs.realpathSync.native(cache),dir),modules:dependencies(dir)}),{flag:'wx'})
@@ -137,7 +238,7 @@ async function main([action,mode,consent]){
   const {runCli}=await import(pathToFileURL(join(dir,'src/cli.mjs')))
   await runCli(process.argv.slice(2),{...info,mode:kind,entry:fileURLToPath(import.meta.url),skill:true})
 }
-main(process.argv.slice(2)).catch(e=>{
+if(process.argv[1]&&fs.existsSync(process.argv[1])&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url))main(process.argv.slice(2)).catch(e=>{
   console.error(JSON.stringify({ok:false,error:e.code||e.message}))
   process.exitCode=1
 })

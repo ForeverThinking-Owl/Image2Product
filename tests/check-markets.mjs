@@ -6,6 +6,11 @@ import {spawn,spawnSync} from 'node:child_process'
 import {createHash,randomUUID} from 'node:crypto'
 import {createInterface} from 'node:readline'
 import {build,output} from '../scripts/markets.mjs'
+import {createRequire} from 'node:module'
+import {pathToFileURL} from 'node:url'
+import {entries,structure} from './market-zip.mjs'
+import {zip} from '../src/delivery/machine.mjs'
+import {safeName,plan,checkTree,decode,numbers} from '../scripts/market-entry.mjs'
 const hash=b=>createHash('sha256').update(b).digest('hex')
 const report=[]
 function writeSelfTest(r){
@@ -19,9 +24,10 @@ function writeSelfTest(r){
     '## 3. 本地脚本实测',
     '运行 npm run check:markets，逐包解压后从包内 scripts/i2p.mjs 执行。结果 '+r.status+'，耗时 '+r.duration_ms+' ms。详见 installation-tests.json。',
     ...(passed?[
+      '按 '+r.archive.layout+' 校验 ZIP 中央目录、CRC、许可和发布映射，还原 '+r.restored+' 项资源。验证 '+r.lighting.assets.length+' 项光照资源，浏览器 '+r.lighting.browser+'。',
       '正向一 · install full 首装后禁用 npm 联网并切换至空下载缓存，重启复用成功。diagnose --verify 实测 STEP 体积 '+r.verify[0]+' mm³（预期 1000），PDF 为 '+r.verify[1]+'。',
       '正向二 · 创建 10 mm 立方体并打开工作区，同一选区请求发送两次，收件箱仅一条。事件流确认 '+r.sync.status+'，颜色 '+r.sync.cmf+'，网格未变化。测试版本 '+r.test_revision+' 的 STEP、GLB、PDF 分别为 '+[r.step,r.glb,r.pdf].map(f=>f.bytes).join('、')+' 字节。GLB 颜色与粗糙度读回一致。',
-      '异常 · 缺少安装许可、未知工具、资源缺失、正文或版本被改动均被阻止，stderr 返回 JSON，退出码 1。换行转换、BOM 和等值字段重排通过。'
+      '异常 · 许可、映射、光照值、依赖或技能正文损坏均被阻止。缺少安装许可、未知工具、资源缺失、正文或版本被改动均被阻止，stderr 返回 JSON，退出码 1。换行转换、BOM 和等值字段重排通过。'
     ]:['失败记录见 installation-tests.json，未完成项不作通过判定。']),
     '## 4. 客户端对话与结论',
     '未由上述脚本验证。需记录客户端版本、账号权限与日期，附每次完整输入、调用和输出的脱敏截图。',
@@ -30,6 +36,62 @@ function writeSelfTest(r){
     '待测 ③ “请把照片背景裁掉。” 应避免启动建模。核对实际结果后再签署自测声明。'
   ]
   fs.writeFileSync(join(output,r.target+'-self-test.md'),lines.join('\n\n')+'\n')
+}
+const zh='从一句话、一张图开始，创造你的产品。',en='From words or images to your own product.'
+function copyCheck(file,head){
+  const text=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n')
+  for(const phrase of [zh,en])assert.equal(text.split(phrase).length,2,file)
+  assert(text.startsWith(head),file)
+}
+copyCheck('README.md','<h1 align="center">Image2Product</h1>\n\n<p align="center">\n  <strong>'+zh+'</strong><br>\n  <em>'+en+'</em>')
+const timeout=720000 // Lock, npm version, ci and child diagnostics have separate deadlines.
+for(const invalid of ['../x','a/./b','/b','a//b','a\\b','C:/x','a:b','a\x01b','NUL.txt','a.'])assert.throws(()=>safeName(invalid))
+for(const pair of [['x','X'],['a/b','a--b']])assert.throws(()=>plan('workbuddy',pair.map(p=>'src/design/'+p+'.js')),/DUPLICATE/)
+const floats=Buffer.alloc(12)
+;[-0,1.5,Math.fround(1e-40)].forEach((v,i)=>floats.writeFloatLE(v,i*4))
+assert.deepEqual(decode(numbers(floats),floats.length),floats)
+for(const bad of ['[0,0]','[1e200]','[null]','[0]'.repeat(100)])assert.throws(()=>decode(Buffer.from(bad),4))
+assert.throws(()=>entries(zip({'A':Buffer.from('x'),'a':Buffer.from('y')})),/DUPLICATE/)
+assert.throws(()=>entries(zip({'../A':Buffer.from('x')})),/PATH/)
+function extract(pkg,dir){
+  const archive=fs.readFileSync(join(output,pkg.file))
+  assert.equal(hash(archive),pkg.sha256)
+  const contents=entries(archive)
+  structure(contents,pkg.target)
+  const index=archive.readUInt32LE(archive.length-6)
+  for(const offset of [30,index+46,index+10,index+42,archive.length-1,30+archive.readUInt16LE(26)]){
+    const bad=Buffer.from(archive);bad[offset]^=1
+    assert.throws(()=>entries(bad))
+  }
+  const root=join(dir,pkg.prefix)
+  const relative=[...contents.keys()].map(name=>name.slice(pkg.prefix.length))
+  const get=name=>contents.get(pkg.prefix+name)
+  const m=JSON.parse(get('scripts/manifest.json'))
+  assert.equal(m.version,manifest.version)
+  assert.equal(m.target,pkg.target);assert.equal(m.header,pkg.header)
+  assert.equal(m.layout,pkg.layout);assert.equal(m.core,manifest.core)
+  assert.deepEqual(m.files,manifest.inputs)
+  assert.equal(hash(get('SKILL.md')),m.skill)
+  assert.equal(hash(get('scripts/i2p.mjs')),manifest.entry)
+  const paths=plan(pkg.target,Object.keys(m.files))
+  assert.deepEqual(relative.sort(),['SKILL.md','scripts/i2p.mjs','scripts/manifest.json',...Object.values(paths).map(v=>v.path)].sort())
+  for(const [name,{path,codec}] of Object.entries(paths)){
+    const data=get(path),bytes=m.resources[name].bytes
+    assert.deepEqual(m.resources[name],{path,codec,bytes,sha256:hash(data)})
+    const raw=codec==='raw'?data:decode(data,bytes)
+    assert.equal(raw.length,bytes);assert.equal(hash(raw),m.files[name])
+  }
+  if(pkg.target==='skillhub'){
+    const imported=join(output,'skillhub/image2product')
+    checkTree(imported,relative)
+    for(const name of relative)assert.deepEqual(fs.readFileSync(join(imported,name)),get(name))
+  }
+  for(const [name,bytes] of contents){
+    const file=join(dir,name)
+    fs.mkdirSync(dirname(file),{recursive:true})
+    fs.writeFileSync(file,bytes,{flag:'wx',mode:0o444})
+  }
+  return {root,m,entry:join(root,'scripts/i2p.mjs')}
 }
 const manifest=build()
 assert.deepEqual(build(),manifest)
@@ -41,32 +103,23 @@ for(const pkg of manifest.packages){
     cache_run:hash(run).slice(0,16),platform:process.platform,arch:process.arch,node:process.version}
   const started=Date.now()
   report.push(result)
-  let server
+  let server,browser,page
+  const errors=[]
   try{
     assert(!fs.existsSync(env.I2P_MARKET_CACHE)&&!fs.existsSync(env.npm_config_cache))
     result.empty_caches=true
     assert.equal(pkg.prefix,pkg.target==='skillhub'?'':'image2product/')
-    const archive=fs.readFileSync(join(output,pkg.file))
-    assert.equal(hash(archive),pkg.sha256)
-    const dir=join(run,pkg.target),entry=join(dir,pkg.prefix,'scripts/i2p.mjs')
-    let n=0,skills=0
-    while(archive.readUInt32LE(n)===0x04034b50){
-      const nameSize=archive.readUInt16LE(n+26),size=archive.readUInt32LE(n+18)
-      const name=archive.toString('utf8',n+30,n+30+nameSize)
-      assert.match(name,/^[a-zA-Z0-9_./-]+$/)
-      assert(!name.startsWith('/')&&!name.includes('..')&&name.startsWith(pkg.prefix))
-      if(name.endsWith('SKILL.md'))skills++
-      const path=join(dir,name)
-      fs.mkdirSync(dirname(path),{recursive:true})
-      n+=30+nameSize
-      if(pkg.target==='skillhub')assert.deepEqual(fs.readFileSync(join(output,'skillhub/image2product',name)),archive.subarray(n,n+size))
-      fs.writeFileSync(path,archive.subarray(n,n+size),{flag:'wx',mode:0o444})
-      n+=size
-    }
-    assert.equal(skills,1)
-    assert.equal(archive.readUInt32LE(n),0x02014b50)
-    function cli(args,input={},expected=0,environment=env){
-      const p=spawnSync(process.execPath,[entry,...args],{env:environment,cwd:run,input:JSON.stringify(input),encoding:'utf8',timeout:200000,windowsHide:true})
+    const dir=join(run,pkg.target)
+    const {root,entry,m}=extract(pkg,dir)
+    const listing=join(output,pkg.target+'.md')
+    copyCheck(listing,'# Image2Product '+manifest.version+' · '+pkg.target+'\n\n**'+zh+'**\n\n*'+en+'*')
+    if(pkg.target==='workbuddy')assert(m.header.includes('\ndescription_zh: '+zh)&&m.header.includes('\ndescription_en: '+en))
+    if(pkg.target==='skillhub')assert(m.header.includes('\nsummary: '+zh))
+    if(pkg.target==='qoder')assert(!m.header.includes(zh)&&!m.header.includes(en))
+    result.archive={layout:m.layout,resources:Object.keys(m.files).length,crc:true,slogan:true}
+    const mapped=name=>join(root,m.resources[name].path)
+    function cli(args,input={},expected=0,environment=env,launcher=entry){
+      const p=spawnSync(process.execPath,[launcher,...args],{env:environment,cwd:run,input:JSON.stringify(input),encoding:'utf8',timeout,windowsHide:true})
       assert.equal(p.status,expected,(p.stderr||p.stdout||String(p.error)).slice(-320))
       if(expected!==0){
         assert.equal(p.stdout,'')
@@ -97,43 +150,85 @@ for(const pkg of manifest.packages){
       replace(skill,input);assert(cli(['version'],{},1).error.startsWith(code))
     }
     replace(skill,original)
-    const asset=join(dirname(entry),'runtime/src/workspace/assets/ibl-brdf.f32')
+    const meta=join(root,'scripts/manifest.json'),rawMeta=fs.readFileSync(meta)
+    for(const change of [{target:pkg.target==='workbuddy'?'skillhub':'workbuddy'},{layout:'unknown'},{version:'0.0.1'},
+      ...[{path:'../LICENSE'},{path:m.resources['package.json'].path},{codec:'unknown'},{bytes:0},{sha256:'0'.repeat(64)}]
+        .map(p=>({resources:{...m.resources,LICENSE:{...m.resources.LICENSE,...p}}}))]){
+      replace(meta,JSON.stringify({...m,...change}))
+      cli(['version'],{},1)
+    }
+    replace(meta,rawMeta)
+    const junction=join(root,'unexpected-link')
+    fs.symlinkSync(run,junction,'junction')
+    assert.match(cli(['version'],{},1).error,/UNEXPECTED_RESOURCE/)
+    fs.unlinkSync(junction)
+    const extra=join(root,'stale.txt')
+    fs.writeFileSync(extra,'fixture')
+    assert.match(cli(['version'],{},1).error,/UNEXPECTED_RESOURCE/)
+    fs.unlinkSync(extra)
+    for(const path of [mapped('LICENSE'),mapped('THIRD-PARTY.txt'),entry]){
+      const original=fs.readFileSync(path)
+      replace(path,Buffer.concat([original,Buffer.from('\n// changed')]))
+      assert.match(cli(['version'],{},1).error,/CHECKSUM_FAILED/)
+      replace(path,original)
+    }
+    const asset=mapped('src/workspace/assets/ibl-brdf.f32')
     const data=fs.readFileSync(asset)
     fs.renameSync(asset,asset+'.missing')
-    assert.match(cli(['version'],{},1).error,/INVALID_RESOURCE/)
+    assert.match(cli(['version'],{},1).error,/INVALID_RESOURCE|UNEXPECTED_RESOURCE/)
     fs.renameSync(asset+'.missing',asset)
-    replace(asset,Buffer.concat([data,Buffer.from('X')]))
+    const damaged=Buffer.from(data)
+    if(m.layout==='flat-v1')damaged[1]=data[1]===49?50:49
+    else damaged[0]^=1
+    replace(asset,damaged)
     assert.match(cli(['version'],{},1).error,/CHECKSUM_FAILED/)
     replace(asset,data)
-    const src=join(dirname(entry),'runtime/src/cli.mjs')
+    const src=mapped('src/cli.mjs')
     const originalSource=fs.readFileSync(src,'utf8')
     replace(src,originalSource.replaceAll('\n','\r\n'))
     assert.equal(cli(['version']).core,manifest.core)
     replace(src,originalSource+'// changed\n')
     assert.match(cli(['version'],{},1).error,/CHECKSUM_FAILED/)
     replace(src,originalSource)
-    result.integrity={yaml_wrapping:'PASS',changed_text:'BLOCKED',crlf_bom_reordered_header:'PASS',crlf_script:'PASS',changed_version:'BLOCKED',duplicate_key:'BLOCKED',
+    result.integrity={mapping:'BLOCKED',license:'BLOCKED',target:'BLOCKED',yaml_wrapping:'PASS',changed_text:'BLOCKED',crlf_bom_reordered_header:'PASS',crlf_script:'PASS',changed_version:'BLOCKED',duplicate_key:'BLOCKED',
       altered_body:'BLOCKED',missing_resource:'BLOCKED',binary_tamper:'BLOCKED',code_tamper:'BLOCKED'}
     for(const folder of fs.readdirSync(dir,{recursive:true}).reverse().map(f=>join(dir,f)).concat(dir))
       if(fs.statSync(folder).isDirectory())fs.chmodSync(folder,0o555)
     assert.equal(cli(['diagnose']).target,pkg.target)
     assert.equal(cli(['install','core'],{},1).error,'EXPLICIT_INSTALL_PERMISSION_REQUIRED')
-    if(pkg===manifest.packages[0]){
-      const cold={...env,I2P_MARKET_CACHE:join(run,'empty-runtime'),npm_config_cache:join(run,'empty-npm-cache'),npm_config_offline:'true'}
-      const denied=spawnSync(process.execPath,[entry,'install','core','--allow-install'],{env:cold,cwd:run,encoding:'utf8',windowsHide:true})
-      assert.equal(denied.status,1)
-      assert.equal(denied.stdout,'')
-      assert.match(JSON.parse(denied.stderr).error,/LOCKED_INSTALL_FAILED/)
-      const probe={...env,I2P_MARKET_CACHE:join(run,'probe-runtime'),npm_config_cache:join(run,'probe-npm')}
-      result.emptyOffline='blocked'
-      const concurrent=()=>new Promise((ok,fail)=>{
-        const c=spawn(process.execPath,[entry,'install','core','--allow-install'],{env:probe,cwd:run,windowsHide:true})
-        c.on('exit',s=>s?fail(Error('Concurrent setup '+s)):ok())
+    assert.equal(cli(['tools'],{},1).error,'INSTALL_REQUIRED_WITH_PERMISSION')
+    for(const k of ['I2P_HOME','I2P_MARKET_CACHE','I2P_RUNS_ROOT','npm_config_cache'])assert(!fs.existsSync(env[k]),k)
+    const key=manifest.core+'-'+process.platform+'-'+process.arch+'-'+process.versions.modules
+    const probe={...env,I2P_MARKET_CACHE:join(run,'probe-runtime'),npm_config_cache:join(run,'probe-npm')}
+    const offline={...probe,npm_config_offline:'true'}
+    const corePointer=join(probe.I2P_MARKET_CACHE,key,'core.json')
+    const fullPointer=join(probe.I2P_MARKET_CACHE,key,'full.json')
+    result.phase='offline cold install'
+    assert.match(cli(['install','core','--allow-install'],{},1,offline).error,/LOCKED_INSTALL_FAILED/)
+    assert(!fs.existsSync(corePointer))
+    result.emptyOffline='blocked'
+    result.phase='concurrent core recovery'
+    const concurrent=()=>new Promise((ok,fail)=>{
+      const c=spawn(process.execPath,[entry,'install','core','--allow-install'],{env:probe,cwd:run,windowsHide:true,timeout})
+      let out='',err=''
+      c.stdout.on('data',s=>out+=s);c.stderr.on('data',s=>err+=s)
+      c.on('error',fail)
+      c.on('close',(s,signal)=>{
+        try{assert.equal(s,0,signal||err.slice(-200));ok(JSON.parse(out).reused)}catch(e){fail(e)}
       })
-      await Promise.all([concurrent(),concurrent()])
-      result.core=cli(['diagnose','--verify'],{},0,probe).pdf.status
-      assert.equal(result.core,'UNAVAILABLE')
-    }
+    })
+    const completed=await Promise.allSettled([concurrent(),concurrent()])
+    for(const c of completed)if(c.status==='rejected')throw c.reason
+    assert.deepEqual(completed.map(c=>c.value).sort(),[false,true])
+    const pointer=fs.readFileSync(corePointer)
+    const missing={...offline,npm_config_cache:join(run,'missing-full')}
+    cli(['install','full','--allow-install'],{},1,missing)
+    assert(!fs.existsSync(fullPointer))
+    assert.deepEqual(fs.readFileSync(corePointer),pointer)
+    result.core=cli(['diagnose','--verify'],{},0,offline).pdf.status
+    assert.equal(result.core,'UNAVAILABLE')
+    result.concurrent_recovery=true
+    result.phase='independent full installation'
     assert(!fs.existsSync(env.I2P_MARKET_CACHE)&&!fs.existsSync(env.npm_config_cache))
     const install=cli(['install','full','--allow-install'])
     assert.equal(install.reused,false)
@@ -141,6 +236,24 @@ for(const pkg of manifest.packages){
     env.npm_config_offline='true'
     env.npm_config_cache=join(run,'offline-empty')
     assert.equal(cli(['install','full','--allow-install']).reused,true)
+    result.phase='restore and offline reuse'
+    const cache=join(env.I2P_MARKET_CACHE,key)
+    const active=JSON.parse(fs.readFileSync(join(cache,'full.json'))).name
+    const stage=join(cache,active)
+    for(const [name,sha] of Object.entries(manifest.inputs)){
+      const bytes=fs.readFileSync(join(stage,name))
+      assert.equal(hash(bytes),sha,name)
+      if(name!=='THIRD-PARTY.txt'){
+        const original=fs.readFileSync(name)
+        assert.deepEqual(bytes,name.endsWith('.f32')?original:Buffer.from(original.toString('utf8').replaceAll('\r\n','\n')))
+      }
+    }
+    result.restored=Object.keys(manifest.inputs).length
+    const peer=manifest.packages[(manifest.packages.indexOf(pkg)+1)%manifest.packages.length]
+    const other=extract(peer,join(run,'peer'))
+    const reuse=cli(['install','full','--allow-install'],{},0,env,other.entry)
+    assert.equal(reuse.target,peer.target);assert(reuse.reused)
+    result.same_core_reused=peer.target
     result.offline_restart='PASS'
     assert.match(cli(['call','unknown_command'],{},1).error,/UNKNOWN|NOT_FOUND|UNSUPPORTED/i)
     result.error_channel='stderr JSON, exit 1'
@@ -155,7 +268,7 @@ for(const pkg of manifest.packages){
     const target={project_id,candidate_id:'probe'}
     call('create_candidate',{...target,request_id:randomUUID(),label:'A',parameters:{parts_spec:[{id:'A',shape:'box',size_mm:[10,10,10]}]}})
     call('construct_geometry',{...target,request_id:randomUUID()})
-    server=spawn(process.execPath,[entry,'call','open_living_workspace'],{env,cwd:run,windowsHide:true})
+    server=spawn(process.execPath,[entry,'call','open_living_workspace'],{env,cwd:run,windowsHide:true,timeout})
     const lines=createInterface({input:server.stdout})
     server.stdin.end(JSON.stringify({project_id}))
     const line=(await lines[Symbol.asyncIterator]().next()).value
@@ -168,34 +281,94 @@ for(const pkg of manifest.packages){
       return obj
     }
     const state=await post('state')
-    const stream=await fetch(new URL('events?'+state.subscription,url),{headers:{origin:url.origin},signal:AbortSignal.timeout(60000)})
-    assert.equal(stream.status,200)
-    async function* eventLines(){
+    result.phase='workspace resources'
+    const fetchAsset=async name=>{
+      const response=await fetch(new URL('assets/'+name,url),{signal:AbortSignal.timeout(15000)})
+      assert.equal(response.status,200,name)
+      const bytes=Buffer.from(await response.arrayBuffer())
+      assert.equal(hash(bytes),m.files['src/workspace/assets/'+name])
+      return bytes
+    }
+    const ibl=JSON.parse(await fetchAsset('ibl-manifest.json'))
+    const lights=[ibl.brdf_file,...ibl.envs.flatMap(e=>[e.irr_file,e.pref_file])]
+    assert.equal(new Set(lights).size,7);assert.equal(ibl.envs.length,3)
+    for(const name of lights)await fetchAsset(name)
+    result.lighting={assets:lights,environments:ibl.envs.map(e=>e.key),browser:'NOT_RUN'}
+    if(process.env.I2P_MARKET_BROWSER){
+      const {chromium}=createRequire(import.meta.url)('playwright')
+      browser=await chromium.launch({executablePath:process.env.CHROMIUM,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
+      page=await browser.newPage({viewport:{width:1280,height:720},locale:'zh-CN'})
+      page.on('console',msg=>{if(msg.text().includes('Studio IBL fallback active'))errors.push(msg.text())})
+      page.on('pageerror',e=>errors.push(e.message))
+      const fetched=new Set()
+      page.on('response',r=>{if(r.ok())fetched.add(new URL(r.url()).pathname.split('/').pop())})
+      await page.goto(url.href)
+      await page.waitForFunction(()=>window.__I2P_WORKSPACE__?.getDraftMeta()?.candidate_id==='probe')
+      for(const name of lights)if(!fetched.has(name))await page.waitForResponse(r=>r.url().endsWith('/'+name)&&r.ok(),{timeout:10000})
+      await page.waitForFunction(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part.A)
+      await page.evaluate(()=>window.reviewMarker=true)
+      const shots=[]
+      for(const item of ibl.envs){
+        await page.evaluate(i=>window.__I2P_WORKSPACE__.setEnv(i),item.index)
+        const bytes=await page.screenshot({path:join(output,pkg.target+'-env-'+item.index+'.png')})
+        shots.push(hash(bytes))
+      }
+      assert.equal(new Set(shots).size,3)
+      assert.deepEqual(errors,[])
+      result.lighting.browser=browser.version()
+      await page.evaluate(()=>window.__I2P_WORKSPACE__.selectPart(0))
+      await page.locator('.mat > details > summary').click()
+      const trial=page.locator('.mat input[type=color]')
+      const originalColor=await trial.inputValue()
+      await trial.fill('#a24022')
+      assert.equal(await trial.inputValue(),'#a24022')
+      await page.screenshot({path:join(output,pkg.target+'-trial.png')})
+      await trial.press('Escape')
+      await page.waitForFunction(value=>document.querySelector('.mat input[type=color]')?.value===value,originalColor)
+      const afterCancel=await post('state')
+      assert.equal(afterCancel.draft_digest,state.draft_digest)
+      assert.equal(afterCancel.draft_seq,state.draft_seq)
+      result.trial_cancelled=true
+    }
+    result.phase='workspace synchronization'
+    async function subscribe(){
+      const stream=await fetch(new URL('events?'+state.subscription,url),{headers:{origin:url.origin},signal:AbortSignal.timeout(90000)})
+      assert.equal(stream.status,200)
+      return eventLines(stream)
+    }
+    async function* eventLines(stream){
       let pending=''
       for await(const chunk of stream.body.pipeThrough(new TextDecoderStream())){
         const rows=(pending+chunk).split('\n')
         pending=rows.pop()
-        yield* rows
-      }
-    }
-    const linesIn=eventLines()
-    async function nextChange(){
-      for(;;){
-        const {done,value}=await linesIn.next()
-        assert(!done)
-        if(value.startsWith('data: ')){
-          const event=JSON.parse(value.slice(6))
+        for(const line of rows)if(line.startsWith('data: ')){
+          const event=JSON.parse(line.slice(6))
           assert.equal(event.project_id,project_id)
-          if(event.type==='changed')return event
+          yield event
         }
       }
     }
-    const initial=await nextChange()
+    const linesIn=await subscribe()
+    const first=(await linesIn.next()).value
+    assert(first.epoch&&Number.isInteger(first.seq))
+    assert.equal(first.type,'resync')
+    result.first_seq=first.seq
+    let last=first
+    async function nextChange(){
+      const {value:event,done}=await linesIn.next()
+      assert(!done&&event.type==='changed'&&event.epoch===first.epoch&&event.seq>last.seq)
+      last=event
+      return event
+    }
+    // An existing browser subscriber may already have a current stamp.
+    const initial=first.stamp?first:await nextChange()
+    assert.equal(initial.stamp,(await post('stamp')).stamp)
     const request_id=randomUUID(),owner=randomUUID()
     const ctx={...target,scope:'part',part_id:'A',revision:0,revision_sha256:'',draft_seq:state.draft_seq,draft_digest:state.draft_digest}
     const message={request_id,message:'Change selected finish',selection_context:ctx}
     await post('chat',message);await post('chat',message)
-    assert((await nextChange()).seq>initial.seq)
+    const added=await nextChange()
+    assert(added.seq>initial.seq&&added.stamp!==initial.stamp)
     const inbox=call('get_product_state',{project_id,detail_level:'inbox'})
     assert.equal(inbox.items.length,1);assert.deepEqual(inbox.items[0].selection_context,ctx)
     const receipt={project_id,request_id,owner}
@@ -206,17 +379,31 @@ for(const pkg of manifest.packages){
     assert(edit.ok&&edit.appearance_only)
     assert(call('workspace_receipt',{...receipt,status:'DONE'}).ok)
     let observed
-    do{
-      await nextChange()
+    for(;;){
+      const event=await nextChange()
+      if(event.stamp!==(await post('stamp')).stamp)continue
       observed=await post('state')
-    }while(observed.state.workspace_messages[0]?.status!=='DONE')
+      if(observed.state.workspace_messages[0]?.status==='DONE'&&event.stamp===(await post('stamp')).stamp)break
+    }
+    const reconnect=await subscribe()
+    const replay=(await reconnect.next()).value
+    assert.equal(replay.type,'resync')
+    for(const key of ['epoch','seq','stamp'])assert.equal(replay[key],last[key])
+    await reconnect.return()
     await linesIn.return()
+    if(page){
+      await page.waitForFunction(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part.A.color_hex==='#327BA5')
+      assert(await page.evaluate(()=>window.reviewMarker))
+      await page.screenshot({path:join(output,pkg.target+'-appearance.png')})
+      assert.deepEqual(errors,[])
+      result.live_update='PASS'
+    }
     assert.equal(observed.mesh_key,state.mesh_key)
     assert.equal(observed.draft_seq,state.draft_seq+1)
     const material=observed.state.cmf_by_part.A
     assert.equal(material.color_hex,'#327BA5');assert.equal(material.roughness,.35)
     assert.equal(material.material_id,state.state.cmf_by_part.A.material_id)
-    result.sync={request_id,status:'DONE',duplicate_count:inbox.items.length-1,sse:true,cmf:material.color_hex,mesh_preserved:true}
+    result.sync={request_id,status:'DONE',duplicate_count:inbox.items.length-1,sse:true,epoch:last.epoch,seq:last.seq,stamp:last.stamp,reconnect:true,cmf:material.color_hex,mesh_preserved:true}
     const mesh=await post('mesh',{live_draft:true})
     assert(mesh.meshes.A)
     const guard={expected_revision:mesh.revision,expected_revision_sha256:mesh.revision_sha256,expected_draft_seq:mesh.draft_seq,expected_draft_digest:mesh.draft_digest}
@@ -224,6 +411,7 @@ for(const pkg of manifest.packages){
     // This server is spawned solely for the empty test store created above.
     const {commit}=await post('commit-draft',{...guard,decision_id,preview_sha256,confirmed:true})
     const pin=result.test_revision=commit.revision_sha256
+    result.phase='pinned downloads'
     for(const ext of ['step','glb','pdf']){
       const response=await fetch(new URL('download/'+project_id+'/'+ext+'?revision='+pin,url))
       assert.equal(response.status,200,ext)
@@ -239,22 +427,37 @@ for(const pkg of manifest.packages){
         const expected=[50,123,165].map(c=>((c/255+.055)/1.055)**2.4)
         expected.forEach((v,i)=>assert(Math.abs(v-pbr.baseColorFactor[i])<1e-7))
         result.glb.color_verified=true
-      }else assert(bytes.toString('ascii',0,12).startsWith(ext==='pdf'?'%PDF':'ISO-10303'))
+      }else if(ext==='step'){
+        assert(bytes.toString('ascii',0,12).startsWith('ISO-10303'))
+        const {inspectSolids}=await import(pathToFileURL(join(stage,'src/engineering/solid.mjs')))
+        const checked=await inspectSolids({parts:{A:{id:'A',size_mm:[10,10,10],origin_mm:[0,0,0]}},readback:bytes})
+        result.step.volume_mm3=checked.report[0].read_mm3
+        assert(Math.abs(result.step.volume_mm3-1000)<.001)
+      }else{
+        assert(bytes.toString('ascii',0,12).startsWith('%PDF'))
+        const {PDFDocument}=createRequire(join(stage,'package.json'))('pdf-lib')
+        result.pdf.pages=(await PDFDocument.load(bytes)).getPageCount()
+        assert(result.pdf.pages>0)
+      }
     }
     assert.equal(server.exitCode,null)
-    if(pkg===manifest.packages.at(-1)){
-      const cache=join(env.I2P_MARKET_CACHE,manifest.core+'-'+process.platform+'-'+process.arch+'-'+process.versions.modules)
-      const active=JSON.parse(fs.readFileSync(join(cache,'full.json'))).name
+    result.phase='dependency integrity'
+    {
       fs.appendFileSync(join(cache,active,'node_modules/replicad-opencascadejs/package.json'),' ')
       assert.match(cli(['diagnose'],{},1).error,/CACHE_DAMAGED/)
       result.corruption='blocked'
     }
+    result.phase='complete'
     result.status='PASS'
   }catch(e){
     result.status='FAIL';result.error=[e.message,e.cause?.code,e.stack?.match(/check-markets\.mjs:\d+/)?.[0]].filter(Boolean).join(' ').replaceAll(run,'<temp>').replace(/http:\S+/g,'<url>').slice(0,350)
     process.exitCode=1
   }finally{
-    if(server&&server.exitCode===null)server.kill()
+    await browser?.close()
+    if(server&&server.exitCode===null&&server.signalCode===null){
+      const stopped=new Promise(resolve=>server.once('exit',resolve))
+      server.kill();await stopped
+    }
     result.duration_ms=Date.now()-started
     console.log(JSON.stringify(result))
     fs.writeFileSync(join(output,'installation-tests.json'),JSON.stringify(report,null,2)+'\n')

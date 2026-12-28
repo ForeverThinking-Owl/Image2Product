@@ -27,14 +27,19 @@ jobs:
       - run: npm run test:release
       - run: npm run check:pdf
       - name: Build standalone skills
+        id: market_build
+        env:
+          I2P_MARKET_OUTPUT: ${{ runner.temp }}/i2p-candidates
         run: npm run build:markets
       - name: Verify isolated installations
+        env:
+          I2P_MARKET_OUTPUT: ${{ runner.temp }}/i2p-candidates
         run: npm run check:markets
       - name: Retain market candidates and verification reports
-        if: always()
+        if: always() && steps.market_build.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: image2product-${{ matrix.os }}-${{ github.sha }}-${{ github.run_attempt }}
-          path: ../i2p-candidates/
+          path: ${{ runner.temp }}/i2p-candidates/
           if-no-files-found: error
           retention-days: 30
