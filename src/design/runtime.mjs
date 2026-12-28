@@ -43,7 +43,7 @@ import {
 } from './references.mjs'
 import {
   captureDelivery, manufacturingSnapshot, saveVisualState, checkDraftVersion, assertExpectedRevision, appendWorkLoopEntry,
-  checkOrRecordIdempotency, readIdempotentResult, deriveLivingProductState, reconcileCommit,
+  checkOrRecordIdempotency, readIdempotentResult, deriveLivingProductState, reconcileCommit, reconcileRequests,
   proposalMatches, listCandidates, loadCandidate, loadDecisions, loadIntent, loadMeta, saveCandidate, saveDraft,
   saveDecisions, saveIntent, saveMeta
 } from './state.mjs'
@@ -135,6 +135,7 @@ async function receipt(head,{request_id,owner,status,claim_generation,decision_i
   const key=journalDigest(owner),claims=meta.claims??={},lease=claims[request_id],now=Date.now()
   if(['DONE','FAILED'].includes(item.status)){
     if(item.status===status&&lease?.owner===key)return {ok:true,item}
+    if(item.decision_status&&lease?.owner===key)throw Error('AWAITING_USER')
     throw Error('REQUEST_CLOSED')
   }
   const candidate=await loadCandidate(head,item.selection_context.candidate_id)
@@ -146,10 +147,9 @@ async function receipt(head,{request_id,owner,status,claim_generation,decision_i
     if(status==='RECEIVED')throw Error('AWAITING_USER')
     if(lease?.owner!==key||generation!==(claim_generation??1))throw Error('CLAIM_REQUIRED')
     if(status===item.status&&decision_id===item.decision_id&&preview_sha256===item.preview_sha256)return {ok:true,item}
-    const d=(await loadDecisions(head)).pending.find(d=>d.decision_id===item.decision_id&&d.preview_sha256===item.preview_sha256)
-    if(!d||status!==(d.status==='ANSWERED'?'DONE':['REJECTED','SUPERSEDED'].includes(d.status)?'FAILED':null))
-      throw Error('AWAITING_USER')
-    item.decision_status=d.status
+    await reconcileRequests(head,meta)
+    if(item.status==='AWAITING_CONFIRMATION'||item.status!==status)throw Error('AWAITING_USER')
+    return {ok:true,item}
   }else{
     if(active&&lease.owner!==key)throw Error('ALREADY_CLAIMED')
     if(active&&claim_generation!=null&&generation!==claim_generation)throw Error('CLAIM_REQUIRED')
@@ -162,7 +162,7 @@ async function receipt(head,{request_id,owner,status,claim_generation,decision_i
       const d=(await loadDecisions(head)).pending.find(d=>d.decision_id===decision_id&&d.preview_sha256===preview_sha256)
       if(!proof||meta.active_candidate_id!==candidate.candidate_id||!proposalMatches(head,candidate,d)||
           proof.draft_seq!==d.draft_seq||proof.draft_digest!==d.draft_digest)throw Error('PREVIEW_REQUIRED')
-      Object.assign(item,{decision_id,preview_sha256})
+      Object.assign(item,{decision_id,preview_sha256,project_id:head.doc.project_id,proof_hash:proof.hash})
     }
   }
   if(status==='DONE'&&!proof)throw Error('NO_RECORDED_EDIT')
@@ -1235,6 +1235,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       case 'get_product_state': {
         if(args.detail_level==='inbox')return locked(runsRoot,args.project_id,async head=>{
           const meta=await loadMeta(head),all=meta.workspace_messages??[]
+          await reconcileRequests(head,meta)
           const start=args.after_request_id===undefined?0:all.findIndex(m=>m.request_id===args.after_request_id)+1
           const size=args.page_size??25
           if((args.after_request_id!==undefined&&!start)||!Number.isInteger(size)||size<1||size>100)throw Error('INVALID_PAGE')
@@ -1246,6 +1247,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
             if(!candidates.has(id))candidates.set(id,await loadCandidate(head,id))
             const proof=candidates.get(id).request_results?.[item.request_id]
             if(proof)item.result=proof
+            if(item.status==='AWAITING_CONFIRMATION')item.next_action='CHECK_USER_DECISION_OR_REVIEW_MANUALLY'
           }
           return {ok:true,items:page,next_cursor:items.length>size?page.at(-1).request_id:null}
         })

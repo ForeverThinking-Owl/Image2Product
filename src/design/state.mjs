@@ -158,6 +158,46 @@ async function repairProposals(head,candidates,ledger) {
   }
 }
 
+// Caller holds the project lock. Close only a fully bound decision chain.
+// Never claim, edit, approve or advance HEAD during receipt recovery.
+export async function reconcileRequests(head,meta,ledger,history,candidates){
+  const waiting=meta.workspace_messages?.filter(m=>m.status==='AWAITING_CONFIRMATION')
+  if(!waiting?.length)return
+  ledger??=await loadDecisions(head)
+  history??=await readHistory(head)
+  candidates??=await listCandidates(head)
+  let changed=false
+  for(const item of waiting){
+    const ctx=item.selection_context
+    const candidate=candidates.find(c=>c.candidate_id===ctx?.candidate_id)
+    const proof=candidate?.request_results?.[item.request_id]
+    const matches=ledger.pending.filter(d=>d.decision_id===item.decision_id)
+    const d=matches.length===1&&matches[0]
+    if(!d||d.kind!=='COMMIT_REVISION_APPROVAL'||!item.preview_sha256||item.preview_sha256!==d.preview_sha256||
+      !proof?.hash||item.proof_hash!==proof.hash||item.project_id!==head.doc.project_id||
+      d.candidate_id!==ctx.candidate_id||d.expected_revision!==ctx.revision||
+      d.expected_revision_sha256!==(ctx.revision_sha256??'')||d.draft_seq!==proof.draft_seq||
+      d.draft_digest!==proof.draft_digest||item.op_id!==proof.op_id||item.outcome!==proof.outcome)continue
+    const rows=history.filter(h=>h.row.approval?.decision_ref===d.decision_id)
+    const records=ledger.records.filter(v=>v.decision_ref===d.decision_id)
+    if(d.status==='REJECTED'&&d.actor==='workspace_user'&&d.answered_at&&!rows.length&&!records.length){
+      item.status='FAILED'
+    }else if(d.status==='ANSWERED'&&rows.length===1&&records.length===1){
+      const {row,pin}=rows[0],a=row.approval,rec=records[0]
+      if(row.project_id!==head.doc.project_id||row.revision!==d.expected_revision+1||
+        (row.previous??'')!==d.expected_revision_sha256||row.preview_sha256!==d.preview_sha256||
+        a.approved!==true||a.actor!=='workspace_user'||a.candidate_id!==d.candidate_id||
+        a.draft_seq!==d.draft_seq||a.draft_digest!==d.draft_digest||
+        rec.revision_sha256!==pin||rec.revision!==row.revision||rec.approved!==true||
+        rec.actor!==a.actor||rec.preview_sha256!==d.preview_sha256)continue
+      Object.assign(item,{status:'DONE',revision:row.revision,revision_sha256:pin})
+    }else continue
+    item.decision_status=d.status
+    changed=true
+  }
+  if(changed)await saveMeta(head,meta)
+}
+
 export async function saveCandidate(head, candidate) {
   if (!candidate?.candidate_id || !/^[A-Za-z0-9_-]{2,64}$/.test(candidate.candidate_id)) {
     throw new Error('INVALID_CANDIDATE_ID')
@@ -349,6 +389,7 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
       await reconcileCommit(head,history[0],candidates.find(c=>c.candidate_id===history[0].row.approval.candidate_id),decisions)
 
     await repairProposals(head,candidates,decisions)
+    await reconcileRequests(head,meta,decisions,history,candidates)
 
     // Also inspect prior revision evidence to explicitly surface evidence invalidation on revision changes
     const priorRow = history[1] ?? null

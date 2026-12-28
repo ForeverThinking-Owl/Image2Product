@@ -8,7 +8,7 @@ import {zip} from '../src/delivery/machine.mjs'
 import {record,summarize} from '../scripts/market-summary.mjs'
 
 const digest=b=>createHash('sha256').update(b).digest('hex')
-const ctx={commit:'a'.repeat(40),run:'123',attempt:'2',success:true}
+const ctx={commit:'a'.repeat(40),run:'123',attempt:'2',success:true,browser:'success'}
 const targets=['workbuddy','skillhub','qoder']
 const dir=(root,os)=>join(root,'internal-123-2-'+os)
 function fixture(t,edit){
@@ -45,7 +45,7 @@ function fixture(t,edit){
 
 test('9/9 preserves three single archives, NOT_RUN and no client claims',t=>{
   const root=fixture(t)
-  const result=summarize(root,ctx)
+  const result=summarize(root,{...ctx,browserSums:digest(fs.readFileSync(join(dir(root,'Linux'),'SHA256SUMS')))})
   assert.deepEqual(result.errors,[])
   assert.deepEqual(Object.keys(result.files),targets)
   assert.match(result.markdown,/9\/9/)
@@ -79,12 +79,32 @@ const cases=[
 ]
 for(const [label,edit,tamper] of cases)test('block '+label+' and retain diagnostics',t=>{
   const root=fixture(t,edit)
+  const browserSums=digest(fs.readFileSync(join(dir(root,'Linux'),'SHA256SUMS')))
   tamper?.(root)
-  const result=summarize(root,ctx)
+  const result=summarize(root,{...ctx,browserSums})
   assert(result.errors.some(e=>e.includes(label)),result.markdown)
   assert.match(result.markdown,/重跑整组/)
   assert.deepEqual(result.files,{})
   assert(!fs.existsSync(join(root,'candidates')))
   assert(fs.existsSync(join(dir(root,'Linux'),'installation.log')))
   if(label==='verify failure')assert(!fs.existsSync(join(dir(root,'Linux'),'qoder-2.3.4.zip')))
+})
+
+test('browser failure keeps diagnostics and blocks every candidate',t=>{
+  const root=fixture(t)
+  const result=summarize(root,{...ctx,browser:'failure'})
+  assert.match(result.errors.join(' '),/browser/)
+  assert.deepEqual(result.files,{})
+  assert(!fs.existsSync(join(root,'candidates')))
+  assert(fs.existsSync(join(dir(root,'Linux'),'installation.log')))
+})
+
+test('browser and matrix must have identical packages',t=>{
+  const root=fixture(t)
+  for(const browserSums of [undefined,digest('another attempt')]){
+    const result=summarize(root,{...ctx,browserSums})
+    assert.match(result.errors.join(' '),/browser · SHA256SUMS mismatch/)
+    assert.deepEqual(result.files,{})
+    assert(!fs.existsSync(join(root,'candidates')))
+  }
 })

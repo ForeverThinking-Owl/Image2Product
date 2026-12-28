@@ -9,15 +9,27 @@ export function changes(root){
   const streams=new Map(),tokens=new Map()
   async function snapshot(id){
     return locked(root,id,async({base})=>{
-      const dir=join(base,'ai-native'),candidates=join(dir,'candidates')
-      const list=async folder=>(await readdir(folder).catch(e=>{if(e.code==='ENOENT')return [];throw e}))
-        .filter(n=>n.endsWith('.json')&&n!=='idempotency.json').sort().map(n=>join(folder,n))
-      const files=[join(base,'project.json'),...await list(dir),...await list(candidates)]
+      // Derive the version from the committed files themselves. A killed writer
+      // cannot leave a separate notification counter behind the last rename.
       const hash=createHash('sha256')
-      for(const path of files){
+      const entries=folder=>readdir(folder,{withFileTypes:true}).catch(e=>{if(e.code==='ENOENT')return [];throw e})
+      async function mark(path){
         const st=await lstat(path,{bigint:true})
-        hash.update([path,st.ino,st.size,st.mtimeNs].join('|'))
+        hash.update(JSON.stringify([path,...[st.ino,st.size,st.mtimeNs,st.ctimeNs].map(String)]))
       }
+      await mark(join(base,'project.json'))
+      // Only this project's mutable sidecars. Immutable history is pinned by
+      // project.json. Atomic revision slot changes also change their directory.
+      for(const e of await entries(base))if(e.isDirectory()&&e.name.startsWith('evidence-'))await mark(join(base,e.name))
+      async function sidecars(folder){
+        const children=await entries(folder)
+        for(const e of children.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0)){
+          const path=join(folder,e.name)
+          if(e.isDirectory())await sidecars(path)
+          else if(e.isFile()&&e.name!=='idempotency.json'&&/\.jsonl?$/.test(e.name))await mark(path)
+        }
+      }
+      await sidecars(join(base,'ai-native'))
       return {stamp:hash.digest('hex'),base}
     })
   }
@@ -56,7 +68,7 @@ export function changes(root){
           }
           if(!watcher){
             watcher=watch(base,{recursive:true,persistent:false},(_,file)=>{
-              if(!file||String(file).endsWith('.json'))schedule()
+              if(!file||/\.jsonl?$/.test(String(file)))schedule()
             })
             watcher.on('error',()=>{watcher?.close();watcher=null})
           }

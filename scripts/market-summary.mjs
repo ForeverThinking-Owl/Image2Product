@@ -48,12 +48,13 @@ function indexed(rows,label){
   return map
 }
 
-export function summarize(root,{commit,run,attempt,success}){
+export function summarize(root,{commit,run,attempt,success,browser,browserSums}){
   const errors=[],cells={},archives={},hashes={},candidates={}
   const prefix='internal-'+run+'-'+attempt+'-'
   let baseline
   const unexpected=fs.existsSync(root)?fs.readdirSync(root).filter(name=>name.startsWith(prefix)&&!Object.hasOwn(systems,name.slice(prefix.length))):[]
   if(unexpected.length)errors.push('本次运行存在额外系统报告')
+  if(browser!=='success')errors.push('browser · '+(browser??'missing'))
   if(!success)errors.push('verify 或下载未成功')
   if(!/^[a-f0-9]{40}$/.test(commit)||!/^\d+$/.test(run)||!/^\d+$/.test(attempt))errors.push('运行标识无效')
   const fail=(label,e)=>errors.push(label+' · '+String(e.message).split('\n')[0].replace(/[<>|]/g,' ').slice(0,220))
@@ -74,6 +75,8 @@ export function summarize(root,{commit,run,attempt,success}){
         continue
       }
       for(const f of reports)assert(sha(read(dir,f))===meta.hashes[f],f+' checksum')
+      if(platform==='linux'&&browser==='success'&&browserSums!==meta.hashes.SHA256SUMS)
+        errors.push('browser · SHA256SUMS mismatch')
       const m=json(dir,reports[0])
       assert(m.commit===commit&&m.dirty===false,'manifest commit or dirty')
       assert(/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(m.version)&&digest.test(m.core)&&digest.test(m.entry),'version, core or entry')
@@ -137,7 +140,7 @@ if(import.meta.main){
     record(root,out,{...ctx,job:e.GITHUB_JOB,os:e.RUNNER_OS,platform:process.platform,arch:process.arch,node:process.version,status:e.JOB_STATUS})
   }else{
     assert.equal(mode,'summarize')
-    const result=summarize(root,{...ctx,success:e.VERIFIED==='true'})
+    const result=summarize(root,{...ctx,success:e.VERIFIED==='true',browser:e.BROWSER_RESULT,browserSums:e.BROWSER_SUMS})
     console.log(result.markdown)
     if(e.GITHUB_STEP_SUMMARY)fs.appendFileSync(e.GITHUB_STEP_SUMMARY,result.markdown)
     if(result.errors.length)process.exitCode=1

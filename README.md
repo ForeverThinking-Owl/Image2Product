@@ -215,15 +215,17 @@ From the installed skill directory run `node scripts/i2p.mjs diagnose`. With per
 
 Before submission, use `node scripts/i2p.mjs version` to check the version, target and core. For browser checks, set `I2P_MARKET_BROWSER=1` with host-provided Playwright and Chromium. If import fails, record the first rejected path and reason. Keep the last verified package and checksum for rollback. Rebuild in a fresh directory without editing the ZIP or replacing projects.
 
-The local workspace follows external saves. Saved messages may require asking the host to continue. Check the exact selection before sending. Preview appearance locally, then review and apply to the draft. Physical stock changes require renewed verification. Only the user saves a formal revision.
+The local workspace follows external saves. Saved messages may require asking the host to continue. Use the title menu to copy a continuation prompt. A whole-design question grants no write access. Select the exact targets before requesting edits. If delivery is uncertain, retry to check the saved request first. For conflicting parameter edits, check the remote value before applying. For ambiguous legacy holes, review history and ask your host for a new candidate specifying through holes or explicit blind depths. Preview appearance locally, then review and apply to the draft. Physical stock changes require renewed verification. Only the user saves a formal revision.
 
-工作区会自动读取宿主保存的更改。发送前核对整件、零件或孔位范围。已保存的留言可能仍需回到宿主要求继续处理。试色只在本地显示，核对后才应用到草稿。换材需重新校核。正式版本仍须本人确认。
+工作区会自动读取宿主保存的更改。整件咨询不授权修改。修改前明确选择零件或孔位。发送结果不明时，重试会先查原单。参数有冲突时先核对远端值。旧孔深不明确时可从标题查看历史，请宿主按明确的通孔或盲孔深度新建候选。已保存的留言可能仍需从标题菜单复制续接提示，回到原宿主会话继续处理。试色只在本地显示，核对后才应用到草稿。换材需重新校核。正式版本仍须本人确认。
 
 ### 如何判断候选包可以交付
 
 在仓库外新目录设置 `I2P_MARKET_OUTPUT`，依次执行 `npm run build:markets` 和 `npm run check:markets`。有 Playwright 和 Chromium 时，同步设置 `I2P_MARKET_BROWSER=1` 与 `CHROMIUM` 可执行文件路径。未开启浏览器时 UI 记为未实测。测试会断开工作区的所有事件订阅，离线修改一次外观，再核对重连后的草稿序号、选区、消息去重、网格与同页更新。
 
-Actions 只在同一次运行、同一重跑批次的九项包级验证都通过，且提交、版本、核心和各渠道摘要一致时，提供三个独立 ZIP。下载后用 `Get-FileHash -Algorithm SHA256` 和 `tar -tf` 对照作业摘要与首层路径。请勿上传 internal 诊断归档。报告缺项时重跑整组。若 ZIP 摘要改变，即使版本相同也需重新取证。
+Actions requires the browser job and all nine platform checks in the same attempt to pass with identical package hashes. A failed browser check blocks downloadable candidates.
+
+Actions 只在同一次运行、同一重跑批次的浏览器任务和九项包级验证都通过，且提交、版本、核心和各渠道摘要一致时，提供三个独立 ZIP。下载后用 `Get-FileHash -Algorithm SHA256` 和 `tar -tf` 对照作业摘要与首层路径。请勿上传 internal 诊断归档。报告缺项时重跑整组。若 ZIP 摘要改变，即使版本相同也需重新取证。
 
 本地汇总示例（`node --test tests/market-summary.test.mjs` 的合成数据，省略文件名和摘要）。
 
@@ -255,7 +257,7 @@ Requests are saved locally. Open the title menu for status and copy the continua
 | Source | `node --test tests/brand.test.mjs` | Names, taglines, plugin metadata and shared icon |
 | Source | `node src/cli.mjs version` and `node src/cli.mjs diagnose` | Entry point, version, dependencies |
 | Core | `node tests/check-agent.mjs --minimal` | CLI, MCP, editing, confirmation, STEP readback, missing optional dependencies |
-| Browser | `node tests/check-live.mjs <external-folder>` and repeat with `--quick --ui`, `--quick --faults` and `--quick --clock` | Live sync, protected trials, selection, hit targets |
+| Browser | `node tests/check-live.mjs <external-folder>` and repeat with `--quick --cross`, `--quick --ui`, `--quick --faults` and `--quick --clock` | Live sync, protected trials, selection, hit targets |
 | Core or full | `npm test` | Parts, patterns, undo, size limits, valid and invalid connections |
 | Full | `npm run check:solids` and `npm run check:manufacturing` | Solids, contact, motion, processes, stale evidence |
 | Full | `npm run test:release` | Draft conflicts, revision history, material changes, BOM, download hashes |

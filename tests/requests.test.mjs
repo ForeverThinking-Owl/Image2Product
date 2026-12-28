@@ -1,6 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtemp,rm} from 'node:fs/promises'
+import {mkdir,mkdtemp,rename,rm,writeFile} from 'node:fs/promises'
+import {spawnSync} from 'node:child_process'
+import {readHead} from '../src/design/store.mjs'
+import {reconcileRequests} from '../src/design/state.mjs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {randomUUID} from 'node:crypto'
@@ -122,4 +125,71 @@ test('simultaneous claims, changed arguments and nested property order',async t=
   const inbox=await s.call('get_product_state',{project_id:args.project_id,detail_level:'inbox'})
   assert.equal(inbox.items[0].result.outcome,'DRAFT_WRITTEN')
   assert.equal(inbox.items[0].result.draft_seq,1)
+})
+
+for(const action of ['commit','reject'])test('A fresh inbox reconciles a verified '+action+' once',async t=>{
+  const {post,args,receipt,edit,env}=await fixture(t)
+  await receipt('RECEIVED')
+  const result=await edit()
+  const guard={candidate_id:args.candidate_id,expected_revision:0,expected_revision_sha256:'',
+    expected_draft_seq:result.draft_seq,expected_draft_digest:result.draft_digest}
+  const {decision_id,preview_sha256}=await post('preview-draft',guard)
+  await receipt('AWAITING_CONFIRMATION',{decision_id,preview_sha256})
+  const fresh=await createSession({env})
+  t.after(()=>fresh.close())
+  const inbox=()=>fresh.call('get_product_state',{project_id:args.project_id,detail_level:'inbox'})
+  assert.equal((await inbox()).items[0].status,'AWAITING_CONFIRMATION')
+  assert.ok((await post(action+'-draft',{...guard,decision_id,preview_sha256,confirmed:true,reason:'fixture'})).ok)
+  assert.deepEqual((await inbox()).items,[])
+  const current=await post('state'),[item]=current.state.workspace_messages
+  assert.equal(item.request_id,args.request_id)
+  assert.equal(item.status,action==='commit'?'DONE':'FAILED')
+  assert.equal(item.decision_status,action==='commit'?'ANSWERED':'REJECTED')
+  assert.equal(current.state.current_revision.revision,Number(action==='commit'))
+  assert.equal((await post('stamp')).stamp,current.stamp)
+})
+
+test('stamps track nested replacements and removal across a terminated writer',async t=>{
+  const {env,args,post}=await fixture(t)
+  const {base}=await readHead(env.I2P_RUNS_ROOT,args.project_id)
+  const dir=join(base,'ai-native','studies','independent')
+  await mkdir(dir,{recursive:true})
+  const file=join(dir,'item.json')
+  const stamp=async()=>(await post('stamp')).stamp
+  const initial=await stamp()
+  await writeFile(file,'{}')
+  const first=await stamp()
+  assert.notEqual(first,initial)
+  const child=spawnSync(process.execPath,['--input-type=module','-e',[
+    "import {locked,atomic} from './src/design/journal.mjs'",
+    "await locked(process.env.I2P_RUNS_ROOT,process.argv[1],async()=>{",
+    "  await atomic(process.argv[2],Buffer.from('[]'))",
+    "  process.exit(17)",
+    "})"
+  ].join('\n'),args.project_id,file],{env,windowsHide:true,timeout:20000})
+  assert.equal(child.status,17,child.stderr?.toString())
+  const replaced=await stamp()
+  assert.notEqual(first,replaced)
+  await rename(file,file+'.retired')
+  assert.notEqual(await stamp(),replaced)
+  const stable=await stamp()
+  await post('state')
+  assert.equal(await stamp(),stable)
+})
+
+test('missing or mismatched proof never closes a waiting request',async()=>{
+  const item={request_id:'ticket',project_id:'project',selection_context:{candidate_id:'candidate',
+    revision:0,revision_sha256:''},status:'AWAITING_CONFIRMATION',decision_id:'decision',preview_sha256:'preview',
+    op_id:'op',outcome:'DRAFT_WRITTEN'}
+  const d={decision_id:'decision',kind:'COMMIT_REVISION_APPROVAL',candidate_id:'candidate',expected_revision:0,
+    expected_revision_sha256:'',draft_digest:'draft',draft_seq:1,preview_sha256:'preview',status:'REJECTED',
+    actor:'workspace_user',answered_at:'fixture'}
+  const proof={hash:'expected',draft_digest:'draft',draft_seq:1,op_id:'op',outcome:'DRAFT_WRITTEN'}
+  for(const patch of [{},{proof_hash:'different'},{proof_hash:proof.hash,preview_sha256:'changed'},
+    {proof_hash:proof.hash,project_id:'another'},{proof_hash:proof.hash,op_id:'different'}]){
+    const row={...item,...patch}
+    await reconcileRequests({doc:{project_id:'project'}},{workspace_messages:[row]},{pending:[d],records:[]},[],
+      [{candidate_id:'candidate',request_results:{ticket:proof}}])
+    assert.equal(row.status,'AWAITING_CONFIRMATION')
+  }
 })

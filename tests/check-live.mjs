@@ -72,6 +72,13 @@ async function run(){
     })
     const shot=name=>page.screenshot({path:join(out,name+'.png')})
     page.on('response',r=>{if(new URL(r.url()).pathname.endsWith('/events'))log.sse={status:r.status(),origin:!!r.request().headers().origin}})
+    if(process.argv.includes('--cross')){
+      const {crossChecks}=await import('./workspace-cross.mjs')
+      await crossChecks({s,page,target,workspace_url,shot,requests})
+      assert.deepEqual(errors,[])
+      save()
+      return
+    }
     await page.goto(workspace_url)
     await page.waitForFunction(()=>window.__I2P_WORKSPACE__?.getDraftMeta()?.candidate_id==='first',null,{timeout:15000})
     const measure=async()=>page.evaluate(async()=>{
@@ -291,6 +298,13 @@ async function run(){
       assert.equal(state.current_revision.revision,1)
       assert.equal(state.cmf_by_part.A.color_hex,'#997755')
       log.saved=state.cmf_by_part.A.color_hex
+      await page.click('#export')
+      const draft=state.active_candidate
+      await s.call('update_parameter',{...target,request_id:randomUUID(),expected_revision:1,
+        expected_revision_sha256:state.current_revision.revision_sha256,expected_draft_seq:draft.draft_seq,
+        expected_draft_digest:draft.draft_digest,local_op:{op:'set_appearance',target:{part_id:'A'},color_hex:'#002244'}})
+      await page.waitForFunction(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part.A.color_hex==='#002244')
+      assert(await page.locator('#menu').isHidden())
       assert.deepEqual(errors,[])
       log.status='PASS'
       return

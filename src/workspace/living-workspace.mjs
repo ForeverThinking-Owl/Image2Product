@@ -153,7 +153,16 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         let snapshot,stamp
         for(let attempt=0;attempt<3;attempt++){
           const before=await updates.snapshot(body.project_id)
-          snapshot=await agentRuntime.readProductState(body.project_id,{detail_level:'workspace'})
+          try{
+            snapshot=await agentRuntime.readProductState(body.project_id,{detail_level:'workspace'})
+          }catch(error){
+            if(!error.message.startsWith('HOLE_DEPTH_DECISION_REQUIRED'))throw error
+            // Expose only published pins. Never recompile the ambiguous draft.
+            snapshot=await locked(runsRoot,body.project_id,async head=>({
+              blocked:error.message,history:await readHistory(head),candidate:null,
+              state:{current_revision:{revision:head.doc.revision,revision_sha256:head.doc.head}}
+            }))
+          }
           stamp=(await updates.snapshot(body.project_id)).stamp
           if(stamp===before.stamp)break
           if(attempt===2)return send(409,{ok:false,error:'STATE_CHANGED'})
@@ -162,7 +171,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         const refImages = state.user_intent?.media_attachments ?? []
         return send(200, {
           ok: true,
-          state,stamp,formats,subscription:updates.token(body.project_id),
+          state,stamp,formats,blocked:snapshot.blocked,subscription:updates.token(body.project_id),
           mesh_key:compiled?createHash('sha256').update(JSON.stringify(compiled.inputs)).digest('hex'):null,
           pending_limits:review,
           active_candidate_full: activeCandidateFull,
@@ -265,7 +274,9 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
                 throw Error('STALE_SELECTION')
             }
           } else if(ctx.part_id!=null || ctx.feature_id!=null)throw Error('STALE_SELECTION')
-          const item = { request_id, message, status:'SAVED', selection_context: ctx, created_at: new Date().toISOString() }
+          if(ctx.scope==='product'&&(ctx.part_id||ctx.part_ids||ctx.feature_id))throw Error('STALE_SELECTION')
+          const purpose=ctx.part_id||ctx.part_ids?'TARGETED':'CONSULTATION'
+          const item = { request_id, message, purpose, status:'SAVED', selection_context: ctx, created_at: new Date().toISOString() }
           await saveMeta(head, { ...meta, workspace_messages: [...(meta.workspace_messages ?? []), item] })
         })
         return send(200, { ok: true, request_id, selection_context:body.selection_context })
