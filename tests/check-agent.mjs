@@ -68,7 +68,9 @@ try{
   assert.deepEqual(mm.intent.fields,{})
   assert.equal((await state()).active_candidate,null)
   await assert.rejects(call('ingest_multimodal_intent',{requirements:{width:{status:'USER_CONFIRMED',value:99}}}),/INVALID_REQUIREMENT_STATUS/)
-  await assert.rejects(call('create_candidate',{label:'empty'}),/PARTS_SPEC_REQUIRED/)
+  await assert.rejects(call('create_candidate',{label:'empty'}),/MISSING_INPUT parameters/)
+  await assert.rejects(call('create_candidate',{label:'empty',parameters:{}}),/PARTS_SPEC_REQUIRED parameters.parts_spec/)
+  for(const scope of ['dfm','all'])await assert.rejects(call('run_engineering_check',{scope}),/DFM_PART_ID_REQUIRED/)
   await assert.rejects(call('update_parameter',{user_confirmed:true}),/APPROVAL_REQUIRED/)
   for (const key of ['product_type','construction_family','legacy_families','industry','product_category']) {
     assert.throws(()=>compileDesign({[key]:'custom_product'}),/UNSUPPORTED_PARAMETER/)

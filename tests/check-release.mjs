@@ -89,6 +89,17 @@ try {
   assert.equal(new Set(bom.map(b => b.id)).size, 19)
   const wrong = bom.slice(1).map(b => 'BOM[' + b.id + '|' + b.material_id + ']')
   assert.equal((await auditGeneratedPdf(await readFile(first.pdf_path), [], wrong)).verified, false)
+  const originals=await Promise.all(first.stl_paths.map(async file=>hash(await readFile(file))))
+  const glb=await readFile(first.glb_path)
+  const doc=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)))
+  const colors=(await rt.enrichState(project_id)).cmf_by_part
+  for(const node of doc.nodes.filter(n=>n.mesh!=null)){
+    const pbr=doc.materials[doc.meshes[node.mesh].primitives[0].material].pbrMetallicRoughness
+    const c=colors[node.name]
+    const rgb=pbr.baseColorFactor.slice(0,3).map(x=>Math.round(255*(x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055)))
+    assert.deepEqual(rgb,c.color_hex.slice(1).match(/../g).map(s=>parseInt(s,16)))
+    assert.equal(pbr.roughnessFactor,c.roughness??1);assert.equal(pbr.metallicFactor,c.metalness??0)
+  }
   const active=(await rt.enrichState(project_id)).active_candidate
   await call('update_parameter', { candidate_id, expected_draft_seq:active.draft_seq,expected_draft_digest:active.draft_digest, changes: { parts_spec: parts_spec.slice(0,18), material_id:'SS_304_BRUSHED' } })
   await assert.rejects(call('update_parameter', { candidate_id, expected_draft_seq: 0, expected_draft_digest:active.draft_digest,
@@ -102,13 +113,19 @@ try {
   const old = await call('export_pdf_package', { export_revision_sha256: one.revision_sha256 })
   assert.deepEqual((await manifest(old)).bom, bom)
   assert.equal(old.revision, 1)
-  for (const ext of ['glb','step','pdf','3mf','stl']) {
+  console.log(JSON.stringify({first:first.pdf_sha256,historical:old.pdf_sha256,glb_nodes:doc.nodes.length}))
+  for (const ext of ['glb','step','3mf','stl','pdf']) {
     const res = await fetch(new URL('download/' + project_id + '/' + ext + '?revision=' + one.revision_sha256, ws))
     assert.equal(res.status, 200)
     const bytes = Buffer.from(await res.arrayBuffer())
     if (ext === 'pdf') assert.equal((await auditGeneratedPdf(bytes, [one.revision_sha256.slice(0,24)], bom.map(b => 'BOM[' + b.id + '|' + b.material_id + ']'))).verified, true)
-    else if(ext==='stl')assert.equal(bytes.readUInt32LE(0),0x04034b50)
-    else assert.equal(hash(bytes), first[ext + '_sha256'])
+    if(ext==='stl'){
+      const {entries}=await import('./market-zip.mjs')
+      assert.deepEqual([...entries(bytes).values()].map(hash),originals)
+    }else{
+      assert.equal(hash(bytes),first[ext+'_sha256'],ext)
+      assert.equal(old[ext+'_sha256'],first[ext+'_sha256'],ext)
+    }
   }
   await assert.rejects(call('create_candidate', { ...create, candidate_id: 'advanced', parameters: { ...create.parameters, parts_spec: [{ ...parts_spec[0], fillet_mm: 1 }] } }), /ASSEMBLY_FEATURE_UNSUPPORTED.*fillet_mm/)
   assert.equal((await rt.enrichState(project_id)).current_revision.revision, 2)

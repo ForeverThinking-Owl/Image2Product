@@ -217,7 +217,7 @@ export const MATERIALS = Object.freeze({
   },
   WALNUT_WOOD_TRIM: {
     id: 'WALNUT_WOOD_TRIM',
-    name: 'Oiled American Walnut Handle',
+    name: 'Oiled American Walnut',
     density_kg_m3: 640,
     finish: 'SATIN_OIL_WOOD',
     color_hex: '#6d472c',
@@ -280,7 +280,7 @@ export function visualFields(input,{reset=false}={}){
 }
 
 export function resolveAnyMaterial(materialId) {
-  if (materialId === 'UNSPECIFIED') return { id: materialId, name: 'Unspecified', density_kg_m3: null, source: 'UNKNOWN', color_hex: '#aaaaaa' }
+  if (materialId === 'UNSPECIFIED') return { id: materialId, name: 'Unspecified', density_kg_m3: null, source: 'UNKNOWN', color_source:'PLACEHOLDER', color_hex: '#aaaaaa' }
   if (Object.hasOwn(MATERIALS, materialId)) return MATERIALS[materialId]
   const wood = listCatalogMaterials().find(m => m.id === materialId)
   if (wood) {
@@ -299,7 +299,7 @@ export function resolveAnyMaterial(materialId) {
   }
   const material=resolveMaterialProcessability(materialId)
   if (material) return {id:materialId,name:material.material_id,source:material.source,
-    density_kg_m3:material.density_kg_m3 ?? null,color_hex:'#aaaaaa'}
+    density_kg_m3:material.density_kg_m3 ?? null,color_source:'PLACEHOLDER',color_hex:'#aaaaaa'}
   throw Error('UNKNOWN_MATERIAL '+materialId)
 }
 

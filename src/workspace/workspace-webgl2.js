@@ -53,7 +53,7 @@ flat in int vPart;
 uniform vec3 uEye;
 uniform vec3 uMinB;
 uniform vec3 uMaxB;
-uniform vec4 uColor[${BATCH_SIZE}];    // rgb + opacity
+uniform vec4 uColor[${BATCH_SIZE}];    // rgb + selection mask
 uniform vec4 uPbr[${BATCH_SIZE}];      // roughness, metalness, patternType, clearcoat
 uniform vec4 uSurface[${BATCH_SIZE}];
 uniform vec4 uEmissive[${BATCH_SIZE}]; // rgb + intensity
@@ -204,7 +204,7 @@ void main() {
   c = 1.16 * c / (1.0 + 0.54 * c);
 
   if (uSelected >= 0) {
-    c = (vPart == uSelected)
+    c = (vPart == uSelected || colInfo.w > 0.5)
       ? mix(c, vec3(0.88, 0.48, 0.16), 0.28)
       : mix(c, vec3(0.76, 0.76, 0.74), 0.38);
   }
@@ -499,7 +499,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
   let envIndex = 0
   let explode = 0, trialColor=null
   let dimsOn = false
-  let selectedIndex = -1
+  let selectedIndex = -1,selectedScope=new Set()
   let selectedFeature = null
   let ambiguousFeatures = []
   let panelOpen = false
@@ -635,6 +635,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     overallEnvelope = boundsMm ?? maxB.map((v, i) => v - minB[i])
     bodyEnvelope = bodyEnvelopeMm
     selectedIndex = -1
+    selectedScope.clear()
     selectedFeature = null
     ambiguousFeatures = []
     lastCamMat = null
@@ -882,7 +883,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
         shiftFlat[i * 3] = off[0]; shiftFlat[i * 3 + 1] = off[1]; shiftFlat[i * 3 + 2] = off[2]
 
         const rgb = hexToRgb(trialColor?.id===p.id?trialColor.color:p.cmf?.color_hex)
-        colorFlat[i * 4] = rgb[0]; colorFlat[i * 4 + 1] = rgb[1]; colorFlat[i * 4 + 2] = rgb[2]; colorFlat[i * 4 + 3] = Number(p.cmf?.opacity ?? 1)
+        colorFlat[i * 4] = rgb[0]; colorFlat[i * 4 + 1] = rgb[1]; colorFlat[i * 4 + 2] = rgb[2]; colorFlat[i * 4 + 3] = selectedScope.has(p.id)?1:0
         pbrFlat[i * 4] = Number(p.cmf?.roughness ?? 1)
         pbrFlat[i * 4 + 1] = Number(p.cmf?.metalness ?? 0)
         pbrFlat[i * 4 + 2] = patternCodeFromCmf(p.cmf)
@@ -1103,7 +1104,7 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
       renderer: rendererString,
       is_software_renderer: isSoftwareRenderer,
       triangle_count: Math.floor(vertexCount / 3),
-      part_count: partList.length,usable:lastCamMat?.usable,explode,selected:partList[selectedIndex]?.id??null,
+      part_count: partList.length,usable:lastCamMat?.usable,explode,selected:partList[selectedIndex]?.id??null,selected_ids:[...selectedScope],
       draw_calls_per_frame: 1 + Math.ceil(partList.length / BATCH_SIZE),
       frame_time_ms: { p50, p95, samples: sorted.length },
       assets_ready: assetsReady
@@ -1145,7 +1146,11 @@ export function createWebGL2StudioRenderer({ glCanvas, ovCanvas, assetBaseUrl = 
     previewColor(value){trialColor=value;render()},
     setExplode(v) { explode = clamp(v, 0, 1); render() },
     setDimsOn(v) { dimsOn = Boolean(v); render() },
-    setSelectedIndex(i) { selectedIndex = i; if (i < 0) { selectedFeature = null; ambiguousFeatures = [] } render() },
+    setScope(ids) {
+      if(ids.length===selectedScope.size&&ids.every(id=>selectedScope.has(id)))return
+      selectedScope=new Set(ids);render()
+    },
+    setSelectedIndex(i) { selectedScope.clear();selectedIndex = i; if (i < 0) { selectedFeature = null; ambiguousFeatures = [] } render() },
     setSelectedFeature(sf) { selectedFeature = sf; ambiguousFeatures = []; render() },
     setAmbiguousFeatures(list) { ambiguousFeatures = Array.isArray(list) ? list : []; render() },
     setPanelOpen(v) { panelOpen = Boolean(v); render() },

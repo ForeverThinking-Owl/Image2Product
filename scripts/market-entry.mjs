@@ -248,14 +248,20 @@ async function main([action,mode,consent]){
     }finally{db.close()}
   }
   assert(!['link-skill','unlink-skill'].includes(action),'USE_HOST_SKILL_IMPORT')
-  const kind=fs.existsSync(ready('full'))?'full':'core'
-  const dir=installed(kind)
-  if(!dir&&action==='diagnose'&&!mode)return console.log(JSON.stringify({...info,skill:true,installed:false,occt:false,setup:'install core|full --allow-install'}))
+  const chosen=process.env.I2P_RUNTIME_MODE
+  assert(!chosen||['core','full'].includes(chosen),'INVALID_RUNTIME_MODE')
+  const kind=chosen||(fs.existsSync(ready('full'))?'full':'core')
+  let dir
+  try{dir=installed(kind)}catch(error){
+    error.recovery=kind==='full'?'Repair full with permission or explicitly set I2P_RUNTIME_MODE=core to verify a separate core (no PDF).':'Repair core with permission.'
+    throw error
+  }
+  if(!dir&&action==='diagnose'&&!mode)return console.log(JSON.stringify({...info,source:'market',node:process.version,mode:kind,cache:'missing',formats:[],permissions:{entry_read:true,install:'REQUIRES_PERMISSION',loopback:'NOT_TESTED'},skill:true,installed:false,occt:false,setup:'install core|full --allow-install'}))
   assert(dir,'INSTALL_REQUIRED_WITH_PERMISSION')
   const {runCli}=await import(pathToFileURL(join(dir,'src/cli.mjs')))
   await runCli(process.argv.slice(2),{...info,mode:kind,entry:fileURLToPath(import.meta.url),skill:true})
 }
 if(process.argv[1]&&fs.existsSync(process.argv[1])&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url))main(process.argv.slice(2)).catch(e=>{
-  console.error(JSON.stringify({ok:false,error:e.code||e.message,cleanup_errors:e.cleanup_errors}))
+  console.error(JSON.stringify({ok:false,error:e.code||e.message,recovery:e.recovery,cleanup_errors:e.cleanup_errors}))
   process.exitCode=1
 })

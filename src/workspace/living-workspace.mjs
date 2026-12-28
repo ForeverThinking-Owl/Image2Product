@@ -6,6 +6,7 @@ import { reviewState,referenceBytes } from '../design/visual-review.mjs'
 // Serves zero-dependency Native WebGL 2 studio renderer + real LivingProductState, OCCT GLB meshes,
 // revision history, candidate comparison, reference images, host requests, and PDF/STEP/GLB delivery.
 import { createServer } from 'node:http'
+import {formats} from '../delivery/availability.mjs'
 import { once } from 'node:events'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -149,11 +150,19 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
 
       if(name==='stamp')return send(200,{ok:true,stamp:(await updates.snapshot(body.project_id)).stamp})
       if (name === 'state') {
-        const {state,candidate:activeCandidateFull,compiled,history,pendingLimits:review}=await agentRuntime.readProductState(body.project_id,{detail_level:'workspace'})
+        let snapshot,stamp
+        for(let attempt=0;attempt<3;attempt++){
+          const before=await updates.snapshot(body.project_id)
+          snapshot=await agentRuntime.readProductState(body.project_id,{detail_level:'workspace'})
+          stamp=(await updates.snapshot(body.project_id)).stamp
+          if(stamp===before.stamp)break
+          if(attempt===2)return send(409,{ok:false,error:'STATE_CHANGED'})
+        }
+        const {state,candidate:activeCandidateFull,compiled,history,pendingLimits:review}=snapshot
         const refImages = state.user_intent?.media_attachments ?? []
         return send(200, {
           ok: true,
-          state,subscription:updates.token(body.project_id),
+          state,stamp,formats,subscription:updates.token(body.project_id),
           mesh_key:compiled?createHash('sha256').update(JSON.stringify(compiled.inputs)).digest('hex'):null,
           pending_limits:review,
           active_candidate_full: activeCandidateFull,

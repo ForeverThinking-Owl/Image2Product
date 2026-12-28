@@ -56,6 +56,38 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  browser:
+    runs-on: ubuntu-latest
+    env:
+      I2P_MARKET_BROWSER: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --include=optional
+      - run: npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-save playwright@1.56.1
+      - run: '"$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium'
+      - run: echo "NODE_PATH=$RUNNER_TEMP/browser/node_modules" >> "$GITHUB_ENV"
+      - run: echo "I2P_MARKET_OUTPUT=$RUNNER_TEMP/browser-packages" >> "$GITHUB_ENV"
+      - run: node tests/check-live.mjs "$RUNNER_TEMP/live"
+      - run: node tests/check-live.mjs "$RUNNER_TEMP/ui" --quick --ui
+      - run: node tests/check-live.mjs "$RUNNER_TEMP/faults" --quick --faults
+      - run: node tests/check-live.mjs "$RUNNER_TEMP/clock" --quick --clock
+      - run: npm run build:markets
+      - run: npm run check:markets
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: browser-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/live/
+            ${{ runner.temp }}/ui/
+            ${{ runner.temp }}/faults/
+            ${{ runner.temp }}/clock/
+            ${{ runner.temp }}/browser-packages/*.json
+            ${{ runner.temp }}/browser-packages/*.png
+
   summary:
     name: Market candidates
     needs: verify

@@ -1,3 +1,4 @@
+import {holeDepth} from '../engineering/hole.mjs'
 import {resolveAnyMaterial,visualFields} from '../engineering/materials.mjs'
 import {machineAssembly} from '../engineering/joints.mjs'
 import {measuredBounds} from '../engineering/part-cache.mjs'
@@ -272,9 +273,17 @@ const defaults = {
 const partFields=new Set(['id','shape','role','size_mm','origin_mm','orientation','axes','profile','points_mm','material_id','process',
   'cmf','corner_radius_mm','corner_radius_ratio','holes','hole_arrays','hole_positions','is_protrusion','machining','drills'])
 
+export function implicitArrayDepth(a){
+  return a!=null&&!Object.hasOwn(a,'through')&&(a.depth!==undefined||a.depth_mm!==undefined)
+}
 export function compileDesign(raw = {}) {
   for (const key of Object.keys(raw)) if (!Object.hasOwn(defaults,key)) throw Error('UNSUPPORTED_PARAMETER '+key)
   const p = { ...defaults, ...raw }
+  // Persist an explicit interpretation only on newly compiled declarations.
+  const explicit=part=>part?.hole_arrays?.some(implicitArrayDepth)?
+    {...part,hole_arrays:part.hole_arrays.map(a=>implicitArrayDepth(a)?{...a,through:false}:a)}:part
+  if(Array.isArray(p.parts_spec))p.parts_spec=p.parts_spec.map(explicit)
+  if(p.part_patches)p.part_patches=Object.fromEntries(Object.entries(p.part_patches).map(([k,v])=>[k,explicit(v)]))
   const rawSpecs = Array.isArray(p.parts_spec) ? p.parts_spec : []
   if (!rawSpecs.length) {
     throw new Error('PARTS_SPEC_REQUIRED: Provide at least one declarative OCCT part in parts_spec')
@@ -353,6 +362,7 @@ export function compileDesign(raw = {}) {
       ...visualFields(sp.cmf)
     }
     const finalCmf = { ...resolvedMat, ...cmfOverride, material_id: resolvedMat.id }
+    if(cmfOverride.color_hex)finalCmf.color_source='DECLARED'
     if(!/^#[0-9a-f]{6}$/i.test(finalCmf.color_hex)||[finalCmf.roughness,finalCmf.metalness].some(x=>x!=null&&(!Number.isFinite(x)||x<0||x>1)))
       throw Error('INVALID_PART_APPEARANCE '+id)
 
@@ -415,7 +425,8 @@ export function compileDesign(raw = {}) {
       is_protrusion: Boolean(sp.is_protrusion)
     }
     const holes = [...(sp.holes ?? [])], arrayLimits=new Map()
-    for (const arr of sp.hole_arrays ?? []) {
+    for (const [index,arr] of (sp.hole_arrays ?? []).entries()) {
+      const cut=holeDepth(arr,rawS[2],id+'.hole_arrays['+index+']')
       const { rows=1, cols=1, pitch_x=0, pitch_y=0, origin_2d, diameter_mm } = arr
       if (!arr.id || ![rows,cols].every(v => Number.isInteger(v) && v>0) || rows*cols>128 ||
           !Array.isArray(origin_2d) || origin_2d.length!==2 || !origin_2d.every(Number.isFinite) ||
@@ -428,7 +439,7 @@ export function compileDesign(raw = {}) {
         const generatedId=`${arr.id}_${row}_${col}`
         arrayLimits.set(generatedId,{margin:arr.min_margin_mm??0,web:arr.min_web_mm??0})
         holes.push({id: generatedId, x,y,diameter: diameter_mm,
-          face:arr.face, through: arr.through ?? true, depth: arr.depth_mm})
+          ...cut})
       }
     }
     if (holes.length > 128) throw new Error('HOLE_LIMIT')
@@ -436,17 +447,18 @@ export function compileDesign(raw = {}) {
     if (holes.length) {
       const hx=s[0]/rawS[0], hy=s[1]/rawS[1]
       partObj.holes = holes.map((h,i) => {
+        const {through,depth:localDepth}=holeDepth(h,rawS[2],sp.id+'.holes['+i+']')
         const id=String(h.id ?? 'H'+(i+1)), diameter=h.diameter ?? h.d ?? h.diameter_mm
         if (Object.hasOwn(sp.hole_positions??{},id)) {
           const pos=sp.hole_positions[id]
           h={...h,x:pos?.x,y:pos?.y}
         }
-        const through=h.through ?? (h.depth == null && h.depth_mm == null)
-        const depth=through ? s[2] : r3((h.depth ?? h.depth_mm)*s[2]/rawS[2])
+        const depth=through ? s[2] : r3(localDepth*s[2]/rawS[2])
         if (!id || ids.has(id) || ![h.x,h.y,diameter,depth].every(Number.isFinite) || diameter<=0 ||
             depth<=0 || (!through && depth>=s[2])) throw new Error('INVALID_HOLE ' + id)
         ids.add(id)
-        return { ...h,id,x:r3(h.x*hx),y:r3(h.y*hy),diameter:r3(diameter*Math.min(1,hx,hy)),depth,through,face:h.face ?? 'A' }
+        const {depth_mm,...rest}=h
+        return { ...rest,id,x:r3(h.x*hx),y:r3(h.y*hy),diameter:r3(diameter*Math.min(1,hx,hy)),depth,through,face:h.face ?? 'A' }
       })
     }
     for(const h of partObj.holes??[]){

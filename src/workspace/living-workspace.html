@@ -98,7 +98,7 @@ form>svg{width:22px;height:22px;color:#966239;fill:currentColor;stroke:none}
 .solo #exit{display:flex}
 @media(max-width:850px){body{--pad:18px}.brand span{display:none}header{top:16px}#actions .sep,.sep{margin:0 9px}form{bottom:16px;width:calc(100% - 36px)}footer{bottom:84px}#tip{bottom:84px}.tools,.mat{top:42%}.tools{padding:4px;gap:3px}#panel{top:44%}}
 @media(max-width:650px){body{--pad:14px}header{top:13px}.brand img{width:24px;height:24px;border-radius:5px}#title{padding:0;gap:6px;font-size:14px;max-width:52vw}#productName{max-width:108px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}#title span{font-size:10px;padding:0 4px}#actions .sep{margin:0 4px}#actions button{min-width:30px}#export{padding:0 11px;height:34px}#export svg{display:none}#actions .sep{opacity:0}.mat,.tools{transform:none;flex-direction:row;gap:6px;left:50%;transform:translateX(-50%)}.tools{top:67px;background:#ffffffac;gap:8px}.mat{top:auto;bottom:139px;gap:12px;width:max-content;max-width:94vw;right:auto}.mat button{min-width:27px;width:27px;height:27px}#panel{top:123px;left:50%;transform:translateX(-50%);max-height:calc(100% - 218px);width:min(320px,92vw)}.tools .cut{height:19px;width:1px}#cmd{font-size:16px}#view{gap:5px}footer .sep{margin:0 4px}form{padding:6px 7px 6px 14px;gap:8px}.pop{background:#fffffff9}}
-@media(max-height:610px){.mat{gap:12px}.tools{gap:2px}.tools button{height:32px}header{top:8px}footer{bottom:14px}form{bottom:8px;width:44vw;padding:4px 5px 4px 12px}#tip{bottom:68px}}
+@media(max-height:610px){.mat{gap:12px}.tools{gap:2px}.tools button{height:32px}header{top:8px}form{bottom:8px;padding:4px 5px 4px 12px}#tip{bottom:68px}}
 #decision{border:1px solid #dadad5;border-radius:18px;padding:23px;color:#202622;max-width:min(480px,92vw);max-height:84vh;overflow:auto;box-shadow:0 16px 65px #0002}
 #decision::backdrop{background:#24312e52}
 #decision.trial{margin:auto auto 12px;padding:14px}
@@ -153,6 +153,21 @@ form>svg{width:22px;height:22px;color:#966239;fill:currentColor;stroke:none}
   .mat details .chips input[type=number]{min-width:0;flex:1}
   .mat details input{min-width:0}
   .mat details summary,.mat details p{overflow-wrap:anywhere}
+}
+#selChip{white-space:nowrap;max-width:min(26%,10rem);overflow:hidden;text-overflow:ellipsis}
+#go{flex:none}
+@media(max-width:850px){
+  footer{bottom:78px}
+  form{bottom:12px;width:calc(100% - 26px)}
+  #tip{bottom:122px;pointer-events:none}
+}
+@media(max-width:480px){
+  form>svg{display:none}
+  #viewName{max-width:18vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-height:440px){
+  .mat:has(details[open]){top:54px;bottom:116px;max-height:calc(100dvh - 170px)}
+  .tools{top:50px}
 }
 </style>
 </head>

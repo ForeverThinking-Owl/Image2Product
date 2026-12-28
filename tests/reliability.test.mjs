@@ -14,6 +14,43 @@ import {compileDesign} from '../src/design/compile.mjs'
 import {artifacts} from '../src/engineering/cad.mjs'
 import {renderMeshProjectionPng} from '../src/delivery/render.mjs'
 
+import {checkMapping,reviewState,reviewTarget} from '../src/design/visual-review.mjs'
+import {stableHash} from '../src/design/intent.mjs'
+import {pbr} from '../src/engineering/cad.mjs'
+
+test('seeded declaration equivalence preserves local shape, scope and image evidence',()=>{
+  let seed=0x1287
+  const random=n=>((seed=(Math.imul(seed,1664525)+1013904223)>>>8)%n)
+  for(let i=0;i<32;i++){
+    const size=[24+random(64),18+random(50),4+random(13)]
+    const origin=[random(100),random(90),random(10)]
+    const row={...box('One',size,origin),orientation:random(2)?'Y_POS':'Z'}
+    if(random(2))row.holes=[{x:9,y:9,diameter:3,depth:2}]
+    const intent={media_attachments:[{sha256:'a'},{sha256:'b'}],observations:[{id:'mark',image_sha256:'a'}]}
+    const input={parts_spec:[row,box('Two',[8,9,10],[300,0,0])],display_name:'Example.png',
+      feature_mapping:[{part_id:'One',observation_id:'mark',image_sha256:'a'}]}
+    const id='X'+random(10000)
+    const a=compileDesign(input),b=compileDesign({...input,display_name:'图像-'+i+'.jpg',
+      parts_spec:[input.parts_spec[1],{...row,id}],feature_mapping:[{...input.feature_mapping[0],part_id:id}]})
+    assert.deepEqual({...b.inputs.parts[id],id:'One'},a.inputs.parts.One,'seed '+seed)
+    assert.deepEqual(b.inputs.parts.Two,a.inputs.parts.Two)
+    assert.deepEqual(b.envelope_mm,a.envelope_mm)
+    assert.deepEqual(b.feature_mapping[0].part_ids,[id])
+    checkMapping(b,intent)
+    assert.throws(()=>checkMapping({...b,feature_mapping:[{...b.feature_mapping[0],image_sha256:'b'}]},intent),/SOURCE_MISMATCH/)
+    const c={candidate_id:id,parameters:b.parameters,draft_seq:1}
+    const basis=stableHash(reviewTarget('project',c,intent))
+    c.visual_review={basis,status:'HOST_REVIEWED'}
+    assert.equal(reviewState('project',c,intent).status,'HOST_REVIEWED')
+    assert.equal(reviewState('project',{...c,draft_seq:2},intent).status,'STALE')
+    assert.equal(reviewState('project',{...c,candidate_id:'Other'},intent).status,'STALE')
+  }
+  const p=pbr({color_hex:'#0080FF',roughness:.37,metalness:.41}).pbrMetallicRoughness
+  const [r,g,b,a]=p.baseColorFactor
+  assert.deepEqual([r,b,a],[0,1,1])
+  assert.ok(Math.abs(g-.21586050011389923)<Number.EPSILON)
+})
+
 const box=(id,size_mm,origin_mm=[0,0,0])=>({id,shape:'box',origin_mm,size_mm})
 const rev=(id,d,z,offset=0)=>({id,shape:'revolve',origin_mm:[offset,offset,z],size_mm:[d,d,12],
  profile:{section_mm:[[0,0],[d/2,0],[d/2,12],[0,12],[0,0]]}})

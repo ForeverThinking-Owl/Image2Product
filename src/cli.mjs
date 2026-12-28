@@ -3,11 +3,11 @@ import {tmpdir} from 'node:os'
 import {readFile,realpath,mkdir,symlink,lstat,unlink,mkdtemp,rm} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 import {resolve,join} from 'node:path'
-import {createRequire} from 'node:module'
+import {occt,optional,formats} from './delivery/availability.mjs'
+import {access,constants} from 'node:fs/promises'
 
 const root=fileURLToPath(new URL('../', import.meta.url))
 const read=path=>readFile(join(root,path),'utf8')
-const require=createRequire(import.meta.url)
 const print=value=>process.stdout.write(JSON.stringify(value)+'\n')
 
 async function linkSkill(dir,remove){
@@ -38,11 +38,12 @@ export async function runCli([action,name,data],market){
   if(Number(process.versions.node.split('.')[0])<24) throw Error('NODE_24_REQUIRED')
   if(action==='link-skill'||action==='unlink-skill') return print(await linkSkill(name,action==='unlink-skill'))
   if(action==='diagnose'){
-    const available=key=>{try{require.resolve(key);return true}catch{return false}}
-    const optional=Object.fromEntries(Object.keys(pkg.optionalDependencies).map(k=>[k,available(k)]))
     const result={version,node:process.version,entry:fileURLToPath(import.meta.url),
+      source:market?'market':'source',mode:!occt?'missing':formats.includes('pdf')?'full':'core',
+      formats,cache:market?'verified':'not_applicable',
+      permissions:{entry_read:true,temporary_write:await access(tmpdir(),constants.W_OK).then(()=>true,()=>false),loopback:'NOT_TESTED',project_write:'NOT_TESTED'},
       skill:await read('skills/image2product/SKILL.md').then(s=>s.includes('name: image2product'),()=>false),
-      occt:available('replicad-opencascadejs'),optional,tools:'NOT_TESTED',step:'NOT_TESTED',pdf:'NOT_TESTED'}
+      occt,optional,tools:'NOT_TESTED',step:'NOT_TESTED',pdf:'NOT_TESTED'}
     if (name==='--verify') {
       const dir=await mkdtemp(join(tmpdir(),'i2p-verify-'))
       let session

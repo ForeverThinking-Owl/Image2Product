@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import assert from 'node:assert/strict'
-import {randomUUID} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
 import {createSession} from '../src/agent/session.mjs'
 
 const writer=process.argv[2]==='writer'
@@ -40,7 +40,8 @@ async function run(){
     const spec={parts_spec:['A','B'].map((id,i)=>({id,role:'member',shape:'box',size_mm:[60,50,14],origin_mm:[70*i,0,0],cmf:{surface_pattern:'wood',color_hex:'#997755'}}))}
     await s.call('create_candidate',{...target,request_id:randomUUID(),label:'A',parameters:spec})
     const {workspace_url}=await s.call('open_living_workspace',{project_id})
-    const page=await browser.newPage({viewport:{width:950,height:760},locale:'zh-CN'})
+    const shared=await browser.newContext({viewport:{width:950,height:760},locale:'zh-CN'})
+    const page=await shared.newPage()
     page.on('pageerror',e=>errors.push(e.message))
     const requests=[]
     page.on('request',r=>requests.push(new URL(r.url()).pathname.split('/').at(-1)))
@@ -52,7 +53,15 @@ async function run(){
         proto[name]=function(...args){window[key]++;return fn.apply(this,args)}
       }
       if(window.EventSource)window.EventSource=class extends EventSource{
-        constructor(url){super(url);this.addEventListener('message',()=>window.eventsSeen++)}
+        constructor(url){
+          super(url)
+          window.eventsClient=this
+          this.addEventListener('message',e=>{
+            window.lastHint=JSON.parse(e.data)
+            if(window.silent)e.stopImmediatePropagation()
+            else window.eventsSeen++
+          })
+        }
       }
       let last=0
       function frame(t){
@@ -78,6 +87,214 @@ async function run(){
     log.frameStats=[0,1,2].map(i=>stats(log.frames.slice(i*240,i*240+240)))
     await shot('initial');save()
     if(process.argv.includes('--baseline'))return
+    if(process.argv.includes('--clock')){
+      await page.waitForFunction(()=>window.eventsClient?.readyState===1)
+      await page.waitForTimeout(400)
+      await page.clock.install({time:new Date('2024-01-01T00:00:00Z')})
+      await page.clock.pauseAt(new Date('2024-01-01T00:00:01Z'))
+      const old=await page.evaluateHandle(()=>window.eventsClient)
+      await page.evaluate(()=>window.eventsClient.dispatchEvent(new Event('error')))
+      const probe=page.waitForResponse('**/stamp',{timeout:5000})
+      await page.clock.fastForward(800)
+      assert.equal((await probe).status(),200)
+      await page.clock.fastForward(2800)
+      assert.equal(await old.evaluate(c=>c.readyState),2)
+      await page.waitForTimeout(100)
+      const connected=page.waitForResponse(/\/events\?/, {timeout:5000})
+      await page.clock.fastForward(1600)
+      assert.equal((await connected).status(),200)
+      await page.waitForTimeout(100)
+      await page.clock.fastForward(100)
+      const resumed=await page.evaluate(()=>window.eventsClient.readyState)
+      assert.equal(resumed,1)
+      await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})))
+      const index=requests.length
+      await page.clock.fastForward(60000)
+      assert.equal(requests.length,index)
+      await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})))
+      await page.clock.resume()
+      await page.waitForFunction(()=>window.eventsClient.readyState===1)
+      await page.waitForTimeout(300)
+      assert.equal(await page.evaluate(async()=> (await navigator.locks.query()).held.length),1)
+      log.clock={firstStampByMs:800,closedByMs:3600,resumed,hiddenRequests:0}
+      log.status='PASS';return
+    }
+    if(process.argv.includes('--faults')){
+      const context=page.context(),tabs=[page]
+      const ready=p=>p.waitForFunction(()=>window.__I2P_WORKSPACE__?.getDraftMeta().candidate_id==='first')
+      const color=(p,value)=>p.waitForFunction(v=>window.__I2P_WORKSPACE__.getState()?.cmf_by_part.A.color_hex===v,value,{timeout:5000})
+      async function change(color_hex){
+        const d=await page.evaluate(()=>window.__I2P_WORKSPACE__.getDraftMeta())
+        const result=await s.call('update_parameter',{...target,request_id:randomUUID(),expected_revision:0,expected_revision_sha256:'',
+          expected_draft_digest:d.draft_digest,expected_draft_seq:d.draft_seq,local_op:{op:'set_appearance',target:{part_id:'A'},color_hex}})
+        assert.ok(result.ok)
+        return Date.now()
+      }
+      await page.fill('#cmd','unsent')
+      const stalled=await context.newPage()
+      const hold=async route=>{await new Promise(resolve=>setTimeout(resolve,7500));await route.abort().catch(()=>{})}
+      await stalled.route('**/events?*',hold,{times:1})
+      await stalled.goto(workspace_url);await ready(stalled)
+      tabs.push(stalled)
+      log.tabs=[]
+      for(const n of [2,6,8]){
+        while(tabs.length<n){
+          const tab=await context.newPage()
+          tab.on('pageerror',e=>errors.push(e.message))
+          await tab.goto(workspace_url);await ready(tab);tabs.push(tab)
+        }
+        const value='#5F000'+n,at=await change(value)
+        await Promise.all(tabs.map(p=>color(p,value)))
+        const streams=await page.evaluate(async()=> (await navigator.locks.query()).held.filter(x=>x.name.startsWith('workspace-events-')).length)
+        log.tabs.push({n,ms:Date.now()-at,streams});save()
+        assert(streams<=4)
+      }
+      await Promise.all(tabs.slice(1).map(p=>p.close()))
+      await page.evaluate(()=>{window.originalInstance=window.__I2P_WORKSPACE__;window.silent=true})
+      const at=await change('#7E3A15')
+      await color(page,'#7E3A15')
+      log.silentMs=Date.now()-at
+      const fail=route=>route.abort()
+      await page.route(/\/(stamp|state)$/,fail)
+      await change('#7E3A16')
+      await page.waitForTimeout(3500)
+      assert.equal(await page.evaluate(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part.A.color_hex),'#7E3A15')
+      await page.unroute(/\/(stamp|state)$/,fail)
+      const back=Date.now()
+      await page.evaluate(()=>{window.silent=false;window.dispatchEvent(new Event('online'))})
+      await color(page,'#7E3A16')
+      log.offlineRecoveryMs=Date.now()-back
+      await page.evaluate(()=>{
+        for(const seq of [8,8,7,10])window.eventsClient.onmessage({data:JSON.stringify({...window.lastHint,seq})})
+      })
+      await color(page,'#7E3A16')
+      const second=(await s.call('start_product',{brief:'Other'})).project_id
+      await s.call('create_candidate',{project_id:second,candidate_id:'other',label:'Other',parameters:spec,request_id:randomUUID()})
+      const delayed=page.waitForRequest('**/state')
+      await page.route('**/state',async route=>{
+        const response=await route.fetch()
+        await new Promise(resolve=>setTimeout(resolve,1100))
+        await route.fulfill({response}).catch(()=>{})
+      },{times:1})
+      await page.evaluate(()=>window.dispatchEvent(new Event('online')))
+      await change('#7E3A17')
+      await delayed
+      await page.evaluate(async ([b,a])=>{
+        const w=window.__I2P_WORKSPACE__
+        await w.loadProject(b)
+        if(w.getDraftMeta().candidate_id!=='other')throw Error('WRONG_PROJECT')
+        await w.loadProject(a)
+      },[second,project_id])
+      await page.waitForTimeout(1300)
+      await color(page,'#7E3A17')
+      assert.equal(await page.inputValue('#cmd'),'unsent')
+      assert(await page.evaluate(()=>window.originalInstance===window.__I2P_WORKSPACE__))
+      assert.deepEqual(errors,[])
+      const empty=(await s.call('start_product',{brief:'Empty'})).project_id
+      await page.evaluate(id=>window.__I2P_WORKSPACE__.loadProject(id),empty)
+      await s.call('create_candidate',{project_id:empty,candidate_id:'newDesign',label:'New design',parameters:spec,request_id:randomUUID()})
+      await page.waitForFunction(()=>window.__I2P_WORKSPACE__.getDraftMeta().candidate_id==='newDesign',null,{timeout:5000})
+      log.openBeforeCreation=true
+      log.status='PASS';return
+    }
+    if(process.argv.includes('--ui')){
+      await page.evaluate(()=>window.__I2P_WORKSPACE__.selectPart(0))
+      await page.click('#structure')
+      await page.mouse.click(560,100)
+      log.clear=await page.evaluate(()=>({chip:document.querySelector('#selChip').textContent,title:document.querySelector('#selChip').title,active:document.querySelectorAll('#list .on').length}))
+      await page.fill('#cmd','stale')
+      await page.press('#cmd','Enter')
+      assert.equal(await page.inputValue('#cmd'),'stale')
+      assert(!requests.includes('chat'))
+      await page.click('#structure')
+      log.sizes=[]
+      for(const [width,height] of [[320,568],[375,580],[390,844],[540,600],[651,540],[768,960],[844,390],[1280,720],[640,360]]){
+        await page.setViewportSize({width,height})
+        await page.locator('#cmd').focus()
+        await page.waitForTimeout(100)
+        log.sizes.push(await page.evaluate(()=>{
+          const hit=id=>{
+            const el=document.getElementById(id),r=el.getBoundingClientRect()
+            return [.12,.5,.88].every(p=>el.contains(document.elementFromPoint(r.left+p*r.width,r.top+r.height/2)))
+          }
+          return {w:innerWidth,h:innerHeight,input:document.querySelector('#cmd').clientWidth,go:hit('go'),zoom:hit('zoom')}
+        }))
+        if(width===320||width===375)await shot('width-'+width)
+      }
+      await page.setViewportSize({width:950,height:760})
+      await page.evaluate(()=>window.__I2P_WORKSPACE__.selectPart(0))
+      await page.locator('.mat > details > summary').click()
+      const secondPart=page.locator('.choices input:not([disabled])').first()
+      await secondPart.check()
+      assert.deepEqual(await page.evaluate(()=>window.__I2P_WORKSPACE__.getDiagnostics().selected_ids),['A','B'])
+      assert.match(await page.locator('#selChip').getAttribute('aria-label'),/A, B/)
+      const submitted=page.waitForRequest('**/chat')
+      await page.fill('#cmd','Explicit scope')
+      await page.press('#cmd','Enter')
+      assert.deepEqual((await submitted).postDataJSON().selection_context.part_ids,['A','B'])
+      await page.waitForFunction(()=>document.getElementById('cmd').value==='')
+      await secondPart.uncheck()
+      assert.deepEqual(await page.evaluate(()=>window.__I2P_WORKSPACE__.getDiagnostics().selected_ids),['A'])
+      await page.locator('.mat input[type=color]').fill('#440011')
+      await page.click('#review')
+      await page.waitForTimeout(900)
+      log.trial=await page.locator('#decision').innerText()
+      await shot('trial')
+      save()
+      assert.equal(log.clear.active,0)
+      assert.ok(!log.clear.title.includes('A'))
+      assert(log.sizes.every(x=>x.input>=100&&x.go&&x.zoom))
+      assert.match(log.trial,/试色/)
+      assert(!requests.includes('preview-draft'))
+      await page.getByText('继续编辑',{exact:true}).click()
+      await page.locator('.mat details details').first().locator('summary').click()
+      await page.getByText('哑光',{exact:true}).click()
+      assert.equal(await page.locator('.mat input[type=range]').first().inputValue(),'0.85')
+      await page.locator('.mat .primary').click()
+      await page.locator('#decision .primary').click()
+      await page.waitForFunction(()=>window.__I2P_WORKSPACE__.getState()?.cmf_by_part.A.color_hex==='#440011')
+      await page.waitForFunction(()=>!document.querySelector('#decision').open)
+      const cmf=await page.evaluate(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part)
+      assert.equal(cmf.A.roughness,.85);assert.equal(cmf.B.color_hex,'#997755')
+      await page.click('#edit')
+      await page.locator('#undoActions button').first().click()
+      await page.waitForFunction(()=>!document.querySelector('#undoActions button')&&window.__I2P_WORKSPACE__.getState()?.cmf_by_part.A.color_hex==='#997755')
+      log.undo=true
+      await page.click('#edit')
+      // Only this newly created, disposable project can be approved here.
+      await page.click('#review')
+      await page.getByText('确认保存为设计版本',{exact:true}).click()
+      await page.getByText('完成',{exact:true}).click()
+      const png=async label=>{
+        const file=page.waitForEvent('download')
+        await page.click('#export')
+        await page.locator('#menu button').filter({hasText:/PNG/}).click()
+        const download=await file
+        const name=download.suggestedFilename()
+        assert.match(name,/^image2product-R1-/)
+        const bytes=fs.readFileSync(await download.path())
+        fs.writeFileSync(join(out,label+'.png'),bytes)
+        return createHash('sha256').update(bytes).digest('hex')
+      }
+      await page.evaluate(()=>window.__I2P_WORKSPACE__.selectPart(0))
+      if(!await page.locator('.mat > details').evaluate(el=>el.open))await page.locator('.mat > details > summary').click()
+      log.png=[await png('R1-a'),await png('R1-b')]
+      for(const value of ['#111122','#eeeeff']){
+        await page.locator('.mat input[type=color]').fill(value)
+        await shot('trial-'+value.slice(1))
+        await page.click('#export')
+        await page.getByText('放弃试色',{exact:true}).click()
+        log.png.push(await png('R1-restored-'+value.slice(1)))
+      }
+      assert.equal(new Set(log.png).size,1)
+      const state=await page.evaluate(()=>window.__I2P_WORKSPACE__.getState())
+      assert.equal(state.current_revision.revision,1)
+      assert.equal(state.cmf_by_part.A.color_hex,'#997755')
+      log.saved=state.cmf_by_part.A.color_hex
+      assert.deepEqual(errors,[])
+      log.status='PASS'
+      return
+    }
     await page.evaluate(()=>window.__I2P_WORKSPACE__.selectPart(0))
     await page.locator('.mat > details > summary').click()
     await shot('panel')

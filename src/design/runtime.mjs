@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readHead, readHistory, startProject } from './store.mjs'
+import {formats} from '../delivery/availability.mjs'
 import { locked, mutateLocked, pinned, bytesAt, recent, implementation, digest as journalDigest } from './journal.mjs'
 import { meshes } from '../engineering/mesh.mjs'
 import { artifacts as buildCadArtifacts } from '../engineering/cad.mjs'
@@ -50,7 +51,7 @@ import { nowIso, dimensionLimits, checkDimensions } from './intent.mjs'
 import {
   applyLocalEditOnCandidate, validatePins, editFields, recordFields, fieldWrites,
   buildCompactLocalSummary,
-  computeDraftDigest,
+  canonicalStringify,computeDraftDigest,
   extractAllFeaturesByPart
 } from './local-edit.mjs'
 import {
@@ -68,6 +69,109 @@ function materialSummary(mat,parameters) {
   return {default_material_id:mat.id,name:mat.name,density_kg_m3:mat.density_kg_m3,
     color_hex:mat.color_hex,finish:mat.finish,roughness:mat.roughness,metalness:mat.metalness,
     source:mat.source,...parameters.default_cmf}
+}
+
+// Called only under the project writer lock. Store the proof with the affected
+// candidate so a crash before a receipt cannot cause the edit to run twice.
+async function guardedWrite(head,tool,id,input,execute){
+  const {request_owner,claim_generation,...operation}=input
+  const meta=await loadMeta(head)
+  const item=meta.workspace_messages?.find(m=>m.request_id===id)
+  if(!item){
+    if(request_owner!=null||claim_generation!=null)throw Error('UNKNOWN_WORKSPACE_REQUEST')
+    return checkOrRecordIdempotency(head,tool,id,operation,()=>execute())
+  }
+  const lease=meta.claims?.[id]
+  if(!lease||!request_owner||lease.owner!==journalDigest(request_owner)||
+     (lease.generation??1)!==(claim_generation??1))throw Error('REQUEST_LEASE_REQUIRED')
+  const selection=item.selection_context
+  if(!selection?.candidate_id||selection.candidate_id!==input.candidate_id)throw Error('STALE_SELECTION')
+  const original=await loadCandidate(head,selection.candidate_id)
+  const hash=sha256(canonicalStringify([tool,operation]))
+  const prior=original.request_results?.[id]
+  if(prior){
+    if(prior.hash!==hash)throw Error('REQUEST_ID_CONFLICT')
+    return {...prior,ok:true,replayed:true,candidate_id:selection.candidate_id}
+  }
+  if(!['RECEIVED','PROCESSING'].includes(item.status))throw Error('REQUEST_CLOSED')
+  if(lease.until<=Date.now())throw Error('REQUEST_LEASE_REQUIRED')
+  if(meta.active_candidate_id!==selection.candidate_id||selection.draft_seq!==original.draft_seq||
+     selection.draft_digest!==computeDraftDigest(original)||selection.revision!==head.doc.revision||
+     (selection.revision_sha256??'')!==(head.doc.head??''))throw Error('STALE_SELECTION')
+  const ids=selection.part_ids??(selection.part_id?[selection.part_id]:[])
+  const local=input.local_op
+  const actual=local?(local.target?.part_ids??[local.target?.part_id]):
+    input.changes?Object.keys(input.changes.part_patches??{}):[input.part_id]
+  if(ids.length===0||!Array.isArray(actual)||!isDeepStrictEqual([...ids].sort(),[...actual].sort())||
+     input.changes&&Object.keys(input.changes).some(k=>k!=='part_patches')||
+     local&&!['move_feature','set_appearance'].includes(local.op)||
+     (selection.feature_id||local?.op==='move_feature')&&
+       (local?.op!=='move_feature'||selection.status!=='RESOLVED'||selection.feature_id!==local.target?.feature_id))
+    throw Error('STALE_OR_UNRESOLVED_SELECTION')
+  const record=(candidate,unchanged=false)=>{
+    const before=compileDesign(original.parameters),after=compileDesign(candidate.parameters)
+    for(const key of new Set([...Object.keys(before.inputs.parts),...Object.keys(after.inputs.parts)])){
+      if(!ids.includes(key)&&(!isDeepStrictEqual(before.inputs.parts[key],after.inputs.parts[key])||
+         !isDeepStrictEqual(before.cmf_by_part[key],after.cmf_by_part[key])||
+         !isDeepStrictEqual(original.part_manufacturing_overrides?.[key],candidate.part_manufacturing_overrides?.[key])))
+        throw Error('OUTSIDE_SELECTION')
+    }
+    if(Date.now()>=lease.until)throw Error('REQUEST_LEASE_REQUIRED')
+    const op_id=candidate.edit_log?.find(e=>e.request_id===id)?.op_id
+    if(!unchanged&&!op_id)throw Error('NO_RECORDED_EDIT')
+    const results=candidate.request_results??={}
+    results[id]={hash,tool,op_id:op_id??null,unchanged,draft_seq:candidate.draft_seq,
+      draft_digest:computeDraftDigest(candidate),outcome:unchanged?'SATISFIED':'DRAFT_WRITTEN'}
+  }
+  const result=await execute(record)
+  if(result.ok&&result.unchanged){record(original,true);await saveCandidate(head,original)}
+  return result
+}
+
+async function receipt(head,{request_id,owner,status,claim_generation,decision_id,preview_sha256}){
+  const meta=await loadMeta(head),item=meta.workspace_messages?.find(m=>m.request_id===request_id)
+  if(!item||typeof owner!=='string'||owner.length<8||owner.length>128||
+    !['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','DONE','FAILED'].includes(status))throw Error('INVALID_RECEIPT')
+  const key=journalDigest(owner),claims=meta.claims??={},lease=claims[request_id],now=Date.now()
+  if(['DONE','FAILED'].includes(item.status)){
+    if(item.status===status&&lease?.owner===key)return {ok:true,item}
+    throw Error('REQUEST_CLOSED')
+  }
+  const candidate=await loadCandidate(head,item.selection_context.candidate_id)
+  const proof=candidate.request_results?.[request_id]
+  const waiting=item.status==='AWAITING_CONFIRMATION'
+  const active=lease?.until>now
+  let generation=lease?.generation??(lease?1:0)
+  if(waiting){
+    if(status==='RECEIVED')throw Error('AWAITING_USER')
+    if(lease?.owner!==key||generation!==(claim_generation??1))throw Error('CLAIM_REQUIRED')
+    if(status===item.status&&decision_id===item.decision_id&&preview_sha256===item.preview_sha256)return {ok:true,item}
+    const d=(await loadDecisions(head)).pending.find(d=>d.decision_id===item.decision_id&&d.preview_sha256===item.preview_sha256)
+    if(!d||status!==(d.status==='ANSWERED'?'DONE':['REJECTED','SUPERSEDED'].includes(d.status)?'FAILED':null))
+      throw Error('AWAITING_USER')
+    item.decision_status=d.status
+  }else{
+    if(active&&lease.owner!==key)throw Error('ALREADY_CLAIMED')
+    if(active&&claim_generation!=null&&generation!==claim_generation)throw Error('CLAIM_REQUIRED')
+    if(status==='RECEIVED'){
+      if(!active)generation++
+      else if(item.status==='PROCESSING')status='PROCESSING'
+    }else if(!active||generation!==(claim_generation??1))throw Error('CLAIM_REQUIRED')
+    if(status==='FAILED'&&proof)throw Error('REQUEST_ALREADY_APPLIED')
+    if(status==='AWAITING_CONFIRMATION'){
+      const d=(await loadDecisions(head)).pending.find(d=>d.decision_id===decision_id&&d.preview_sha256===preview_sha256)
+      if(!proof||meta.active_candidate_id!==candidate.candidate_id||!proposalMatches(head,candidate,d)||
+          proof.draft_seq!==d.draft_seq||proof.draft_digest!==d.draft_digest)throw Error('PREVIEW_REQUIRED')
+      Object.assign(item,{decision_id,preview_sha256})
+    }
+  }
+  if(status==='DONE'&&!proof)throw Error('NO_RECORDED_EDIT')
+  const until=now+120000
+  claims[request_id]={owner:key,until,generation}
+  Object.assign(item,{status,claim_generation:generation,op_id:proof?.op_id??null,outcome:proof?.outcome,
+    received_at:item.received_at??nowIso(),lease_until:until})
+  await saveMeta(head,meta)
+  return {ok:true,item}
 }
 
 export function createProductAgentRuntime({runsRoot,version,openWorkspace,render,visualState,exportPdfProductPackage}){
@@ -367,7 +471,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     expected_draft_seq = null,
     expected_draft_digest = null,
     expected_revision,expected_revision_sha256,
-    actor = 'agent',request_owner,
+    actor = 'agent',request_owner,claim_generation,
     incremental_rebuild = true,
     bypass_cache = false
   }) {
@@ -375,12 +479,12 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     return locked(runsRoot, project_id, async head => {
       const targetCandId = candidate_id ?? (await loadMeta(head)).active_candidate_id
       if (!targetCandId) throw Error('NO_ACTIVE_CANDIDATE')
-      return checkOrRecordIdempotency(
+      return guardedWrite(
         head,
         'apply_local_edit',
         request_id,
-        { project_id, candidate_id: targetCandId, local_op, expected_draft_seq, expected_draft_digest, expected_revision, expected_revision_sha256 },
-        async () => {
+        { project_id, candidate_id: targetCandId, local_op, expected_draft_seq, expected_draft_digest, expected_revision, expected_revision_sha256,request_owner,claim_generation },
+        async record => {
           assertExpectedRevision(head,expected_revision,expected_revision_sha256)
           const cand = await loadCandidate(head, targetCandId)
           await checkDraftVersion(head,cand,expected_draft_seq,expected_draft_digest)
@@ -399,15 +503,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
               model_preserved:true,draft_seq:cand.draft_seq??0,draft_digest:computeDraftDigest(cand),
               elapsed_ms:+(performance.now()-t0).toFixed(2)}
           }
-          const meta=await loadMeta(head)
-          const message=meta.workspace_messages?.find(m=>m.request_id===request_id)
-          if(message){
-            const lease=meta.claims?.[request_id]
-            if(lease&&(lease.owner!==journalDigest(request_owner??'')||Date.now()>=lease.until))throw Error('REQUEST_LEASE_REQUIRED')
-            if(['DONE','FAILED'].includes(message.status))throw Error('REQUEST_CLOSED')
-          }
-          const selection=message?.selection_context??(actor==='workspace_user'?local_op.selection_context:null)
-          if(message||actor==='workspace_user'&&op==='move_feature'){
+          if(actor==='workspace_user'&&op==='move_feature'){
+            const selection=local_op.selection_context
             if(!selection||selection.candidate_id!==targetCandId||selection.draft_seq!==cand.draft_seq||
               selection.draft_digest!==computeDraftDigest(cand)||selection.revision!==head.doc.revision||
               (selection.revision_sha256??'')!==(head.doc.head??'')||
@@ -482,6 +579,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
 
           const violation=validatePins(nextCand,{envelope_mm:nextCand.geometry_check?.bounds_mm??nextCand.compiled_summary.envelope_mm})
           if (violation) return fail(violation)
+          record?.(nextCand)
           await saveCandidate(head, nextCand)
           await appendWorkLoopEntry(head, {
             stage: 'Evolve',
@@ -527,14 +625,14 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         project_id,
         candidate_id,
         request_id,
-        local_op,request_owner:args.request_owner,
+        local_op,request_owner:args.request_owner,claim_generation:args.claim_generation,
         expected_draft_seq,
         expected_draft_digest,
         expected_revision:args.expected_revision, expected_revision_sha256:args.expected_revision_sha256
       })
     }
     return locked(runsRoot, project_id, async head => {
-      return checkOrRecordIdempotency(head, 'update_parameter', request_id, args, async () => {
+      return guardedWrite(head, 'update_parameter', request_id, args, async record => {
         assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
         const candidate = await loadCandidate(head, candidate_id)
         await checkDraftVersion(head, candidate, expected_draft_seq, expected_draft_digest)
@@ -580,7 +678,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         candidate.compiled_summary = compiled.summary
         recordFields(candidate,fields,'update_parameter',request_id)
         const cosmetic=isDeepStrictEqual(priorGraph.inputs,compiled.inputs)&&Object.keys(changes).every(k=>['part_patches','default_cmf'].includes(k))
-        await saveDraft(head,candidate,{invalidateGeometry:!cosmetic,invalidateEngineering:!cosmetic})
+        await saveDraft(head,candidate,{record,invalidateGeometry:!cosmetic,invalidateEngineering:!cosmetic})
         return {
           ok: true,
           tool: 'update_parameter',
@@ -611,13 +709,13 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       manufacturing_constraints = null
     } = args
     if(part_id!=null&&[material_id,process_id,temper,surface_treatment,coating_thickness_um,manufacturing_constraints].every(v=>v==null)){
-      const result=await applyLocalEdit({project_id,candidate_id,request_id,expected_revision:args.expected_revision,
+      const result=await applyLocalEdit({project_id,candidate_id,request_id,request_owner:args.request_owner,claim_generation:args.claim_generation,expected_revision:args.expected_revision,
         expected_revision_sha256:args.expected_revision_sha256,expected_draft_digest:args.expected_draft_digest,
         expected_draft_seq:args.expected_draft_seq,local_op:{op:'set_appearance',target:{part_id},
           ...(cmf_color_hex!=null?{color_hex:cmf_color_hex}:{}),...(finish!=null?{finish}:{})}})
       return {...result,tool:'assign_material',part_id}
     }
-    return locked(runsRoot, project_id, head => checkOrRecordIdempotency(head,'assign_material',request_id,args,async()=>{
+    return locked(runsRoot, project_id, head => guardedWrite(head,'assign_material',request_id,args,async record=>{
       assertExpectedRevision(head,args.expected_revision,args.expected_revision_sha256)
       const candidate=await loadCandidate(head,candidate_id)
       await checkDraftVersion(head,candidate,args.expected_draft_seq,args.expected_draft_digest)
@@ -667,7 +765,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       if(!recordFields(candidate,fields,'assign_material',request_id))
         return {ok:true,tool:'assign_material',candidate_id,unchanged:true,draft_seq:candidate.draft_seq,draft_digest:computeDraftDigest(candidate)}
       const appearanceOnly=!Object.keys(physical).length
-      await saveDraft(head,candidate,{invalidateGeometry:!appearanceOnly,invalidateEngineering:!appearanceOnly})
+      await saveDraft(head,candidate,{record,invalidateGeometry:!appearanceOnly,invalidateEngineering:!appearanceOnly})
       return {ok:true,tool:'assign_material',candidate_id,part_id:key,appearance_only:appearanceOnly,
         rebuild_required:!appearanceOnly,checks_stale:candidate.checks_stale,part_override:overrides[key],
         material_assignments:candidate.material_assignments,draft_seq:candidate.draft_seq,draft_digest:candidate.draft_digest}
@@ -1133,27 +1231,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     switch (name) {
       case 'start_product': return startProduct(args)
       case 'ingest_multimodal_intent': return ingestMultimodal(args)
-      case 'workspace_receipt': return locked(runsRoot,args.project_id,async head=>{
-        const {request_id,owner,status}=args
-        const meta=await loadMeta(head)
-        const item=meta.workspace_messages?.find(m=>m.request_id===request_id)
-        if(!item||typeof owner!=='string'||owner.length<8||owner.length>128)throw Error('INVALID_RECEIPT')
-        const key=journalDigest(owner),claims=meta.claims??={},lease=claims[request_id],now=Date.now()
-        if(['DONE','FAILED'].includes(item.status)){
-          if(item.status===status&&lease?.owner===key)return {ok:true,item}
-          throw Error('REQUEST_CLOSED')
-        }
-        if(lease?.until>now&&lease.owner!==key)throw Error('ALREADY_CLAIMED')
-        if(status!=='RECEIVED'&&(!lease||lease.owner!==key||lease.until<=now))throw Error('CLAIM_REQUIRED')
-        if(!['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','DONE','FAILED'].includes(status))throw Error('INVALID_RECEIPT')
-        const c=await loadCandidate(head,item.selection_context.candidate_id)
-        const op=c.edit_log?.find(e=>e.request_id===request_id)
-        if(status==='DONE'&&!op)throw Error('NO_RECORDED_EDIT')
-        claims[request_id]={owner:key,until:now+120000}
-        Object.assign(item,{status,op_id:op?.op_id??null,received_at:nowIso(),lease_until:now+120000})
-        await saveMeta(head,meta)
-        return {ok:true,item}
-      })
+      case 'workspace_receipt': return locked(runsRoot,args.project_id,head=>receipt(head,args))
       case 'get_product_state': {
         if(args.detail_level==='inbox')return locked(runsRoot,args.project_id,async head=>{
           const meta=await loadMeta(head),all=meta.workspace_messages??[]
@@ -1161,7 +1239,15 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           const size=args.page_size??25
           if((args.after_request_id!==undefined&&!start)||!Number.isInteger(size)||size<1||size>100)throw Error('INVALID_PAGE')
           const items=all.slice(start).filter(m=>!['DONE','FAILED'].includes(m.status))
-          return {ok:true,items:items.slice(0,size),next_cursor:items.length>size?items[size-1].request_id:null}
+          const page=items.slice(0,size),candidates=new Map()
+          for(const item of page){
+            const id=item.selection_context?.candidate_id
+            if(!id||item.status==='SAVED')continue
+            if(!candidates.has(id))candidates.set(id,await loadCandidate(head,id))
+            const proof=candidates.get(id).request_results?.[item.request_id]
+            if(proof)item.result=proof
+          }
+          return {ok:true,items:page,next_cursor:items.length>size?page.at(-1).request_id:null}
         })
         if(args.project_id==='recent') return {ok:true,projects:await recent(runsRoot)}
         const {state:full,candidate} = await readProductState(args.project_id,args)
@@ -1180,7 +1266,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
             orientations: ['Z', 'Y_NEG', 'Y_POS', 'X_POS', 'X_NEG', 'TILT_XZ:<deg>', 'TILT_YZ:<deg>'],
             assembly_limits: 'Input bytes, mesh coordinates, worker memory and runtime. No fixed part count.',
             revolve:'Closed profile.section_mm [radius,z] pairs around local Z through (D/2,D/2), size_mm [D,D,H]. Optional controls_mm maps zero-based segment to two cubic controls.',
-            exports:['step','stl','glb','3mf','pdf'],
+            exports:[...formats],
             supports_feature_mapping: true,
             supports_part_patches: true,
             subassemblies: 'Disjoint groups of part_ids with an id and translation_mm [x,y,z] before scaling',

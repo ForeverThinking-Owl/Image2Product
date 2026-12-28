@@ -34,8 +34,13 @@ export function changes(root){
     if(!streams.has(id)){
       const clients=new Set(),epoch=randomUUID()
       let seq=0,last,task,busy=false,again=false,watcher
+      const blocked=new Set()
       const send=(r,type)=>{
-        if(!r.write('id: '+epoch+'-'+seq+'\ndata: '+JSON.stringify({epoch,seq,project_id:id,type,stamp:last})+'\n\n'))r.destroy()
+        if(blocked.has(r)||r.destroyed)return
+        if(!r.write('id: '+epoch+'-'+seq+'\ndata: '+JSON.stringify({epoch,seq,project_id:id,type,stamp:last})+'\n\n')){
+          blocked.add(r)
+          r.once('drain',()=>{blocked.delete(r);if(clients.has(r))send(r,'resync')})
+        }
       }
       const schedule=()=>{if(!task)task=setTimeout(scan,30)}
       async function scan(){
@@ -59,7 +64,7 @@ export function changes(root){
         finally{busy=false;if(again&&clients.size){again=false;schedule()}}
       }
       const timer=setInterval(schedule,4000)
-      const heartbeat=setInterval(()=>{for(const r of clients)if(!r.write(': live\n\n'))r.destroy()},15000)
+      const heartbeat=setInterval(()=>{for(const r of clients)if(!blocked.has(r))r.write('event: live\ndata: {}\n\n')},15000)
       function close(){
         clearTimeout(task);clearInterval(timer);clearInterval(heartbeat);watcher?.close()
         streams.delete(id)
@@ -69,7 +74,7 @@ export function changes(root){
         if(clients.size>=32)throw Error('SUBSCRIBER_LIMIT')
         r.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','Cross-Origin-Resource-Policy':'same-origin'})
         clients.add(r)
-        r.once('close',()=>{clients.delete(r);if(!clients.size)close()})
+        r.once('close',()=>{blocked.delete(r);clients.delete(r);if(!clients.size)close()})
         // A fresh snapshot replaces replay even for Last-Event-ID from an old epoch.
         send(r,'resync');schedule()
       }})

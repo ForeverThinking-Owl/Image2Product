@@ -4,6 +4,7 @@
 // - BRepOffsetAPI_DraftAngle, BRepOffsetAPI_MakeThickSolid (via NCollection_List_TopoDS_Shape),
 // - BRepFilletAPI_MakeFillet, BRepFilletAPI_MakeChamfer, BRepAlgoAPI_Splitter (via NCollection_List_TopoDS_Shape),
 // - BRepAlgoAPI_Cut, BRepAlgoAPI_Section, BRepAdaptor_Surface.
+import {holeDepth} from './hole.mjs'
 import { parentPort, workerData } from 'node:worker_threads'
 import { createRequire } from 'node:module'
 import { brepBounds } from './cad.mjs'
@@ -952,8 +953,7 @@ function runBuildParametricPart(oc, { spec, meshDeflection = 0.12 }) {
     const lx = Number(h.x ?? 0)
     const ly = Number(h.y ?? 0)
     const dia = Number(h.diameter ?? h.d ?? h.diameter_mm ?? 6)
-    const isThrough = h.through !== false && !(Number.isFinite(Number(h.depth ?? h.depth_mm)) && Number(h.depth ?? h.depth_mm) < size[2] - 1e-6)
-    const depth = isThrough ? size[2] : Number(h.depth ?? h.depth_mm ?? size[2])
+    const {through:isThrough,depth,face}=holeDepth(h,size[2],'holes['+idx+']')
     if (!(dia > 0 && depth > 0)) {
       return { ok: false, error: 'INVALID_HOLE_PARAMETERS', hole_id: h.id ?? `H${idx + 1}` }
     }
@@ -966,13 +966,13 @@ function runBuildParametricPart(oc, { spec, meshDeflection = 0.12 }) {
       world_xy_mm: [r4(origin[0] + lx), r4(origin[1] + ly)],
       diameter_mm: dia,
       depth_mm: depth,
-      through: isThrough
+      through: isThrough,face
     })
   }
 
   // 3b. Optional 2D Parametric Hole Arrays (supports 32, 33, 64+ real through-holes with stable instance IDs)
 
-  for (const arr of spec.hole_arrays ?? []) {
+  for (const [index,arr] of (spec.hole_arrays ?? []).entries()) {
     const arrId = String(arr.id || 'ARR')
     const cols = Number(arr.cols ?? 1)
     const rows = Number(arr.rows ?? 1)
@@ -984,7 +984,7 @@ function runBuildParametricPart(oc, { spec, meshDeflection = 0.12 }) {
     const minWeb = Number(arr.min_web_mm ?? 1.0)
     const ox = Number(arr.origin_2d?.[0] ?? minMargin + rad)
     const oy = Number(arr.origin_2d?.[1] ?? minMargin + rad)
-    const depth = arr.through === false ? Number(arr.depth_mm ?? size[2] * 0.5) : size[2]
+    const {through,depth,face}=holeDepth(arr,size[2],'hole_arrays['+index+']')
     const skips = Array.isArray(arr.skip_regions) ? arr.skip_regions : []
 
     if (!(dia > 0 && cols >= 1 && rows >= 1 && pitchX > 0 && pitchY > 0)) {
@@ -1028,7 +1028,7 @@ function runBuildParametricPart(oc, { spec, meshDeflection = 0.12 }) {
           world_xy_mm: [r4(origin[0] + lx), r4(origin[1] + ly)],
           diameter_mm: dia,
           depth_mm: depth,
-          through: arr.through !== false
+          through,face
         })
         if (c < cols - 1) {
           const wx = lx + pitchX / 2
@@ -1059,7 +1059,7 @@ function runBuildParametricPart(oc, { spec, meshDeflection = 0.12 }) {
       const builder = new oc.TopoDS_Builder()
       builder.MakeCompound(group)
       for (const h of slice) {
-        const zStart = h.through ? origin[2] - 0.5 : origin[2] + (size[2] - h.depth_mm)
+        const zStart = h.through || h.face==='B' ? origin[2] - 0.5 : origin[2] + (size[2] - h.depth_mm)
         const cylLen = h.through ? size[2] + 1.0 : h.depth_mm + 0.5
         const ax2 = new oc.gp_Ax2(new oc.gp_Pnt(h.world_xy_mm[0], h.world_xy_mm[1], zStart), new oc.gp_Dir(0, 0, 1))
         builder.Add(group, new oc.BRepPrimAPI_MakeCylinder(ax2, h.diameter_mm / 2, cylLen).Shape())

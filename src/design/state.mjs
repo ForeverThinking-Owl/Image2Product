@@ -1,5 +1,5 @@
 import {reviewState,reviewTarget} from './visual-review.mjs'
-import { compileDesign, extractPartManufacturingSpecs } from './compile.mjs'
+import { compileDesign, implicitArrayDepth, extractPartManufacturingSpecs } from './compile.mjs'
 // Derived Product Working State (LivingProductState) backed by immutable DesignRevision
 // records (store.mjs / journal.mjs) plus non-invasive exploration sidecar (.image2product/ai-native/).
 import { advanceDraft,computeDraftDigest,validatePins } from './local-edit.mjs'
@@ -60,6 +60,14 @@ export async function saveIntent(head, intent) {
   return intent
 }
 
+function checkStoredDepth(candidate){
+  const p=candidate?.parameters
+  for(const part of [...(p?.parts_spec??[]),...Object.values(p?.part_patches??{})]){
+    const i=part?.hole_arrays?.findIndex(implicitArrayDepth)
+    if(i>=0)throw Error('HOLE_DEPTH_DECISION_REQUIRED '+part.id+'.hole_arrays['+i+']: previously through, now blind. Choose an explicit declaration in a new candidate.')
+  }
+}
+
 export async function listCandidates(head) {
   const dir = join(aiNativeDir(head), 'candidates')
   let entries = []
@@ -84,6 +92,7 @@ export async function loadCandidate(head, candidateId) {
   }
   const data = await readJsonOr(join(aiNativeDir(head), 'candidates', `${candidateId}.json`), null)
   if (!data) throw new Error(`CANDIDATE_NOT_FOUND ${candidateId}`)
+  checkStoredDepth(data)
   return data
 }
 
@@ -103,13 +112,14 @@ export function assertExpectedRevision(head, expected_revision, expected_revisio
   }
 }
 
-export async function saveDraft(head,candidate,{invalidateGeometry=false,invalidateEngineering=true}={}){
+export async function saveDraft(head,candidate,{invalidateGeometry=false,invalidateEngineering=true,record}={}){
   if (invalidateGeometry) candidate.geometry_check=null
   if (invalidateEngineering) {
     candidate.engineering_checks=[]
     candidate.checks_stale=true
   }
   advanceDraft(candidate)
+  record?.(candidate)
   candidate.updated_at=nowIso()
   return saveCandidate(head,candidate)
 }
@@ -334,6 +344,7 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
       loadAllDfmEvidence(head.base)
     ])
 
+    checkStoredDepth(candidates.find(c=>c.candidate_id===meta.active_candidate_id))
     if(history[0]?.row.approval)
       await reconcileCommit(head,history[0],candidates.find(c=>c.candidate_id===history[0].row.approval.candidate_id),decisions)
 

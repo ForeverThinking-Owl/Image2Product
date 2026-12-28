@@ -87,7 +87,7 @@ export function buildMcpToolDefinitions() {
       annotations: { readOnlyHint: false, openWorldHint: false }
     },
     tool('workspace_receipt','Claim a saved request with a unique owner ID, then update its receipt. Never approves a design.',
-      {project_id:{type:'string'},request_id:{type:'string'},owner:{type:'string'},status:{type:'string',enum:['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','DONE','FAILED']}},
+      {project_id:{type:'string'},request_id:{type:'string'},owner:{type:'string'},claim_generation:{type:'integer'},decision_id:{type:'string'},preview_sha256:{type:'string'},status:{type:'string',enum:['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','DONE','FAILED']}},
       ['project_id','request_id','owner','status'],false),
     {
       name: 'get_product_state',
@@ -121,7 +121,7 @@ export function buildMcpToolDefinitions() {
       description: 'Create an isolated parametric design candidate without advancing formal DesignRevision HEAD.',
       inputSchema: {
         type: 'object',
-        required: ['project_id', 'request_id', 'label'],
+        required: ['project_id', 'request_id', 'label','parameters'],
         properties: {
           project_id: { type: 'string' },
           request_id: { type: 'string' },
@@ -129,7 +129,7 @@ export function buildMcpToolDefinitions() {
           label: { type: 'string' },
           summary: { type: 'string' },
           tradeoffs: { type: 'array', items: { type: 'string' } },
-          parameters: { type: 'object' },
+          parameters: {type:'object',required:['parts_spec'],properties:{parts_spec:{type:'array',minItems:1,items:{type:'object'}}}},
           activate: { type: 'boolean' },
           expected_revision: { type: 'integer' },
           expected_revision_sha256: { type: 'string' }
@@ -166,7 +166,7 @@ export function buildMcpToolDefinitions() {
           candidate_id: { type: 'string' },
           request_id: { type: 'string' },
           changes: { type: 'object' },
-          request_owner: {type:'string'},
+          request_owner: {type:'string'},claim_generation:{type:'integer'},
           local_op: { type: 'object' },
           expected_draft_seq: { type: 'integer' },
           expected_draft_digest: { type: 'string' },
@@ -186,6 +186,7 @@ export function buildMcpToolDefinitions() {
           project_id: { type: 'string' },
           candidate_id: { type: 'string' },
           request_id: { type: 'string' },
+          request_owner:{type:'string'},claim_generation:{type:'integer'},
           material_id: { type: 'string' },
           finish: { type: 'string' },
           cmf_color_hex: { type: 'string' },
@@ -256,16 +257,17 @@ export function buildMcpToolDefinitions() {
     },
     {
       name: 'run_engineering_check',
-      description: 'Run applicable deterministic engineering calculations and manufacturing DFM checks (scope: engineering | dfm | all) without guessing unconfirmed inputs.',
+      description: 'Run applicable deterministic engineering calculations and manufacturing DFM checks (scope: engineering | dfm | all) without guessing unconfirmed inputs. Both dfm and all require part_id.',
       inputSchema: {
         type: 'object',
         required: ['project_id', 'request_id'],
+        allOf:[{if:{required:['scope'],properties:{scope:{enum:['dfm','all']}}},then:{required:['part_id']}}],
         properties: {
           project_id: { type: 'string' },
           candidate_id: { type: 'string' },
           request_id: { type: 'string' },
           scope: { type: 'string', enum: ['engineering', 'dfm', 'all'] },
-          part_id: { type: 'string' },
+          part_id: { type: 'string',minLength:1,description:'Required for dfm and all, including separate studies.' },
           process_id: { type: 'string' },
           material_id: { type: 'string' },
           pull_direction: { type: 'array', items: { type: 'number' } },
@@ -348,12 +350,15 @@ export async function createSession({env=process.env}={}) {
       throw Error('HUMAN_APPROVAL_REQUIRED: confirm the preview in open_living_workspace')
     const def=definitions.find(t=>t.name===name)
     if (!def) throw Error('UNKNOWN_TOOL ' + name)
-    for (const key of def.inputSchema.required ?? []) if (args[key]==null) throw Error('MISSING_INPUT ' + key)
     if (Object.hasOwn(args,'runsRoot') || Object.hasOwn(args,'agentRuntime')) throw Error('RESERVED_INPUT')
     for (const key of Object.keys(args)) {
       if (!Object.hasOwn(def.inputSchema.properties,key)) throw Error('UNSUPPORTED_INPUT '+key)
       validateValue(args[key],def.inputSchema.properties[key],key)
     }
+    for (const key of def.inputSchema.required ?? []) if (args[key]==null) throw Error('MISSING_INPUT ' + key)
+    if(name==='create_candidate'&&(!Array.isArray(args.parameters.parts_spec)||!args.parameters.parts_spec.length))
+      throw Error('PARTS_SPEC_REQUIRED parameters.parts_spec')
+    if(name==='run_engineering_check'&&['dfm','all'].includes(args.scope)&&!args.part_id)throw Error('DFM_PART_ID_REQUIRED part_id')
     if (Buffer.byteLength(JSON.stringify(args))>1024**2) throw Error('INPUT_LIMIT')
     if (signal?.aborted) return {ok:false,error:'CANCELLED'}
     if (name==='i2p_compute'||name==='i2p_discover')return execute(name,args,signal)

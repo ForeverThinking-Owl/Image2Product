@@ -15,6 +15,7 @@ import {channels,slogan,icon,avatar} from '../scripts/brand.mjs'
 import {safeName,plan,checkTree,decode,numbers,isBinary} from '../scripts/market-entry.mjs'
 const hash=b=>createHash('sha256').update(b).digest('hex')
 const report=[]
+const preflight=process.env.I2P_MARKET_PREFLIGHT==='1'
 const hook=new URL('./market-faults.mjs',import.meta.url).href
 function writeSelfTest(r){
   const passed=r.status==='PASS'
@@ -243,6 +244,10 @@ for(const pkg of manifest.packages){
     assert.equal(cli(['install','core'],{},1).error,'EXPLICIT_INSTALL_PERMISSION_REQUIRED')
     assert.equal(cli(['tools'],{},1).error,'INSTALL_REQUIRED_WITH_PERMISSION')
     for(const k of ['I2P_HOME','I2P_MARKET_CACHE','I2P_RUNS_ROOT','npm_config_cache'])assert(!fs.existsSync(env[k]),k)
+    if(preflight){
+      result.preflight='PASS';result.status='NOT_RUN';result.phase='installation requires permission'
+      continue
+    }
     const key=manifest.core+'-'+process.platform+'-'+process.arch+'-'+process.versions.modules
     const probe={...env,I2P_MARKET_CACHE:join(run,'probe-runtime'),npm_config_cache:join(run,'probe-npm')}
     const offline={...probe,npm_config_offline:'true'}
@@ -494,8 +499,15 @@ for(const pkg of manifest.packages){
     const closed=await network('disconnect')
     assert(closed>=(page?2:1))
     await assert.rejects(linesIn.next(),e=>e.cause?.code==='UND_ERR_SOCKET'||e.cause?.code==='ECONNRESET'||e.message==='terminated')
+    const blockReads=route=>route.abort()
+    if(page)await page.route(/\/(stamp|state)$/,blockReads)
     const pending=await change(observed,'#327BA5')
     if(page)assert.equal(await page.evaluate(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part.A.color_hex),'#4D8868')
+    if(page){
+      await page.unroute(/\/(stamp|state)$/,blockReads)
+      await page.evaluate(()=>window.dispatchEvent(new Event('online')))
+      await page.waitForFunction(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part.A.color_hex==='#327BA5',null,{timeout:5000})
+    }
     await network('resume')
     const recovered=await subscribe()
     const hello=(await recovered.next()).value
@@ -562,8 +574,14 @@ for(const pkg of manifest.packages){
     {
       fs.appendFileSync(join(cache,active,'node_modules/replicad-opencascadejs/package.json'),' ')
       assert.match(cli(['diagnose'],{},1).error,/CACHE_DAMAGED/)
+      fs.writeFileSync(fullPointer,JSON.stringify({name:'invalid'}))
+      assert.match(cli(['diagnose'],{},1,offline).error,/INVALID_CACHE_POINTER/)
+      const recovered=cli(['diagnose'],{},0,{...offline,I2P_RUNTIME_MODE:'core'})
+      assert.equal(recovered.mode,'core')
+      assert(!recovered.formats.includes('pdf'))
       result.corruption='blocked'
     }
+    if(process.env.I2P_MARKET_BROWSER){assert.equal(result.disconnect.browser,'PASS');assert.equal(result.live_update,'PASS')}
     result.phase='complete'
     result.status='PASS'
   }catch(e){
@@ -577,8 +595,8 @@ for(const pkg of manifest.packages){
     }
     result.duration_ms=Date.now()-started
     console.log(JSON.stringify(result))
-    fs.writeFileSync(join(output,'installation-tests.json'),JSON.stringify(report,null,2)+'\n')
-    writeSelfTest(result)
+    fs.writeFileSync(join(output,preflight?'archive-preflight.json':'installation-tests.json'),JSON.stringify(report,null,2)+'\n')
+    if(!preflight)writeSelfTest(result)
     for(const p of fs.readdirSync(run,{recursive:true}))if(p.startsWith(pkg.target))fs.chmodSync(join(run,p),0o700)
     fs.rmSync(run,{recursive:true,force:true,maxRetries:5,retryDelay:200})
   }

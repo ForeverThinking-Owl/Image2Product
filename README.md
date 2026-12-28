@@ -235,6 +235,16 @@ Actions 只在同一次运行、同一重跑批次的九项包级验证都通过
 
 送审前分别在空项目导入 WorkBuddy、Qoder 技能，并在另一隔离环境经 SkillHub 安装到实际宿主。记录版本、加载目录、核心和 ZIP 摘要。在新会话按包外 `*-self-test.md` 依次测试自然语言创建草稿、点选后只改色、清空选区后拒绝盲改。核对脚本调用、尺寸、免刷新和无意外写入，保留脱敏截图。由发布者核对平台解析、版本历史与实测记录后手工决定是否提交。
 
+### 本机诊断与续接 · Local diagnosis and continuation
+
+源码目录运行 `node src/cli.mjs diagnose --verify`。市场包运行 `node scripts/i2p.mjs diagnose`，已安装时加 `--verify`。仅有 SKILL.md 时停止并重新导入完整包。检查来源、Node、权限、缓存及格式。core 提供 STEP、STL、GLB、3MF。full 增加评审 PDF。full 损坏时先停止，经授权修复或仅为本次命令设置环境变量 `I2P_RUNTIME_MODE=core`，独立 core 仍须通过校验。检测到依赖不代表导出已经通过读回。
+
+Run `node src/cli.mjs diagnose --verify` in source or `node scripts/i2p.mjs diagnose` in a market bundle (add `--verify` once installed). Reimport the full archive if only SKILL.md is present. Check source, Node, permissions, cache and formats. Core provides STEP, STL, GLB and 3MF. Full adds review PDF. A damaged full cache blocks startup. Repair with permission or set `I2P_RUNTIME_MODE=core` for one invocation to verify a separate core. Dependency discovery alone cannot verify an export.
+
+工作区仅在本机保存请求。点击项目标题查看逐条状态并复制续接提示，粘贴回原宿主会话。需要明确选区，过期请重选。试色须应用到草稿或放弃。仅由用户确认保存，校核记录与生产授权分开。单孔和阵列给深度默认盲孔，未给深度默认通孔。旧声明有歧义时先核对原通孔与新盲孔差异，获用户决定后另建明确候选。
+
+Requests are saved locally. Open the title menu for status and copy the continuation prompt to the original host session. Reselect stale targets. Apply or discard trials before review. Only users confirm revisions. Verification and production authorization remain separate. Holes and arrays with depth default to blind, otherwise through. For ambiguous old declarations, explain the prior through cut and obtain a decision before creating an explicit candidate.
+
 ## Execution checklist
 
 <details>
@@ -245,6 +255,7 @@ Actions 只在同一次运行、同一重跑批次的九项包级验证都通过
 | Source | `node --test tests/brand.test.mjs` | Names, taglines, plugin metadata and shared icon |
 | Source | `node src/cli.mjs version` and `node src/cli.mjs diagnose` | Entry point, version, dependencies |
 | Core | `node tests/check-agent.mjs --minimal` | CLI, MCP, editing, confirmation, STEP readback, missing optional dependencies |
+| Browser | `node tests/check-live.mjs <external-folder>` and repeat with `--quick --ui`, `--quick --faults` and `--quick --clock` | Live sync, protected trials, selection, hit targets |
 | Core or full | `npm test` | Parts, patterns, undo, size limits, valid and invalid connections |
 | Full | `npm run check:solids` and `npm run check:manufacturing` | Solids, contact, motion, processes, stale evidence |
 | Full | `npm run test:release` | Draft conflicts, revision history, material changes, BOM, download hashes |

@@ -118,7 +118,8 @@ export async function renderPdf({item,model:modelSnap,glb:glbBytes,step:stepByte
   const topPng = renderMeshProjectionPng(trisByPart, cmfByPart, 'top', 360)
 
   const { PDFDocument, StandardFonts, rgb } = pdfLib
-  const pdfDoc = await PDFDocument.create()
+  // Keep the same frozen design and evidence byte-stable across downloads.
+  const pdfDoc = await PDFDocument.create({updateMetadata:false})
   pdfDoc.registerFontkit(fontkit)
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica)
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold)

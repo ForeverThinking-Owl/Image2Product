@@ -7,7 +7,7 @@ import { resolveAnyMaterial,visualFields } from '../engineering/materials.mjs'
 
 const r3 = v => +Number(v).toFixed(3)
 
-function canonicalStringify(value) {
+export function canonicalStringify(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value)
   if (Array.isArray(value)) return '[' + value.map(canonicalStringify).join(',') + ']'
   const keys = Object.keys(value).filter(k=>value[k]!==undefined).sort()
