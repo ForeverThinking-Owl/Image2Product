@@ -1,3 +1,4 @@
+import {createWorkspaceTrigger} from './workspace-trigger.mjs'
 import {visualState} from '../workspace/visual-interface.mjs'
 import {localPaths,prepareWorkspace} from '../design/storage.mjs'
 import {readHead} from '../design/store.mjs'
@@ -34,11 +35,11 @@ export function engineeringTools(){
   return operations
 }
 
-export function createSessionRuntime(env) {
+export function createSessionRuntime(env,trigger) {
   const {runs:runsRoot}=localPaths(env)
   return createProductAgentRuntime({
     runsRoot,version:pluginVersion,visualState,
-    openWorkspace:async options=>(await import('../workspace/living-workspace.mjs')).startLivingWorkspaceServer(options),
+    openWorkspace:async options=>(await import('../workspace/living-workspace.mjs')).startLivingWorkspaceServer({...options,trigger}),
     render:async (tris,cmf,view)=>(await import('../delivery/render.mjs')).renderMeshProjectionPng(tris,cmf,view,640),
     exportPdfProductPackage:async options=>(await import('../delivery/package.mjs')).exportPdfProductPackage(options)
   })
@@ -86,8 +87,8 @@ export function buildMcpToolDefinitions() {
       },
       annotations: { readOnlyHint: false, openWorldHint: false }
     },
-    tool('workspace_receipt','Claim a saved request with a unique owner ID, then return the same generation. Use ANSWERED for read-only consultations. Read outcome, decision_status and revision separately. Never approves a design.',
-      {project_id:{type:'string'},request_id:{type:'string'},owner:{type:'string'},claim_generation:{type:'integer'},decision_id:{type:'string'},preview_sha256:{type:'string'},status:{type:'string',enum:['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','ANSWERED','DONE','FAILED']}},
+    tool('workspace_receipt','Claim a saved request with a unique owner ID, then return the same generation. Use ANSWERED with plain answer_text for read-only consultations. Read outcome, decision_status and revision separately. Never approves a design.',
+      {project_id:{type:'string'},request_id:{type:'string'},owner:{type:'string'},progress_text:{type:'string',minLength:1,maxLength:500},clarification_options:{type:'array',items:{type:'string'},maxItems:8},answer_text:{type:'string',minLength:1,maxLength:4000},claim_generation:{type:'integer'},decision_id:{type:'string'},preview_sha256:{type:'string'},status:{type:'string',enum:['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','ANSWERED','DONE','FAILED']}},
       ['project_id','request_id','owner','status'],false),
     {
       name: 'get_product_state',
@@ -339,9 +340,10 @@ function validateValue(value,schema,key) {
   if (schema.enum && !schema.enum.includes(value)) throw Error('INVALID_ENUM '+key)
   if (schema.items && Array.isArray(value)) value.forEach((v,i)=>validateValue(v,schema.items,key+'['+i+']'))
 }
-export async function createSession({env=process.env}={}) {
+export async function createSession({env=process.env,workspaceTrigger}={}) {
   const paths=localPaths(env)
-  const runtime=createSessionRuntime(env)
+  const trigger=createWorkspaceTrigger(paths.runs,workspaceTrigger)
+  const runtime=createSessionRuntime(env,trigger)
   const definitions = buildMcpToolDefinitions()
   async function call(name,args={},signal){
     if (!args || Array.isArray(args) || typeof args !== 'object') throw Error('JSON_OBJECT_REQUIRED')
@@ -377,10 +379,14 @@ export async function createSession({env=process.env}={}) {
       throw error
     }
   }
-  return {list:()=>definitions,call,close:()=>runtime.close()}
+  return {list:()=>definitions,call,...(trigger?.managed?{
+    connectWorkspace:peer=>trigger.managed.connect(peer,definitions,call),
+    dispatchClick:trigger.managed.click,isReserved:trigger.reserved
+  }:trigger?{resolveWorkspaceRequest:trigger.resolve}:{}),
+    close(){trigger?.close();return runtime.close()}}
 }
 
-// Both host transports support native images. Keep binary data out of the text and details.
+// Keep native image blocks separate from text and details across transports.
 export function hostResult(name,value) {
   const {image_data,...details}=value
   const content=[{type:'text',text:JSON.stringify(details)}]

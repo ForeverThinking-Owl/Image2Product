@@ -61,6 +61,8 @@ import {
   checkIncrementalPairwiseBounds
 } from '../engineering/part-cache.mjs'
 
+import {assertWorkspaceAccess} from '../agent/workspace-binding.mjs'
+
 const sha256 = buf => createHash('sha256').update(buf).digest('hex')
 
 export const commitKey=(id,revision,request)=>'commit-'+journalDigest([id,revision,request])
@@ -77,6 +79,8 @@ async function guardedWrite(head,tool,id,input,execute){
   const {request_owner,claim_generation,...operation}=input
   const meta=await loadMeta(head)
   const item=meta.workspace_messages?.find(m=>m.request_id===id)
+  assertWorkspaceAccess(head,meta,item,input)
+  if(item?.purpose==='CONSULTATION')throw Error('READ_ONLY_CONSULTATION')
   if(!item){
     if(request_owner!=null||claim_generation!=null)throw Error('UNKNOWN_WORKSPACE_REQUEST')
     return checkOrRecordIdempotency(head,tool,id,operation,()=>execute())
@@ -108,6 +112,10 @@ async function guardedWrite(head,tool,id,input,execute){
      (selection.feature_id||local?.op==='move_feature')&&
        (local?.op!=='move_feature'||selection.status!=='RESOLVED'||selection.feature_id!==local.target?.feature_id))
     throw Error('STALE_OR_UNRESOLVED_SELECTION')
+  const recheck=()=>{
+    assertWorkspaceAccess(head,meta,item,input)
+    if(Date.now()>=lease.until)throw Error('REQUEST_LEASE_REQUIRED')
+  }
   const record=(candidate,unchanged=false)=>{
     const before=compileDesign(original.parameters),after=compileDesign(candidate.parameters)
     for(const key of new Set([...Object.keys(before.inputs.parts),...Object.keys(after.inputs.parts)])){
@@ -116,25 +124,34 @@ async function guardedWrite(head,tool,id,input,execute){
          !isDeepStrictEqual(original.part_manufacturing_overrides?.[key],candidate.part_manufacturing_overrides?.[key])))
         throw Error('OUTSIDE_SELECTION')
     }
-    if(Date.now()>=lease.until)throw Error('REQUEST_LEASE_REQUIRED')
+    recheck()
     const op_id=candidate.edit_log?.find(e=>e.request_id===id)?.op_id
     if(!unchanged&&!op_id)throw Error('NO_RECORDED_EDIT')
     const results=candidate.request_results??={}
     results[id]={hash,tool,op_id:op_id??null,unchanged,draft_seq:candidate.draft_seq,
       draft_digest:computeDraftDigest(candidate),outcome:unchanged?'SATISFIED':'DRAFT_WRITTEN'}
   }
-  const result=await execute(record)
+  const result=await execute(record,recheck)
   if(result.ok&&result.unchanged){record(original,true);await saveCandidate(head,original)}
   return result
 }
 
-async function receipt(head,{request_id,owner,status,claim_generation,decision_id,preview_sha256}){
+async function receipt(head,{request_id,owner,status,claim_generation,decision_id,preview_sha256,answer_text,progress_text,clarification_options}){
+  if(progress_text!==undefined&&(status!=='PROCESSING'||typeof progress_text!=='string'||
+     !progress_text.trim()||progress_text.length>500))throw Error('INVALID_PROGRESS')
+  if(clarification_options!==undefined&&(!answer_text||!Array.isArray(clarification_options)||
+     !clarification_options.length||clarification_options.length>8||
+     clarification_options.some(s=>typeof s!=='string'||!s.trim()||s.length>240)))throw Error('INVALID_OPTIONS')
+  if(answer_text!==undefined&&(status!=='ANSWERED'||typeof answer_text!=='string'||
+    !answer_text.trim()||answer_text.length>4000))throw Error('INVALID_ANSWER')
   const meta=await loadMeta(head),item=meta.workspace_messages?.find(m=>m.request_id===request_id)
   if(!item||typeof owner!=='string'||owner.length<8||owner.length>128||
     !['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','ANSWERED','DONE','FAILED'].includes(status))throw Error('INVALID_RECEIPT')
+  assertWorkspaceAccess(head,meta,item)
+  if((item.bound||item.paired)&&status!=='RECEIVED'&&!Number.isSafeInteger(claim_generation))throw Error('CLAIM_REQUIRED')
   const key=journalDigest(owner),claims=meta.claims??={},lease=claims[request_id],now=Date.now()
   const ctx=item.selection_context
-  const consultation=item.purpose==='CONSULTATION'&&ctx?.scope==='product'&&(ctx.intent==='consultation'||status==='ANSWERED')&&!ctx.part_id&&!ctx.part_ids&&!ctx.feature_id
+  const consultation=item.purpose==='CONSULTATION'&&(ctx?.intent==='consultation'||ctx?.scope==='product'&&status==='ANSWERED'&&!ctx.part_id&&!ctx.part_ids&&!ctx.feature_id)
   if(status==='ANSWERED'){
     if(!consultation)throw Error('INVALID_RECEIPT')
     status='DONE'
@@ -159,6 +176,7 @@ async function receipt(head,{request_id,owner,status,claim_generation,decision_i
     if(status==='AWAITING_CONFIRMATION'){
       if(!decision_id||decision_id!==item.decision_id||preview_sha256!==item.preview_sha256)throw Error('PREVIEW_REQUIRED')
     }else if(status!==item.status)throw Error(item.decision_id?'AWAITING_USER':'REQUEST_CLOSED')
+    if(answer_text!==undefined&&(item.answer_text!==answer_text||!isDeepStrictEqual(item.clarification_options,clarification_options)))throw Error('REQUEST_ID_CONFLICT')
     return {ok:true,item}
   }
   if(item.next_action==='REVIEW_REQUEST_EVIDENCE_MANUALLY')throw Error('PREVIEW_REQUIRED: verify request and decision evidence manually')
@@ -175,6 +193,14 @@ async function receipt(head,{request_id,owner,status,claim_generation,decision_i
   if(status==='DONE'&&!proof&&!consultation)throw Error('NO_RECORDED_EDIT')
   const until=now+120000
   claims[request_id]={owner:key,until,generation}
+  assertWorkspaceAccess(head,meta,item)
+  if((item.bound||item.paired)&&status==='PROCESSING'){
+    const record=Object.values(meta.workspace_delivery).find(r=>r.id===request_id)
+    record.expires=Math.max(record.expires,until)
+  }
+  if(progress_text!==undefined)item.progress_text=progress_text
+  if(clarification_options!==undefined)item.clarification_options=clarification_options
+  if(answer_text!==undefined)item.answer_text=answer_text
   Object.assign(item,{status,claim_generation:generation,op_id:proof?.op_id??null,outcome:consultation&&status==='DONE'?'CONSULTATION_ANSWERED':proof?.outcome,
     received_at:item.received_at??nowIso(),lease_until:until})
   await saveMeta(head,meta)
@@ -219,7 +245,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
 
   async function readProductState(projectId,args={}) {
     const {detail_level}=args
-    const {state:base,candidate:fullCand,pendingLimits,history} = await deriveLivingProductState(runsRoot,projectId,args)
+    const {binding,state:base,candidate:fullCand,pendingLimits,history} = await deriveLivingProductState(runsRoot,projectId,args)
     let compiled = null
     let features = {}, projectionError = null
     try {
@@ -241,7 +267,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         dfm_summary:dfmSummary(dfmValidity.records),decision_feedback:base.decision_feedback.slice(-5),
         visual_review:base.visual_review,last_local_failure:fullCand?.failed_edits?.at(-1)??null}}
     }
-    return {candidate:fullCand,compiled,pendingLimits,history,state:{
+    return {binding,candidate:fullCand,compiled,pendingLimits,history,state:{
       ...base,
       features_by_part: features,
       projection_error: projectionError,
@@ -491,7 +517,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         'apply_local_edit',
         request_id,
         { project_id, candidate_id: targetCandId, local_op, expected_draft_seq, expected_draft_digest, expected_revision, expected_revision_sha256,request_owner,claim_generation },
-        async record => {
+        async (record,recheck) => {
           assertExpectedRevision(head,expected_revision,expected_revision_sha256)
           const cand = await loadCandidate(head, targetCandId)
           await checkDraftVersion(head,cand,expected_draft_seq,expected_draft_digest)
@@ -501,6 +527,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
             f.target_op_id===target_op_id && f.target_op_type===target_op_type
           const remaining=(cand.failed_edits??[]).filter(f=>!sameTarget(f))
           const fail=async result=>{
+            recheck?.()
             cand.pending_proposal=null
             if(cand.status==='PROPOSED_REVISION')cand.status='EXPLORING'
             cand.failed_edits=[...remaining,{op,target,key,target_op_id,target_op_type,request_id,
@@ -1246,12 +1273,19 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           const start=args.after_request_id===undefined?0:all.findIndex(m=>m.request_id===args.after_request_id)+1
           const size=args.page_size??25
           if((args.after_request_id!==undefined&&!start)||!Number.isInteger(size)||size<1||size>100)throw Error('INVALID_PAGE')
-          const items=all.slice(start).filter(m=>!['DONE','FAILED'].includes(m.status))
+          const items=all.slice(start).filter(m=>!m.bound&&!m.paired&&!['DONE','FAILED'].includes(m.status))
           const page=items.slice(0,size),candidates=new Map()
           for(const item of page){
             const id=item.selection_context?.candidate_id
             if(!id||item.status==='SAVED')continue
-            if(!candidates.has(id))candidates.set(id,await loadCandidate(head,id))
+            if(!candidates.has(id)){
+              try{candidates.set(id,await loadCandidate(head,id))}
+              catch(error){
+                if(!/^(HOLE_DEPTH_DECISION_REQUIRED|CANDIDATE_NOT_FOUND) /.test(error.message))throw error
+                item.next_action='REVIEW_REQUEST_EVIDENCE_MANUALLY'
+                continue
+              }
+            }
             const proof=candidates.get(id).request_results?.[item.request_id]
             if(proof)item.result=proof
             if(item.status==='AWAITING_CONFIRMATION')item.next_action='CHECK_USER_DECISION_OR_REVIEW_MANUALLY'
@@ -1260,6 +1294,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         })
         if(args.project_id==='recent') return {ok:true,projects:await recent(runsRoot)}
         const {state:full,candidate} = await readProductState(args.project_id,args)
+        if(full.workspace_messages)full.workspace_messages=full.workspace_messages.filter(m=>!m.bound&&!m.paired)
         if (args.detail_level === 'summary')
           return {ok:true,tool:'get_product_state',state:summarizeState(full,candidate)}
         return { ok: true, tool: 'get_product_state', state: full }

@@ -25,6 +25,10 @@ jobs:
       - run: node --test tests/market-summary.test.mjs
       - run: npm ci --ignore-scripts --omit=optional
       - run: npm test
+      - name: Verify portable Skill and unknown MCP client
+        env:
+          I2P_VERIFIED_PORTABLE: ${{ runner.temp }}/portable-${{ github.run_attempt }}
+        run: npm run check:portable
       - run: node tests/check-agent.mjs --minimal
       - run: npm ci --ignore-scripts --include=optional
       - run: npm run check:solids
@@ -56,6 +60,15 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Portable Skill candidate / verified on this runner
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/portable-${{ github.run_attempt }}/*.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
   browser:
     runs-on: ubuntu-24.04
     outputs:
@@ -72,6 +85,7 @@ jobs:
       - run: '"$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium'
       - run: echo "NODE_PATH=$RUNNER_TEMP/browser/node_modules" >> "$GITHUB_ENV"
       - run: echo "I2P_MARKET_OUTPUT=$RUNNER_TEMP/browser-packages" >> "$GITHUB_ENV"
+      - run: node tests/check-host-ui.mjs
       - run: node tests/check-live.mjs "$RUNNER_TEMP/live"
       - run: node tests/check-live.mjs "$RUNNER_TEMP/ui" --quick --ui
       - run: node tests/check-live.mjs "$RUNNER_TEMP/faults" --quick --faults

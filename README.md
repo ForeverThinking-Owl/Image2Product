@@ -60,6 +60,16 @@ The screenshots are framed separately. Use the stated dimensions for scale. This
 
 </details>
 
+## 宿主兼容性 · Host compatibility
+
+无论使用哪个 Agent，都可以先检查当前会话是否能调用 Image2Product。已有授权工具的宿主可直接使用。能启动本地进程的宿主可用 MCP 或 CLI，支持 Skill 的宿主也可使用完整通用包。是否能看图、打开本机工作区、主动接单和生成 PDF 要分别验证。
+
+Check the capabilities of the current session with any agent. Use an authorized tool connection, a local MCP or CLI runner, or the portable bundle in a compatible Skill host. Verify vision, browser access, automatic dispatch and PDF generation independently.
+
+WorkBuddy、腾讯 SkillHub 和 Qoder 是当前的分发渠道。其他宿主无需在这些市场上架或登记名称。详见[通用接入指南](docs/host-access.md)。
+
+WorkBuddy, Tencent SkillHub and Qoder are current distribution channels. Other hosts can integrate without a listing or name registration. See [host access](docs/host-access.md).
+
 ## 一句话安装
 
 把这句话发给你常用的 Agent。
@@ -68,7 +78,7 @@ The screenshots are framed separately. Use the stated dimensions for scale. This
 请按 https://github.com/ForeverThinking-Owl/Image2Product#agent-setup 安装并验证 Image2Product。
 ```
 
-Agent 需要能访问 GitHub、在本机执行命令，并使用 Node.js 24+。首次使用会下载建模依赖。无需独立安装包、全局 npm 安装或专业 CAD 软件。MCP 可选。
+上面的源码安装方式需要访问 GitHub。已连接项目工具可直接验证。执行建模的环境需要本地执行权限和 Node.js 24+。首次安装需取得锁定依赖。无需全局 npm 安装或专业 CAD 软件。MCP 可选。
 
 ### 试试你的第一件产品
 
@@ -102,7 +112,7 @@ Send this to your agent.
 Install and verify Image2Product using https://github.com/ForeverThinking-Owl/Image2Product#agent-setup
 ```
 
-Your agent needs GitHub access, permission to run local commands, and Node.js 24+. The first setup downloads the modeling dependency. No standalone installer, global npm install, or desktop CAD software is required. MCP is optional.
+The source setup above uses GitHub. An existing tool connection can be verified directly. The modeling runner needs authorized local execution, Node.js 24+ and the pinned dependency. No global npm installation or desktop CAD software is required. MCP is optional.
 
 ### Design your first product
 
@@ -161,7 +171,9 @@ The current release focuses on editable prototypes. Before manufacturing, verify
 <details>
 <summary>给宿主 Agent 的接入步骤 · Setup instructions for the host agent</summary>
 
-Use a dedicated checkout of [main](https://github.com/ForeverThinking-Owl/Image2Product/tree/main). Check for local changes before updating. Read the [shared Skill](skills/image2product/SKILL.md) from its real location. Confirm repository access, local execution permission, and Node.js 24+ before proceeding. Run from the repository root.
+First check for an authorized Image2Product tool connection. Inspect its schemas and call `inspect_product_capabilities` with `{}`. When it succeeds, use that connection. If you have a complete installed bundle, follow its local SKILL.md instead. Verify the workspace URL is reachable from the user's browser before offering an interactive session.
+
+For source installation, use a dedicated checkout of [main](https://github.com/ForeverThinking-Owl/Image2Product/tree/main). Check for local changes before updating. Read the [shared Skill](skills/image2product/SKILL.md) from its real location. Confirm repository access, local execution permission, and Node.js 24+ before proceeding. Run from the repository root.
 
 ```sh
 node src/cli.mjs version
@@ -182,6 +194,12 @@ CLI, MCP, Pi, and DSH share one tool registry. Pass a UTF-8 JSON object on stdin
 Projects default to `~/Image2Product/Projects-v2`. A custom `I2P_RUNS_ROOT` must be an absolute path to an empty directory or an initialized V2 store. Leave older stores untouched.
 
 </details>
+
+## Portable Skill / 通用技能包
+
+运行 `npm run build:portable -- <new-external-directory>` 生成含完整运行时源码的通用 ZIP。将整个 image2product 文件夹交给支持目录型 Skill 的宿主，按包内说明完成首次依赖安装。可选的 `mcp-config` 命令仅输出进程配置，绝不修改宿主设置。
+
+Use `npm run build:portable -- <new-external-directory>` to build a standalone ZIP outside the checkout. Keep the complete image2product folder together, follow its setup instructions and use `mcp-config` for a local stdio launch descriptor. The command changes no client settings.
 
 ## Standalone skill candidates / 独立技能候选包
 
@@ -243,9 +261,9 @@ Actions 只在同一次运行、同一重跑批次的浏览器任务和九项包
 
 Run `node src/cli.mjs diagnose --verify` in source or `node scripts/i2p.mjs diagnose` in a market bundle (add `--verify` once installed). Reimport the full archive if only SKILL.md is present. Check source, Node, permissions, cache and formats. Core provides STEP, STL, GLB and 3MF. Full adds review PDF. A damaged full cache blocks startup. Repair with permission or set `I2P_RUNTIME_MODE=core` for one invocation to verify a separate core. Dependency discovery alone cannot verify an export.
 
-工作区在本机保存请求。仅支持工具调用的宿主需在会话开始和每轮结束前分页读取 inbox，网页不会唤醒空闲会话。点击项目标题查看逐条状态并复制续接提示，粘贴回原宿主会话。整件咨询只读，答复后用 ANSWERED 结束。修改需要明确选区，过期请重选。写入草稿、用户拒绝、预览失效和确认保存的版本分别显示。试色须应用到草稿或放弃。仅由用户确认保存，校核记录与生产授权分开。单孔和阵列给深度默认盲孔，未给深度默认通孔。旧声明有歧义时先核对原通孔与新盲孔差异，获用户决定后另建明确候选。
+工作区在本机保存请求。仅支持工具调用的宿主需在会话开始和每轮结束前分页读取 inbox，内置工具连接会等待宿主下一轮调用。独立的主动唤醒入口需另行验证。点击项目标题查看逐条状态并复制续接提示，粘贴回原宿主会话。整件咨询只读，答复后用 ANSWERED 结束。修改需要明确选区，过期请重选。写入草稿、用户拒绝、预览失效和确认保存的版本分别显示。试色须应用到草稿或放弃。仅由用户确认保存，校核记录与生产授权分开。单孔和阵列给深度默认盲孔，未给深度默认通孔。旧声明有歧义时先核对原通孔与新盲孔差异，获用户决定后另建明确候选。
 
-Requests are saved locally. Tools-only hosts read all inbox pages on session start and before ending each turn. The workspace cannot wake an idle session. Use ANSWERED for read-only consultations. Draft writes, rejections, superseded previews and confirmed revisions have distinct receipts. Open the title menu for status and copy the continuation prompt to the original host session. Reselect stale targets. Apply or discard trials before review. Only users confirm revisions. Verification and production authorization remain separate. Holes and arrays with depth default to blind, otherwise through. For ambiguous old declarations, explain the prior through cut and obtain a decision before creating an explicit candidate.
+Requests are saved locally. Tools-only hosts read all inbox pages on session start and before ending each turn. The built-in tools-only connection waits for the next host turn. An independent, authorized trigger requires separate end-to-end verification. Use ANSWERED for read-only consultations. Draft writes, rejections, superseded previews and confirmed revisions have distinct receipts. Open the title menu for status and copy the continuation prompt to the original host session. Reselect stale targets. Apply or discard trials before review. Only users confirm revisions. Verification and production authorization remain separate. Holes and arrays with depth default to blind, otherwise through. For ambiguous old declarations, explain the prior through cut and obtain a decision before creating an explicit candidate.
 
 ## Execution checklist
 

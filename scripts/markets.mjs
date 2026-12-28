@@ -4,7 +4,7 @@ import {resolve,dirname,join,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
 import {channels,slogan,icon,avatar} from './brand.mjs'
-import {markets,plan,numbers,decode,safeName,checkTree,isBinary} from './market-entry.mjs'
+import {packageProfiles,plan,numbers,decode,safeName,checkTree,isBinary} from './market-entry.mjs'
 import {zip} from '../src/delivery/machine.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
@@ -30,7 +30,7 @@ const instructions=String(source('skills/image2product/SKILL.md')).split('## Des
 if(instructions.length!==2)throw Error('SKILL_SECTION_REQUIRED')
 const start=instructions[0].slice(instructions[0].indexOf('# Image2Product'),instructions[0].indexOf('## Load from source'))+
 '## Local skill\n\nResolve SKILL to the absolute directory of this installed SKILL.md. Verify scripts/i2p.mjs and scripts/manifest.json are present here. If missing, stop and request reimport of the complete archive. Never search parent directories for scripts. Check for duplicate skills and verify this entry with Node 24+ using node "SKILL/scripts/i2p.mjs" diagnose. Only with explicit permission run node "SKILL/scripts/i2p.mjs" install core --allow-install (or full for PDF). Requires npm, private writable cache, network on first installation unless cached, and permission for local execution and a loopback browser port. No installs during design jobs. Report setup errors to the user.\n\n'+
-instructions[0].slice(instructions[0].indexOf('Run '+String.fromCharCode(96)+'node src/cli.mjs tools')).replaceAll('src/cli.mjs','"SKILL/scripts/i2p.mjs"')
+instructions[0].slice(instructions[0].indexOf('When using a local runner, run '+String.fromCharCode(96)+'node src/cli.mjs tools')).replaceAll('src/cli.mjs','"SKILL/scripts/i2p.mjs"')
 const lock=JSON.parse(read('package-lock.json'))
 const notices=Object.entries(lock.packages).filter(([k])=>k).map(([k,v])=>[k,v.version,v.license||'See installed package license'].join(' ')).join('\n')
 const files={'THIRD-PARTY.txt':Buffer.from(notices+'\n')}
@@ -71,17 +71,19 @@ function write(name,bytes){
     if(!read(path).equals(Buffer.from(bytes)))throw Error('Use a fresh output directory')
   }else fs.writeFileSync(path,bytes,{flag:'wx'})
 }
-export function build(){
+export function build({portable=false}={}){
   result.packages=[]
   if((output+sep).startsWith(root))throw Error('External output required')
   let parent=output
   while(!fs.existsSync(parent))parent=dirname(parent)
   if((fs.realpathSync(parent)+sep).startsWith(root))throw Error('External output required')
-  write(avatar,files[icon])
-  write('qoder-icon.svg',source('docs/assets/image2product.svg'))
-  for(const [target,header] of Object.entries(metadata)){
+  if(!portable){
+    write(avatar,files[icon])
+    write('qoder-icon.svg',source('docs/assets/image2product.svg'))
+  }
+  for(const [target,header] of Object.entries(portable?{portable:base}:metadata)){
     const skill=Buffer.from('---\n'+header+'\n---\n\n'+start+'## Design and evidence'+instructions[1].replace('from the checkout','via this installed entry'))
-    const {layout,prefix}=markets[target],resources=plan(target,Object.keys(inputs))
+    const {layout,prefix}=packageProfiles[target],resources=plan(target,Object.keys(inputs))
     const bundle={'SKILL.md':skill,'scripts/i2p.mjs':entry}
     for(const [name,record] of Object.entries(resources)){
       const raw=files[name],numeric=record.codec==='f32le-json'
@@ -93,12 +95,13 @@ export function build(){
     }
     bundle['scripts/manifest.json']=Buffer.from(json({target,version,layout,core,header,files:inputs,resources,entry:sha(entry),skill:sha(skill)}))
     const archive=zip(sorted(Object.fromEntries(Object.entries(bundle).map(([k,v])=>[prefix+k,v]))))
-    const file=target+'-'+version+'.zip'
+    const file=(portable?'image2product-portable':target)+'-'+version+'.zip'
     if(target==='qoder'&&archive.length>20000000)throw Error('QODER_SIZE')
     write(file,archive)
     if(target==='skillhub')for(const [name,data] of Object.entries(bundle))write('skillhub/image2product/'+name,data)
     if(target==='skillhub')checkTree(join(output,'skillhub/image2product'),Object.keys(bundle))
     result.packages.push({target,file,prefix,layout,header,sha256:sha(archive),bytes:archive.length,validation:'BUILT_ONLY',publication:'NOT_SUBMITTED'})
+    if(portable)continue
     const listing=target==='qoder'?`
 ## 上架信息
 
@@ -115,8 +118,8 @@ export function build(){
       '\n\n市场头像 · Listing icon · ['+avatar+']('+avatar+')'+
       '\n\n首次安装需允许脚本执行、联网下载依赖、写入私有缓存和使用本机回环端口。完整模式支持评审 PDF。\n\nAllow local execution, initial dependency download, private cache writes and a loopback port. Choose full for review PDF.\n\n本版统一图标与中英文口号，改进市场打包和完整性检查，保留草稿同步、选区消息及外观编辑。只供评审，不授权生产。\n\nThis update unifies the icon and taglines and improves packaging and integrity checks while retaining draft synchronization, scoped requests and appearance edits. Review only. No production authorization.\n'+listing)
   }
-  write('release-manifest.json',json(result))
-  write('SHA256SUMS',result.packages.map(p=>p.sha256+'  '+p.file+'\n').join(''))
+  write(portable?'portable-manifest.json':'release-manifest.json',json(result))
+  write(portable?'PORTABLE-SHA256SUMS':'SHA256SUMS',result.packages.map(p=>p.sha256+'  '+p.file+'\n').join(''))
   return structuredClone(result)
 }
 if(process.argv[1]&&fs.realpathSync(process.argv[1])===fileURLToPath(import.meta.url))console.log(json(build().packages))

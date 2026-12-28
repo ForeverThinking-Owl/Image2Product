@@ -31,6 +31,8 @@
     "check:manufacturing": "node tests/check-manufacturing-m1.mjs",
     "check:solids": "node tests/check-solids.mjs",
     "check:pdf": "node tests/check-pdf.mjs",
+    "build:portable": "node scripts/portable.mjs",
+    "check:portable": "node --test tests/portable.test.mjs tests/trigger.test.mjs integrations/tests/*.test.mjs",
     "build:markets": "node scripts/markets.mjs",
     "check:markets": "node tests/check-markets.mjs",
     "version:check": "node scripts/version.mjs",

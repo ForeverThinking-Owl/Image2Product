@@ -623,7 +623,7 @@ export async function deriveLivingProductState(runsRoot, projectId, args={}) {
     if(args.detail_level==='workspace'&&activeCandidate?.pending_proposal){
       activeCandidate.preview_current=await currentDelivery(head,activeCandidate,history[0]).catch(()=>false)
     }
-    return { candidate: activeCandidate, pendingLimits:meta.pending_limits?.review, history, state:{
+    return { binding:meta.workspace_binding, candidate: activeCandidate, pendingLimits:meta.pending_limits?.review, history, state:{
       ...core,workspace_messages:meta.workspace_messages??[],
       cmf_basis:activeCandidate?reviewTarget(head.doc.project_id,activeCandidate,intent):null,
       cmf_options:meta.cmf_options&&activeCandidate?(stableHash(meta.cmf_options.basis)===stableHash(reviewTarget(head.doc.project_id,activeCandidate,intent))?

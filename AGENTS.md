@@ -24,6 +24,10 @@ Before distribution, record the candidate identity, offline checks, frozen-case 
 
 Read the [execution checklist](README.md#execution-checklist), `package.json` and the [shared Skill](skills/image2product/SKILL.md) before modifying the project. Resolve integration defects with focused module verification. Keep the README, user-facing workspace and public website available in English and Simplified Chinese. Use English for code, comments, technical guidance and agent instructions. Keep localized input vocabulary in the workspace or website layer. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
 
+## Host compatibility and distribution
+
+Support any authorized agent through the capabilities it actually provides. Keep distribution targets, runtime transports and session permissions separate. Never gate core tools on a host name, package target, marketplace membership or a known client ID. Prefer a verified existing tool connection. Use a source checkout or portable Skill only when setup is needed. Keep format checks strict for each archive. Add an unknown-client regression alongside transport changes. Describe automatic dispatch only for a verified route and session, independently of basic tool availability.
+
 ## Responsibilities across hosts
 
 Build a plugin for the existing agent. Start with the tools, reasoning, vision and code execution the host actually has. Let it drive the conversation, compare design routes, inspect outputs and revise the design. Add a plugin capability when the work needs repeatable checks, persistent revision state or verified delivery. Keep the workspace focused on inspecting results and communicating changes back to the agent.

@@ -7,7 +7,8 @@ import {channels,icon,avatar} from './brand.mjs'
 import {entries,structure} from '../tests/market-zip.mjs'
 
 const systems={Windows:'win32',Linux:'linux',macOS:'darwin'}
-const targets=['workbuddy','skillhub','qoder']
+const targets=Object.keys(channels)
+const checks=targets.length*Object.keys(systems).length
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const read=(dir,file)=>fs.readFileSync(join(dir,file))
 const json=(dir,file)=>JSON.parse(read(dir,file))
@@ -118,8 +119,8 @@ export function summarize(root,{commit,run,attempt,success,browser,browserSums})
       }
     }catch(e){fail('复制候选包',e)}
   }
-  const rows=['## Image2Product · '+(errors.length?'未通过，停止输出':'包级验证 9/9'),
-    '',commit+' · run '+run+' · attempt '+attempt,'',
+  const rows=['## Image2Product · '+(errors.length?'未通过，停止输出':'分发包验证 '+checks+'/'+checks),
+    '','分发渠道与操作系统的组合仅用于验证包。宿主运行与主动接单需另行验收。','',commit+' · run '+run+' · attempt '+attempt,'',
     '|渠道|Windows|Ubuntu|macOS|宿主及版本|真实触发与建模|市场解析或审核|候选 ZIP 与 SHA-256|',
     '|---|---|---|---|---|---|---|---|']
   for(const t of targets){

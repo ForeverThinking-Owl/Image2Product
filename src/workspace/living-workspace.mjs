@@ -41,7 +41,7 @@ const MIME_BY_EXT = {
   '.f32': 'application/octet-stream'
 }
 
-export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commit, timeout = 1800000 } = {}) {
+export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commit, trigger, timeout = 1800000 } = {}) {
   const prefix = '/' + randomBytes(24).toString('hex') + '/'
   let timer = null
   const updates=changes(runsRoot)
@@ -171,6 +171,8 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         const refImages = state.user_intent?.media_attachments ?? []
         return send(200, {
           ok: true,
+          binding:trigger?.managed?.describe(body.project_id,snapshot.binding),
+          seen:trigger?.managed&&state.workspace_messages?.filter(m=>m.bound).map(m=>[m.request_id,trigger.managed.visible(m)]),
           state,stamp,formats,blocked:snapshot.blocked,subscription:updates.token(body.project_id),
           mesh_key:compiled?createHash('sha256').update(JSON.stringify(compiled.inputs)).digest('hex'):null,
           pending_limits:review,
@@ -235,7 +237,9 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           bounds_mm:target.row.observed.dimensions_mm,cmf_by_part:frozen.cmf,features_by_part:extractAllFeaturesByPart(frozen,null,null,true) })
       }
 
+      if(name==='binding'&&trigger?.managed)return send(200,await trigger.managed.control(body))
       if (name === 'chat') {
+        let ref,delivery
         const message = String(body.message ?? '').trim()
         if (!message || message.length > 8000) throw new Error('INVALID_MESSAGE')
         const request_id = body.request_id ?? randomUUID()
@@ -248,6 +252,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           if(existing){
             if(existing.message!==message||!isDeepStrictEqual(existing.selection_context,ctx))
               throw Error('REQUEST_ID_CONFLICT')
+            delivery=existing.delivery
             return
           }
           if ((ctx.revision!=null && ctx.revision!==head.doc.revision) ||
@@ -275,11 +280,15 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
             }
           } else if(ctx.part_id!=null || ctx.feature_id!=null)throw Error('STALE_SELECTION')
           if(ctx.scope==='product'&&(ctx.part_id||ctx.part_ids||ctx.feature_id))throw Error('STALE_SELECTION')
-          const purpose=ctx.part_id||ctx.part_ids?'TARGETED':'CONSULTATION'
+          if(ctx.intent!=null&&!['consultation','edit'].includes(ctx.intent))throw Error('INVALID_INTENT')
+          const purpose=ctx.intent!=='consultation'&&(ctx.part_id||ctx.part_ids)?'TARGETED':'CONSULTATION'
           const item = { request_id, message, purpose, status:'SAVED', selection_context: ctx, created_at: new Date().toISOString() }
+          ref=trigger?.stage(meta,body.project_id,item)
+          delivery=item.delivery
           await saveMeta(head, { ...meta, workspace_messages: [...(meta.workspace_messages ?? []), item] })
         })
-        return send(200, { ok: true, request_id, selection_context:body.selection_context })
+        if(ref&&!trigger.managed?.defer)void trigger.enqueue(ref)
+        return send(200, { ok: true, request_id, delivery, selection_context:body.selection_context })
       }
 
       if (name === 'select-candidate') {

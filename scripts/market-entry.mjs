@@ -40,7 +40,9 @@ function skillBytes(bytes,header){
   assert(!fields.size,'SKILL_METADATA_MISSING')
   return Buffer.from('---\n'+header+source.slice(end))
 }
-export const markets={
+// Closed archive schemas protect unpacking. No host identity participates in selection.
+export const packageProfiles={
+  portable:{prefix:'image2product/',layout:'flat-v1',fields:''},
   workbuddy:{prefix:'image2product/',layout:'flat-v1',fields:'display_name display_name_en description_zh description_en author'},
   skillhub:{prefix:'',layout:'flat-v1',fields:'slug displayName summary tags license homepage'},
   qoder:{prefix:'image2product/',layout:'tree-v1',fields:''}
@@ -52,8 +54,8 @@ export function safeName(name){
 }
 export const isBinary=name=>/\.(f32|png)$/.test(name)
 export function plan(target,names){
-  assert(Object.hasOwn(markets,target),'INVALID_TARGET')
-  const flat=markets[target].layout==='flat-v1',seen=new Set(),paths={}
+  assert(Object.hasOwn(packageProfiles,target),'INVALID_TARGET')
+  const flat=packageProfiles[target].layout==='flat-v1',seen=new Set(),paths={}
   for(const name of names){
     safeName(name)
     const source=/^(LICENSE|THIRD-PARTY\.txt|package(-lock)?\.json|src\/(cli\.mjs|(agent|engineering|design|delivery|workspace)\/[\w./-]+\.(mjs|html|js|f32|json)))$/.test(name)
@@ -134,7 +136,7 @@ function verify(base,files){
 function unpack(base,m){
   const {target,layout,version,files,header,resources}=m
   const keys=Object.keys(files),paths=plan(target,keys)
-  const spec=markets[target]
+  const spec=packageProfiles[target]
   assert(layout===spec.layout&&JSON.stringify(Object.keys(resources).sort())===JSON.stringify([...keys].sort()),'INVALID_LAYOUT')
   const fields=header.split('\n').map(line=>line.split(': ')[0]).join(' ')
   assert(fields===('name description version '+spec.fields).trim()&&header.startsWith('name: image2product\n')&&
@@ -168,13 +170,14 @@ async function main([action,mode,consent]){
   const baseDir=fs.realpathSync.native(root)
   const manifest=JSON.parse(resource(baseDir,'scripts/manifest.json'))
   const {version,core,files,target}=manifest
-  assert(Object.hasOwn(markets,target)&&hash(JSON.stringify(files))===core,'INVALID_MANIFEST')
+  assert(Object.hasOwn(packageProfiles,target)&&hash(JSON.stringify(files))===core,'INVALID_MANIFEST')
   const restored=unpack(baseDir,manifest)
   const pkg=JSON.parse(restored['package.json'])
   const lock=JSON.parse(restored['package-lock.json'])
   assert(version===lock.version&&version===lock.packages[''].version&&restored.LICENSE&&restored['THIRD-PARTY.txt'],'INVALID_PACKAGE')
   assert(version===pkg.version&&pkg.name==='image2product-agent','PACKAGE_IDENTITY_MISMATCH')
   const info={version,target,core}
+  if(action==='mcp-config')return console.log(JSON.stringify({command:process.execPath,args:[fileURLToPath(import.meta.url),'mcp']}))
   if(action==='version')return console.log(JSON.stringify(info))
   const base=process.env.I2P_MARKET_CACHE||join(homedir(),'.image2product','runtime-cache')
   assert(isAbsolute(base),'ABSOLUTE_PRIVATE_CACHE_REQUIRED')
@@ -256,7 +259,7 @@ async function main([action,mode,consent]){
     error.recovery=kind==='full'?'Repair full with permission or explicitly set I2P_RUNTIME_MODE=core to verify a separate core (no PDF).':'Repair core with permission.'
     throw error
   }
-  if(!dir&&action==='diagnose'&&!mode)return console.log(JSON.stringify({...info,source:'market',node:process.version,mode:kind,cache:'missing',formats:[],permissions:{entry_read:true,install:'REQUIRES_PERMISSION',loopback:'NOT_TESTED'},skill:true,installed:false,occt:false,setup:'install core|full --allow-install'}))
+  if(!dir&&action==='diagnose'&&!mode)return console.log(JSON.stringify({...info,source:target==='portable'?'portable':'market',node:process.version,mode:kind,cache:'missing',formats:[],permissions:{entry_read:true,install:'REQUIRES_PERMISSION',loopback:'NOT_TESTED'},skill:true,installed:false,occt:false,setup:'install core|full --allow-install'}))
   assert(dir,'INSTALL_REQUIRED_WITH_PERMISSION')
   const {runCli}=await import(pathToFileURL(join(dir,'src/cli.mjs')))
   await runCli(process.argv.slice(2),{...info,mode:kind,entry:fileURLToPath(import.meta.url),skill:true})

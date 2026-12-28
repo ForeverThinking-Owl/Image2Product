@@ -36,10 +36,12 @@ export async function runCli([action,name,data],market){
   const {version}=pkg
   if(['version','--version','-v'].includes(action)) return print({version})
   if(Number(process.versions.node.split('.')[0])<24) throw Error('NODE_24_REQUIRED')
+  // Print a launch descriptor for any stdio client without mutating its configuration.
+  if(action==='mcp-config')return print({command:process.execPath,args:[market?.entry??fileURLToPath(import.meta.url),'mcp']})
   if(action==='link-skill'||action==='unlink-skill') return print(await linkSkill(name,action==='unlink-skill'))
   if(action==='diagnose'){
     const result={version,node:process.version,entry:fileURLToPath(import.meta.url),
-      source:market?'market':'source',mode:!occt?'missing':formats.includes('pdf')?'full':'core',
+      source:market?.target==='portable'?'portable':market?'market':'source',mode:!occt?'missing':formats.includes('pdf')?'full':'core',
       formats,cache:market?'verified':'not_applicable',
       permissions:{entry_read:true,temporary_write:await access(tmpdir(),constants.W_OK).then(()=>true,()=>false),loopback:'NOT_TESTED',project_write:'NOT_TESTED'},
       skill:await read('skills/image2product/SKILL.md').then(s=>s.includes('name: image2product'),()=>false),
@@ -89,7 +91,7 @@ export async function runCli([action,name,data],market){
   const {createSession,buildMcpToolDefinitions}=await import('./agent/session.mjs')
   if(action==='mcp') return (await import('./agent/mcp.mjs')).serveAiNativeMcp()
   if(action==='tools') return print(buildMcpToolDefinitions())
-  if(action!=='call'||!name) throw Error('Expected version | diagnose | tools | call TOOL [JSON] | mcp | link-skill DIR | unlink-skill DIR')
+  if(action!=='call'||!name) throw Error('Expected version | diagnose | tools | call TOOL [JSON] | mcp | mcp-config | link-skill DIR | unlink-skill DIR')
   let json=data ?? ''
   if(data===undefined && !process.stdin.isTTY){
     process.stdin.setEncoding('utf8')

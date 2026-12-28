@@ -1,5 +1,4 @@
-// JSON-RPC 2.0 stdio MCP Server exposing Image2Product Phase 1 + Phase 2 AI-Native tools
-// for Gemini / Antigravity, Codex, Claude Code, WorkBuddy, Qwen, and any MCP-compatible host.
+// JSON-RPC 2.0 stdio MCP. Negotiate protocol support independently of client identity.
 import { createInterface } from 'node:readline'
 import {readFile} from 'node:fs/promises'
 import {createSession,pluginVersion,pluginDescription,hostResult} from './session.mjs'

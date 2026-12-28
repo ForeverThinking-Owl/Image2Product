@@ -265,3 +265,23 @@ test('satisfied requests cannot borrow a draft approval',async t=>{
   await assert.rejects(receipt('AWAITING_CONFIRMATION',{decision_id,preview_sha256}),/PREVIEW_REQUIRED/)
   assert.equal((await receipt('DONE')).item.outcome,'SATISFIED')
 })
+
+test('an ambiguous old hole array requires review without hiding newer inbox entries',async t=>{
+  const {s,receipt,args,post,env}=await fixture(t)
+  const {project_id,candidate_id}=args
+  await receipt('RECEIVED')
+  const id=randomUUID()
+  assert.ok((await post('chat',{request_id:id,message:'Later question',selection_context:{
+    scope:'product',intent:'consultation',revision:0,revision_sha256:'',candidate_id,
+    draft_seq:args.expected_draft_seq,draft_digest:args.expected_draft_digest}})).ok)
+  const {base}=await readHead(env.I2P_RUNS_ROOT,project_id)
+  const file=join(base,'ai-native','candidates',candidate_id+'.json')
+  const {readFile}=await import('node:fs/promises')
+  const historical=JSON.parse(await readFile(file,'utf8'))
+  historical.parameters.parts_spec[0].hole_arrays=[{depth_mm:4}]
+  await writeFile(file,JSON.stringify(historical))
+  const {items}=await s.call('get_product_state',{project_id,detail_level:'inbox'})
+  assert.equal(items[0].next_action,'REVIEW_REQUEST_EVIDENCE_MANUALLY')
+  assert.equal(items[1].request_id,id)
+  assert.equal(items[1].status,'SAVED')
+})

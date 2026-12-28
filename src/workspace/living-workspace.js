@@ -250,8 +250,18 @@ async function sync(c){
       return
     }
     if(protectedView()){
-      if(c.applied&&(await read('stamp')).stamp===c.applied&&!c.errors)return
+      if(c.applied&&!c.errors){
+        const {stamp}=await read('stamp')
+        if(stamp===c.applied||trialReset&&stamp===c.inboxStamp)return
+      }
       if(!current())return
+      if(trialReset&&livingState&&!composing&&!dialog.open){
+        const inbox=await read('state')
+        if(!current()||!trialReset||!livingState||inbox.blocked)return
+        acceptMessages(inbox)
+        livingState.workspace_messages=inbox.state.workspace_messages
+        c.inboxStamp=inbox.stamp
+      }
       $('rev').textContent=tr('有更新 · 请先完成当前操作','Update pending · Finish this action')
       return
     }
@@ -310,13 +320,74 @@ document.addEventListener('visibilitychange',resumeSync)
 let suspendedKey
 window.addEventListener('pagehide',()=>{suspendedKey=channel?.key;disconnect()})
 window.addEventListener('pageshow',e=>{if(e.persisted&&suspendedKey){subscribe(suspendedKey);queueSync()}})
+let bindingView,askSelected=false
+const seen=new Map()
+function acceptMessages(res){
+  const old=livingState
+  if(JSON.stringify(bindingView)!==JSON.stringify(res.binding))hideMenu()
+  bindingView=res.binding
+  if(old?.workspace_messages?.length){
+    const pending=new Set(old.workspace_messages.filter(r=>!r.answer_text).map(r=>r.request_id))
+    const answered=res.state?.workspace_messages?.findLast(r=>r.answer_text&&pending.has(r.request_id))
+    if(answered)showTip(tr('收到答复，点标题查看 · ','Answer received. Open the title menu · ')+answered.answer_text.slice(0,100),8000)
+  }
+  if(!['ACTIVE','PAUSED'].includes(bindingView?.status))return
+  const project_id=currentProjectId,token=bindingView.token
+  for(const [request_id,stamp] of res.seen??[]){
+    if(seen.get(request_id)===stamp)continue
+    seen.set(request_id,stamp)
+    requestAnimationFrame(()=>{
+      if(currentProjectId!==project_id||bindingView?.token!==token||seen.get(request_id)!==stamp){
+        if(seen.get(request_id)===stamp)seen.delete(request_id)
+        return
+      }
+      apiPost('binding',{project_id,token,action:'seen',request_id,stamp}).catch(()=>seen.delete(request_id))
+    })
+  }
+}
+function bindingMenu(m,pid){
+  const b=bindingView
+  if(!b||viewed?.readOnly)return
+  const mode={session:tr('当前会话','Current session'),task:tr('专用任务','Dedicated task'),
+    schedule:tr('定时巡检','Scheduled check'),embedded:tr('嵌入式点击','Embedded click')}[b.mode]
+  const status={ACTIVE:tr('已绑定','Connected'),UNBOUND:tr('未绑定','Unbound'),
+    PAUSED:tr('已暂停','Paused'),OTHER:tr('由其他连接管理','Managed elsewhere')}[b.status]
+  const title=mode+' · '+status+(b.online?'':tr(' · 离线',' · Offline'))
+  const info=[title,b.destination,b.edit?tr('可咨询及修改选区草稿','Questions and selected draft edits'):tr('仅咨询','Questions only'),
+    b.cost,b.intervalMs&&tr('在线时每隔 ','While online, every ')+b.intervalMs/1000+' s',b.cwd,
+    tr('仅处理绑定后的新请求。解绑不会撤销已写入的修改。','New requests only. Disconnecting leaves saved edits intact.')].filter(Boolean).join('\n')
+  const action=(key,text,id)=>[text,async()=>{
+    dismiss()
+    if(pid!==currentProjectId||b.token!==bindingView?.token)return
+    try{await apiPost('binding',{project_id:pid,token:b.token,action:key,request_id:id});queueSync()}
+    catch(e){showTip(e.message,6000)}
+  }]
+  makeMenuItem(m,title,()=>{
+    const list=[[tr('关闭','Close'),dismiss]]
+    if(b.canBind&&b.online)list.push(action('bind',tr('授权并绑定','Authorize and connect')))
+    if(b.status==='ACTIVE')list.push(action('pause',tr('暂停','Pause')))
+    if(b.status==='PAUSED'&&b.online)list.push(action('resume',tr('恢复','Resume')))
+    if(b.canRelease||['ACTIVE','PAUSED'].includes(b.status))list.push(action('unbind',tr('解绑','Disconnect')))
+    display(title,info,list)
+  })
+  for(const row of livingState?.workspace_messages??[]){
+    if(!row.bound||!['SAVED','PROCESSING','RECEIVED'].includes(row.status))continue
+    makeMenuItem(m,tr('核对或取消 · ','Check or cancel · ')+row.request_id.slice(0,8),()=>
+      display(requestStatus(row),row.message,[[tr('关闭','Close'),dismiss],
+        action('reconcile',tr('核对写入','Check write'),row.request_id),action('cancel',tr('取消未写入请求','Cancel unapplied request'),row.request_id)]))
+  }
+}
 function acceptSnapshot(res){
   const old=livingState
+  acceptMessages(res)
   $('rev').removeAttribute('title')
   livingState=res.state;activeCandidateFull=res.active_candidate_full
   revisionHistory=res.history||[];referenceImages=res.reference_images||[]
   allMaterials=res.materials||[];availableFormats=res.formats??[]
-  if(res.blocked||old?.state_digest!==livingState.state_digest||JSON.stringify(old?.workspace_messages)!==JSON.stringify(livingState.workspace_messages))hideMenu()
+  // A late platform ACK cannot change a completed action or dismiss an open menu.
+  const menuRows=state=>JSON.stringify(state?.workspace_messages?.map(row=>
+    ['DONE','FAILED'].includes(row.status)?{...row,delivery:undefined}:row))
+  if(res.blocked||old?.state_digest!==livingState.state_digest||menuRows(old)!==menuRows(livingState))hideMenu()
 }
 async function refreshAppearance(source,result,snapshot){
   const res=snapshot??await apiPost('state',{project_id:currentProjectId})
@@ -417,7 +488,7 @@ function updateSelectionChip() {
   const part = renderer.partList[renderer.selectedIndex]
   if (!part) { chip.hidden = true; return }
   chip.hidden = false
-  label(selectedFeatureCtx?.feature_id ? `${part.id}::${selectedFeatureCtx.feature_id}` : part.id)
+  label((askSelected?tr('只读 · ','Ask · '):'')+(scopeIds.length>1?scopeIds.length+tr(' 个零件',' parts'):selectedFeatureCtx?.feature_id ? `${part.id}::${selectedFeatureCtx.feature_id}` : part.id))
 }
 
 function animateView(key) {
@@ -506,6 +577,7 @@ function appearancePanel(box,selected,palette){
   }
   const field=(parent,text,type,value)=>{
     const el=add(add(parent,'label',text),'input')
+    el.dataset.focus=JSON.stringify([selected.id,type,text])
     el.type=type;el.value=value;return el
   }
   const group=options.filter(p=>base.role&&base.role!=='PART'&&p.cmf.role===base.role)
@@ -522,7 +594,7 @@ function appearancePanel(box,selected,palette){
   const describe=()=>{
     scopeIds=[...targets]
     renderer.setScope(scopeIds)
-    $('selChip').textContent=targets.size>1?targets.size+tr(' 个零件',' parts'):selectedFeatureCtx?.feature_id?selected.id+'::'+selectedFeatureCtx.feature_id:selected.id
+    $('selChip').textContent=targets.size>1?(askSelected?tr('只读 · ','Ask · '):'')+targets.size+tr(' 个零件',' parts'):selectedFeatureCtx?.feature_id?selected.id+'::'+selectedFeatureCtx.feature_id:selected.id
     if(targets.size===1)updateSelectionChip()
     else{
       $('selChip').title=scopeIds.join(', ')
@@ -662,7 +734,7 @@ function appearancePanel(box,selected,palette){
   return panel
 }
 function renderMaterialSwatches(preserve=true) {
-  const priorFocus=preserve&&q('.mat').dataset.context===bufferKey()&&q('.mat').contains(document.activeElement)?all('.mat input').indexOf(document.activeElement):-1
+  const priorFocus=preserve&&q('.mat').dataset.context===bufferKey()&&q('.mat').contains(document.activeElement)?document.activeElement.dataset.focus:null
   if(!preserve||renderer?.selectedIndex<0)scopeIds=[]
   trialReset?.()
   const box = q('.mat')
@@ -680,7 +752,7 @@ function renderMaterialSwatches(preserve=true) {
   if(!selected)scopeIds=[]
   const panel=appearancePanel(box,selected,palette)
   box.append(panel)
-  if(priorFocus>=0)all('.mat input')[priorFocus]?.focus({preventScroll:true})
+  if(priorFocus)all('.mat input').find(el=>el.dataset.focus===priorFocus)?.focus({preventScroll:true})
   const editable=selected&&activeCandidateFull
   if(!editable)return
   palette.slice(0,5).forEach(mat=>{
@@ -786,7 +858,7 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
     disconnect()
     loadingController=new AbortController()
   }
-  if(currentProjectId!==projectId)selectionLost=!!$('cmd').value
+  if(currentProjectId!==projectId){selectionLost=!!$('cmd').value;askSelected=false;bindingView=null;seen.clear()}
   else if(!background&&!retain&&$('cmd').value&&renderer?.selectedIndex>=0)selectionLost=true
   const epoch = ++loadingEpoch
   // Never carry a hit or an array index across meshes, even when their IDs match.
@@ -843,10 +915,14 @@ async function loadProject(projectId, { revisionSha = null, previewCandidateId =
                       : { revision_sha256: pin })
     })
     if (!mesh||epoch !== loadingEpoch||signal.aborted) return
-    if(background){
+    if(!revisionSha&&!previewCandidateId){
       const latest=await apiPost('stamp',{project_id:projectId},AbortSignal.any([signal,AbortSignal.timeout(4000)]))
       if(epoch!==loadingEpoch||signal.aborted)return
-      if(latest.stamp!==stRes.stamp){dirty=true;return}
+      if(latest.stamp!==stRes.stamp){
+        if(background){dirty=true;return}
+        if(attempt<3)return loadProject(projectId,{revisionSha,previewCandidateId,liveDraft,retain,attempt:attempt+1})
+        throw Error('STATE_CHANGED')
+      }
     }
     const sameDraft = mesh.candidate_id === candidate?.candidate_id &&
       mesh.draft_seq === stRes.draft_seq && mesh.draft_digest === stRes.draft_digest
@@ -962,10 +1038,10 @@ function showPanel(kind) {
   const caret=focusKey&&[focus.selectionStart,focus.selectionEnd,focus.selectionDirection]
   const refHash=$('inner')?.querySelector('select')?.selectedOptions[0]?.value
   const scroll=$('inner')?.scrollTop??0
+  if(currentPanel!==kind)hideMenu()
   currentPanel = kind
   const panel = $('panel')
   panel.hidden = false
-  hideMenu()
   all('.tools button:not(#dimsToggle)').forEach(b => b.classList.toggle('on', b.id === kind))
   if (renderer) renderer.setPanelOpen(true)
 
@@ -1126,7 +1202,14 @@ function showPanel(kind) {
     }
     const listEl = $('list')
     parts.forEach((p, idx) => {
-      const b = makeMenuItem(listEl, p.id, () => selectPart(idx,true), null, scopeIds.length>1?scopeIds.includes(p.id):idx === renderer.selectedIndex)
+      const b = makeMenuItem(listEl, p.id, () => {
+        if(!b.isConnected||b.dataset.context!==bufferKey())return
+        const current=renderer.partList.findIndex(part=>part.id===p.id)
+        if(current>=0)selectPart(current,true)
+      }, null, scopeIds.length>1?scopeIds.includes(p.id):idx === renderer.selectedIndex)
+      b.dataset.context=bufferKey()
+      b.dataset.partId=p.id
+      if(focus?.dataset.context===bufferKey()&&focus.dataset.partId===p.id)b.focus({preventScroll:true})
       const sz = document.createElement('small')
       sz.textContent = p.size.join('×')
       b.append(sz)
@@ -1240,13 +1323,18 @@ $('title').onclick = () => openMenu($('title'), m => {
   for(const item of (livingState?.workspace_messages??[]).toReversed()){
     const text=tr('请继续处理项目 '+pid+' 中的工作区请求 '+item.request_id+'，先核对目标，再展示结果，等待我决定。',
       'Continue workspace request '+item.request_id+' in project '+pid+'. Check the target, show the result and wait for my decision.')
-    const closed=['DONE','FAILED'].includes(item.status)
-    makeMenuItem(m,requestStatus(item)+(closed?'':tr(' · 复制续接提示',' · Copy prompt')),async()=>{
+    const closed=item.bound||item.paired||['DONE','FAILED'].includes(item.status)||!!(item.delivery&&item.delivery!=='BLOCKED')
+    makeMenuItem(m,requestStatus(item)+(item.answer_text?tr(' · 查看答复',' · View reply'):closed?'':tr(' · 复制续接提示',' · Copy prompt')),async()=>{
+      if(item.answer_text)return display(tr('宿主答复','Host reply'),[item.answer_text,...(item.clarification_options??[])].join('\n'),[[tr('关闭','Close'),dismiss]])
       if(closed)return showTip(requestStatus(item),7000)
       try{await navigator.clipboard.writeText(text);showTip(tr('已复制，请粘贴到原宿主会话','Copied. Paste in the original host session.'))}
       catch{display(tr('手动复制','Copy manually'),text,[['关闭',dismiss]])}
     })
   }
+  bindingMenu(m,pid)
+  if(renderer?.selectedIndex>=0&&!viewed?.readOnly)makeMenuItem(m,askSelected?tr('切换到选区修改','Switch to edit selection'):tr('切换到选区咨询 · 只读','Switch to ask about selection · Read only'),()=>{
+    askSelected=!askSelected;updateSelectionChip()
+  })
   if(pendingReview&&!viewed?.readOnly)makeMenuItem(m,tr('处理尺寸上限','Review limits'),()=>reviewLimits({pending_limits:pendingReview},true))
   makeMenuItem(m,tr('重新同步','Retry sync'),()=>{
     if(wakeLoad)return resumeSync()
@@ -1529,6 +1617,16 @@ function selectionVersion() {
 let inputGeneration=0
 $('cmd').addEventListener('input',()=>inputGeneration++)
 const retries=new Map()
+function deliveryText(state){
+  switch(state){
+    case 'RESERVED': case 'SENDING': return tr('已保存，正在联系执行端。若长时间未接单请先核对','Saved. Contacting agent. Check status before retrying.')
+    case 'SUBMITTED': return tr('已提交，等待宿主回执','Submitted. Waiting for host acknowledgement.')
+    case 'ACCEPTED': return tr('宿主已接收，等待接单','Host acknowledged. Waiting for claim.')
+    case 'REVOKED': return tr('连接已解绑','Connection revoked')
+    case 'BLOCKED': return tr('未能投递，请核对连接与目标','Delivery blocked. Check the connection and target.')
+    case 'UNKNOWN': return tr('投递结果待核对，请勿重复提交','Delivery uncertain. Check before resubmitting.')
+  }
+}
 function requestStatus(item){
   const id=item.request_id
   const op=activeCandidateFull?.edit_log?.find(e=>e.request_id===id)
@@ -1537,6 +1635,8 @@ function requestStatus(item){
   const status={RECEIVED:tr('已接收','Received'),PROCESSING:tr('处理中','Processing'),DONE:tr('已处理','Done'),FAILED:tr('处理失败','Failed'),AWAITING_CONFIRMATION:tr('待确认','Pending confirmation')}
   const proof=activeCandidateFull?.request_results?.[id]
   const msg=item.next_action==='REVIEW_REQUEST_EVIDENCE_MANUALLY'?tr('请求凭据需人工核对','Review request evidence manually'):
+    item.outcome==='CANCELLED'?tr('已取消','Cancelled'):
+    item.status==='PROCESSING'&&item.progress_text?status.PROCESSING+' · '+item.progress_text:
     item.decision_status==='REJECTED'?tr('用户已拒绝 · 草稿已写入','User rejected · Draft written'):
     item.decision_status==='ANSWERED'&&item.revision_sha256?tr('已确认保存 R','Confirmed R')+item.revision:
     item.decision_status==='SUPERSEDED'?tr('预览已失效 · 需重新核对','Preview superseded · Review again'):
@@ -1546,7 +1646,7 @@ function requestStatus(item){
     (item.outcome??proof?.outcome)==='SATISFIED'?tr('已满足 · 无改动','Already satisfied · No change'):
     op||proof?tr('已写草稿','Draft written')+' '+(op?.op_id??proof.op_id):
     item.status==='DONE'?status.DONE:stale?tr('草稿已变化，请重新核对选区','Draft changed. Check selection'):
-    status[item.status]??tr('已保存到本机，等待宿主读取','Saved locally. Waiting for host')
+    status[item.status]??deliveryText(item.delivery)??tr('已保存到本机，等待宿主读取','Saved locally. Waiting for host')
   return msg+' · '+id.slice(0,8)+' · '+(c?.part_ids?.join(', ')??c?.part_id??tr('整件','Whole design'))
 }
 // Save an annotated request for the host agent.
@@ -1560,7 +1660,7 @@ $('cmdForm').onsubmit = async e => {
   const hit = selectedFeatureCtx
   if(hit&&hit.exploded!==undefined&&Boolean(hit.exploded)!==Boolean(renderer.explode))return showTip(tr('拆解状态已变，请重选','Exploded view changed. Select again.'))
   const ctx = {...selectionVersion(),project_id:currentProjectId,scope:part?'part':'product'}
-  if(!part)ctx.intent='consultation'
+  if(!part||askSelected)ctx.intent='consultation'
   if (hit && (hit.part_id !== part?.id || !['PART_ONLY', 'RESOLVED'].includes(hit.status) ||
       Object.keys(selectionVersion()).some(k => hit[k] !== ctx[k]) ||
       (hit.status === 'RESOLVED' && (hit.feature_id !== hit.feature?.feature_id ||
@@ -1585,7 +1685,7 @@ $('cmdForm').onsubmit = async e => {
   sending=true;$('go').disabled=true
   const payload={project_id:currentProjectId,message:text,selection_context:ctx}
   const selectionKey=()=>JSON.stringify([viewIdentity(),renderer.partList[renderer.selectedIndex]?.id,
-    selectedFeatureCtx?.feature_id,scopeIds,selectionLost])
+    selectedFeatureCtx?.feature_id,scopeIds,selectionLost,askSelected])
   const atSend=selectionKey()
   const inputAtSend=inputGeneration
   let request_id=''
@@ -1605,7 +1705,7 @@ $('cmdForm').onsubmit = async e => {
       if(known){
         clear()
         queueSync()
-        if(known.message!==text||known.selection_context.candidate_id!==ctx.candidate_id||
+        if(known.message!==text||known.selection_context.intent!==ctx.intent||known.selection_context.candidate_id!==ctx.candidate_id||
           JSON.stringify(known.selection_context.part_ids??known.selection_context.part_id)!==JSON.stringify(ctx.part_ids??ctx.part_id)||
           known.selection_context.feature_id!==ctx.feature_id)
           return showTip(requestStatus(known)+tr(' · 如需另发，请再次发送',' · Send again for a new request'),7000)
@@ -1628,6 +1728,7 @@ $('cmdForm').onsubmit = async e => {
     if(inputAtSend===inputGeneration&&$('cmd').value.trim()===text)$('cmd').value=''
     queueSync()
     if(known)return showTip(requestStatus(known)+tr(' · 另发请重新输入',' · Re-enter to send a new request'),7000)
+    if(receipt.delivery)return showTip(deliveryText(receipt.delivery),7000)
     showTip(tr('已保存到本机，等待宿主读取。点标题复制续接提示 ','Saved locally. Waiting for host. Click title to copy prompt. ')+(receipt.selection_context?.part_ids?.join(', ')??receipt.selection_context?.part_id??tr('整件','Whole design'))+' · '+receipt.request_id,7000)
   } catch (err) {
     if(!retryable(err)&&err.name!=='SyntaxError'){
