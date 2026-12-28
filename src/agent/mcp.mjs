@@ -1,12 +1,12 @@
 // JSON-RPC 2.0 stdio MCP Server exposing Image2Product Phase 1 + Phase 2 AI-Native tools
 // for Gemini / Antigravity, Codex, Claude Code, WorkBuddy, Qwen, and any MCP-compatible host.
 import { createInterface } from 'node:readline'
-import {createSession,pluginVersion,hostResult} from './session.mjs'
+import {readFile} from 'node:fs/promises'
+import {createSession,pluginVersion,pluginDescription,hostResult} from './session.mjs'
 const SUPPORTED_PROTOCOLS = new Set(['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'])
 export async function serveAiNativeMcp({ input = process.stdin, output = process.stdout, env = process.env } = {}) {
   const session=await createSession({env})
   const toolDefs=session.list()
-  const version=pluginVersion
 
   const write = msg => output.write(JSON.stringify(msg) + '\n')
   const rl = createInterface({ input, crlfDelay: Infinity })
@@ -32,13 +32,20 @@ export async function serveAiNativeMcp({ input = process.stdin, output = process
     try {
       if (method === 'initialize') {
         const proto = SUPPORTED_PROTOCOLS.has(params.protocolVersion) ? params.protocolVersion : '2025-06-18'
+        const serverInfo = { name: 'image2product-ai-native', version: pluginVersion }
+        if (proto >= '2025-06-18') serverInfo.title = 'Image2Product'
+        if (proto >= '2025-11-25') {
+          const png = await readFile(new URL('../workspace/assets/image2product.png', import.meta.url))
+          serverInfo.description = pluginDescription
+          serverInfo.icons = [{ src: 'data:image/png;base64,' + png.toString('base64'), mimeType: 'image/png', sizes: ['512x512'] }]
+        }
         write({
           jsonrpc: '2.0',
           id,
           result: {
             protocolVersion: proto,
             capabilities: { tools: {} },
-            serverInfo: { name: 'image2product-ai-native', version }
+            serverInfo
           }
         })
       } else if (method === 'ping') {

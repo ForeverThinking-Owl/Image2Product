@@ -1,6 +1,6 @@
 // Native DSH adapter to the same local-first tools as MCP and Pi.
 import {readFileSync} from 'node:fs'
-import {createSession,buildMcpToolDefinitions} from '../session.mjs'
+import {createSession,buildMcpToolDefinitions,pluginDescription} from '../session.mjs'
 export const name='image2product'
 export const inject=['tools']
 export const Config={'~standard':{version:1,vendor:'dsh-image2product',validate(value){
@@ -49,7 +49,7 @@ export function apply(ctx,config={}){
     try {
       skills.register({
         name: 'image2product',
-        description: 'Industrial design plugin for reviewed image interpretation, deterministic engineering, iterative revisions and Web/print/engineering deliverables.',
+        description: pluginDescription,
         whenToUse: 'The user provides a photo of a physical object and asks to model, replicate, print or draw it; or mentions Image2Product, image-to-3D, modeling, engineering or manufacturing.',
         source: 'custom',
         invocation: { modelInvocable: true, userInvocable: true },

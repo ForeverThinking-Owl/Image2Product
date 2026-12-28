@@ -11,14 +11,15 @@ import {createRequire} from 'node:module'
 import {pathToFileURL} from 'node:url'
 import {entries,structure} from './market-zip.mjs'
 import {zip} from '../src/delivery/machine.mjs'
-import {safeName,plan,checkTree,decode,numbers} from '../scripts/market-entry.mjs'
+import {channels,slogan,icon,avatar} from '../scripts/brand.mjs'
+import {safeName,plan,checkTree,decode,numbers,isBinary} from '../scripts/market-entry.mjs'
 const hash=b=>createHash('sha256').update(b).digest('hex')
 const report=[]
 const hook=new URL('./market-faults.mjs',import.meta.url).href
 function writeSelfTest(r){
   const passed=r.status==='PASS'
   const lines=[
-    '# Image2Product · '+r.target+' 技能自测报告（待补客户端证据）',
+    '# Image2Product · '+channels[r.target]+' 技能自测报告（待补客户端证据）',
     '## 1. 基本信息',
     '技能 image2product · '+r.version+' · '+r.tested_at+' · ZIP SHA-256 '+r.sha256,
     '## 2. 环境与前置条件',
@@ -41,13 +42,12 @@ function writeSelfTest(r){
   ]
   fs.writeFileSync(join(output,r.target+'-self-test.md'),lines.join('\n\n')+'\n')
 }
-const zh='从一句话、一张图开始，创造你的产品。',en='From words or images to your own product.'
+const {zh,en}=slogan
 function copyCheck(file,head){
   const text=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n')
   for(const phrase of [zh,en])assert.equal(text.split(phrase).length,2,file)
   assert(text.startsWith(head),file)
 }
-copyCheck('README.md','<h1 align="center">Image2Product</h1>\n\n<p align="center">\n  <strong>'+zh+'</strong><br>\n  <em>'+en+'</em>')
 const timeout=720000 // Lock, npm version, ci and child diagnostics have separate deadlines.
 for(const invalid of ['../x','a/./b','/b','a//b','a\\b','C:/x','a:b','a\x01b','NUL.txt','a.'])assert.throws(()=>safeName(invalid))
 for(const pair of [['x','X'],['a/b','a--b']])assert.throws(()=>plan('workbuddy',pair.map(p=>'src/design/'+p+'.js')),/DUPLICATE/)
@@ -99,6 +99,9 @@ function extract(pkg,dir){
 }
 const manifest=build()
 assert.deepEqual(build(),manifest)
+const logo=fs.readFileSync(icon)
+assert.deepEqual(fs.readFileSync(join(output,avatar)),logo)
+assert.equal(fs.readFileSync(join(output,'qoder-icon.svg'),'utf8'),fs.readFileSync('docs/assets/image2product.svg','utf8').replaceAll('\r\n','\n'))
 for(const pkg of manifest.packages){
   const run=fs.mkdtempSync(join(tmpdir(),'i2p test 独立-'+pkg.target+'-'))
   const env={...process.env,I2P_HOME:join(run,'home'),I2P_MARKET_CACHE:join(run,'cache'),I2P_RUNS_ROOT:join(run,'designs'),
@@ -116,9 +119,14 @@ for(const pkg of manifest.packages){
     const dir=join(run,pkg.target)
     const {root,entry,m}=extract(pkg,dir)
     const listing=join(output,pkg.target+'.md')
-    copyCheck(listing,'# Image2Product '+manifest.version+' · '+pkg.target+'\n\n**'+zh+'**\n\n*'+en+'*')
-    if(pkg.target==='workbuddy')assert(m.header.includes('\ndescription_zh: '+zh)&&m.header.includes('\ndescription_en: '+en))
-    if(pkg.target==='skillhub')assert(m.header.includes('\nsummary: '+zh))
+    copyCheck(listing,'# Image2Product '+manifest.version+' · '+channels[pkg.target]+'\n\n**'+zh+'**\n\n*'+en+'*')
+    assert(fs.readFileSync(listing,'utf8').includes(']('+avatar+')'))
+    assert.equal(m.files[icon],hash(logo))
+    if(pkg.target==='workbuddy'){
+      assert.match(m.header,/^display_name: Image2Product\ndisplay_name_en: Image2Product$/m)
+      assert(m.header.includes('\ndescription_zh: '+zh)&&m.header.includes('\ndescription_en: '+en))
+    }
+    if(pkg.target==='skillhub')assert(m.header.includes('\ndisplayName: Image2Product\nsummary: '+zh))
     if(pkg.target==='qoder')assert(!m.header.includes(zh)&&!m.header.includes(en))
     result.archive={layout:m.layout,resources:Object.keys(m.files).length,crc:true,slogan:true}
     const mapped=name=>join(root,m.resources[name].path)
@@ -135,6 +143,7 @@ for(const pkg of manifest.packages){
     }
     const skill=join(dir,pkg.prefix,'SKILL.md'),original=fs.readFileSync(skill,'utf8')
     assert(original.startsWith('---\n'+pkg.header+'\n---\n'))
+    assert(original.includes('# Image2Product\n\n**'+zh+'**\n\n*'+en+'*'))
     assert(!original.includes('../../README.md')&&!original.includes('node src/cli.mjs'))
     if(pkg.target==='skillhub')assert.match(original,/^slug: image2product$/m)
     assert.equal(cli(['version']).core,manifest.core)
@@ -170,7 +179,7 @@ for(const pkg of manifest.packages){
     fs.writeFileSync(extra,'fixture')
     assert.match(cli(['version'],{},1).error,/UNEXPECTED_RESOURCE/)
     fs.unlinkSync(extra)
-    for(const path of [mapped('LICENSE'),mapped('THIRD-PARTY.txt'),entry]){
+    for(const path of [mapped('LICENSE'),mapped('THIRD-PARTY.txt'),mapped(icon),entry]){
       const original=fs.readFileSync(path)
       replace(path,Buffer.concat([original,Buffer.from('\n// changed')]))
       assert.match(cli(['version'],{},1).error,/CHECKSUM_FAILED/)
@@ -298,7 +307,7 @@ for(const pkg of manifest.packages){
       assert.equal(hash(bytes),sha,name)
       if(name!=='THIRD-PARTY.txt'){
         const original=fs.readFileSync(name)
-        assert.deepEqual(bytes,name.endsWith('.f32')?original:Buffer.from(original.toString('utf8').replaceAll('\r\n','\n')))
+        assert.deepEqual(bytes,isBinary(name)?original:Buffer.from(original.toString('utf8').replaceAll('\r\n','\n')))
       }
     }
     result.restored=Object.keys(manifest.inputs).length
@@ -338,10 +347,12 @@ for(const pkg of manifest.packages){
     const fetchAsset=async name=>{
       const response=await fetch(new URL('assets/'+name,url),{signal:AbortSignal.timeout(15000)})
       assert.equal(response.status,200,name)
+      if(name==='image2product.png')assert.equal(response.headers.get('content-type'),'image/png')
       const bytes=Buffer.from(await response.arrayBuffer())
       assert.equal(hash(bytes),m.files['src/workspace/assets/'+name])
       return bytes
     }
+    assert.deepEqual(await fetchAsset('image2product.png'),logo)
     const ibl=JSON.parse(await fetchAsset('ibl-manifest.json'))
     const lights=[ibl.brdf_file,...ibl.envs.flatMap(e=>[e.irr_file,e.pref_file])]
     assert.equal(new Set(lights).size,7);assert.equal(ibl.envs.length,3)
@@ -356,6 +367,8 @@ for(const pkg of manifest.packages){
       const fetched=new Set()
       page.on('response',r=>{if(r.ok())fetched.add(new URL(r.url()).pathname.split('/').pop())})
       await page.goto(url.href)
+      assert.equal(await page.locator('.brand').getAttribute('title'),zh)
+      assert(await page.locator('.brand img').evaluate(img=>img.naturalWidth===512&&img.src===document.querySelector('link[rel=icon]').href))
       await page.waitForFunction(()=>window.__I2P_WORKSPACE__?.getDraftMeta()?.candidate_id==='probe')
       for(const name of lights)if(!fetched.has(name))await page.waitForResponse(r=>r.url().endsWith('/'+name)&&r.ok(),{timeout:10000})
       await page.waitForFunction(()=>window.__I2P_WORKSPACE__.getState().cmf_by_part.A)

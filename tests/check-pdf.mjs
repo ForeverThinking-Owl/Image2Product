@@ -4,13 +4,27 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { createCanvas } from '@napi-rs/canvas'
+import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import {auditGeneratedPdf} from '../src/delivery/pdf.mjs'
 import {lib} from '../src/delivery/pdf-deps.mjs'
 import {inspect,readStl,verify3mf,zip,machine} from '../src/delivery/machine.mjs'
 import {meshes} from '../src/engineering/mesh.mjs'
 import { createSession } from '../src/agent/session.mjs'
+import {icon} from '../scripts/brand.mjs'
+
+// Compare the shipped PDF and workspace icon with the vector master, allowing edge antialiasing.
+async function pixels(path){
+  const ctx=createCanvas(512,512).getContext('2d')
+  ctx.drawImage(await loadImage(path),0,0,512,512)
+  const data=ctx.getImageData(0,0,512,512).data
+  assert.deepEqual([...data.slice(0,4)],[255,255,255,255])
+  const center=(205*512+256)*4
+  assert.deepEqual([...data.slice(center,center+4)],[22,63,55,255])
+  return data
+}
+const master=await pixels('docs/assets/image2product.svg'),logo=await pixels(icon)
+assert(master.reduce((sum,n,i)=>sum+Math.abs(n-logo[i]),0)/master.length<1,'icon differs from SVG master')
 
 const hash=data=>createHash('sha256').update(data).digest('hex')
 const dir=await mkdtemp(join(tmpdir(),'i2p-pdf-'))
@@ -94,7 +108,9 @@ try {
     for(let i=1;i<=pdf.numPages;i++){
       const page=await pdf.getPage(i)
       assert.deepEqual(await page.getAnnotations(),[])
-      text+=(await page.getTextContent()).items.map(it=>it.str).join('')
+      const pageText=(await page.getTextContent()).items.map(it=>it.str).join('')
+      assert.ok(pageText.includes('Image2Product'),'missing header on page '+i)
+      text+=pageText
       const viewport=page.getViewport({scale:1})
       const canvas=createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height))
       const ctx=canvas.getContext('2d')

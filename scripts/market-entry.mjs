@@ -50,12 +50,14 @@ export function safeName(name){
     !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(p)),'INVALID_PATH '+name)
   return name
 }
+export const isBinary=name=>/\.(f32|png)$/.test(name)
 export function plan(target,names){
   assert(Object.hasOwn(markets,target),'INVALID_TARGET')
   const flat=markets[target].layout==='flat-v1',seen=new Set(),paths={}
   for(const name of names){
     safeName(name)
-    assert(/^(LICENSE|THIRD-PARTY\.txt|package(-lock)?\.json|src\/(cli\.mjs|(agent|engineering|design|delivery|workspace)\/[\w./-]+\.(mjs|html|js|f32|json)))$/.test(name)&&!name.includes('/.')&&!name.startsWith('src/agent/dsh/'),'INVALID_SOURCE '+name)
+    const source=/^(LICENSE|THIRD-PARTY\.txt|package(-lock)?\.json|src\/(cli\.mjs|(agent|engineering|design|delivery|workspace)\/[\w./-]+\.(mjs|html|js|f32|json)))$/.test(name)
+    assert((source||name==='src/workspace/assets/image2product.png')&&!name.includes('/.')&&!name.startsWith('src/agent/dsh/'),'INVALID_SOURCE '+name)
     const numeric=flat&&name.endsWith('.f32')
     const leaf=name==='LICENSE'?'LICENSE.txt':name==='THIRD-PARTY.txt'?name:'rt--'+name.replaceAll('/','--')+(numeric?'.json':'')
     const path=safeName('scripts/'+(flat?leaf:'runtime/'+name))
@@ -119,7 +121,7 @@ function resource(base,name,max=Infinity){
   return fs.readFileSync(file)
 }
 function normalized(bytes,name,sha){
-  if(!name.endsWith('.f32')&&hash(bytes)!==sha){
+  if(!isBinary(name)&&hash(bytes)!==sha){
     const text=new TextDecoder('utf8',{fatal:true,ignoreBOM:true}).decode(bytes)
     bytes=Buffer.from(text.replaceAll('\r\n','\n'))
   }

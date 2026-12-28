@@ -66,6 +66,7 @@ Projects-v2/
 *.jpg
 *.jpeg
 *.png
+!/src/workspace/assets/image2product.png
 !/docs/assets/workspace.png
 !/docs/assets/dimensions.png
 !/docs/assets/structure.png

@@ -6,6 +6,7 @@ import { CAMERA_VIEWS, createWebGL2StudioRenderer } from './workspace-webgl2.js'
 const $ = id => document.getElementById(id)
 const english=(sessionStorage.getItem('language')??navigator.language).startsWith('en')
 const tr=(zh,en)=>english?en:zh
+document.querySelector('.brand').title=tr('从一句话、一张图开始，创造你的产品。','From words or images to your own product.')
 const labels={
   '稍后':'Later','拒绝并反馈':'Reject and comment','确认拒绝':'Confirm rejection','确认保存为设计版本':'Save design revision',
   '已明确拒绝':'Rejected','返回':'Back','关闭':'Close','完成':'Done','重新加载页面':'Reload page','重新读取设计':'Reload design',

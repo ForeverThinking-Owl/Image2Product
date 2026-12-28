@@ -1,0 +1,5 @@
+// Public labels are distinct from stable, lowercase package and channel IDs.
+export const channels={workbuddy:'WorkBuddy',skillhub:'腾讯 SkillHub',qoder:'Qoder'}
+export const slogan={zh:'从一句话、一张图开始，创造你的产品。',en:'From words or images to your own product.'}
+export const icon='src/workspace/assets/image2product.png'
+export const avatar='Image2Product-512.png'

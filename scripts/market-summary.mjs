@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
+import {channels,icon,avatar} from './brand.mjs'
 import {entries,structure} from '../tests/market-zip.mjs'
 
 const systems={Windows:'win32',Linux:'linux',macOS:'darwin'}
@@ -17,7 +18,7 @@ export function record(dir,out,context){
   fs.mkdirSync(out,{recursive:true})
   const hashes={}
   for(const file of fs.existsSync(dir)?fs.readdirSync(dir):[]){
-    if(!reports.includes(file)&&!file.endsWith('.log')&&!file.endsWith('.md')&&
+    if(file!==avatar&&!reports.includes(file)&&!file.endsWith('.log')&&!file.endsWith('.md')&&
         !(context.os==='Linux'&&file.endsWith('.zip')&&context.status==='success'))continue
     fs.copyFileSync(join(dir,file),join(out,file))
     if(reports.includes(file))hashes[file]=sha(read(out,file))
@@ -120,8 +121,9 @@ export function summarize(root,{commit,run,attempt,success}){
     '|---|---|---|---|---|---|---|---|']
   for(const t of targets){
     const link=errors.length?'不输出':candidates[t]+'<br>'+hashes[t]
-    rows.push('|'+[t,...Object.keys(systems).map(os=>cells[os][t]??'失败或缺项'),'未实测','未实测','未实测',link].join('|')+'|')
+    rows.push('|'+[channels[t],...Object.keys(systems).map(os=>cells[os][t]??'失败或缺项'),'未实测','未实测','未实测',link].join('|')+'|')
   }
+  if(!errors.length)rows.push('','[三平台统一头像 · 512 × 512 PNG](https://github.com/ForeverThinking-Owl/Image2Product/raw/'+commit+'/'+icon+')')
   rows.push('','仅验证独立技能包。客户端使用和平台审核需单独取证。')
   if(errors.length)rows.push('','请检查 internal 诊断归档并重跑整组任务。','',...errors.map(e=>'- '+e))
   return {errors,markdown:rows.join('\n')+'\n',files:errors.length?{}:candidates}

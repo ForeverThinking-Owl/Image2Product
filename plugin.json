@@ -2,10 +2,18 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "image2product",
   "version": "1.1.0",
-  "description": "Industrial design and manufacturing plugin for general-purpose agents: deterministic engineering, iterative product revisions, and web, prototype and engineering deliverables.",
+  "description": "From words or images to your own product. Build editable 3D prototypes, check geometry and export design files with your AI agent.",
   "extensions": {
     "com.openai": {
-      "requires_local_executor": true
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "Image2Product",
+        "shortDescription": "Editable 3D prototypes",
+        "longDescription": "从一句话、一张图开始，创造你的产品。\nFrom words or images to your own product.\n\nDesign a physical product with your AI agent. Select parts in the browser, revise dimensions and finishes, and export 3D models and review documents. Requires local execution and Node.js 24+. Image input requires a host with vision.",
+        "brandColor": "#163F37",
+        "composerIcon": "./src/workspace/assets/image2product.png",
+        "logo": "./src/workspace/assets/image2product.png"
+      }
     }
   }
 }

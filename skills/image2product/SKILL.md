@@ -5,6 +5,10 @@ description: Build, inspect and revise physical product geometry from a user bri
 
 # Image2Product
 
+**从一句话、一张图开始，创造你的产品。**
+
+*From words or images to your own product.*
+
 Use this Skill when a user requests a physical design or a revision to an existing model. Skip it for unrelated image editing and general conversation. For a review, read the requested evidence without writing a project.
 
 ## Load from source

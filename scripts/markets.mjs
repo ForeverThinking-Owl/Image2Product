@@ -3,14 +3,15 @@ import {execFileSync} from 'node:child_process'
 import {resolve,dirname,join,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
-import {markets,plan,numbers,decode,safeName,checkTree} from './market-entry.mjs'
+import {channels,slogan,icon,avatar} from './brand.mjs'
+import {markets,plan,numbers,decode,safeName,checkTree,isBinary} from './market-entry.mjs'
 import {zip} from '../src/delivery/machine.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 process.chdir(root)
 export const output=resolve(process.argv[2]||process.env.I2P_MARKET_OUTPUT||'../i2p-candidates')
 const read=name=>fs.readFileSync(name)
-const source=name=>name.endsWith('.f32')?read(name):Buffer.from(read(name).toString('utf8').replaceAll('\r\n','\n'))
+const source=name=>isBinary(name)?read(name):Buffer.from(read(name).toString('utf8').replaceAll('\r\n','\n'))
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim()
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const json=o=>JSON.stringify(o,null,2)+'\n'
@@ -18,11 +19,10 @@ const sorted=o=>Object.fromEntries(Object.keys(o).sort().map(k=>[k,o[k]]))
 const {version,license}=JSON.parse(read('package.json'))
 const description='Build editable 3D prototypes from images or briefs. Inspect geometry, revise parts and export verified design files. Requires Node.js 24+ and authorized npm setup.'
 const zh='从照片或描述建立可编辑三维原型，检查几何并修改零件。需本地 Node.js 24+ 和经授权的首次 npm 安装。'
-const slogan={zh:'从一句话、一张图开始，创造你的产品。',en:'From words or images to your own product.'}
 const overview='用 AI Agent 创建可编辑的三维原型。在浏览器里点选零件，直接在对话里改尺寸、位置或颜色。需本地 Node.js 24+ 和经授权的首次 npm 安装。'
 const base='name: image2product\ndescription: '+description+'\nversion: '+version
 const metadata={
-  workbuddy:base+'\ndisplay_name: Image2Product 图片转三维产品原型\ndisplay_name_en: Image2Product — Editable 3D Prototypes\ndescription_zh: '+slogan.zh+overview+'\ndescription_en: '+slogan.en+' '+description+'\nauthor: ForeverThinking-Owl',
+  workbuddy:base+'\ndisplay_name: Image2Product\ndisplay_name_en: Image2Product\ndescription_zh: '+slogan.zh+overview+'\ndescription_en: '+slogan.en+' '+description+'\nauthor: ForeverThinking-Owl',
   skillhub:base+'\nslug: image2product\ndisplayName: Image2Product\nsummary: '+slogan.zh+overview+'\ntags: [cad, design, prototyping]\nlicense: '+license+'\nhomepage: https://github.com/ForeverThinking-Owl/Image2Product',
   qoder:base.replace(description,zh+' 用于实物设计与模型修改，不用于普通图片编辑。 '+description)
 }
@@ -41,13 +41,13 @@ for(const path of ['LICENSE','package.json','package-lock.json',...fs.readdirSyn
   if(st.isDirectory()||path.startsWith('src/agent/dsh/'))continue
   files[path]=source(path)
 }
-const required=['src/cli.mjs','src/workspace/living-workspace.html','src/workspace/workspace-webgl2.js',
+const required=[icon,'src/cli.mjs','src/workspace/living-workspace.html','src/workspace/workspace-webgl2.js',
   'src/workspace/living-workspace.js','src/workspace/assets/ibl-manifest.json','src/workspace/assets/ibl-brdf.f32',
   ...['catalog','methods','knowledge','materials','workspace-search','tool_examples'].map(n=>'src/engineering/data/'+n+'.json')]
 const ibl=JSON.parse(files['src/workspace/assets/ibl-manifest.json'])
 for(const name of [ibl.brdf_file,...ibl.envs.flatMap(e=>[e.irr_file,e.pref_file])])required.push('src/workspace/assets/'+name)
 for(const key of Object.keys(files).filter(k=>k.endsWith('.mjs')||k.endsWith('.js'))){
-  for(const m of String(files[key]).matchAll(/(?:from\s*|import\(\s*|new URL\(\s*)['"](\.\.?\/[^'"]+\.(?:json|js|mjs|html|f32))['"]/g)){
+  for(const m of String(files[key]).matchAll(/(?:from\s*|import\(\s*|new URL\(\s*)['"](\.\.?\/[^'"]+\.(?:json|js|mjs|html|f32|png))['"]/g)){
     const path=resolve(dirname(key),m[1]).slice(root.length).replaceAll('\\','/')
     required.push(path)
   }
@@ -77,8 +77,8 @@ export function build(){
   let parent=output
   while(!fs.existsSync(parent))parent=dirname(parent)
   if((fs.realpathSync(parent)+sep).startsWith(root))throw Error('External output required')
-  const logo=String(files['src/workspace/living-workspace.html']).match(/class="brand">\s*(<svg[^]*?<\/svg>)/)[1]
-  write('qoder-icon.svg',logo.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" fill="#163F37" '))
+  write(avatar,files[icon])
+  write('qoder-icon.svg',source('docs/assets/image2product.svg'))
   for(const [target,header] of Object.entries(metadata)){
     const skill=Buffer.from('---\n'+header+'\n---\n\n'+start+'## Design and evidence'+instructions[1].replace('from the checkout','via this installed entry'))
     const {layout,prefix}=markets[target],resources=plan(target,Object.keys(inputs))
@@ -102,7 +102,7 @@ export function build(){
     const listing=target==='qoder'?`
 ## 上架信息
 
-类型为技能（Skill），显示名称为 Image2Product，标识为 image2product。建议分类为设计工具，标签为 CAD、原型、三维设计。图标使用 qoder-icon.svg。
+类型为技能（Skill），显示名称为 Image2Product，标识为 image2product。建议分类为设计工具，标签为 CAD、原型、三维设计。
 
 用法示例
 
@@ -111,8 +111,9 @@ export function build(){
 
 宿主负责读图与推理。脚本在本机保存设计与版本，首次安装从 npm 获取锁定依赖。请按宿主隐私设置处理敏感图片。缺少安装许可时停止操作。提交前补齐 qoder-self-test.md 中的真实对话证据。
 `:''
-    write(target+'.md','# Image2Product '+version+' · '+target+'\n\n**'+slogan.zh+'**\n\n*'+slogan.en+'*\n\n'+overview+'\n\n'+description+
-      '\n\n首次安装需允许脚本执行、联网下载依赖、写入私有缓存和使用本机回环端口。完整模式支持评审 PDF。\n\nAllow local execution, initial dependency download, private cache writes and a loopback port. Choose full for review PDF.\n\n本版改进市场打包和完整性检查，保留草稿同步、选区消息及外观编辑。只供评审，不授权生产。\n\nThis update improves packaging and integrity checks while retaining draft synchronization, scoped requests and appearance edits. Review only. No production authorization.\n'+listing)
+    write(target+'.md','# Image2Product '+version+' · '+channels[target]+'\n\n**'+slogan.zh+'**\n\n*'+slogan.en+'*\n\n'+overview+'\n\n'+description+
+      '\n\n市场头像 · Listing icon · ['+avatar+']('+avatar+')'+
+      '\n\n首次安装需允许脚本执行、联网下载依赖、写入私有缓存和使用本机回环端口。完整模式支持评审 PDF。\n\nAllow local execution, initial dependency download, private cache writes and a loopback port. Choose full for review PDF.\n\n本版统一图标与中英文口号，改进市场打包和完整性检查，保留草稿同步、选区消息及外观编辑。只供评审，不授权生产。\n\nThis update unifies the icon and taglines and improves packaging and integrity checks while retaining draft synchronization, scoped requests and appearance edits. Review only. No production authorization.\n'+listing)
   }
   write('release-manifest.json',json(result))
   write('SHA256SUMS',result.packages.map(p=>p.sha256+'  '+p.file+'\n').join(''))

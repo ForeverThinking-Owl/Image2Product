@@ -6,7 +6,7 @@ import {observe} from '../design/observe.mjs'
 import {execute} from '../engineering/execute.mjs'
 import {createProductAgentRuntime} from '../design/runtime.mjs'
 import pkg from '../../package.json' with {type:'json'}
-export const pluginVersion=pkg.version
+export const pluginVersion=pkg.version,pluginDescription=pkg.description
 function tool(name,description,properties,required,readOnlyHint=true){
   return {name,description,inputSchema:{type:'object',additionalProperties:false,properties,required},
     annotations:{readOnlyHint,openWorldHint:false}}

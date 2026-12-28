@@ -4,6 +4,7 @@ import { checkDimensions } from '../design/intent.mjs'
 // alongside a multi-page PDF with real 3D isometric + Front/Side/Top views, BOM, CMF,
 // tolerances, assembly interfaces, verified engineering receipts, unknowns, and completion status.
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { bytesAt } from '../design/journal.mjs'
 import { listRevisionEvidenceSlots } from '../design/state.mjs'
 import { sheets,boreRow } from './sheets.mjs'
@@ -146,6 +147,7 @@ export async function renderPdf({item,model:modelSnap,glb:glbBytes,step:stepByte
     page.drawText(text,{x,y,size:fit,font:face,color})
   }
 
+  const logo = await pdfDoc.embedPng(await readFile(new URL('../workspace/assets/image2product.png', import.meta.url)))
   const isoImg = await pdfDoc.embedPng(isoPng)
   const frontImg = await pdfDoc.embedPng(frontPng)
   const sideImg = await pdfDoc.embedPng(sidePng)
@@ -163,7 +165,8 @@ export async function renderPdf({item,model:modelSnap,glb:glbBytes,step:stepByte
   const continuation = []
   const addHeaderFooter = (page, pageNum, totalPages, title) => headers.push({ page, title })
   const renderHeaderFooter = (page, pageNum, totalPages, title) => {
-    page.drawText('IMAGE2PRODUCT  |  PRODUCT DESIGN & ENGINEERING PACKAGE', { x: 36, y: H - 28, size: 9, font: fontBold, color: accent })
+    page.drawImage(logo, { x: 36, y: H - 31, width: 13, height: 13 })
+    page.drawText('Image2Product  |  Product Design & Engineering Package', { x: 53, y: H - 28, size: 9, font: fontBold, color: rgb(22/255, 63/255, 55/255) })
     page.drawText(safeAscii(title), { x: 36, y: H - 46, size: 15, font: fontBold, color: dark })
     page.drawText(
       `Project ${project_id.slice(0, 12)}  |  R${revNum}  |  ${state.completion_state.label}  |  Page ${pageNum}/${totalPages}`,

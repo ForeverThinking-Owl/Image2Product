@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="src/workspace/assets/image2product.png" width="96" height="96" alt="Image2Product">
+</p>
+
 <h1 align="center">Image2Product</h1>
 
 <p align="center">
@@ -133,8 +137,8 @@ Rotate the model, check dimensions, or take the assembly apart in your browser. 
 | --- | --- | --- |
 | [![蓝色面板与橙色支柱 / Blue panel on orange posts](docs/assets/workspace.png)](docs/assets/workspace.png) | [![整体尺寸 / Overall dimensions](docs/assets/dimensions.png)](docs/assets/dimensions.png) | [![零件拆解视图 / Exploded view](docs/assets/structure.png)](docs/assets/structure.png) |
 
-这三张图来自另一个按尺寸建模的示例。它包含 12 个实体，整体尺寸为 160 × 100 × 41 毫米。<br>
-These three views show a separate example built from dimensions, with 12 solids measuring 160 × 100 × 41 mm overall.
+这三张图来自另一个按尺寸建模的示例，包含 12 个实体，整体尺寸为 160 × 100 × 41 毫米。本页截图保留了早期版本的界面和图标。<br>
+These three views show a separate example built from dimensions, with 12 solids measuring 160 × 100 × 41 mm overall. The screenshots on this page show the interface and icon from earlier builds.
 
 ## 导出 · Export
 
@@ -181,6 +185,16 @@ Projects default to `~/Image2Product/Projects-v2`. A custom `I2P_RUNS_ROOT` must
 
 ## Standalone skill candidates / 独立技能候选包
 
+### 市场名称与头像 · Listing name and icon
+
+WorkBuddy、腾讯 SkillHub 和 Qoder 的展示名均为 **Image2Product**，技能标识为 `image2product`。简介沿用本页开头的中英文口号。三个市场都使用[白底深绿图标（512 × 512 PNG）](src/workspace/assets/image2product.png)。打包时会在 ZIP 旁生成 `Image2Product-512.png` 和同款 `qoder-icon.svg`，按上传表单支持的格式选用。
+
+List the skill as **Image2Product** with ID `image2product` and the taglines at the top of this page. The build exports the same 512 × 512 PNG and an SVG alongside the archives.
+
+[SVG 母版 / SVG master](docs/assets/image2product.svg) · `#163F37` on `#FFFFFF`. Keep the square canvas and padding. The workspace, favicon, PDF header and compatible MCP clients use the [same PNG](src/workspace/assets/image2product.png).
+
+### 打包与验证 · Build and verify
+
 Build with `npm run build:markets -- <new-external-directory>`. Verify with `npm run check:markets -- <same-directory>`. The second command uses a fresh runtime and npm cache per archive, then verifies offline reuse, message synchronization, CMF edits and revision downloads. The archives share a core. WorkBuddy and Qoder have a single `image2product/` folder. SkillHub has a root `SKILL.md` and an identical unpacked `skillhub/image2product/` directory. WorkBuddy and SkillHub store runtime sources directly under `scripts/`. Installation restores the original paths and binary lighting assets in a private cache after permission. Qoder preserves the runtime tree. Use a fresh directory if stale files are detected. Check `SHA256SUMS`, `release-manifest.json`, `installation-tests.json` and the per-market self-test reports. Local checks cannot attest to natural-language activation in a real client. These are local candidates. Verify the original listing and ownership before submission.
 
 导入完整技能包，在真实技能目录下先运行 `node scripts/i2p.mjs diagnose`。首次安装需要 Node.js 24+、npm、本地执行和写入私有缓存的权限，依赖未缓存时需联网。经授权运行 `node scripts/i2p.mjs install core --allow-install`，含 PDF 时将 core 改为 full。工作区使用本机回环端口，保留进程。后续启动使用缓存。用户项目与缓存分开保存。不要把单个 SKILL.md 当作完整包。
@@ -201,13 +215,13 @@ The local workspace follows external saves. Saved messages may require asking th
 
 Actions 只在同一次运行、同一重跑批次的九项包级验证都通过，且提交、版本、核心和各渠道摘要一致时，提供三个独立 ZIP。下载后用 `Get-FileHash -Algorithm SHA256` 和 `tar -tf` 对照作业摘要与首层路径。请勿上传 internal 诊断归档。报告缺项时重跑整组。若 ZIP 摘要改变，即使版本相同也需重新取证。
 
-本地汇总示例（`node --test tests/market-summary.test.mjs` 的合成数据，省略文件名和摘要）。新工作流仍待远端验证。
+本地汇总示例（`node --test tests/market-summary.test.mjs` 的合成数据，省略文件名和摘要）。
 
 | 渠道 | Windows | Ubuntu | macOS | 宿主及版本 | 真实触发与建模 | 市场解析或审核 | 候选 ZIP |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| workbuddy | PASS | PASS | PASS | 未实测 | 未实测 | 未实测 | 独立包 |
-| skillhub | PASS | PASS | PASS | 未实测 | 未实测 | 未实测 | 独立包 |
-| qoder | PASS | PASS | PASS | 未实测 | 未实测 | 未实测 | 独立包 |
+| WorkBuddy | PASS | PASS | PASS | 未实测 | 未实测 | 未实测 | 独立包 |
+| 腾讯 SkillHub | PASS | PASS | PASS | 未实测 | 未实测 | 未实测 | 独立包 |
+| Qoder | PASS | PASS | PASS | 未实测 | 未实测 | 未实测 | 独立包 |
 
 送审前分别在空项目导入 WorkBuddy、Qoder 技能，并在另一隔离环境经 SkillHub 安装到实际宿主。记录版本、加载目录、核心和 ZIP 摘要。在新会话按包外 `*-self-test.md` 依次测试自然语言创建草稿、点选后只改色、清空选区后拒绝盲改。核对脚本调用、尺寸、免刷新和无意外写入，保留脱敏截图。由发布者核对平台解析、版本历史与实测记录后手工决定是否提交。
 
@@ -218,12 +232,13 @@ Actions 只在同一次运行、同一重跑批次的九项包级验证都通过
 
 | Environment | Command | Coverage |
 | --- | --- | --- |
+| Source | `node --test tests/brand.test.mjs` | Names, taglines, plugin metadata and shared icon |
 | Source | `node src/cli.mjs version` and `node src/cli.mjs diagnose` | Entry point, version, dependencies |
 | Core | `node tests/check-agent.mjs --minimal` | CLI, MCP, editing, confirmation, STEP readback, missing optional dependencies |
 | Core or full | `npm test` | Parts, patterns, undo, size limits, valid and invalid connections |
 | Full | `npm run check:solids` and `npm run check:manufacturing` | Solids, contact, motion, processes, stale evidence |
 | Full | `npm run test:release` | Draft conflicts, revision history, material changes, BOM, download hashes |
-| Full | `npm run check:pdf` | Export, independent parsing, page rendering, tamper detection |
+| Full | `npm run check:pdf` | SVG and PNG comparison, export, page headers, rendering, tamper detection |
 
 Automated tests simulate confirmation in isolated projects. Record real host discovery, user decisions on photo-based designs, and physical manufacturing checks separately.
 
