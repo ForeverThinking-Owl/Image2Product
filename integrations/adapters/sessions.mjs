@@ -75,7 +75,7 @@ function capable(b,c) {
 }
 
 async function submit(b,c,ref,busy) {
-  const text='Image2Product. Call resolve_workspace_request with ref '+ref+'. Only handle this bound request.'
+  const text='Imagine2Product. Call resolve_workspace_request with ref '+ref+'. Only handle this bound request.'
   const content=[{type:'text',text}]
   switch (b.route) {
     case 'doubao-app':
@@ -96,7 +96,7 @@ async function submit(b,c,ref,busy) {
       return submitted()
     case 'claude-channel':
     case 'codebuddy-channel':
-      await c.notification({method:'notifications/claude/channel',params:{content:text,meta:{source:'image2product'}}})
+      await c.notification({method:'notifications/claude/channel',params:{content:text,meta:{source:'imagine2product'}}})
       return submitted()
     case 'openclaw': {
       const r=await c.request('chat.send',{agentId:b.agentId, sessionKey:b.sessionKey,

@@ -299,7 +299,7 @@ async function run(){
         await page.locator('#menu button').filter({hasText:/PNG/}).click()
         const download=await file
         const name=download.suggestedFilename()
-        assert.match(name,/^image2product-R1-/)
+        assert.match(name,/^Imagine2Product-R1-/)
         const bytes=fs.readFileSync(await download.path())
         fs.writeFileSync(join(out,label+'.png'),bytes)
         return createHash('sha256').update(bytes).digest('hex')

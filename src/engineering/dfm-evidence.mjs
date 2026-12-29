@@ -105,7 +105,7 @@ async function atomicWriteJson(file, data) {
 }
 
 /**
- * Persist every DFM check result independently under .image2product/ai-native/dfm-evidence/.
+ * Persist every DFM check result independently under .imagine2product/ai-native/dfm-evidence/.
  */
 export async function savePartDfmEvidence(baseDir, partSpec, dfmReport, inputFingerprint=dfmInputFingerprint(partSpec)) {
   const {checks,...summary}=dfmReport

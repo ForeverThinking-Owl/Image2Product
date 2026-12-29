@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "image2product": {
+    "imagine2product": {
       "command": "node",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/src/cli.mjs",

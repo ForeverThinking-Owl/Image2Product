@@ -23,7 +23,7 @@ async function pixels(path){
   assert.deepEqual([...data.slice(center,center+4)],[22,63,55,255])
   return data
 }
-const master=await pixels('docs/assets/image2product.svg'),logo=await pixels(icon)
+const master=await pixels('docs/assets/imagine2product.svg'),logo=await pixels(icon)
 assert(master.reduce((sum,n,i)=>sum+Math.abs(n-logo[i]),0)/master.length<1,'icon differs from SVG master')
 
 const hash=data=>createHash('sha256').update(data).digest('hex')
@@ -109,7 +109,7 @@ try {
       const page=await pdf.getPage(i)
       assert.deepEqual(await page.getAnnotations(),[])
       const pageText=(await page.getTextContent()).items.map(it=>it.str).join('')
-      assert.ok(pageText.includes('Image2Product'),'missing header on page '+i)
+      assert.ok(pageText.includes('Imagine2Product'),'missing header on page '+i)
       text+=pageText
       const viewport=page.getViewport({scale:1})
       const canvas=createCanvas(Math.ceil(viewport.width),Math.ceil(viewport.height))
@@ -150,7 +150,7 @@ try {
   const swapped=await audit(bytes,[rows[0],rows[0]])
   assert.equal(swapped.sections_verified,true)
   assert.equal(swapped.bores_verified,false)
-  const snapshot=join(dir,'Projects-v2',project_id,'.image2product','history',pkg.revision_sha256,'outputs','model.glb')
+  const snapshot=join(dir,'Projects-v2',project_id,'.imagine2product','history',pkg.revision_sha256,'outputs','model.glb')
   await writeFile(snapshot,'tampered')
   await assert.rejects(session.call('export_pdf_package',{project_id}),/PROJECT_DIGEST_MISMATCH/)
   console.log(JSON.stringify({revision:pkg.revision_sha256,pdf:hash(bytes),pages,tamper_rejected:true}))

@@ -1,7 +1,7 @@
 import {reviewState,reviewTarget} from './visual-review.mjs'
 import { compileDesign, implicitArrayDepth, extractPartManufacturingSpecs } from './compile.mjs'
 // Derived Product Working State (LivingProductState) backed by immutable DesignRevision
-// records (store.mjs / journal.mjs) plus non-invasive exploration sidecar (.image2product/ai-native/).
+// records (store.mjs / journal.mjs) plus non-invasive exploration sidecar (.imagine2product/ai-native/).
 import { advanceDraft,computeDraftDigest,validatePins } from './local-edit.mjs'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, unlink, writeFile, appendFile } from 'node:fs/promises'

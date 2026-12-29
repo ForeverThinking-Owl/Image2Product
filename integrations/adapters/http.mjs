@@ -7,7 +7,7 @@ const blocked = reason => ({state:'BLOCKED',reason})
 const unknown = reason => ({state:'UNKNOWN',reason})
 const key = s => typeof s==='string' && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,191}$/.test(s)
 const guard = ok => { if(!ok) throw Error('INVALID_HTTP_BINDING') }
-const message = ref => 'Image2Product: use resolve_workspace_request for the bound request only. Ref '+ref
+const message = ref => 'Imagine2Product: use resolve_workspace_request for the bound request only. Ref '+ref
 
 function makeRequest(b, ref) {
   const text=message(ref)

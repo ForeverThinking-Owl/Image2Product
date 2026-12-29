@@ -47,7 +47,7 @@ async function preview(){
 }
 async function fixtureRevision(recover=false){
   const args={...await preview(),confirmed:true}
-  const sidecar=join(env.I2P_RUNS_ROOT,project_id,'.image2product','ai-native')
+  const sidecar=join(env.I2P_RUNS_ROOT,project_id,'.imagine2product','ai-native')
   const candidateFile=join(sidecar,'candidates',candidate_id+'.json'),decisionsFile=join(sidecar,'decisions.json')
   const previous=recover?await Promise.all([readFile(candidateFile),readFile(decisionsFile)]):null
   const res=await post('commit-draft',args)

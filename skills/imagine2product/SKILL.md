@@ -1,9 +1,9 @@
 ---
-name: image2product
+name: imagine2product
 description: Build, inspect and revise physical product geometry from a user brief or images. Use for local CAD prototypes, engineering checks and revision-bound STEP, binary STL, GLB, 3MF or review PDF delivery.
 ---
 
-# Image2Product
+# Imagine2Product
 
 **从一句话、一张图开始，创造你的产品。**
 
@@ -13,11 +13,11 @@ Use this Skill when a user requests a physical design or a revision to an existi
 
 ## Connect through available capabilities
 
-Use any authorized host. A distribution channel does not determine compatibility. First inspect the current session for a trusted Image2Product connection. If present, verify its schemas and call inspect_product_capabilities with {}. On success, use its tools directly and skip local setup. Report missing tools, permissions, vision, browser reachability and active dispatch separately. Keep the modeling runner local to the authorized environment. A tool connection alone does not prove that a new agent turn can be started.
+Use any authorized host. A distribution channel does not determine compatibility. First inspect the current session for a trusted Imagine2Product connection. If present, verify its schemas and call inspect_product_capabilities with {}. On success, use its tools directly and skip local setup. Report missing tools, permissions, vision, browser reachability and active dispatch separately. Keep the modeling runner local to the authorized environment. A tool connection alone does not prove that a new agent turn can be started.
 
 ## Load from source
 
-Resolve the real directory of this Skill, including a directory link. Only in a verified Image2Product source checkout is the repository root two levels above it. A detached Skill file alone cannot start a runner. Use an existing authorized connection, the complete portable Skill, a verified distribution bundle or a trusted checkout. Never run scripts from an unverified parent. Use that root as the working directory. Check repository access, branch and local changes before updating anything. Keep the same checkout for future sessions. Never replace a user's configuration, project store or unrelated Skill.
+Resolve the real directory of this Skill, including a directory link. Only in a verified Imagine2Product source checkout is the repository root two levels above it. A detached Skill file alone cannot start a runner. Use an existing authorized connection, the complete portable Skill, a verified distribution bundle or a trusted checkout. Never run scripts from an unverified parent. Use that root as the working directory. Check repository access, branch and local changes before updating anything. Keep the same checkout for future sessions. Never replace a user's configuration, project store or unrelated Skill.
 
 Use the host's existing local execution and permissions. Read Node's version, then run `node src/cli.mjs diagnose`. Node 24+ provides SQLite, workers and file access. The Skill and version check require no third-party package. If OCCT is missing, use the repository lockfile and the local install in [README](../../README.md) in a dedicated checkout. Obtain authorization when the host requires it. If supported, link this directory into an authorized host skills directory with `link-skill`. Otherwise read it in place. Do not edit global npm, MCP configuration or shell startup files. If access is insufficient, report the specific missing capability.
 
@@ -75,7 +75,7 @@ For assemblies, keep IDs stable across edits. Identical shapes placed by transla
 
 Draft rendering and workspace meshes are visual previews. Never infer that contacts, clearances or interference were verified from a preview. Run `construct_geometry` on the full candidate, inspect `static_pairs` (total, culled and exact), then `run_geometry_check` on the saved STEP. If a resource limit interrupts validation, report the unverified scope. Never silently omit parts. Advanced shell and arbitrary edge operations require separate studies. Supply interfaces, datums, process and material explicitly. Absence of constraints or a process check does not imply compliance.
 
-Part IDs start with an ASCII letter and contain up to 64 letters, digits, underscores or hyphens. Use `Z`, `Y_NEG`, `Y_POS`, `X_POS`, `X_NEG` or explicit axes for orientation. Use `corner_radius_mm` for a rounded box. The default project root is `~/Image2Product/Projects-v2`. A custom `I2P_RUNS_ROOT` must be an empty or initialized absolute path. Leave other stores alone.
+Part IDs start with an ASCII letter and contain up to 64 letters, digits, underscores or hyphens. Use `Z`, `Y_NEG`, `Y_POS`, `X_POS`, `X_NEG` or explicit axes for orientation. Use `corner_radius_mm` for a rounded box. The default project root is `~/Imagine2Product/Projects-v2`. A custom `I2P_RUNS_ROOT` must be an empty or initialized absolute path. Leave other stores alone.
 
 Use `parameters.interfaces` for descriptive relationships. For executable joints, add a `parameters.connections` object keyed by stable joint ID. See the `profile.design` example in `i2p_discover` for the joint fields. Read `geometry.assembly` after construction. Report declared interfaces, executed fits, failed checks and unverified scope separately. Each host edit must include the desired positions. An envelope limit only rejects an invalid design.
 ### Appearance and material

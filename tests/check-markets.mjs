@@ -20,9 +20,9 @@ const hook=new URL('./market-faults.mjs',import.meta.url).href
 function writeSelfTest(r){
   const passed=r.status==='PASS'
   const lines=[
-    '# Image2Product · '+channels[r.target]+' 技能自测报告（待补客户端证据）',
+    '# Imagine2Product · '+channels[r.target]+' 技能自测报告（待补客户端证据）',
     '## 1. 基本信息',
-    '技能 image2product · '+r.version+' · '+r.tested_at+' · ZIP SHA-256 '+r.sha256,
+    '技能 imagine2product · '+r.version+' · '+r.tested_at+' · ZIP SHA-256 '+r.sha256,
     '## 2. 环境与前置条件',
     r.platform+' '+r.arch+' · Node.js '+r.node+' · 独立临时目录与 npm 缓存。允许在隔离夹具安装锁定依赖、使用本机端口，无用户账号或生产授权。',
     '## 3. 本地脚本实测',
@@ -87,7 +87,7 @@ function extract(pkg,dir){
     assert.equal(raw.length,bytes);assert.equal(hash(raw),m.files[name])
   }
   if(pkg.target==='skillhub'){
-    const imported=join(output,'skillhub/image2product')
+    const imported=join(output,'skillhub/imagine2product')
     checkTree(imported,relative)
     for(const name of relative)assert.deepEqual(fs.readFileSync(join(imported,name)),get(name))
   }
@@ -102,7 +102,7 @@ const manifest=build()
 assert.deepEqual(build(),manifest)
 const logo=fs.readFileSync(icon)
 assert.deepEqual(fs.readFileSync(join(output,avatar)),logo)
-assert.equal(fs.readFileSync(join(output,'qoder-icon.svg'),'utf8'),fs.readFileSync('docs/assets/image2product.svg','utf8').replaceAll('\r\n','\n'))
+assert.equal(fs.readFileSync(join(output,'qoder-icon.svg'),'utf8'),fs.readFileSync('docs/assets/imagine2product.svg','utf8').replaceAll('\r\n','\n'))
 for(const pkg of manifest.packages){
   const run=fs.mkdtempSync(join(tmpdir(),'i2p test 独立-'+pkg.target+'-'))
   const env={...process.env,I2P_HOME:join(run,'home'),I2P_MARKET_CACHE:join(run,'cache'),I2P_RUNS_ROOT:join(run,'designs'),
@@ -116,18 +116,18 @@ for(const pkg of manifest.packages){
   try{
     assert(!fs.existsSync(env.I2P_MARKET_CACHE)&&!fs.existsSync(env.npm_config_cache))
     result.empty_caches=true
-    assert.equal(pkg.prefix,pkg.target==='skillhub'?'':'image2product/')
+    assert.equal(pkg.prefix,pkg.target==='skillhub'?'':'imagine2product/')
     const dir=join(run,pkg.target)
     const {root,entry,m}=extract(pkg,dir)
     const listing=join(output,pkg.target+'.md')
-    copyCheck(listing,'# Image2Product '+manifest.version+' · '+channels[pkg.target]+'\n\n**'+zh+'**\n\n*'+en+'*')
+    copyCheck(listing,'# Imagine2Product '+manifest.version+' · '+channels[pkg.target]+'\n\n**'+zh+'**\n\n*'+en+'*')
     assert(fs.readFileSync(listing,'utf8').includes(']('+avatar+')'))
     assert.equal(m.files[icon],hash(logo))
     if(pkg.target==='workbuddy'){
-      assert.match(m.header,/^display_name: Image2Product\ndisplay_name_en: Image2Product$/m)
+      assert.match(m.header,/^display_name: Imagine2Product\ndisplay_name_en: Imagine2Product$/m)
       assert(m.header.includes('\ndescription_zh: '+zh)&&m.header.includes('\ndescription_en: '+en))
     }
-    if(pkg.target==='skillhub')assert(m.header.includes('\ndisplayName: Image2Product\nsummary: '+zh))
+    if(pkg.target==='skillhub')assert(m.header.includes('\ndisplayName: Imagine2Product\nsummary: '+zh))
     if(pkg.target==='qoder')assert(!m.header.includes(zh)&&!m.header.includes(en))
     result.archive={layout:m.layout,resources:Object.keys(m.files).length,crc:true,slogan:true}
     const mapped=name=>join(root,m.resources[name].path)
@@ -144,20 +144,20 @@ for(const pkg of manifest.packages){
     }
     const skill=join(dir,pkg.prefix,'SKILL.md'),original=fs.readFileSync(skill,'utf8')
     assert(original.startsWith('---\n'+pkg.header+'\n---\n'))
-    assert(original.includes('# Image2Product\n\n**'+zh+'**\n\n*'+en+'*'))
+    assert(original.includes('# Imagine2Product\n\n**'+zh+'**\n\n*'+en+'*'))
     assert(!original.includes('../../README.md')&&!original.includes('node src/cli.mjs'))
     if(pkg.target==='workbuddy'){
       const header=original.split('\n---\n',1)[0]
-      assert.match(header,/^name: image2product$/m)
-      assert.match(header,/^display_name: Image2Product$/m)
-      assert.match(header,/^display_name_en: Image2Product$/m)
+      assert.match(header,/^name: imagine2product$/m)
+      assert.match(header,/^display_name: Imagine2Product$/m)
+      assert.match(header,/^display_name_en: Imagine2Product$/m)
     }
-    if(pkg.target==='skillhub')assert.match(original,/^slug: image2product$/m)
+    if(pkg.target==='skillhub')assert.match(original,/^slug: imagine2product$/m)
     assert.equal(cli(['version']).core,manifest.core)
     const replace=(path,content)=>{
       fs.chmodSync(path,0o644);fs.writeFileSync(path,content);fs.chmodSync(path,0o444)
     }
-    const reordered=pkg.header.split('\n').reverse().join('\n').replace('name: image2product','name: "image2product"')
+    const reordered=pkg.header.split('\n').reverse().join('\n').replace('name: imagine2product','name: "imagine2product"')
     replace(skill,'\ufeff'+original.replace(pkg.header,reordered).replaceAll('\n','\r\n'))
     assert.equal(cli(['version']).version,manifest.version)
     const folded=original.replace('Build editable','Build\n  editable').replace('tags: [cad, design, prototyping]','tags:\n- cad\n- design\n- prototyping')
@@ -165,7 +165,7 @@ for(const pkg of manifest.packages){
     assert.equal(cli(['version']).core,manifest.core)
     for(const [input,code] of [[folded.replace('editable','altered'),'SKILL_METADATA_CHANGED'],
       [original.replace('version: '+manifest.version,'version: 0.0.1'),'SKILL_METADATA_CHANGED'],
-      [original.replace('name: image2product','name: image2product\nname: shadow'),'INVALID_SKILL_FIELD'],
+      [original.replace('name: imagine2product','name: imagine2product\nname: shadow'),'INVALID_SKILL_FIELD'],
       [original+'\nChanged instructions','CHECKSUM_FAILED']]){
       replace(skill,input);assert(cli(['version'],{},1).error.startsWith(code))
     }
@@ -358,12 +358,12 @@ for(const pkg of manifest.packages){
     const fetchAsset=async name=>{
       const response=await fetch(new URL('assets/'+name,url),{signal:AbortSignal.timeout(15000)})
       assert.equal(response.status,200,name)
-      if(name==='image2product.png')assert.equal(response.headers.get('content-type'),'image/png')
+      if(name==='imagine2product.png')assert.equal(response.headers.get('content-type'),'image/png')
       const bytes=Buffer.from(await response.arrayBuffer())
       assert.equal(hash(bytes),m.files['src/workspace/assets/'+name])
       return bytes
     }
-    assert.deepEqual(await fetchAsset('image2product.png'),logo)
+    assert.deepEqual(await fetchAsset('imagine2product.png'),logo)
     const ibl=JSON.parse(await fetchAsset('ibl-manifest.json'))
     const lights=[ibl.brdf_file,...ibl.envs.flatMap(e=>[e.irr_file,e.pref_file])]
     assert.equal(new Set(lights).size,7);assert.equal(ibl.envs.length,3)

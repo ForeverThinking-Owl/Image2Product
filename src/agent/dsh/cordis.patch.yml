@@ -1,5 +1,5 @@
-# dsh-image2product bundle: one host plugin row. Installed with
+# dsh-imagine2product bundle: one host plugin row. Installed with
 #   dsh plugin --profile desktop add <abs path to this package>
 - insert:
-    - id: image2product
-      name: dsh-image2product
+    - id: imagine2product
+      name: dsh-imagine2product

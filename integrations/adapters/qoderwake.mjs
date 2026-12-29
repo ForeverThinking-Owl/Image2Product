@@ -50,7 +50,7 @@ export function createQoderWake({binary,cwd,env,sessionId,wakerId,projectId,bind
       if (grant?.reserved!==true||grant.busy!==false||Object.keys(key).some(k=>key[k]!==grant[k]))
         return blocked('NO_RESERVATION')
       if (!active()) return blocked('BINDING_CHANGED')
-      const text='Image2Product. Call resolve_workspace_request with ref '+ref+'. Only handle this bound request.'
+      const text='Imagine2Product. Call resolve_workspace_request with ref '+ref+'. Only handle this bound request.'
       await execute(binary,['session','send',...args,'--message',text],opts)
       return {state:'SUBMITTED'}
     } catch { return unknown() }

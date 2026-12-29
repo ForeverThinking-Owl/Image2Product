@@ -1,4 +1,4 @@
-// Image2Product Workspace 2.0 Client — Product-First Minimalist UI + Generalized Native WebGL 2 Studio PBR.
+// Imagine2Product Workspace 2.0 Client — Product-First Minimalist UI + Generalized Native WebGL 2 Studio PBR.
 // Strictly connected to real LivingProductState, OCCT WASM GLB meshes, immutable DesignRevisions,
 // candidates, reference images, host requests, and revision-bound PDF/STEP/GLB downloads.
 import { CAMERA_VIEWS, createWebGL2StudioRenderer } from './workspace-webgl2.js'
@@ -786,7 +786,7 @@ function assemblyLines(a){
   return lines
 }
 function updateHeader() {
-  const name = viewed?.name || 'Image2Product'
+  const name = viewed?.name || 'Imagine2Product'
   $('productName').textContent = name
   $('productName').title = name
   $('rev').textContent = !viewed ? '未预览' : viewed.previewCandidateId ? tr('候选预览','Preview') : viewed.draft ? tr('草稿','Draft') : 'R' + viewed.revision
@@ -797,7 +797,7 @@ function updateHeader() {
   $('review').hidden=!viewed?.draft||viewed.readOnly
   $('review').textContent=tr('预览','Review')
   $('cmd').placeholder = viewed?.readOnly ? tr('预览只读，请先返回当前设计','Read-only. Return to the active draft.') : tr('记录修改请求，等待宿主读取','Save a request for your agent')
-  document.title = name === 'Image2Product' ? name : `${name} · Image2Product`
+  document.title = name === 'Imagine2Product' ? name : `${name} · Imagine2Product`
 }
 
 let loadingController,wakeLoad
@@ -1577,7 +1577,7 @@ async function captureView(identity,label){
       if(!current()||!blob)return
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
-      a.download = `image2product-${label}.png`
+      a.download = `Imagine2Product-${label}.png`
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 5000)
     })

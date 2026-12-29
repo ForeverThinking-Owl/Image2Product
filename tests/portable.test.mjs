@@ -64,7 +64,7 @@ test('portable Skill runs detached, with the identical market core and explicit 
     mkdirSync(dirname(path),{recursive:true})
     writeFileSync(path,data)
   }
-  const folder=join(install,'image2product'),entry=join(folder,'scripts','i2p.mjs')
+  const folder=join(install,'imagine2product'),entry=join(folder,'scripts','i2p.mjs')
   const skill=readFileSync(join(folder,'SKILL.md'),'utf8')
   assert.ok(skill.includes('## Connect through available capabilities'))
   assert.doesNotMatch(skill,/\.\.\/\.\.\/README|node src\/cli|PLUGIN_ROOT|WorkBuddy|SkillHub|Qoder/i)

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
-    "image2product": {
+    "imagine2product": {
       "type": "stdio",
       "command": "node",
       "args": [

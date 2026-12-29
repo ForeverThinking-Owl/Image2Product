@@ -1,4 +1,4 @@
-# Image2Product — repository instructions
+# Imagine2Product — repository instructions
 
 ## Scope and completion
 
@@ -22,7 +22,7 @@ Before distribution, record the candidate identity, offline checks, frozen-case 
 
 ## Engineering rules
 
-Read the [execution checklist](README.md#execution-checklist), `package.json` and the [shared Skill](skills/image2product/SKILL.md) before modifying the project. Resolve integration defects with focused module verification. Keep the README, user-facing workspace and public website available in English and Simplified Chinese. Use English for code, comments, technical guidance and agent instructions. Keep localized input vocabulary in the workspace or website layer. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
+Read the [execution checklist](README.md#execution-checklist), `package.json` and the [shared Skill](skills/imagine2product/SKILL.md) before modifying the project. Resolve integration defects with focused module verification. Keep the README, user-facing workspace and public website available in English and Simplified Chinese. Use English for code, comments, technical guidance and agent instructions. Keep localized input vocabulary in the workspace or website layer. Preserve user-supplied data and compatibility with multilingual input; never rewrite project evidence just to translate it.
 
 ## Host compatibility and distribution
 
@@ -35,7 +35,7 @@ Build a plugin for the existing agent. Start with the tools, reasoning, vision a
 The five participants have distinct responsibilities. Select only those needed for the task.
 
 - **Host agent.** Own conversation, intent, visual reasoning, design proposals, tool coordination and permission requests. Review requirements, use cases and risks. Treat findings as advisory and distinguish them from calculated results. Inspect the actual session's tools, schemas and access. Never assign a fixed capability level to Codex, Pi, WorkBuddy, DeepSeek Harness, Claude Code, QwenWork or Doubao.
-- **Image2Product.** Record the agent’s design choices and manage project state, product records, completeness checks, stage planning and evidence binding. Use the local engineering methods for desktop calculations and numerical provenance. Run optional solid computation only through the pinned local CAD workers. Use one current desktop project format and explicit host layouts. Do not introduce previous-format readers or implicit product defaults. Isolate platform differences in adapters. Reuse existing capabilities before introducing product-specific code. Apply the same review and validation criteria on every host.
+- **Imagine2Product.** Record the agent’s design choices and manage project state, product records, completeness checks, stage planning and evidence binding. Use the local engineering methods for desktop calculations and numerical provenance. Run optional solid computation only through the pinned local CAD workers. Use one current desktop project format and explicit host layouts. Do not introduce previous-format readers or implicit product defaults. Isolate platform differences in adapters. Reuse existing capabilities before introducing product-specific code. Apply the same review and validation criteria on every host.
 - **Specialist AI models.** Use authorized generation for optional shape exploration. Label shapes and proportions as provisional. Never accept generated details as measurements or evidence of hidden construction. Check actual availability and permissions before offering optional external services.
 - **Engineering software.** Reuse an authorized host connection when its actual operation meets the contract. Validate the real outputs against the applicable design and scope. Keep host-produced engineering files external until a supported intake verifies them. Never synthesize a plugin execution receipt.
 - **Hardware.** Use declared profiles for planning and actual measured evidence for supported inspection workflows. Keep device operation outside the current plugin. A digital result grants no permission to manufacture.
@@ -98,7 +98,7 @@ Keep product discovery read-only. Separate declared host capabilities, provider 
 
 - Never load Base64 blobs, HDRI/IBL assets, large float arrays, binary artifacts, generated deliverables, or full large catalogs (`src/engineering/data/catalog.json`) into model context. Use git file lists, metadata scripts, symbol searches, and targeted line reads.
 - Keep the scope from creation through verified prototypes. Preserve offline engineering, explicit assembly checks and revision-bound PDF delivery.
-- Keep `Image2Product-Cloud` and release repositories separate. Record verification results with their scope. Preserve user work and avoid destructive cleanup of the checkout.
+- Keep `Imagine2Product-Cloud` and release repositories separate. Record verification results with their scope. Preserve user work and avoid destructive cleanup of the checkout.
 
 ### Radical simplification principle
 

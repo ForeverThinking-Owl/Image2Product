@@ -22,7 +22,7 @@ function fixture(t,edit){
     const m={version:'2.3.4',commit:ctx.commit,dirty:false,core:digest('core'),entry:digest(entry),packages:[]}
     const tests=[]
     for(const target of targets){
-      const prefix=target==='skillhub'?'':'image2product/'
+      const prefix=target==='skillhub'?'':'imagine2product/'
       const info={target,version:m.version,core:m.core,entry:m.entry,skill:digest(skill)}
       const bytes=zip({[prefix+'SKILL.md']:skill,[prefix+'scripts/i2p.mjs']:entry,
         [prefix+'scripts/manifest.json']:Buffer.from(JSON.stringify(info)),
@@ -50,7 +50,7 @@ test('9/9 preserves three single archives, NOT_RUN and no client claims',t=>{
   assert.deepEqual(Object.keys(result.files),targets)
   assert.match(result.markdown,/9\/9/)
   for(const name of ['WorkBuddy','腾讯 SkillHub','Qoder'])assert(result.markdown.includes('|'+name+'|'))
-  assert(result.markdown.includes('/'+ctx.commit+'/src/workspace/assets/image2product.png'))
+  assert(result.markdown.includes('/'+ctx.commit+'/src/workspace/assets/imagine2product.png'))
   assert.equal(result.markdown.match(/UI 未实测/g).length,9)
   assert.equal(result.markdown.match(/未实测\|未实测\|未实测/g).length,3)
   for(const target of targets){

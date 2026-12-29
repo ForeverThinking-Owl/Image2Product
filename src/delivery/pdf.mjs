@@ -148,7 +148,7 @@ export async function renderPdf({item,model:modelSnap,glb:glbBytes,step:stepByte
     page.drawText(text,{x,y,size:fit,font:face,color})
   }
 
-  const logo = await pdfDoc.embedPng(await readFile(new URL('../workspace/assets/image2product.png', import.meta.url)))
+  const logo = await pdfDoc.embedPng(await readFile(new URL('../workspace/assets/imagine2product.png', import.meta.url)))
   const isoImg = await pdfDoc.embedPng(isoPng)
   const frontImg = await pdfDoc.embedPng(frontPng)
   const sideImg = await pdfDoc.embedPng(sidePng)
@@ -167,7 +167,7 @@ export async function renderPdf({item,model:modelSnap,glb:glbBytes,step:stepByte
   const addHeaderFooter = (page, pageNum, totalPages, title) => headers.push({ page, title })
   const renderHeaderFooter = (page, pageNum, totalPages, title) => {
     page.drawImage(logo, { x: 36, y: H - 31, width: 13, height: 13 })
-    page.drawText('Image2Product  |  Product Design & Engineering Package', { x: 53, y: H - 28, size: 9, font: fontBold, color: rgb(22/255, 63/255, 55/255) })
+    page.drawText('Imagine2Product  |  Product Design & Engineering Package', { x: 53, y: H - 28, size: 9, font: fontBold, color: rgb(22/255, 63/255, 55/255) })
     page.drawText(safeAscii(title), { x: 36, y: H - 46, size: 15, font: fontBold, color: dark })
     page.drawText(
       `Project ${project_id.slice(0, 12)}  |  R${revNum}  |  ${state.completion_state.label}  |  Page ${pageNum}/${totalPages}`,

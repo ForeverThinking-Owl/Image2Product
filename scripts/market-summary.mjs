@@ -31,7 +31,7 @@ function checkZip(bytes,p,m){
   assert(bytes.length===p.bytes&&sha(bytes)===p.sha256,'ZIP size or SHA-256')
   const files=entries(bytes)
   structure(files,p.target)
-  const get=file=>files.get((p.target==='skillhub'?'':'image2product/')+file)
+  const get=file=>files.get((p.target==='skillhub'?'':'imagine2product/')+file)
   const inside=JSON.parse(get('scripts/manifest.json'))
   assert(inside.target===p.target&&inside.version===m.version&&inside.core===m.core,'ZIP manifest')
   assert(inside.entry===m.entry&&sha(get('scripts/i2p.mjs'))===m.entry&&sha(get('SKILL.md'))===inside.skill,'ZIP entry')
@@ -119,7 +119,7 @@ export function summarize(root,{commit,run,attempt,success,browser,browserSums})
       }
     }catch(e){fail('复制候选包',e)}
   }
-  const rows=['## Image2Product · '+(errors.length?'未通过，停止输出':'分发包验证 '+checks+'/'+checks),
+  const rows=['## Imagine2Product · '+(errors.length?'未通过，停止输出':'分发包验证 '+checks+'/'+checks),
     '','分发渠道与操作系统的组合仅用于验证包。宿主运行与主动接单需另行验收。','',commit+' · run '+run+' · attempt '+attempt,'',
     '|渠道|Windows|Ubuntu|macOS|宿主及版本|真实触发与建模|市场解析或审核|候选 ZIP 与 SHA-256|',
     '|---|---|---|---|---|---|---|---|']
@@ -127,7 +127,7 @@ export function summarize(root,{commit,run,attempt,success,browser,browserSums})
     const link=errors.length?'不输出':candidates[t]+'<br>'+hashes[t]
     rows.push('|'+[channels[t],...Object.keys(systems).map(os=>cells[os][t]??'失败或缺项'),'未实测','未实测','未实测',link].join('|')+'|')
   }
-  if(!errors.length)rows.push('','[三平台统一头像 · 512 × 512 PNG](https://github.com/ForeverThinking-Owl/Image2Product/raw/'+commit+'/'+icon+')')
+  if(!errors.length)rows.push('','[三平台统一头像 · 512 × 512 PNG](https://github.com/ForeverThinking-Owl/Imagine2Product/raw/'+commit+'/'+icon+')')
   rows.push('','仅验证独立技能包。客户端使用和平台审核需单独取证。')
   if(errors.length)rows.push('','请检查 internal 诊断归档并重跑整组任务。','',...errors.map(e=>'- '+e))
   return {errors,markdown:rows.join('\n')+'\n',files:errors.length?{}:candidates}

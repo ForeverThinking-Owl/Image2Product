@@ -42,10 +42,10 @@ function skillBytes(bytes,header){
 }
 // Closed archive schemas protect unpacking. No host identity participates in selection.
 export const packageProfiles={
-  portable:{prefix:'image2product/',layout:'flat-v1',fields:''},
-  workbuddy:{prefix:'image2product/',layout:'flat-v1',fields:'display_name display_name_en description_zh description_en author'},
+  portable:{prefix:'imagine2product/',layout:'flat-v1',fields:''},
+  workbuddy:{prefix:'imagine2product/',layout:'flat-v1',fields:'display_name display_name_en description_zh description_en author'},
   skillhub:{prefix:'',layout:'flat-v1',fields:'slug displayName summary tags license homepage'},
-  qoder:{prefix:'image2product/',layout:'tree-v1',fields:''}
+  qoder:{prefix:'imagine2product/',layout:'tree-v1',fields:''}
 }
 export function safeName(name){
   assert(typeof name==='string'&&name.split('/').every(p=>/^[a-zA-Z0-9_.-]+$/.test(p)&&!p.endsWith('.')&&
@@ -59,7 +59,7 @@ export function plan(target,names){
   for(const name of names){
     safeName(name)
     const source=/^(LICENSE|THIRD-PARTY\.txt|package(-lock)?\.json|src\/(cli\.mjs|(agent|engineering|design|delivery|workspace)\/[\w./-]+\.(mjs|html|js|f32|json)))$/.test(name)
-    assert((source||name==='src/workspace/assets/image2product.png')&&!name.includes('/.')&&!name.startsWith('src/agent/dsh/'),'INVALID_SOURCE '+name)
+    assert((source||name==='src/workspace/assets/imagine2product.png')&&!name.includes('/.')&&!name.startsWith('src/agent/dsh/'),'INVALID_SOURCE '+name)
     const numeric=flat&&name.endsWith('.f32')
     const leaf=name==='LICENSE'?'LICENSE.txt':name==='THIRD-PARTY.txt'?name:'rt--'+name.replaceAll('/','--')+(numeric?'.json':'')
     const path=safeName('scripts/'+(flat?leaf:'runtime/'+name))
@@ -139,8 +139,8 @@ function unpack(base,m){
   const spec=packageProfiles[target]
   assert(layout===spec.layout&&JSON.stringify(Object.keys(resources).sort())===JSON.stringify([...keys].sort()),'INVALID_LAYOUT')
   const fields=header.split('\n').map(line=>line.split(': ')[0]).join(' ')
-  assert(fields===('name description version '+spec.fields).trim()&&header.startsWith('name: image2product\n')&&
-    header.split('\n')[2]==='version: '+version&&(target!=='skillhub'||header.includes('\nslug: image2product\n')),'TARGET_HEADER_MISMATCH')
+  assert(fields===('name description version '+spec.fields).trim()&&header.startsWith('name: imagine2product\n')&&
+    header.split('\n')[2]==='version: '+version&&(target!=='skillhub'||header.includes('\nslug: imagine2product\n')),'TARGET_HEADER_MISMATCH')
   checkTree(base,['SKILL.md','scripts/i2p.mjs','scripts/manifest.json',...Object.values(paths).map(p=>p.path)],{installedTarget:target})
   assert(hash(skillBytes(resource(base,'SKILL.md'),header))===m.skill,'CHECKSUM_FAILED SKILL.md')
   normalized(resource(base,'scripts/i2p.mjs'),'scripts/i2p.mjs',m.entry)
@@ -175,11 +175,11 @@ async function main([action,mode,consent]){
   const pkg=JSON.parse(restored['package.json'])
   const lock=JSON.parse(restored['package-lock.json'])
   assert(version===lock.version&&version===lock.packages[''].version&&restored.LICENSE&&restored['THIRD-PARTY.txt'],'INVALID_PACKAGE')
-  assert(version===pkg.version&&pkg.name==='image2product-agent','PACKAGE_IDENTITY_MISMATCH')
+  assert(version===pkg.version&&pkg.name==='imagine2product-agent','PACKAGE_IDENTITY_MISMATCH')
   const info={version,target,core}
   if(action==='mcp-config')return console.log(JSON.stringify({command:process.execPath,args:[fileURLToPath(import.meta.url),'mcp']}))
   if(action==='version')return console.log(JSON.stringify(info))
-  const base=process.env.I2P_MARKET_CACHE||join(homedir(),'.image2product','runtime-cache')
+  const base=process.env.I2P_MARKET_CACHE||join(homedir(),'.imagine2product','runtime-cache')
   assert(isAbsolute(base),'ABSOLUTE_PRIVATE_CACHE_REQUIRED')
   const cache=join(base,core+'-'+process.platform+'-'+process.arch+'-'+process.versions.modules)
   const setup=action==='install'

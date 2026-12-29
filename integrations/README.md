@@ -1,6 +1,6 @@
 # Optional host transports
 
-The primary extension point is the authenticated, project-scoped callback described in [host access](../docs/host-access.md). A host can use it without any changes to the modules in this directory. Host names in these modules select concrete wire formats and never control access to Image2Product tools. The source distribution ships these optional transports separately from the portable and marketplace Skill archives.
+The primary extension point is the authenticated, project-scoped callback described in [host access](../docs/host-access.md). A host can use it without any changes to the modules in this directory. Host names in these modules select concrete wire formats and never control access to Imagine2Product tools. The source distribution ships these optional transports separately from the portable and marketplace Skill archives.
 
 ## Integration boundary
 

@@ -12,8 +12,8 @@ const print=value=>process.stdout.write(JSON.stringify(value)+'\n')
 
 async function linkSkill(dir,remove){
   if (!dir) throw Error('HOST_SKILLS_DIRECTORY_REQUIRED')
-  const target=join(resolve(dir),'image2product')
-  const source=await realpath(join(root,'skills','image2product'))
+  const target=join(resolve(dir),'imagine2product')
+  const source=await realpath(join(root,'skills','imagine2product'))
   const entry=await lstat(target).catch(e=>{if(e.code!=='ENOENT')throw e})
   if(entry){
     if(!entry.isSymbolicLink() || await realpath(target)!==source) throw Error('EXISTING_SKILL_PROTECTED')
@@ -44,7 +44,7 @@ export async function runCli([action,name,data],market){
       source:market?.target==='portable'?'portable':market?'market':'source',mode:!occt?'missing':formats.includes('pdf')?'full':'core',
       formats,cache:market?'verified':'not_applicable',
       permissions:{entry_read:true,temporary_write:await access(tmpdir(),constants.W_OK).then(()=>true,()=>false),loopback:'NOT_TESTED',project_write:'NOT_TESTED'},
-      skill:await read('skills/image2product/SKILL.md').then(s=>s.includes('name: image2product'),()=>false),
+      skill:await read('skills/imagine2product/SKILL.md').then(s=>s.includes('name: imagine2product'),()=>false),
       occt,optional,tools:'NOT_TESTED',step:'NOT_TESTED',pdf:'NOT_TESTED'}
     if (name==='--verify') {
       const dir=await mkdtemp(join(tmpdir(),'i2p-verify-'))

@@ -1,13 +1,13 @@
 // Native DSH adapter to the same local-first tools as MCP and Pi.
 import {readFileSync} from 'node:fs'
 import {createSession,buildMcpToolDefinitions,pluginDescription} from '../session.mjs'
-export const name='image2product'
+export const name='imagine2product'
 export const inject=['tools']
-export const Config={'~standard':{version:1,vendor:'dsh-image2product',validate(value){
+export const Config={'~standard':{version:1,vendor:'dsh-imagine2product',validate(value){
   return {value:value && typeof value==='object'?value:{}}
 }}}
 function loadSkillBody(){
-  return readFileSync(new URL('../../../skills/image2product/SKILL.md',import.meta.url),'utf8')
+  return readFileSync(new URL('../../../skills/imagine2product/SKILL.md',import.meta.url),'utf8')
 }
 // Harness validates the canonical result before rendering it for the model.
 // Keep per-tool fields and business failures intact, including revision guards.
@@ -34,7 +34,7 @@ export function apply(ctx,config={}){
   const env={...process.env}
   if(config.runsRoot)env.I2P_RUNS_ROOT=config.runsRoot
   const ready=createSession({env})
-  ready.catch(error=>console.error('Image2Product workspace:',error.message))
+  ready.catch(error=>console.error('Imagine2Product workspace:',error.message))
   for(const tool of buildMcpToolDefinitions()){
     ctx.tools.register({name:tool.name,description:tool.description,parameters:tool.inputSchema,
       output,isConcurrencySafe:()=>false,timeoutMs:620000,
@@ -48,15 +48,15 @@ export function apply(ctx,config={}){
   if (skills && typeof skills.register === 'function') {
     try {
       skills.register({
-        name: 'image2product',
+        name: 'imagine2product',
         description: pluginDescription,
-        whenToUse: 'The user provides a photo of a physical object and asks to model, replicate, print or draw it; or mentions Image2Product, image-to-3D, modeling, engineering or manufacturing.',
+        whenToUse: 'The user provides a photo of a physical object and asks to model, replicate, print or draw it; or mentions Imagine2Product, image-to-3D, modeling, engineering or manufacturing.',
         source: 'custom',
         invocation: { modelInvocable: true, userInvocable: true },
         content: loadSkillBody(),
       })
     } catch (error) {
-      console.error('[image2product] skill registration failed:', error?.message ?? error)
+      console.error('[imagine2product] skill registration failed:', error?.message ?? error)
     }
   }
 }

@@ -24,6 +24,8 @@ runs/
 i2p-runs/
 .projects-v2/
 Projects-v2/
+.imagine2product-v2
+.imagine2product/
 .image2product-v2
 .image2product/
 /Workspace/
@@ -66,7 +68,7 @@ Projects-v2/
 *.jpg
 *.jpeg
 *.png
-!/src/workspace/assets/image2product.png
+!/src/workspace/assets/imagine2product.png
 !/docs/assets/workspace.png
 !/docs/assets/dimensions.png
 !/docs/assets/structure.png

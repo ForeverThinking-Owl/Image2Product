@@ -33,7 +33,7 @@ export function pbr(cmf){
     metallicFactor:cmf.metalness??0,roughnessFactor:cmf.roughness??1}}
 }
 export function glb(triangles,cmf){
-  const doc={asset:{version:'2.0',generator:'Image2Product'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],accessors:[],bufferViews:[]}
+  const doc={asset:{version:'2.0',generator:'Imagine2Product'},scene:0,scenes:[{nodes:[]}],nodes:[],meshes:[],accessors:[],bufferViews:[]}
   const blocks=[]
   let byteOffset=0
   for(const [name,coords] of Object.entries(triangles)){

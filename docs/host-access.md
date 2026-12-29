@@ -11,7 +11,7 @@ No client name registration is required. A distribution channel determines where
 | 已有工具 / Existing tools | 先读真实 schema，用空对象调用 `inspect_product_capabilities`。直接使用已授权连接。 / Discover the schema and call `inspect_product_capabilities` with `{}` on the trusted connection. |
 | stdio MCP | 运行 `node src/cli.mjs mcp-config` 或包内 `node scripts/i2p.mjs mcp-config`，把返回的 command 和 args 按客户端文档填入。 / Use the printed command and argument array in your client. This prints a local descriptor, leaves settings untouched and starts no process. |
 | 本地命令 / Local commands | 从可信源码目录运行 `node src/cli.mjs tools` 和 `node src/cli.mjs call TOOL`，参数通过标准输入传入。 / Use a verified checkout and pass a UTF-8 JSON object on stdin. |
-| 目录式 Skill / Skill folder | 解压完整通用包，保留 image2product 目录和全部文件，按 SKILL.md 安装。 / Keep the entire folder intact. A loose Markdown file cannot supply a missing runtime. |
+| 目录式 Skill / Skill folder | 解压完整通用包，保留 imagine2product 目录和全部文件，按 SKILL.md 安装。 / Keep the entire folder intact. A loose Markdown file cannot supply a missing runtime. |
 | 仅有文字对话 / Text only | 可以澄清意图和尺寸。没有执行环境或授权工具时不能声称建模成功。 / Gather requirements. Report the missing execution capability before claiming any CAD result. |
 
 ## 通用包 · Portable bundle
@@ -24,9 +24,9 @@ Build from a trusted checkout into a new external directory. Skip this step if t
 npm run build:portable -- ../portable-output
 ```
 
-解压后在 image2product 目录操作。执行端需要 Node.js 24+ 和 npm。首次安装先获得授权并取得锁定依赖，之后可以离线复用。在正确的执行环境配置 MCP，避免把本机的绝对路径复制给另一台机器。
+解压后在 imagine2product 目录操作。执行端需要 Node.js 24+ 和 npm。首次安装先获得授权并取得锁定依赖，之后可以离线复用。在正确的执行环境配置 MCP，避免把本机的绝对路径复制给另一台机器。
 
-From the extracted image2product directory, use Node.js 24+ and npm on the runner. Authorize initial dependency setup before installing. Offline reuse requires an intact local cache. Generate the descriptor on the machine that will run the process.
+From the extracted imagine2product directory, use Node.js 24+ and npm on the runner. Authorize initial dependency setup before installing. Offline reuse requires an intact local cache. Generate the descriptor on the machine that will run the process.
 
 ```sh
 node scripts/i2p.mjs version

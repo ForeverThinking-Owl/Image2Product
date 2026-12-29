@@ -30,7 +30,7 @@ export function entries(b){
   return files
 }
 export function structure(files,target){
-  const prefix=target==='skillhub'?'':'image2product/'
+  const prefix=target==='skillhub'?'':'imagine2product/'
   const names=[...files.keys()]
   assert.deepEqual(names.filter(n=>n.endsWith('SKILL.md')),[prefix+'SKILL.md'])
   if(target!=='qoder'){

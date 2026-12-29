@@ -1,5 +1,5 @@
-// Generalized Zero-Dependency Native WebGL 2 Studio PBR Renderer for Image2Product Workspace 2.0.
-// Derived from the approved Image2Product.html (#version 300 es) visual baseline and generalized
+// Generalized Zero-Dependency Native WebGL 2 Studio PBR Renderer for Imagine2Product Workspace 2.0.
+// Derived from the approved Imagine2Product.html (#version 300 es) visual baseline and generalized
 // Supports:
 //   - 3 real Poly Haven CC0 studio IBL environments + GGX BRDF LUT
 //   - Per-part PBR materials (wood, anodized/brushed metal, acoustic grille, matte polymer/silicone, glass, emissive)

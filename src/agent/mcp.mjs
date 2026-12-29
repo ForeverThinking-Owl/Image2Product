@@ -31,10 +31,10 @@ export async function serveAiNativeMcp({ input = process.stdin, output = process
     try {
       if (method === 'initialize') {
         const proto = SUPPORTED_PROTOCOLS.has(params.protocolVersion) ? params.protocolVersion : '2025-06-18'
-        const serverInfo = { name: 'image2product-ai-native', version: pluginVersion }
-        if (proto >= '2025-06-18') serverInfo.title = 'Image2Product'
+        const serverInfo = { name: 'imagine2product-ai-native', version: pluginVersion }
+        if (proto >= '2025-06-18') serverInfo.title = 'Imagine2Product'
         if (proto >= '2025-11-25') {
-          const png = await readFile(new URL('../workspace/assets/image2product.png', import.meta.url))
+          const png = await readFile(new URL('../workspace/assets/imagine2product.png', import.meta.url))
           serverInfo.description = pluginDescription
           serverInfo.icons = [{ src: 'data:image/png;base64,' + png.toString('base64'), mimeType: 'image/png', sizes: ['512x512'] }]
         }

@@ -90,7 +90,7 @@ export async function crossChecks({s,page,target,workspace_url,shot,requests}){
   const count=()=>requests.filter(x=>x==='mesh').length
   const n=count()
   await s.call('ingest_multimodal_intent',{project_id,request_id:randomUUID(),
-    images:[{path:resolve('src/workspace/assets/image2product.png')}]})
+    images:[{path:resolve('src/workspace/assets/imagine2product.png')}]})
   await page.waitForSelector('#inner img')
   await shot('reference')
   await page.click('#ref')

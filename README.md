@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src/workspace/assets/image2product.png" width="96" height="96" alt="Image2Product">
+  <img src="src/workspace/assets/imagine2product.png" width="96" height="96" alt="Imagine2Product">
 </p>
 
-<h1 align="center">Image2Product</h1>
+<h1 align="center">Imagine2Product</h1>
 
 <p align="center">
   <strong>从一句话、一张图开始，创造你的产品。</strong><br>
@@ -13,9 +13,9 @@
   <a href="#一句话安装">一句话安装</a> · <a href="#install-with-one-prompt">Quick start in English</a> · <a href="#workspace">三维工作区 / Workspace</a> · <a href="#agent-setup">Agent setup</a> · <a href="LICENSE">MIT</a>
 </p>
 
-Image2Product 是一款面向 AI Agent 的工业设计插件。你可以在浏览器里查看可编辑的三维原型，点选零件，直接在对话里改尺寸、位置或颜色。
+Imagine2Product 是一款面向 AI Agent 的工业设计插件。你可以在浏览器里查看可编辑的三维原型，点选零件，直接在对话里改尺寸、位置或颜色。
 
-Image2Product is an industrial design plugin for AI agents. Open your editable 3D prototype in a browser, select a part, and ask your agent to change its size, position, or color.
+Imagine2Product is an industrial design plugin for AI agents. Open your editable 3D prototype in a browser, select a part, and ask your agent to change its size, position, or color.
 
 <table>
   <thead>
@@ -62,7 +62,7 @@ The screenshots are framed separately. Use the stated dimensions for scale. This
 
 ## 宿主兼容性 · Host compatibility
 
-无论使用哪个 Agent，都可以先检查当前会话是否能调用 Image2Product。已有授权工具的宿主可直接使用。能启动本地进程的宿主可用 MCP 或 CLI，支持 Skill 的宿主也可使用完整通用包。是否能看图、打开本机工作区、主动接单和生成 PDF 要分别验证。
+无论使用哪个 Agent，都可以先检查当前会话是否能调用 Imagine2Product。已有授权工具的宿主可直接使用。能启动本地进程的宿主可用 MCP 或 CLI，支持 Skill 的宿主也可使用完整通用包。是否能看图、打开本机工作区、主动接单和生成 PDF 要分别验证。
 
 Check the capabilities of the current session with any agent. Use an authorized tool connection, a local MCP or CLI runner, or the portable bundle in a compatible Skill host. Verify vision, browser access, automatic dispatch and PDF generation independently.
 
@@ -75,7 +75,7 @@ WorkBuddy, Tencent SkillHub and Qoder are current distribution channels. Other h
 把这句话发给你常用的 Agent。
 
 ```text
-请按 https://github.com/ForeverThinking-Owl/Image2Product#agent-setup 安装并验证 Image2Product。
+请按 https://github.com/ForeverThinking-Owl/Imagine2Product#agent-setup 安装并验证 Imagine2Product。
 ```
 
 上面的源码安装方式需要访问 GitHub。已连接项目工具可直接验证。执行建模的环境需要本地执行权限和 Node.js 24+。首次安装需取得锁定依赖。无需全局 npm 安装或专业 CAD 软件。MCP 可选。
@@ -86,7 +86,7 @@ WorkBuddy, Tencent SkillHub and Qoder are current distribution channels. Other h
 
 > 我想做一个图里这样的桌面收纳柜，保留深色柜体和圆形拉手孔。桌上只有 36 厘米宽的空位。先让我看看三维草稿，告诉我哪些尺寸是估出来的。
 
-Agent 负责读图和设计。Image2Product 在本机构建三维实体、核对尺寸并打开浏览器工作区。读图需要 Agent 支持视觉。
+Agent 负责读图和设计。Imagine2Product 在本机构建三维实体、核对尺寸并打开浏览器工作区。读图需要 Agent 支持视觉。
 
 ### 大装配与局部修改
 
@@ -109,7 +109,7 @@ Agent 负责读图和设计。Image2Product 在本机构建三维实体、核对
 Send this to your agent.
 
 ```text
-Install and verify Image2Product using https://github.com/ForeverThinking-Owl/Image2Product#agent-setup
+Install and verify Imagine2Product using https://github.com/ForeverThinking-Owl/Imagine2Product#agent-setup
 ```
 
 The source setup above uses GitHub. An existing tool connection can be verified directly. The modeling runner needs authorized local execution, Node.js 24+ and the pinned dependency. No global npm installation or desktop CAD software is required. MCP is optional.
@@ -120,7 +120,7 @@ Attach a photo and describe what matters to you, or start with a description alo
 
 > Make a desktop organizer like this one. Keep the dark frame and round finger holes. I have 36 cm of space. Show me a 3D draft and tell me which dimensions you estimated.
 
-Your agent interprets the image and proposes a design. Image2Product builds the solids locally, checks dimensions, and opens the browser workspace. Photo input requires an agent with vision.
+Your agent interprets the image and proposes a design. Imagine2Product builds the solids locally, checks dimensions, and opens the browser workspace. Photo input requires an agent with vision.
 
 ### Large assemblies and local edits
 
@@ -171,9 +171,9 @@ The current release focuses on editable prototypes. Before manufacturing, verify
 <details>
 <summary>给宿主 Agent 的接入步骤 · Setup instructions for the host agent</summary>
 
-First check for an authorized Image2Product tool connection. Inspect its schemas and call `inspect_product_capabilities` with `{}`. When it succeeds, use that connection. If you have a complete installed bundle, follow its local SKILL.md instead. Verify the workspace URL is reachable from the user's browser before offering an interactive session.
+First check for an authorized Imagine2Product tool connection. Inspect its schemas and call `inspect_product_capabilities` with `{}`. When it succeeds, use that connection. If you have a complete installed bundle, follow its local SKILL.md instead. Verify the workspace URL is reachable from the user's browser before offering an interactive session.
 
-For source installation, use a dedicated checkout of [main](https://github.com/ForeverThinking-Owl/Image2Product/tree/main). Check for local changes before updating. Read the [shared Skill](skills/image2product/SKILL.md) from its real location. Confirm repository access, local execution permission, and Node.js 24+ before proceeding. Run from the repository root.
+For source installation, use a dedicated checkout of [main](https://github.com/ForeverThinking-Owl/Imagine2Product/tree/main). Check for local changes before updating. Read the [shared Skill](skills/imagine2product/SKILL.md) from its real location. Confirm repository access, local execution permission, and Node.js 24+ before proceeding. Run from the repository root.
 
 ```sh
 node src/cli.mjs version
@@ -184,30 +184,30 @@ node src/cli.mjs tools
 ```
 
 1. Check that the isolated 10 mm cube builds and STEP readback reports **1,000 mm³**. Report any failure. PDF may be unavailable with the core dependency alone.
-2. Use the Skill in place or run `node src/cli.mjs link-skill <authorized-skills-directory>` where supported. Preserve other host settings. `unlink-skill` removes only a link to this checkout.
+2. After upgrading an existing checkout, relink the Skill using its new ID `imagine2product` and update any host entries that reference the old path. Use the Skill in place or run `node src/cli.mjs link-skill <authorized-skills-directory>` where supported. Preserve other host settings. `unlink-skill` removes only a link to this checkout.
 3. Verify discovery in a fresh host session. Have the host call `inspect_product_capabilities` with `{}` and check the result. Report local modeling and persistent host access separately. If either is unavailable, name the missing permission or capability.
 
 The only required third-party package is `replicad-opencascadejs`. PNG projection uses built-in Node.js modules. For PDF, run `npm ci --include=optional --ignore-scripts --no-audit --no-fund` in the dedicated checkout and repeat verification.
 
-CLI, MCP, Pi, and DSH share one tool registry. Pass a UTF-8 JSON object on stdin to `node src/cli.mjs call TOOL`, or use `node src/cli.mjs mcp` for MCP. See [structured inputs](skills/image2product/SKILL.md#structured-inputs). Keep the workspace process running while the user reviews the model. Only the user can confirm a revision.
+CLI, MCP, Pi, and DSH share one tool registry. Pass a UTF-8 JSON object on stdin to `node src/cli.mjs call TOOL`, or use `node src/cli.mjs mcp` for MCP. See [structured inputs](skills/imagine2product/SKILL.md#structured-inputs). Keep the workspace process running while the user reviews the model. Only the user can confirm a revision.
 
-Projects default to `~/Image2Product/Projects-v2`. A custom `I2P_RUNS_ROOT` must be an absolute path to an empty directory or an initialized V2 store. Leave older stores untouched.
+Projects default to `~/Imagine2Product/Projects-v2`. A custom `I2P_RUNS_ROOT` must be an absolute path to an empty directory or an initialized V2 store. To reopen a V2 store created before the rename, set `I2P_RUNS_ROOT` to its existing `Projects-v2` directory. No files need to be moved or renamed. Leave older formats untouched.
 
 </details>
 
 ## Portable Skill / 通用技能包
 
-运行 `npm run build:portable -- <new-external-directory>` 生成含完整运行时源码的通用 ZIP。将整个 image2product 文件夹交给支持目录型 Skill 的宿主，按包内说明完成首次依赖安装。可选的 `mcp-config` 命令仅输出进程配置，绝不修改宿主设置。
+运行 `npm run build:portable -- <new-external-directory>` 生成含完整运行时源码的通用 ZIP。将整个 imagine2product 文件夹交给支持目录型 Skill 的宿主，按包内说明完成首次依赖安装。可选的 `mcp-config` 命令仅输出进程配置，绝不修改宿主设置。
 
-Use `npm run build:portable -- <new-external-directory>` to build a standalone ZIP outside the checkout. Keep the complete image2product folder together, follow its setup instructions and use `mcp-config` for a local stdio launch descriptor. The command changes no client settings.
+Use `npm run build:portable -- <new-external-directory>` to build a standalone ZIP outside the checkout. Keep the complete imagine2product folder together, follow its setup instructions and use `mcp-config` for a local stdio launch descriptor. The command changes no client settings.
 
 ## Standalone skill candidates / 独立技能候选包
 
 ### 三平台提交里程碑 · Three-market milestone
 
-**2026-12-28** · Image2Product 技能包已分别提交至 WorkBuddy、腾讯 SkillHub 和 Qoder。各平台独立审核和发布。自 **1.1.2** 起，同一轮构建的三个技能包与仓库使用相同版本号。
+**2026-12-28** · Imagine2Product 技能包已分别提交至 WorkBuddy、腾讯 SkillHub 和 Qoder。各平台独立审核和发布。自 **1.1.2** 起，同一轮构建的三个技能包与仓库使用相同版本号。
 
-**2026-12-28** · We submitted Image2Product to WorkBuddy, Tencent SkillHub and Qoder. Each platform reviews and publishes updates independently. Starting with **1.1.2**, all three skill packages share the repository version.
+**2026-12-28** · We submitted Imagine2Product to WorkBuddy, Tencent SkillHub and Qoder. Each platform reviews and publishes updates independently. Starting with **1.1.2**, all three skill packages share the repository version.
 
 升级版本时，运行 `npm run version:set -- X.Y.Z`，再用 `npm run version:check` 核对，最后从同一提交重新构建三个包。
 
@@ -215,21 +215,21 @@ To update all three packages, run `npm run version:set -- X.Y.Z` with the next v
 
 ### 市场名称与头像 · Listing name and icon
 
-WorkBuddy、腾讯 SkillHub 和 Qoder 的展示名均为 **Image2Product**，技能标识为 `image2product`。简介沿用本页开头的中英文口号。三个市场都使用[白底深绿图标（512 × 512 PNG）](src/workspace/assets/image2product.png)。打包时会在 ZIP 旁生成 `Image2Product-512.png` 和同款 `qoder-icon.svg`，按上传表单支持的格式选用。
+WorkBuddy、腾讯 SkillHub 和 Qoder 的展示名均为 **Imagine2Product**，技能标识为 `imagine2product`。简介沿用本页开头的中英文口号。三个市场都使用[白底深绿图标（512 × 512 PNG）](src/workspace/assets/imagine2product.png)。打包时会在 ZIP 旁生成 `Imagine2Product-512.png` 和同款 `qoder-icon.svg`，按上传表单支持的格式选用。
 
-List the skill as **Image2Product** with ID `image2product` and the taglines at the top of this page. The build exports the same 512 × 512 PNG and an SVG alongside the archives.
+List the skill as **Imagine2Product** with ID `imagine2product` and the taglines at the top of this page. The build exports the same 512 × 512 PNG and an SVG alongside the archives.
 
-[SVG 母版 / SVG master](docs/assets/image2product.svg) · `#163F37` on `#FFFFFF`. Keep the square canvas and padding. The workspace, favicon, PDF header and compatible MCP clients use the [same PNG](src/workspace/assets/image2product.png).
+[SVG 母版 / SVG master](docs/assets/imagine2product.svg) · `#163F37` on `#FFFFFF`. Keep the square canvas and padding. The workspace, favicon, PDF header and compatible MCP clients use the [same PNG](src/workspace/assets/imagine2product.png).
 
 ### 打包与验证 · Build and verify
 
-Build with `npm run build:markets -- <new-external-directory>`. Verify with `npm run check:markets -- <same-directory>`. The second command uses a fresh runtime and npm cache per archive, then verifies offline reuse, message synchronization, CMF edits and revision downloads. The archives share a core. WorkBuddy and Qoder have a single `image2product/` folder. SkillHub has a root `SKILL.md` and an identical unpacked `skillhub/image2product/` directory. WorkBuddy and SkillHub store runtime sources directly under `scripts/`. Installation restores the original paths and binary lighting assets in a private cache after permission. Qoder preserves the runtime tree. Use a fresh directory if stale files are detected. Check `SHA256SUMS`, `release-manifest.json`, `installation-tests.json` and the per-market self-test reports. Local checks cannot attest to natural-language activation in a real client. These are local candidates. Verify the original listing and ownership before submission.
+Build with `npm run build:markets -- <new-external-directory>`. Verify with `npm run check:markets -- <same-directory>`. The second command uses a fresh runtime and npm cache per archive, then verifies offline reuse, message synchronization, CMF edits and revision downloads. The archives share a core. WorkBuddy and Qoder have a single `imagine2product/` folder. SkillHub has a root `SKILL.md` and an identical unpacked `skillhub/imagine2product/` directory. WorkBuddy and SkillHub store runtime sources directly under `scripts/`. Installation restores the original paths and binary lighting assets in a private cache after permission. Qoder preserves the runtime tree. Use a fresh directory if stale files are detected. Check `SHA256SUMS`, `release-manifest.json`, `installation-tests.json` and the per-market self-test reports. Local checks cannot attest to natural-language activation in a real client. These are local candidates. Verify the original listing and ownership before submission.
 
 导入完整技能包，在真实技能目录下先运行 `node scripts/i2p.mjs diagnose`。首次安装需要 Node.js 24+、npm、本地执行和写入私有缓存的权限，依赖未缓存时需联网。经授权运行 `node scripts/i2p.mjs install core --allow-install`，含 PDF 时将 core 改为 full。工作区使用本机回环端口，保留进程。后续启动使用缓存。用户项目与缓存分开保存。不要把单个 SKILL.md 当作完整包。
 
 From the installed skill directory run `node scripts/i2p.mjs diagnose`. With permission run `node scripts/i2p.mjs install core --allow-install` (full for PDF). Requires Node 24+, npm, a private writable cache and network for uncached dependencies. Reuse the cache offline. Keep the loopback process alive. Never import only SKILL.md.
 
-发布前用 `node scripts/i2p.mjs version` 核对版本、目标和核心摘要。WorkBuddy 和 SkillHub 的脚本目录采用平铺布局，授权安装后还原源码路径及光照数据。SkillHub 保留原 slug `image2product`。如遇解析错误，请记录首条完整路径和原因，保留上个通过验收的包与摘要，在新目录重建。勿手工修改 ZIP 或覆盖用户项目。
+发布前用 `node scripts/i2p.mjs version` 核对版本、目标和核心摘要。WorkBuddy 和 SkillHub 的脚本目录采用平铺布局，授权安装后还原源码路径及光照数据。SkillHub 使用新 slug `imagine2product`。如遇解析错误，请记录首条完整路径和原因，保留上个通过验收的包与摘要，在新目录重建。勿手工修改 ZIP 或覆盖用户项目。
 
 Before submission, use `node scripts/i2p.mjs version` to check the version, target and core. For browser checks, set `I2P_MARKET_BROWSER=1` with host-provided Playwright and Chromium. If import fails, record the first rejected path and reason. Keep the last verified package and checksum for rollback. Rebuild in a fresh directory without editing the ZIP or replacing projects.
 

@@ -7,7 +7,6 @@ import {requireValue as check} from '../engineering/dimensions.mjs'
 const hash=data=>createHash('sha256').update(data).digest('hex')
 const canonical=v=>JSON.stringify(v,Array.isArray(v)?undefined:Object.keys(v).sort())
 const schema='i2p-open/2'
-const meta='.image2product'
 const digest=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
 const identity=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v)
 
@@ -32,7 +31,7 @@ export async function read(file,limit,pin){
 }
 const decode=bytes=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
 export async function readHead(root,id){
-  await checkStore(root)
+  const meta=await checkStore(root)
   check(identity(id),'INVALID_PROJECT_ID')
   const folder=await directory(join(root,id))
   const base=await directory(join(folder,meta))
@@ -74,15 +73,15 @@ export async function writeNew(file,value){
   }finally{await handle.close()}
   if(verify)check((await read(file,bytes.length)).equals(bytes),'WRITE_READBACK_MISMATCH')
 }
-async function create(root,id,args){
+async function create(root,id,args,meta){
   let step='IDENTITY'
-  try{ return await createAt(root,id,args,v=>{step=v}) }
+  try{ return await createAt(root,id,args,meta,v=>{step=v}) }
   catch(e){
     if(e.code&&/^E[A-Z_]+$/.test(e.code))throw Error('STORE_'+step+'_'+e.code)
     throw e
   }
 }
-async function createAt(root,id,args,at){
+async function createAt(root,id,args,meta,at){
   const final=join(root,id)
   const doc={schema,project_id:id,brief:args.brief,source_type:args.source_type??'unknown',created:new Date().toISOString(),
     start_sha256:hash(canonical(args)),revision:0,head:null}
@@ -106,12 +105,12 @@ async function createAt(root,id,args,at){
   return head
 }
 export async function startProject(root,args){
-  await checkStore(root)
+  const meta=await checkStore(root)
   check(Object.keys(args).every(k=>['brief','request_id','source_type'].includes(k))&&args.brief.trim()&&args.brief.isWellFormed(),'START_REQUIRES_BRIEF_ONLY')
   check(['unknown','simulation','project'].includes(args.source_type??'unknown'),'INVALID_SOURCE_TYPE')
   const token=args.request_id
   check(token===undefined||token.trim()&&token.isWellFormed(),'INVALID_REQUEST_ID')
   const id=token?hash(canonical([schema,token])).slice(0,32):randomUUID().replaceAll('-','')
-  const {doc,folder}=await create(root,id,args)
+  const {doc,folder}=await create(root,id,args,meta)
   return {project_id:doc.project_id,assets:await directory(join(folder,'assets'))}
 }

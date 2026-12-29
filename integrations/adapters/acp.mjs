@@ -101,8 +101,8 @@ export function connectAcpV1(process,{cwd,mcp,timeoutMs=120000,onProgress=()=>{}
       if(!absolute(cwd)||!absolute(mcp?.command)||!Array.isArray(mcp.args)
           ||!mcp.args.every(v=>typeof v==='string'&&!v.includes('\0'))
           ||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>2147483647)throw error('BAD_BINDING')
-      const server={name:'image2product',command:mcp.command,args:[...mcp.args],env:[]}
-      const hello=await request('initialize',{protocolVersion:1,clientCapabilities:{},clientInfo:{name:'image2product',version:'1'}})
+      const server={name:'imagine2product',command:mcp.command,args:[...mcp.args],env:[]}
+      const hello=await request('initialize',{protocolVersion:1,clientCapabilities:{},clientInfo:{name:'imagine2product',version:'1'}})
       if(hello.protocolVersion!==1)throw error('NOT_V1')
       const result=await request('session/new',{cwd,mcpServers:[server]})
       if(closed||typeof result.sessionId!=='string'||!result.sessionId)throw error('NO_SESSION')
@@ -117,7 +117,7 @@ export function connectAcpV1(process,{cwd,mcp,timeoutMs=120000,onProgress=()=>{}
     if(seen.has(ref))throw error('DUPLICATE')
     seen.add(ref);phase='RUNNING';cancelled=denied=false
     try{
-      const text='Image2Product. Use resolve_workspace_request for this bound reference only: '+ref
+      const text='Imagine2Product. Use resolve_workspace_request for this bound reference only: '+ref
       const result=await request('session/prompt',{sessionId,prompt:[{type:'text',text}]})
       const reason=result.stopReason
       if(!['end_turn','max_tokens','max_turn_requests','refusal','cancelled'].includes(reason)){

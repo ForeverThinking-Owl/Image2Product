@@ -1,8 +1,8 @@
 {
-  "name": "image2product",
+  "name": "imagine2product",
   "version": "1.1.2",
   "mcpServers": {
-    "image2product": {
+    "imagine2product": {
       "command": "node",
       "args": ["${extensionPath}/src/cli.mjs", "mcp"],
       "timeout": 520000

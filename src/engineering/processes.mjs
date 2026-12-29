@@ -388,7 +388,7 @@ export const MATERIAL_PROCESSABILITY_CATALOG = Object.freeze({
     processes: ['woodworking_panel'],
     density_kg_m3: 680,
     knowledge_class: 'empirical_formula',
-    source: 'Reuses Image2Product data/materials.json',
+    source: 'Reuses Imagine2Product data/materials.json',
     uncertainty: 'Exact mechanical bounds come from selected materials.json record.'
   }
 })

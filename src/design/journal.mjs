@@ -145,7 +145,7 @@ export async function mutateLocked(root,head,a,signal,{preview=false,previewHash
   const stage=await mkdtemp(join(history,'.write-'))
   try{
     const row={engine:'i2p-design/2',project_id:doc.project_id,revision:doc.revision+1,previous:doc.head,created:new Date().toISOString(),
-      method:data.method,tool:'Image2Product',unit:'m',model:'model.glb',source:'model.json',note:'',changes:diff,
+      method:data.method,tool:'Imagine2Product',unit:'m',model:'model.glb',source:'model.json',note:'',changes:diff,
       request_id:a.request_id,request_sha256:digest(a),files:{},preview_sha256:pin,approval,observed:{dimensions_mm:data.dimensions_mm}}
     for(const folder of ['design','outputs'])await mkdir(join(stage,folder))
     for(const [key,value] of Object.entries(files)){

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
+import {readFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -12,23 +12,23 @@ const json=file=>JSON.parse(read(file))
 
 test('public copy uses the approved name and bilingual taglines',()=>{
   assert.deepEqual(slogan,{zh:'从一句话、一张图开始，创造你的产品。',en:'From words or images to your own product.'})
-  const readme=read('README.md'),skill=read('skills/image2product/SKILL.md')
+  const readme=read('README.md'),skill=read('skills/imagine2product/SKILL.md')
   assert(readme.includes('<img src="'+icon+'"'))
-  assert(readme.includes('<h1 align="center">Image2Product</h1>'))
+  assert(readme.includes('<h1 align="center">Imagine2Product</h1>'))
   assert(readme.includes('<strong>'+slogan.zh+'</strong><br>\n  <em>'+slogan.en+'</em>'))
-  assert.match(skill,/^name: image2product$/m)
-  assert(skill.includes('# Image2Product\n\n**'+slogan.zh+'**\n\n*'+slogan.en+'*'))
+  assert.match(skill,/^name: imagine2product$/m)
+  assert(skill.includes('# Imagine2Product\n\n**'+slogan.zh+'**\n\n*'+slogan.en+'*'))
   for(const file of [readme,skill,read('src/workspace/living-workspace.js')]){
     for(const phrase of Object.values(slogan))assert.equal(file.split(phrase).length,2,phrase)
   }
 })
 
-test('host descriptions and icons agree while machine identifiers stay stable',()=>{
+test('host descriptions and icons agree with lowercase machine identifiers',()=>{
   const plugin=json('plugin.json'),codex=json('.codex-plugin/plugin.json'),claude=json('.claude-plugin/plugin.json')
   const {description}=json('package.json')
   assert(description.startsWith(slogan.en+' '))
   for(const manifest of [plugin,codex,claude]){
-    assert.equal(manifest.name,'image2product')
+    assert.equal(manifest.name,'imagine2product')
     assert.equal(manifest.description,description)
   }
   assert.equal(json('src/agent/dsh/package.json').description,description)
@@ -36,7 +36,7 @@ test('host descriptions and icons agree while machine identifiers stay stable',(
   assert.deepEqual(plugin.extensions['com.openai'].interface,ui)
   assert(ui.longDescription.startsWith(slogan.zh+'\n'+slogan.en))
   assert.equal(ui.brandColor,'#163F37')
-  for(const name of [ui.displayName,claude.displayName])assert.equal(name,'Image2Product')
+  for(const name of [ui.displayName,claude.displayName])assert.equal(name,'Imagine2Product')
   for(const path of [ui.composerIcon,ui.logo,claude.icon])assert.equal(path,'./'+icon)
 })
 
@@ -61,12 +61,29 @@ test('MCP advertises the local icon and title only on compatible protocol versio
       input,encoding:'utf8',env:{...process.env,I2P_HOME:home,I2P_RUNS_ROOT:join(home,'data'),I2P_OFFLINE:'1'}
     }))
     const info=result.serverInfo
-    assert.equal(info.name,'image2product-ai-native')
+    assert.equal(info.name,'imagine2product-ai-native')
     assert.equal(info.version,version)
-    assert.equal(info.title,protocolVersion==='2024-11-05'||protocolVersion==='2025-03-26'?undefined:'Image2Product')
+    assert.equal(info.title,protocolVersion==='2024-11-05'||protocolVersion==='2025-03-26'?undefined:'Imagine2Product')
     if(protocolVersion==='2025-11-25'){
       assert.equal(info.description,description)
       assert(info.icons[0].src==='data:image/png;base64,'+readFileSync(icon).toString('base64'))
     }else assert.equal(info.icons,undefined)
+  }
+})
+
+test('V2 stores keep their original marker and project directory across the rename',async t=>{
+  const {prepareWorkspace}=await import('../src/design/storage.mjs')
+  const {startProject,readHead}=await import('../src/design/store.mjs')
+  for(const name of ['Imagine2Product','Image2Product']){
+    const runs=mkdtempSync(join(tmpdir(),'i2p-store-'))
+    t.after(()=>rmSync(runs,{recursive:true,force:true}))
+    const meta='.'+name.toLowerCase(), marker=join(runs,meta+'-v2')
+    if(name!=='Imagine2Product')writeFileSync(marker,name+'/2\n')
+    await prepareWorkspace({runs})
+    const {project_id}=await startProject(runs,{brief:'Storage fixture'})
+    assert.equal((await readHead(runs,project_id)).base,join(runs,project_id,meta))
+    assert.equal(read(marker),name+'/2\n')
+    writeFileSync(join(runs,'.imagine2product-v2'),'invalid')
+    await assert.rejects(prepareWorkspace({runs}),/INVALID_PROJECT_STORE/)
   }
 })
