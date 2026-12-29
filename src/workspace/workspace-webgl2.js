@@ -203,10 +203,10 @@ void main() {
   // Filmic tone mapping matching studio baseline
   c = 1.16 * c / (1.0 + 0.54 * c);
 
-  if (uSelected >= 0) {
-    c = (vPart == uSelected || colInfo.w > 0.5)
-      ? mix(c, vec3(0.88, 0.48, 0.16), 0.28)
-      : mix(c, vec3(0.76, 0.76, 0.74), 0.38);
+  // Selection uses a grazing-angle rim and the workspace selection badge.
+  if (vPart == uSelected || colInfo.w > 0.5) {
+    float edge = 1.0 - smoothstep(0.015, 0.09, abs(dot(N, V)));
+    c = mix(c, vec3(0.88, 0.48, 0.16), edge);
   }
 
   c = max(c, vec3(0.0));

@@ -56,9 +56,9 @@ The organizer had to fit a 36 cm space. The agent chose a width of 35 cm and est
 | R3 | 换个对话，只撤销移孔，保留新颜色。 | In a new chat, the user undid the hole move and kept the color. |
 | R4 | 底层抽面从 124 降至 94 毫米，上两层抽面尺寸不变。 | The bottom drawer fronts went from 124 to 94 mm tall. The upper two rows kept their dimensions. |
 
-两张工作区截图分别自动取景，请以标注尺寸为准。演示使用本地开发版，初稿后用针对该布局的临时脚本计算尺寸。测试者协助重开工作区，并重交了一次选区请求。文字也指定了右下孔。仅靠选区定位、实际滑动、承重和制作均未验证。
+两张图均截取自原工作区的模型区域。原截图分别自动取景，请以标注尺寸为准。演示使用本地开发版，初稿后用针对该布局的临时脚本计算尺寸。测试者协助重开工作区，并重交了一次选区请求。文字也指定了右下孔。仅靠选区定位、实际滑动、承重和制作均未验证。
 
-The screenshots are framed separately. Use the stated dimensions for scale. This demo used a local development build and a script specific to this layout to calculate dimensions after the first draft. The tester helped reopen the workspace and resubmitted a selection once. The prompt also identified the hole. Selection alone, drawer travel, load capacity and fabrication remain unverified.
+The two views show the models cropped from separately framed workspace screenshots. Use the stated dimensions for scale. This demo used a local development build and a script specific to this layout to calculate dimensions after the first draft. The tester helped reopen the workspace and resubmitted a selection once. The prompt also identified the hole. Selection alone, drawer travel, load capacity and fabrication remain unverified.
 
 [参考照片来源 / Original photo](https://image.wowma.jp/42762113/cabinet/img/mgkyms/m5-mgkyms00021.jpg) · 图中使用的是交给 Agent 的照片区域。原照片不在本项目的许可范围内。The first image is the crop supplied to the agent. The original photograph is excluded from this project’s license.
 
@@ -158,15 +158,15 @@ Only your approval saves a new revision. Older versions remain available to view
 
 ## Workspace
 
-在浏览器中旋转模型、查看尺寸、拆开查看零件。点选图片可以放大。<br>
-Rotate the model, check dimensions, or take the assembly apart in your browser. Click any image to enlarge it.
+在浏览器中旋转模型、查看尺寸，或从零件列表中选中旋钮，告诉助手你想改什么。点选图片可以放大。<br>
+Rotate the model, check dimensions or select the dial in the parts list and describe the change you want. Click any image to enlarge it.
 
-| 查看原型 · Inspect | 测量尺寸 · Measure | 拆开查看 · Explode |
+| 查看原型 · Inspect | 测量尺寸 · Measure | 选中零件 · Select a part |
 | --- | --- | --- |
-| [![蓝色面板与橙色支柱 / Blue panel on orange posts](docs/assets/workspace.png)](docs/assets/workspace.png) | [![整体尺寸 / Overall dimensions](docs/assets/dimensions.png)](docs/assets/dimensions.png) | [![零件拆解视图 / Exploded view](docs/assets/structure.png)](docs/assets/structure.png) |
+| [![桌面控制器原型 / Desktop controller prototype](docs/assets/workspace.png)](docs/assets/workspace.png) | [![整体尺寸 / Overall dimensions](docs/assets/dimensions.png)](docs/assets/dimensions.png) | [![选中旋钮并输入改色要求 / Selecting the dial and drafting a color change](docs/assets/structure.png)](docs/assets/structure.png) |
 
-这三张图来自另一个按尺寸建模的示例，包含 12 个实体，整体尺寸为 160 × 100 × 41 毫米。本页截图保留了早期版本的名称、界面和图标。<br>
-These three views show a separate example built from dimensions, with 12 solids measuring 160 × 100 × 41 mm overall. The screenshots on this page show the name, interface and icon from earlier builds.
+这台桌面控制器由 32 个实体组成，外形尺寸为 150 × 78 × 35.1 毫米。第三张图展示了如何只改旋钮外圈的颜色，保留顶面与刻度。图中的修改请求尚未发送。<br>
+This desktop controller has 32 solids and measures 150 × 78 × 35.1 mm. The third screenshot shows a draft request to recolor just the dial ring while keeping the top and marker unchanged.
 
 ## 导出 · Export
 
@@ -215,6 +215,10 @@ A custom `I2P_RUNS_ROOT` must be an absolute path to an empty directory or an in
 
 ## Portable Skill / 通用技能包
 
+在工作区选择零件，打开“外观与材料”，点“请求 CMF 方案”并发送。输入框上方会显示连接方式。宿主需已授权接收新任务并具有提案权限。只有工具的会话可通过标题菜单复制续接提示。可比较方案、调节 HEX、RGB 和表面参数，按 Esc 取消试色。先核对每件差异，再应用到草稿。换料和修改单件工艺后检查几何、连接与逐件 DFM，缺少依据时保留待核。编辑面板按操作撤销，保存版本仍须本人确认。详见[配对步骤](docs/host-access.md)。
+
+Select parts and open Appearance & materials to request a CMF comparison. Check the mode above the input. An authorized receiver needs proposal scope. For manual continuation, copy the prompt from the title menu. Compare trials, press Escape to discard or review each change before applying to the draft. Review geometry, assembly and per-part manufacturing checks after physical edits. Undo by operation in the edit panel. Saving a revision requires a separate human decision. GLB includes standard clearcoat where applicable. Procedural surfaces and grain remain descriptive extras without baked maps. See [pairing and verification](docs/host-access.md).
+
 运行 `npm run build:portable -- <new-external-directory>` 生成含完整运行时源码的通用 ZIP。将整个 imagine2product 文件夹交给支持目录型 Skill 的宿主，按包内说明完成首次依赖安装。可选的 `mcp-config` 命令仅输出进程配置，绝不修改宿主设置。
 
 Use `npm run build:portable -- <new-external-directory>` to build a standalone ZIP outside the checkout. Keep the complete imagine2product folder together, follow its setup instructions and use `mcp-config` for a local stdio launch descriptor. The command changes no client settings.
@@ -233,11 +237,11 @@ To update all three packages, run `npm run version:set -- X.Y.Z` with the next v
 
 ### 市场名称与头像 · Listing name and icon
 
-新候选包使用 **妙造 · Imagine2Product** 作为展示名，独立英文名称字段使用 **Imagine2Product**。技能标识为 `imagine2product`。简介沿用本页开头的中英文口号。三个市场都使用[白底深绿图标（512 × 512 PNG）](src/workspace/assets/imagine2product.png)。打包时会在 ZIP 旁生成 `Imagine2Product-512.png` 和同款 `qoder-icon.svg`，按上传表单支持的格式选用。
+新候选包使用 **妙造 · Imagine2Product** 作为展示名，独立英文名称字段使用 **Imagine2Product**。技能标识为 `imagine2product`。简介沿用本页开头的中英文口号。三个市场都使用[黑底白色图标（512 × 512 PNG）](src/workspace/assets/imagine2product.png)。打包时会在 ZIP 旁生成 `Imagine2Product-512.png` 和同款 `qoder-icon.svg`，按上传表单支持的格式选用。
 
 For new submissions, use **妙造 · Imagine2Product** as the display name, **Imagine2Product** in a separate English name field, and `imagine2product` as the skill ID. Keep the taglines at the top of this page. The build exports the same 512 × 512 PNG and an SVG alongside the archives.
 
-[SVG 母版 / SVG master](docs/assets/imagine2product.svg) · `#163F37` on `#FFFFFF`. Keep the square canvas and padding. The workspace, favicon, PDF header and compatible MCP clients use the [same PNG](src/workspace/assets/imagine2product.png).
+[SVG 母版 / SVG master](docs/assets/imagine2product.svg) · `#FFFFFF` on `#000000`. Keep the square canvas and padding. The workspace, favicon, PDF header and compatible MCP clients use the [same PNG](src/workspace/assets/imagine2product.png).
 
 ### 打包与验证 · Build and verify
 

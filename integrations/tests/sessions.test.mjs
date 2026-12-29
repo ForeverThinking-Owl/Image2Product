@@ -45,10 +45,11 @@ for (const [route,field,payload] of [
     assert.equal((await capture(route,disabled).send(ref,click())).state,'BLOCKED')
   })
 }
-test('Pi follows up after busy turn',async()=>{
-  const {send,entries}=capture('pi',{},busy)
+test('Pi sends only the bound reference to an idle session',async()=>{
+  const {send,entries}=capture('pi')
   assert.equal((await send(ref)).state,'SUBMITTED')
-  assert.deepEqual(entries[0][1],{deliverAs:'followUp'})
+  assert.equal(entries[0].length,1)
+  assert.ok(entries[0][0].includes(ref))
 })
 for(const route of ['claude-channel','codebuddy-channel']){
   test(route+' no ACK or automatic tool permission',async()=>{
@@ -59,7 +60,7 @@ for(const route of ['claude-channel','codebuddy-channel']){
   })
 }
 test('OpenClaw protects physical session, branch and idempotency',async()=>{
-  const {send,entries}=capture('openclaw',{},busy)
+  const {send,entries}=capture('openclaw')
   assert.deepEqual(await send(ref),{state:'ACCEPTED',hostRef:'run'})
   const [[method,p]]=entries
   assert.equal(method,'chat.send')
@@ -81,7 +82,7 @@ test('Codex input is a new turn only in a managed idle thread',async()=>{
 })
 test('Qoder SDK active consumer gets the expected shape and no silent buffering',async()=>{
   const queue=createQoderInput()
-  const send=createSessionSender({bindingId:'sdk',epoch:1,route:'qoder-sdk',managed:true},queue,{current:()=>true,...busy})
+  const send=createSessionSender({bindingId:'sdk',epoch:1,route:'qoder-sdk',managed:true},queue,{current:()=>true,authorize:t=>({...t,reserved:true,busy:false})})
   assert.equal((await send(ref)).state,'BLOCKED')
   const first=queue.next()
   assert.equal((await send(ref)).state,'SUBMITTED')
@@ -130,3 +131,17 @@ test('request errors are redacted and never authorize a retry',async()=>{
   assert.deepEqual(await send(ref),{state:'UNKNOWN',reason:'RECONCILE_REQUIRED'})
   assert.equal((await send(ref)).state,'BLOCKED')
 })
+
+for(const route of ['pi','openclaw','qoder-sdk']){
+  test(route+' does not enqueue or consume the reference while busy',async()=>{
+    let busy=true
+    const {send,entries}=capture(route,{}, {authorize:t=>({...t,reserved:true,busy})},
+      {ready:()=>true,offer:msg=>{entries.push(msg);return true}})
+    assert.deepEqual(await send(ref),{state:'BLOCKED',reason:'WAIT_IDLE',sent:false})
+    assert.equal(entries.length,0)
+    busy=false
+    assert.ok(['SUBMITTED','ACCEPTED'].includes((await send(ref)).state))
+    assert.equal((await send(ref)).reason,'ALREADY_ATTEMPTED')
+    assert.equal(entries.length,1)
+  })
+}

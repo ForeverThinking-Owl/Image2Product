@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "imagine2product",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "From words or images to your own product. Build editable 3D prototypes, check geometry and export design files with your AI agent.",
   "extensions": {
     "com.openai": {

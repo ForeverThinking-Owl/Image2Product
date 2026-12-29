@@ -1,4 +1,5 @@
 import {changes} from './changes.mjs'
+import {effectiveRequest} from '../agent/workspace-binding.mjs'
 import {createHash} from 'node:crypto'
 import {isDeepStrictEqual} from 'node:util'
 import { reviewState,referenceBytes } from '../design/visual-review.mjs'
@@ -18,7 +19,8 @@ import { recent, bytesAt, locked } from '../design/journal.mjs'
 import { frozen,machine,zip } from '../delivery/machine.mjs'
 import { meshes } from '../engineering/mesh.mjs'
 import { compileDesign } from '../design/compile.mjs'
-import { listAllMaterials } from '../engineering/materials.mjs'
+import {listProcessProfiles} from '../engineering/processes.mjs'
+import { listAllMaterials,resolveAnyMaterial } from '../engineering/materials.mjs'
 import { dimensionLimits } from '../design/intent.mjs'
 import { effectiveGeometry,proposalMatches,checkDraftVersion,assertExpectedRevision,appendWorkLoopEntry,loadIntent,listCandidates,saveDraft,saveIntent,loadCandidate, loadMeta, saveMeta, saveCandidate, loadDecisions, saveDecisions } from '../design/state.mjs'
 import { computeDraftDigest, extractAllFeaturesByPart } from '../design/local-edit.mjs'
@@ -192,13 +194,15 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           if(attempt===2)return send(409,{ok:false,error:'STATE_CHANGED'})
         }
         const {state,candidate:activeCandidateFull,compiled,history,pendingLimits:review}=snapshot
-        for(const item of state.workspace_messages??[]){
+        const binding=trigger?.managed?.describe(body.project_id,snapshot.binding)
+        state.workspace_messages=(state.workspace_messages??[]).map(item=>{
           if(item.answer_text&&item.answer_version==null)item.answer_version=1
-        }
+          return effectiveRequest(item,binding,trigger?.managed?.idle)
+        })
         const refImages = state.user_intent?.media_attachments ?? []
         return send(200, {
           ok: true,
-          binding:trigger?.managed?.describe(body.project_id,snapshot.binding),
+          binding,
           seen:trigger?.managed&&state.workspace_messages?.filter(m=>m.bound).map(m=>[m.request_id,trigger.managed.visible(m)]),
           state,stamp,formats,blocked:snapshot.blocked,subscription:updates.token(body.project_id),
           mesh_key:compiled?createHash('sha256').update(JSON.stringify(compiled.inputs)).digest('hex'):null,
@@ -216,7 +220,8 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
             summary: r.row.summary ?? `R${r.row.revision}`
           })),
           reference_images: refImages,
-          materials: listAllMaterials()
+          processes:listProcessProfiles().map(p=>p.process_id),
+          materials: [...listAllMaterials(),resolveAnyMaterial('UNSPECIFIED')]
         })
       }
 
@@ -277,7 +282,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           const ctx = body.selection_context ?? {}
           const existing=meta.workspace_messages?.find(m=>m.request_id===request_id)
           if(existing){
-            if(existing.message!==message||!isDeepStrictEqual(existing.selection_context,ctx))
+            if(existing.parent_request_id!==body.parent_request_id||existing.message!==message||!isDeepStrictEqual(existing.selection_context,ctx))
               throw Error('REQUEST_ID_CONFLICT')
             delivery=existing.delivery
             return
@@ -307,9 +312,15 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
             }
           } else if(ctx.part_id!=null || ctx.feature_id!=null)throw Error('STALE_SELECTION')
           if(ctx.scope==='product'&&(ctx.part_id||ctx.part_ids||ctx.feature_id))throw Error('STALE_SELECTION')
-          if(ctx.intent!=null&&!['consultation','edit'].includes(ctx.intent))throw Error('INVALID_INTENT')
-          const purpose=ctx.intent!=='consultation'&&(ctx.part_id||ctx.part_ids)?'TARGETED':'CONSULTATION'
-          const item = { request_id, message, purpose, status:'SAVED', selection_context: ctx, created_at: new Date().toISOString() }
+          if(ctx.intent!=null&&!['consultation','edit','cmf'].includes(ctx.intent))throw Error('INVALID_INTENT')
+          if(ctx.intent==='cmf'&&(!ctx.part_id&&!ctx.part_ids||ctx.feature_id))throw Error('PART_SELECTION_REQUIRED')
+          if(ctx.image_sha256!=null&&(ctx.intent!=='cmf'||!(await loadIntent(head))?.media_attachments?.some(a=>a.sha256===ctx.image_sha256)))throw Error('STALE_REFERENCE')
+          if(body.parent_request_id){
+            const parent=meta.workspace_messages?.find(m=>m.request_id===body.parent_request_id)
+            if(!parent?.clarification_options||!isDeepStrictEqual(parent.selection_context,ctx))throw Error('STALE_CLARIFICATION')
+          }
+          const purpose=ctx.intent==='cmf'?'CMF':ctx.intent!=='consultation'&&(ctx.part_id||ctx.part_ids)?'TARGETED':'CONSULTATION'
+          const item = { request_id, parent_request_id:body.parent_request_id, message, purpose, status:'SAVED', selection_context: ctx, created_at: new Date().toISOString() }
           ref=trigger?.stage(meta,body.project_id,item)
           checkFollowup(meta,item,ref)
           delivery=item.delivery
@@ -334,7 +345,7 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
 
       const {expected_revision,expected_revision_sha256}=body
       const revision={expected_revision,expected_revision_sha256}
-      if (['update-param','local-edit','reject-draft','preview-draft','discard-failure','commit-draft'].includes(name) &&
+      if (['manufacturing','recheck','update-param','local-edit','reject-draft','preview-draft','discard-failure','commit-draft'].includes(name) &&
           (!Number.isSafeInteger(expected_revision)||typeof expected_revision_sha256!=='string'))throw Error('MESH_VERSION_REQUIRED')
       if (name === 'update-param') {
         const runId = `ws-${randomUUID().slice(0, 6)}`
@@ -356,6 +367,16 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         return send(200,changed)
       }
 
+      if(name==='manufacturing'){
+        const {part_id,process_id,temper,surface_treatment,coating_thickness_um,expected_draft_seq,expected_draft_digest}=body
+        if(!part_id||typeof part_id!=='string'||body.part_ids!=null||!expected_draft_digest||!Number.isSafeInteger(expected_draft_seq)||
+           [process_id,temper,surface_treatment].some(v=>v!=null&&(typeof v!=='string'||!v.trim()||v.length>256)))
+          throw Error('INVALID_PROCESS_INPUT')
+        const result=await agentRuntime.callTool('assign_material',{project_id:body.project_id,candidate_id:body.candidate_id,
+          ...revision,expected_draft_seq,expected_draft_digest,request_id:'ws-'+randomUUID(),part_id,process_id,temper,
+          surface_treatment,coating_thickness_um,actor:'workspace_user'})
+        return send(result.ok?200:409,result)
+      }
       if (name === 'local-edit') {
         const resEdit = await agentRuntime.applyLocalEdit({
           project_id: body.project_id,
@@ -431,17 +452,22 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
         return send(200,{ok:true,rejected:true})
       }
 
-      if (name === 'preview-draft' || name === 'commit-draft' || name === 'discard-failure') {
+      if (name==='recheck'||name === 'preview-draft' || name === 'commit-draft' || name === 'discard-failure') {
         const cid=body.candidate_id
         const {expected_draft_seq,expected_draft_digest}=body
         const guard={...revision,expected_draft_seq,expected_draft_digest}
         const ask = (tool, extra = {}) => agentRuntime.callTool(tool, { project_id: body.project_id,
           candidate_id: cid, request_id: 'ws-' + randomUUID(), ...guard, ...extra })
-        if (name === 'preview-draft'||name==='discard-failure') {
+        if (name==='recheck'||name === 'preview-draft'||name==='discard-failure') {
           await locked(runsRoot,body.project_id,async h=>{
             assertExpectedRevision(h,expected_revision,expected_revision_sha256)
             const candidate=await loadCandidate(h,cid)
             await checkDraftVersion(h,candidate,expected_draft_seq,expected_draft_digest)
+            if(name==='recheck'){
+              const ids=body.part_ids,parts=compileDesign(candidate.parameters).inputs.parts
+              if(!Number.isSafeInteger(expected_draft_seq)||!expected_draft_digest||!Array.isArray(ids)||!ids.length||
+                new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!Object.hasOwn(parts,id)))throw Error('INVALID_SELECTION')
+            }
             if(name==='preview-draft'&&body.discard_failure_request_id!=null)throw Error('SEPARATE_DISCARD_REQUIRED')
             if(name==='discard-failure'&&body.discard_failure_request_id==null)throw Error('STALE_FAILURE')
             if(body.discard_failure_request_id!=null){
@@ -466,6 +492,15 @@ export async function startLivingWorkspaceServer({ agentRuntime, runsRoot, commi
           }
           if(!verified.ok)return send(409,{ok:false,error:'GEOMETRY_NOT_VERIFIED'})
           const eng=await ask('run_engineering_check')
+          if(name==='recheck'){
+            const results=[]
+            for(const part_id of body.part_ids){
+              const checked=await ask('run_engineering_check',{scope:'dfm',part_id})
+              results.push({part_id,status:checked.dfm?.dfm_report?.overall_status??checked.dfm_report?.overall_status??'INCOMPLETE',
+                process_id:checked.part_spec?.process_id,checks:checked.dfm_report?.checks?.length})
+            }
+            return send(200,{ok:true,geometry:verified.status,assembly:verified.assembly?.status,engineering:eng.overall_status,results})
+          }
           const proposal=await ask('propose_revision')
           return send(proposal.ok ? 200 : 409, { ...proposal, engineering_status: proposal.dfm_failures?.length ? 'FAIL' : eng.overall_status,
             assembly:verified.assembly,solid_status:verified.solid_status,bounds_mm:verified.bounds_mm,geometry_reused })

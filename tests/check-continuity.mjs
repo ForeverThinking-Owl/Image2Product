@@ -14,14 +14,15 @@ let project_id,ws
 const candidate_id='trial'
 const target=()=>({project_id,candidate_id})
 const state=async()=> (await session.call('get_product_state',{project_id})).state
-async function guard(){
-  const c=(await state()).active_candidate
-  return {expected_draft_seq:c.draft_seq,expected_draft_digest:c.draft_digest}
+async function guard(op){
+  const {active_candidate:c,current_revision:r}=await state()
+  return {expected_draft_seq:c.draft_seq,expected_draft_digest:c.draft_digest,
+    ...(op==='selective_undo'?{expected_revision:r.revision,expected_revision_sha256:r.revision_sha256??''}:{})}
 }
 async function run(name,args={}){
   return session.call(name,{...target(),request_id:randomUUID(),...args})
 }
-const edit=async local_op=>run('update_parameter',{...await guard(),local_op})
+const edit=async local_op=>run('update_parameter',{...await guard(local_op.op),local_op})
 const update=async changes=>run('update_parameter',{...await guard(),changes})
 const material=async args=>run('assign_material',{...await guard(),...args})
 async function post(op,data={}){

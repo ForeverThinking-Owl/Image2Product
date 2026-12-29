@@ -6,7 +6,7 @@ import {spawn,spawnSync} from 'node:child_process'
 import {createHash,randomUUID} from 'node:crypto'
 import {once} from 'node:events'
 import {createInterface} from 'node:readline'
-import {build,output} from '../scripts/markets.mjs'
+import {build,output,installedBody} from '../scripts/markets.mjs'
 import {createRequire} from 'node:module'
 import {pathToFileURL} from 'node:url'
 import {entries,structure} from './market-zip.mjs'
@@ -98,6 +98,14 @@ function extract(pkg,dir){
   }
   return {root,m,entry:join(root,'scripts/i2p.mjs')}
 }
+const shared=fs.readFileSync('skills/imagine2product/SKILL.md','utf8').replaceAll('\r\n','\n')
+const renamed=shared.replace(/^# .+$/m,'# Test title')
+assert.notEqual(renamed,shared)
+const detached=installedBody(renamed)
+assert(detached.includes('Use this Skill when'))
+assert(detached.includes('## Connect through available capabilities'))
+assert(detached.includes('inspect_product_capabilities'))
+assert.throws(()=>installedBody(shared.replace('## Connect through available capabilities','')),/SKILL_SECTION_REQUIRED/)
 const manifest=build()
 assert.deepEqual(build(),manifest)
 const logo=fs.readFileSync(icon)
@@ -121,7 +129,10 @@ for(const pkg of manifest.packages){
     const {root,entry,m}=extract(pkg,dir)
     const listing=join(output,pkg.target+'.md')
     copyCheck(listing,'# '+displayName.zh+' '+manifest.version+' · '+channels[pkg.target]+'\n\n**'+zh+'**\n\n*'+en+'*')
-    assert(fs.readFileSync(listing,'utf8').includes(']('+avatar+')'))
+    const text=fs.readFileSync(listing,'utf8')
+    assert(text.includes(']('+avatar+')'))
+    assert(text.includes('手动续接')&&text.includes('manual continuation'))
+    assert(text.includes('可信空闲通知')&&text.includes('trusted idle event'))
     assert.equal(m.files[icon],hash(logo))
     if(pkg.target==='workbuddy'){
       assert(m.header.includes('\ndisplay_name: '+displayName.zh+'\ndisplay_name_en: '+displayName.en+'\n'))
@@ -143,7 +154,7 @@ for(const pkg of manifest.packages){
       return JSON.parse(p.stdout)
     }
     const skill=join(dir,pkg.prefix,'SKILL.md'),original=fs.readFileSync(skill,'utf8')
-    assert(original.startsWith('---\n'+pkg.header+'\n---\n'))
+    assert.equal(original,'---\n'+pkg.header+'\n---\n\n'+detached)
     assert(original.includes('# '+displayName.zh+'\n\n**'+zh+'**\n\n*'+en+'*'))
     assert(!original.includes('../../README.md')&&!original.includes('node src/cli.mjs'))
     if(pkg.target==='workbuddy'){

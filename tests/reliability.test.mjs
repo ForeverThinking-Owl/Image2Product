@@ -102,10 +102,12 @@ async function fixture(t,parameters,candidate_id='pair'){
  const {project_id}=await s.call('start_product',{brief:'Verification'})
  const state=async(detail_level='summary')=>(await s.call('get_product_state',{project_id,detail_level})).state
  async function call(name,args={}){
-  const c=name==='create_candidate'?null:(await state()).active_candidate
+  const snapshot=name==='create_candidate'?null:await state()
+  const c=snapshot?.active_candidate
   const props=s.list().find(x=>x.name===name).inputSchema.properties
   return s.call(name,{project_id,...(props.candidate_id?{candidate_id}:{}),request_id:randomUUID(),...(c&&props.expected_draft_digest?
-   {expected_draft_seq:c.draft_seq,expected_draft_digest:c.draft_digest}:{}),...args})
+   {expected_draft_seq:c.draft_seq,expected_draft_digest:c.draft_digest}:{}),
+   ...(args.local_op?.op==='selective_undo'?{expected_revision:snapshot.current_revision.revision,expected_revision_sha256:snapshot.current_revision.revision_sha256??''}:{}),...args})
  }
  await call('create_candidate',{parameters,label:'Fixture'})
  return {call,state,reopen,workspace:()=>s.call('open_living_workspace',{project_id}),project_id}
@@ -243,10 +245,24 @@ test('W02 compact pick index retains IDs and clearances',()=>{
 
 test('Sparse batch, catalog, product-independent declaration and GLB input', async t=>{
   const {listAllMaterials,visualFields}=await import('../src/engineering/materials.mjs')
-  const {pbr}=await import('../src/engineering/cad.mjs')
+  const {pbr,glb}=await import('../src/engineering/cad.mjs')
+  const patterns=['walnut_wood','brushed_metal','acoustic_weave']
+  const colors=Object.fromEntries(patterns.map((surface_pattern,i)=>['n'+i,visualFields({color_hex:'#123456',surface_pattern,
+    grain_angle_deg:30*i,clearcoat:.25,clearcoat_roughness:.35})]))
+  const bytes=glb(Object.fromEntries(Object.keys(colors).map(key=>[key,[0,0,0,1,0,0,0,1,0]])),colors)
+  const model=JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString())
+  assert.ok(model.extensionsUsed.includes('KHR_materials_clearcoat'))
+  for(const node of model.nodes){
+    const material=model.materials[model.meshes[node.mesh].primitives[0].material]
+    assert.equal(material.extras.procedural_texture,'NOT_BAKED')
+    assert.equal(material.extras.grain_angle_deg,colors[node.name].grain_angle_deg)
+    assert.equal(material.extras.surface_pattern,colors[node.name].surface_pattern)
+    assert.deepEqual(material.extensions.KHR_materials_clearcoat,{clearcoatFactor:.25,clearcoatRoughnessFactor:.35})
+  }
   const all=listAllMaterials()
   assert.equal(new Set(all.map(m=>m.id)).size,all.length)
   console.log({materials:all.length,unique_colors:new Set(all.map(m=>m.color_hex.toUpperCase())).size})
+  for(const m of all)if(m.surface_pattern)assert.doesNotThrow(()=>visualFields({surface_pattern:m.surface_pattern}))
   for(const bad of [{color_hex:'#123'},{roughness:NaN},{metalness:-.1},{clearcoat:Infinity},{density_kg_m3:1},{source:'forged'},{material_id:'ABS'}])
     assert.throws(()=>visualFields(bad))
   for(const v of [0,10,11,128,255]){

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,resolve as absolute} from 'node:path'
 import {randomUUID,randomBytes} from 'node:crypto'
 import {setTimeout as wait} from 'node:timers/promises'
 import {createSession} from '../../src/agent/session.mjs'
@@ -55,7 +55,7 @@ async function fixture(t,settings={},transport){
   const write=(request_id,extra={})=>api.call('update_parameter',JSON.parse(JSON.stringify({project_id,candidate_id,request_id,request_owner:owner,
     expected_draft_seq:0,expected_draft_digest:draft_digest,expected_revision:0,expected_revision_sha256:'',claim_generation:1,
     local_op:{op:'set_appearance',target:{part_id:'P'},color_hex:'#332255'},...extra})))
-  return {project_id,api,core,post,state,refs,control,msg,send,claim,write,resolve,
+  return {project_id,owner,api,core,post,state,refs,control,msg,send,claim,write,resolve,
     click:host.click,offline(){online=false},async restart(p={}){
       await host.close();assert.ok(disposeCount);host=await attach({...policy,...p});await start()
     }}
@@ -199,3 +199,211 @@ test('unregistered ACP process negotiates v1 then prompts only its dedicated ses
   f.refs.push(calls[2].params.prompt[0].text.match(/[a-f0-9]{32}/)[0])
   assert.equal((await f.resolve()).project_id,f.project_id)
 })
+
+async function delivery(f,q,expected){
+  for(let i=0;i<200;i++){
+    const row=(await f.state()).state.workspace_messages.find(r=>r.request_id===q.request_id)
+    if(row?.delivery===expected)return row
+    await wait(15)
+  }
+  assert.fail('Missing delivery '+expected)
+}
+
+test('resume drains only unsent work across an in-flight barrier, expired ACK needs review',async t=>{
+  const first=Promise.withResolvers(),gate=Promise.withResolvers(),refs=[]
+  const f=await fixture(t,{}, {kind:'callback',connected:{async submit(ref){
+    refs.push(ref);first.resolve();await gate.promise;return {state:'ACCEPTED'}
+  }}})
+  const [a,b,c]=Array.from({length:3},()=>f.msg({intent:'consultation'}))
+  try{
+    await f.send(a)
+    await first.promise
+    await f.send(b)
+    await f.control('pause')
+  }finally{gate.resolve()}
+  await delivery(f,a,'ACCEPTED')
+  await f.control('resume')
+  await f.send(b)
+  await f.send(c)
+  await delivery(f,c,'ACCEPTED')
+  await delivery(f,b,'ACCEPTED')
+  assert.equal(new Set(refs).size,3)
+  assert.equal(refs.length,3)
+  const now=Date.now
+  try{
+    Date.now=()=>now()+310000
+    await f.control('reconcile',b.request_id)
+    const expired=await delivery(f,b,'ACCEPTED')
+    assert.equal(expired.status,'SAVED')
+    assert.equal(expired.delivery_reason,'REFERENCE_EXPIRED')
+    assert.equal(expired.next_action,'RECONCILE')
+  }finally{Date.now=now}
+})
+
+test('busy session recovers once, blank consultations never count as an answer',async t=>{
+  let busy=true,calls=0,idle,ref
+  const f=await fixture(t,{allowEdits:false},{kind:'session',binding:{route:'codex',managed:true,threadId:randomUUID()},
+    busy:token=>{ref=token.ref;return busy},subscribeIdle:({onIdle})=>{idle=onIdle;return ()=>{idle=null}},connected:{async request(){calls++;return {turn:{id:randomUUID()}}}}})
+  const q=f.msg({intent:'consultation'})
+  await f.send(q)
+  const pending=await delivery(f,q,'BLOCKED')
+  assert.equal(pending.delivery_reason,'WAIT_IDLE')
+  assert.equal(pending.next_action,'WAIT_FOR_IDLE')
+  assert.match(ref,/^[a-f0-9]{32}$/)
+  assert.equal(calls,0)
+  busy=false
+  await f.control('pause')
+  await f.control('resume')
+  assert.equal(calls,0)
+  await idle(ref)
+  await idle(ref)
+  await delivery(f,q,'ACCEPTED')
+  await f.send(q)
+  assert.equal(calls,1)
+  const g=await fixture(t,{allowEdits:false})
+  const a=g.msg({intent:'consultation'})
+  await g.send(a)
+  await g.resolve()
+  const {item:{claim_generation}}=await g.claim(a.request_id)
+  for(const status of ['ANSWERED','DONE']){
+    await assert.rejects(g.claim(a.request_id,status,{claim_generation}),/INVALID_ANSWER/)
+    await assert.rejects(g.claim(a.request_id,status,{claim_generation,answer_text:' '}),/INVALID_ANSWER/)
+  }
+  assert.equal((await g.claim(a.request_id,'ANSWERED',{claim_generation,answer_text:'Ready'})).item.status,'DONE')
+})
+
+test('discovery before failed ACP pairing exposes names only and always unregisters',async()=>{
+  const {EventEmitter}=await import('node:events')
+  const {PassThrough}=await import('node:stream')
+  const connected=new EventEmitter(),order=[]
+  connected.stdout=new PassThrough()
+  connected.stdin=new PassThrough()
+  connected.stdin.on('data',data=>{
+    const {method,id}=JSON.parse(data)
+    order.push(method)
+    connected.stdout.write(JSON.stringify({jsonrpc:'2.0',id,...(method==='initialize'?
+      {result:{protocolVersion:1}}:{error:{code:-32603,message:'pairing failure'}})})+'\n')
+  })
+  await assert.rejects(attachHost({policy:{mode:'session',allowProposals:true,current:()=>true},
+    register:()=>{order.push('unexpected')},transport:{kind:'acp',connected,options:{restricted:true,cwd:tmpdir(),
+      mcp:{command:process.execPath,args:['fixture']},prepare:info=>{
+        assert.deepEqual(Object.keys(info),['names'])
+        assert.ok(info.names.includes('cmf_context')&&!info.names.includes('update_parameter'))
+        order.push('prepare')
+        return ()=>order.push('dispose')
+      }}}}))
+  assert.deepEqual(order,['prepare','initialize','session/new','dispose'])
+})
+
+test('private CMF proposals require the selected evidence, exact claim, unique options and unchanged basis',async t=>{
+  const f=await fixture(t,{allowEdits:false,allowProposals:true})
+  const {project_id,owner,api}=f
+  const ingest=changes=>f.core.call('ingest_multimodal_intent',{project_id,request_id:randomUUID(),...changes})
+  await ingest({images:[{path:absolute('src/workspace/assets/imagine2product.png')}]})
+  const {reference_images,draft_digest}=await f.state()
+  const image_sha256=reference_images[0].sha256
+  const q=f.msg({intent:'cmf',image_sha256})
+  await f.send(q)
+  await f.resolve()
+  const {request_id}=q
+  const {item:{claim_generation}}=await f.claim(request_id)
+  const a={project_id,request_id,owner,claim_generation}
+  await assert.rejects(api.call('cmf_context',{...a,claim_generation:claim_generation+1}),/CLAIM_REQUIRED/)
+  const read=await api.call('cmf_context',a)
+  assert.deepEqual(read.image_sha256,[image_sha256])
+  assert.ok(!JSON.stringify(read).includes('stored_name'))
+  const option={part_ids:['P'],source:'image_estimate',image_sha256,subject:'icon',region:'background',
+    method:'fixture',assumptions:'no physical inference',reason:'test',preserve:'dimensions',verify:'sample',cmf:{color_hex:'#FFFFFF'}}
+  const proposal_id=randomUUID()
+  const send=options=>api.call('propose_cmf',{...a,basis_ref:read.basis_ref,proposal_id,answer_text:'Estimated',options})
+  await assert.rejects(send([{...option,image_sha256:'0'.repeat(64)}]),/INVALID_COLOR_SOURCE/)
+  await assert.rejects(send([{...option,material_id:randomUUID()}]),/UNKNOWN_MATERIAL/)
+  await assert.rejects(send([option,option]),/DUPLICATE_CMF_OPTION/)
+  await assert.rejects(f.write(request_id),/ACCESS_DENIED/)
+  await ingest({natural_language:'New contextual evidence'})
+  await assert.rejects(send([option]),/STALE_CMF_OPTIONS/)
+  const current=await api.call('cmf_context',a)
+  assert.notEqual(current.basis_ref,read.basis_ref)
+  read.basis_ref=current.basis_ref
+  assert.equal((await send([option])).count,1)
+  assert.equal((await send([option])).replayed,true)
+  await assert.rejects(send([{...option,reason:'changed'}]),/REQUEST_ID_CONFLICT/)
+  await f.restart()
+  const state=await f.state()
+  assert.equal(state.draft_digest,draft_digest)
+  assert.equal(state.state.cmf_options.proposal_id,proposal_id)
+  assert.equal(state.state.workspace_messages[0].outcome,'PROPOSAL_SAVED')
+})
+
+for(const scenario of ['early','duplicate','uncertain','revoked','offline','restart','manual']){
+  test('unregistered callback with trusted busy gate: '+scenario,async t=>{
+    let busy=true,ref,idle,calls=0,unsubscribed=0,edge
+    const transport={kind:'callback',
+      busy(token){
+        ref=token.ref
+        if(busy&&scenario==='early'){
+          busy=false
+          edge=idle(ref)
+          return true
+        }
+        return busy
+      },
+      connected:{submit(key){
+        calls++
+        assert.equal(key,ref)
+        if(scenario==='uncertain')throw Error('lost acknowledgement')
+        return {status:'ACCEPTED'}
+      }}}
+    if(scenario!=='manual')transport.subscribeIdle=({onIdle})=>{
+      idle=onIdle
+      return ()=>{unsubscribed++}
+    }
+    const f=await fixture(t,{allowEdits:false},transport)
+    const q=f.msg({intent:'consultation'})
+    await f.send(q)
+    if(scenario==='early'){
+      await delivery(f,q,'ACCEPTED')
+      await edge
+      assert.equal(calls,1)
+      return
+    }
+    const pending=await delivery(f,q,'BLOCKED')
+    assert.equal(pending.delivery_reason,'WAIT_IDLE')
+    assert.equal(calls,0)
+    if(scenario==='manual'){
+      assert.equal(pending.next_action,'RECONCILE')
+      return
+    }
+    assert.equal(pending.next_action,'WAIT_FOR_IDLE')
+    busy=false
+    if(scenario==='offline'){
+      f.offline()
+      await idle(ref)
+      assert.equal((await delivery(f,q,'BLOCKED')).next_action,'REAUTHORIZE')
+      assert.equal(calls,0)
+      return
+    }
+    if(scenario==='revoked'){
+      await f.control('unbind')
+      await assert.rejects(idle(ref),/ACCESS_DENIED/)
+      assert.equal(calls,0)
+      return
+    }
+    if(scenario==='restart'){
+      const stale=idle
+      delete transport.subscribeIdle
+      await f.restart()
+      assert.equal(unsubscribed,1)
+      await stale(ref)
+      assert.equal((await delivery(f,q,'BLOCKED')).next_action,'RECONCILE')
+      assert.equal(calls,0)
+      return
+    }
+    await Promise.all([idle(ref),idle(ref)])
+    const row=await delivery(f,q,scenario==='uncertain'?'UNKNOWN':'ACCEPTED')
+    if(scenario==='uncertain')assert.equal(row.next_action,'RECONCILE')
+    await idle(ref)
+    await f.send(q)
+    assert.equal(calls,1)
+  })
+}

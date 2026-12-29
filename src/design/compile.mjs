@@ -1,10 +1,12 @@
+import {stableHash} from './intent.mjs'
+import {mm} from '../engineering/dimensions.mjs'
 import {verifyAxis} from './axis-constraints.mjs'
 import {holeDepth} from '../engineering/hole.mjs'
 import {resolveAnyMaterial,visualFields} from '../engineering/materials.mjs'
 import {machineAssembly} from '../engineering/joints.mjs'
 import {measuredBounds} from '../engineering/part-cache.mjs'
 import { compute } from '../engineering/dispatch.mjs'
-import { createPartManufacturingSpec, getProcessProfile } from '../engineering/processes.mjs'
+import { createPartManufacturingSpec, getProcessProfile, resolveMaterialProcessability, sheetGauge } from '../engineering/processes.mjs'
 
 export const CONSTRUCTION_GRAPH_SCHEMA = 'i2p-construction-graph/1.0'
 const AXES = Object.freeze([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
@@ -187,7 +189,7 @@ function finalizeGenericGraph({
     throw Error('INVALID_CONNECTIONS')
   const relations=interfaces.filter(i=>['coaxial','contact'].includes(i.kind))
   const job = { parts, connections, ...(relations.length?{relations}:{}) }
-  const built=Object.keys(connections).length?machineAssembly(job).parts:parts
+  const built=effectiveParts(job)
   for(const [id,p] of Object.entries(built)) if(!Object.hasOwn(parts,id)){
     cmfMap[id]={...resolveAnyMaterial(p.material),material_id:p.material}
     partsList.push({...p,cmf:cmfMap[id]})
@@ -556,21 +558,129 @@ export function extractPartManufacturingSpecs(compiledGraph, {
   return { parts: specs }
 }
 
-export function runGenericEngineeringChecks(graph,assembly) {
+// A flat plate's local extrusion is a useful preflight. Formed profiles
+// require independent wall measurements, never the size of a bounding box.
+export function checkSheetDeclarations(graph, specs) {
+  for (const spec of Object.values(specs)) {
+    if (spec.process_id !== 'sheet_metal') continue
+    const part = graph.inputs.parts[spec.part_id]
+    const flat = part && part.profile.type !== 'revolve' &&
+      (part.profile.type !== 'polygon' || part.size_mm[2] <= Math.min(...part.size_mm.slice(0,2)))
+    const thickness = flat ? part.size_mm[2] : null
+    const range = resolveMaterialProcessability(spec.material_id)?.sheet_metal?.thickness_range_mm
+    const gauge = sheetGauge(spec.manufacturing_constraints, thickness, range)
+    if ([gauge.matches_nominal, gauge.nominal_in_range, gauge.measured_in_range].includes(false))
+      throw Error('SHEET_THICKNESS_CONFLICT ' + spec.part_id)
+  }
+}
+
+// Resolve generated parts without adding them to the authored CAD inputs.
+export function effectiveParts(inputs) {
+  return Object.keys(inputs.connections).length ? machineAssembly(inputs).parts : inputs.parts
+}
+
+// Bind each declared body to its own physical inputs. Changing a load, margin,
+// body order or decimal spelling must not refresh an unrelated stale body.
+function bodyBinding(part, candidate, body) {
+  const overrides = candidate.part_manufacturing_overrides
+  const local = overrides?.[part.id], common = overrides?.__DEFAULT__
+  const treatment = ['temper','surface_treatment','coating_thickness_um'].map(k=>local?.[k] ?? common?.[k] ?? null)
+  const {origin_mm,axes,material,...shape} = part
+  const scalar = value => String(mm(value))
+  return {
+    mass: { input: scalar(body.mass_kg), basis: stableHash([shape,material,treatment]) },
+    center: { input: body.center_of_mass_mm.map(scalar).join(','), basis: stableHash([shape,origin_mm,axes]) }
+  }
+}
+
+export function bindFloorInputs(candidate, graph) {
+  const inputs = graph.floor_check_inputs
+  if (!inputs) return
+  if (!Array.isArray(inputs.bodies) || !Array.isArray(inputs.supports) || inputs.bodies.length>64 || inputs.supports.length>64)
+    throw Error('INVALID_FLOOR_INPUTS')
+  const before = candidate.floor_bindings ?? {}
+  const parts = effectiveParts(graph.inputs)
+  candidate.floor_bindings = Object.fromEntries(inputs.bodies.map(body=>{
+    const id = body.id
+    if (!Array.isArray(body.center_of_mass_mm) || body.center_of_mass_mm.length!==3) throw Error('INVALID_FLOOR_BODY')
+    if (!Object.hasOwn(parts,id)) return [id,null]
+    const binding = bodyBinding(parts[id],candidate,body)
+    for (const key of ['mass','center']) {
+      if (before[id]?.[key]?.input === binding[key].input) binding[key] = before[id][key]
+    }
+    return [id,binding]
+  }))
+}
+
+// Only certify support locations on known horizontal end faces. An envelope
+// alone includes empty space around cylinders, at rounded corners and in bores.
+function supportsFloor(part, point) {
+  const {axes,origin_mm,profile,size_mm,holes=[]} = part
+  if (!axes || Math.abs(axes[2][2]) !== 1 || part.drills?.length || part.machining?.length) return false
+  const high = axes[2][2] < 0
+  const [x,y,z] = axes.map(axis=>axis.reduce((s,k,i)=>s+k*(Number(point[i])-origin_mm[i]),0))
+  if (Math.abs(z-(high?size_mm[2]:0))>1e-6) return false
+  const edge = edgeClearance(profile,size_mm,x,y,0)
+  return edge !== null && edge >= -1e-6 && !holes.some(h=>
+    (h.through || h.face===(high?'A':'B')) && Math.hypot(x-h.x,y-h.y) < h.diameter/2)
+}
+
+function floorInputsCurrent(graph, candidate) {
+  const {bodies, supports, load_cases} = graph.floor_check_inputs
+  const parts = effectiveParts(graph.inputs)
+  if (bodies.length !== Object.keys(parts).length || !Array.isArray(load_cases)) return false
+  // These bounds can disprove a point attachment, not establish contact.
+  const boundsByPart = new Map()
+  const contains = (bounds, point) => bounds && Array.isArray(point) && point.length===3 &&
+    point.every((v,i)=>Number(v)>=bounds[i]-1e-6 && Number(v)<=bounds[i+3]+1e-6)
+  for (const body of bodies) {
+    if (!Object.hasOwn(parts,body.id)) return false
+    const part = parts[body.id], bounds = profileBounds(part)
+    if (bounds[2]<-1e-6 || !contains(bounds,body.center_of_mass_mm)) return false
+    boundsByPart.set(body.id,bounds)
+    const current = bodyBinding(part,candidate,body)
+    const bound = candidate?.floor_bindings?.[body.id]
+    for (const key of ['mass','center']) {
+      if (bound?.[key]?.input !== current[key].input || bound[key].basis !== current[key].basis) return false
+    }
+  }
+  for (const load of load_cases) {
+    if (!Array.isArray(load?.point_loads) ||
+        load.point_loads.some(p=>!contains(boundsByPart.get(p?.part_id),p?.point_mm))) return false
+  }
+  return supports.every(s=>Array.isArray(s?.point_mm) && s.point_mm.length===3 &&
+    Object.hasOwn(parts,s.part_id) && supportsFloor(parts[s.part_id],s.point_mm))
+}
+
+function staleFloor() {
+  return {check_id:'FLOOR_EQUILIBRIUM',target:'floor',status:'INCOMPLETE',reason:'FLOOR_INPUTS_REQUIRE_REVIEW',
+    note:'Refresh mass, center of mass and supports for the current parts and materials before rechecking.'}
+}
+
+// Preserve historical files but never import an unbound result as a current pass.
+export function checkStoredFloor(candidate) {
+  if (candidate.floor_bindings || !candidate.engineering_checks?.some(c=>c.check_id==='FLOOR_EQUILIBRIUM')) return
+  candidate.engineering_checks = candidate.engineering_checks.map(c=>c.check_id==='FLOOR_EQUILIBRIUM'?staleFloor():c)
+  candidate.checks_stale = true
+}
+
+export function runGenericEngineeringChecks(graph,assembly,candidate) {
   const checks = []
   const declared=Object.keys(graph.inputs.connections).length
   if(declared)checks.push({check_id:'CONNECTION_FIT',target:'assembly',declared_connections:declared,
     checked_connections:assembly?.checked_connections??0,failures:assembly?.failed_connections??[],
     status:assembly?.failed_connections?.length?'FAIL':assembly?.checked_connections===declared?'PASS':'INCOMPLETE'})
-  if (graph.floor_check_inputs) {
+  if (graph.floor_check_inputs && !floorInputsCurrent(graph,candidate)) {
+    checks.push(staleFloor())
+  } else if (graph.floor_check_inputs) {
     const receipt = compute('engineering.floor_equilibrium', graph.floor_check_inputs)
     const cases = receipt.result.load_cases
-    const fails = Object.entries(cases).filter(([, c]) => c.status !== 'WITHIN_ASSUMPTIONS')
+    const status = receipt.result.status
     checks.push({
       check_id: 'FLOOR_EQUILIBRIUM',
       target: 'floor',
       algorithm: receipt.algorithm,
-      status: fails.length ? 'FAIL' : 'PASS',
+      status: status === 'WITHIN_ASSUMPTIONS' ? 'PASS' : status,
       load_cases: Object.fromEntries(
         Object.entries(cases).map(([k, v]) => [k, { status: v.status, min_edge_mm: v.minimum_edge_distance_mm }])
       ),

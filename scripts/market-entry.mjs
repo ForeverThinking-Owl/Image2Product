@@ -58,7 +58,7 @@ export function plan(target,names){
   const flat=packageProfiles[target].layout==='flat-v1',seen=new Set(),paths={}
   for(const name of names){
     safeName(name)
-    const source=/^(LICENSE|THIRD-PARTY\.txt|package(-lock)?\.json|src\/(cli\.mjs|(agent|engineering|design|delivery|workspace)\/[\w./-]+\.(mjs|html|js|f32|json)))$/.test(name)
+    const source=/^(LICENSE|THIRD-PARTY\.txt|package(-lock)?\.json|src\/(cli\.mjs|(agent|host|engineering|design|delivery|workspace)\/[\w./-]+\.(mjs|html|js|f32|json)))$/.test(name)
     assert((source||name==='src/workspace/assets/imagine2product.png')&&!name.includes('/.')&&!name.startsWith('src/agent/dsh/'),'INVALID_SOURCE '+name)
     const numeric=flat&&name.endsWith('.f32')
     const leaf=name==='LICENSE'?'LICENSE.txt':name==='THIRD-PARTY.txt'?name:'rt--'+name.replaceAll('/','--')+(numeric?'.json':'')

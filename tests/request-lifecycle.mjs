@@ -349,3 +349,14 @@ test('S04 whole-design consultations grant no implicit target and no history',as
   await receipt('ANSWERED',answer)
   assert.equal((await f.state()).draft_seq,0)
 })
+
+for(const paired of [false,true])test('manual counts and cursors hide '+(paired?'paired':'bound')+' requests',async t=>{
+  const f=await fixture(t,{paired})
+  const {request_id}=await f.submit()
+  const state=(detail_level,extra={})=>f.full.call('get_product_state',{project_id:f.guard.project_id,detail_level,...extra})
+  const compact=(await state('local_compact')).state
+  assert.deepEqual(compact.workspace_messages,[])
+  assert.equal(compact.workspace_message_count,0)
+  await assert.rejects(state('inbox',{after_request_id:request_id}),/INVALID_PAGE/)
+  assert.equal((await messages(f))[0].request_id,request_id)
+})

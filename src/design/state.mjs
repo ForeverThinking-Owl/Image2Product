@@ -1,8 +1,8 @@
 import {reviewState,reviewTarget} from './visual-review.mjs'
-import { compileDesign, implicitArrayDepth, extractPartManufacturingSpecs } from './compile.mjs'
+import { compileDesign, implicitArrayDepth, extractPartManufacturingSpecs, checkSheetDeclarations, checkStoredFloor } from './compile.mjs'
 // Derived Product Working State (LivingProductState) backed by immutable DesignRevision
 // records (store.mjs / journal.mjs) plus non-invasive exploration sidecar (.imagine2product/ai-native/).
-import { advanceDraft,computeDraftDigest,validatePins } from './local-edit.mjs'
+import { advanceDraft,assertAllStockThickness,computeDraftDigest,validatePins } from './local-edit.mjs'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, unlink, writeFile, appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -15,7 +15,7 @@ import {
   nowIso,
   stableHash
 } from './intent.mjs'
-import { loadAllDfmEvidence, evaluateSelectiveEvidenceValidity } from '../engineering/dfm-evidence.mjs'
+import { loadAllDfmEvidence, evaluateSelectiveEvidenceValidity, dfmMethodVersion } from '../engineering/dfm-evidence.mjs'
 
 export const LIVING_PRODUCT_SCHEMA = 'i2p-living-product/2'
 
@@ -91,7 +91,7 @@ export async function listCandidates(head) {
   const list = []
   for (const name of entries.filter(f => f.endsWith('.json')).sort()) {
     const item = await readJsonOr(join(dir, name), null)
-    if (item) list.push(item)
+    if (item) { checkStoredFloor(item); list.push(item) }
   }
   list.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
   return list
@@ -104,6 +104,7 @@ export async function loadCandidate(head, candidateId) {
   const data = await readJsonOr(join(aiNativeDir(head), 'candidates', `${candidateId}.json`), null)
   if (!data) throw new Error(`CANDIDATE_NOT_FOUND ${candidateId}`)
   checkStoredDepth(data)
+  checkStoredFloor(data)
   return data
 }
 
@@ -179,13 +180,14 @@ async function repairProposals(head,candidates,ledger) {
 // The caller holds the project lock. A digest alone is insufficient: a
 // no-op request can share another edit's digest, but never its operation.
 function matchingWrite(head,item,candidate,d){
-  const ctx=item.selection_context, proof=candidate?.request_results?.[item.request_id]
+  const ctx=item.selection_context
+  if(!d||candidate?.request_results?.[item.request_id]?.draft_seq!==d.draft_seq)return false
+  let proof
+  try{proof=writeEvidence(item,candidate)}catch{return false}
   return d?.kind==='COMMIT_REVISION_APPROVAL'&&d.preview_sha256&&d.decision_id&&
     (!ctx?.project_id||ctx.project_id===head.doc.project_id)&&ctx?.candidate_id===d.candidate_id&&
     ctx.revision===d.expected_revision&&(ctx.revision_sha256??'')===d.expected_revision_sha256&&
-    proof?.outcome==='DRAFT_WRITTEN'&&!proof.unchanged&&proof.hash&&proof.op_id&&
-    Number.isSafeInteger(proof.draft_seq)&&proof.draft_digest&&proof.draft_seq===d.draft_seq&&proof.draft_digest===d.draft_digest&&
-    candidate.edit_log?.some(e=>e.request_id===item.request_id&&e.op_id===proof.op_id&&e.seq===proof.draft_seq)
+    proof?.outcome==='DRAFT_WRITTEN'&&proof.draft_digest===d.draft_digest
 }
 
 // Separate persisted transport facts from the business outcome. A completed
@@ -257,7 +259,11 @@ async function recoverDeliveries(head,meta,candidates){
 
 // Also recover a crash between saving a preview and saving its receipt.
 export async function reconcileRequests(head,meta,ledger,history,candidates,late){
-  const requests=meta.workspace_messages?.filter(m=>m===late||['AWAITING_CONFIRMATION','PROCESSING','RECEIVED'].includes(m.status))
+  // A transport may have completed or recovered the write before the human
+  // opened its preview. Keep the explicit claimant path for legacy manual edits.
+  const requests=meta.workspace_messages?.filter(m=>m===late||['AWAITING_CONFIRMATION','PROCESSING','RECEIVED'].includes(m.status)||
+    (m.bound||m.paired)&&m.purpose==='TARGETED'&&m.status==='DONE'&&m.outcome==='DRAFT_WRITTEN'&&
+    m.op_id&&!m.decision_id&&!m.decision_status)
   if(!requests?.length)return
   ledger??=await loadDecisions(head)
   if(!ledger.pending.length)return
@@ -280,8 +286,10 @@ export async function reconcileRequests(head,meta,ledger,history,candidates,late
       if(item===late&&(!['ANSWERED','REJECTED','SUPERSEDED'].includes(related[0].status)||
         item.op_id!==proof.op_id||item.outcome!==proof.outcome))continue
       const [d]=related
-      if(d.status==='OPEN'&&!proposalMatches(head,candidate,d))continue
-      if(requests.some(other=>other!==item&&matchingWrite(head,other,candidate,d)))continue
+      if(!['OPEN','ANSWERED','REJECTED','SUPERSEDED'].includes(d.status)||
+         d.status==='OPEN'&&!proposalMatches(head,candidate,d)||
+         ledger.pending.some(other=>other!==d&&other.decision_id===d.decision_id))continue
+      if(meta.workspace_messages.some(other=>other!==item&&matchingWrite(head,other,candidate,d)))continue
       const binding={decision_id:d.decision_id,preview_sha256:d.preview_sha256,project_id:head.doc.project_id,
         proof_hash:proof.hash,op_id:proof.op_id,outcome:proof.outcome}
       if(Object.entries(binding).some(([key,value])=>item[key]!=null&&item[key]!==value))continue
@@ -740,8 +748,14 @@ export async function manufacturingSnapshot(projectId,candidate,graph,item,evide
   for(const rec of frozen?.dfm??[]){
     if(validity.records.some(r=>r.validity==='VALID' && r.part_id===rec.part_id &&
         r.process_id===rec.process_id && r.check_id===rec.check_id))continue
-    validity.records.push(rec)
     validity.total++
+    if (rec.bound_inputs?.dfm_method_version !== dfmMethodVersion(rec.process_id)) {
+      validity.records.push({...rec,validity:'STALE',changed_keys:['dfm_method_version']})
+      validity.stale_count++
+      validity.stale_check_ids.push(rec.part_id+':'+rec.check_id)
+      continue
+    }
+    validity.records.push(rec)
     validity.valid_count++
     validity.valid_check_ids.push(rec.part_id+':'+rec.check_id)
   }
@@ -755,6 +769,7 @@ export function captureDelivery(candidateId, authorization, preview) {
     const c = await loadCandidate(head, candidateId)
     if(c.failed_edits?.length) throw Error('UNRESOLVED_LOCAL_EDIT')
     const graph = compileDesign(c.parameters)
+    assertAllStockThickness(graph)
     const { assertAssemblySupported } = await import('../engineering/part-cache.mjs')
     assertAssemblySupported(graph)
     if (preview) {
@@ -774,6 +789,7 @@ export function captureDelivery(candidateId, authorization, preview) {
     if (violation) throw Error(violation.error+' '+violation.key)
     if(c.geometry_check?.step_sha256 && c.geometry_check.step_sha256!==stepSha)throw Error('STEP_HASH_MISMATCH')
     const {specs,validity}=await manufacturingSnapshot(head.doc.project_id,c,graph,item,await loadAllDfmEvidence(head.base))
+    checkSheetDeclarations(graph,specs)
     const dfm=validity.records.filter(r=>r.validity==='VALID' && r.material_id===specs[r.part_id]?.material_id &&
       r.process_id===specs[r.part_id].process_id && r.result.geometry_ref?.split(':')[0]===stepSha)
       .sort((a,b)=>a.part_id.localeCompare(b.part_id)||a.check_id.localeCompare(b.check_id))

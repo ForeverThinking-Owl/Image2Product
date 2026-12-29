@@ -18,9 +18,11 @@ async function pixels(path){
   const ctx=createCanvas(512,512).getContext('2d')
   ctx.drawImage(await loadImage(path),0,0,512,512)
   const data=ctx.getImageData(0,0,512,512).data
-  assert.deepEqual([...data.slice(0,4)],[255,255,255,255])
-  const center=(205*512+256)*4
-  assert.deepEqual([...data.slice(center,center+4)],[22,63,55,255])
+  const pixel=(x,y)=>[...data.slice((512*y+x)*4,(512*y+x)*4+4)]
+  assert.deepEqual(pixel(0,0),[0,0,0,255])         // background
+  assert.deepEqual(pixel(212,137),[0,0,0,255])     // pivot opening
+  assert.deepEqual(pixel(256,205),[255,255,255,255])
+  assert.deepEqual(pixel(256,400),[255,255,255,255]) // arc
   return data
 }
 const master=await pixels('docs/assets/imagine2product.svg'),logo=await pixels(icon)

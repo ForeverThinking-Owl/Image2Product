@@ -1,11 +1,11 @@
 import {isDeepStrictEqual} from 'node:util'
 import {requireValue as check} from '../engineering/dimensions.mjs'
 import {buildAssemblyIncremental} from '../engineering/part-cache.mjs'
-import {compileDesign,edgeClearance} from './compile.mjs'
+import {compileDesign,edgeClearance,extractPartManufacturingSpecs,checkSheetDeclarations} from './compile.mjs'
 import {fields,solveAxis,verifyAxis} from './axis-constraints.mjs'
 import {checkDraftVersion,assertExpectedRevision,loadCandidate,loadMeta,loadIntent} from './state.mjs'
 import {canonicalStringify,validatePins} from './local-edit.mjs'
-import {checkDimensions,dimensionLimits,stableHash} from './intent.mjs'
+import {checkDimensions,dimensionLimits,extractConfirmedRequirements,stableHash} from './intent.mjs'
 export {axisSchema} from './axis-constraints.mjs'
 
 function checkLimits(candidate,limits,graph){
@@ -49,9 +49,14 @@ export async function axisPlan(head,args,apply){
   }
   check(Object.keys(part_patches).length,'AXIS_UNCHANGED_SPAN')
   const basis={project_id,candidate_id,expected_revision,expected_revision_sha256,expected_draft_seq,expected_draft_digest}
-  const limits=dimensionLimits(await loadIntent(head))
+  const intent=await loadIntent(head)
+  const limits=dimensionLimits(intent)
+  // Other stated dimensions can change without advancing the draft. Bind
+  // them for review without treating them as additional solver constraints.
+  const dimensions=Object.fromEntries(Object.entries(extractConfirmedRequirements(intent))
+    .filter(([key,field])=>key.endsWith('_mm')||['mm','cm','m','in'].includes(field.unit)))
   const changes={part_patches,axis_layout}
-  const preview_sha256=stableHash(canonicalStringify({basis,limits,layout,changes}))
+  const preview_sha256=stableHash(canonicalStringify({basis,limits:dimensions,layout,changes}))
   if(apply)check(input.preview_sha256===preview_sha256,'STALE_AXIS_PREVIEW')
   const merged={...p.part_patches}
   for(const [id,patch] of Object.entries(part_patches))merged[id]={...merged[id],...patch}
@@ -59,6 +64,7 @@ export async function axisPlan(head,args,apply){
   for(const [id,part] of Object.entries(prior.inputs.parts)){
     if(!Object.hasOwn(part_patches,id))check(isDeepStrictEqual(graph.inputs.parts[id],part),'AXIS_OUTSIDE_TARGET '+id)
   }
+  checkSheetDeclarations(graph,extractPartManufacturingSpecs(graph,{part_overrides:candidate.part_manufacturing_overrides}).parts)
   checkLimits(candidate,limits,graph)
   const {bounds_mm,measurements,cad}=await buildAssemblyIncremental(graph,{bypassCache:true})
   check(!cad.result.report.collisions.length&&!cad.result.failed_connections.length,'AXIS_ASSEMBLY_CONFLICT')

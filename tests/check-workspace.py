@@ -1,7 +1,7 @@
 """Optional isolated browser regression using existing Playwright Chromium."""
 import os,subprocess,sys,tempfile,time
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,TimeoutError
 
 fixture="""import {createSession} from './src/agent/session.mjs'
 const session=await createSession()
@@ -79,9 +79,12 @@ try:
   page2.goto(url);page2.wait_for_function("()=>window.__I2P_WORKSPACE__?.getDiagnostics()?.part_count>0")
   preview();ready()
   page2.evaluate("()=>window.__I2P_WORKSPACE__.applyLocalEdit({op:'add_note',note:'independent edit'})")
-  button('确认保存为设计版本');ready()
+  # Cross-tab invalidation must revoke the open action before a user can save it.
+  page.locator('#decisionTitle',has_text='预览已失效').wait_for()
   print('two windows',title(),page.locator('#decisionText').inner_text(),flush=True)
-  assert '需要处理' in title()
+  assert title()=='预览已失效'
+  assert not page.get_by_role('button',name='确认保存为设计版本',exact=True).count()
+  assert not any(n=='commit-draft' for n,c in req)
   shot('conflict');button('关闭')
   api("document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
   wait(400);preview();ready()
@@ -118,13 +121,25 @@ try:
   meta=api("return w.getDraftMeta()")
   original=api('return w.getState().cmf_by_part')
   writes=len(req)
-  click('.mat > button');shot('trial')
+  def trial(index=1):
+   # A pending snapshot can replace the palette between opening it and picking a chip.
+   for attempt in range(3):
+    if not page.locator('.mat > details').evaluate('el=>el.open'):click('.mat > details > summary')
+    if not page.locator('.more-colors').evaluate('el=>el.open'):click('.more-colors summary')
+    chip=page.locator('.mat button[data-hex]').nth(index-1)
+    try:chip.click(timeout=2500)
+    except TimeoutError:
+     if attempt==2 or chip.is_visible():raise
+     continue
+    assert page.locator('.mat input[type=color]').input_value().lower()==chip.get_attribute('data-hex').lower()
+    return
+  trial();shot('trial')
   assert len(req)==writes
   assert api("return w.getDraftMeta()").get('draft_seq')==meta.get('draft_seq')
   print('trial writes',req,flush=True)
-  button('取消');click('.mat > button');button('应用到所选件');close()
+  click('.cmf-actions button');trial();button('核对更改');button('应用到草稿');close()
   print('applied',diag()['selected'],api('return w.getDraftMeta()'),flush=True)
-  api('w.selectPart(2)');click('.mat > button:nth-of-type(2)');button('应用到所选件');close()
+  api('w.selectPart(2)');trial(2);button('核对更改');button('应用到草稿');close()
   click('#edit');shot('edit')
   page.get_by_text('撤销改色 · Q1',exact=False).first.click();wait(1800)
   print('appearance requests',req[writes:],flush=True)
@@ -146,7 +161,7 @@ try:
     if fault=='bounds':payload['bounds_mm']=[99,1,1]
     route.fulfill(response=r,json=payload)
    page.route('**/preview-draft',intercept)
-   preview();wait(110)
+   click('#review');wait(110)
    if fault=='slow':shot('slow')
    ready();print(fault,title(),page.locator('#decisionText').inner_text()[:72],flush=True);shot(fault)
    page.unroute('**/preview-draft')
@@ -156,11 +171,11 @@ try:
     assert '需要处理' in title();button('关闭')
   assert not any(n=='reject-draft' for n,c in req)
   for reason in ['请保留 Q1 的材质','']:
-   preview();ready();button('拒绝并反馈')
+   click('#review');ready();button('拒绝并反馈')
    page.locator('#reason').fill(reason);button('确认拒绝');ready()
    print('reject',title(),page.locator('#decisionText').inner_text(),flush=True)
    assert '已明确拒绝' in title();shot('feedback'+str(len(reason)));button('完成')
-  preview();ready()
+  click('#review');ready()
   def drop(route):
    r=route.fetch();print('commit server status',r.status,flush=True);route.abort()
   page.route('**/commit-draft',drop)

@@ -2,7 +2,7 @@
 // Feasibility/Conflict Diagnostics, and Selective Undo Engine (P0-01, P0-04, P0-05).
 // Single authoritative write path shared by Workspace UI and MCP Product Agent.
 import { createHash, randomUUID } from 'node:crypto'
-import { compileDesign, edgeClearance } from './compile.mjs'
+import { compileDesign, edgeClearance, effectiveParts } from './compile.mjs'
 import { resolveAnyMaterial,visualFields } from '../engineering/materials.mjs'
 
 const r3 = v => +Number(v).toFixed(3)
@@ -298,11 +298,35 @@ function featureSource(part,id){
   return canonicalStringify([hole,array,part?.hole_positions?.[id]])
 }
 
+function localDepth(parts,id){
+  const depth=parts[id]?.size_mm?.[2]
+  if(!Number.isFinite(depth)||depth<=0)throw Error('INVALID_PART_GEOMETRY '+id)
+  return depth
+}
+
+// Apply the same stock constraint to ordinary material changes and inverses.
+export function assertStockThickness(graph,id,parts=effectiveParts(graph.inputs)){
+  const depth=localDepth(parts,id)
+  const nominal=graph.cmf_by_part[id].thickness_mm
+  if(nominal!=null&&Math.abs(nominal-depth)>1e-6)
+    throw Error('MATERIAL_THICKNESS_MISMATCH '+id)
+}
+
+export function assertAllStockThickness(graph,previous){
+  const parts=effectiveParts(graph.inputs)
+  const prior=previous&&effectiveParts(previous.inputs)
+  for(const {id} of graph.parts_manifest){
+    if(previous&&previous.cmf_by_part[id]?.material_id===graph.cmf_by_part[id].material_id&&
+       localDepth(prior,id)===localDepth(parts,id))continue
+    assertStockThickness(graph,id,parts)
+  }
+}
+
 // Check conflicts both when listing inverses and under the writer lock.
 // Comparing the current value alone misses a replacement followed by a restore.
-function prepareUndo(candidate,entry) {
+function prepareUndo(candidate,entry,current) {
   if(entry.undone)return {error:'ALREADY_UNDONE'}
-  if(!['move_feature','set_appearance'].includes(entry.op))return {error:'UNSUPPORTED_SELECTIVE_UNDO_OP '+entry.op}
+  if(!['move_feature','set_appearance'].includes(entry.op)&&!(entry.op==='assign_material'&&entry.target?.part_id))return {error:'UNSUPPORTED_SELECTIVE_UNDO_OP '+entry.op}
   const later=candidate.edit_log.filter(e=>!e.undone&&e.seq>entry.seq)
   if(entry.op==='move_feature'){
     const {part_id,feature_id}=entry.target??{}
@@ -343,12 +367,20 @@ function prepareUndo(candidate,entry) {
     const restored=part&&extractPartFeatures(part,null,true).find(f=>f.feature_id===feature_id)
     if(!restored||restored.min_edge_margin_mm==null||restored.min_edge_margin_mm<0||restored.min_sibling_web_mm<0)
       return {error:'UNDO_GEOMETRY_CONFLICT'}
-    return {parameters,graph}
+    return validatePins(candidate,graph)??{fields:{parameters},graph,affectedParts:[part_id]}
   }else{
     const ids=entry.target?.part_ids??[entry.target?.part_id]
     const conflict=path=>({error:'UNDO_APPEARANCE_CONFLICT',path})
     if(!entry.writes?.length||!entry.before_slice)return conflict([ids[0]])
-    for(const e of later)for(const {path} of e.writes??[]){
+    for(const e of later)for(const {path,before,after} of e.writes??[]){
+      // A replacement array is a single write. Compare by part ID to keep
+      // unrelated reordering safe and detect a change followed by a restore.
+      if(path[0]==='parameters'&&path[1]==='parts_spec'){
+        for(const id of ids){
+          const source=cell=>cell.value?.find(part=>part.id===id)?.material_id
+          if(source(before)!==source(after))return conflict([...path,id])
+        }
+      }
       if(path[0]==='parameters'&&path[1]==='material_id'||
         path[0]==='part_manufacturing_overrides'&&[...ids,'__DEFAULT__'].includes(path[1])&&
         !['color_hex','finish','roughness','metalness'].includes(path[2])||
@@ -359,8 +391,34 @@ function prepareUndo(candidate,entry) {
       if(canonicalStringify(value)!==canonicalStringify(after.value)||
         later.some(e=>e.writes?.some(w=>w.path.every((k,i)=>i>=path.length||k===path[i]))))return conflict(path)
     }
+    // Reconstruct only the editable fields. Never apply a partial inverse to
+    // the live candidate or rely on a previously advertised undo_available.
+    const fields=structuredClone(editFields(candidate))
+    for(const {path,before} of entry.writes){
+      if(!Object.hasOwn(fields,path[0])||path.some(k=>Object.hasOwn(Object.prototype,k)))return conflict(path)
+      const parents=[fields]
+      for(const k of path.slice(0,-1))parents.push(parents.at(-1)[k]??={})
+      if(before.present)parents.at(-1)[path.at(-1)]=structuredClone(before.value)
+      else{
+        delete parents.at(-1)[path.at(-1)]
+        for(let i=parents.length-1;i>1&&!Object.keys(parents[i]).length;i--)delete parents[i-1][path[i-1]]
+      }
+    }
+    const affectedParts=[]
+    let graph
+    try{
+      graph=compileDesign(fields.parameters)
+      for(const id of ids){
+        const prior=entry.before_slice[id]??entry.before_slice
+        const restored=graph.cmf_by_part[id],existing=current.cmf_by_part[id]
+        if(!restored||!existing||prior.material_id&&restored.material_id!==prior.material_id)return conflict([id])
+        const changed=restored.material_id!==existing.material_id
+        if(changed)assertStockThickness(graph,id)
+        if(changed||entry.op==='assign_material')affectedParts.push(id)
+      }
+    }catch(error){return {error:error.message}}
+    return validatePins(candidate,graph)??{fields,graph,affectedParts}
   }
-  return {}
 }
 
 function validHistory(candidate) {
@@ -393,9 +451,11 @@ export function editHistoryPage(doc,candidate,{focus_part_id,focus_feature_id,ed
   const start=edit_cursor===undefined?0:Number(edit_cursor.split('.')[0])
   if(edit_cursor!==undefined&&(!Number.isSafeInteger(start)||start<1||start>=matches.length||edit_cursor!==cursor(start)))
     throw Error('STALE_EDIT_CURSOR')
-  const items=matches.slice(start,start+page_size).map(entry=>{
+  const page=matches.slice(start,start+page_size)
+  const current=basis.active&&page.some(e=>['set_appearance','assign_material'].includes(e.op))?compileDesign(candidate.parameters):null
+  const items=page.map(entry=>{
     const {op,seq,op_id,target,summary,undone}=entry
-    const blocker=basis.active?prepareUndo(candidate,entry).error:'STALE_CANDIDATE'
+    const blocker=basis.active?prepareUndo(candidate,entry,current).error:'STALE_CANDIDATE'
     const scope=target?.part_ids?{part_ids:target.part_ids.slice(0,64),part_count:target.part_ids.length}:
       target?.part_id?{part_id:target.part_id,feature_id:target.feature_id??null}:
       target?.undone_op_id?{undone_op_id:target.undone_op_id}:null
@@ -728,10 +788,11 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       const replacing=operation.material_id!=null&&current.material_id!==operation.material_id
       if(replacing){
         const mat=resolveAnyMaterial(operation.material_id)
-        if(mat.thickness_mm!=null&&Math.abs(mat.thickness_mm-compiledBefore.inputs.parts[id].size_mm[2])>1e-6)
-          throw Error('MATERIAL_THICKNESS_MISMATCH '+id)
         patch.material_id=mat.id
         delete patch.cmf
+        // Retain declared constraints and processes so material changes cannot bypass DFM.
+        const override=cand.part_manufacturing_overrides[id]
+        if(override?.material_id)override.material_id=mat.id
         physical=true
       }
       const cmf={...patch.cmf}
@@ -745,6 +806,8 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
       else if(p.part_patches)delete p.part_patches[id]
     }
     const compiledAfter=compileDesign(p)
+    if(physical)for(const id of ids)
+      if(compiledAfter.cmf_by_part[id].material_id!==compiledBefore.cmf_by_part[id].material_id)assertStockThickness(compiledAfter,id)
     const writes=fieldWrites(before,editFields(cand))
     if(!writes.length)return operation.require_distinct?{ok:false,error:'NO_OP_APPEARANCE_CHANGE'}:{ok:true,unchanged:true}
     const violation=checkPinnedGuards(compiledAfter)
@@ -770,40 +833,15 @@ export function applyLocalEditOnCandidate(candidateIn, operation, {
     if(!validHistory(cand))return {ok:false,error:'HISTORY_UNAVAILABLE'}
     const targetEntry=cand.edit_log.find(e=>e.op_id===target_op_id)
     if(!targetEntry||target_op_type&&targetEntry.op!==target_op_type)return {ok:false,error:'NO_MATCHING_OPERATION_TO_UNDO'}
-    const inverse=prepareUndo(cand,targetEntry)
+    const inverse=prepareUndo(cand,targetEntry,compiledBefore)
     if(inverse.error)return {ok:false,...inverse}
 
-    const affectedParts = []
-    let rebuildRequired = false
-
-    if (targetEntry.op === 'move_feature') {
-      cand.parameters=inverse.parameters
-      affectedParts.push(targetEntry.target.part_id)
-      rebuildRequired = true
-      cand.checks_stale = true
-    } else if (targetEntry.op === 'set_appearance') {
-      const ids=targetEntry.target.part_ids??[targetEntry.target.part_id]
-      const conflict=path=>({ok:false,error:'UNDO_APPEARANCE_CONFLICT',path})
-      for(const {path,before} of targetEntry.writes){
-        const parents=[cand]
-        for(const k of path.slice(0,-1))parents.push(parents.at(-1)[k]??={})
-        if(before.present)parents.at(-1)[path.at(-1)]=before.value
-        else{
-          delete parents.at(-1)[path.at(-1)]
-          for(let i=parents.length-1;i>1&&!Object.keys(parents[i]).length;i--)delete parents[i-1][path[i-1]]
-        }
-      }
-      const restored=compileDesign(cand.parameters).cmf_by_part
-      for(const key of ids){
-        const prior=targetEntry.before_slice[key]??targetEntry.before_slice
-        if(!restored[key]||!compiledBefore.cmf_by_part[key]||prior.material_id&&restored[key].material_id!==prior.material_id)return conflict([key])
-        rebuildRequired||=restored[key].material_id!==compiledBefore.cmf_by_part[key].material_id
-      }
-    }
-
+    const {fields,affectedParts,graph:compiledAfter}=inverse
+    Object.assign(cand,fields)
+    const rebuildRequired=affectedParts.length>0
+    if(rebuildRequired)cand.checks_stale=true
     targetEntry.undone = true
     targetEntry.undone_at = new Date().toISOString()
-    const compiledAfter = inverse.graph??compileDesign(cand.parameters)
     cand.compiled_summary = compiledAfter.summary
     advanceDraft(cand)
     cand.edit_log.push({

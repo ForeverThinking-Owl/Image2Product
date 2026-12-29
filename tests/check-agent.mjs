@@ -56,8 +56,10 @@ try{
   const candidate_id='freeform'
   const call=async(name,args={})=>{
     const props=defs.find(d=>d.name===name).inputSchema.properties
-    const c=['update_parameter','assign_material'].includes(name)?(await state()).active_candidate:null
+    const snapshot=['update_parameter','assign_material'].includes(name)?await state():null
+    const c=snapshot?.active_candidate
     return session.call(name,{project_id,...(c?{expected_draft_seq:c.draft_seq,expected_draft_digest:c.draft_digest}:{}),...(props.candidate_id?{candidate_id}:{}),
+      ...(args.local_op?.op==='selective_undo'?{expected_revision:snapshot.current_revision.revision,expected_revision_sha256:snapshot.current_revision.revision_sha256??''}:{}),
       ...(props.request_id?{request_id:'agent-'+(++seq)}:{}),...args})
   }
   const fromMcp=cli(['mcp'],JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/call',

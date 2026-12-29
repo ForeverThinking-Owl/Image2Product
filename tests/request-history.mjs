@@ -230,3 +230,26 @@ test('E02 E03 inactive history stays readable but cannot authorize an inverse',a
   assert.equal(prior.items[0].undo_blocker,'STALE_CANDIDATE')
   await assert.rejects(call('update_parameter',undo),/STALE_CANDIDATE/)
 })
+
+test('Changing then restoring an underlying material cannot revive an obsolete inverse',async t=>{
+  const {read,call,edit,target:{part_id}}=await fixture(t)
+  const color=await edit(paint(part_id))
+  const parts_spec=(await read('full')).candidates_summary[0].parameters.parts_spec
+  const target=parts_spec.find(p=>p.id===part_id)
+  parts_spec.reverse()
+  await call('update_parameter',{...basis(await read()),request_id:randomUUID(),changes:{parts_spec}})
+  assert.equal((await read('edit_history',{edit_op:'set_appearance'})).items[0].undo_available,true)
+  for(const value of ['ABS',null]){
+    if(value)target.material_id=value
+    else delete target.material_id
+    await call('update_parameter',{...basis(await read()),request_id:randomUUID(),changes:{parts_spec}})
+    const history=await read('edit_history',{edit_op:'set_appearance'})
+    const [entry]=history.items
+    assert.equal(entry.undo_available,false)
+    assert.equal(entry.undo_blocker,'UNDO_APPEARANCE_CONFLICT')
+    const blocked=await edit({op:'selective_undo',target_op_id:color.op_id})
+    assert.equal(blocked.error,entry.undo_blocker)
+    assert.deepEqual(basis(await read()),basis(history))
+    assert.equal((await read('full')).cmf_by_part[part_id].color_hex,paint(part_id).color_hex)
+  }
+})

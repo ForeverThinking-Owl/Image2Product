@@ -271,7 +271,7 @@ export function visualFields(input,{reset=false}={}){
     else if(key==='grain_scale_mm')valid=Number.isFinite(v)&&v>=1&&v<=10000
     else if(key==='grain_seed')valid=Number.isSafeInteger(v)&&v>=0&&v<=65535
     else if(key==='finish')valid=typeof v==='string'&&v.trim()&&v.length<=120
-    else if(key==='surface_pattern')valid=['neutral','wood','birch_wood','walnut_wood','brushed_metal','fabric','matte_soft','clear_glass'].includes(v)
+    else if(key==='surface_pattern')valid=['neutral','wood','birch_wood','walnut_wood','brushed_metal','acoustic_weave','fabric','matte_soft','clear_glass'].includes(v)
     else throw Error('NOT_A_VISUAL_FIELD '+key)
     if(!valid&&!(reset&&v===null))throw Error('INVALID_CMF '+key)
     fields[key]=v&&key.endsWith('_hex')?v.toUpperCase():v

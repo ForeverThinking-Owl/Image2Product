@@ -4,18 +4,46 @@ import {readdir,lstat} from 'node:fs/promises'
 import {join} from 'node:path'
 import {createHash,randomUUID} from 'node:crypto'
 import {locked} from '../design/journal.mjs'
+import {loadMeta} from '../design/state.mjs'
+
+// Reuse the bounded stamp scan for time-only transitions. Keep only deadlines
+// between scans, never request text, references, owners or a timer per request.
+function deadlines(meta){
+  const times=[],open=new Map((meta.workspace_messages??[]).filter(m=>(m.bound||m.paired)&&
+    ['SAVED','RECEIVED','PROCESSING'].includes(m.status)&&m.delivery!=='REVOKED'&&
+    m.next_action!=='REVIEW_REQUEST_EVIDENCE_MANUALLY').map(m=>[m.request_id,m]))
+  for(const r of Object.values(meta.workspace_delivery??{})){
+    const item=open.get(r.id)
+    if(!item)continue
+    if(item.delivery==='SENDING')times.push(r.deadline)
+    const lease=meta.claims?.[r.id]
+    if(lease)times.push(lease.until)
+    else if(['ACCEPTED','SUBMITTED','RESERVED'].includes(item.delivery)||item.next_action==='WAIT_FOR_IDLE')times.push(r.expires)
+  }
+  return times.filter(Number.isFinite).sort((a,b)=>a-b)
+}
 
 export function changes(root){
-  const streams=new Map(),tokens=new Map()
+  const streams=new Map(),tokens=new Map(),expiry=new Map()
   async function snapshot(id){
-    return locked(root,id,async({base})=>{
+    return locked(root,id,async head=>{
+      const {base}=head
       // Derive the version from the committed files themselves. A killed writer
       // cannot leave a separate notification counter behind the last rename.
       const hash=createHash('sha256')
       const entries=folder=>readdir(folder,{withFileTypes:true}).catch(e=>{if(e.code==='ENOENT')return [];throw e})
       async function mark(path){
         const st=await lstat(path,{bigint:true})
-        hash.update(JSON.stringify([path,...[st.ino,st.size,st.mtimeNs,st.ctimeNs].map(String)]))
+        const key=JSON.stringify([path,...[st.ino,st.size,st.mtimeNs,st.ctimeNs].map(String)])
+        hash.update(key)
+        if(path===join(base,'ai-native','meta.json')){
+          if(expiry.get(id)?.key!==key){
+            if(expiry.size>=256)expiry.delete(expiry.keys().next().value)
+            expiry.set(id,{key,times:deadlines(await loadMeta(head))})
+          }
+          const now=Date.now(),next=expiry.get(id).times.find(at=>at>now)
+          if(next!==undefined)hash.update(String(next))
+        }
       }
       await mark(join(base,'project.json'))
       // Only this project's mutable sidecars. Immutable history is pinned by
@@ -80,6 +108,7 @@ export function changes(root){
       function close(){
         clearTimeout(task);clearInterval(timer);clearInterval(heartbeat);watcher?.close()
         streams.delete(id)
+        expiry.delete(id)
         for(const r of clients)r.end('event: expired\ndata: {}\n\n')
       }
       streams.set(id,{close,add(r){
@@ -93,5 +122,5 @@ export function changes(root){
     }
     streams.get(id).add(res)
   }
-  return {subscribe,token,snapshot,close(){for(const s of streams.values())s.close();tokens.clear()}}
+  return {subscribe,token,snapshot,close(){for(const s of streams.values())s.close();tokens.clear();expiry.clear()}}
 }

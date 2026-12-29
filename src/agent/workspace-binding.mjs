@@ -1,5 +1,6 @@
 // A binding is offered by trusted code, selected in the workspace and checked again
 // inside the same lock as the business write. Neither a ref nor an owner is a login.
+import {cmfRequest,proposalTools} from './cmf-request.mjs'
 import {AsyncLocalStorage} from 'node:async_hooks'
 import {createHash,randomUUID} from 'node:crypto'
 import {isAbsolute} from 'node:path'
@@ -13,7 +14,16 @@ const label=v=>typeof v==='string'&&v.trim()&&v.length<=256&&!/[\x00-\x1f]/.test
 const digest=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
 const open=item=>['SAVED','RECEIVED','PROCESSING'].includes(item.status)
 const visible=item=>digest([item.status,item.delivery,item.answer_text,item.progress_text,item.clarification_options,
-  item.outcome,item.op_id,item.decision_status,item.revision,item.claim_generation,item.answer_version??(item.answer_text?1:null),item.delivery_reason,item.next_action])
+  item.outcome,item.op_id,item.decision_id,item.decision_status,item.revision,item.claim_generation,item.answer_version??(item.answer_text?1:null),item.delivery_reason,item.next_action])
+
+// A restarted viewer may lack the original transport's trusted idle hook.
+// Keep that viewer's fallback separate from the durable send evidence.
+export function effectiveRequest(item,view,canSignalIdle){
+  if(item.next_action!=='WAIT_FOR_IDLE')return item
+  if(!view?.online||!['ACTIVE','PAUSED'].includes(view.status))
+    return {...item,delivery_reason:'AUTHORIZATION_LOST',next_action:'REAUTHORIZE'}
+  return canSignalIdle?item:{...item,next_action:'RECONCILE'}
+}
 
 // A pre-paired in-process callback can run inline without publishing a resolver.
 export function runPairedCallback(identity,ref,active,send){
@@ -49,7 +59,8 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
      typeof authenticate!=='function'||embedded&&typeof verifyClick!=='function'||
      scheduled&&(!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>2147483647||!label(cwd)||!isAbsolute(cwd)))
     throw Error('INVALID_WORKSPACE_POLICY')
-  const offer={mode,destination,cost,edit,...(scheduled?{intervalMs,cwd}:{})}
+  const propose=options.allowProposals===true
+  const offer={mode,destination,cost,edit,...(propose?{propose}:{}),...(scheduled?{intervalMs,cwd}:{})}
   const key=digest([identity,userId,deviceId,sessionId,offer,options.transportKey])
   const principal=digest([userId,deviceId])
   const same=b=>b?.key===key&&b.epoch===epoch
@@ -98,9 +109,9 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
       }else{
         const item=meta.workspace_messages?.find(m=>m.request_id===request_id&&m.bound)
         const record=Object.values(meta.workspace_delivery??{}).find(r=>r.id===request_id)
-        if(!item||!record)deny()
+        if(!item||!record||record.generation!==b.generation)deny()
         if(action==='seen'){
-          if(stamp!==visible(item)||record.seen===stamp)return {ok:true}
+          if(stamp!==visible(effectiveRequest(item,view,options.canSignalIdle===true))||record.seen===stamp)return {ok:true}
           record.seen=stamp;record.seenAt=Date.now()
         }else if(['cancel','reconcile'].includes(action)&&open(item)){
           await reconcileRequests(head,meta)
@@ -120,7 +131,8 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
     const authenticated=()=>!closed&&active()&&authenticate(peer,identity)===true
     if(!authenticated())deny()
     const names=edit?['workspace_receipt','assign_material','update_parameter']:['workspace_receipt']
-    const tools=[{name:'resolve_workspace_request',description:'Read one authenticated, bound request.',
+    if(propose)names.push(...proposalTools.map(t=>t.name))
+    const tools=[...(propose?proposalTools:[]),{name:'resolve_workspace_request',description:'Read one authenticated, bound request.',
       inputSchema:{type:'object',properties:{ref:{type:'string',pattern:'^[a-f0-9]{32}$'}},required:['ref'],additionalProperties:false}},
       ...structuredClone(definitions.filter(t=>names.includes(t.name)))]
     const update=tools.find(t=>t.name==='update_parameter')
@@ -142,6 +154,7 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
            Object.hasOwn(input,'axis_apply')||Object.hasOwn(input,'axis_preview'))deny()
         const ref=refs.get(input.request_id)
         const check=(meta,r)=>authenticated()&&enabled(meta,r)
+        if(propose&&proposalTools.some(t=>t.name===name))return run((head,meta)=>cmfRequest(head,meta,ref,name,input,check))
         const result=await scope.run({ref,check,projectId,edit},()=>call(name,input))
         if(name==='workspace_receipt')return result
         const {ok,error,candidate_id,draft_seq,draft_digest,op_id,unchanged,replayed}=result
@@ -165,28 +178,47 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
   }
   // Only the trusted backend can report idle. A click, timer, reconnect or
   // workspace message cannot turn an uncertain delivery back into a reservation.
+  let earlyIdle
+  const idleSource=(b,r)=>same(b)&&active()&&['ACTIVE','PAUSED'].includes(b.status)&&
+    r?.generation===b.generation&&r?.bindingId===identity.bindingId&&r.epoch===epoch
+  const sendNow=(meta,item,r)=>item.delivery==='RESERVED'&&!embedded&&!scheduled&&enabled(meta,r)
+  function reserveIdle(item,r){
+    if(!item?.bound||item.status!=='SAVED'||item.delivery!=='BLOCKED'||item.delivery_reason!=='WAIT_IDLE'||
+       item.next_action!=='WAIT_FOR_IDLE'||r.report?.sent!==false||r.report.state!=='BLOCKED'||
+       r.report.reason!=='WAIT_IDLE'||r.report.permissionDenied||r.report.stopReason||r.resolved||r.idleRetry)return false
+    r.idleRetry=r.report
+    if(!(r.expires>Date.now())){
+      item.delivery_reason='REFERENCE_EXPIRED'
+      item.next_action='RECONCILE'
+    }else{
+      item.delivery='RESERVED'
+      delete item.delivery_reason
+      delete item.next_action
+      if(embedded)item.next_action='CLICK_TO_SEND'
+      if(scheduled)item.next_action='WAIT_FOR_SCHEDULE'
+    }
+    return true
+  }
+  // A session serializes deliveries. A trusted idle edge can race the busy
+  // report, but it never constitutes proof that the transport did not send.
+  function afterReport(ref,meta,item,r){
+    if(earlyIdle!==ref)return false
+    earlyIdle=undefined
+    return idleSource(meta.workspace_binding,r)&&reserveIdle(item,r)&&sendNow(meta,item,r)
+  }
   async function idle(ref){
     if(!active()||typeof ref!=='string'||!/^[a-f0-9]{32}$/.test(ref))deny()
     const dispatchNow=await run(async(head,meta)=>{
       const b=meta.workspace_binding,r=meta.workspace_delivery?.[ref]
-      if(!same(b)||!active()||!['ACTIVE','PAUSED'].includes(b.status)||r?.generation!==b.generation||
-         r.bindingId!==identity.bindingId||r.epoch!==epoch)deny()
+      if(!idleSource(b,r))deny()
       const item=meta.workspace_messages?.find(m=>m.request_id===r.id)
-      if(!item?.bound||item.status!=='SAVED'||item.delivery!=='BLOCKED'||item.delivery_reason!=='WAIT_IDLE'||
-         item.next_action!=='WAIT_FOR_IDLE'||r.report?.sent!==false||r.report.state!=='BLOCKED'||r.idleRetry)return false
-      r.idleRetry=r.report
-      if(!(r.expires>Date.now())){
-        item.delivery_reason='REFERENCE_EXPIRED'
-        item.next_action='RECONCILE'
-      }else{
-        item.delivery='RESERVED'
-        delete item.delivery_reason
-        delete item.next_action
-        if(embedded)item.next_action='CLICK_TO_SEND'
-        if(scheduled)item.next_action='WAIT_FOR_SCHEDULE'
+      if(item?.bound&&item.status==='SAVED'&&item.delivery==='SENDING'&&!r.idleRetry&&r.deadline>Date.now()){
+        earlyIdle=ref
+        return false
       }
+      if(!reserveIdle(item,r))return false
       await saveMeta(head,meta)
-      return item.delivery==='RESERVED'&&!embedded&&!scheduled&&enabled(meta,r)
+      return sendNow(meta,item,r)
     })
     if(dispatchNow)await enqueue(ref)
   }
@@ -197,6 +229,7 @@ export function managedBinding(root,options,identity,active,resolve,enqueue){
     try{await dispatch()}catch{options.onError?.('CHECK_WORKSPACE_DELIVERY')}finally{polling=false}
   },intervalMs)
   timer?.unref?.()
-  return {enabled,describe,control,connect,visible,edit,defer:scheduled||embedded,intervalMs:scheduled?intervalMs:0,
+  const status=()=>run((head,meta)=>describe(projectId,meta.workspace_binding))
+  return {enabled,describe,control,connect,visible,edit,propose,status,afterReport,defer:scheduled||embedded,intervalMs:scheduled?intervalMs:0,
     click:embedded?dispatch:undefined,idle:options.canSignalIdle===true?idle:undefined,close(){clearInterval(timer)}}
 }

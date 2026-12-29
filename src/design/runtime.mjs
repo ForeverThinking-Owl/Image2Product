@@ -1,5 +1,6 @@
 import {axisPlan} from './axis-layout.mjs'
 import { isDeepStrictEqual } from 'node:util'
+import {validateOptions} from './cmf-options.mjs'
 import { reviewTarget, checkMapping, registerView, recordReview, referenceBytes, reviewState } from './visual-review.mjs'
 import {prepareWorkspace} from './storage.mjs'
 import { recordStep, verifyStep, inspectDraftPart } from './geometry-evidence.mjs'
@@ -16,7 +17,7 @@ import { listAllMaterials, resolveAnyMaterial,visualFields } from '../engineerin
 import {
   compileDesign,
   evaluateCompletionState,
-  runGenericEngineeringChecks
+  runGenericEngineeringChecks, bindFloorInputs
 } from './compile.mjs'
 import {
   createPartManufacturingSpec,
@@ -50,7 +51,7 @@ import {
 } from './state.mjs'
 import { nowIso, dimensionLimits, checkDimensions } from './intent.mjs'
 import {
-  applyLocalEditOnCandidate, editHistoryPage, validatePins, editFields, recordFields, fieldWrites,
+  applyLocalEditOnCandidate, editHistoryPage, validatePins, assertStockThickness, assertAllStockThickness, editFields, recordFields, fieldWrites,
   buildCompactLocalSummary,
   canonicalStringify,computeDraftDigest,
   extractAllFeaturesByPart
@@ -81,7 +82,7 @@ async function guardedWrite(head,tool,id,input,execute){
   const meta=await loadMeta(head)
   const item=meta.workspace_messages?.find(m=>m.request_id===id)
   assertWorkspaceAccess(head,meta,item,input)
-  if(item?.purpose==='CONSULTATION')throw Error('READ_ONLY_CONSULTATION')
+  if(['CONSULTATION','CMF'].includes(item?.purpose))throw Error('READ_ONLY_CONSULTATION')
   if(!item){
     if(request_owner!=null||claim_generation!=null)throw Error('UNKNOWN_WORKSPACE_REQUEST')
     return checkOrRecordIdempotency(head,tool,id,operation,()=>execute())
@@ -143,7 +144,7 @@ async function receipt(head,{request_id,owner,status,claim_generation,decision_i
   if(clarification_options!==undefined&&(!answer_text||!Array.isArray(clarification_options)||
      !clarification_options.length||clarification_options.length>8||
      clarification_options.some(s=>typeof s!=='string'||!s.trim()||s.length>240)))throw Error('INVALID_OPTIONS')
-  if(answer_text!==undefined&&(status!=='ANSWERED'||typeof answer_text!=='string'||
+  if(answer_text!==undefined&&(!['ANSWERED','DONE'].includes(status)||typeof answer_text!=='string'||
     !answer_text.trim()||answer_text.length>4000))throw Error('INVALID_ANSWER')
   const meta=await loadMeta(head),item=meta.workspace_messages?.find(m=>m.request_id===request_id)
   if(!item||typeof owner!=='string'||owner.length<8||owner.length>128||
@@ -152,13 +153,15 @@ async function receipt(head,{request_id,owner,status,claim_generation,decision_i
   if((item.bound||item.paired)&&status!=='RECEIVED'&&!Number.isSafeInteger(claim_generation))throw Error('CLAIM_REQUIRED')
   const key=journalDigest(owner),claims=meta.claims??={},lease=claims[request_id],now=Date.now()
   const ctx=item.selection_context
-  const consultation=item.purpose==='CONSULTATION'&&(ctx?.intent==='consultation'||ctx?.scope==='product'&&status==='ANSWERED'&&!ctx.part_id&&!ctx.part_ids&&!ctx.feature_id)
+  const consultation=item.purpose==='CMF'&&!item.bound||item.purpose==='CONSULTATION'&&(ctx?.intent==='consultation'||ctx?.scope==='product'&&status==='ANSWERED'&&!ctx.part_id&&!ctx.part_ids&&!ctx.feature_id)
   if((item.bound||item.paired)&&item.purpose==='CONSULTATION'&&
      (status==='DONE'||status==='ANSWERED'&&!answer_text))throw Error('INVALID_ANSWER')
   if(status==='ANSWERED'){
     if(!consultation)throw Error('INVALID_RECEIPT')
     status='DONE'
   }
+  if(consultation&&status==='DONE'&&!answer_text?.trim()&&item.status!=='DONE')throw Error('INVALID_ANSWER')
+  if(!consultation&&answer_text!==undefined)throw Error('INVALID_RECEIPT')
   const active=lease?.until>now
   let generation=lease?.generation??(lease?1:0)
   // Old clients could have closed a written draft before reporting a decision.
@@ -253,9 +256,11 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
   let livingServer = null
   let livingUrl = null, opening
 
-  async function readProductState(projectId,args={}) {
+  const manualMessage=m=>!m.bound&&!m.paired
+  async function readProductState(projectId,args={},manual=false) {
     const {detail_level}=args
     const {binding,state:base,candidate:fullCand,pendingLimits,history} = await deriveLivingProductState(runsRoot,projectId,args)
+    if(manual)base.workspace_messages=base.workspace_messages.filter(manualMessage)
     let compiled = null
     let features = {}, projectionError = null
     try {
@@ -309,20 +314,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         const c=await loadCandidate(head,meta.active_candidate_id)
         if(!isDeepStrictEqual(basis,reviewTarget(project_id,c,intent)))throw Error('STALE_CMF_OPTIONS')
         const g=compileDesign(c.parameters)
-        if(!options.length)throw Error('EMPTY_CMF_OPTIONS')
-        const checked=options.map(item=>{
-          const {part_ids,reason,source,assumptions,preserve,verify,image_sha256,subject,region,method,material_id}=item
-          if(!Array.isArray(part_ids)||!part_ids.length||part_ids.some(id=>!Object.hasOwn(g.inputs.parts,id))||
-              new Set(part_ids).size!==part_ids.length||[reason,source,assumptions,preserve,verify].some(x=>typeof x!=='string'||!x.trim()))
-            throw Error('INVALID_CMF_OPTION')
-          if(image_sha256&&(!(intent?.media_attachments??[]).some(r=>r.sha256===image_sha256)||
-              [subject,region,method].some(x=>typeof x!=='string'||!x.trim())))throw Error('INVALID_COLOR_SOURCE')
-          if(material_id)resolveAnyMaterial(material_id)
-          const cmf=visualFields(item.cmf)
-          if(!material_id&&!Object.keys(cmf).length)throw Error('MISSING_CMF_FIELDS')
-          return {part_ids,reason,source,assumptions,preserve,verify,material_id,cmf,
-            ...(image_sha256?{image_sha256,subject,region,method}:{}),kind:material_id?'PHYSICAL':'VISUAL'}
-        })
+        const checked=validateOptions(options,g,intent)
+        if(meta.cmf_options?.proposal_id)(meta.cmf_history??=[]).push(meta.cmf_options)
         await saveMeta(head,{...meta,cmf_options:{basis,options:checked,request_id}})
         return {ok:true,tool:'ingest_multimodal_intent',count:checked.length,design_changed:false}
       }
@@ -383,6 +376,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         const id = candidate_id ?? `cand-${randomUUID().slice(0, 8)}`
         if ((await listCandidates(head)).some(c => c.candidate_id === id)) throw new Error('CANDIDATE_ALREADY_EXISTS')
         const compiled = compileDesign(parameters)
+        assertAllStockThickness(compiled)
         const pinned_parameters = {}
         const intent = await loadIntent(head)
         checkMapping(compiled,intent)
@@ -409,6 +403,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           created_at: ts,
           updated_at: ts
         }
+        bindFloorInputs(candidate,compiled)
         candidate.draft_seq=0
         candidate.draft_digest=computeDraftDigest(candidate)
         await saveCandidate(head, candidate)
@@ -519,6 +514,10 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
     bypass_cache = false
   }) {
     const t0 = performance.now()
+    if(local_op?.op==='selective_undo'){
+      if(!candidate_id)throw Error('MISSING_INPUT candidate_id')
+      if(!Number.isSafeInteger(expected_revision)||typeof expected_revision_sha256!=='string')throw Error('UNDO_REVISION_REQUIRED')
+    }
     return locked(runsRoot, project_id, async head => {
       const targetCandId = candidate_id ?? (await loadMeta(head)).active_candidate_id
       if (!targetCandId) throw Error('NO_ACTIVE_CANDIDATE')
@@ -557,7 +556,14 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
               (selection.status!=='RESOLVED'||!selection.feature_id||selection.feature_id!==target.feature_id))
               return fail({error:'STALE_OR_UNRESOLVED_SELECTION'})
           }
-          if(local_op.cmf_basis&&!isDeepStrictEqual(local_op.cmf_basis,reviewTarget(project_id,cand,await loadIntent(head))))throw Error('STALE_CMF_OPTIONS')
+          if(local_op.cmf_basis){
+            const offer=(await loadMeta(head)).cmf_options
+            const ids=target?.part_ids??[target?.part_id]
+            if(!offer||!isDeepStrictEqual(local_op.cmf_basis,reviewTarget(project_id,cand,await loadIntent(head)))||
+               !isDeepStrictEqual(local_op.cmf_basis,offer.basis)||local_op.cmf_request_id!==offer.request_id||
+               !offer.options.some(o=>o.part_ids.length===ids.length&&ids.every(id=>o.part_ids.includes(id))))
+              throw Error('STALE_CMF_OPTIONS')
+          }
           let applied
           try { applied=applyLocalEditOnCandidate(cand,local_op,{actor}) }
           catch(error){return fail({error:error.message})}
@@ -702,11 +708,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
         const compiled = compileDesign(nextParams)
         checkMapping(compiled,await loadIntent(head))
         const priorGraph=compileDesign(before)
-        for(const p of compiled.parts_manifest){
-          const mat=compiled.cmf_by_part[p.id]
-          if(priorGraph.cmf_by_part[p.id]?.material_id!==mat.material_id&&mat.thickness_mm!=null&&Math.abs(mat.thickness_mm-p.size_mm[2])>1e-6)
-            throw Error('MATERIAL_THICKNESS_MISMATCH '+p.id)
-        }
+        assertAllStockThickness(compiled,priorGraph)
         const violation = validatePins({...candidate,parameters:compiled.parameters}, compiled)
         if (violation) throw Error(violation.error + ' ' + violation.key)
         if(isDeepStrictEqual(before,compiled.parameters))
@@ -725,6 +727,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
               override[key]=compiled.cmf_by_part[id][key]
           }
         }
+        if(Object.hasOwn(changes,'floor_check_inputs'))bindFloorInputs(candidate,compiled)
         candidate.compiled_summary = compiled.summary
         recordFields(candidate,fields,'update_parameter',request_id)
         const cosmetic=isDeepStrictEqual(priorGraph.inputs,compiled.inputs)&&Object.keys(changes).every(k=>['part_patches','default_cmf'].includes(k))
@@ -805,9 +808,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       }
       const compiled=compileDesign(p)
       if(material_id){
-        const nominal=resolveAnyMaterial(material_id).thickness_mm
-        for(const row of compiled.parts_manifest)if(row.material===material_id&&(!part_id||row.id===part_id)&&nominal!=null&&Math.abs(nominal-row.size_mm[2])>1e-6)
-          throw Error('MATERIAL_THICKNESS_MISMATCH '+row.id)
+        for(const row of compiled.parts_manifest)if(row.material===material_id&&(!part_id||row.id===part_id))
+          assertStockThickness(compiled,row.id)
       }
       const violation=validatePins(candidate,compiled)
       if (violation) throw Error(violation.error+' '+violation.key)
@@ -816,6 +818,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       if(!recordFields(candidate,fields,'assign_material',request_id))
         return {ok:true,tool:'assign_material',candidate_id,unchanged:true,draft_seq:candidate.draft_seq,draft_digest:computeDraftDigest(candidate)}
       const appearanceOnly=!Object.keys(physical).length
+      if(part_id)Object.assign(candidate.edit_log.at(-1),{target:{part_id},before_slice:{[part_id]:original},
+        actor:args.actor==='workspace_user'?'workspace_user':'agent'})
       await saveDraft(head,candidate,{record,invalidateGeometry:!appearanceOnly,invalidateEngineering:!appearanceOnly})
       return {ok:true,tool:'assign_material',candidate_id,part_id:key,appearance_only:appearanceOnly,
         rebuild_required:!appearanceOnly,checks_stale:candidate.checks_stale,part_override:overrides[key],
@@ -983,9 +987,9 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
 
   async function engineeringChecks(head,candidate) {
     const compiled=compileDesign(candidate.parameters)
-    const checks=runGenericEngineeringChecks(compiled,candidate.geometry_check?.assembly)
+    const checks=runGenericEngineeringChecks(compiled,candidate.geometry_check?.assembly,candidate)
     candidate.engineering_checks=checks
-    candidate.checks_stale=false
+    candidate.checks_stale=checks.some(c=>c.reason==='FLOOR_INPUTS_REQUIRE_REVIEW')
     candidate.updated_at=nowIso()
     await saveCandidate(head,candidate)
     const statuses=checks.map(c=>c.status)
@@ -1069,6 +1073,8 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
       if(result.replayed && result.ok && (result.head_revision!==rev ||
         candidate.pending_proposal?.decision_id!==result.decision_id || candidate.pending_proposal?.preview_sha256!==result.preview_sha256))
         throw Error('STALE_OR_MISSING_PROPOSAL')
+      // A cached preview bypasses delivery capture and may predate the stock guard.
+      if(result.replayed && result.ok)assertAllStockThickness(compileDesign(candidate.parameters))
       if(result.ok)await reconcileRequests(head,await loadMeta(head),undefined,undefined,[candidate])
       return result
     })
@@ -1293,12 +1299,12 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           return {ok:true,tool:'get_product_state',state:editHistoryPage(head.doc,await loadCandidate(head,id),args,active)}
         })
         if(args.detail_level==='inbox')return locked(runsRoot,args.project_id,async head=>{
-          const meta=await loadMeta(head),all=meta.workspace_messages??[]
+          const meta=await loadMeta(head),all=(meta.workspace_messages??[]).filter(manualMessage)
           await reconcileRequests(head,meta)
           const start=args.after_request_id===undefined?0:all.findIndex(m=>m.request_id===args.after_request_id)+1
           const size=args.page_size??25
           if((args.after_request_id!==undefined&&!start)||!Number.isInteger(size)||size<1||size>100)throw Error('INVALID_PAGE')
-          const items=all.slice(start).filter(m=>!m.bound&&!m.paired&&!['DONE','FAILED'].includes(m.status))
+          const items=all.slice(start).filter(m=>!['DONE','FAILED'].includes(m.status))
           const page=items.slice(0,size),candidates=new Map()
           for(const item of page){
             const id=item.selection_context?.candidate_id
@@ -1318,8 +1324,7 @@ export function createProductAgentRuntime({runsRoot,version,openWorkspace,render
           return {ok:true,items:page,next_cursor:items.length>size?page.at(-1).request_id:null}
         })
         if(args.project_id==='recent') return {ok:true,projects:await recent(runsRoot)}
-        const {state:full,candidate} = await readProductState(args.project_id,args)
-        if(full.workspace_messages)full.workspace_messages=full.workspace_messages.filter(m=>!m.bound&&!m.paired)
+        const {state:full,candidate} = await readProductState(args.project_id,args,true)
         if (args.detail_level === 'summary')
           return {ok:true,tool:'get_product_state',state:summarizeState(full,candidate)}
         return { ok: true, tool: 'get_product_state', state: full }

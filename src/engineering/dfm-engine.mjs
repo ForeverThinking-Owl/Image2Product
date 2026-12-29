@@ -14,7 +14,7 @@
 // - missing parameters (UNKNOWN, never guessed)
 import { createHash } from 'node:crypto'
 import {
-  getProcessProfile,
+  getProcessProfile, sheetGauge,
   resolveCanonicalMaterialRecord,
   resolveMaterialProcessability,
   resolveProcessCompatibility
@@ -378,7 +378,7 @@ export class MeshBVH {
  * at deterministic surface samples. Eliminates corner ray overshoot while capturing
  * T-junction / boss thick hotspots accurately.
  */
-export function computeWallThicknessField(bvh, { maxSamples = 420 } = {}) {
+export function computeWallThicknessField(bvh, { maxSamples = 420, preservePrecision = false } = {}) {
   const samples = bvh.generateSurfaceSamples(maxSamples)
   const measurements = []
   for (const s of samples) {
@@ -425,7 +425,7 @@ export function computeWallThicknessField(bvh, { maxSamples = 420 } = {}) {
       area_weight: s.area_weight,
       ray_mm: r4(rayThickness),
       inscribed_sphere_mm: r4(sphereDiameter),
-      thickness_mm: r4(localMm),
+      thickness_mm: preservePrecision ? localMm : r4(localMm),
       is_rim_edge: isRimEdgeSample,
       sphere_center: add3(s.point, scale3(inward, lo)).map(r4)
     })
@@ -464,9 +464,9 @@ export function computeWallThicknessField(bvh, { maxSamples = 420 } = {}) {
     sample_count: measurements.length,
     min_mm: r4(min_mm),
     max_mm: r4(max_mm),
-    nominal_mm: r4(nominal_mm),
-    p05_mm: r4(p05_mm),
-    p95_mm: r4(p95_mm),
+    nominal_mm: preservePrecision ? nominal_mm : r4(nominal_mm),
+    p05_mm: preservePrecision ? p05_mm : r4(p05_mm),
+    p95_mm: preservePrecision ? p95_mm : r4(p95_mm),
     uniformity_ratio,
     measurements
   }
@@ -1452,7 +1452,8 @@ function runSheetMetalChecks(ctx) {
   const bends = constraints.bends ?? []
   const flanges = constraints.flanges ?? []
   const holesNearBends = constraints.holes_near_bends ?? []
-  const declaredT = constraints.sheet_thickness_mm ?? wallField.nominal_mm
+  const gauge = sheetGauge(constraints, wallField.nominal_mm, smParams?.thickness_range_mm)
+  const declaredT = gauge.nominal_mm
   const commonBase = {
     product_id: partSpec.product_id,
     revision_id: partSpec.revision_id,
@@ -1462,59 +1463,35 @@ function runSheetMetalChecks(ctx) {
   }
 
   // --- SM-1: Sheet Thickness Uniformity & Gauge Window ---
-  const spreadMm = (wallField.p95_mm !== null && wallField.p05_mm !== null) ? r4(wallField.p95_mm - wallField.p05_mm) : null
-  const uniformRatio = (wallField.p95_mm && wallField.p05_mm) ? r4(wallField.p95_mm / Math.max(0.05, wallField.p05_mm)) : null
-  const isUniform = spreadMm !== null ? (spreadMm <= 0.35 || (uniformRatio !== null && uniformRatio <= 1.15)) : true
-  if (!smParams) {
-    results.push(buildDfmResult({
-      ...commonBase,
-      check_id: 'dfm.sm.sheet_thickness',
-      status: 'UNKNOWN',
-      severity: 'HIGH',
-      measured_value: { nominal_mm: declaredT, p05_mm: wallField.p05_mm, p95_mm: wallField.p95_mm, spread_mm: spreadMm, is_uniform: isUniform },
-      expected_range: null,
-      assumptions: ['Measured wall uniformity via BVH inscribed-sphere thickness.'],
-      method: {
-        name: 'Constant-Gauge Sheet Thickness Verification',
-        kind: 'deterministic_geometry',
-        knowledge_class: 'numerical_algorithm',
-        authenticity_level: 'GEOMETRY_CHECKED'
-      },
-      limitations: ['Material sheet alloy gauge limits unknown without declared material_id.'],
-      source: processProfile.source,
-      missing_parameters: ['material_id'],
-      dependency_keys: ['geometry_sha256', 'material_id', 'sheet_thickness_mm']
-    }))
-  } else {
-    const [tMin, tMax] = smParams.thickness_range_mm
-    const inGauge = declaredT !== null && declaredT >= tMin - 0.02 && declaredT <= tMax + 0.02
-    const status = (!isUniform || !inGauge) ? 'FAIL' : 'PASS'
-    results.push(buildDfmResult({
-      ...commonBase,
-      check_id: 'dfm.sm.sheet_thickness',
-      status,
-      severity: status === 'FAIL' ? 'BLOCKER' : 'INFO',
-      measured_value: {
-        nominal_mm: r4(declaredT),
-        p05_mm: wallField.p05_mm,
-        p95_mm: wallField.p95_mm,
-        spread_mm: spreadMm,
-        uniform_ratio: uniformRatio,
-        is_uniform: isUniform
-      },
-      expected_range: { thickness_range_mm: smParams.thickness_range_mm, max_spread_mm: 0.35 },
-      assumptions: [`Sheet alloy baseline: ${mat.material_id} (${tMin}-${tMax} mm standard forming gauge).`],
-      method: {
-        name: 'Constant-Gauge Sheet Thickness Verification',
-        kind: 'deterministic_geometry',
-        knowledge_class: 'numerical_algorithm',
-        authenticity_level: 'GEOMETRY_CHECKED'
-      },
-      limitations: ['Variable wall thicknesses cannot be formed from uniform flat sheet stock without secondary machining or welding.'],
-      source: mat.source,
-      dependency_keys: ['geometry_sha256', 'material_id', 'sheet_thickness_mm']
-    }))
-  }
+  const spreadMm = (wallField.p95_mm !== null && wallField.p05_mm !== null) ? wallField.p95_mm - wallField.p05_mm : null
+  const uniformRatio = (wallField.p95_mm && wallField.p05_mm) ? wallField.p95_mm / Math.max(0.05, wallField.p05_mm) : null
+  const isUniform = spreadMm === null ? null : spreadMm <= 0.35 || (uniformRatio !== null && uniformRatio <= 1.15)
+  const missing = []
+  if (!smParams) missing.push('material_id')
+  if (declaredT === null) missing.push('sheet_thickness_mm')
+  if (wallField.nominal_mm === null || isUniform === null) missing.push('wall_measurement')
+  const failed = [isUniform, gauge.nominal_in_range, gauge.measured_in_range, gauge.matches_nominal].includes(false)
+  const gaugeStatus = failed ? 'FAIL' : missing.length ? 'UNKNOWN' : 'PASS'
+  results.push(buildDfmResult({
+    ...commonBase,
+    check_id: 'dfm.sm.sheet_thickness',
+    status: gaugeStatus,
+    severity: failed ? 'BLOCKER' : missing.length ? 'HIGH' : 'INFO',
+    measured_value: { ...gauge, p05_mm: wallField.p05_mm, p95_mm: wallField.p95_mm,
+      spread_mm: spreadMm, uniform_ratio: uniformRatio, is_uniform: isUniform },
+    expected_range: { thickness_range_mm: smParams?.thickness_range_mm ?? null, max_spread_mm: 0.35, max_uniform_ratio: 1.15 },
+    assumptions: ['Compare area-weighted median wall thickness to the specified gauge. Check both against the process window.'],
+    method: {
+      name: 'Constant-Gauge Sheet Thickness Verification',
+      kind: 'deterministic_geometry',
+      knowledge_class: 'numerical_algorithm',
+      authenticity_level: 'GEOMETRY_CHECKED'
+    },
+    limitations: ['Sampled wall statistics do not certify every local feature or a forming operation.'],
+    source: smParams ? mat.source : processProfile.source,
+    missing_parameters: missing,
+    dependency_keys: ['geometry_sha256', 'material_id', 'sheet_thickness_mm', 'sheet_thickness_tolerance_mm']
+  }))
 
   // --- SM-2: Bend Radius & Hole-to-Bend Margin ---
   if (!smParams || !declaredT) {
@@ -2177,7 +2154,7 @@ export function evaluatePartDfm({ partSpec, inspection = null }) {
   // If material is explicitly declared AND incompatible with process, still run geometry checks
   // while flagging a clear compatibility FAIL check so nothing is silently ignored.
   const bvh = new MeshBVH(inspection.mesh)
-  const wallField = computeWallThicknessField(bvh)
+  const wallField = computeWallThicknessField(bvh, { preservePrecision: processProfile.process_id === 'sheet_metal' })
   const ctx = { partSpec, inspection, bvh, wallField, mat: compatibility.compatible ? mat : null, processProfile }
 
   let checks = []

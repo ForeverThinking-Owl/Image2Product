@@ -236,7 +236,7 @@ test('consultations can be answered once, without write access',async t=>{
   await assert.rejects(s.call('update_parameter',{...args,request_id,request_owner:owner,claim_generation:1,changes:{height_scale:2}}),/SELECTION|CONSULTATION/)
   await assert.rejects(receive('ANSWERED',{owner:randomUUID()}))
   await assert.rejects(receive('ANSWERED',{claim_generation:9}))
-  for(let i=0;i<2;i++)assert.equal((await receive('ANSWERED',{claim_generation:1})).item.outcome,'CONSULTATION_ANSWERED')
+  for(let i=0;i<2;i++)assert.equal((await receive('ANSWERED',{claim_generation:1,answer_text:'Reviewed'})).item.outcome,'CONSULTATION_ANSWERED')
   await assert.rejects(receive('ANSWERED',{claim_generation:9}))
   await assert.rejects(receive('RECEIVED',{owner:randomUUID()}))
   assert.equal((await post('state')).draft_seq,0)

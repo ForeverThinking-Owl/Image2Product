@@ -5,6 +5,7 @@ import { resolveCanonicalMaterialRecord } from './processes.mjs'
 
 export const DFM_EVIDENCE_SCHEMA = 'i2p-dfm-evidence-slot/1.0'
 export const DFM_METHOD_VERSION = 'dfm-engine/1.2'
+export const dfmMethodVersion = process => process === 'sheet_metal' ? 'dfm-engine/1.3' : DFM_METHOD_VERSION
 
 function canonicalStringify(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value)
@@ -17,7 +18,7 @@ const hashVal = v => createHash('sha256').update(canonicalStringify(v ?? null)).
 
 export function dfmInputFingerprint(spec) {
   const { appearance_color_hex, ...material } = spec.canonical_material ?? {}
-  return createHash('sha256').update(canonicalStringify([DFM_METHOD_VERSION, {...spec, canonical_material: material}])).digest('hex')
+  return createHash('sha256').update(canonicalStringify([dfmMethodVersion(spec.process_id), {...spec, canonical_material: material}])).digest('hex')
 }
 
 // Derive open risks from current evidence. A rerun, study or candidate switch
@@ -60,7 +61,7 @@ export function buildPartInputChannels(partSpec) {
     temper: cm?.temper ?? 'UNKNOWN',
     surface_treatment: cm?.surface_treatment ?? null,
     coating_thickness_um: cm?.coating_thickness_um ?? null,
-    dfm_method_version: DFM_METHOD_VERSION,
+    dfm_method_version: dfmMethodVersion(partSpec?.process_id),
     process_id: partSpec?.process_id ?? null,
     pull_direction: hashVal(mc.pull_direction ?? null),
     build_direction: hashVal(mc.build_direction ?? null),
@@ -76,6 +77,7 @@ export function buildPartInputChannels(partSpec) {
     min_tool_diameter_mm: mc.min_tool_diameter_mm ?? null,
     pockets: hashVal(mc.pockets ?? []),
     sheet_thickness_mm: mc.sheet_thickness_mm ?? null,
+    sheet_thickness_tolerance_mm: mc.sheet_thickness_tolerance_mm ?? null,
     k_factor: mc.k_factor ?? null,
     bends: hashVal(mc.bends ?? []),
     flanges: hashVal(mc.flanges ?? []),
@@ -117,7 +119,7 @@ export async function savePartDfmEvidence(baseDir, partSpec, dfmReport, inputFin
 
   for (const check of checks) {
     const depKeys = check.dependency_keys
-    const boundInputs = { dfm_method_version: DFM_METHOD_VERSION }
+    const boundInputs = { dfm_method_version: channels.dfm_method_version }
     for (const key of depKeys) boundInputs[key] = channels[key] ?? null
     const record = {
       schema: DFM_EVIDENCE_SCHEMA,

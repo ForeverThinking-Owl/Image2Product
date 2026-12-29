@@ -88,7 +88,7 @@ export function buildMcpToolDefinitions() {
       },
       annotations: { readOnlyHint: false, openWorldHint: false }
     },
-    tool('workspace_receipt','Claim a saved request with a unique owner ID, then return the same generation. Use ANSWERED with plain answer_text for read-only consultations. Read outcome, decision_status and revision separately. Never approves a design.',
+    tool('workspace_receipt','Claim a saved request with a unique owner ID, then return the same generation. Include progress_text only with PROCESSING. Omit unused optional arguments. Use ANSWERED with plain answer_text for read-only consultations. Read outcome, decision_status and revision separately. Never approves a design.',
       {project_id:{type:'string'},request_id:{type:'string'},owner:{type:'string'},progress_text:{type:'string',minLength:1,maxLength:500},clarification_options:{type:'array',items:{type:'string'},maxItems:8},answer_text:{type:'string',minLength:1,maxLength:4000},claim_generation:{type:'integer'},decision_id:{type:'string'},preview_sha256:{type:'string'},status:{type:'string',enum:['RECEIVED','PROCESSING','AWAITING_CONFIRMATION','ANSWERED','DONE','FAILED']}},
       ['project_id','request_id','owner','status'],false),
     {
@@ -163,7 +163,7 @@ export function buildMcpToolDefinitions() {
     },
     {
       name: 'update_parameter',
-      description: 'Update parametric candidate inputs or execute a declarative local_op (move_feature, set_appearance, pin_parameter, selective_undo) with draft_seq monotonicity and idempotency.',
+      description: 'Update parametric candidate inputs or execute a declarative local_op (move_feature, set_appearance, pin_parameter, selective_undo) with draft_seq monotonicity and idempotency. For selective_undo supply expected_revision and expected_revision_sha256 from edit_history, including 0 and the empty string at R0.',
       inputSchema: {
         type: 'object',
         required: ['project_id','candidate_id','request_id','expected_draft_seq','expected_draft_digest'],
@@ -387,7 +387,7 @@ export async function createSession({env=process.env,workspaceTrigger}={}) {
   }
   return {list:()=>definitions,call,...(trigger?.managed?{
     connectWorkspace:peer=>trigger.managed.connect(peer,definitions,call),
-    dispatchClick:trigger.managed.click,isReserved:trigger.reserved,
+    bindingStatus:trigger.managed.status,dispatchClick:trigger.managed.click,isReserved:trigger.reserved,
     dispatchIdle:trigger.managed.idle,drainWorkspace:trigger.drain
   }:trigger?{resolveWorkspaceRequest:trigger.resolve}:{}),
     close(){trigger?.close();return runtime.close()}}

@@ -457,7 +457,7 @@ export const MANUFACTURING_PROCESS_PROFILES = Object.freeze({
     status: 'IMPLEMENTED_M1',
     compatible_material_families: ['AL_5052', 'AL_6061', 'SS_304', 'SPCC'],
     required_process_inputs: ['material_id'],
-    optional_process_inputs: ['sheet_thickness_mm', 'bends', 'flanges', 'holes_near_bends'],
+    optional_process_inputs: ['sheet_thickness_mm', 'sheet_thickness_tolerance_mm', 'bends', 'flanges', 'holes_near_bends'],
     deterministic_checks: [
       'dfm.sm.sheet_thickness',
       'dfm.sm.bend_radius',
@@ -604,6 +604,20 @@ export function resolveMaterialProcessability(materialId) {
     if (entry.aliases?.includes(key)) return entry
   }
   return null
+}
+
+// The historical 0.02 mm numerical allowance is a comparison budget only.
+// It must never widen a material's process window.
+export function sheetGauge(constraints, measured, range) {
+  const nominal = constraints.sheet_thickness_mm ?? null
+  const tolerance = constraints.sheet_thickness_tolerance_mm ?? 0.02
+  if (nominal !== null && !(Number.isFinite(nominal) && nominal > 0)) throw Error('INVALID_SHEET_THICKNESS')
+  if (!Number.isFinite(tolerance) || tolerance < 0) throw Error('INVALID_SHEET_THICKNESS_TOLERANCE')
+  const inRange = value => value == null || !range ? null : value >= range[0] - 1e-9 && value <= range[1] + 1e-9
+  const matches = nominal === null || measured == null ? null :
+    Math.abs(measured - nominal) <= tolerance + 1e-9
+  return { nominal_mm: nominal, measured_mm: measured, tolerance_mm: tolerance,
+    nominal_in_range: inRange(nominal), measured_in_range: inRange(measured), matches_nominal: matches }
 }
 
 export function getProcessProfile(processId) {

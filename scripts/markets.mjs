@@ -27,23 +27,33 @@ const metadata={
   skillhub:base+'\nslug: imagine2product\ndisplayName: '+displayName.zh+'\nsummary: '+slogan.zh+overview+'\ntags: [cad, design, prototyping]\nlicense: '+skillhubLicense+'\nhomepage: https://github.com/ForeverThinking-Owl/Imagine2Product',
   qoder:base.replace(description,zh+' 用于实物设计与模型修改，不用于普通图片编辑。 '+description)
 }
-const instructions=String(source('skills/imagine2product/SKILL.md')).split('## Design and evidence')
-if(instructions.length!==2)throw Error('SKILL_SECTION_REQUIRED')
-const intro=instructions[0]
-const heading=intro.search(/^# /m),setup=intro.indexOf('## Load from source')
-const runner=intro.indexOf('When using a local runner, run `node src/cli.mjs tools')
-if(heading<0||!intro.startsWith('# '+displayName.zh+'\n',heading)||setup<=heading||runner<=setup)throw Error('SKILL_SECTION_REQUIRED')
-const start=intro.slice(heading,setup)+
-'## Local skill\n\nResolve SKILL to the absolute directory of this installed SKILL.md. Verify scripts/i2p.mjs and scripts/manifest.json are present here. If missing, stop and request reimport of the complete archive. Never search parent directories for scripts. Check for duplicate skills and verify this entry with Node 24+ using node "SKILL/scripts/i2p.mjs" diagnose. Only with explicit permission run node "SKILL/scripts/i2p.mjs" install core --allow-install (or full for PDF). Requires npm, private writable cache, network on first installation unless cached, and permission for local execution and a loopback browser port. No installs during design jobs. Report setup errors to the user.\n\n'+
-intro.slice(runner).replaceAll('src/cli.mjs','"SKILL/scripts/i2p.mjs"')
+export function installedBody(markdown){
+  const sections=markdown.split('## Design and evidence')
+  if(sections.length!==2)throw Error('SKILL_SECTION_REQUIRED')
+  const [intro,design]=sections
+  const headings=[...intro.matchAll(/^# .+$/gm)]
+  const connect=intro.indexOf('## Connect through available capabilities')
+  const setup=intro.indexOf('## Load from source')
+  const runner=intro.indexOf('When using a local runner, run `node src/cli.mjs tools')
+  if(headings.length!==1||connect<=headings[0].index||setup<=connect||runner<=setup)
+    throw Error('SKILL_SECTION_REQUIRED')
+  // Keep the shared introduction regardless of its source title. Ship the approved display name.
+  return '# '+displayName.zh+intro.slice(headings[0].index+headings[0][0].length,setup)+
+    '## Local skill\n\nResolve SKILL to the absolute directory of this installed SKILL.md. Verify scripts/i2p.mjs and scripts/manifest.json are present here. If missing, stop and request reimport of the complete archive. Never search parent directories for scripts. Check for duplicate skills and verify this entry with Node 24+ using node "SKILL/scripts/i2p.mjs" diagnose. Only with explicit permission run node "SKILL/scripts/i2p.mjs" install core --allow-install (or full for PDF). Requires npm, private writable cache, network on first installation unless cached, and permission for local execution and a loopback browser port. No installs during design jobs. Report setup errors to the user.\n\n'+
+    intro.slice(runner).replaceAll('src/cli.mjs','"SKILL/scripts/i2p.mjs"')+
+    '## Design and evidence'+design.replace('from the checkout','via this installed entry')
+}
+const body=installedBody(String(source('skills/imagine2product/SKILL.md')))
 const lock=JSON.parse(read('package-lock.json'))
 const notices=Object.entries(lock.packages).filter(([k])=>k).map(([k,v])=>[k,v.version,v.license||'See installed package license'].join(' ')).join('\n')
+const tracked=new Set(git('ls-files','-z','--','src').split('\0'))
 const files={'THIRD-PARTY.txt':Buffer.from(notices+'\n')}
 for(const path of ['LICENSE','package.json','package-lock.json',...fs.readdirSync('src',{recursive:true}).map(p=>'src/'+p.replaceAll('\\','/')).sort()]){
   safeName(path)
   const st=fs.lstatSync(path)
   if(st.isSymbolicLink())throw Error('LINK '+path)
   if(st.isDirectory()||path.startsWith('src/agent/dsh/'))continue
+  if(path.startsWith('src/')&&!tracked.has(path))throw Error('UNTRACKED_RUNTIME_RESOURCE '+path)
   files[path]=source(path)
 }
 const required=[icon,'src/cli.mjs','src/workspace/living-workspace.html','src/workspace/workspace-webgl2.js',
@@ -87,7 +97,7 @@ export function build({portable=false}={}){
     write('qoder-icon.svg',source('docs/assets/imagine2product.svg'))
   }
   for(const [target,header] of Object.entries(portable?{portable:base}:metadata)){
-    const skill=Buffer.from('---\n'+header+'\n---\n\n'+start+'## Design and evidence'+instructions[1].replace('from the checkout','via this installed entry'))
+    const skill=Buffer.from('---\n'+header+'\n---\n\n'+body)
     const {layout,prefix}=packageProfiles[target],resources=plan(target,Object.keys(inputs))
     const bundle={'SKILL.md':skill,'scripts/i2p.mjs':entry}
     for(const [name,record] of Object.entries(resources)){
@@ -121,7 +131,7 @@ export function build({portable=false}={}){
 `:''
     write(target+'.md','# '+displayName.zh+' '+version+' · '+channels[target]+'\n\n**'+slogan.zh+'**\n\n*'+slogan.en+'*\n\n'+overview+'\n\n'+description+
       '\n\n市场头像 · Listing icon · ['+avatar+']('+avatar+')'+
-      '\n\n首次安装需允许脚本执行、联网下载依赖、写入私有缓存和使用本机回环端口。完整模式支持评审 PDF。\n\nAllow local execution, initial dependency download, private cache writes and a loopback port. Choose full for review PDF.\n\n本版使用新名称和技能标识 imagine2product。升级后请检查宿主的技能路径。设计文件只供评审，不授权生产。\n\nThis build uses the new name and skill ID imagine2product. Check your host’s skill path after upgrading. Design files are for review only. No production authorization.\n'+listing)
+      '\n\n首次安装需允许脚本执行、联网下载依赖、写入私有缓存和使用本机回环端口。完整模式支持评审 PDF。\n\nAllow local execution, initial dependency download, private cache writes and a loopback port. Choose full for review PDF.\n\n本次更新 · 工作区请求可核对接收与答复状态。仅在确认尚未发送且收到可信空闲通知后，才会复核并尝试恢复一次。仅有工具连接时请手动续接。结果不明时先核对原请求。升级后请检查 imagine2product 技能路径。设计文件只供评审，不授权生产。\n\nWhat changed · Check receipt and reply status for workspace requests. Only a proven unsent request can resume once after a trusted idle event and fresh checks. Tools-only sessions need manual continuation. Reconcile uncertain delivery first. Check the imagine2product skill path after upgrading. Review only. No production authorization.\n'+listing)
   }
   write(portable?'portable-manifest.json':'release-manifest.json',json(result))
   write(portable?'PORTABLE-SHA256SUMS':'SHA256SUMS',result.packages.map(p=>p.sha256+'  '+p.file+'\n').join(''))

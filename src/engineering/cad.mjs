@@ -29,7 +29,12 @@ export function pbr(cmf){
   const linear=x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4
   check(/^#[\da-f]{6}$/i.test(cmf.color_hex),'INVALID_CMF_COLOR')
   const rgb=cmf.color_hex.slice(1).match(/../g).map(s=>linear(parseInt(s,16)/255))
-  return {name:cmf.material_id,pbrMetallicRoughness:{baseColorFactor:[...rgb,1],
+  const coating=cmf.clearcoat!=null||cmf.clearcoat_roughness!=null
+  const extras=Object.fromEntries(['surface_pattern','grain_angle_deg','grain_scale_mm','grain_seed','finish']
+    .filter(k=>cmf[k]!=null).map(k=>[k,cmf[k]]))
+  return {name:cmf.material_id,...(Object.keys(extras).length?{extras:{...extras,procedural_texture:'NOT_BAKED'}}:{}),
+    ...(coating?{extensions:{KHR_materials_clearcoat:{clearcoatFactor:cmf.clearcoat??0,clearcoatRoughnessFactor:cmf.clearcoat_roughness??.2}}}:{}),
+    pbrMetallicRoughness:{baseColorFactor:[...rgb,1],
     metallicFactor:cmf.metalness??0,roughnessFactor:cmf.roughness??1}}
 }
 export function glb(triangles,cmf){
@@ -44,7 +49,9 @@ export function glb(triangles,cmf){
     const primitive={attributes:{POSITION:i}}
     if(cmf){
       doc.materials??=[]
-      primitive.material=doc.materials.push(pbr(cmf[name]))-1
+      const material=pbr(cmf[name])
+      if(material.extensions)doc.extensionsUsed=['KHR_materials_clearcoat']
+      primitive.material=doc.materials.push(material)-1
     }
     doc.meshes.push({name,primitives:[primitive]})
     doc.accessors.push({bufferView:i,componentType:5126,type:'VEC3',count:vertices.length/3,min:b.slice(0,3),max:b.slice(3)})

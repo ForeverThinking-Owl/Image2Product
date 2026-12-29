@@ -37,6 +37,7 @@ export async function runCli([action,name,data],market){
   if(['version','--version','-v'].includes(action)) return print({version})
   if(Number(process.versions.node.split('.')[0])<24) throw Error('NODE_24_REQUIRED')
   // Print a launch descriptor for any stdio client without mutating its configuration.
+  if(action==='host')return (await import('./host/stdio.mjs')).hostCommand(name,data,version)
   if(action==='mcp-config')return print({command:process.execPath,args:[market?.entry??fileURLToPath(import.meta.url),'mcp']})
   if(action==='link-skill'||action==='unlink-skill') return print(await linkSkill(name,action==='unlink-skill'))
   if(action==='diagnose'){
@@ -91,7 +92,7 @@ export async function runCli([action,name,data],market){
   const {createSession,buildMcpToolDefinitions}=await import('./agent/session.mjs')
   if(action==='mcp') return (await import('./agent/mcp.mjs')).serveAiNativeMcp()
   if(action==='tools') return print(buildMcpToolDefinitions())
-  if(action!=='call'||!name) throw Error('Expected version | diagnose | tools | call TOOL [JSON] | mcp | mcp-config | link-skill DIR | unlink-skill DIR')
+  if(action!=='call'||!name) throw Error('Expected version | diagnose | tools | call TOOL [JSON] | host doctor/status/connect | mcp | mcp-config | link-skill DIR | unlink-skill DIR')
   let json=data ?? ''
   if(data===undefined && !process.stdin.isTTY){
     process.stdin.setEncoding('utf8')
