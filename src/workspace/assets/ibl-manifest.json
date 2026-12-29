@@ -1,5 +1,5 @@
 {
-  "license": "MIT",
+  "license": "MIT + Commons Clause 1.0",
   "provenance": "first-party-procedural",
   "generator": "scripts/generate-workspace-assets.mjs",
   "third_party_assets": false,

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "From words or images to your own product. Build editable 3D prototypes, check geometry and export design files with your AI agent.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "node": ">=24"
   },

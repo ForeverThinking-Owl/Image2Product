@@ -1,4 +1,4 @@
-// First-party deterministic generator for Workspace 2.0 WebGL2 studio assets (MIT License).
+// First-party deterministic generator for Workspace 2.0 WebGL2 studio assets (MIT + Commons Clause 1.0, see LICENSE).
 // Generates 100% original procedural wood PBR maps (albedo/normal/roughness JPEGs) and
 // analytical equirectangular studio IBL irradiance/prefiltered maps + GGX split-sum BRDF LUT
 // with zero external third-party image or HDRI dependencies.
@@ -311,7 +311,7 @@ function generateEnvMaps() {
   }
 
   const manifest = {
-    license: 'MIT',
+    license: 'MIT + Commons Clause 1.0',
     provenance: 'first-party-procedural',
     generator: 'scripts/generate-workspace-assets.mjs',
     third_party_assets: false,
@@ -326,4 +326,4 @@ function generateEnvMaps() {
 generateWoodPbrMaps(512)
 generateBrdfLut(32)
 generateEnvMaps()
-console.log(JSON.stringify({ ok: true, out_dir: OUT_DIR, license: 'MIT', provenance: 'first-party-procedural' }))
+console.log(JSON.stringify({ ok: true, out_dir: OUT_DIR, license: 'MIT + Commons Clause 1.0', provenance: 'first-party-procedural' }))

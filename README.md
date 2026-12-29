@@ -10,14 +10,14 @@
 </p>
 
 <p align="center">
-  <a href="#一句话安装">一句话安装</a> · <a href="#install-with-one-prompt">Quick start in English</a> · <a href="#workspace">三维工作区 / Workspace</a> · <a href="#agent-setup">Agent setup</a> · <a href="#execution-checklist">验证 / Verify</a> · <a href="https://github.com/ForeverThinking-Owl/Imagine2Product/issues">反馈 / Issues</a> · <a href="LICENSE">MIT</a>
+  <a href="#一句话安装">一句话安装</a> · <a href="#install-with-one-prompt">Quick start in English</a> · <a href="#workspace">三维工作区 / Workspace</a> · <a href="#agent-setup">Agent setup</a> · <a href="#execution-checklist">验证 / Verify</a> · <a href="https://github.com/ForeverThinking-Owl/Imagine2Product/issues">反馈 / Issues</a> · <a href="LICENSE">MIT + Commons Clause 1.0</a> · <a href="#使用与商业授权-licensing">商用说明 / Licensing</a>
 </p>
 
 **妙造** 是一款连接创意与实物制作的 AI Agent 插件。把想法或参考图交给你常用的 Agent，让它读图、梳理需求、提出方案。妙造在本地生成可编辑的三维原型。你可以在浏览器里点选零件，在对话里改尺寸或颜色，确认后导出模型、零件清单和评审图纸。
 
 **Imagine2Product** helps you design a physical product with the AI agent you already use. Share a brief or photo. Your agent interprets it and proposes a design. Imagine2Product builds an editable 3D model locally. Select a part in the browser, ask for changes in chat, then approve a revision to export models, a parts list and review drawings.
 
-**开源仓库** · 在这里获取公开源码、安装指南、示例和可复现的测试。要复现某次构建，请记录 `main` 上的具体提交。是否已有正式版本，请查看 [Releases](https://github.com/ForeverThinking-Owl/Imagine2Product/releases)。各市场的上架状态以对应平台为准。
+**公开源码仓库** · 在这里获取公开源码、安装指南、示例和可复现的测试。要复现某次构建，请记录 `main` 上的具体提交。是否已有正式版本，请查看 [Releases](https://github.com/ForeverThinking-Owl/Imagine2Product/releases)。各市场的上架状态以对应平台为准。
 
 **Public repository** · Find published source, setup instructions, examples and reproducible tests here. Record the exact commit on `main` when reproducing a build. Check [Releases](https://github.com/ForeverThinking-Owl/Imagine2Product/releases) for versioned releases and each marketplace for listing status.
 
@@ -60,7 +60,7 @@ The organizer had to fit a 36 cm space. The agent chose a width of 35 cm and est
 
 The screenshots are framed separately. Use the stated dimensions for scale. This demo used a local development build and a script specific to this layout to calculate dimensions after the first draft. The tester helped reopen the workspace and resubmitted a selection once. The prompt also identified the hole. Selection alone, drawer travel, load capacity and fabrication remain unverified.
 
-[参考照片来源 / Original photo](https://image.wowma.jp/42762113/cabinet/img/mgkyms/m5-mgkyms00021.jpg) · 图中使用的是交给 Agent 的照片区域。原照片不在本项目的 MIT 许可范围内。The first image is the crop supplied to the agent. The original photograph is excluded from this project’s MIT license.
+[参考照片来源 / Original photo](https://image.wowma.jp/42762113/cabinet/img/mgkyms/m5-mgkyms00021.jpg) · 图中使用的是交给 Agent 的照片区域。原照片不在本项目的许可范围内。The first image is the crop supplied to the agent. The original photograph is excluded from this project’s license.
 
 </details>
 
@@ -313,6 +313,27 @@ Automated tests simulate confirmation in isolated projects. Record real host dis
 Keep public updates limited to reviewed source, required assets, tests, licenses and user documentation. Preserve this repository’s own history. Keep user projects, local settings and diagnostic logs out of Git. See [AGENTS.md](AGENTS.md#public-repository) for maintenance rules.
 
 </details>
+
+## 使用与商业授权 Licensing
+
+本项目采用 [MIT 附加 Commons Clause 1.0](LICENSE)，公开源码。两部分共同适用。判断收费项目时，重点看客户付费购买的产品或服务的价值来自哪里。
+
+| 场景 | 适用方式 |
+| --- | --- |
+| 个人或企业使用、内部部署和修改，包括在付费宿主中自行使用 | 可以，无需另购妙造授权 |
+| 接设计订单、销售自己的模型、图纸或实物 | 可以。请确保有权使用相关素材和设计 |
+| 把妙造集成到收费产品或服务中 | 如果价值并非全部或主要来自妙造的功能，允许收费。例如工厂管理系统以排产、库存和质检为主，妙造仅辅助设计 |
+| 转售插件、换名打包出售、提供收费 API 或托管服务 | 如果客户购买的全部或主要价值来自妙造的功能，须另获授权。只改界面或增加支付入口通常仍属此类 |
+
+再分发时请一并保留版权声明、MIT 正文和 Commons Clause 通知。已按 MIT 许可取得的旧副本继续适用原许可。第三方材料按各自条款使用。以上为示例，具体以 [LICENSE](LICENSE) 为准。授权咨询请联系 [lzxprog@gmail.com](mailto:lzxprog@gmail.com)。
+
+The source is available under the [MIT License with Commons Clause 1.0](LICENSE). Both parts apply together. For a paid offering, consider what the customer pays for.
+
+- Individuals and businesses may use, modify and deploy the software internally, including with paid host tools. They may charge for design work and sell their own models, drawings and physical products, subject to any third-party rights.
+- Paid integrations are permitted when the offering derives its main value independently of Imagine2Product's functionality. For example, a factory platform may use it as a design aid alongside its core scheduling, inventory and quality management tools.
+- Separate permission is required to sell the plugin or offer a product or service whose value comes entirely or substantially from its functionality. Rebranding, adding a payment screen or exposing the same functions via a paid API or hosted interface will typically fall in this category.
+
+Include the copyright notice, MIT terms and Commons Clause notice together when redistributing. Earlier copies obtained under MIT retain their original terms. Third-party materials retain their own licenses. These examples are illustrative. The [license text](LICENSE) governs. Contact [lzxprog@gmail.com](mailto:lzxprog@gmail.com) for separate authorization.
 
 ## 联系方式 · Contact
 

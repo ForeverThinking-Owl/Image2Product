@@ -4,7 +4,7 @@
   "description": "From words or images to your own product. Build editable 3D prototypes, check geometry and export design files with your AI agent.",
   "type": "module",
   "main": "index.js",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "ForeverThinking-Owl",
   "keywords": [
     "dsh",

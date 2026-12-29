@@ -17,13 +17,14 @@ const sha=b=>createHash('sha256').update(b).digest('hex')
 const json=o=>JSON.stringify(o,null,2)+'\n'
 const sorted=o=>Object.fromEntries(Object.keys(o).sort().map(k=>[k,o[k]]))
 const {version,license}=JSON.parse(read('package.json'))
+const skillhubLicense=license==='SEE LICENSE IN LICENSE'?'SEE LICENSE IN scripts/LICENSE.txt':license
 const description='Build editable 3D prototypes from images or briefs. Inspect geometry, revise parts and export verified design files. Requires Node.js 24+ and authorized npm setup.'
 const zh='从照片或描述建立可编辑三维原型，检查几何并修改零件。需本地 Node.js 24+ 和经授权的首次 npm 安装。'
 const overview='用 AI Agent 创建可编辑的三维原型。在浏览器里点选零件，直接在对话里改尺寸、位置或颜色。需本地 Node.js 24+ 和经授权的首次 npm 安装。'
 const base='name: imagine2product\ndescription: '+description+'\nversion: '+version
 const metadata={
   workbuddy:base+'\ndisplay_name: '+displayName.zh+'\ndisplay_name_en: '+displayName.en+'\ndescription_zh: '+slogan.zh+overview+'\ndescription_en: '+slogan.en+' '+description+'\nauthor: ForeverThinking-Owl',
-  skillhub:base+'\nslug: imagine2product\ndisplayName: '+displayName.zh+'\nsummary: '+slogan.zh+overview+'\ntags: [cad, design, prototyping]\nlicense: '+license+'\nhomepage: https://github.com/ForeverThinking-Owl/Imagine2Product',
+  skillhub:base+'\nslug: imagine2product\ndisplayName: '+displayName.zh+'\nsummary: '+slogan.zh+overview+'\ntags: [cad, design, prototyping]\nlicense: '+skillhubLicense+'\nhomepage: https://github.com/ForeverThinking-Owl/Imagine2Product',
   qoder:base.replace(description,zh+' 用于实物设计与模型修改，不用于普通图片编辑。 '+description)
 }
 const instructions=String(source('skills/imagine2product/SKILL.md')).split('## Design and evidence')
