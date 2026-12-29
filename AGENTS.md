@@ -6,9 +6,19 @@
 - Repository maintenance and operating a customer project have different scopes. Read the shared Skill as a contract during maintenance. Do not initialize a workspace, create a design or call a provider to review instructions.
 - If a check is blocked, finish independent checks and identify the missing evidence. Distinguish static inspection, simulated fixtures and live host results. Do not replace a requested output without agreement.
 
+## Public repository
+
+This is `ForeverThinking-Owl/Imagine2Product`. Use it for public source, installation, examples, documentation, reproducible checks and [user feedback](https://github.com/ForeverThinking-Owl/Imagine2Product/issues). For support, identify the public version or commit and reproduce the problem with a minimal, sanitized example.
+
+For an internal development assignment, stop before editing this checkout. Preserve local work and resume only in a verified development checkout designated by the maintainer. Never create a coordination board here or post assignments, work in progress, internal reviews, private links or diagnostic archives. Do not change visibility or mirror another repository’s history.
+
 ## Single branch workflow
 
-Use `main` for development, verification and delivery. Do not create feature, research or backup branches. Check the local working tree and fetch the remote tip before updating. Preserve concurrent work and never force-push `main`. Keep each change independently reversible. Store historical archives outside the checkout. Publishing a release or deploying a site needs separate authorization.
+For an authorized public update, verify this repository’s identity, public visibility and `main` branch. Apply only the reviewed public files on this repository’s own history. Preserve these public instructions and the README’s installation and support links. Check for accidental private content and verify the resulting public commit.
+
+Do not create feature, research or backup branches. Check the local working tree and fetch the remote tip before updating. Preserve concurrent work and never force-push `main`. Keep each change independently reversible. Store historical archives outside the checkout.
+
+CI artifacts are candidates. Recheck them from a clean public checkout before distribution. Publishing a release, submitting to a marketplace and deploying a site each require separate authorization.
 
 ## Commit review
 
@@ -98,7 +108,7 @@ Keep product discovery read-only. Separate declared host capabilities, provider 
 
 - Never load Base64 blobs, HDRI/IBL assets, large float arrays, binary artifacts, generated deliverables, or full large catalogs (`src/engineering/data/catalog.json`) into model context. Use git file lists, metadata scripts, symbol searches, and targeted line reads.
 - Keep the scope from creation through verified prototypes. Preserve offline engineering, explicit assembly checks and revision-bound PDF delivery.
-- Keep `Imagine2Product-Cloud` and release repositories separate. Record verification results with their scope. Preserve user work and avoid destructive cleanup of the checkout.
+- Keep cloud services and public source in separate repositories. Record verification results with their scope. Preserve user work and avoid destructive cleanup of the checkout.
 
 ### Radical simplification principle
 

@@ -10,12 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="#一句话安装">一句话安装</a> · <a href="#install-with-one-prompt">Quick start in English</a> · <a href="#workspace">三维工作区 / Workspace</a> · <a href="#agent-setup">Agent setup</a> · <a href="LICENSE">MIT</a>
+  <a href="#一句话安装">一句话安装</a> · <a href="#install-with-one-prompt">Quick start in English</a> · <a href="#workspace">三维工作区 / Workspace</a> · <a href="#agent-setup">Agent setup</a> · <a href="#execution-checklist">验证 / Verify</a> · <a href="https://github.com/ForeverThinking-Owl/Imagine2Product/issues">反馈 / Issues</a> · <a href="LICENSE">MIT</a>
 </p>
 
 Imagine2Product 是一款面向 AI Agent 的工业设计插件。你可以在浏览器里查看可编辑的三维原型，点选零件，直接在对话里改尺寸、位置或颜色。
 
 Imagine2Product is an industrial design plugin for AI agents. Open your editable 3D prototype in a browser, select a part, and ask your agent to change its size, position, or color.
+
+**开源仓库** · 在这里获取公开源码、安装指南、示例和可复现的测试。要复现某次构建，请记录 `main` 上的具体提交。是否已有正式版本，请查看 [Releases](https://github.com/ForeverThinking-Owl/Imagine2Product/releases)。各市场的上架状态以对应平台为准。
+
+**Public repository** · Find published source, setup instructions, examples and reproducible tests here. Record the exact commit on `main` when reproducing a build. Check [Releases](https://github.com/ForeverThinking-Owl/Imagine2Product/releases) for versioned releases and each marketplace for listing status.
 
 <table>
   <thead>
@@ -290,10 +294,16 @@ Automated tests simulate confirmation in isolated projects. Record real host dis
 <details>
 <summary>贡献说明 · Contribution notes</summary>
 
-Commit source, tests, required resources, and reviewed documentation together. Keep project stores, private references, local settings, exports, and verification logs out of Git. See [AGENTS.md](AGENTS.md) for review and delivery.
+公开更新仅包含经审核的源码、必要资源、测试、许可和用户文档。保留公开仓库独立的提交历史，将用户项目、本机配置和诊断日志留在仓库外。维护规则见 [AGENTS.md](AGENTS.md#public-repository)。
+
+Keep public updates limited to reviewed source, required assets, tests, licenses and user documentation. Preserve this repository’s own history. Keep user projects, local settings and diagnostic logs out of Git. See [AGENTS.md](AGENTS.md#public-repository) for maintenance rules.
 
 </details>
 
 ## 联系方式 · Contact
+
+请在 [Issues](https://github.com/ForeverThinking-Owl/Imagine2Product/issues) 反馈问题或建议。报告故障时，请附版本号或提交、宿主和操作系统、最小复现步骤、预期与实际结果。请先移除密钥、个人信息和未公开的设计资料。
+
+Use [Issues](https://github.com/ForeverThinking-Owl/Imagine2Product/issues) for feedback. For bugs, include the version or commit, host, operating system, minimal steps, expected behavior and actual result. Remove secrets, personal data and confidential design materials.
 
 [lzxprog@gmail.com](mailto:lzxprog@gmail.com)
