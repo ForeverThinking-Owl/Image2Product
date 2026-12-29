@@ -8,6 +8,7 @@ import {join,resolve} from 'node:path'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
 import {createSession} from '../src/agent/session.mjs'
+import {displayName,slogan} from '../scripts/brand.mjs'
 
 const writer=process.argv[2]==='writer'
 if(writer){
@@ -23,6 +24,14 @@ if(writer){
 function stats(data){
   const a=[...data].sort((a,b)=>a-b)
   return {n:a.length,median:a[Math.ceil(a.length*.5)-1],p95:a[Math.ceil(a.length*.95)-1],max:a.at(-1)}
+}
+async function checkBrand(page,lang){
+  const brand=page.locator('.brand')
+  assert.equal(await brand.locator('span').textContent(),displayName[lang])
+  assert.equal(await brand.getAttribute('aria-label'),displayName[lang])
+  assert.equal(await brand.getAttribute('title'),slogan[lang])
+  const name=await page.locator('#productName').textContent()
+  assert.equal(await page.title(),name===displayName[lang]?name:name+' · '+displayName[lang])
 }
 async function run(){
   const {chromium}=createRequire(import.meta.url)('playwright')
@@ -81,6 +90,7 @@ async function run(){
     }
     await page.goto(workspace_url)
     await page.waitForFunction(()=>window.__I2P_WORKSPACE__?.getDraftMeta()?.candidate_id==='first',null,{timeout:15000})
+    await checkBrand(page,'zh')
     const measure=async()=>page.evaluate(async()=>{
       const w=window.__I2P_WORKSPACE__
       const frames=[]
@@ -444,6 +454,7 @@ async function run(){
     await other.addInitScript(()=>{delete window.EventSource})
     await other.goto(workspace_url)
     await other.waitForFunction(()=>window.__I2P_WORKSPACE__?.getDraftMeta().candidate_id==='second')
+    await checkBrand(other,'en')
     await other.evaluate(()=>window.__I2P_WORKSPACE__.selectPart(1))
     await other.locator('.mat > details > summary').click()
     await other.waitForTimeout(250)

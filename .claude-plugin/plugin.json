@@ -2,6 +2,6 @@
   "name": "imagine2product",
   "version": "1.1.2",
   "description": "From words or images to your own product. Build editable 3D prototypes, check geometry and export design files with your AI agent.",
-  "displayName": "Imagine2Product",
+  "displayName": "妙造 · Imagine2Product",
   "icon": "./src/workspace/assets/imagine2product.png"
 }

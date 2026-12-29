@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src/workspace/assets/imagine2product.png" width="96" height="96" alt="Imagine2Product">
+  <img src="src/workspace/assets/imagine2product.png" width="96" height="96" alt="妙造 · Imagine2Product">
 </p>
 
-<h1 align="center">Imagine2Product</h1>
+<h1 align="center">妙造 · Imagine2Product</h1>
 
 <p align="center">
   <strong>从一句话、一张图开始，创造你的产品。</strong><br>
@@ -13,9 +13,9 @@
   <a href="#一句话安装">一句话安装</a> · <a href="#install-with-one-prompt">Quick start in English</a> · <a href="#workspace">三维工作区 / Workspace</a> · <a href="#agent-setup">Agent setup</a> · <a href="#execution-checklist">验证 / Verify</a> · <a href="https://github.com/ForeverThinking-Owl/Imagine2Product/issues">反馈 / Issues</a> · <a href="LICENSE">MIT</a>
 </p>
 
-Imagine2Product 是一款面向 AI Agent 的工业设计插件。你可以在浏览器里查看可编辑的三维原型，点选零件，直接在对话里改尺寸、位置或颜色。
+**妙造** 是一款连接创意与实物制作的 AI Agent 插件。把想法或参考图交给你常用的 Agent，让它读图、梳理需求、提出方案。妙造在本地生成可编辑的三维原型。你可以在浏览器里点选零件，在对话里改尺寸或颜色，确认后导出模型、零件清单和评审图纸。
 
-Imagine2Product is an industrial design plugin for AI agents. Open your editable 3D prototype in a browser, select a part, and ask your agent to change its size, position, or color.
+**Imagine2Product** helps you design a physical product with the AI agent you already use. Share a brief or photo. Your agent interprets it and proposes a design. Imagine2Product builds an editable 3D model locally. Select a part in the browser, ask for changes in chat, then approve a revision to export models, a parts list and review drawings.
 
 **开源仓库** · 在这里获取公开源码、安装指南、示例和可复现的测试。要复现某次构建，请记录 `main` 上的具体提交。是否已有正式版本，请查看 [Releases](https://github.com/ForeverThinking-Owl/Imagine2Product/releases)。各市场的上架状态以对应平台为准。
 
@@ -66,7 +66,7 @@ The screenshots are framed separately. Use the stated dimensions for scale. This
 
 ## 宿主兼容性 · Host compatibility
 
-无论使用哪个 Agent，都可以先检查当前会话是否能调用 Imagine2Product。已有授权工具的宿主可直接使用。能启动本地进程的宿主可用 MCP 或 CLI，支持 Skill 的宿主也可使用完整通用包。是否能看图、打开本机工作区、主动接单和生成 PDF 要分别验证。
+无论使用哪个 Agent，都可以先检查当前会话是否能调用妙造。已有授权工具的宿主可直接使用。能启动本地进程的宿主可用 MCP 或 CLI，支持 Skill 的宿主也可使用完整通用包。是否能看图、打开本机工作区、主动接单和生成 PDF 要分别验证。
 
 Check the capabilities of the current session with any agent. Use an authorized tool connection, a local MCP or CLI runner, or the portable bundle in a compatible Skill host. Verify vision, browser access, automatic dispatch and PDF generation independently.
 
@@ -74,12 +74,26 @@ WorkBuddy、腾讯 SkillHub 和 Qoder 是当前的分发渠道。其他宿主无
 
 WorkBuddy, Tencent SkillHub and Qoder are current distribution channels. Other hosts can integrate without a listing or name registration. See [host access](docs/host-access.md).
 
+<a id="upgrade"></a>
+<details>
+<summary>从 Image2Product 升级 · Upgrading from Image2Product</summary>
+
+新版插件和 Skill 的标识为 `imagine2product`，命令仍为 `i2p`。若宿主仍指向 `skills/image2product/`，请改为 `skills/imagine2product/`，再开新会话验证连接。通用包和市场包默认使用新缓存 `~/.imagine2product/runtime-cache`，首次使用时可能需要重新授权安装依赖。
+
+新项目默认保存在 `~/Imagine2Product/Projects-v2`。要继续使用旧版 V2 项目，请在启动工具前，将执行环境的 `I2P_RUNS_ROOT` 设为原项目目录（默认 `~/Image2Product/Projects-v2`）展开后的绝对路径。保留原目录和标记文件，无需搬迁。
+
+The plugin and Skill now use the ID `imagine2product`. The CLI remains `i2p`. Update any host links from `skills/image2product/` to `skills/imagine2product/` and verify the connection in a fresh session. Portable and marketplace bundles now default to `~/.imagine2product/runtime-cache` and may need permission to install dependencies again.
+
+New projects default to `~/Imagine2Product/Projects-v2`. To reopen an existing V2 store, set `I2P_RUNS_ROOT` in the runner environment before startup. Use the absolute path of the old store (previously `~/Image2Product/Projects-v2` by default), expanding `~` first. Leave the directory and its marker in place.
+
+</details>
+
 ## 一句话安装
 
 把这句话发给你常用的 Agent。
 
 ```text
-请按 https://github.com/ForeverThinking-Owl/Imagine2Product#agent-setup 安装并验证 Imagine2Product。
+请按 https://github.com/ForeverThinking-Owl/Imagine2Product#agent-setup 安装并验证妙造 · Imagine2Product。
 ```
 
 上面的源码安装方式需要访问 GitHub。已连接项目工具可直接验证。执行建模的环境需要本地执行权限和 Node.js 24+。首次安装需取得锁定依赖。无需全局 npm 安装或专业 CAD 软件。MCP 可选。
@@ -90,7 +104,7 @@ WorkBuddy, Tencent SkillHub and Qoder are current distribution channels. Other h
 
 > 我想做一个图里这样的桌面收纳柜，保留深色柜体和圆形拉手孔。桌上只有 36 厘米宽的空位。先让我看看三维草稿，告诉我哪些尺寸是估出来的。
 
-Agent 负责读图和设计。Imagine2Product 在本机构建三维实体、核对尺寸并打开浏览器工作区。读图需要 Agent 支持视觉。
+Agent 负责读图和设计。妙造在本机构建三维实体、核对尺寸并打开浏览器工作区。读图需要 Agent 支持视觉。
 
 ### 大装配与局部修改
 
@@ -151,8 +165,8 @@ Rotate the model, check dimensions, or take the assembly apart in your browser. 
 | --- | --- | --- |
 | [![蓝色面板与橙色支柱 / Blue panel on orange posts](docs/assets/workspace.png)](docs/assets/workspace.png) | [![整体尺寸 / Overall dimensions](docs/assets/dimensions.png)](docs/assets/dimensions.png) | [![零件拆解视图 / Exploded view](docs/assets/structure.png)](docs/assets/structure.png) |
 
-这三张图来自另一个按尺寸建模的示例，包含 12 个实体，整体尺寸为 160 × 100 × 41 毫米。本页截图保留了早期版本的界面和图标。<br>
-These three views show a separate example built from dimensions, with 12 solids measuring 160 × 100 × 41 mm overall. The screenshots on this page show the interface and icon from earlier builds.
+这三张图来自另一个按尺寸建模的示例，包含 12 个实体，整体尺寸为 160 × 100 × 41 毫米。本页截图保留了早期版本的名称、界面和图标。<br>
+These three views show a separate example built from dimensions, with 12 solids measuring 160 × 100 × 41 mm overall. The screenshots on this page show the name, interface and icon from earlier builds.
 
 ## 导出 · Export
 
@@ -177,7 +191,7 @@ The current release focuses on editable prototypes. Before manufacturing, verify
 
 First check for an authorized Imagine2Product tool connection. Inspect its schemas and call `inspect_product_capabilities` with `{}`. When it succeeds, use that connection. If you have a complete installed bundle, follow its local SKILL.md instead. Verify the workspace URL is reachable from the user's browser before offering an interactive session.
 
-For source installation, use a dedicated checkout of [main](https://github.com/ForeverThinking-Owl/Imagine2Product/tree/main). Check for local changes before updating. Read the [shared Skill](skills/imagine2product/SKILL.md) from its real location. Confirm repository access, local execution permission, and Node.js 24+ before proceeding. Run from the repository root.
+For public source installation, use a dedicated checkout of [Imagine2Product/main](https://github.com/ForeverThinking-Owl/Imagine2Product/tree/main). Check for local changes before updating. Read the [shared Skill](skills/imagine2product/SKILL.md) from its real location. Confirm repository access, local execution permission, and Node.js 24+ before proceeding. Run from the repository root.
 
 ```sh
 node src/cli.mjs version
@@ -195,7 +209,7 @@ The only required third-party package is `replicad-opencascadejs`. PNG projectio
 
 CLI, MCP, Pi, and DSH share one tool registry. Pass a UTF-8 JSON object on stdin to `node src/cli.mjs call TOOL`, or use `node src/cli.mjs mcp` for MCP. See [structured inputs](skills/imagine2product/SKILL.md#structured-inputs). Keep the workspace process running while the user reviews the model. Only the user can confirm a revision.
 
-Projects default to `~/Imagine2Product/Projects-v2`. A custom `I2P_RUNS_ROOT` must be an absolute path to an empty directory or an initialized V2 store. To reopen a V2 store created before the rename, set `I2P_RUNS_ROOT` to its existing `Projects-v2` directory. No files need to be moved or renamed. Leave older formats untouched.
+A custom `I2P_RUNS_ROOT` must be an absolute path to an empty directory or an initialized V2 store. See [upgrading from Image2Product](#upgrade) to reopen existing projects. Leave older formats untouched.
 
 </details>
 
@@ -209,9 +223,9 @@ Use `npm run build:portable -- <new-external-directory>` to build a standalone Z
 
 ### 三平台提交里程碑 · Three-market milestone
 
-**2026-12-28** · Imagine2Product 技能包已分别提交至 WorkBuddy、腾讯 SkillHub 和 Qoder。各平台独立审核和发布。自 **1.1.2** 起，同一轮构建的三个技能包与仓库使用相同版本号。
+**2026-12-28** · 技能包以原名 **Image2Product** 分别提交至 WorkBuddy、腾讯 SkillHub 和 Qoder。各平台独立审核和发布。自 **1.1.2** 起，同一轮构建的三个技能包与仓库使用相同版本号。
 
-**2026-12-28** · We submitted Imagine2Product to WorkBuddy, Tencent SkillHub and Qoder. Each platform reviews and publishes updates independently. Starting with **1.1.2**, all three skill packages share the repository version.
+**2026-12-28** · We submitted the skill to WorkBuddy, Tencent SkillHub and Qoder under its former name, **Image2Product**. Each platform reviews and publishes updates independently. Starting with **1.1.2**, all three skill packages share the repository version.
 
 升级版本时，运行 `npm run version:set -- X.Y.Z`，再用 `npm run version:check` 核对，最后从同一提交重新构建三个包。
 
@@ -219,9 +233,9 @@ To update all three packages, run `npm run version:set -- X.Y.Z` with the next v
 
 ### 市场名称与头像 · Listing name and icon
 
-WorkBuddy、腾讯 SkillHub 和 Qoder 的展示名均为 **Imagine2Product**，技能标识为 `imagine2product`。简介沿用本页开头的中英文口号。三个市场都使用[白底深绿图标（512 × 512 PNG）](src/workspace/assets/imagine2product.png)。打包时会在 ZIP 旁生成 `Imagine2Product-512.png` 和同款 `qoder-icon.svg`，按上传表单支持的格式选用。
+新候选包使用 **妙造 · Imagine2Product** 作为展示名，独立英文名称字段使用 **Imagine2Product**。技能标识为 `imagine2product`。简介沿用本页开头的中英文口号。三个市场都使用[白底深绿图标（512 × 512 PNG）](src/workspace/assets/imagine2product.png)。打包时会在 ZIP 旁生成 `Imagine2Product-512.png` 和同款 `qoder-icon.svg`，按上传表单支持的格式选用。
 
-List the skill as **Imagine2Product** with ID `imagine2product` and the taglines at the top of this page. The build exports the same 512 × 512 PNG and an SVG alongside the archives.
+For new submissions, use **妙造 · Imagine2Product** as the display name, **Imagine2Product** in a separate English name field, and `imagine2product` as the skill ID. Keep the taglines at the top of this page. The build exports the same 512 × 512 PNG and an SVG alongside the archives.
 
 [SVG 母版 / SVG master](docs/assets/imagine2product.svg) · `#163F37` on `#FFFFFF`. Keep the square canvas and padding. The workspace, favicon, PDF header and compatible MCP clients use the [same PNG](src/workspace/assets/imagine2product.png).
 

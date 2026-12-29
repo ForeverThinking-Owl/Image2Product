@@ -3,7 +3,7 @@ name: imagine2product
 description: Build, inspect and revise physical product geometry from a user brief or images. Use for local CAD prototypes, engineering checks and revision-bound STEP, binary STL, GLB, 3MF or review PDF delivery.
 ---
 
-# Imagine2Product
+# 妙造 · Imagine2Product
 
 **从一句话、一张图开始，创造你的产品。**
 
@@ -13,7 +13,7 @@ Use this Skill when a user requests a physical design or a revision to an existi
 
 ## Connect through available capabilities
 
-Use any authorized host. A distribution channel does not determine compatibility. First inspect the current session for a trusted Imagine2Product connection. If present, verify its schemas and call inspect_product_capabilities with {}. On success, use its tools directly and skip local setup. Report missing tools, permissions, vision, browser reachability and active dispatch separately. Keep the modeling runner local to the authorized environment. A tool connection alone does not prove that a new agent turn can be started.
+Use any authorized host. A distribution channel does not determine compatibility. First inspect the current session for a trusted Imagine2Product connection (plugin ID `imagine2product`, MCP server `imagine2product-ai-native`). If present, verify its schemas and call inspect_product_capabilities with {}. On success, use its tools directly and skip local setup. Report missing tools, permissions, vision, browser reachability and active dispatch separately. Keep the modeling runner local to the authorized environment. A tool connection alone does not prove that a new agent turn can be started.
 
 ## Load from source
 

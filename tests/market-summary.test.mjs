@@ -45,12 +45,13 @@ function fixture(t,edit){
 
 test('9/9 preserves three single archives, NOT_RUN and no client claims',t=>{
   const root=fixture(t)
-  const result=summarize(root,{...ctx,browserSums:digest(fs.readFileSync(join(dir(root,'Linux'),'SHA256SUMS')))})
+  const result=summarize(root,{...ctx,repository:'owner/test-repo',browserSums:digest(fs.readFileSync(join(dir(root,'Linux'),'SHA256SUMS')))})
   assert.deepEqual(result.errors,[])
   assert.deepEqual(Object.keys(result.files),targets)
   assert.match(result.markdown,/9\/9/)
   for(const name of ['WorkBuddy','腾讯 SkillHub','Qoder'])assert(result.markdown.includes('|'+name+'|'))
-  assert(result.markdown.includes('/'+ctx.commit+'/src/workspace/assets/imagine2product.png'))
+  assert(result.markdown.startsWith('## 妙造 · Imagine2Product · '))
+  assert(result.markdown.includes('https://github.com/owner/test-repo/raw/'+ctx.commit+'/src/workspace/assets/imagine2product.png'))
   assert.equal(result.markdown.match(/UI 未实测/g).length,9)
   assert.equal(result.markdown.match(/未实测\|未实测\|未实测/g).length,3)
   for(const target of targets){

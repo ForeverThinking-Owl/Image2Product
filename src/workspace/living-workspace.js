@@ -6,7 +6,12 @@ import { CAMERA_VIEWS, createWebGL2StudioRenderer } from './workspace-webgl2.js'
 const $ = id => document.getElementById(id)
 const english=(sessionStorage.getItem('language')??navigator.language).startsWith('en')
 const tr=(zh,en)=>english?en:zh
-document.querySelector('.brand').title=tr('从一句话、一张图开始，创造你的产品。','From words or images to your own product.')
+const brand=document.querySelector('.brand')
+const brandName=tr(brand.getAttribute('aria-label'),'Imagine2Product')
+brand.querySelector('span').textContent=brandName
+brand.setAttribute('aria-label',brandName)
+document.title=brandName
+brand.title=tr('从一句话、一张图开始，创造你的产品。','From words or images to your own product.')
 const labels={
   '稍后':'Later','拒绝并反馈':'Reject and comment','确认拒绝':'Confirm rejection','确认保存为设计版本':'Save design revision',
   '已明确拒绝':'Rejected','返回':'Back','关闭':'Close','完成':'Done','重新加载页面':'Reload page','重新读取设计':'Reload design',
@@ -786,7 +791,7 @@ function assemblyLines(a){
   return lines
 }
 function updateHeader() {
-  const name = viewed?.name || 'Imagine2Product'
+  const name = viewed?.name || brandName
   $('productName').textContent = name
   $('productName').title = name
   $('rev').textContent = !viewed ? '未预览' : viewed.previewCandidateId ? tr('候选预览','Preview') : viewed.draft ? tr('草稿','Draft') : 'R' + viewed.revision
@@ -797,7 +802,7 @@ function updateHeader() {
   $('review').hidden=!viewed?.draft||viewed.readOnly
   $('review').textContent=tr('预览','Review')
   $('cmd').placeholder = viewed?.readOnly ? tr('预览只读，请先返回当前设计','Read-only. Return to the active draft.') : tr('记录修改请求，等待宿主读取','Save a request for your agent')
-  document.title = name === 'Imagine2Product' ? name : `${name} · Imagine2Product`
+  document.title = name === brandName ? name : `${name} · ${brandName}`
 }
 
 let loadingController,wakeLoad

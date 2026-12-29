@@ -11,7 +11,7 @@ import {createRequire} from 'node:module'
 import {pathToFileURL} from 'node:url'
 import {entries,structure} from './market-zip.mjs'
 import {zip} from '../src/delivery/machine.mjs'
-import {channels,slogan,icon,avatar} from '../scripts/brand.mjs'
+import {channels,displayName,slogan,icon,avatar} from '../scripts/brand.mjs'
 import {safeName,plan,checkTree,decode,numbers,isBinary} from '../scripts/market-entry.mjs'
 const hash=b=>createHash('sha256').update(b).digest('hex')
 const report=[]
@@ -20,7 +20,7 @@ const hook=new URL('./market-faults.mjs',import.meta.url).href
 function writeSelfTest(r){
   const passed=r.status==='PASS'
   const lines=[
-    '# Imagine2Product · '+channels[r.target]+' 技能自测报告（待补客户端证据）',
+    '# '+displayName.zh+' · '+channels[r.target]+' 技能自测报告（待补客户端证据）',
     '## 1. 基本信息',
     '技能 imagine2product · '+r.version+' · '+r.tested_at+' · ZIP SHA-256 '+r.sha256,
     '## 2. 环境与前置条件',
@@ -120,14 +120,14 @@ for(const pkg of manifest.packages){
     const dir=join(run,pkg.target)
     const {root,entry,m}=extract(pkg,dir)
     const listing=join(output,pkg.target+'.md')
-    copyCheck(listing,'# Imagine2Product '+manifest.version+' · '+channels[pkg.target]+'\n\n**'+zh+'**\n\n*'+en+'*')
+    copyCheck(listing,'# '+displayName.zh+' '+manifest.version+' · '+channels[pkg.target]+'\n\n**'+zh+'**\n\n*'+en+'*')
     assert(fs.readFileSync(listing,'utf8').includes(']('+avatar+')'))
     assert.equal(m.files[icon],hash(logo))
     if(pkg.target==='workbuddy'){
-      assert.match(m.header,/^display_name: Imagine2Product\ndisplay_name_en: Imagine2Product$/m)
+      assert(m.header.includes('\ndisplay_name: '+displayName.zh+'\ndisplay_name_en: '+displayName.en+'\n'))
       assert(m.header.includes('\ndescription_zh: '+zh)&&m.header.includes('\ndescription_en: '+en))
     }
-    if(pkg.target==='skillhub')assert(m.header.includes('\ndisplayName: Imagine2Product\nsummary: '+zh))
+    if(pkg.target==='skillhub')assert(m.header.includes('\ndisplayName: '+displayName.zh+'\nsummary: '+zh))
     if(pkg.target==='qoder')assert(!m.header.includes(zh)&&!m.header.includes(en))
     result.archive={layout:m.layout,resources:Object.keys(m.files).length,crc:true,slogan:true}
     const mapped=name=>join(root,m.resources[name].path)
@@ -144,13 +144,12 @@ for(const pkg of manifest.packages){
     }
     const skill=join(dir,pkg.prefix,'SKILL.md'),original=fs.readFileSync(skill,'utf8')
     assert(original.startsWith('---\n'+pkg.header+'\n---\n'))
-    assert(original.includes('# Imagine2Product\n\n**'+zh+'**\n\n*'+en+'*'))
+    assert(original.includes('# '+displayName.zh+'\n\n**'+zh+'**\n\n*'+en+'*'))
     assert(!original.includes('../../README.md')&&!original.includes('node src/cli.mjs'))
     if(pkg.target==='workbuddy'){
       const header=original.split('\n---\n',1)[0]
       assert.match(header,/^name: imagine2product$/m)
-      assert.match(header,/^display_name: Imagine2Product$/m)
-      assert.match(header,/^display_name_en: Imagine2Product$/m)
+      assert(header.includes('\ndisplay_name: '+displayName.zh+'\ndisplay_name_en: '+displayName.en+'\n'))
     }
     if(pkg.target==='skillhub')assert.match(original,/^slug: imagine2product$/m)
     assert.equal(cli(['version']).core,manifest.core)
@@ -379,6 +378,7 @@ for(const pkg of manifest.packages){
       page.on('response',r=>{if(r.ok())fetched.add(new URL(r.url()).pathname.split('/').pop())})
       await page.goto(url.href)
       assert.equal(await page.locator('.brand').getAttribute('title'),zh)
+      assert.equal(await page.locator('.brand span').textContent(),displayName.zh)
       assert(await page.locator('.brand img').evaluate(img=>img.naturalWidth===512&&img.src===document.querySelector('link[rel=icon]').href))
       await page.waitForFunction(()=>window.__I2P_WORKSPACE__?.getDraftMeta()?.candidate_id==='probe')
       for(const name of lights)if(!fetched.has(name))await page.waitForResponse(r=>r.url().endsWith('/'+name)&&r.ok(),{timeout:10000})

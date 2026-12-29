@@ -2,6 +2,10 @@
 
 ## 先检查当前会话 · Start with the current session
 
+在宿主中查找 **妙造 · Imagine2Product**。插件和 Skill 标识为 `imagine2product`，MCP 服务名为 `imagine2product-ai-native`。优先验证现有连接，避免重复安装。旧版用户请参阅[升级说明](../README.md#upgrade)。
+
+Look for **Imagine2Product** in your host. The plugin and Skill use the ID `imagine2product`. The MCP server identifies itself as `imagine2product-ai-native`. Verify existing connections before installing another copy. See the [upgrade notes](../README.md#upgrade) for earlier installations.
+
 不需要预先登记宿主名称。分发渠道决定下载位置和包格式。能否建模、看图、预览和主动处理请求取决于已授权的连接与当前会话。
 
 No client name registration is required. A distribution channel determines where to get a bundle and how it is packaged. Each active connection determines what the session can do.

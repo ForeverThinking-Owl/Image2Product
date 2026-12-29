@@ -66,6 +66,7 @@ test('portable Skill runs detached, with the identical market core and explicit 
   }
   const folder=join(install,'imagine2product'),entry=join(folder,'scripts','i2p.mjs')
   const skill=readFileSync(join(folder,'SKILL.md'),'utf8')
+  assert.ok(skill.includes('\n# 妙造 · Imagine2Product\n'))
   assert.ok(skill.includes('## Connect through available capabilities'))
   assert.doesNotMatch(skill,/\.\.\/\.\.\/README|node src\/cli|PLUGIN_ROOT|WorkBuddy|SkillHub|Qoder/i)
   assert.equal(JSON.parse(run([entry,'diagnose'])).installed,false)

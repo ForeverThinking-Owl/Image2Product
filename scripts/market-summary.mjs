@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
-import {channels,icon,avatar} from './brand.mjs'
+import {channels,displayName,icon,avatar} from './brand.mjs'
 import {entries,structure} from '../tests/market-zip.mjs'
 
 const systems={Windows:'win32',Linux:'linux',macOS:'darwin'}
@@ -49,7 +49,7 @@ function indexed(rows,label){
   return map
 }
 
-export function summarize(root,{commit,run,attempt,success,browser,browserSums}){
+export function summarize(root,{commit,run,attempt,success,browser,browserSums,repository='ForeverThinking-Owl/Imagine2Product'}){
   const errors=[],cells={},archives={},hashes={},candidates={}
   const prefix='internal-'+run+'-'+attempt+'-'
   let baseline
@@ -119,7 +119,7 @@ export function summarize(root,{commit,run,attempt,success,browser,browserSums})
       }
     }catch(e){fail('复制候选包',e)}
   }
-  const rows=['## Imagine2Product · '+(errors.length?'未通过，停止输出':'分发包验证 '+checks+'/'+checks),
+  const rows=['## '+displayName.zh+' · '+(errors.length?'未通过，停止输出':'分发包验证 '+checks+'/'+checks),
     '','分发渠道与操作系统的组合仅用于验证包。宿主运行与主动接单需另行验收。','',commit+' · run '+run+' · attempt '+attempt,'',
     '|渠道|Windows|Ubuntu|macOS|宿主及版本|真实触发与建模|市场解析或审核|候选 ZIP 与 SHA-256|',
     '|---|---|---|---|---|---|---|---|']
@@ -127,7 +127,7 @@ export function summarize(root,{commit,run,attempt,success,browser,browserSums})
     const link=errors.length?'不输出':candidates[t]+'<br>'+hashes[t]
     rows.push('|'+[channels[t],...Object.keys(systems).map(os=>cells[os][t]??'失败或缺项'),'未实测','未实测','未实测',link].join('|')+'|')
   }
-  if(!errors.length)rows.push('','[三平台统一头像 · 512 × 512 PNG](https://github.com/ForeverThinking-Owl/Imagine2Product/raw/'+commit+'/'+icon+')')
+  if(!errors.length)rows.push('','[三平台统一头像 · 512 × 512 PNG](https://github.com/'+repository+'/raw/'+commit+'/'+icon+')')
   rows.push('','仅验证独立技能包。客户端使用和平台审核需单独取证。')
   if(errors.length)rows.push('','请检查 internal 诊断归档并重跑整组任务。','',...errors.map(e=>'- '+e))
   return {errors,markdown:rows.join('\n')+'\n',files:errors.length?{}:candidates}
@@ -141,7 +141,7 @@ if(import.meta.main){
     record(root,out,{...ctx,job:e.GITHUB_JOB,os:e.RUNNER_OS,platform:process.platform,arch:process.arch,node:process.version,status:e.JOB_STATUS})
   }else{
     assert.equal(mode,'summarize')
-    const result=summarize(root,{...ctx,success:e.VERIFIED==='true',browser:e.BROWSER_RESULT,browserSums:e.BROWSER_SUMS})
+    const result=summarize(root,{...ctx,repository:e.GITHUB_REPOSITORY,success:e.VERIFIED==='true',browser:e.BROWSER_RESULT,browserSums:e.BROWSER_SUMS})
     console.log(result.markdown)
     if(e.GITHUB_STEP_SUMMARY)fs.appendFileSync(e.GITHUB_STEP_SUMMARY,result.markdown)
     if(result.errors.length)process.exitCode=1

@@ -7,7 +7,7 @@
     "com.openai": {
       "requires_local_executor": true,
       "interface": {
-        "displayName": "Imagine2Product",
+        "displayName": "妙造 · Imagine2Product",
         "shortDescription": "Editable 3D prototypes",
         "longDescription": "从一句话、一张图开始，创造你的产品。\nFrom words or images to your own product.\n\nDesign a physical product with your AI agent. Select parts in the browser, revise dimensions and finishes, and export 3D models and review documents. Requires local execution and Node.js 24+. Image input requires a host with vision.",
         "brandColor": "#163F37",

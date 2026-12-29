@@ -32,7 +32,7 @@ export async function serveAiNativeMcp({ input = process.stdin, output = process
       if (method === 'initialize') {
         const proto = SUPPORTED_PROTOCOLS.has(params.protocolVersion) ? params.protocolVersion : '2025-06-18'
         const serverInfo = { name: 'imagine2product-ai-native', version: pluginVersion }
-        if (proto >= '2025-06-18') serverInfo.title = 'Imagine2Product'
+        if (proto >= '2025-06-18') serverInfo.title = '妙造 · Imagine2Product'
         if (proto >= '2025-11-25') {
           const png = await readFile(new URL('../workspace/assets/imagine2product.png', import.meta.url))
           serverInfo.description = pluginDescription

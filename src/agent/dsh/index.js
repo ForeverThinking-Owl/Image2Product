@@ -50,7 +50,7 @@ export function apply(ctx,config={}){
       skills.register({
         name: 'imagine2product',
         description: pluginDescription,
-        whenToUse: 'The user provides a photo of a physical object and asks to model, replicate, print or draw it; or mentions Imagine2Product, image-to-3D, modeling, engineering or manufacturing.',
+        whenToUse: 'The user provides a photo of a physical object and asks to model, replicate, print or draw it; or mentions 妙造, Imagine2Product, image-to-3D, modeling, engineering or manufacturing.',
         source: 'custom',
         invocation: { modelInvocable: true, userInvocable: true },
         content: loadSkillBody(),

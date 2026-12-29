@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process'
 import {resolve,dirname,join,sep} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
-import {channels,slogan,icon,avatar} from './brand.mjs'
+import {channels,displayName,slogan,icon,avatar} from './brand.mjs'
 import {packageProfiles,plan,numbers,decode,safeName,checkTree,isBinary} from './market-entry.mjs'
 import {zip} from '../src/delivery/machine.mjs'
 
@@ -22,15 +22,19 @@ const zh='从照片或描述建立可编辑三维原型，检查几何并修改�
 const overview='用 AI Agent 创建可编辑的三维原型。在浏览器里点选零件，直接在对话里改尺寸、位置或颜色。需本地 Node.js 24+ 和经授权的首次 npm 安装。'
 const base='name: imagine2product\ndescription: '+description+'\nversion: '+version
 const metadata={
-  workbuddy:base+'\ndisplay_name: Imagine2Product\ndisplay_name_en: Imagine2Product\ndescription_zh: '+slogan.zh+overview+'\ndescription_en: '+slogan.en+' '+description+'\nauthor: ForeverThinking-Owl',
-  skillhub:base+'\nslug: imagine2product\ndisplayName: Imagine2Product\nsummary: '+slogan.zh+overview+'\ntags: [cad, design, prototyping]\nlicense: '+license+'\nhomepage: https://github.com/ForeverThinking-Owl/Imagine2Product',
+  workbuddy:base+'\ndisplay_name: '+displayName.zh+'\ndisplay_name_en: '+displayName.en+'\ndescription_zh: '+slogan.zh+overview+'\ndescription_en: '+slogan.en+' '+description+'\nauthor: ForeverThinking-Owl',
+  skillhub:base+'\nslug: imagine2product\ndisplayName: '+displayName.zh+'\nsummary: '+slogan.zh+overview+'\ntags: [cad, design, prototyping]\nlicense: '+license+'\nhomepage: https://github.com/ForeverThinking-Owl/Imagine2Product',
   qoder:base.replace(description,zh+' 用于实物设计与模型修改，不用于普通图片编辑。 '+description)
 }
 const instructions=String(source('skills/imagine2product/SKILL.md')).split('## Design and evidence')
 if(instructions.length!==2)throw Error('SKILL_SECTION_REQUIRED')
-const start=instructions[0].slice(instructions[0].indexOf('# Imagine2Product'),instructions[0].indexOf('## Load from source'))+
+const intro=instructions[0]
+const heading=intro.search(/^# /m),setup=intro.indexOf('## Load from source')
+const runner=intro.indexOf('When using a local runner, run `node src/cli.mjs tools')
+if(heading<0||!intro.startsWith('# '+displayName.zh+'\n',heading)||setup<=heading||runner<=setup)throw Error('SKILL_SECTION_REQUIRED')
+const start=intro.slice(heading,setup)+
 '## Local skill\n\nResolve SKILL to the absolute directory of this installed SKILL.md. Verify scripts/i2p.mjs and scripts/manifest.json are present here. If missing, stop and request reimport of the complete archive. Never search parent directories for scripts. Check for duplicate skills and verify this entry with Node 24+ using node "SKILL/scripts/i2p.mjs" diagnose. Only with explicit permission run node "SKILL/scripts/i2p.mjs" install core --allow-install (or full for PDF). Requires npm, private writable cache, network on first installation unless cached, and permission for local execution and a loopback browser port. No installs during design jobs. Report setup errors to the user.\n\n'+
-instructions[0].slice(instructions[0].indexOf('When using a local runner, run '+String.fromCharCode(96)+'node src/cli.mjs tools')).replaceAll('src/cli.mjs','"SKILL/scripts/i2p.mjs"')
+intro.slice(runner).replaceAll('src/cli.mjs','"SKILL/scripts/i2p.mjs"')
 const lock=JSON.parse(read('package-lock.json'))
 const notices=Object.entries(lock.packages).filter(([k])=>k).map(([k,v])=>[k,v.version,v.license||'See installed package license'].join(' ')).join('\n')
 const files={'THIRD-PARTY.txt':Buffer.from(notices+'\n')}
@@ -105,7 +109,7 @@ export function build({portable=false}={}){
     const listing=target==='qoder'?`
 ## 上架信息
 
-类型为技能（Skill），显示名称为 Imagine2Product，标识为 imagine2product。建议分类为设计工具，标签为 CAD、原型、三维设计。
+类型为技能（Skill），显示名称为 ${displayName.zh}，标识为 imagine2product。建议分类为设计工具，标签为 CAD、原型、三维设计。
 
 用法示例
 
@@ -114,9 +118,9 @@ export function build({portable=false}={}){
 
 宿主负责读图与推理。脚本在本机保存设计与版本，首次安装从 npm 获取锁定依赖。请按宿主隐私设置处理敏感图片。缺少安装许可时停止操作。提交前补齐 qoder-self-test.md 中的真实对话证据。
 `:''
-    write(target+'.md','# Imagine2Product '+version+' · '+channels[target]+'\n\n**'+slogan.zh+'**\n\n*'+slogan.en+'*\n\n'+overview+'\n\n'+description+
+    write(target+'.md','# '+displayName.zh+' '+version+' · '+channels[target]+'\n\n**'+slogan.zh+'**\n\n*'+slogan.en+'*\n\n'+overview+'\n\n'+description+
       '\n\n市场头像 · Listing icon · ['+avatar+']('+avatar+')'+
-      '\n\n首次安装需允许脚本执行、联网下载依赖、写入私有缓存和使用本机回环端口。完整模式支持评审 PDF。\n\nAllow local execution, initial dependency download, private cache writes and a loopback port. Choose full for review PDF.\n\n本版统一图标与中英文口号，改进市场打包和完整性检查，保留草稿同步、选区消息及外观编辑。只供评审，不授权生产。\n\nThis update unifies the icon and taglines and improves packaging and integrity checks while retaining draft synchronization, scoped requests and appearance edits. Review only. No production authorization.\n'+listing)
+      '\n\n首次安装需允许脚本执行、联网下载依赖、写入私有缓存和使用本机回环端口。完整模式支持评审 PDF。\n\nAllow local execution, initial dependency download, private cache writes and a loopback port. Choose full for review PDF.\n\n本版使用新名称和技能标识 imagine2product。升级后请检查宿主的技能路径。设计文件只供评审，不授权生产。\n\nThis build uses the new name and skill ID imagine2product. Check your host’s skill path after upgrading. Design files are for review only. No production authorization.\n'+listing)
   }
   write(portable?'portable-manifest.json':'release-manifest.json',json(result))
   write(portable?'PORTABLE-SHA256SUMS':'SHA256SUMS',result.packages.map(p=>p.sha256+'  '+p.file+'\n').join(''))
