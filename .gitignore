@@ -129,3 +129,22 @@ Thumbs.db
 /.workbuddy/
 /.codex/
 /.claude/
+
+# Exclude non-distribution material at any depth.
+[Rr]esearch/
+[Pp]lanning/
+[Rr]oadmap*/
+[Bb]acklog/
+[Tt][Aa][Ss][Kk][Ss].*
+[Tt]ask-[Bb]oard.*
+*-[Rr]esearch.*
+*-[Rr]esearch-*
+*-[Pp]roduct-[Vv]ision*
+*[Rr]oadmap*.md
+*-[Pp][Ll][Aa][Nn].md
+*-[Pp][Ll][Aa][Nn][Ss].md
+PLANS.md
+CHECKPOINT.md
+MVP.md
+/.github/public-sync/
+/.github/workflows/sync-public.yml
